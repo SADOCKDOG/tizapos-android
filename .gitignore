@@ -43,3 +43,6 @@ captures/
 # Si algún día estos patrones tuvieran que proteger otro árbol, habría que
 # moverlos al .gitignore de la raíz común, con prefijo del proyecto.
 # ---------------------------------------------------------------------------
+# Información interna del negocio (fotos de hardware con números de comercio y
+# de serie, comparativas, documentos del dueño). Nunca se versiona.
+PRIVATE/
