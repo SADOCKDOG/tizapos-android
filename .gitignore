@@ -1,0 +1,47 @@
+# Compilación
+build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Gradle
+.gradle/
+.kotlin/
+local.properties
+
+# Las versiones están fijadas en gradle/libs.versions.toml y justificadas en
+# docs/adr/0001-stack-tecnologico.md. El JAR de gradle/wrapper/ sí se versiona,
+# y no hay ninguna regla antes que lo excluya, así que no necesita excepción.
+
+# Firmas de release: nunca en el repositorio
+*.keystore
+*.jks
+keystore.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Room: los esquemas se versionan a propósito, son la evidencia de las
+# migraciones futuras. No deben ignorarse.
+# app/schemas/
+
+# Registros y volcados
+*.log
+*.hprof
+
+# Android Profiling
+captures/
+
+# ---------------------------------------------------------------------------
+# Alcance: estos patrones son relativos a ESTA carpeta. El repositorio git real
+# está un nivel arriba (C:\Users\yo\repo), y este fichero no se aplica a rutas de
+# fuera. Para que estas reglas protegieran el repositorio entero habría que
+# moverlas al .gitignore de la raíz, con prefijo LA_TERRAZA/.
+#
+# Motivo: durante el desarrollo aparecen artefactos en la raíz del repo
+# (.tmp_*, .err.txt, .idea/) que este fichero no puede ver.
+# ---------------------------------------------------------------------------

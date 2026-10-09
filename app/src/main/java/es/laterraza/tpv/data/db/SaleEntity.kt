@@ -1,0 +1,91 @@
+package es.laterraza.tpv.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/**
+ * Cabecera de una venta: los totales, no el detalle.
+ *
+ * Las líneas viven en [SaleLineEntity]. El prototipo las guardaba como una cadena
+ * JSON dentro de esta tabla, lo que obligaba a parsear todas las ventas en
+ * memoria para responder a una pregunta de reporting. Ver §6.3 del diseño.
+ *
+ * Los totales se guardan **ya calculados** además de poder reconstruirse desde
+ * las líneas. Es denormalización deliberada: el ticket emitido no debe cambiar
+ * aunque alguien corrija un cálculo del dominio mañana. El histórico fiscal es
+ * inmutable por definición, y esto lo blinda a nivel de dato, no solo de código.
+ *
+ * La FK hacia `sale_lines` va en [SaleLineEntity], no aquí: la relación la
+ * declara la tabla hija, que es la que tiene la columna `sale_id`.
+ *
+ * Ver docs/diseno/2026-10-09-terraza-tpv-design.md §6.3
+ */
+@Entity(
+    tableName = "sales",
+    indices = [
+        Index(value = ["ticket_number"], unique = true),
+        Index(value = ["ts"]),
+        Index(value = ["sync_state"]),
+    ],
+)
+data class SaleEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "id")
+    val id: String,
+
+    /** Número de ticket correlativo y único. */
+    @ColumnInfo(name = "ticket_number")
+    val ticketNumber: String,
+
+    /** Instante de la venta en epoch millis UTC. */
+    @ColumnInfo(name = "ts")
+    val timestamp: Long,
+
+    @ColumnInfo(name = "subtotal_cents")
+    val subtotalCents: Long,
+
+    /** Suma de todas las cuotas de IVA de las líneas. */
+    @ColumnInfo(name = "vat_cents")
+    val vatCents: Long,
+
+    @ColumnInfo(name = "total_cents")
+    val totalCents: Long,
+
+    @ColumnInfo(name = "payment_method")
+    val paymentMethod: String,
+
+    @ColumnInfo(name = "status")
+    val status: String,
+
+    @ColumnInfo(name = "operator_id")
+    val operatorId: String,
+
+    /** Efectivo entregado por el cliente. Solo para efectivo. */
+    @ColumnInfo(name = "cash_given_cents")
+    val cashGivenCents: Long?,
+
+    /** Devuelto. Invariante: `cashGiven - cashChange == totalCents`. */
+    @ColumnInfo(name = "cash_change_cents")
+    val cashChangeCents: Long?,
+
+    /** Identificador de la operación del proveedor de pago. */
+    @ColumnInfo(name = "psp_tx_id")
+    val pspTxId: String?,
+
+    @ColumnInfo(name = "psp_auth_code")
+    val pspAuthCode: String?,
+
+    /** Solo los 4 últimos dígitos. Nunca el número completo. */
+    @ColumnInfo(name = "card_last4")
+    val cardLast4: String?,
+
+    /** Referencia al registro fiscal si esta venta ya tiene uno. */
+    @ColumnInfo(name = "fiscal_record_id")
+    val fiscalRecordId: String?,
+
+    /** Estado de la sincronización con el servidor. Ver `SyncState`. */
+    @ColumnInfo(name = "sync_state")
+    val syncState: String,
+)

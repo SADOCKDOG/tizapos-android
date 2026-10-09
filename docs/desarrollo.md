@@ -1,0 +1,130 @@
+# Desarrollo
+
+## Requisitos
+
+| Herramienta | Versión | Comprobación |
+|---|---|---|
+| JDK | 17 o superior | `java -version` |
+| Android SDK | API 36 | `sdkmanager --list` |
+| Gradle | 9.5.0 (vía wrapper) | No hay que instalarlo |
+
+El JDK, el Android SDK y Gradle forman un triángulo cerrado de versiones. No se
+pueden subir versiones sin comprobar las tres. Ver
+[ADR 0001](adr/0001-stack-tecnologico.md).
+
+## Montar el entorno
+
+```bash
+git clone https://github.com/SADOCKDOG/LA_TERRAZA.git
+cd LA_TERRAZA
+```
+
+Crear `local.properties` con la ruta al SDK:
+
+```properties
+sdk.dir=C:/Users/tu-usuario/AppData/Local/Android/Sdk
+```
+
+> ⚠️ **Barras oblicuas, siempre.** En Windows, `C:\Users\...` rompe el build con
+> un error de «etiqueta del volumen no correcta». La causa no es la ruta: AGP lee
+> este fichero con `java.util.Properties`, que interpreta la `\U` como escape y
+> borra el separador. El resultado es `C:Users...`, que ya no es absoluta. Va
+> documentado con detalle en el ADR porque costó días encontrarlo.
+
+```bash
+./gradlew :app:testDebugUnitTest    # pruebas del dominio
+./gradlew :app:assembleDebug        # APK
+./gradlew clean                     # cuando algo raro pasa
+```
+
+En Windows: `gradlew.bat` en lugar de `./gradlew`.
+
+## Qué se puede probar sin hardware
+
+Casi todo:
+
+| Se prueba en la JVM | Necesita hardware |
+|---|---|
+| `money` — céntimos, IVA, redondeo | Impresora (fase 2) |
+| `cart` — líneas, descuentos, totales | Cámara (fase 3) |
+| `data/db` — DAOs con base en memoria | Red |
+
+Las pruebas de `data/db` usan una base Room en memoria, así que los DAOs se
+verifican sin dispositivo.
+
+## Probar en el dispositivo
+
+La app no se puede depurar sin `local.properties` y sin firma. Para una
+terminal real:
+
+1. Activar **Opciones de desarrollador** en la tablet.
+2. **Depuración por USB** activada.
+3. Conectar y aceptar la huella RSA.
+4. `./gradlew :app:installDebug`
+
+En una tablet sin acceso a Google Play Services, ML Kit **bundled** funciona;
+la variante que usa Play Services no. Ver [Hardware](hardware.md).
+
+## Qué se escribe y en qué orden
+
+Cada caso de uso se escribe con su prueba primero, y la prueba falla antes de
+escribir el código. El orden habitual:
+
+1. La prueba del dominio, en `app/src/test/`.
+2. El dominio, hasta que la prueba pasa.
+3. El DAO, con prueba de integración.
+4. El caso de uso, que orquesta puerto y adaptador.
+5. La pantalla, que solo llama al caso de uso.
+
+**La pantalla no contiene reglas de negocio.** Si aparece un `if` sobre precios
+o IVA en un `ViewModel` o en una función `Compose`, está en el sitio
+equivocado.
+
+## Convenciones
+
+| Regla | Motivo |
+|---|---|
+| Dominio sin imports de Android | Si se puede probar en 10 ms sin emulador, merece la pena |
+| Céntimos enteros, nunca `Double` | Ver [Modelo de datos](modelo-datos.md) |
+| `value class` para importes y estados | Tipado fuerte sin coste de boxing |
+| Los puertos los declara el dominio | Invertir eso invierte la arquitectura |
+| Sin `fallbackToDestructiveMigration()` | Puede borrar el histórico fiscal |
+| Comentarios que explican **por qué** | El *qué* ya está en el código |
+
+## Comprobaciones antes de subir cambios
+
+```bash
+./gradlew :app:testDebugUnitTest    # todo en verde
+./gradlew :app:assembleDebug        # compila
+python tools/scan_texto.py .        # sin texto corrupto
+```
+
+El escáner de texto existe porque el texto en castellano de este repositorio se
+ha escrito en muchos sitios y se han colado caracteres de otros alfabetos
+varias veces. Es una comprobación barata que evita un commit raro.
+
+## Estructura de ramas
+
+| Rama | Qué contiene |
+|---|---|
+| `main` | Lo que está desplegado |
+| `fase/N-descripcion` | El trabajo de una fase |
+
+Un cambio por fase. Un `main` con la fase 3 a medias y la 2 sin cerrar es un
+`main` que nadie sabe qué versión tiene.
+
+## Lo que todavía no hay
+
+Estos directorios están **declarados pero vacíos**, y es deliberado:
+
+| Falta | Cuándo |
+|---|---|
+| `ui/` | Fase 1 |
+| `application/` | Fase 1 |
+| `data/remoto/` | Fase 5 |
+| Módulos Hilt | Fase 1 |
+
+No se crean vacíos para «dejar la estructura lista». Una carpeta vacía sugiere
+que hay algo dentro que revisar y no lo hay.
+
+Ver [Arquitectura](arquitectura.md) y [Runbook](runbook.md).
