@@ -10,11 +10,20 @@ Necesitamos un TPV para Android que funcione **sin conexión**, guarde la venta 
 momento en que el cliente paga, y sincronice después. Es un monolito modular (§4 del
 documento de diseño), no microservicios: un solo terminal, un solo dispositivo.
 
+> **Actualización (2026-10-10):** el sistema pasa a tener un TPV Core y varias
+> comanderas en la red local ([ADR 0002](0002-core-y-comanderas.md)). El stack de
+> esta ADR no cambia: todos los dispositivos ejecutan la misma app.
+
 Dos restricciones del proyecto condicionan el stack desde el principio:
 
 1. **Sin dependencias de terceros para facturación ni pago.** Nada de SumUp ni
    similares. La impresora se habla por ESC/POS puro y el TPV implementa su propio
    SIF/VeriFactu (§6.5).
+
+   > **Matizada por [ADR 0003](0003-cobro-con-tarjeta.md):** cobrar con tarjeta
+   > exige siempre una entidad de pago, así que el pago se integra con Comercia y
+   > SumUp detrás de `CardPaymentPort`. Se mantiene sin terceros la
+   > **facturación**: el ticket y la cadena Veri*Factu los genera siempre nuestro SIF.
 2. **Fuente oficial para toda la normativa.** Las fechas de VeriFactu están
    confirmadas contra la AEAT, no de memoria.
 

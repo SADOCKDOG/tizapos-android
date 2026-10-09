@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-10-09
 **Estado:** Propuesta para revisión
-**Alcance:** Aplicación TPV (punto de venta) para tablet Android con hardware ya comprado por el bar
+**Alcance:** Aplicación TPV (punto de venta) para tablet Android con el hardware ya comprado por el bar
 
 ---
 
@@ -17,8 +17,8 @@ Este documento define la arquitectura completa: qué se reutiliza del prototipo 
 | # | Decisión | Motivo |
 |---|---|---|
 | D1 | Pantalla: **tablet Android** | El albarán incluye un soporte de iPad que queda sin uso |
-| D2 | Escala: **1 local, 1 terminal** | Evita la sobreingeniería de microservicios |
-| D3 | **Sin SumUp** — cobro con tarjeta mediante el SDK de otro proveedor | SumUp Air es un dispositivo cerrado, inservible para terceros |
+| D2 | ~~Escala: **1 local, 1 terminal**~~ | **Sustituida** por [ADR 0002](../adr/0002-core-y-comanderas.md): 1 local, un TPV Core en barra y varias comanderas en la LAN |
+| D3 | ~~**Sin SumUp** — cobro con tarjeta mediante el SDK de otro proveedor~~ | **Sustituida** por [ADR 0003](../adr/0003-cobro-con-tarjeta.md): Comercia (DX4000) y SumUp detrás de un mismo puerto. El motivo original era incorrecto: el Air sí tiene SDK |
 | D4 | **Facturación propia** (SIF propio adaptado al RRSIF) | Requisito del cliente; exige certificación AEAT |
 | D5 | Backend: **monolito modular** | Un solo despliegue con fronteras explícitas |
 | D6 | **Impresión por ESC/POS directo** (TCP 9100) | No existe Printer SDK de SumUp; Epson no obliga a su SDK |
@@ -39,7 +39,7 @@ cambia, solo cambia el despliegue.
 |---|---|---|
 | TI-C31CK50191 | Imprimante SumUp TMT30III (Epson TM-m30III) | **ESC/POS sobre TCP**, puerto 9100 |
 | TI-ECD330B-BLK | Cajón portamonedas APG ECD330B (negro) | Pulso `ESC p` a través del puerto DKD de la impresora |
-| TI-900602005 | SumUp Air, lector de tarjetas | **Fuera de alcance** — dispositivo cerrado, no reutilizable |
+| TI-900602005 | SumUp Air, lector de tarjetas | **Fuera de producción** — decisión del dueño, no técnica. Ver [ADR 0003](../adr/0003-cobro-con-tarjeta.md) |
 | TI-890020 | Soporte iPad SumUp | **Fuera de alcance** — el soporte de tablet ya existe por separado |
 
 ### 2.1 Impresora y cajón: un solo cable, un solo protocolo

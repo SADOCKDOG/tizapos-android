@@ -39,7 +39,11 @@ es explícito y siempre HALF_UP.
 **La tabla de tipos de IVA es configurable, no un enum fijo.** Un TPV que exige
 recompilar para subirlos no es operable.
 
-## Esquema local (Room v1)
+## Esquema local (Room v1, implementado)
+
+Es el esquema de la fase 0, pensado para un TPV de mostrador. La sección
+[Esquema de hostelería](#esquema-de-hostelería-previsto) describe lo que se le
+añade.
 
 ```
 products          11 columnas, 1 índice
@@ -47,9 +51,10 @@ products          11 columnas, 1 índice
   stock · min_stock_alert · barcode (único) · qr_code
   vat_rate · is_active
 
-sales             16 columnas, 3 índices
+sales             17 columnas, 4 índices, 1 FK
   id TEXT PK · ticket_number (único) · ts · subtotal_cents
   vat_cents · total_cents · payment_method · status · operator_id
+  shift_id FK → cash_shifts(id)
   cash_given_cents · cash_change_cents · psp_tx_id · psp_auth_code
   card_last4 · fiscal_record_id · sync_state
 
@@ -73,7 +78,162 @@ outbox             8 columnas, 2 índices
   created_ts · attempts · next_attempt_ts · last_error
 ```
 
-## Dos decisiones estructurales
+## Esquema de hostelería (previsto)
+
+Lo exige el paso a mesas, comanderas y puestos de preparación
+([ADR 0002](adr/0002-core-y-comanderas.md)) y el cobro con varios proveedores
+([ADR 0003](adr/0003-cobro-con-tarjeta.md)). **Todavía no está en el código.** Como
+el esquema sigue en `version = 1` y no hay ninguna instalación en producción, se
+incorpora a la v1 sin migración.
+
+Todos los identificadores son UUID en texto. Los que nacen en una comandera
+(cuentas y líneas) **se generan en la comandera**, para que un reintento no
+duplique nada.
+
+### Sala y cuentas
+
+```
+dining_areas      Zonas del local
+  id · name ("Interior", "Terraza") · sort_order · is_active
+
+tables            Mesas
+  id · area_id FK → dining_areas · name ("T4") · seats · sort_order · is_active
+
+orders            Cuentas abiertas (de mesa o de barra)
+  id · kind (MESA | BARRA) · table_id FK → tables (nulo en barra)
+  guests · status · version
+  opened_ts · opened_by_employee_id · opened_by_device_id
+  closed_ts · sale_id (nulo hasta cobrar)
+
+order_lines       Lo que se ha pedido
+  id · order_id FK → orders · product_id · name_snapshot
+  qty · unit_price_cents · vat_rate · notes ("sin cebolla")
+  course_id FK → courses · station_id FK → prep_stations
+  status · created_ts · created_by_employee_id · created_by_device_id
+  fired_ts · voided_ts · void_reason · sale_id
+```
+
+**Estados de `orders`:** `ABIERTA` → `PRECUENTA` → `COBRADA`, o `ANULADA`. La
+precuenta no cierra la cuenta: se pueden añadir líneas y vuelve a `ABIERTA`.
+
+**Estados de `order_lines`:** `PENDIENTE` (pedida, sin marchar) → `MARCHADA`
+(impresa en su puesto) → `SERVIDA`, o `ANULADA`. Una línea marchada no se borra:
+se anula con motivo, y la anulación se imprime en el puesto.
+
+**`version`:** cada cambio en la cuenta o en sus líneas incrementa la versión. La
+comandera envía la versión que conoce; si no coincide, el Core rechaza el cambio y
+le devuelve el estado actual.
+
+### Pases y puestos de preparación
+
+```
+courses           Pases configurables
+  id · name ("Primeros", "Segundos", "Postres") · sort_order
+  fire_on_send (bool) · hold_warning_minutes (nulo = sin aviso)
+
+prep_stations     Puestos
+  id · name ("Cocina", "Barra") · printer_id · backup_printer_id
+
+print_jobs        Cola de impresión del Core
+  id · printer_id · kind (COMANDA | ANULACION | PRECUENTA | TICKET | PRUEBA)
+  payload (bytes ESC/POS) · status · attempts · last_error
+  created_ts · printed_ts · source_id
+```
+
+- **`fire_on_send`:** el pase se marcha al enviar la comanda. Lo normal es que lo
+  tengan las bebidas y los primeros; los segundos esperan a que el camarero los
+  marche.
+- **`hold_warning_minutes`:** si un pase lleva más de esos minutos sin marchar, el
+  Core avisa al camarero. Es opcional.
+- El puesto de cada línea sale del producto (`products.station_id`), pero se
+  guarda en la línea para que un cambio en la carta no redirija comandas ya
+  enviadas.
+
+### Personal y dispositivos
+
+```
+employees         Empleados
+  id · name · role (GERENTE | CAMARERO | COCINA) · pin_hash · is_active
+
+devices           Dispositivos emparejados
+  id · name ("Móvil Ana") · role (CORE | COMANDERA)
+  token_hash · cert_fingerprint · default_employee_id
+  paired_ts · last_seen_ts · revoked_ts
+```
+
+El PIN y el token nunca se guardan en claro: solo su hash.
+
+### Inventario
+
+```
+stock_items       Lo que se compra y se gasta
+  id · name · base_unit (UD | ML | G) · location (COCINA | BARRA)
+  min_qty · is_active
+
+recipes           Escandallos: qué gasta cada producto vendido
+  product_id · stock_item_id · qty_per_unit
+
+stock_movements   Todo cambio de existencias
+  id · stock_item_id · kind (VENTA | MERMA | COMPRA | AJUSTE | INVENTARIO)
+  qty (con signo) · ts · employee_id · source_id · notes
+
+stock_counts      Recuentos físicos
+  id · location · ts · employee_id · status
+```
+
+- **El stock es la suma de los movimientos**, no un número que se sobrescribe. Así
+  se puede saber por qué ha cambiado.
+- **Se descuenta al marchar**, no al cobrar: lo que sale de cocina ya se ha
+  gastado aunque la cuenta se anule.
+- Un producto sin escandallo (por ejemplo, un refresco) se configura con un único
+  `stock_item` de 1 unidad.
+- La columna `products.stock` de la v1 queda sustituida por este modelo.
+
+### Cambios en la carta, las ventas y los pagos
+
+```
+products          + station_id FK → prep_stations · default_course_id FK → courses
+                  + allergens (pendiente de decidir)
+                  − stock · min_stock_alert (pasan a stock_items)
+
+sales             + order_id · device_id · employee_id
+                  − payment_method · psp_tx_id · psp_auth_code · card_last4
+                    (pasan a sale_payments)
+
+sale_payments     Pagos de una venta (uno o varios)
+  id · sale_id FK → sales · method (EFECTIVO | TARJETA | TARJETA_MANUAL)
+  amount_cents · provider (COMERCIA | SUMUP | nulo) · provider_tx_id
+  auth_code · card_last4 · attempt_id · cash_given_cents · cash_change_cents
+
+card_payment_attempts   Intentos de cobro con tarjeta
+  id · order_id · amount_cents · provider · provider_ref
+  status (IN_PROGRESS | APPROVED | DECLINED | CANCELLED | UNKNOWN)
+  created_ts · resolved_ts · raw_response · employee_id · device_id
+```
+
+- **`card_payment_attempts` se escribe antes de llamar al proveedor.** Es lo que
+  permite retomar un cobro tras un cierre inesperado y lo que impide lanzar un
+  segundo cobro mientras otro está sin resolver. Ver
+  [ADR 0003](adr/0003-cobro-con-tarjeta.md).
+- **`TARJETA_MANUAL`:** el cobro hecho directamente en el datáfono cuando falla la
+  integración. Lleva el número de operación en `provider_tx_id` y se revisa en el
+  cierre.
+
+### Dividir la cuenta
+
+| Caso | Resultado |
+|---|---|
+| **Por platos** (cada uno paga lo suyo) | Varias ventas, cada una con sus líneas. Cada una lleva su ticket y su registro fiscal |
+| **A partes iguales** | Una venta con varios `sale_payments` |
+| **Pago mixto** (parte en efectivo, parte con tarjeta) | Una venta con varios `sale_payments` |
+
+### Precuenta
+
+Es un resumen impreso para que el cliente revise la cuenta. Lleva la leyenda
+**"NO ES FACTURA"** y no genera registro fiscal. **Pendiente de validar con el
+asesor fiscal** que este tratamiento es correcto bajo Veri*Factu.
+
+## Decisiones estructurales
 
 ### 1. `sale_lines` en vez de un JSON
 

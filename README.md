@@ -3,9 +3,11 @@
 Sistema de punto de venta para **Bar La Terraza**, en Arroyomolinos de León
 (Huelva, Andalucía), España.
 
-Aplicación Android que **funciona sin conexión**, cobra, imprime ticket en una
-impresora térmica ya instalada y sincroniza con la nube en segundo plano. El
-negocio nunca deja de vender porque se caiga la fibra.
+Aplicación Android para **hostelería con servicio en mesa**: los camareros toman
+comandas en sus móviles (comanderas), que se imprimen en cocina y en barra, y la
+caja cobra en la tablet de barra (TPV Core). Todo funciona en la red local del
+bar: **el servicio nunca depende de internet**, y la nube se sincroniza en segundo
+plano.
 
 > **Estado: en construcción.** La fase 0 (cimientos) está completa y verificada.
 > Las demás fases están documentadas y planificadas, no implementadas.
@@ -20,8 +22,12 @@ negocio nunca deja de vender porque se caiga la fibra.
 | Obligación fiscal | **RRSIF / Veri*Factu** desde el **1 de julio de 2027** |
 | TicketBAI (País Vasco) | No aplica |
 | SII (Andalucía) | No aplica, por volumen |
-| Impresora | Epson TM-m30III, **por Wi-Fi**, ESC/POS sobre TCP 9100 |
-| Cajón | APG ECD330B, pulso de 24 V desde la impresora |
+| Zonas | Interior y terraza |
+| Dispositivos | Tablet Android en barra (Core) y móviles Android (comanderas) |
+| Impresora de barra | Epson TM-m30III, **por Wi-Fi**, ESC/POS sobre TCP 9100 |
+| Impresora de cocina | Epson TM-U220IIB (142), de impacto, **por comprar** |
+| Cajón | APG ECD330B, pulso de 24 V desde la impresora de barra |
+| Datáfono | Ingenico DX4000 de CaixaBank (Comercia), integración pendiente de la apiKey |
 
 Antes del 1 de julio de 2027 se está en *periodo de pruebas*, y no hay ninguna
 obligación activa. Ver [Documentación legal](docs/legal.md).
@@ -30,11 +36,17 @@ obligación activa. Ver [Documentación legal](docs/legal.md).
 
 ## Qué hace
 
-- **Venta** con carrito, descuentos y desglose de IVA
-- **Inventario** con control de stock y avisos de reposición
-- **Lectura de códigos** con la cámara (código de barras y QR), en el dispositivo
-- **Impresión de tickets** en la Epson TM-m30III del propio bar
+- **Mesas y cuentas** por zona, con número de comensales
+- **Comandas desde el móvil** del camarero, con **pases** configurables que se
+  marchan a cocina cuando toca
+- **Comandas impresas por puesto**: comida en cocina, bebida en barra
+- **Cobro en barra** de mesas y pedidos de barra, en efectivo o con tarjeta
+  (datáfono integrado), con división de cuenta
+- **Empleados y dispositivos** dados de alta por el gerente, con PIN
+- **Inventario** de cocina y de barra, con escandallos y mermas
+- **Impresión de tickets y precuentas** en la Epson TM-m30III de barra
 - **Apertura de cajón** de monedas
+- **Lectura de códigos** con la cámara (opcional, sin fecha)
 - **Turnos de caja** con arqueo y descuadre visible
 - **Sincronización en la nube** que nunca bloquea el cobro
 - **Facturación** con sistema propio adaptado al RRSIF (Veri*Factu)
@@ -43,9 +55,10 @@ obligación activa. Ver [Documentación legal](docs/legal.md).
 
 | No hace | Motivo |
 |---|---|
-| No usa SumUp | Decisión del cliente: sin terceros para la facturación ni el cobro |
-| No depende de internet para cobrar | Requisito: un corte de fibra no para el bar |
-| No es un microservicios | Un local, una terminal. Serían 7 unidades de despliegue para 3-5 usuarios |
+| No factura con terceros | El ticket y la cadena Veri*Factu los genera el propio TPV. El cobro con tarjeta sí pasa por la entidad de pago ([ADR 0003](docs/adr/0003-cobro-con-tarjeta.md)) |
+| No usa el SumUp Air en producción | Decisión del dueño: no quiere depender de SumUp. SumUp solo se usa como banco de pruebas |
+| No depende de internet para el servicio | Requisito: un corte de fibra no para el bar. Comanderas, impresoras y datáfono trabajan en la red local |
+| No es un microservicios | Un local, un Core y unas pocas comanderas. Serían 7 unidades de despliegue para 3-5 usuarios |
 
 El prototipo heredado **simulaba** el hardware con `delay()` y `random()`, y la
 nube no existía. Todo eso está documentado y reescrito en el diseño técnico.
@@ -59,17 +72,16 @@ nube no existía. Todo eso está documentado y reescrito en el diseño técnico.
 | [Diseño técnico completo](docs/diseno/README.md) | Referencia del proyecto |
 | [Arquitectura](docs/arquitectura.md) | Cómo está construido el sistema |
 | [Módulos](docs/modulos.md) | Qué hace cada parte y qué no hace |
-| [Hardware](docs/hardware.md) | Los dispositivos del albarán y su integración |
+| [Hardware](docs/hardware.md) | Los dispositivos, la red del bar y su integración |
 | [UI/UX y layout](docs/ui-ux.md) | Pantallas, criterios y accesibilidad |
 | [Modelo de datos](docs/modelo-datos.md) | Esquema, dinero e IVA |
 | [Funciones](docs/funciones.md) | Comportamiento por pantalla |
-| [API](docs/api.md) | Contrato del backend |
+| [API](docs/api.md) | API local Core ↔ comanderas y contrato del backend |
 | [Documentación legal](docs/legal.md) | Veri*Factu, RRSIF y obligaciones |
 | [Planificación](docs/planificacion.md) | Fases, entregables y riesgos |
 | [Desarrollo](docs/desarrollo.md) | Montar el entorno y trabajar en el código |
 | [Runbook](docs/runbook.md) | Qué hacer cuando algo falla en el bar |
 | [ADRs](docs/adr/) | Decisiones técnicas y su porqué |
-| [Albarán [retirado]](docs/ALBARAN-[retirado].jpg) | El documento original del hardware |
 | [Auditoría](docs/auditoria.md) | Qué falta para operar en el bar |
 
 ## Documento de diseño

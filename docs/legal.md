@@ -125,9 +125,12 @@ solo cambiar el adaptador `FiscalPort`.
 Este punto se resuelve **por arquitectura**, no por configuración:
 
 - El **PAN nunca pasa por nuestra app** ni se almacena en el dispositivo.
-- Se usa el **SDK alojado** del proveedor. Con un navegador embebido, nuestra app
-  entraría de pleno en el alcance PCI-DSS.
-- Solo se persisten `last4`, `psp_tx_id` y `psp_auth_code`.
+- La tarjeta se lee **en el datáfono** (DX4000 de Comercia o lector de SumUp).
+  La app solo le pide un importe y recibe el resultado, así que nunca ve los datos
+  de la tarjeta. Ver [ADR 0003](adr/0003-cobro-con-tarjeta.md).
+- Solo se persisten `card_last4`, `provider_tx_id` y `auth_code`.
+- Las **claves API** de los proveedores no se versionan: en desarrollo van en
+  `local.properties` y en el Core, cifradas con el Android Keystore.
 - Los logs **nunca** incluyen datos de tarjeta. Se aplica un filtro explícito en
   el interceptor de red, no por disciplina del desarrollador.
 
@@ -140,6 +143,12 @@ Este punto se resuelve **por arquitectura**, no por configuración:
 3. ¿Un bar que emite sobre todo tickets simplificados queda dentro de la
    obligación?
 4. NIF del negocio y datos fiscales del titular.
+5. ¿Es válida una **precuenta** (ticket informativo con la leyenda "NO ES
+   FACTURA") antes del cobro, o debe generar registro fiscal?
+6. Al **dividir una cuenta por platos**, ¿basta con una factura simplificada por
+   comensal?
+7. ¿Cómo deben registrarse las **anulaciones** de líneas ya servidas y las
+   invitaciones?
 
 ## Fuentes
 

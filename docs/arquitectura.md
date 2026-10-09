@@ -11,24 +11,24 @@ dispositivo antes de intentar hablar con nadie.
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │  PRESENTACIÓN — Jetpack Compose + Material 3                         │
-│  Venta · Inventario · Caja · Escáner · Configuración                 │
+│  Core: Sala · Cuenta · Cobro · Caja · Inventario · Gestión           │
+│  Comandera: Sala · Comanda · Mesa                                    │
 │  Accesibilidad: TalkBack, objetivos ≥48dp, contraste AA               │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │  StateFlow (flujo unidireccional)
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │  DOMINIO — Kotlin puro, sin dependencias de Android                  │
 │                                                                       │
-│  Venta · Inventario · Caja · Fiscal                                  │
+│  Sala · Cuenta · Pases · Venta · Pago · Caja · Inventario · Fiscal   │
 │                                                                       │
 │  PUERTOS (interfaces):                                               │
-│  CardPaymentPort · ReceiptPrinterPort · CashDrawerPort               │
-│  BarcodePort · FiscalPort · SyncPort                                 │
+│  CardPaymentPort · PrinterPort · FiscalPort · SyncPort · BarcodePort │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │  ADAPTADORES — implementaciones Android                              │
-│  PspAdapter · EscPosTcpAdapter · DrawerViaPrinterAdapter             │
-│  CameraXBarcodeAdapter · RoomRepository · WorkManagerSyncAdapter     │
+│  ComerciaRestAdapter · SumUpCloudAdapter · EscPosTcpAdapter          │
+│  Servidor y cliente LAN (Ktor) · RoomRepository · WorkManagerSync    │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │
 ┌───────────────────────────────▼──────────────────────────────────────┐
@@ -55,9 +55,23 @@ El dominio no sabe qué es Android ni qué es una base de datos. Eso permite:
 pago devuelve `PaymentResult` y el dominio, solo con ese resultado, actualiza el
 stock y cierra la venta en una transacción.
 
+## TPV Core y comanderas
+
+En el bar hay **un TPV Core** (la tablet de barra) y **varias comanderas** (móviles
+de los camareros), todos con la misma app. Ver
+[ADR 0002](adr/0002-core-y-comanderas.md).
+
+- **El Core es la única fuente de verdad:** guarda la base de datos, sirve una API
+  HTTP en la red local, gestiona la cola de impresión, habla con el datáfono y
+  lleva la cadena fiscal y la outbox.
+- **Las comanderas son clientes ligeros:** envían comandas al Core y reciben el
+  estado de las mesas en vivo. No guardan ventas ni datos fiscales.
+- **El servicio nunca depende de internet:** todo ocurre en la LAN del bar. La
+  nube solo recibe copia y alimenta el panel.
+
 ## Monolito modular, no microservicios
 
-Un local, una terminal, entre 3 y 5 usuarios concurrentes.
+Un local, un Core y unas pocas comanderas, entre 3 y 5 usuarios concurrentes.
 
 | | Microservicios | Monolito modular |
 |---|---|---|
@@ -88,7 +102,11 @@ botón de sincronización manual.
 ## La outbox: por qué no se pierde una venta
 
 El patrón **transactional outbox**. La venta y su entrada en la cola se escriben
-en la **misma transacción de Room**:
+en la **misma transacción de Room**.
+
+> Con el modelo de hostelería, el stock se descuenta **al marchar** la comanda,
+> no al cobrar ([modelo de datos](modelo-datos.md)). El paso 3 del esquema
+> siguiente pasa a la transacción de la marcha; el principio es el mismo.
 
 ```
 ┌── TRANSACCIÓN ÚNICA DE ROOM ──────────────────────────────────┐

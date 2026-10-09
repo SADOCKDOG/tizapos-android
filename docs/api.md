@@ -1,8 +1,86 @@
 # API
 
-Contrato del backend. **El diseño del contrato importa ahora, aunque el backend
-todavía no exista**: la app no se puede escribir contra un contrato que cambia
-cada semana.
+Hay **dos APIs**, con papeles muy distintos:
+
+| API | Entre | Para qué | ¿Bloquea el servicio si falla? |
+|---|---|---|---|
+| **Local** | Comanderas ↔ TPV Core, en la LAN del bar | Comandas, mesas, marcha | Sí: si cae, se pasa a la comanda en papel |
+| **Nube** | TPV Core → backend | Copia, informes, latido | **Nunca** |
+
+**El diseño de los contratos importa ahora, aunque no existan todavía**: la app no
+se puede escribir contra un contrato que cambia cada semana.
+
+---
+
+# API local (Core ↔ comanderas)
+
+Servidor **Ktor (CIO)** dentro de la app del Core. Decisión y motivos en el
+[ADR 0002](adr/0002-core-y-comanderas.md).
+
+## Descubrimiento y transporte
+
+- El Core se anuncia por **NSD/mDNS**; si no aparece, la comandera usa la **IP fija**
+  configurada.
+- **TLS** con el certificado del Core **fijado** en la comandera durante el
+  emparejamiento. Nada viaja en claro por el Wi-Fi.
+- Peticiones HTTP para las órdenes y un **WebSocket** para los eventos en vivo.
+
+## Emparejamiento
+
+```
+1. El gerente pulsa "Emparejar dispositivo" en el Core → muestra un QR
+   (dirección del Core, huella del certificado, código de un solo uso)
+2. La comandera lee el QR y envía su identificador
+3. El gerente confirma con su PIN en el Core
+4. El Core devuelve un token de dispositivo; la comandera lo guarda cifrado
+   con el Android Keystore
+```
+
+El token identifica **el dispositivo**; el **PIN** identifica al empleado que lo
+usa. Revocar el dispositivo en el Core invalida el token al instante.
+
+## Órdenes
+
+```http
+POST /lan/v1/orders/{orderId}/lines
+Authorization: Bearer <token-del-dispositivo>
+X-Employee-Session: <sesión abierta con PIN>
+
+{
+  "expected_version": 7,
+  "lines": [
+    { "id": "uuid-generado-en-la-comandera", "product_id": "...",
+      "qty": 2, "course_id": "...", "notes": "sin cebolla" }
+  ]
+}
+```
+
+| Situación | Respuesta | Qué hace la comandera |
+|---|---|---|
+| Versión correcta | `200` con la cuenta y `version: 8` | Marca la comanda como enviada |
+| Línea ya recibida (mismo UUID) | `200`, sin duplicar | Igual: **idempotente** |
+| Otra comandera cambió la cuenta | `409` con el estado actual | Muestra el estado y reintenta lo que falte |
+| Dispositivo revocado | `401` | Pide emparejar de nuevo |
+
+Otras órdenes, con el mismo esquema de versión: abrir mesa, cambiar comensales,
+marchar pase, anular línea (con permiso), pedir precuenta.
+
+**La comandera no cobra.** No hay órdenes de cobro en la API local.
+
+## Eventos (WebSocket)
+
+```json
+{ "type": "order.updated", "order_id": "...", "table_id": "...", "version": 8 }
+{ "type": "table.status",  "table_id": "...", "status": "OCCUPIED" }
+{ "type": "printer.status", "station": "COCINA", "reachable": false }
+```
+
+Al reconectar, la comandera pide el estado completo de sus mesas: no se fía de
+haber recibido todos los eventos.
+
+---
+
+# API de la nube (Core → backend)
 
 ## Principios
 
@@ -21,16 +99,17 @@ POST /v1/auth/token
 Content-Type: application/json
 
 {
-  "device_id": "uuid-de-la-terminal",
+  "device_id": "uuid-del-core",
   "secret": "..."
 }
 ```
 
 Respuesta: `{"access_token": "...", "expires_in": 86400}`
 
-**Un token por terminal, no por usuario.** Un bar con un camarero y un encargado
-no necesita RBAC sophistication; necesita que la tablet funcione sola y que el
-token no caduque en mitad de un servicio. El token se renueva con
+**Solo el Core habla con la nube, con un token propio.** Las comanderas nunca se
+conectan al backend. Los empleados y sus permisos se gestionan en el Core; la nube
+recibe el `employee_id` de cada venta, pero no autentica empleados. Lo importante
+es que el token no caduque en mitad de un servicio. El token se renueva con
 refresco automático y, si falla, la app **sigue vendiendo** y sincroniza luego.
 
 ## Venta
@@ -45,10 +124,14 @@ Idempotency-Key: <uuid-de-la-venta>
   "ticket_number": 1042,
   "ts": "2026-10-09T20:14:33Z",
   "total_cents": 1240,
-  "payment_method": "CASH",
-  "cash_given_cents": 2000,
-  "cash_change_cents": 760,
   "shift_id": "...",
+  "order_id": "...",
+  "employee_id": "...",
+  "device_id": "...",
+  "payments": [
+    { "method": "EFECTIVO", "amount_cents": 1240,
+      "cash_given_cents": 2000, "cash_change_cents": 760 }
+  ],
   "lines": [
     {
       "product_id": "...",
@@ -144,15 +227,18 @@ POST /v1/heartbeat
   "terminal_id": "...",
   "app_version": "1.0.0",
   "pending_sync": 3,
-  "printer_reachable": true,
+  "printers_reachable": { "BARRA": true, "COCINA": true },
+  "waiter_devices_connected": 3,
+  "open_orders": 5,
+  "card_attempts_unresolved": 0,
   "shift_open": true,
   "ts": "2026-10-09T20:15:00Z"
 }
 ```
 
 Cada 5 minutos. **Sin latido durante 30 minutos salta una alerta crítica.** Es la
-forma de detectar el fallo más frecuente en un TPV de un solo local: la terminal
-está apagada y nadie lo sabe hasta que un cliente pide pagar.
+forma de detectar el fallo más frecuente en un TPV de un solo local: el Core
+está apagado y nadie lo sabe hasta que un cliente pide pagar.
 
 ## Códigos de estado que importan
 
@@ -179,8 +265,9 @@ está apagada y nadie lo sabe hasta que un cliente pide pagar.
 ## Seguridad
 
 - Todo por **HTTPS** con validación de certificado.
-- **Nunca** datos de tarjeta: solo `last4`, `psp_tx_id`, `psp_auth_code`. El PAN
-  no pasa por esta API en ningún momento.
+- **Nunca** datos de tarjeta: solo `card_last4`, `provider_tx_id` y `auth_code`.
+  El número de tarjeta no sale del datáfono, así que no pasa por ninguna de las
+  dos APIs.
 - Filtro explícito de logs sobre el cuerpo de las peticiones.
 - Token en almacenamiento cifrado de Android, nunca en texto plano en
   preferencias.
@@ -189,7 +276,7 @@ está apagada y nadie lo sabe hasta que un cliente pide pagar.
 
 - **Endpoints de facturación.** El módulo fiscal es local y propio; la nube recibe
   el registro ya firmado, no lo genera.
-- **Gestión de usuarios.** Un local, una terminal.
+- **Gestión de usuarios.** Empleados y dispositivos se gestionan en el Core.
 - **Webhooks.** No hay nada más que notificar: la app pregunta.
 
 Ver [Arquitectura](arquitectura.md) y [Legal](legal.md).

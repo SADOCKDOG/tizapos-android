@@ -7,7 +7,82 @@ esperando.
 
 > **El bar sigue vendiendo.** Ninguna avería de este TPV impide cobrar en
 > efectivo. Lo que falla es la comodidad, la copia o el informe. Si alguien está
-> panicked, que siga cobrando y que se mire después.
+> nervioso, que siga cobrando y que se mire después.
+
+---
+
+## Comanda en papel (procedimiento de emergencia)
+
+Cuando las comanderas no llegan al Core (cae el Wi-Fi o el router) o el Core está
+parado, **se vuelve al papel** sin esperar a que se arregle:
+
+1. Los camareros apuntan la comanda en la libreta: **mesa, comensales, pase,
+   cantidades y notas**, y la llevan a mano a cocina y a barra.
+2. Se cobra en efectivo o en el datáfono **a mano**.
+3. Cuando vuelve el sistema, se pasan las comandas en papel a sus mesas en el
+   Core, para que la venta, el stock y la caja cuadren. La tarjeta cobrada a
+   mano se registra como **tarjeta (manual)**.
+4. Las hojas se guardan hasta el cierre de caja.
+
+**Libreta y bolígrafo siempre en la barra.** Este procedimiento solo sirve si se
+ha ensayado antes.
+
+---
+
+## Una comandera no conecta
+
+| Síntoma | Causa probable | Solución |
+|---|---|---|
+| "Sin conexión con el Core" en un móvil | Ese móvil ha perdido el Wi-Fi | Activar el Wi-Fi y comprobar que está en la red del bar, no en datos móviles |
+| Todas las comanderas sin conexión | Router o Wi-Fi caído, o el Core apagado | Mirar el Core; si está bien, reiniciar el router. Mientras, **comanda en papel** |
+| "Dispositivo no autorizado" | El dispositivo se revocó o no está emparejado | El gerente lo empareja de nuevo desde Gestión |
+| La comanda no aparece en la mesa | No llegó la confirmación del Core | La comandera reintenta sola; no volver a teclearla |
+
+## El Core está apagado o colgado
+
+**Todo depende de él.** Mientras no vuelve: comanda en papel.
+
+1. Enchufarlo y encenderlo. La app arranca sola y recupera las cuentas abiertas:
+   están guardadas en su base de datos.
+2. Comprobar que las comanderas vuelven a conectar.
+3. Pasar al Core lo apuntado en papel.
+
+**Prevención:** el Core va siempre enchufado y en el SAI, con la app exenta de la
+optimización de batería. Si deja de enviar latido, salta una alerta.
+
+## Se ha perdido un móvil de camarero
+
+1. El gerente **revoca el dispositivo** en Gestión. Deja de poder conectar al
+   instante.
+2. Si el camarero sigue trabajando, empareja otro móvil.
+
+El móvil perdido **no guarda ventas ni datos fiscales**: solo podía pedir cosas al
+Core, y ya no puede.
+
+---
+
+## La impresora de cocina no imprime
+
+1. Mirar la barra de estado del Core: dice qué impresora falla.
+2. Las comandas que no salen **se quedan en la cola** y se reintentan.
+3. Si no vuelve en un minuto, **desviar el puesto de cocina a la impresora de
+   respaldo** (la de barra) y llevar las comandas a mano.
+4. Después, seguir el diagnóstico de la sección siguiente.
+
+La TM-U220IIB es de impacto: si imprime muy claro, toca **cambiar la cinta**.
+
+---
+
+## El datáfono no responde o el resultado es dudoso
+
+| Situación | Qué hacer |
+|---|---|
+| El datáfono no conecta | Cobrar en el datáfono a mano y registrar **tarjeta (manual)** |
+| La app dice "resultado desconocido" | **No volver a cobrar.** Esperar a que la app consulte el estado; si no lo resuelve, mirar el último recibo del datáfono |
+| El cliente dice que se le ha cobrado dos veces | Revisar los intentos de esa cuenta y los recibos del datáfono antes de devolver nada |
+
+La app **no deja lanzar otro cobro** mientras haya un intento sin resolver. Ver
+[ADR 0003](adr/0003-cobro-con-tarjeta.md).
 
 ---
 
@@ -54,9 +129,12 @@ esperando.
 | Qué sigue funcionando | Qué deja de funcionar |
 |---|---|
 | Cobrar | Informes en la nube |
-| Imprimir tickets | Envío del parte diario |
-| Escaneo de códigos | Respaldo remoto |
+| Comanderas, comandas y mesas | Envío del parte diario |
+| Imprimir comandas y tickets | Respaldo remoto |
 | Arqueo de caja | La copia consolidada |
+
+Ojo: **sin internet no es lo mismo que sin Wi-Fi**. Si el router sigue
+encendido, la red local funciona y el servicio sigue entero.
 
 La app sigue vendiendo y la cola de sincronización crece. Cuando vuelve la
 conexión, sube sola.
@@ -114,7 +192,7 @@ abrir en vez de borrar los datos. Ver [Modelo de datos](modelo-datos.md).
 
 ---
 
-## Un código QR no se lee
+## Un código QR no se lee (escáner opcional)
 
 | Síntoma | Causa | Solución |
 |---|---|---|
@@ -130,8 +208,12 @@ Services.
 
 ## Desinstalar y reinstalar
 
-**Solo con autorización explícita.** Antes:
+En una **comandera** no hay riesgo: no guarda ventas. Basta con emparejarla de
+nuevo.
 
+En el **Core**, **solo con autorización explícita**. Antes:
+
+- [ ] No hay cuentas abiertas
 - [ ] La cola de sincronización está vacía
 - [ ] El turno de caja está cerrado
 - [ ] La base de datos está copiada

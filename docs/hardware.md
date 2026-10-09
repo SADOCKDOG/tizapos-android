@@ -1,23 +1,98 @@
 # Hardware
 
-## Equipos comprados a Tiller Systems (2023)
+> Los números de serie, de comercio y las fotos de los equipos están en `PRIVATE/`,
+> que no se versiona. Aquí solo figuran modelos y referencias comerciales.
+
+## Inventario
+
+### Equipos comprados a Tiller Systems (2023)
 
 | Referencia | Dispositivo | Estado |
 |---|---|---|
-| TI-C31CK50191 | Imprimora Epson TM-m30III | **Integrado** |
+| TI-C31CK50191 | Impresora Epson TM-m30III | **Integrado** (barra) |
 | TI-ECD330B-BLK | Cajón portamonedas APG ECD330B (negro) | **Integrado** |
-| TI-900602005 | SumUp Air, lector de tarjetas | Fuera de alcance |
-| TI-890020 | Soporte iPad SumUp | Fuera de alcance |
+| TI-900602005 | SumUp Air, lector de tarjetas | Fuera de producción |
+| TI-890020 | Soporte iPad SumUp | No se usa |
 
-**Por qué SumUp queda fuera:** es un dispositivo cerrado que no se puede integrar
-con software de terceros. Y la decisión del cliente es explícita: sin terceros
-para facturación ni cobro. El pago con tarjeta se hará con otro proveedor cuyo
-SDK sí se pueda integrar.
+**Por qué el SumUp Air queda fuera de producción:** el dueño no tiene cuenta SumUp
+y no quiere depender de SumUp para cobrar. No es un problema técnico: SumUp
+publica un SDK de Android que admite el Air. Un lector SumUp solo cobra con una
+cuenta SumUp; no se puede reutilizar con otro proveedor ni con otro firmware.
+Ver [ADR 0003](adr/0003-cobro-con-tarjeta.md).
 
-**Por qué el soporte de iPad no se usa:** la pantalla es una tablet Android, y el
+**Por qué el soporte de iPad no se usa:** el Core es una tablet Android, y el
 soporte de tablet ya existe por separado.
 
-## Impresora y cajón: un solo cable
+### Otros equipos
+
+| Dispositivo | Estado |
+|---|---|
+| Datáfono **Ingenico AXIUM DX4000** (CaixaBank, operado por Comercia Global Payments) | **Producción.** Integración con la InStore Payment API pendiente de la apiKey ([ADR 0003](adr/0003-cobro-con-tarjeta.md)) |
+| Impresora de cocina **Epson TM-U220IIB (142)** | **Por comprar** |
+| Tablet Android (TPV Core) | Existente |
+| Móviles Android (comanderas) | Los que dé de alta el gerente |
+| Router Wi-Fi del bar | Existente. Pasa a ser infraestructura crítica |
+| SAI para router y Core | **Recomendado**, por decidir |
+
+## Topología
+
+El **TPV Core** (tablet de barra) es el único que habla con las impresoras y el
+datáfono. Las comanderas solo hablan con el Core. Ver
+[ADR 0002](adr/0002-core-y-comanderas.md).
+
+```
+ Comanderas ──Wi-Fi──► TPV Core ──TCP 9100──► Epson TM-m30III (barra) ──RJ-11──► Cajón APG
+                          │
+                          ├──TCP 9100──► Epson TM-U220IIB (cocina)
+                          │
+                          └──HTTPS :3000──► Datáfono DX4000
+```
+
+### Enrutado por puesto de preparación
+
+Cada producto pertenece a un **puesto** (cocina o barra), y cada puesto tiene una
+impresora principal y una de respaldo:
+
+| Puesto | Imprime | Impresora | Respaldo |
+|---|---|---|---|
+| Cocina | Comandas de comida, por pase | TM-U220IIB | TM-m30III (barra) |
+| Barra | Comandas de bebida, precuentas, tickets | TM-m30III | — |
+
+Si la impresora de cocina no responde tras los reintentos, el Core avisa en barra
+y ofrece reimprimir allí la comanda.
+
+## Impresora de cocina: Epson TM-U220IIB (142)
+
+| Característica | Valor |
+|---|---|
+| Tecnología | **Impacto** (matricial), no térmica |
+| Interfaces | **Ethernet + USB** |
+| Cortador | Automático |
+| Papel | Rollo de **76 mm** (no el de 80 mm térmico de barra) |
+| Color | Gris oscuro |
+| Precio | 474,31 € con IVA (comparativa de Epson España) |
+
+**Por qué de impacto:** el papel térmico se oscurece con el calor de la cocina y
+los tickets se vuelven ilegibles. La de impacto aguanta calor, grasa y vapor.
+
+**Por qué esta variante:**
+
+- La **(141)** es idéntica pero blanca, y en cocina se ensucia enseguida.
+- La **102P0** tiene interfaz paralela y no tiene cortador.
+
+**Red:** ninguna de las variantes de la comparativa tiene Wi-Fi. Hay dos opciones:
+
+1. **Cable Ethernet** desde el router hasta la cocina. Es la opción más fiable.
+2. **Puente Wi-Fi a Ethernet** junto a la impresora. Es más fácil de instalar,
+   pero añade un aparato que puede fallar.
+
+En los dos casos, la impresora necesita **IP fija**.
+
+**Codificación:** la TM-U220 también habla ESC/POS, así que comparte driver con la
+de barra. Su ancho de línea es menor (33 o 40 caracteres según la fuente, frente a
+los 48 de la de barra), y el formateador de comandas lo tiene que tener en cuenta.
+
+## Impresora de barra y cajón: un solo cable
 
 El cajón APG **no tiene electrónica propia**: es un mecanismo electromecánico que
 se acciona con un pulso de 24 V. Su conector RJ-11 va a la impresora, no a la
@@ -26,24 +101,21 @@ ESC/POS al final del ticket.
 
 ```
 ┌──────────────┐   Wi-Fi, TCP 9100 ┌────────────────────┐   RJ-11 24V   ┌──────────┐
-│  TPV Android │ ───────────────► │ Epson TM-m30III    │ ────────────► │ APG      │
-│  (cliente)   │    ESC/POS:9100  │ (impresora + DKD)  │   pulso       │ ECD330B  │
+│  TPV Core    │ ───────────────► │ Epson TM-m30III    │ ────────────► │ APG      │
+│  (tablet)    │    ESC/POS:9100  │ (impresora + DKD)  │   pulso       │ ECD330B  │
 └──────────────┘                   └────────────────────┘                └──────────┘
 ```
 
-Esto reduce la integración de tres periféricos a **un driver**.
-
-**El enlace es por Wi-Fi** (decidido por el cliente). No cambia el protocolo: el
-ESC/POS sobre TCP 9100 ya estaba diseñado para red, así que el diseño original no
-necesita cambios. Lo que sí exige es que **tablet e impresora estén en la misma
-red** y que la impresora tenga **IP fija** para que el TPV sepa a dónde enviar.
+**El enlace es por Wi-Fi** (decidido por el cliente). No cambia el protocolo:
+ESC/POS sobre TCP 9100 ya funciona en red. Lo que exige es que **el Core y la
+impresora estén en la misma red** y que la impresora tenga **IP fija**.
 
 ## Secuencia de una venta en efectivo
 
 ```
 TPV                    Impresora                  Cajón
  │                        │                        │
- │── ESC $ (init) ───────►│                        │
+ │── ESC @ (init) ───────►│                        │
  │── texto del ticket ───►│  imprime               │
  │── GS V 66 0 (corte) ──►│  corta papel           │
  │── ESC p 0 25 250 ─────►───── pulso 24V ──────►│  ABRE
@@ -53,11 +125,10 @@ TPV                    Impresora                  Cajón
 
 ## Detalles que importan
 
-**Puerto.** 9100, el estándar de ESC/POS sobre TCP. La impresora y la tablet
-tienen que estar **en la misma red**, con la impresora con **IP fija**.
+**Puerto.** 9100, el estándar de ESC/POS sobre TCP, en las dos impresoras.
 
 **Codificación: CP437, no UTF-8.** Es el juego de caracteres original de las
-impresoras térmicas. Enviar UTF-8 produce `Ã±` donde debería decir `niño`. No
+impresoras de tickets. Enviar UTF-8 produce `Ã±` donde debería decir `niño`. No
 falla en las pruebas hasta que un producto trae una `ñ`.
 
 **Bytes del cajón.** `ESC p 0 25 250` = `0x1B 0x70 0x00 0x19 0xFA`.
@@ -66,30 +137,33 @@ falla en las pruebas hasta que un producto trae una `ñ`.
 
 ## Reintentos de impresión
 
-3 intentos con retroceso: 0 s, 2 s, 5 s. Tras el tercero, la venta **se conserva**
-y el ticket queda pendiente de reimpresión manual.
+3 intentos con retroceso: 0 s, 2 s, 5 s. Tras el tercero, el trabajo queda en la
+cola como fallido, la venta **se conserva**, y el ticket o la comanda quedan
+pendientes de reimpresión (en la impresora de respaldo, si es de cocina).
 
 **Regla:** si la impresión falla, la venta sigue siendo válida. Perder una venta
 por un fallo de papel es peor que emitir un ticket de más.
 
 ## Diagnóstico
 
-Configuración → **Imprimir de prueba**. Emite un ticket corto con la IP, el estado
-de conexión y la versión de la impresora. Es la herramienta número uno de soporte.
+Configuración → **Imprimir de prueba**, para cada impresora. Emite un ticket corto
+con la IP, el estado de conexión y el puesto. Es la herramienta número uno de
+soporte.
 
-## Cámara
+## Cámara (opcional)
 
-La tablet usa su propia cámara trasera con CameraX + ML Kit Barcode **en el
-dispositivo** (bundled), no Cloud Vision. Sin coste por escaneo, sin latencia y
-**funciona sin conexión**, que es el requisito principal.
+Si se usa, la tablet usa su propia cámara trasera con CameraX + ML Kit Barcode
+**en el dispositivo** (bundled), no Cloud Vision. Sin coste por escaneo, sin
+latencia y **funciona sin conexión**.
 
 ## Lo que hay que decidir antes de instalar
 
-- [x] ~~¿En qué red está la impresora?~~ **Por Wi-Fi** (decidido)
-- [ ] **¿Qué IP tiene la impresora?** (única decisión de red que queda)
-- [ ] Asignar **IP fija** a la impresora antes del día de instalar
-- [x] ~~Confirmar que la tablet y la impresora comparten red~~ **Sí: Wi-Fi**
-
-De la conexión solo queda la **IP**. El resto está decidido.
+- [x] ~~¿En qué red está la impresora de barra?~~ **Por Wi-Fi** (decidido)
+- [ ] **IP fija** de la impresora de barra
+- [ ] **Comprar la TM-U220IIB (142)** para cocina
+- [ ] **Red de la cocina:** cable Ethernet o puente Wi-Fi
+- [ ] **IP fija** de la impresora de cocina
+- [ ] **IP fija** del Core y del datáfono
+- [ ] **SAI** para router y Core
 
 Ver [Runbook](runbook.md) para diagnóstico de problemas de impresión.

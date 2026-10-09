@@ -32,7 +32,17 @@ lo que se decidió.
 
 ## Estado
 
-Las secciones 1 a 14 describen el diseño que se está construyendo. La 6.5
-(fiscal) y la 8 (pago con tarjeta) están **a la espera de una decisión externa**
-— un asesor fiscal y un contrato con un proveedor. No están cerradas porque no
-se pueden cerrar: ver [Legal](../legal.md) y [Planificación](../planificacion.md).
+El documento describe un **TPV de mostrador con una sola terminal**. El
+2026-10-10 dos decisiones lo sustituyeron en parte, y no se reescribe: se
+conserva como registro de lo que se pensó.
+
+| Parte del diseño | Sustituida por |
+|---|---|
+| Una terminal, venta en mostrador (D2, §4, §7) | [ADR 0002](../adr/0002-core-y-comanderas.md): TPV Core en barra, comanderas, mesas y pases |
+| Pago con un PSP y SDK alojado (D3, §8) | [ADR 0003](../adr/0003-cobro-con-tarjeta.md): `CardPaymentPort` con Comercia (DX4000) y SumUp de pruebas |
+| Esquema de mostrador (§6) | [Modelo de datos](../modelo-datos.md), sección de hostelería |
+| Fases (§15) | [Planificación](../planificacion.md) |
+
+Lo demás (dinero en céntimos, outbox, idempotencia, impresión ESC/POS, fiscal)
+sigue vigente. La 6.5 (fiscal) está **a la espera del asesor fiscal**: ver
+[Legal](../legal.md) y [Planificación](../planificacion.md).

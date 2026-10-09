@@ -7,24 +7,38 @@ tener algo que probar en el bar.
 
 ## Fases
 
+El 2026-10-10 el proyecto pasó de TPV de mostrador a **hostelería con mesas y
+comanderas** ([ADR 0002](adr/0002-core-y-comanderas.md)) y a **dos proveedores de
+cobro con tarjeta** ([ADR 0003](adr/0003-cobro-con-tarjeta.md)). Las fases se
+reordenaron en consecuencia.
+
 | Fase | Contenido | Depende de | Entregable verificable | Estado |
 |---|---|---|---|---|
-| **0. Cimientos** | Proyecto en `es.laterraza.tpv`, dominio puro, `Cents`, esquema Room con `sale_lines` | — | Pruebas del dominio en verde | ✅ **Hecha** |
-| **1. Venta e inventario** | Pantalla de venta, carrito, totales, IVA, stock | 0 | **Se vende sin hardware** | Pendiente |
-| **2. Impresión y cajón** | `EscPosTcpAdapter`, corte, pulso de cajón, reintentos | 1 | **Ticket real y cajón que abre** | Pendiente |
-| **3. QR y cámara** | CameraX + ML Kit, antirrebote, búsqueda por código | 1 | Escaneo real de un código | Pendiente |
-| **4. Caja** | Turnos, arqueo, descuadres | 1 | Cierre de caja con descuadre visible | Pendiente |
-| **5. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
-| **6. Pago con tarjeta** | `CardPaymentPort` y adaptador del proveedor | **Contrato firmado** | Cobro real contra tarjeta | Bloqueada |
-| **7. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | Bloqueada |
+| **0. Cimientos** | Proyecto en `es.laterraza.tpv`, dominio puro, `Cents`, esquema Room cifrado | — | Pruebas del dominio en verde | ✅ **Hecha** |
+| **1. Carta, mesas y cuentas** | Esquema de hostelería, carta con puestos y pases, zonas y mesas, cuentas abiertas en el Core, cobro en efectivo | 0 | **Se abre una mesa, se pide y se cobra en la tablet, sin hardware** | Pendiente |
+| **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | Pendiente |
+| **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | Pendiente |
+| **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | Pendiente |
+| **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | Pendiente |
+| **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | En parte bloqueada |
+| **7. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
+| **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | Bloqueada |
+| Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
-**Las fases 1 a 5 no dependen de ninguna decisión externa.** Las 6 y 7 están
-bloqueadas por un contrato y por un asesor, y por eso van al final.
+**Solo dos cosas dependen de terceros:** el adaptador de Comercia (la apiKey) y la
+fase fiscal (el asesor). Todo lo demás se puede construir ya. El cobro con tarjeta
+se puede desarrollar y probar entero contra el sandbox de SumUp antes de que
+llegue la apiKey.
 
-**Por qué este orden.** La fase 2 entrega más valor por hora de trabajo que
-ninguna otra: convierte el prototipo en algo que **imprime de verdad** y demuestra
-que la integración ESC/POS funciona sobre el hardware real, antes de que haya nada
-más construido encima.
+**Por qué este orden.**
+
+- **Primero el Core solo (fase 1).** Mesas, cuentas y cobro funcionan en la tablet
+  de barra sin red ni impresoras. Es la base de todo lo demás y se prueba sin
+  hardware.
+- **Después la impresión (fase 2).** Una comanda que no sale en cocina no sirve de
+  nada, y la impresión es la integración con hardware más arriesgada.
+- **Después las comanderas (fase 3).** Son clientes del Core: cuando llegan, el
+  Core ya sabe gestionar cuentas e imprimir.
 
 ## Estado de la fase 0
 
@@ -40,16 +54,21 @@ más construido encima.
 
 ## Decisiones abiertas
 
-Ninguna bloquea las fases 1 a 5.
-
-| # | Pregunta | Bloquea | Cuándo |
-|---|---|---|---|
-| 1 | ¿Qué proveedor de pagos? Necesitamos SDK y contrato | 6 | Antes de la 6 |
-| 2 | ¿El asesor fiscal autoriza software propio? | 7 | Antes de la 7 |
-| 3 | ~~¿En qué red está la impresora?~~ **Resuelto: Wi-Fi.** Falta solo la **IP** | 2 | Antes de instalar |
-| 4 | NIF del negocio y datos fiscales del titular | 1, 7 | Antes de emitir |
-| 5 | ¿Qué roles de usuario habrá? (camarero, encargado) | 4 | Antes de la 4 |
-| 6 | Carta de productos y precios para la carga inicial | 1 | Antes de la 1 |
+| # | Pregunta | Quién | Bloquea | Cuándo |
+|---|---|---|---|---|
+| 1 | **apiKey de Comercia** para la InStore Payment API, y si el DX4000 portátil la admite | Titular → Comercia | 6 (Comercia) | Pedirla ya: tarda unos 21 días |
+| 2 | ¿El asesor fiscal autoriza software propio? ¿Es válida la precuenta "NO ES FACTURA"? | Asesor | 8 | Antes de la 8 |
+| 3 | NIF del negocio y datos fiscales del titular | Titular | 1, 8 | Antes de emitir |
+| 4 | Carta de productos y precios, con puesto (cocina o barra) y pase de cada uno | Gerente | 1 | Antes de la 1 |
+| 5 | **Mesas por zona** (interior y terraza) y sus nombres | Gerente | 1 | Antes de la 1 |
+| 6 | **Pases por defecto** (¿primeros, segundos, postres?) | Gerente y cocina | 1 | Antes de la 1 |
+| 7 | **Política de marcha:** qué pases salen al enviar y cuáles espera el camarero; si hay aviso por tiempo | Gerente, cocina y camareros | 3 | Antes de la 3 |
+| 8 | **Roles y permisos:** quién anula, quién invita, quién abre el cajón, quién cierra caja | Gerente | 4 | Antes de la 4 |
+| 9 | **Alérgenos en la carta:** ¿se gestionan en el TPV y se imprimen en la comanda? | Gerente | 1 | Antes de la 1 |
+| 10 | **Comprar la TM-U220IIB (142)** para cocina | Titular | 2 (cocina) | Antes de la 2 |
+| 11 | **Red de la cocina:** cable Ethernet o puente Wi-Fi | Titular | 2 (cocina) | Antes de instalar |
+| 12 | **IP fijas** de impresoras, Core y datáfono | Instalador | 2, 3, 6 | Antes de instalar |
+| 13 | **SAI** para router y Core | Titular | — | Antes de abrir con el sistema |
 
 ### Decisiones cerradas
 
@@ -58,7 +77,10 @@ Ninguna bloquea las fases 1 a 5.
 | ¿SL o autónomo? | **Autónomo** | El RRSIF es obligatorio desde el **1 de julio de 2027**, no desde el 1 de enero. La fase 7 tiene tres meses de margen sobre la fecha que se suponía. Ver [legal](legal.md) |
 | ¿Cifrar la base de datos? | **Sí, SQLCipher** | Implementado en la fase 0. `PassphraseManager` la envuelve con una clave del Android Keystore |
 | ¿`shift_id` en `SaleEntity` ahora? | **Sí** | Implementado en la fase 0, con el esquema aún en `version = 1`. Añadirlo después habría costado una `Migration` |
-| ¿Cómo se conecta la impresora? | **Por Wi-Fi** | ESC/POS sobre TCP 9100, como ya estaba diseñado. La tablet y la impresora comparten red y la impresora necesita **IP fija** |
+| ¿Cómo se conecta la impresora de barra? | **Por Wi-Fi** | ESC/POS sobre TCP 9100, como ya estaba diseñado. El Core y la impresora comparten red y la impresora necesita **IP fija** |
+| ¿Mostrador o servicio en mesa? | **Mesas, con comanderas Android y un Core en barra** | [ADR 0002](adr/0002-core-y-comanderas.md). Nuevo modelo de datos y nuevas fases |
+| ¿Qué proveedores de pago? | **Comercia (DX4000) en producción y SumUp como banco de pruebas**, detrás de un mismo puerto | [ADR 0003](adr/0003-cobro-con-tarjeta.md). El SumUp Air no se usa en producción: el dueño no quiere depender de SumUp |
+| ¿Impresora de cocina? | **Epson TM-U220IIB (142)**, de impacto | Aguanta el calor de cocina. Necesita Ethernet o un puente Wi-Fi. Ver [hardware](hardware.md) |
 
 ## Riesgos
 
@@ -66,9 +88,13 @@ Ninguna bloquea las fases 1 a 5.
 |---|---|---|
 | Que el prototipo se interprete como producto terminado | Se instala y falla el primer día | Los drivers son `delay()`, la nube no existe. Ver [Diagnóstico](diseno/2026-10-09-terraza-tpv-design.md) §3 |
 | El formato RRSIF se implementa mal | Cadena inválida, facturas rechazadas | Partir del XSD oficial, no deducirlo. Validar con el asesor antes de emitir |
-| El proveedor de pago tarda | Fase 6 bloqueada | `CardPaymentPort` permite cobrar en efectivo mientras tanto |
-| La impresora no está en red el día de instalación | Fase 2 bloqueada | Diagnóstico previo e **IP fija** antes del día de instalar |
-| La tablet se queda sin batería o se apaga | Se para el local | Bloqueo de pantalla con espera larga y aviso de carga |
+| La apiKey de Comercia tarda o el DX4000 no admite la API | Sin cobro integrado con el datáfono | Desarrollo completo contra el sandbox de SumUp; mientras tanto, cobro en el datáfono y registro como "tarjeta (manual)" |
+| Cobrar dos veces por un resultado desconocido del datáfono | Cargo duplicado al cliente | Intento guardado antes de llamar al proveedor; no se lanza otro mientras haya uno sin resolver ([ADR 0003](adr/0003-cobro-con-tarjeta.md)) |
+| Cae el router o el Wi-Fi en pleno servicio | Comanderas e impresoras sin conexión | Router y Core en SAI; comanda en papel como procedimiento de emergencia |
+| Dos camareros modifican la misma mesa | Platos duplicados o perdidos | UUID por línea generado en la comandera y versión por cuenta |
+| La impresora de cocina no responde | La cocina no recibe comandas | Cola con reintentos, aviso en barra y reimpresión en la de barra |
+| Una impresora no está en red el día de instalación | Fase 2 bloqueada | Diagnóstico previo e **IP fija** antes del día de instalar |
+| El Core se apaga o se queda sin batería | Se para todo el servicio | Siempre enchufado, servicio en primer plano, exento de optimización de batería, latido con alerta |
 | `fallbackToDestructiveMigration()` en producción | **Borrado de datos** | Eliminado en la fase 0; migraciones explícitas |
 
 ## Rendimiento: qué importa
@@ -81,6 +107,8 @@ medir lo que no importa.
 |---|---|
 | Abrir la pantalla de venta | < 300 ms |
 | Añadir un producto al carrito | < 50 ms |
+| Enviar una comanda desde la comandera hasta que el Core la confirma | < 500 ms |
+| Ver en una comandera un cambio hecho en otra | < 1 s |
 | Calcular el total con 30 líneas | < 10 ms |
 | Enviar el ticket e imprimir | < 1,5 s |
 | Cerrar la venta completa | < 2 s |
@@ -94,11 +122,12 @@ cobrar):
 AVISO     Cola de sincronización con más de 50 ventas pendientes de más de 1 hora
 AVISO     Descuadre de caja superior a 5 € en un turno
 AVISO     Impresora inaccesible durante más de 15 minutos
+AVISO     Intento de cobro con tarjeta sin resolver durante más de 10 minutos
 CRÍTICA   Terminal sin latido durante más de 30 minutos
 CRÍTICA   Backend caído
 ```
 
-**Latido de la terminal.** La tablet envía un latido cada 5 minutos. Si pasan 30
+**Latido del Core.** La tablet de barra envía un latido cada 5 minutos. Si pasan 30
 sin recibir ninguno, salta la alerta crítica. Detecta el caso más grave y más
 frecuente en un TPV de un solo local: **la tablet está apagada y nadie lo sabe
 hasta que un cliente pide pagar.**

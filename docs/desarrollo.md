@@ -31,6 +31,26 @@ sdk.dir=C:/Users/tu-usuario/AppData/Local/Android/Sdk
 > borra el separador. El resultado es `C:Users...`, que ya no es absoluta. Va
 > documentado con detalle en el ADR porque costó días encontrarlo.
 
+### Claves de los proveedores de pago
+
+Para probar el cobro con tarjeta (fase 6), las claves de desarrollo van **también
+en `local.properties`**, que está ignorado por git:
+
+```properties
+sumup.apiKey=...           # clave de la cuenta sandbox de SumUp
+sumup.merchantCode=...
+comercia.apiKey=...        # cuando Comercia la entregue
+```
+
+> ⚠️ **Nunca** en `build.gradle.kts`, en el código ni en un fichero versionado.
+> Este repositorio es público. Sin estas claves la app usa `FakeCardPayment` y
+> todo lo demás funciona igual. En el Core de producción las claves se
+> introducen en Gestión y se guardan cifradas con el Android Keystore. Ver
+> [ADR 0003](adr/0003-cobro-con-tarjeta.md).
+
+La documentación interna del bar (albaranes, números de serie y de comercio,
+borradores de correo) vive en `PRIVATE/`, también ignorada por git.
+
 ```bash
 ./gradlew :app:testDebugUnitTest    # pruebas del dominio
 ./gradlew :app:assembleDebug        # APK
@@ -45,12 +65,15 @@ Casi todo:
 
 | Se prueba en la JVM | Necesita hardware |
 |---|---|
-| `money` — céntimos, IVA, redondeo | Impresora (fase 2) |
-| `cart` — líneas, descuentos, totales | Cámara (fase 3) |
-| `data/db` — DAOs con base en memoria | Red |
+| `money` — céntimos, IVA, redondeo | Impresoras (fase 2) |
+| `cart` — líneas, descuentos, totales | Comanderas en la red del bar (fase 3) |
+| `data/db` — DAOs con base en memoria | Datáfono DX4000 (fase 6) |
+| API local Core ↔ comandera, con el servidor en un puerto local | Cámara (opcional) |
+| Cobro con tarjeta contra `FakeCardPayment` | |
 
 Las pruebas de `data/db` usan una base Room en memoria, así que los DAOs se
-verifican sin dispositivo.
+verifican sin dispositivo. El cobro con tarjeta se prueba de verdad contra el
+**sandbox de SumUp** sin datáfono físico.
 
 ## Probar en el dispositivo
 
@@ -119,12 +142,15 @@ Estos directorios están **declarados pero vacíos**, y es deliberado:
 
 | Falta | Cuándo |
 |---|---|
-| `domain/venta/` | Fase 1 |
-| `domain/turno/` | Fase 4 |
-| `domain/producto/` | Fase 1 |
+| `domain/sala/`, `domain/cuenta/`, `domain/venta/` | Fase 1 |
 | `application/` (puertos y casos de uso) | Fase 1 |
-| `ui/` (las 5 pantallas) | Fase 1 |
-| `data/remoto/` (sincronización) | Fase 5 |
+| `ui/core/` | Fase 1 |
+| `data/impresion/` | Fase 2 |
+| `data/lan/`, `ui/comandera/` | Fase 3 |
+| `domain/turno/` | Fase 4 |
+| `domain/inventario/` | Fase 5 |
+| `data/pago/` | Fase 6 |
+| `data/remoto/` (sincronización) | Fase 7 |
 | Módulos Hilt | Fase 1 |
 | `res/` (tema, icono, cadenas) | Fase 1 |
 
