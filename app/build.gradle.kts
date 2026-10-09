@@ -1,7 +1,12 @@
 plugins {
     alias(libs.plugins.android.application)
-    // Necesario porque android.builtInKotlin=false: KSP (Room, Hilt) no
-    // funciona con el Kotlin integrado de AGP 9.
+    // El plugin clásico de Kotlin, no el Kotlin integrado de AGP.
+    //
+    // AGP 9 elimina `kotlin-android` y trae su propio Kotlin, que es
+    // incompatible con KSP. KSP es imprescindible: lo necesitan Room y Hilt.
+    // Con AGP 8.13 el comportamiento por defecto ya es este, así que no hace
+    // falta poner `android.builtInKotlin=false` en gradle.properties: el valor
+    // por defecto ya es el correcto. Ver docs/adr/0001-stack-tecnologico.md.
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
@@ -40,7 +45,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // Con android.builtInKotlin=false vuelve el bloque clásico de Kotlin.
+    // Bloque clásico de Kotlin, disponible porque se usa el plugin
+    // kotlin-android en lugar del Kotlin integrado de AGP.
     kotlinOptions {
         jvmTarget = "17"
     }

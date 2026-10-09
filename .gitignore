@@ -37,11 +37,9 @@ keystore.properties
 captures/
 
 # ---------------------------------------------------------------------------
-# Alcance: estos patrones son relativos a ESTA carpeta. El repositorio git real
-# está un nivel arriba (C:\Users\yo\repo), y este fichero no se aplica a rutas de
-# fuera. Para que estas reglas protegieran el repositorio entero habría que
-# moverlas al .gitignore de la raíz, con prefijo LA_TERRAZA/.
+# Alcance: este repositorio ES LA_TERRAZA. Estos patrones son relativos a esta
+# carpeta y se aplican al propio repositorio, sin prefijo y sin ruta exterior.
 #
-# Motivo: durante el desarrollo aparecen artefactos en la raíz del repo
-# (.tmp_*, .err.txt, .idea/) que este fichero no puede ver.
+# Si algún día estos patrones tuvieran que proteger otro árbol, habría que
+# moverlos al .gitignore de la raíz común, con prefijo del proyecto.
 # ---------------------------------------------------------------------------

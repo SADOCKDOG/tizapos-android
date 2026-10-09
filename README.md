@@ -1,6 +1,7 @@
 # TPV Bar La Terraza
 
-Sistema de punto de venta para **Bar La Terraza**, en Castilla y León, España.
+Sistema de punto de venta para **Bar La Terraza**, en Arroyomolinos de León
+(Huelva, Andalucía), España.
 
 Aplicación Android que **funciona sin conexión**, cobra, imprime ticket en una
 impresora térmica ya instalada y sincroniza con la nube en segundo plano. El
@@ -54,6 +55,7 @@ nube no existía. Todo eso está documentado y reescrito en el diseño técnico.
 | [Runbook](docs/runbook.md) | Qué hacer cuando algo falla en el bar |
 | [ADRs](docs/adr/) | Decisiones técnicas y su porqué |
 | [Albarán [retirado]](docs/ALBARAN-[retirado].jpg) | El documento original del hardware |
+| [Auditoría](docs/auditoria.md) | Qué falta para operar en el bar |
 
 ## Documento de diseño
 

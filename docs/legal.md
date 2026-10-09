@@ -31,10 +31,35 @@ huellas criptográficas y permitir al receptor comprobarlas ante la AEAT.
 **Hoy no existe ninguna obligación para este negocio.** Por eso la fase fiscal no
 bloquea a ninguna de las fases anteriores.
 
-## TicketBAI no aplica
+## Los sistemas autonómicos no aplican
 
-El diseño inicial mencionaba TicketBAI. **Es el régimen del País Vasco** y no
-aplica a Castilla y León. Aquí el aplicable es el RRSIF / Veri*Factu.
+El negocio está en **Arroyomolinos de León (Huelva, Andalucía)**. Hay tres
+regímenes de facturación electrónica con solapamiento aparente, y conviene
+dejar claro cuál toca y cuál no.
+
+| Régimen | Ámbito | ¿Aplica aquí? |
+|---|---|---|
+| **RRSIF / Veri*Factu** (RD 1007/2023) | **Estatal** | **Sí.** Es el único que obliga a todo el territorio |
+| TicketBAI | País Vasco | No. No estamos en el País Vasco |
+| SII (Suministro Inmediato de Información) | Andalucía | No, por volumen. Ver abajo |
+
+### El SII es{andaluz, pero no alcanza a un bar
+
+El SII lo gestiona la Agencia Tributaria a través de su sede electrónica, con
+un plazo de envío de cuatro días naturales. Obligados, según la AEAT:
+
+- Grandes Empresas, con facturación **superior a 6 millones de €**
+- Grupos de IVA
+- Inscritos en el **REDEME**
+- Titulares de depósitos fiscales de gasolinas, gasóleos o biocarburantes
+
+Un bar de hostelería no está en ninguno de esos cuatro supuestos. **No es
+obligado al SII**, y su liquidación de IVA sigue siendo el trimestral.
+
+> El SII y el Veri*Factu **no son excluyentes entre sí**: una empresa puede
+> estar en los dos a la vez. Que el bar no esté en el SII no le exime del
+> Veri*Factu, que es estatal y sí le alcanza. Por eso lo que se planifica aquí
+> es el RRSIF.
 
 ## Qué excluye este proyecto
 

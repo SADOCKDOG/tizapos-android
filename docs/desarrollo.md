@@ -119,10 +119,14 @@ Estos directorios están **declarados pero vacíos**, y es deliberado:
 
 | Falta | Cuándo |
 |---|---|
-| `ui/` | Fase 1 |
-| `application/` | Fase 1 |
-| `data/remoto/` | Fase 5 |
+| `domain/venta/` | Fase 1 |
+| `domain/turno/` | Fase 4 |
+| `domain/producto/` | Fase 1 |
+| `application/` (puertos y casos de uso) | Fase 1 |
+| `ui/` (las 5 pantallas) | Fase 1 |
+| `data/remoto/` (sincronización) | Fase 5 |
 | Módulos Hilt | Fase 1 |
+| `res/` (tema, icono, cadenas) | Fase 1 |
 
 No se crean vacíos para «dejar la estructura lista». Una carpeta vacía sugiere
 que hay algo dentro que revisar y no lo hay.

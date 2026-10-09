@@ -123,8 +123,10 @@ código fuente completo.
 
 1. **"SumUp Merchant SDK para Android, cifrado P2PE certificado"** → eliminado.
    Sustituido por `CardPaymentPort` con adaptadores por proveedor (D3).
-2. **"TicketBAI"** → eliminado. No aplica a Castilla y León: es el régimen
-   del País Vasco. El aplicable aquí es VERI*FACTU (RRSIF). Ver §6.5.
+2. **"TicketBAI"** → eliminado. No aplica a Arroyomolinos de León (Huelva,
+   Andalucía): es el régimen del País Vasco. El aplicable aquí es VERI*FACTU
+   (RRSIF). El SII lo gestiona la AEAT y obliga por volumen, no a un bar.
+   Ver §6.5 y `docs/legal.md`.
 3. **`[QR VERI*FACTU / TICKETBAI EMITIDO]` impreso como texto** → corregir. Ver §6.5.
 ---
 
