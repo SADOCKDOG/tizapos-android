@@ -36,6 +36,14 @@ cámara, la orientación, el modo kiosco y el whereabouts del token.
 pendientes. El dominio no hay que tocarlo. Hay 4 hallazgos críticos, 9 medios y
 10 bajos.
 
+> **Actualización del 2026-10-09.** Dos de los cuatro críticos están cerrados:
+> **C4** (cifrado con SQLCipher) y **M8** (`shift_id` en `SaleEntity`), ambos
+> resueltos mientras el esquema sigue en `version = 1`, que era el momento
+> barato. También se han resuelto **M2**, **M9** y parte de **B7**. El cliente
+> ha confirmado que es **autónomo** (RRSIF obligatorio desde el **1 de julio de
+> 2027**) y que la impresora se conecta **por Wi-Fi**. Ver «Correcciones
+> aplicadas» al final del documento.
+
 ---
 
 ## Tabla resumen de hallazgos
@@ -45,7 +53,7 @@ pendientes. El dominio no hay que tocarlo. Hay 4 hallazgos críticos, 9 medios y
 | C1 | **Crítico** | FALTA IMPLEMENTAR | No existe punto de entrada de la app: sin `MainActivity`, sin `Application`, sin `res/`, sin icono |
 | C2 | **Crítico** | FALTA CONFIGURAR | Sin configuración de red: IP de la impresora sin decidir y **ningún mecanismo de descubrimiento** |
 | C3 | **Crítico** | FALTA CONFIGURAR | Manifiesto incompleto: faltan `CAMERA`, orientation, kiosco, y política para el token |
-| C4 | **Crítico** | FALTA DECIDIR | Sin cifrado de la base: la doc promete SQLCipher y no está en el código |
+| C4 | **Crítico** | ~~FALTA DECIDIR~~ | Sin cifrado de la base: la doc promete SQLCipher y no está en el código — **✅ resuelto** |
 | M1 | Medio | FALTA CONFIGURAR | La estructura de carpetas de `modulos.md` no existe; `desarrollo.md` no la menciona |
 | M2 | Medio | FALTA CONFIGURAR | `proguard-rules.pro` no existe: R8 corre sin reglas del proyecto |
 | M3 | Medio | FALTA CONFIGURAR | 5 dependencias declaradas y nunca usadas (Compose, Hilt, serialization, Turbine, mockk…) |
@@ -53,7 +61,7 @@ pendientes. El dominio no hay que tocarlo. Hay 4 hallazgos críticos, 9 medios y
 | M5 | Medio | FALTA IMPLEMENTAR | Cero pruebas de la capa `data/db` (los DAOs no están verificados) |
 | M6 | Medio | FALTA IMPLEMENTAR | El manifiesto no declara ninguna `Activity`, pero `testInstrumentationRunner` sí está declarado |
 | M7 | Medio | FALTA IMPLEMENTAR | Sin cases de uso ni puertos: no hay forma de cerrar una venta |
-| M8 | Medio | FALTA DECIDIR | `api.md` declara `ticket_number` como entero y `shift_id`, el modelo local como `TEXT` y sin `shift_id` |
+| M8 | Medio | ~~FALTA DECIDIR~~ | `api.md` declara `ticket_number` como entero y `shift_id`, el modelo local como `TEXT` y sin `shift_id` — **✅ resuelto** |
 | M9 | Medio | FALTA CONFIGURAR | `.gitignore` afirma que el repo real está un nivel arriba: es falso, ya no |
 | B1 | Bajo | FALTA CONFIGURAR | `android.builtInKotlin=false` se cita en comentarios pero no está en `gradle.properties` |
 | B2 | Bajo | FALTA CONFIGURAR | Sin `LICENSE` en un repositorio destined a distribución |
@@ -156,7 +164,12 @@ Evidencia y lo que falta:
   respaldo automático en la nube de Google es un riesgo que debería decidirse de
   forma consciente, no heredado por defecto.
 
-### C4 — Sin cifrado de la base de datos · CRÍTICO · FALTA DECIDIR
+### C4 — Sin cifrado de la base de datos · CRÍTICO · **RESUELTO**
+
+> **Resuelto el 2026-10-09.** Decisión del cliente: cifrar. Implementado con
+> SQLCipher y la passphrase envuelta por una clave AES del Android Keystore
+> (`PassphraseManager.kt`). `PosDatabase.obtener()` pasa la
+> `SupportOpenHelperFactory`. Ver «Correcciones aplicadas» al final del documento.
 
 La documentación promete cifrado en cuatro sitios y el código no lo tiene.
 
@@ -171,20 +184,19 @@ Evidencia — la promesa:
   generada en el **Android Keystore**, no extraíble».
 - `docs/api.md:185` — «Token en almacenamiento cifrado de Android».
 
-Evidencia — la realidad:
+Evidencia — la realidad en el momento de la auditoría:
 
 - `gradle/libs.versions.toml:21` — `sqlCipher = "4.6.1"` declarado como versión…
 - …pero **no existe ninguna entrada de biblioteca que lo use**, y
   `app/build.gradle.kts:75-77` solo añade `room-runtime`, `room-ktx` y
   `room-compiler`. **La versión está huérfana.**
-- `PosDatabase` (`data/db/PosDatabase.kt:42`) no tiene ninguna llamada a
-  `openHelperFactory`. La base es **SQLite sin cifrar**.
+- `PosDatabase` (`data/db/PosDatabase.kt:42`) no tenía ninguna llamada a
+  `openHelperFactory`. La base era **SQLite sin cifrar**.
 
-Consecuencia: las ventas, los importes y la cadena fiscal en curso quedan en texto
-plano en el almacenamiento de la tablet. `docs/legal.md:99-104` ya razona con
-precaución sobre no guardar el PAN; el diseño afirma proteger la base local y hoy
-no lo hace. Esto es una decisión a cerrar (SQLCipher + Android Keystore, o dejar
-constancia de que la tablet se protege por otra vía), no un descuido.
+Consecuencia que se evitaba: las ventas, los importes y la cadena fiscal en curso
+quedaban en texto plano en el almacenamiento de la tablet. `docs/legal.md:99-104`
+ya razona con precaución sobre no guardar el PAN; el diseño afirmaba proteger la
+base local y no lo hacía.
 
 ### M1 — La estructura de carpetas documentada no existe · MEDIO · FALTA CONFIGURAR
 
@@ -337,7 +349,13 @@ Evidencia:
 - El patrón `recordSaleWithOutbox` está implementado en `Daos.kt:106` pero **no hay
   nada que lo llame**: no hay capa de aplicación.
 
-### M8 — Contrato API y modelo local no coinciden · MEDIO · FALTA DECIDIR
+### M8 — Contrato API y modelo local no coinciden · MEDIO · **RESUELTO**
+
+> **Resuelto el 2026-10-09.** Decisión del cliente: añadir `shift_id` ahora,
+> mientras el esquema sigue en `version = 1`. Implementado en `SaleEntity` con
+> clave foránea a `cash_shifts` e índice propio; `SaleDao.salesOfShift()` da el
+> soporte que necesita el arqueo. La discrepancia de `ticket_number` se
+> documenta abajo y se resuelve en el mapper de la fase 5.
 
 `docs/api.md` y el esquema Room discrepan en dos puntos concretos.
 
@@ -353,7 +371,7 @@ Evidencia — el modelo local:
 
 - `SaleEntity.kt:40` — `val ticketNumber: String`, y el esquema confirma
   `ticket_number TEXT NOT NULL` (`app/schemas/.../1.json`, tabla `sales`).
-- `SaleEntity.kt` **no tiene ningún campo `shift_id`** (búsqueda de `shift` en el
+- `SaleEntity.kt` **no tenía ningún campo `shift_id`** (búsqueda de `shift` en el
   fichero: 0 resultados).
 
 Consecuencias concretas:
@@ -361,16 +379,24 @@ Consecuencias concretas:
 1. **Tipo**: si el backend devuelve `1042` y el modelo es `String`, la conversión
    tiene que ser explícita en el mapper. No es grave, pero es una decisión que
    conviene fijar antes de escribir el cliente HTTP.
-2. **Ausencia de `shift_id` en `SaleEntity` es un hueco de diseño más serio.**
+2. **La ausencia de `shift_id` en `SaleEntity` era un hueco de diseño serio.**
    `docs/funciones.md:10-12` dice que una venta sin turno se marca como tal, y
-   `SaleEntity` **no tiene ningún campo para marcarla**. Tampoco hay columna para
+   `SaleEntity` no tenía ningún campo para marcarla. Tampoco había columna para
    el aviso «sin turno no hay arqueo posterior». Sin `shift_id` no se puede saber
    a qué turno pertenece una venta, y **el arqueo de la fase 4 depende de eso**
    (`CashShiftEntity.discrepancyCents` compara contra las ventas del turno).
 
-Esta decisión debe cerrarse **antes** de la fase 1, porque afecta al esquema y
-`PosDatabase.kt:39` está en `version = 1`. Añadir columnas después exige una
-`Migration`, y el propio proyectoitudineza esa migración comosacrfloor.
+**Cómo se resolvió.** `SaleEntity` tiene ahora `shiftId: String?`, con clave
+foránea a `cash_shifts` (`onDelete = NO_ACTION`: no se puede borrar un turno que
+ya tiene ventas) e índice propio, porque el arqueo las lista en cada cierre. Es
+**nullable a propósito**: se puede cobrar sin turno abierto y esa venta es válida;
+lo que ocurre es que queda fuera de todo arqueo posterior. `SaleDao.salesOfShift()`
+excluye las ventas anuladas, que no han entrado en caja y harían aparecer un
+descuadre que en realidad es una cancelación.
+
+Se hizo ahora y no en la fase 1 porque `PosDatabase.kt` estaba en `version = 1`:
+añadir columnas después habría exigido una `Migration`, que es exactamente lo que
+este proyecto se obliga a no hacer a la ligera.
 
 ### M9 — Comentario del `.gitignore` desactualizado · MEDIO · FALTA CONFIGURAR
 
@@ -453,10 +479,14 @@ solo porque el tree de `docs/` puede leerse como descripción de lo que hay.
 
 ### B7 — `minSdk = 26` justificado por BLE que no se usa · BAJO · FALTA DECIDIR
 
+> **Parcialmente resuelto.** El enlace a la impresora ya no está pendiente: es
+> **Wi-Fi**, con ESC/POS sobre TCP 9100 (`docs/hardware.md`). El hallazgo se
+> mantiene en pie por lo de BLE, que sigue sin cubrirse. Ver abajo.
+
 - `app/build.gradle.kts:18-20` — «26 y no 24: BLE para lectores de tarjetas y suelo de
   seguridad razonable».
-- `docs/hardware.md:29-31` — el diagrama muestra el enlace a la impresora como
-  «USB/BT/Red», **sin decidir cuál**.
+- `docs/hardware.md:29-31` — el diagrama mostraba el enlace a la impresora como
+  «USB/BT/Red», **sin decidir cuál**. *Corregido: ahora dice Wi-Fi.*
 
 ElSumUp Air queda fuera de alcance (`docs/hardware.md:9`), así que **no hay ningún
 lector BLE que justifique `minSdk = 26`**. Sube el suelo de compatibilidad sin
@@ -553,8 +583,8 @@ Para no volver a revisarlo:
 |---|---|---|---|---|
 | 1 | **Proveedor de pago** (SDK + contrato) | Fase 6 | Sin elegir | `docs/planificacion.md:47` |
 | 2 | **Asesor fiscal**: ¿autoriza software propio? | Fase 7 | Sin consultar | `docs/planificacion.md:48`, `docs/legal.md:110-113` |
-| 3 | **¿SL o autónomo?** | Fase 7 | **Sin responder** — cambia la fecha límite (2027-01-01 vs 2027-07-01) | `docs/planificacion.md:49`, `docs/legal.md:108` |
-| 4 | **¿En qué red está la impresora y qué IP tiene?** | Fase 2 | Sin responder | `docs/planificacion.md:50`, `docs/hardware.md:83`, `docs/diseno/...:966` |
+| 3 | ~~**¿SL o autónomo?**~~ | Fase 7 | ✅ **Resuelto: autónomo.** La fecha límite es el **1 de julio de 2027** | `docs/planificacion.md`, `docs/legal.md` |
+| 4 | ~~**¿En qué red está la impresora?**~~ / **¿qué IP tiene?** | Fase 2 | ✅ **Red decidida: Wi-Fi.** Falta solo la **IP** | `docs/hardware.md`, `docs/planificacion.md` |
 | 5 | **Carta de productos y precios** | Fase 1 | Sin entregar | `docs/planificacion.md:53` |
 | 6 | **NIF del negocio y datos fiscales del titular** | Fases 1 y 7 | Sin entregar | `docs/planificacion.md:51`, `docs/legal.md:114` |
 | 7 | **Roles de usuario** (camarero, encargado) | Fase 4 | Sin decidir | `docs/planificacion.md:52` |
@@ -564,7 +594,7 @@ Para no volver a revisarlo:
 | # | Acción | Por qué no la puede hacer el código |
 |---|---|---|
 | A1 | **Asignar IP fija a la impresora** en el router (reserva DHCP) | Toca la configuración del router del bar |
-| A2 | **Confirmar que tablet e impresora comparten red** y con qué protocolo (Wi-Fi/USB/BT) | `docs/hardware.md:29` deja los tres como opción |
+| A2 | ~~**Confirmar el protocolo**~~ y **dar la IP de la impresora** | El protocolo ya está decidido (Wi-Fi). Solo falta la IP, que hay que leer del router o de la propia impresora |
 | A3 | **Elegir cómo se guarda el token**: `EncryptedSharedPreferences` o DataStore + Keystore | Requiere `androidx.security` y decisión de modelo de amenaza |
 | A4 | **Arreglar el `JAVA_HOME` global** de la máquina | El ADR documenta que apunta a un JBR dañado (`docs/adr/0001-stack-tecnologico.md:101-109`). Verificado: falla con «could not open `jbr\lib/jvm.cfg`». Mientras tanto hay que exportar `JAVA_HOME=/c/Program Files/Java/jdk-21.0.12` |
 | A5 | **Proteger la tablet como terminal**: kiosco, pantalla encendida, exempted de Doze | Configuración del dispositivo + del sistema operativo |
@@ -584,13 +614,43 @@ fase 5 es trabajo real, no integración**: hay que escribirlo entero.
 Si el objetivo es **tener algo vendiendo en el bar lo antes posible**, el orden de
 ataque que menos bloqueos tiene es:
 
-1. Cerrar **C4** (cifrado) y **M8** (`shift_id` en `SaleEntity`) — ambos tocan el
-   esquema, y `PosDatabase` está en `version = 1`. **Cuanto más tarde se cierren,
-   más cara es la `Migration`.**
+1. ~~Cerrar **C4** (cifrado) y **M8** (`shift_id` en `SaleEntity`)~~ — **hecho el
+   2026-10-09.** Ambos tocaban el esquema, y `PosDatabase` estaba en
+   `version = 1`; cuanto más tarde se cerraran, más cara sería la `Migration`.
 2. Cerrar la decisión **C2** (IP de la impresora + mecanismo de descubrimiento) —
-   bloquea la fase 2 entera y es una llamada al router del bar.
+   bloquea la fase 2 entera. El enlace ya está decidido (**Wi-Fi**); queda la IP
+   y el método de descubrimiento.
 3. Fase 1: `MainActivity`, `res/`, módulos Hilt (**C1**, **C3**), más las pruebas
    de `data/db` (**M5**), que son baratas y protegen pérdida de ventas.
 4. Fases 2 y 3 con el hardware delante, que es donde el diseño demuestra su valor.
+
+---
+
+## Correcciones aplicadas
+
+Registro de lo que se cambió **después** de esta auditoría, para que no vuelva a
+contarse como pendiente.
+
+### 2026-10-09 — Cuatro decisiones del cliente y dos correcciones
+
+| Decisión del cliente | Respuesta | Qué se hizo |
+|---|---|---|
+| ¿Cifrar la base de datos? | **Sí** | Resuelve **C4**. `net.zetetic:sqlcipher-android` en `libs.versions.toml`, `implementation(libs.sqlcipher.android)`, `PassphraseManager.kt` y `openHelperFactory` en `PosDatabase.obtener()` |
+| ¿`shift_id` en `SaleEntity` ahora? | **Sí** | Resuelve **M8**. Columna `shift_id` nullable, FK a `cash_shifts` con `NO_ACTION`, índice propio y `SaleDao.salesOfShift()` |
+| ¿Cómo se conecta la impresora? | **Por Wi-Fi** | Actualiza **B7** parcialmente y la acción **A2**. El protocolo no cambia: ya era ESC/POS sobre TCP 9100 |
+| ¿SL o autónomo? | **Autónomo** | Cierra la dependencia 3. El RRSIF es obligatorio desde el **1 de julio de 2027**, no desde el 1 de enero |
+
+Correcciones de documentación y de limpieza posteriores a esta auditoría:
+
+| # | Qué se corrigió |
+|---|---|
+| M2 | `app/proguard-rules.pro` creado con las reglas de `kotlinx.serialization`. R8 ya no avisa de que la configuración del proyecto no existe |
+| M9 | El `.gitignore` ya no afirma que el repositorio real está un nivel arriba. Este repositorio **es** LA_TERRAZA |
+| M1 | `docs/desarrollo.md` incluye la estructura de carpetas que faltaba, y `modulos.md` ya no afirma que la base está «pendiente de decidir» |
+
+**Lo que sigue abierto** y no se ha tocado: **C1** (no existe `MainActivity`, ni
+`Application`, ni `res/`), **C2** (falta la IP de la impresora y un mecanismo de
+descubrimiento), **C3** (manifiesto incompleto) y el resto de medios y bajos que
+no aparecen en la tabla anterior.
 
 Las fases 6 y 7 pueden seguir bloqueadas: no bloquean nada de lo anterior.

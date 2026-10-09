@@ -23,6 +23,9 @@ huellas criptográficas y permitir al receptor comprobarlas ante la AEAT.
 > 2027» y «el 1 de julio de 2027 para el resto de obligados tributarios».
 > Base: RD 1007/2023, disposición final cuarta y artículo 3.1.
 
+**Este negocio es un autónomo**, confirmado por el cliente, así que le corresponde
+la segunda fila: **1 de julio de 2027**.
+
 ### Lo que esto significa hoy
 
 **Antes de esa fecha se está en *periodo de pruebas*,** y ahí se pueden usar
@@ -43,7 +46,7 @@ dejar claro cuál toca y cuál no.
 | TicketBAI | País Vasco | No. No estamos en el País Vasco |
 | SII (Suministro Inmediato de Información) | Andalucía | No, por volumen. Ver abajo |
 
-### El SII es{andaluz, pero no alcanza a un bar
+### El SII es andaluz, pero no alcanza a un bar
 
 El SII lo gestiona la Agencia Tributaria a través de su sede electrónica, con
 un plazo de envío de cuatro días naturales. Obligados, según la AEAT:
@@ -130,8 +133,8 @@ Este punto se resuelve **por arquitectura**, no por configuración:
 
 ## Preguntas abiertas para el asesor fiscal
 
-1. **¿La empresa es SL o autónomo?** Cambia la fecha límite: 2027-01-01 o
-   2027-07-01. *(No cuesta nada saberlo y bloquea la planificación.)*
+1. ~~¿La empresa es SL o autónomo?~~ **Resuelto: es un autónomo.** La fecha límite
+   es el **1 de julio de 2027**, no el 1 de enero de 2027.
 2. ¿Autoriza el asesor software de facturación propio, o hay que usar un
    software existente?
 3. ¿Un bar que emite sobre todo tickets simplificados queda dentro de la

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "0734ffc6f4c73f5a8769eba3f13f4b6e",
+    "identityHash": "d29dd933cef5737f30f0514638ea2d01",
     "entities": [
       {
         "tableName": "products",
@@ -93,7 +93,7 @@
       },
       {
         "tableName": "sales",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `ticket_number` TEXT NOT NULL, `ts` INTEGER NOT NULL, `subtotal_cents` INTEGER NOT NULL, `vat_cents` INTEGER NOT NULL, `total_cents` INTEGER NOT NULL, `payment_method` TEXT NOT NULL, `status` TEXT NOT NULL, `operator_id` TEXT NOT NULL, `cash_given_cents` INTEGER, `cash_change_cents` INTEGER, `psp_tx_id` TEXT, `psp_auth_code` TEXT, `card_last4` TEXT, `fiscal_record_id` TEXT, `sync_state` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `ticket_number` TEXT NOT NULL, `ts` INTEGER NOT NULL, `subtotal_cents` INTEGER NOT NULL, `vat_cents` INTEGER NOT NULL, `total_cents` INTEGER NOT NULL, `payment_method` TEXT NOT NULL, `status` TEXT NOT NULL, `operator_id` TEXT NOT NULL, `shift_id` TEXT, `cash_given_cents` INTEGER, `cash_change_cents` INTEGER, `psp_tx_id` TEXT, `psp_auth_code` TEXT, `card_last4` TEXT, `fiscal_record_id` TEXT, `sync_state` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`shift_id`) REFERENCES `cash_shifts`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
         "fields": [
           {
             "fieldPath": "id",
@@ -148,6 +148,11 @@
             "columnName": "operator_id",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "shiftId",
+            "columnName": "shift_id",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "cashGivenCents",
@@ -219,6 +224,28 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_sales_sync_state` ON `${TABLE_NAME}` (`sync_state`)"
+          },
+          {
+            "name": "index_sales_shift_id",
+            "unique": false,
+            "columnNames": [
+              "shift_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_sales_shift_id` ON `${TABLE_NAME}` (`shift_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cash_shifts",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "shift_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
           }
         ]
       },
@@ -580,7 +607,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0734ffc6f4c73f5a8769eba3f13f4b6e')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd29dd933cef5737f30f0514638ea2d01')"
     ]
   }
 }

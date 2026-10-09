@@ -11,6 +11,21 @@ negocio nunca deja de vender porque se caiga la fibra.
 > Las demás fases están documentadas y planificadas, no implementadas.
 > Ver [Planificación](docs/planificacion.md).
 
+## El negocio en números
+
+| Dato | Valor |
+|---|---|
+| Local | Arroyomolinos de León, Huelva, Andalucía |
+| Titular | **Autónomo** |
+| Obligación fiscal | **RRSIF / Veri*Factu** desde el **1 de julio de 2027** |
+| TicketBAI (País Vasco) | No aplica |
+| SII (Andalucía) | No aplica, por volumen |
+| Impresora | Epson TM-m30III, **por Wi-Fi**, ESC/POS sobre TCP 9100 |
+| Cajón | APG ECD330B, pulso de 24 V desde la impresora |
+
+Antes del 1 de julio de 2027 se está en *periodo de pruebas*, y no hay ninguna
+obligación activa. Ver [Documentación legal](docs/legal.md).
+
 ---
 
 ## Qué hace
@@ -73,14 +88,23 @@ app/src/main/java/es/laterraza/tpv/
 ├── domain/                  Kotlin puro, sin Android. Testeable en la JVM.
 │   ├── money/               Cents, VatRate
 │   └── cart/                Cart, CartLine
-└── data/db/                 Room: entidades, DAOs, base de datos
+└── data/db/                 Room: entidades, DAOs, base de datos cifrada
+    ├── PassphraseManager.kt Clave de la base, envuelta por el Android Keystore
+    └── PosDatabase.kt       Room + SQLCipher
 ```
 
 **Fase 0 completada:**
 
 - 28 pruebas del dominio en verde
-- Esquema Room v1 exportado (6 tablas, 11 índices)
-- Sin `fallbackToDestructiveMigration()`
+- Esquema Room v1 exportado (6 tablas, 12 índices)
+- **Base de datos cifrada con SQLCipher**: la clave es de 32 bytes generados al
+  azar y se guarda cifrada con una clave AES del Android Keystore, que no se puede
+  exportar. Quien tenga el APK no puede leer la base
+- **`shift_id` en las ventas**, con clave foránea a `cash_shifts`: es lo que
+  permite el arqueo de caja de la fase 4. Se añadió ahora, con el esquema todavía
+  en `version = 1`, porque después habría costado una `Migration`
+- Sin `fallbackToDestructiveMigration()`: la app **falla al abrir la base** antes
+  que borrar el histórico fiscal
 - Compilando con Gradle 9.5.0 + AGP 8.13.0 + Kotlin 2.2.20
 
 ---

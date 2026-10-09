@@ -25,13 +25,18 @@ tablet. **No existe integración de cajón separada**: se abre enviando el coman
 ESC/POS al final del ticket.
 
 ```
-┌──────────────┐   USB/BT/Red    ┌────────────────────┐   RJ-11 24V   ┌──────────┐
-│  TPV Android │ ──────────────► │ Epson TM-m30III    │ ────────────► │ APG      │
-│  (cliente)   │   ESC/POS:9100  │ (impresora + DKD)  │   pulso       │ ECD330B  │
-└──────────────┘                 └────────────────────┘                └──────────┘
+┌──────────────┐   Wi-Fi, TCP 9100 ┌────────────────────┐   RJ-11 24V   ┌──────────┐
+│  TPV Android │ ───────────────► │ Epson TM-m30III    │ ────────────► │ APG      │
+│  (cliente)   │    ESC/POS:9100  │ (impresora + DKD)  │   pulso       │ ECD330B  │
+└──────────────┘                   └────────────────────┘                └──────────┘
 ```
 
 Esto reduce la integración de tres periféricos a **un driver**.
+
+**El enlace es por Wi-Fi** (decidido por el cliente). No cambia el protocolo: el
+ESC/POS sobre TCP 9100 ya estaba diseñado para red, así que el diseño original no
+necesita cambios. Lo que sí exige es que **tablet e impresora estén en la misma
+red** y que la impresora tenga **IP fija** para que el TPV sepa a dónde enviar.
 
 ## Secuencia de una venta en efectivo
 
@@ -80,8 +85,11 @@ dispositivo** (bundled), no Cloud Vision. Sin coste por escaneo, sin latencia y
 
 ## Lo que hay que decidir antes de instalar
 
-- [ ] ¿En qué red está la impresora y qué IP tiene? (fase 2)
+- [x] ~~¿En qué red está la impresora?~~ **Por Wi-Fi** (decidido)
+- [ ] **¿Qué IP tiene la impresora?** (única decisión de red que queda)
 - [ ] Asignar **IP fija** a la impresora antes del día de instalar
-- [ ] Confirmar que la tablet y la impresora comparten red
+- [x] ~~Confirmar que la tablet y la impresora comparten red~~ **Sí: Wi-Fi**
+
+De la conexión solo queda la **IP**. El resto está decidido.
 
 Ver [Runbook](runbook.md) para diagnóstico de problemas de impresión.

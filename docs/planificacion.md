@@ -46,11 +46,19 @@ Ninguna bloquea las fases 1 a 5.
 |---|---|---|---|
 | 1 | ¿Qué proveedor de pagos? Necesitamos SDK y contrato | 6 | Antes de la 6 |
 | 2 | ¿El asesor fiscal autoriza software propio? | 7 | Antes de la 7 |
-| 2b | **¿La empresa es SL o autónomo?** Cambia la fecha límite | 7 | **Inmediato** |
-| 3 | ¿En qué red está la impresora y qué IP tiene? | 2 | Antes de instalar |
+| 3 | ~~¿En qué red está la impresora?~~ **Resuelto: Wi-Fi.** Falta solo la **IP** | 2 | Antes de instalar |
 | 4 | NIF del negocio y datos fiscales del titular | 1, 7 | Antes de emitir |
 | 5 | ¿Qué roles de usuario habrá? (camarero, encargado) | 4 | Antes de la 4 |
 | 6 | Carta de productos y precios para la carga inicial | 1 | Antes de la 1 |
+
+### Decisiones cerradas
+
+| Decisión | Respuesta | Consecuencia |
+|---|---|---|
+| ¿SL o autónomo? | **Autónomo** | El RRSIF es obligatorio desde el **1 de julio de 2027**, no desde el 1 de enero. La fase 7 tiene tres meses de margen sobre la fecha que se suponía. Ver [legal](legal.md) |
+| ¿Cifrar la base de datos? | **Sí, SQLCipher** | Implementado en la fase 0. `PassphraseManager` la envuelve con una clave del Android Keystore |
+| ¿`shift_id` en `SaleEntity` ahora? | **Sí** | Implementado en la fase 0, con el esquema aún en `version = 1`. Añadirlo después habría costado una `Migration` |
+| ¿Cómo se conecta la impresora? | **Por Wi-Fi** | ESC/POS sobre TCP 9100, como ya estaba diseñado. La tablet y la impresora comparten red y la impresora necesita **IP fija** |
 
 ## Riesgos
 

@@ -82,6 +82,9 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
+    // Cifrado del fichero de base de datos. Ver PassphraseManager.kt.
+    implementation(libs.sqlcipher.android)
+
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 

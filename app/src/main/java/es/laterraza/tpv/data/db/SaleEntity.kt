@@ -2,6 +2,7 @@ package es.laterraza.tpv.data.db
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -24,10 +25,27 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "sales",
+    foreignKeys = [
+        // La declara ESTA tabla porque es la que tiene la columna: la relación la
+        // define siempre la tabla hija, la que guarda la clave foránea.
+        ForeignKey(
+            entity = CashShiftEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["shift_id"],
+            // Sin acción en el borrado (NO ACTION, el valor por defecto) a
+            // propósito: no se puede eliminar un turno que ya tiene ventas. El
+            // arqueo de la fase 4 compara contra esas ventas, y borrarlas dejaría
+            // el turno con un descuadre imposible de explicar.
+            onDelete = ForeignKey.NO_ACTION,
+        ),
+    ],
     indices = [
         Index(value = ["ticket_number"], unique = true),
         Index(value = ["ts"]),
         Index(value = ["sync_state"]),
+        // El arqueo lista las ventas de un turno; sin este índice sería un
+        // escaneo completo de la tabla en cada cierre.
+        Index(value = ["shift_id"]),
     ],
 )
 data class SaleEntity(
@@ -61,6 +79,22 @@ data class SaleEntity(
 
     @ColumnInfo(name = "operator_id")
     val operatorId: String,
+
+    /**
+     * Turno de caja al que pertenece la venta.
+     *
+     * **Nullable a propósito.** Se puede cobrar sin turno abierto, y esa venta
+     * es válida: el bar no puede dejar de aceptar a un cliente porque nadie abrió
+     * caja. Lo que ocurre es que queda fuera de todo arqueo posterior, y por eso
+     * `funciones.md` obliga a avisar de ello al cerrar.
+     *
+     * Existe porque el arqueo necesita saber a qué turno pertenece cada venta. Sin
+     * esta columna no hay forma de comparar el efectivo contado con el esperado,
+     * y el descuadre —que es justo lo que el arqueo sirve para detectar— sería
+     * imposible de calcular.
+     */
+    @ColumnInfo(name = "shift_id")
+    val shiftId: String?,
 
     /** Efectivo entregado por el cliente. Solo para efectivo. */
     @ColumnInfo(name = "cash_given_cents")

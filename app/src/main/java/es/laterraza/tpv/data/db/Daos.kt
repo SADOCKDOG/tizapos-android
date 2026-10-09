@@ -96,6 +96,19 @@ interface SaleDao {
     suspend fun linesOfProduct(productId: String): List<SaleLineEntity>
 
     /**
+     * Ventas de un turno, para el arqueo.
+     *
+     * `status = 'COMPLETED'` y no todas: una venta anulada no ha entrado en caja,
+     * y sumarla haría que el arqueo mostrara un descuadre que en realidad es una
+     * venta que se canceló. Una venta pagada sí cuenta, aunque su fecha de pago
+     * caiga en otro día, porque el dinero entró en el cajón.
+     *
+     * Usa el índice de `shift_id`. Ver SaleEntity.
+     */
+    @Query("SELECT * FROM sales WHERE shift_id = :shiftId AND status = :completedOrder ORDER BY ts ASC")
+    suspend fun salesOfShift(shiftId: String, completedOrder: String): List<SaleEntity>
+
+    /**
      * Venta completa más su entrada en la outbox, todo o nada.
      *
      * `ABORT` y no `REPLACE` en los inserts: si el UUID ya existe, es una

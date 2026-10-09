@@ -1,7 +1,10 @@
 package es.laterraza.tpv.data.db
 
+import android.content.Context
 import androidx.room.Database
+import androidx.room.Room
 import androidx.room.RoomDatabase
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 /**
  * Base de datos local del TPV.
@@ -45,4 +48,41 @@ abstract class PosDatabase : RoomDatabase() {
     abstract fun cashShifts(): CashShiftDao
     abstract fun fiscalRecords(): FiscalRecordDao
     abstract fun outbox(): OutboxDao
+
+    companion object {
+        private const val NOMBRE_BASE = "terraza.db"
+
+        @Volatile
+        private var instancia: PosDatabase? = null
+
+        /**
+         * Abre (o devuelve) la base **cifrada**.
+         *
+         * El patrón es doble comprobación con [Volatile]: la app crea la base
+         * desde varias hilos a la vez al arrancar, y sin esto se crearían varias
+         * instancias — y con [Room.databaseBuilder] solo puede haber una abierta.
+         *
+         * No se cachea el `Context` que llega: se usa `applicationContext` para
+         * no retener el de una Activity y evitar fugas de memoria.
+         */
+        fun obtener(context: Context): PosDatabase {
+            return instancia ?: synchronized(this) {
+                instancia ?: Room
+                    .databaseBuilder(
+                        context.applicationContext,
+                        PosDatabase::class.java,
+                        NOMBRE_BASE,
+                    )
+                    .openHelperFactory(
+                        SupportOpenHelperFactory(PassphraseManager.obtener(context)),
+                    )
+                    // Sigue sin haber fallbackToDestructiveMigration(), por el
+                    // motivo del comentario de esta clase. La diferencia es que
+                    // ahora, si falta una migración, la app falla al abrir la base
+                    // en lugar de borrarla.
+                    .build()
+                    .also { instancia = it }
+            }
+        }
+    }
 }

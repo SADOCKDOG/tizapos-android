@@ -50,7 +50,7 @@ impresora, no a la tablet. Por tanto **no existe integración de cajón**: se ab
 enviando el comando ESC/POS correspondiente al final del ticket de venta.
 
 ```
-┌──────────────┐   USB/BT/Red    ┌────────────────────┐   RJ-11 24V   ┌──────────┐
+┌──────────────┐   Wi-Fi, TCP 9100 ┌────────────────────┐   RJ-11 24V   ┌──────────┐
 │  TPV Android │ ──────────────► │ Epson TM-m30III    │ ────────────► │ APG      │
 │  (cliente)   │   ESC/POS:9100  │ (impresora + DKD)  │   pulso       │ ECD330B  │
 └──────────────┘                 └────────────────────┘                └──────────┘
@@ -964,7 +964,7 @@ Estas necesitan respuesta antes de construir:
 |---|---|---|---|
 | 1 | ¿Qué proveedor de pagos? Necesitamos SDK y contrato | Fase 6 | Antes de empezar la 6 |
 | 2 | ¿El asesor fiscal autoriza software propio? | Fase 7 | Antes de empezar la 7 |
-| 2b | **¿La empresa es SL o autónomo?** Cambia la fecha límite: 2027-01-01 o 2027-07-01 | Fase 7 | Inmediato, no cuesta nada saberlo |
+| 2b | ~~**¿La empresa es SL o autónomo?**~~ **Resuelto: autónomo** → 2027-07-01 | Fase 7 | Cerrado el 2026-10-09 |
 | 3 | ¿En qué red está la impresora y qué IP tiene? | Fase 2 | Antes de la instalación |
 | 4 | NIF del negocio y datos fiscales del titular | Fases 1 y 7 | Antes de emitir |
 | 5 | ¿Qué roles de usuario habrá? (camarero, encargado) | Fase 4 | Antes de la 4 |

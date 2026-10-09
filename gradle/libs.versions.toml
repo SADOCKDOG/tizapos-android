@@ -47,6 +47,14 @@ androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "androidxSqlite" }
 
+# Cifrado de la base. `sqlcipher-android` es el artefacto mantenido de Zetetic;
+# el antiguo `net.zetetic:android-database-sqlcipher` está obsoleto.
+# Aporta SupportOpenHelperFactory, que Room usa para cifrar el fichero entero.
+#
+# Coste: cada ABI añade ~7 MB de biblioteca nativa al APK. Es el precio de que
+# las ventas y la cadena fiscal no estén en texto plano en la tablet.
+sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlCipher" }
+
 # --- Inyección ---
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-compiler = { module = "com.google.dagger:hilt-android-compiler", version.ref = "hilt" }
