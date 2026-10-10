@@ -57,6 +57,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Robolectric necesita el manifiesto y los recursos fusionados.
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -69,6 +71,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
@@ -94,4 +98,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    // Room en la JVM, sin emulador. Ver docs/adr/0001-stack-tecnologico.md.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
