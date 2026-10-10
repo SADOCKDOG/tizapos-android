@@ -1,0 +1,85 @@
+package es.laterraza.tpv.data.repo
+
+import androidx.room.withTransaction
+import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.data.db.OutboxEntity
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.venta.Venta
+import javax.inject.Inject
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : SaleRepository {
+
+    private val dao = db.sales()
+
+    override suspend fun siguienteNumero(serieId: String): Long = db.withTransaction {
+        val numero = dao.nextNumber(serieId) ?: throw ErrorCuenta.NoEncontrado("la serie $serieId")
+        dao.advanceSeries(serieId)
+        numero
+    }
+
+    override suspend fun registrar(venta: Venta) {
+        dao.recordSaleWithOutbox(
+            sale = venta.aEntidad(),
+            lines = venta.lineas.map { it.aEntidad(venta.id) },
+            payments = listOf(venta.pagoAEntidad()),
+            outbox = OutboxEntity(
+                id = "venta-${venta.id}",
+                entityType = "sale",
+                entityId = venta.id,
+                payloadJson = cuerpo(venta).toString(),
+                createdTs = venta.ts,
+                nextAttemptTs = venta.ts,
+            ),
+        )
+    }
+
+    override suspend fun venta(id: String): Venta? = db.withTransaction {
+        dao.findById(id)?.aDominio(dao.linesOf(id), dao.paymentsOf(id))
+    }
+
+    /**
+     * Lo que se subirá al servidor cuando lo haya (fase 3). Lleva lo mismo que
+     * el ticket impreso; nunca el nombre de barra, que no está en la venta.
+     */
+    private fun cuerpo(venta: Venta): JsonObject = buildJsonObject {
+        put("id", venta.id)
+        put("ticket", venta.ticket)
+        put("serie", venta.serieId)
+        put("numero", venta.numero)
+        put("cuentaId", venta.cuentaId)
+        put("ts", venta.ts)
+        put("empleadoId", venta.empleadoId)
+        put("dispositivoId", venta.dispositivoId)
+        put("totalCents", venta.total.value)
+        put("baseCents", venta.base.value)
+        put("cuotaCents", venta.cuota.value)
+        putJsonArray("lineas") {
+            venta.lineas.forEach { l ->
+                addJsonObject {
+                    put("id", l.id)
+                    put("productoId", l.productoId)
+                    put("formatoId", l.formatoId)
+                    put("nombre", l.nombre)
+                    put("formato", l.nombreFormato)
+                    put("cantidad", l.cantidad)
+                    put("precioCents", l.precioUnitario.value)
+                    put("iva", l.iva.percent)
+                    put("invitacion", l.esInvitacion)
+                }
+            }
+        }
+        putJsonObject("pago") {
+            put("metodo", venta.pago.metodo.name)
+            put("importeCents", venta.pago.importe.value)
+            put("entregadoCents", venta.pago.entregado?.value)
+            put("cambioCents", venta.pago.cambio?.value)
+        }
+    }
+}
