@@ -107,6 +107,25 @@ class AnularYCobrarTest {
     }
 
     @Test
+    fun `con una línea sin enviar y dinero insuficiente avisa de la línea y no gasta número`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        esperaError<ErrorCuenta.LineasSinEnviar> { e.cobrar(c.id, c.version, Cents.ZERO) }
+        assertEquals(EstadoCuenta.ABIERTA, e.cuenta(c.id).estado)
+        assertEquals(1L, e.ventas.siguienteNumero("T"))
+    }
+
+    @Test
+    fun `un segundo cobro con la versión antigua falla y no registra otra venta ni gasta número`() = runTest {
+        val c = mesaEnviada()
+        val cobro = e.cobrar(c.id, c.version, entregado = Cents.of(20))
+        esperaError<ErrorCuenta.CuentaModificada> { e.cobrar(c.id, c.version, entregado = Cents.of(20)) }
+        assertEquals(1, e.ventas.ventas.size)
+        assertEquals(cobro.venta.id, e.cuenta(c.id).ventaId)
+        assertEquals(2L, e.ventas.siguienteNumero("T"))
+    }
+
+    @Test
     fun `por encima de 3000 euros avisa pero cobra`() = runTest {
         var c = e.abrirMesa(Ejemplos.I1.id, 2)
         c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-racion", cantidad = 170)

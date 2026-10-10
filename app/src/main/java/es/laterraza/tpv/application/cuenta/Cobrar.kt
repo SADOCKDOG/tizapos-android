@@ -30,18 +30,19 @@ class CobrarEnEfectivo @Inject constructor(
     private val actor: Actor,
 ) {
     /**
-     * Cobra la cuenta entera en efectivo. Número de ticket, venta, outbox y
-     * cierre de la cuenta van en una sola transacción: si algo falla, no queda
-     * ni una venta sin cuenta cerrada ni un número gastado.
+     * Cobra la cuenta entera en efectivo. Número de ticket, venta (con su fila
+     * en la outbox, que escribe el repositorio al registrarla) y cierre de la
+     * cuenta van en una sola transacción: si algo falla, no queda ni una venta
+     * sin cuenta cerrada ni un número gastado.
      */
     suspend operator fun invoke(cuentaId: String, version: Long, entregado: Cents): Cobro = tx.ejecutar {
         val cuenta = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
         cuenta.exigirVersion(version)
         val ts = reloj.ahora()
         val ventaId = ids.nuevo()
-        // Las reglas primero (dinero suficiente, nada sin enviar); el número, al final.
-        val pago = Pago.efectivo(cuenta.total(), entregado)
+        // Las reglas primero (nada sin enviar, dinero suficiente); el número, al final.
         val cobrada = cuenta.cobrar(ventaId, ts)
+        val pago = Pago.efectivo(cuenta.total(), entregado)
         val numero = ventas.siguienteNumero(SERIE_TICKETS)
         val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
         ventas.registrar(venta)
