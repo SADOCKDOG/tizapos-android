@@ -92,6 +92,10 @@ abstract class PosDatabase : RoomDatabase() {
          */
         fun obtener(context: Context): PosDatabase {
             return instancia ?: synchronized(this) {
+                // sqlcipher-android no carga su librería nativa por su cuenta:
+                // sin esto, la app se cierra al abrir la base (UnsatisfiedLinkError
+                // en SQLiteConnection.nativeOpen). Cargarla dos veces no hace nada.
+                System.loadLibrary("sqlcipher")
                 instancia ?: Room
                     .databaseBuilder(
                         context.applicationContext,
