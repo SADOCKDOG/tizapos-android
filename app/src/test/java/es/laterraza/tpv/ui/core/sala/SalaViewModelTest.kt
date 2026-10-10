@@ -1,6 +1,10 @@
 package es.laterraza.tpv.ui.core.sala
 
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.test.runTest
@@ -56,6 +60,23 @@ class SalaViewModelTest {
         assertEquals("La mesa I1 ya tiene una cuenta abierta", vm.mensaje.value)
         vm.descartarMensaje()
         assertNull(vm.mensaje.value)
+    }
+
+    @Test
+    fun `una excepción que no es de dominio deja el aviso genérico y no revienta`() = runTest {
+        val roto = SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra)
+        val fallo = SalaViewModel(
+            e.catalogo, e.cuentas,
+            AbrirCuentaMesa(e.tx, e.catalogo, object : OrderRepository by e.cuentas {
+                override suspend fun insertar(cuenta: Cuenta) = throw IllegalStateException("disco lleno")
+            }, e.reloj, e.ids, e.actor),
+            e.abrirBarra,
+        )
+        var navego = false
+        fallo.abrirMesa(Ejemplos.I1.id, comensales = 2) { navego = true }
+        assertFalse(navego)
+        assertEquals(MENSAJE_FALLO_INESPERADO, fallo.mensaje.value)
+        assertNull(roto.mensaje.value)
     }
 
     @Test

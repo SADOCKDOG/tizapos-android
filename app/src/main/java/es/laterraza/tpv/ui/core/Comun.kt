@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core
 
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -35,12 +36,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+const val MENSAJE_FALLO_INESPERADO = "No se ha podido guardar. Inténtalo de nuevo."
 
 /**
  * Base de los ViewModel del Core. Solo llaman a casos de uso: las reglas están
@@ -60,13 +64,19 @@ abstract class VistaModeloBase : ViewModel() {
 
     /**
      * Ejecuta un caso de uso. Un `ErrorCuenta` acaba en `mensaje`; cualquier
-     * otra excepción es un fallo de programación y no se oculta.
+     * otra excepción se registra y se avisa con un texto genérico, para que un
+     * fallo de la base de datos no cierre la app en mitad del servicio.
      */
     protected fun lanzar(bloque: suspend () -> Unit): Job = viewModelScope.launch {
         try {
             bloque()
         } catch (e: ErrorCuenta) {
             _mensaje.value = e.message
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("VistaModeloBase", "Fallo inesperado en un caso de uso", e)
+            _mensaje.value = MENSAJE_FALLO_INESPERADO
         }
     }
 }

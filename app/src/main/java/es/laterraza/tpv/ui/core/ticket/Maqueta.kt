@@ -15,6 +15,10 @@ import java.time.format.DateTimeFormatter
  */
 const val ANCHO_PAPEL = 42
 
+/** Aviso de la venta simplificada por encima del límite: largo para pantalla, corto para caber en el papel. */
+const val AVISO_LIMITE_PANTALLA = "Más de 3.000 €: conviene hacer factura completa."
+const val AVISO_LIMITE_PAPEL = "Más de 3.000 €: conviene factura completa."
+
 data class Emisor(val nombre: String, val nif: String)
 
 /**
@@ -41,7 +45,7 @@ fun maquetaTicket(venta: Venta, emisor: Emisor, zona: ZoneId, ancho: Int = ANCHO
     venta.pago.cambio?.let { add(fila("Cambio", it.format(), ancho)) }
     if (venta.superaLimiteSimplificada) {
         add("")
-        add("Más de 3.000 €: conviene factura completa.")
+        add(AVISO_LIMITE_PAPEL)
     }
     add("")
     add(centrado("Gracias por su visita", ancho))

@@ -90,6 +90,7 @@ class CuentaTest {
             .pedirPrecuenta(T0 + 1)
             .anadirLinea(Ejemplos.linea(CANA))
         assertEquals(EstadoCuenta.ABIERTA, c.estado)
+        assertNull(c.precuentaTs)
     }
 
     @Test
@@ -157,6 +158,14 @@ class CuentaTest {
     fun `una cuenta cobrada ya no admite cambios`() {
         val cobrada = servidas(Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(CANA))).cobrar("v1", T0)
         esperaError<ErrorCuenta.TransicionInvalida> { cobrada.anadirLinea(Ejemplos.linea(CANA)) }
+    }
+
+    @Test
+    fun `el aviso de una cuenta cerrada nombra el estado en castellano`() {
+        val cobrada = servidas(Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(CANA))).cobrar("v1", T0)
+        val error = esperaError<ErrorCuenta.TransicionInvalida> { cobrada.anadirLinea(Ejemplos.linea(CANA)) }
+        assertTrue(error.message!!.contains("cobrada"))
+        assertFalse(error.message!!.contains("COBRADA"))
     }
 
     @Test

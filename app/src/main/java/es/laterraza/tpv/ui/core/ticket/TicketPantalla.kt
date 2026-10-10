@@ -81,7 +81,7 @@ fun TicketPantalla(vm: TicketViewModel, ventaId: String, zona: ZoneId, alTermina
             else -> EnPapel(maquetaTicket(venta, EMISOR_EJEMPLO, zona), relleno) {
                 if (venta.superaLimiteSimplificada) {
                     Text(
-                        "Más de 3.000 €: conviene hacer factura completa.",
+                        AVISO_LIMITE_PANTALLA,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.titleMedium,
                     )

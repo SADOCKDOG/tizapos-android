@@ -48,7 +48,7 @@ data class Cuenta(
         if (linea.estado != EstadoLinea.PENDIENTE) {
             throw ErrorCuenta.TransicionInvalida("Una línea nueva empieza sin enviar")
         }
-        return copy(estado = EstadoCuenta.ABIERTA, lineas = lineas + linea).siguienteVersion()
+        return copy(estado = EstadoCuenta.ABIERTA, precuentaTs = null, lineas = lineas + linea).siguienteVersion()
     }
 
     /** Cambia la nota de una línea. Solo antes de enviarla: lo enviado ya está en cocina. */
@@ -220,7 +220,7 @@ data class Cuenta(
         }
 
     private fun exigirViva(accion: String) {
-        if (!estado.viva) throw ErrorCuenta.TransicionInvalida("No se puede $accion en una cuenta ${estado.name}")
+        if (!estado.viva) throw ErrorCuenta.TransicionInvalida("No se puede $accion en una cuenta ${estado.etiqueta}")
     }
 
     private fun reemplazar(nueva: LineaCuenta) = lineas.map { if (it.id == nueva.id) nueva else it }

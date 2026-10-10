@@ -1,8 +1,11 @@
 package es.laterraza.tpv.ui.core.ticket
 
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.Venta
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -29,6 +32,17 @@ class TicketViewModelTest {
         vm.abrir(venta.id)
         assertTrue(vm.estado.value.cargada)
         assertEquals(venta, vm.estado.value.venta)
+    }
+
+    @Test
+    fun `si leer la venta falla la pantalla deja de cargar y avisa`() = runTest {
+        val roto = TicketViewModel(object : SaleRepository by e.ventas {
+            override suspend fun venta(id: String): Venta? = throw IllegalStateException("base rota")
+        })
+        roto.abrir("v1")
+        assertTrue(roto.estado.value.cargada)
+        assertNull(roto.estado.value.venta)
+        assertEquals(MENSAJE_FALLO_INESPERADO, roto.mensaje.value)
     }
 
     @Test

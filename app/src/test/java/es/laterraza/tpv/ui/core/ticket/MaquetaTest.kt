@@ -53,6 +53,11 @@ class MaquetaTest {
     }
 
     @Test
+    fun `el aviso de los 3000 euros para el papel cabe en las 42 columnas`() {
+        assertCabe(listOf(AVISO_LIMITE_PAPEL))
+    }
+
+    @Test
     fun `la precuenta dice que no es factura, no tiene número y no enseña lo anulado`() = runTest {
         var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
         c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")

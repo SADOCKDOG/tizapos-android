@@ -9,6 +9,15 @@ enum class TipoCuenta { MESA, BARRA }
 enum class EstadoCuenta {
     ABIERTA, PRECUENTA, COBRADA, ANULADA;
 
+    /** Cómo se dice en un aviso al camarero. */
+    val etiqueta: String
+        get() = when (this) {
+            ABIERTA -> "abierta"
+            PRECUENTA -> "con la precuenta pedida"
+            COBRADA -> "cobrada"
+            ANULADA -> "anulada"
+        }
+
     /** Una cuenta viva todavía admite cambios y ocupa su mesa. */
     val viva: Boolean get() = this == ABIERTA || this == PRECUENTA
 }

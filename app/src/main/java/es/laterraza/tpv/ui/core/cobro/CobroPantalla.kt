@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
+import es.laterraza.tpv.ui.core.ticket.AVISO_LIMITE_PANTALLA
 
 @Composable
 fun CobroPantalla(vm: CobroViewModel, cuentaId: String, alVolver: () -> Unit, alCobrado: (String) -> Unit) {
@@ -72,7 +73,7 @@ private fun Total(v: VistaCobro, modifier: Modifier) {
         }
         if (v.superaLimite) {
             Text(
-                "Más de 3.000 €: conviene hacer factura completa. Se puede cobrar igualmente.",
+                "$AVISO_LIMITE_PANTALLA Se puede cobrar igualmente.",
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.titleMedium,
             )

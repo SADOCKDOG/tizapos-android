@@ -73,7 +73,7 @@ class FakeCatalogo(
     override suspend fun zonaBarra() = zonas.firstOrNull { !it.tieneMesas }
 }
 
-class FakeCuentas : OrderRepository {
+class FakeCuentas(private val catalogo: CatalogRepository? = null) : OrderRepository {
     val cuentas = MutableStateFlow<Map<String, Cuenta>>(emptyMap())
     val comandas = mutableListOf<ComandaPuesto>()
 
@@ -87,7 +87,7 @@ class FakeCuentas : OrderRepository {
 
     override suspend fun insertar(cuenta: Cuenta) {
         val mesaId = cuenta.mesaId
-        if (mesaId != null && abiertaDeMesa(mesaId) != null) throw ErrorCuenta.MesaOcupada(mesaId)
+        if (mesaId != null && abiertaDeMesa(mesaId) != null) throw ErrorCuenta.MesaOcupada(catalogo?.mesa(mesaId)?.nombre ?: mesaId)
         cuentas.value = cuentas.value + (cuenta.id to cuenta)
     }
 
@@ -134,7 +134,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val tx = FakeTransaccion()
     val reloj = FakeReloj()
     val ids = FakeIds()
-    val cuentas = FakeCuentas()
+    val cuentas = FakeCuentas(catalogo)
     val ventas = FakeVentas()
     val auditoria = FakeAuditoria()
     val actor = Ejemplos.ACTOR
