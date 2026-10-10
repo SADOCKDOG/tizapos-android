@@ -278,8 +278,8 @@ Vive en `src/debug/` y se carga en el primer arranque si la base está vacía. E
 
   Es provisional hasta la decisión abierta 6.
 - **Carta:**
-  - la carta reciente del bar, con sus familias y sus formatos de tapa, plato y
-    ración;
+  - una carta genérica de ejemplo (la real está en `PRIVATE/` y no va a git),
+    con familias y formatos de tapa, plato y ración;
   - bebidas genéricas: caña, refresco, agua, café, vino y copa.
 - **Notas:** «Poco hecho», «Al punto», «Muy hecho», «Sin sal», «Sin cebolla»,
   «Para compartir».
@@ -338,6 +338,8 @@ reciben quién lo hace (empleado y dispositivo).
 - `TransicionInvalida`
 - `ImporteInsuficiente`
 - `LineasSinEnviar`
+- `NombreObligatorio` (cuenta de barra sin nombre ni apodo)
+- `NoEncontrado` (línea, puesto o pase que no existe)
 
 **Aviso de los 3.000 €:** es el límite de la factura simplificada en hostelería
 (RD 1619/2012, art. 4.2; pendiente de verificar en el BOE). El aviso no impide

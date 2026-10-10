@@ -66,9 +66,9 @@ pendientes. El dominio no hay que tocarlo. Hay 4 hallazgos críticos, 9 medios y
 | B1 | Bajo | FALTA CONFIGURAR | `android.builtInKotlin=false` se cita en comentarios pero no está en `gradle.properties` |
 | B2 | Bajo | FALTA CONFIGURAR | Sin `LICENSE` en un repositorio destined a distribución |
 | B3 | Bajo | FALTA CONFIGURAR | Sin `.editorconfig` ni `detekt.yml`, pese a mencionarse en el diseño |
-| B4 | Bajo | FALTA DECIDIR | Sin modelo de roles: `operator_id` es `TEXT` libre y no hay autenticación local |
-| B5 | Bajo | FALTA IMPLEMENTAR | `PaymentMethod.OTHER` y `SaleStatus.REFUNDED` sin flujo que los produzca |
-| B6 | Bajo | FALTA IMPLEMENTAR | Sin UI: `docs/ui-ux.md` y `docs/funciones.md` describen 5 pantallas inexistentes |
+| B4 | Bajo | ~~FALTA DECIDIR~~ | Sin modelo de roles: `operator_id` es `TEXT` libre y no hay autenticación local — **parcialmente resuelto** |
+| B5 | Bajo | FALTA IMPLEMENTAR | `PaymentMethod.OTHER` y `SaleStatus.REFUNDED` sin flujo que los produzca — **parcialmente resuelto** |
+| B6 | Bajo | FALTA IMPLEMENTAR | Sin UI: `docs/ui-ux.md` y `docs/funciones.md` describen 5 pantallas inexistentes — **parcialmente resuelto** |
 | B7 | Bajo | FALTA CONFIGURAR | `minSdk = 26` justificado por BLE, pero la impresora va por TCP |
 | B8 | Bajo | FALTA IMPLEMENTAR | `Cents.percent()` usa `Double`, contradiciendo la promesa de "cero Double" |
 | B9 | Bajo | FALTA IMPLEMENTAR | `VatRate.splitIncludingVat` usa `Double` en el cálculo fiscal |
@@ -445,6 +445,11 @@ automatización, no de criterio.
 
 ### B4 — Sin modelo de roles · BAJO · FALTA DECIDIR
 
+> **Parcialmente resuelto en la fase 1.** `operator_id` ya no existe: la venta
+> guarda `employee_id`, un empleado de la tabla `employees`, y las cuentas, las
+> líneas y la auditoría guardan quién las abrió, creó o anuló. De momento hay un
+> solo empleado, el Encargado, sin PIN ni roles; eso llega con la caja (fase 4).
+
 - `SaleEntity.kt:63` — `operator_id TEXT NOT NULL`: **texto libre**, sin tabla de
   usuarios ni FK.
 - `docs/planificacion.md:52` — pregunta abierta nº 5: «¿Qué roles de usuario habrá?
@@ -461,6 +466,11 @@ validado. La decisión de «terminal única sin login» es defendible para un ba
 
 ### B5 — Estados sin flujo que los produzca · BAJO · FALTA IMPLEMENTAR
 
+> **Parcialmente resuelto en la fase 1.** `PaymentMethod` ya no existe: el
+> método va en `sale_payments.method`, con los valores de `MetodoPago`, y no hay
+> un «otro» genérico. Siguen sin flujo `SaleStatus.REFUNDED` (devoluciones) y la
+> pantalla de intervención de `SyncState.FAILED`.
+
 - `States.kt:22` — `PaymentMethod.OTHER`.
 - `States.kt:36` — `SaleStatus.REFUNDED`.
 - `States.kt:70` — `SyncState.FAILED`, documentado como «requiere intervención», sin
@@ -471,6 +481,10 @@ devolución**, que es lo que `REFUNDED` representa. Hueco menor de cobertura
 documental.
 
 ### B6 — UI documentada e inexistente · BAJO · FALTA IMPLEMENTAR
+
+> **Parcialmente resuelto en la fase 1.** Existen las pantallas del Core: Sala,
+> Cuenta, Cobro en efectivo, Precuenta y Ticket. Faltan las de la comandera
+> (fase 3), la caja (fase 4) y el cobro con tarjeta (fase 6).
 
 `docs/ui-ux.md` y `docs/funciones.md` describen 5 pantallas con detalle real
 (layout, densidad, estados de hardware, objetivos de 64 dp, TalkBack). Ninguna

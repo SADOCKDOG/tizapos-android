@@ -39,8 +39,14 @@ Dos restricciones del proyecto condicionan el stack desde el principio:
 | Interfaz | Jetpack Compose (BOM) | 2025.06.00 |
 | Persistencia | Room | 2.7.1 |
 | Pruebas | JUnit 4 + Turbine + coroutines-test | — |
+| Pruebas de Room y de Android | Robolectric + androidx.test:core | 4.14.1 · 1.6.1 |
+| Estado de la interfaz | lifecycle-runtime-compose + lifecycle-viewmodel-ktx | 2.9.1 |
 
 `minSdk = 26`, `targetSdk = 36`, `compileSdk = 36`, Java 17.
+
+No se usa `hilt-navigation-compose`: la navegación de la fase 1 es un estado en
+`MainActivity` y los ViewModels se crean con `vistaModelo`, así que no hace
+falta otra dependencia.
 
 ## Por qué estas versiones y no las últimas
 
@@ -122,7 +128,8 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.12"
 **A favor**
 
 - Compila sin descargas, con todo en caché.
-- Las tres versiones están probadas juntas por esta compilación: 28 tests en verde.
+- Las tres versiones están probadas juntas por esta compilación: 168 pruebas en
+  verde al cerrar la fase 1.
 
 **En contra**
 

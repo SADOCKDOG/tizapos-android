@@ -39,11 +39,12 @@ es explícito y siempre HALF_UP.
 **La tabla de tipos de IVA es configurable, no un enum fijo.** Un TPV que exige
 recompilar para subirlos no es operable.
 
-## Esquema local (Room v1, implementado)
+## Esquema local de la fase 0 (sustituido)
 
-Es el esquema de la fase 0, pensado para un TPV de mostrador. La sección
-[Esquema de hostelería](#esquema-de-hostelería-previsto) describe lo que se le
-añade.
+Es el esquema de la fase 0, pensado para un TPV de mostrador. Se conserva como
+referencia: la fase 1 lo cambió según la sección
+[Esquema de hostelería](#esquema-de-hostelería-implementado-en-la-fase-1), sin
+subir la versión, porque no había ninguna instalación en producción.
 
 ```
 products          11 columnas, 1 índice
@@ -78,13 +79,14 @@ outbox             8 columnas, 2 índices
   created_ts · attempts · next_attempt_ts · last_error
 ```
 
-## Esquema de hostelería (previsto)
+## Esquema de hostelería (implementado en la fase 1)
 
 Lo exige el paso a mesas, comanderas y puestos de preparación
 ([ADR 0002](adr/0002-core-y-comanderas.md)) y el cobro con varios proveedores
-([ADR 0003](adr/0003-cobro-con-tarjeta.md)). **Todavía no está en el código.** Como
-el esquema sigue en `version = 1` y no hay ninguna instalación en producción, se
-incorpora a la v1 sin migración.
+([ADR 0003](adr/0003-cobro-con-tarjeta.md)). **Está en el código desde la fase
+1**, en `version = 1` y sin migración, porque no había ninguna instalación en
+producción. A partir de la primera instalación real, cada cambio sube la versión
+con su `Migration` probada.
 
 Todos los identificadores son UUID en texto. Los que nacen en una comandera
 (cuentas y líneas) **se generan en la comandera**, para que un reintento no
@@ -193,12 +195,14 @@ stock_counts      Recuentos físicos
 
 ```
 products          + station_id FK → prep_stations · default_course_id FK → courses
-                  + allergens (pendiente de decidir)
+                  + alérgenos en product_allergens (product_id, allergen),
+                    los 14 del Reglamento (UE) 1169/2011, anexo II
                   − stock · min_stock_alert (pasan a stock_items)
 
-sales             + order_id · device_id · employee_id
+sales             + order_id · device_id · employee_id (el Encargado en la fase 1)
+                  − operator_id (lo sustituye employee_id)
                   − payment_method · psp_tx_id · psp_auth_code · card_last4
-                    (pasan a sale_payments)
+                    · cash_given_cents · cash_change_cents (pasan a sale_payments)
 
 sale_payments     Pagos de una venta (uno o varios)
   id · sale_id FK → sales · method (EFECTIVO | TARJETA | TARJETA_MANUAL)
