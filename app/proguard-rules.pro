@@ -39,3 +39,12 @@
 # conservar los nombres de campo. Sin esto, una clave de un JSON guardado cambia
 # de nombre al publicar y la outbox antigua deja de poder leerse.
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
+
+# --- SQLCipher ------------------------------------------------------------------
+#
+# La biblioteca nativa llama por JNI a clases de net.zetetic.database. R8 no ve
+# esas llamadas y, sin estas reglas, las quita del release: la base no abre y el
+# fallo solo aparece en la tablet. Son las reglas que indica el README de
+# sqlcipher-android.
+-keep,includedescriptorclasses class net.zetetic.database.** { *; }
+-keep,includedescriptorclasses interface net.zetetic.database.** { *; }

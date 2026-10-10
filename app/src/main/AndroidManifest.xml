@@ -4,4 +4,15 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!--
+        allowBackup=false: la base cifrada y su clave no deben salir de la tablet
+        en una copia de Google. El tema es del sistema porque la app aún no tiene
+        res/; Compose pinta encima con su propio tema.
+    -->
+    <application
+        android:name=".LaTerrazaApp"
+        android:allowBackup="false"
+        android:label="La Terraza TPV"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
 </manifest>
