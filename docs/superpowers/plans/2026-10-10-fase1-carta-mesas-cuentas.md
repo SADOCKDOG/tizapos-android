@@ -5692,3 +5692,291 @@ git commit -m "Datos de referencia, inicializador y semilla de ejemplo
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
+
+---
+
+### Task 10: Cableado con Hilt y arranque de la app
+
+**Files:**
+- Create: `app/src/main/java/es/laterraza/tpv/di/DatabaseModule.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/di/RepositoryModule.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/di/ClockModule.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/CasosCore.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/LaTerrazaApp.kt`
+- Modify: `app/src/main/AndroidManifest.xml`
+- Modify: `app/proguard-rules.pro` (al final)
+
+**Interfaces:**
+- Consumes: los casos de uso de la tarea 6 (todos con `@Inject constructor`); los repositorios, `RoomTransaccion`, `RelojDelSistema` e `IdsAleatorios` de la tarea 8; `Inicializador`, `SemillaModule` y `DatosDeReferencia` de la tarea 9; `PosDatabase.obtener(context)`, que ya existe.
+- Produces:
+  - `class CasosCore @Inject constructor(...)` en `es.laterraza.tpv.ui.core`, con estas propiedades públicas, que usan los `ViewModel` de las tareas 11 y 12: `catalogo: CatalogRepository`, `cuentas: OrderRepository`, `ventas: SaleRepository`, `abrirMesa: AbrirCuentaMesa`, `abrirBarra: AbrirCuentaBarra`, `anadir: AnadirLinea`, `anotar: AnotarLinea`, `enviar: EnviarComanda`, `marchar: MarcharPase`, `servir: MarcarServida`, `precuenta: PedirPrecuenta`, `anularLinea: AnularLinea`, `invitar: Invitar`, `anularCuenta: AnularCuenta`, `cobrar: CobrarEnEfectivo`.
+  - `@EntryPoint interface DependenciasCore { fun casos(): CasosCore }` en el mismo fichero. La `MainActivity` de la tarea 11 lo usa con `EntryPointAccessors.fromApplication(...)`.
+  - `class LaTerrazaApp : Application()`, `@HiltAndroidApp`, con `val datosListos: Deferred<Unit>`.
+
+Decisiones que el implementador tiene que respetar:
+
+- **Sin `hilt-navigation-compose` ni `@HiltViewModel`**: no está entre las dependencias permitidas. Los `ViewModel` reciben sus casos de uso por constructor y la pantalla los crea a partir de `CasosCore` (tarea 11). Así las pruebas de los `ViewModel` los construyen con los fakes, sin Hilt.
+- El `Actor` de la fase 1 es siempre el encargado en el Core: `Actor(ENCARGADO_ID, DISPOSITIVO_CORE)`. Con el PIN de la fase 4 dejará de ser un `@Provides` fijo.
+- `DatabaseModule` da la base y nada más (ajuste del plan): los repositorios sacan los DAO de ella.
+- La app no espera a la base para dibujar: `datosListos` se lanza en `Dispatchers.IO` al crear la `Application`, y la sala se rellena sola cuando los flujos de Room emiten.
+- Aquí no hay prueba unitaria nueva: lo que se prueba es que el grafo de Hilt está completo, y eso lo comprueba el compilador de Dagger. Por eso el paso 1 es la entrada al grafo y el paso 2 es ver que **no compila**.
+
+- [ ] **Step 1: Declarar lo que la interfaz pedirá al grafo**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/CasosCore.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core
+
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
+import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.application.cuenta.AnadirLinea
+import es.laterraza.tpv.application.cuenta.AnotarLinea
+import es.laterraza.tpv.application.cuenta.AnularCuenta
+import es.laterraza.tpv.application.cuenta.AnularLinea
+import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
+import es.laterraza.tpv.application.cuenta.EnviarComanda
+import es.laterraza.tpv.application.cuenta.Invitar
+import es.laterraza.tpv.application.cuenta.MarcarServida
+import es.laterraza.tpv.application.cuenta.MarcharPase
+import es.laterraza.tpv.application.cuenta.PedirPrecuenta
+import javax.inject.Inject
+
+/**
+ * Todo lo que las pantallas del Core pueden pedir. Los ViewModel no conocen
+ * Hilt: reciben de aquí lo que necesitan por constructor.
+ */
+class CasosCore @Inject constructor(
+    val catalogo: CatalogRepository,
+    val cuentas: OrderRepository,
+    val ventas: SaleRepository,
+    val abrirMesa: AbrirCuentaMesa,
+    val abrirBarra: AbrirCuentaBarra,
+    val anadir: AnadirLinea,
+    val anotar: AnotarLinea,
+    val enviar: EnviarComanda,
+    val marchar: MarcharPase,
+    val servir: MarcarServida,
+    val precuenta: PedirPrecuenta,
+    val anularLinea: AnularLinea,
+    val invitar: Invitar,
+    val anularCuenta: AnularCuenta,
+    val cobrar: CobrarEnEfectivo,
+)
+
+/** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface DependenciasCore {
+    fun casos(): CasosCore
+}
+```
+
+`app/src/main/java/es/laterraza/tpv/LaTerrazaApp.kt`:
+
+```kotlin
+package es.laterraza.tpv
+
+import android.app.Application
+import dagger.hilt.android.HiltAndroidApp
+import es.laterraza.tpv.data.seed.Inicializador
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+
+@HiltAndroidApp
+class LaTerrazaApp : Application() {
+
+    @Inject
+    lateinit var inicializador: Inicializador
+
+    /** Vive lo que vive el proceso: la Application no se destruye antes. */
+    private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Serie, motivos, encargado y, en debug, la carta de ejemplo. */
+    lateinit var datosListos: Deferred<Unit>
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        datosListos = alcance.async { inicializador.asegurarDatos() }
+    }
+}
+```
+
+`app/src/main/AndroidManifest.xml` queda así:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!--
+        allowBackup=false: la base cifrada y su clave no deben salir de la tablet
+        en una copia de Google. El tema es del sistema porque la app aún no tiene
+        res/; Compose pinta encima con su propio tema.
+    -->
+    <application
+        android:name=".LaTerrazaApp"
+        android:allowBackup="false"
+        android:label="La Terraza TPV"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+</manifest>
+```
+
+La actividad se añade en la tarea 11.
+
+- [ ] **Step 2: Comprobar que el grafo está incompleto**
+
+Run: `./gradlew :app:kspDebugKotlin`
+Expected: FAIL con `[Dagger/MissingBinding] es.laterraza.tpv.application.Transaccion cannot be provided without an @Provides-annotated method` (u otro de los puertos: `CatalogRepository`, `Clock`, `Actor`…). Si compila, `DependenciasCore` no está en `SingletonComponent` o `CasosCore` no lo pide todo.
+
+- [ ] **Step 3: Escribir los módulos**
+
+`app/src/main/java/es/laterraza/tpv/di/DatabaseModule.kt`:
+
+```kotlin
+package es.laterraza.tpv.di
+
+import android.content.Context
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.data.db.PosDatabase
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+
+    /** La base cifrada. Los repositorios sacan de ella los DAO y las transacciones. */
+    @Provides
+    @Singleton
+    fun base(@ApplicationContext context: Context): PosDatabase = PosDatabase.obtener(context)
+}
+```
+
+`app/src/main/java/es/laterraza/tpv/di/RepositoryModule.kt`:
+
+```kotlin
+package es.laterraza.tpv.di
+
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.data.repo.RoomAuditLog
+import es.laterraza.tpv.data.repo.RoomCatalogRepository
+import es.laterraza.tpv.data.repo.RoomOrderRepository
+import es.laterraza.tpv.data.repo.RoomSaleRepository
+import es.laterraza.tpv.data.repo.RoomTransaccion
+
+/** Une cada puerto de `application/` con su adaptador de Room. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RepositoryModule {
+    @Binds abstract fun transaccion(impl: RoomTransaccion): Transaccion
+    @Binds abstract fun catalogo(impl: RoomCatalogRepository): CatalogRepository
+    @Binds abstract fun cuentas(impl: RoomOrderRepository): OrderRepository
+    @Binds abstract fun ventas(impl: RoomSaleRepository): SaleRepository
+    @Binds abstract fun auditoria(impl: RoomAuditLog): AuditLog
+}
+```
+
+`app/src/main/java/es/laterraza/tpv/di/ClockModule.kt`:
+
+```kotlin
+package es.laterraza.tpv.di
+
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.data.seed.DatosDeReferencia
+import es.laterraza.tpv.data.sistema.IdsAleatorios
+import es.laterraza.tpv.data.sistema.RelojDelSistema
+import es.laterraza.tpv.domain.cuenta.Actor
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class ClockModule {
+    @Binds abstract fun reloj(impl: RelojDelSistema): Clock
+    @Binds abstract fun ids(impl: IdsAleatorios): IdGenerator
+
+    companion object {
+        /** Fase 1: quien opera es siempre el encargado, en la tablet de barra. */
+        @Provides
+        fun actor(): Actor = Actor(DatosDeReferencia.ENCARGADO_ID, DatosDeReferencia.DISPOSITIVO_CORE)
+    }
+}
+```
+
+- [ ] **Step 4: Reglas de R8 para SQLCipher**
+
+Al final de `app/proguard-rules.pro`:
+
+```proguard
+# --- SQLCipher ------------------------------------------------------------------
+#
+# La biblioteca nativa llama por JNI a clases de net.zetetic.database. R8 no ve
+# esas llamadas y, sin estas reglas, las quita del release: la base no abre y el
+# fallo solo aparece en la tablet. Son las reglas que indica el README de
+# sqlcipher-android.
+-keep,includedescriptorclasses class net.zetetic.database.** { *; }
+-keep,includedescriptorclasses interface net.zetetic.database.** { *; }
+```
+
+Antes de dar el paso por bueno, abre el README de `sqlcipher-android` 4.6.1 (repositorio `sqlcipher/sqlcipher-android` en GitHub, apartado de ProGuard/R8) y comprueba que las reglas son esas. Si cambian, manda el README.
+
+- [ ] **Step 5: Comprobar que compila en las dos variantes**
+
+Run: `./gradlew :app:assembleDebug :app:assembleRelease`
+Expected: BUILD SUCCESSFUL. El release se firma con la clave de debug o queda sin firmar, según esté configurado; aquí solo importa que R8 termine.
+
+Si R8 falla con `Missing class` de `net.zetetic` o de `androidx.sqlite`, **no** añadas `-dontwarn` a ciegas: copia el aviso completo, para y avisa al usuario.
+
+Run: `./gradlew :app:testDebugUnitTest`
+Expected: PASS, todas (no cambia ninguna prueba).
+
+- [ ] **Step 6: Comprobar a mano que la app arranca**
+
+Con una tablet o un emulador con API 26 o superior:
+
+```bash
+./gradlew :app:installDebug
+adb shell monkey -p es.laterraza.tpv.debug -c android.intent.category.LAUNCHER 1
+adb logcat -d -s AndroidRuntime:E
+```
+
+Expected: sin `FATAL EXCEPTION`. Como todavía no hay actividad, `monkey` dice que no encuentra ninguna; lo que se comprueba es que el proceso no muere al crear `LaTerrazaApp`. Si en el dispositivo ya había una versión anterior con otro esquema, primero `adb uninstall es.laterraza.tpv.debug`: el esquema sigue en la versión 1 y no hay migración.
+
+- [ ] **Step 7: Commit** (solo si el usuario lo autoriza)
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/di app/src/main/java/es/laterraza/tpv/ui/core/CasosCore.kt app/src/main/java/es/laterraza/tpv/LaTerrazaApp.kt app/src/main/AndroidManifest.xml app/proguard-rules.pro
+git commit -m "Cableado con Hilt, arranque de la app y reglas de R8 para SQLCipher
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
