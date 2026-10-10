@@ -64,8 +64,8 @@ object PassphraseManager {
     /**
      * 32 bytes (256 bits) de entropía de [SecureRandom].
      *
-     * SQLCipher deriva de aquí la clave de AES-256. No se usa texto legible
-     * porque una passphrase con estructura se ataca por diccionario.
+     * Es directamente la clave de AES-256 (ver [claveEnBruto]). No se usa texto
+     * legible porque una passphrase con estructura se ataca por diccionario.
      */
     private const val LONGITUD_PASSPHRASE = 32
 
@@ -99,6 +99,24 @@ object PassphraseManager {
         // elimina esa ventana.
         preferencias.edit().putString(CLAVE_PASSPHRASE, cifrar(context, passphrase)).commit()
         return passphrase
+    }
+
+    /**
+     * La passphrase en el formato de clave en bruto de SQLCipher: `x'<64 hex>'`.
+     *
+     * Con una passphrase normal, SQLCipher aplica PBKDF2 (256.000 iteraciones)
+     * en **cada conexión** que abre. En el emulador eso eran ~1 s por conexión
+     * con el hilo de la base bloqueado, y Room abre varias al arrancar. La
+     * derivación protege contraseñas débiles; estos 32 bytes ya son aleatorios,
+     * así que se usan tal cual como clave y la seguridad no cambia.
+     *
+     * Ojo: cambiar este formato cambia la clave. Una base cifrada con el
+     * formato anterior ya no abre.
+     */
+    fun claveEnBruto(passphrase: ByteArray): ByteArray {
+        require(passphrase.size == LONGITUD_PASSPHRASE) { "La passphrase debe tener $LONGITUD_PASSPHRASE bytes" }
+        val hex = passphrase.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+        return "x'$hex'".toByteArray(Charsets.US_ASCII)
     }
 
     /** Cifra la passphrase con la clave maestra del Keystore. */

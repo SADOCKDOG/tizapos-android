@@ -103,7 +103,9 @@ abstract class PosDatabase : RoomDatabase() {
                         NOMBRE_BASE,
                     )
                     .openHelperFactory(
-                        SupportOpenHelperFactory(PassphraseManager.obtener(context)),
+                        SupportOpenHelperFactory(
+                            PassphraseManager.claveEnBruto(PassphraseManager.obtener(context)),
+                        ),
                     )
                     // Sigue sin haber fallbackToDestructiveMigration(), por el
                     // motivo del comentario de esta clase. La diferencia es que
