@@ -5709,7 +5709,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 **Interfaces:**
 - Consumes: los casos de uso de la tarea 6 (todos con `@Inject constructor`); los repositorios, `RoomTransaccion`, `RelojDelSistema` e `IdsAleatorios` de la tarea 8; `Inicializador`, `SemillaModule` y `DatosDeReferencia` de la tarea 9; `PosDatabase.obtener(context)`, que ya existe.
 - Produces:
-  - `class CasosCore @Inject constructor(...)` en `es.laterraza.tpv.ui.core`, con estas propiedades públicas, que usan los `ViewModel` de las tareas 11 y 12: `catalogo: CatalogRepository`, `cuentas: OrderRepository`, `ventas: SaleRepository`, `abrirMesa: AbrirCuentaMesa`, `abrirBarra: AbrirCuentaBarra`, `anadir: AnadirLinea`, `anotar: AnotarLinea`, `enviar: EnviarComanda`, `marchar: MarcharPase`, `servir: MarcarServida`, `precuenta: PedirPrecuenta`, `anularLinea: AnularLinea`, `invitar: Invitar`, `anularCuenta: AnularCuenta`, `cobrar: CobrarEnEfectivo`.
+  - `class CasosCore @Inject constructor(...)` en `es.laterraza.tpv.ui.core`, con estas propiedades públicas, que usan los `ViewModel` de las tareas 11 y 12: `catalogo: CatalogRepository`, `cuentas: OrderRepository`, `ventas: SaleRepository`, `reloj: Clock`, `abrirMesa: AbrirCuentaMesa`, `abrirBarra: AbrirCuentaBarra`, `anadir: AnadirLinea`, `anotar: AnotarLinea`, `enviar: EnviarComanda`, `marchar: MarcharPase`, `servir: MarcarServida`, `precuenta: PedirPrecuenta`, `anularLinea: AnularLinea`, `invitar: Invitar`, `anularCuenta: AnularCuenta`, `cobrar: CobrarEnEfectivo`.
   - `@EntryPoint interface DependenciasCore { fun casos(): CasosCore }` en el mismo fichero. La `MainActivity` de la tarea 11 lo usa con `EntryPointAccessors.fromApplication(...)`.
   - `class LaTerrazaApp : Application()`, `@HiltAndroidApp`, con `val datosListos: Deferred<Unit>`.
 
@@ -5732,6 +5732,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
@@ -5756,6 +5757,7 @@ class CasosCore @Inject constructor(
     val catalogo: CatalogRepository,
     val cuentas: OrderRepository,
     val ventas: SaleRepository,
+    val reloj: Clock,
     val abrirMesa: AbrirCuentaMesa,
     val abrirBarra: AbrirCuentaBarra,
     val anadir: AnadirLinea,
@@ -5977,6 +5979,888 @@ Expected: sin `FATAL EXCEPTION`. Como todavía no hay actividad, `monkey` dice q
 ```bash
 git add app/src/main/java/es/laterraza/tpv/di app/src/main/java/es/laterraza/tpv/ui/core/CasosCore.kt app/src/main/java/es/laterraza/tpv/LaTerrazaApp.kt app/src/main/AndroidManifest.xml app/proguard-rules.pro
 git commit -m "Cableado con Hilt, arranque de la app y reglas de R8 para SQLCipher
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 11: Base de la interfaz y pantalla de Sala
+
+**Files:**
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/Tema.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/Comun.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/Navegacion.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/MainActivity.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/sala/SalaViewModel.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/sala/SalaPantalla.kt`
+- Modify: `app/src/main/AndroidManifest.xml`
+- Test: `app/src/test/java/es/laterraza/tpv/ui/core/ReglaMain.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/ui/core/NavegacionTest.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/ui/core/sala/SalaViewModelTest.kt`
+
+**Interfaces:**
+- Consumes: `CasosCore` y `DependenciasCore` (tarea 10); `AbrirCuentaMesa`, `AbrirCuentaBarra`, `CatalogRepository.observarSala()`, `OrderRepository.observarAbiertas()`, `Clock` (tarea 6); `Cuenta`, `EstadoCuenta`, `ErrorCuenta`, `Cuenta.LIMITE_NOMBRE` (tarea 3); `Mesa`, `Zona`, `PlanoSala.mesasDe` (tarea 2); en pruebas, `Escenario` y `Ejemplos`.
+- Produces (paquete `es.laterraza.tpv.ui.core`):
+  - `abstract class VistaModeloBase : ViewModel()` con `val mensaje: StateFlow<String?>`, `fun descartarMensaje()` y `protected fun lanzar(bloque: suspend () -> Unit): Job`, que convierte un `ErrorCuenta` en `mensaje`.
+  - `inline fun <reified VM : ViewModel> ComponentActivity.vistaModelo(noinline crear: () -> VM): VM`.
+  - Composables: `MostrarMensaje(vm: VistaModeloBase, avisos: SnackbarHostState)`, `ahoraCada(reloj: Clock, cadaMs: Long = 30_000): State<Long>`, `BarraSuperior(titulo: String, alVolver: (() -> Unit)? = null, acciones: @Composable RowScope.() -> Unit = {})`, `Cargando()`, `EnConstruccion(titulo: String, alVolver: () -> Unit)`. Y `fun minutosDesde(desde: Long, ahora: Long): Long`.
+  - `TemaTerraza { }` y `object ColoresSala { libre; abierta; precuenta }`.
+  - `sealed interface Destino { Sala; Cuenta(cuentaId); Cobro(cuentaId); Precuenta(cuentaId); Ticket(ventaId) }` y `class Navegacion : ViewModel()` con `actual: StateFlow<Destino>`, `ir(destino)`, `volver()`, `desdeLaSala(destino)` y `aLaSala()`.
+  - `class MainActivity : ComponentActivity()`. Las tareas 12 y 13 añaden ramas a su `when`.
+  - En pruebas: `class ReglaMain : TestWatcher()`, que pone `Dispatchers.Main` a un `UnconfinedTestDispatcher`.
+- Produces (paquete `es.laterraza.tpv.ui.core.sala`): `SalaViewModel(catalogo, cuentas, abrirCuentaMesa, abrirCuentaBarra)` con `estado: StateFlow<EstadoSala>`, `abrirMesa(mesaId, comensales: Int?, alAbrir: (String) -> Unit)` y `abrirBarra(nombre, alAbrir: (String) -> Unit)`; `EstadoSala`, `ZonaEnSala`, `MesaEnSala`, `EstadoMesa`; `SalaPantalla(vm, reloj, alAbrirCuenta)`.
+
+Decisiones que el implementador tiene que respetar:
+
+- **Sin Hilt en los `ViewModel`.** La actividad saca `CasosCore` con `EntryPointAccessors` y crea cada `ViewModel` con `vistaModelo { … }`, que usa `ViewModelProvider` y `viewModelFactory` (de `lifecycle-viewmodel`, que ya llega con `lifecycle-viewmodel-ktx`). La actividad no lleva `@AndroidEntryPoint`: no tiene campos inyectados.
+- **Un `ViewModel` por pantalla y uno solo de cada clase.** El de la Cuenta (tarea 12) cambia de cuenta con `abrir(cuentaId)`; así no se acumulan instancias en el `ViewModelStore`.
+- **La navegación es una pila de `Destino`** en un `ViewModel`. Sobrevive a un giro de la tablet; si Android mata el proceso, la app vuelve a la Sala, y no se pierde nada porque todo está en la base.
+- **Los errores de negocio se ven; los demás no se tragan.** `lanzar` solo captura `ErrorCuenta` y lo pone en `mensaje`, que la pantalla enseña en un `Snackbar`. Cualquier otra excepción es un fallo de programación y se deja que tumbe la app en debug.
+- **Los colores de la mesa salen del estado de la cuenta**, no de un cálculo en la pantalla: gris si no hay cuenta, azul si está ABIERTA y naranja si está en PRECUENTA (especificación, §5.1).
+- Material 3 de la BOM 2025.06.00: nada marcado como `@ExperimentalMaterial3Api` (ni `TopAppBar` ni `FlowRow`). La barra superior es un `Surface` propio.
+- La interfaz no tiene pruebas de Compose (no hay `ui-test` entre las dependencias permitidas). Se prueban los `ViewModel` y la navegación, y la pantalla se comprueba a mano en el paso 9.
+
+- [ ] **Step 1: Escribir la regla de pruebas y las pruebas de la navegación**
+
+`app/src/test/java/es/laterraza/tpv/ui/core/ReglaMain.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+/**
+ * `viewModelScope` usa `Dispatchers.Main`, que en la JVM no existe. Con un
+ * dispatcher sin confinar, lo que lanza un ViewModel termina antes de que
+ * vuelva la llamada, y la prueba puede leer el estado justo después.
+ *
+ * Los ViewModel se crean `by lazy`: si se construyen al instanciar la clase de
+ * prueba, todavía no se ha aplicado la regla.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ReglaMain(private val dispatcher: TestDispatcher = UnconfinedTestDispatcher()) : TestWatcher() {
+    override fun starting(description: Description) = Dispatchers.setMain(dispatcher)
+    override fun finished(description: Description) = Dispatchers.resetMain()
+}
+```
+
+`app/src/test/java/es/laterraza/tpv/ui/core/NavegacionTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class NavegacionTest {
+
+    private val nav = Navegacion()
+
+    @Test
+    fun `empieza en la sala y desde la sala no hay atrás`() {
+        assertEquals(Destino.Sala, nav.actual.value)
+        nav.volver()
+        assertEquals(Destino.Sala, nav.actual.value)
+    }
+
+    @Test
+    fun `ir y volver recorren la pila`() {
+        nav.ir(Destino.Cuenta("c-1"))
+        nav.ir(Destino.Cobro("c-1"))
+        assertEquals(Destino.Cobro("c-1"), nav.actual.value)
+        nav.volver()
+        assertEquals(Destino.Cuenta("c-1"), nav.actual.value)
+        nav.aLaSala()
+        assertEquals(Destino.Sala, nav.actual.value)
+    }
+
+    @Test
+    fun `tras cobrar, atrás lleva a la sala y no a la cuenta cerrada`() {
+        nav.ir(Destino.Cuenta("c-1"))
+        nav.ir(Destino.Cobro("c-1"))
+        nav.desdeLaSala(Destino.Ticket("v-1"))
+        assertEquals(Destino.Ticket("v-1"), nav.actual.value)
+        nav.volver()
+        assertEquals(Destino.Sala, nav.actual.value)
+    }
+}
+```
+
+- [ ] **Step 2: Escribir las pruebas del ViewModel de la Sala**
+
+`app/src/test/java/es/laterraza/tpv/ui/core/sala/SalaViewModelTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.sala
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class SalaViewModelTest {
+
+    @get:Rule
+    val main = ReglaMain()
+
+    private val e = Escenario()
+    private val vm by lazy { SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra) }
+
+    private fun mesaI1(): MesaEnSala =
+        vm.estado.value.zonas.first { it.zona.id == Ejemplos.INTERIOR.id }.mesas.single()
+
+    @Test
+    fun `una mesa sin cuenta está libre`() {
+        assertTrue(vm.estado.value.cargada)
+        assertEquals(listOf("Interior", "Barra"), vm.estado.value.zonas.map { it.zona.nombre })
+        assertEquals(EstadoMesa.LIBRE, mesaI1().estado)
+    }
+
+    @Test
+    fun `al abrir una mesa pasa a abierta y se navega a su cuenta`() {
+        var abierta: String? = null
+        vm.abrirMesa(Ejemplos.I1.id, comensales = 2) { abierta = it }
+        val mesa = mesaI1()
+        assertEquals(EstadoMesa.ABIERTA, mesa.estado)
+        assertEquals(abierta, mesa.cuenta?.id)
+        assertEquals(2, mesa.cuenta?.comensales)
+    }
+
+    @Test
+    fun `con la precuenta pedida la mesa pasa a precuenta`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        val conCana = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        e.precuenta(conCana.id, conCana.version)
+        assertEquals(EstadoMesa.PRECUENTA, mesaI1().estado)
+    }
+
+    @Test
+    fun `abrir una mesa ocupada deja el aviso y no navega`() = runTest {
+        e.abrirMesa(Ejemplos.I1.id, comensales = null)
+        var navego = false
+        vm.abrirMesa(Ejemplos.I1.id, comensales = 2) { navego = true }
+        assertFalse(navego)
+        assertEquals("La mesa I1 ya tiene una cuenta abierta", vm.mensaje.value)
+        vm.descartarMensaje()
+        assertNull(vm.mensaje.value)
+    }
+
+    @Test
+    fun `las cuentas de barra salen en la zona sin mesas`() {
+        vm.abrirBarra("Paco") {}
+        val barra = vm.estado.value.zonas.first { it.zona.id == Ejemplos.BARRA.id }
+        assertEquals(listOf("Paco"), barra.cuentas.map { it.nombre })
+        assertTrue(barra.mesas.isEmpty())
+    }
+
+    @Test
+    fun `una cuenta de barra sin nombre no se abre`() {
+        var navego = false
+        vm.abrirBarra("   ") { navego = true }
+        assertFalse(navego)
+        assertEquals("La cuenta de barra necesita un nombre o un apodo", vm.mensaje.value)
+    }
+}
+```
+
+- [ ] **Step 3: Comprobar que fallan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.ui.*"`
+Expected: FAIL de compilación: `Unresolved reference: Navegacion`, `SalaViewModel`, `EstadoMesa`…
+
+- [ ] **Step 4: Escribir el tema, la base de los ViewModel y la navegación**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/Tema.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+
+/** Colores de las mesas (especificación, §5.1). */
+object ColoresSala {
+    val libre = Color(0xFF8A8F98)
+    val abierta = Color(0xFF1E6FD9)
+    val precuenta = Color(0xFFE07B00)
+}
+
+private val esquema = lightColorScheme(
+    primary = ColoresSala.abierta,
+    secondary = ColoresSala.precuenta,
+)
+
+/** Tema claro: la tablet está en la barra, con luz de día. */
+@Composable
+fun TemaTerraza(contenido: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = esquema, content = contenido)
+}
+```
+
+`app/src/main/java/es/laterraza/tpv/ui/core/Comun.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Base de los ViewModel del Core. Solo llaman a casos de uso: las reglas están
+ * en el dominio, y lo que vuelve de él como `ErrorCuenta` es un texto para el
+ * camarero.
+ */
+abstract class VistaModeloBase : ViewModel() {
+
+    private val _mensaje = MutableStateFlow<String?>(null)
+
+    /** Aviso pendiente de enseñar, o null. */
+    val mensaje: StateFlow<String?> = _mensaje.asStateFlow()
+
+    fun descartarMensaje() {
+        _mensaje.value = null
+    }
+
+    /**
+     * Ejecuta un caso de uso. Un `ErrorCuenta` acaba en `mensaje`; cualquier
+     * otra excepción es un fallo de programación y no se oculta.
+     */
+    protected fun lanzar(bloque: suspend () -> Unit): Job = viewModelScope.launch {
+        try {
+            bloque()
+        } catch (e: ErrorCuenta) {
+            _mensaje.value = e.message
+        }
+    }
+}
+
+/**
+ * Crea (o recupera, tras un giro) el ViewModel de la actividad sin Hilt: los
+ * casos de uso llegan por constructor.
+ */
+inline fun <reified VM : ViewModel> ComponentActivity.vistaModelo(noinline crear: () -> VM): VM =
+    ViewModelProvider(this, viewModelFactory { initializer { crear() } })[VM::class.java]
+
+fun minutosDesde(desde: Long, ahora: Long): Long = ((ahora - desde) / 60_000L).coerceAtLeast(0)
+
+/** La hora, refrescada cada `cadaMs`, para los minutos que lleva abierta una cuenta. */
+@Composable
+fun ahoraCada(reloj: Clock, cadaMs: Long = 30_000L): State<Long> =
+    produceState(reloj.ahora(), reloj, cadaMs) {
+        while (true) {
+            delay(cadaMs)
+            value = reloj.ahora()
+        }
+    }
+
+/** Enseña el aviso del ViewModel en el Snackbar y lo descarta cuando se va. */
+@Composable
+fun MostrarMensaje(vm: VistaModeloBase, avisos: SnackbarHostState) {
+    val mensaje by vm.mensaje.collectAsStateWithLifecycle()
+    LaunchedEffect(mensaje) {
+        val texto = mensaje ?: return@LaunchedEffect
+        avisos.showSnackbar(texto)
+        vm.descartarMensaje()
+    }
+}
+
+@Composable
+fun BarraSuperior(
+    titulo: String,
+    alVolver: (() -> Unit)? = null,
+    acciones: @Composable RowScope.() -> Unit = {},
+) {
+    Surface(color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (alVolver != null) {
+                IconButton(onClick = alVolver) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                }
+            } else {
+                Spacer(Modifier.width(12.dp))
+            }
+            Text(titulo, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            acciones()
+        }
+    }
+}
+
+@Composable
+fun Cargando() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}
+
+/** Pantalla provisional mientras se construyen las demás (tareas 12 y 13). */
+@Composable
+fun EnConstruccion(titulo: String, alVolver: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(titulo, style = MaterialTheme.typography.titleLarge)
+        Button(onClick = alVolver) { Text("Volver") }
+    }
+}
+```
+
+`app/src/main/java/es/laterraza/tpv/ui/core/Navegacion.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core
+
+import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+sealed interface Destino {
+    data object Sala : Destino
+    data class Cuenta(val cuentaId: String) : Destino
+    data class Cobro(val cuentaId: String) : Destino
+    data class Precuenta(val cuentaId: String) : Destino
+    data class Ticket(val ventaId: String) : Destino
+}
+
+/**
+ * Pila de pantallas del Core. Está en un ViewModel para sobrevivir a un giro.
+ * Si Android mata el proceso se vuelve a la Sala: todo lo demás está en la base.
+ */
+class Navegacion : ViewModel() {
+
+    private var pila: List<Destino> = listOf(Destino.Sala)
+    private val _actual = MutableStateFlow<Destino>(Destino.Sala)
+    val actual: StateFlow<Destino> = _actual.asStateFlow()
+
+    fun ir(destino: Destino) = cambiar(pila + destino)
+
+    /** Desde la Sala no hay atrás. */
+    fun volver() {
+        if (pila.size > 1) cambiar(pila.dropLast(1))
+    }
+
+    /** Tras cobrar, la cuenta está cerrada: «atrás» desde el ticket lleva a la Sala. */
+    fun desdeLaSala(destino: Destino) = cambiar(listOf(Destino.Sala, destino))
+
+    fun aLaSala() = cambiar(listOf(Destino.Sala))
+
+    private fun cambiar(nueva: List<Destino>) {
+        pila = nueva
+        _actual.value = nueva.last()
+    }
+}
+```
+
+- [ ] **Step 5: Escribir el ViewModel de la Sala**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/sala/SalaViewModel.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.sala
+
+import androidx.lifecycle.viewModelScope
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
+import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.sala.PlanoSala
+import es.laterraza.tpv.domain.sala.Zona
+import es.laterraza.tpv.ui.core.VistaModeloBase
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+
+enum class EstadoMesa { LIBRE, ABIERTA, PRECUENTA }
+
+data class MesaEnSala(val mesa: Mesa, val cuenta: Cuenta?) {
+    val estado: EstadoMesa
+        get() = when (cuenta?.estado) {
+            null -> EstadoMesa.LIBRE
+            EstadoCuenta.PRECUENTA -> EstadoMesa.PRECUENTA
+            else -> EstadoMesa.ABIERTA
+        }
+}
+
+/** Una pestaña: sus mesas o, si es la barra, sus cuentas con nombre. */
+data class ZonaEnSala(val zona: Zona, val mesas: List<MesaEnSala>, val cuentas: List<Cuenta>)
+
+/** `cargada` distingue «todavía no ha llegado nada» de «no hay zonas dadas de alta». */
+data class EstadoSala(val zonas: List<ZonaEnSala> = emptyList(), val cargada: Boolean = false)
+
+class SalaViewModel(
+    catalogo: CatalogRepository,
+    cuentas: OrderRepository,
+    private val abrirCuentaMesa: AbrirCuentaMesa,
+    private val abrirCuentaBarra: AbrirCuentaBarra,
+) : VistaModeloBase() {
+
+    val estado: StateFlow<EstadoSala> =
+        combine(catalogo.observarSala(), cuentas.observarAbiertas(), ::componer)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, EstadoSala())
+
+    /** `comensales` es null si el camarero se salta la pregunta. */
+    fun abrirMesa(mesaId: String, comensales: Int?, alAbrir: (String) -> Unit) = lanzar {
+        alAbrir(abrirCuentaMesa(mesaId, comensales).id)
+    }
+
+    fun abrirBarra(nombre: String, alAbrir: (String) -> Unit) = lanzar {
+        alAbrir(abrirCuentaBarra(nombre).id)
+    }
+
+    private companion object {
+        fun componer(plano: PlanoSala, abiertas: List<Cuenta>): EstadoSala {
+            val porMesa = abiertas.filter { it.mesaId != null }.associateBy { it.mesaId }
+            val zonas = plano.zonas.sortedBy { it.orden }.map { zona ->
+                ZonaEnSala(
+                    zona = zona,
+                    mesas = plano.mesasDe(zona.id).map { MesaEnSala(it, porMesa[it.id]) },
+                    cuentas = if (zona.tieneMesas) {
+                        emptyList()
+                    } else {
+                        abiertas.filter { it.zonaId == zona.id && it.mesaId == null }
+                    },
+                )
+            }
+            return EstadoSala(zonas, cargada = true)
+        }
+    }
+}
+```
+
+- [ ] **Step 6: Comprobar que las pruebas pasan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.ui.*"`
+Expected: PASS (3 en `NavegacionTest` y 6 en `SalaViewModelTest`).
+
+- [ ] **Step 7: Escribir la pantalla de la Sala**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/sala/SalaPantalla.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.sala
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.ui.core.BarraSuperior
+import es.laterraza.tpv.ui.core.Cargando
+import es.laterraza.tpv.ui.core.ColoresSala
+import es.laterraza.tpv.ui.core.MostrarMensaje
+import es.laterraza.tpv.ui.core.ahoraCada
+import es.laterraza.tpv.ui.core.minutosDesde
+
+@Composable
+fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Unit) {
+    val estado by vm.estado.collectAsStateWithLifecycle()
+    val ahora by ahoraCada(reloj)
+    val avisos = remember { SnackbarHostState() }
+    MostrarMensaje(vm, avisos)
+
+    var pestana by rememberSaveable { mutableIntStateOf(0) }
+    var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
+    var pidiendoNombre by rememberSaveable { mutableStateOf(false) }
+
+    Scaffold(topBar = { BarraSuperior("Sala") }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
+        Column(Modifier.padding(relleno).fillMaxSize()) {
+            when {
+                !estado.cargada -> Cargando()
+                estado.zonas.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("No hay zonas ni mesas dadas de alta.")
+                }
+                else -> {
+                    val indice = pestana.coerceIn(0, estado.zonas.lastIndex)
+                    val zona = estado.zonas[indice]
+                    TabRow(selectedTabIndex = indice) {
+                        estado.zonas.forEachIndexed { i, z ->
+                            Tab(selected = i == indice, onClick = { pestana = i }, text = { Text(z.zona.nombre) })
+                        }
+                    }
+                    if (zona.zona.tieneMesas) {
+                        RejillaMesas(zona.mesas, ahora) { m ->
+                            val cuenta = m.cuenta
+                            if (cuenta != null) alAbrirCuenta(cuenta.id) else pidiendoComensales = m.mesa
+                        }
+                    } else {
+                        ListaBarra(zona.cuentas, ahora, alAbrir = alAbrirCuenta, alNueva = { pidiendoNombre = true })
+                    }
+                }
+            }
+        }
+    }
+
+    pidiendoComensales?.let { mesa ->
+        DialogoComensales(
+            mesa = mesa.nombre,
+            alElegir = { n ->
+                pidiendoComensales = null
+                vm.abrirMesa(mesa.id, n, alAbrirCuenta)
+            },
+            alCancelar = { pidiendoComensales = null },
+        )
+    }
+    if (pidiendoNombre) {
+        DialogoNombre(
+            alAceptar = { nombre ->
+                pidiendoNombre = false
+                vm.abrirBarra(nombre, alAbrirCuenta)
+            },
+            alCancelar = { pidiendoNombre = false },
+        )
+    }
+}
+
+@Composable
+private fun RejillaMesas(mesas: List<MesaEnSala>, ahora: Long, alTocar: (MesaEnSala) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(150.dp),
+        contentPadding = PaddingValues(12.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(mesas, key = { it.mesa.id }) { m -> TarjetaMesa(m, ahora) { alTocar(m) } }
+    }
+}
+
+@Composable
+private fun TarjetaMesa(m: MesaEnSala, ahora: Long, alTocar: () -> Unit) {
+    val color = when (m.estado) {
+        EstadoMesa.LIBRE -> ColoresSala.libre
+        EstadoMesa.ABIERTA -> ColoresSala.abierta
+        EstadoMesa.PRECUENTA -> ColoresSala.precuenta
+    }
+    Surface(
+        onClick = alTocar,
+        color = color,
+        contentColor = Color.White,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.padding(6.dp).fillMaxWidth().height(112.dp),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(m.mesa.nombre, style = MaterialTheme.typography.headlineSmall)
+            m.cuenta?.let { c ->
+                Text(c.total().format(), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    listOfNotNull(c.comensales?.let { "$it pers." }, "${minutosDesde(c.abiertaTs, ahora)} min")
+                        .joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListaBarra(cuentas: List<Cuenta>, ahora: Long, alAbrir: (String) -> Unit, alNueva: () -> Unit) {
+    LazyColumn(
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item {
+            Button(onClick = alNueva, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("+ Nueva cuenta") }
+        }
+        items(cuentas, key = { it.id }) { c ->
+            val color = if (c.estado == es.laterraza.tpv.domain.cuenta.EstadoCuenta.PRECUENTA) {
+                ColoresSala.precuenta
+            } else {
+                ColoresSala.abierta
+            }
+            Surface(
+                onClick = { alAbrir(c.id) },
+                color = color,
+                contentColor = Color.White,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(c.nombre.orEmpty(), style = MaterialTheme.typography.titleLarge)
+                        Text("${minutosDesde(c.abiertaTs, ahora)} min", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(c.total().format(), style = MaterialTheme.typography.titleLarge)
+                }
+            }
+        }
+    }
+}
+
+/** Botones del 1 al 8, «Más» para teclear otro número y «Saltar» (especificación, §5.1). */
+@Composable
+private fun DialogoComensales(mesa: String, alElegir: (Int?) -> Unit, alCancelar: () -> Unit) {
+    var otro by rememberSaveable { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("Mesa $mesa: ¿cuántos comensales?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (fila in listOf(1..4, 5..8)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (n in fila) {
+                            Button(onClick = { alElegir(n) }, modifier = Modifier.weight(1f)) { Text("$n") }
+                        }
+                    }
+                }
+                val texto = otro
+                if (texto == null) {
+                    OutlinedButton(onClick = { otro = "" }, modifier = Modifier.fillMaxWidth()) { Text("Más") }
+                } else {
+                    OutlinedTextField(
+                        value = texto,
+                        onValueChange = { v -> otro = v.filter(Char::isDigit).take(2) },
+                        label = { Text("Comensales") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            val n = otro?.toIntOrNull()?.takeIf { it > 0 }
+            if (n != null) {
+                TextButton(onClick = { alElegir(n) }) { Text("Abrir con $n") }
+            } else {
+                TextButton(onClick = { alElegir(null) }) { Text("Saltar") }
+            }
+        },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun DialogoNombre(alAceptar: (String) -> Unit, alCancelar: () -> Unit) {
+    var nombre by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("Nueva cuenta de barra") },
+        text = {
+            OutlinedTextField(
+                value = nombre,
+                onValueChange = { nombre = it.take(Cuenta.LIMITE_NOMBRE) },
+                label = { Text("Nombre o apodo") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { alAceptar(nombre) }) { Text("Abrir") } },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
+}
+```
+
+El nombre vacío no se filtra en la pantalla: lo rechaza `Cuenta.deBarra` y el aviso llega por `mensaje`, como en la prueba `una cuenta de barra sin nombre no se abre`.
+
+- [ ] **Step 8: Escribir la actividad y declararla**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/MainActivity.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dagger.hilt.android.EntryPointAccessors
+import es.laterraza.tpv.ui.core.sala.SalaPantalla
+import es.laterraza.tpv.ui.core.sala.SalaViewModel
+
+/**
+ * Única actividad del Core. Saca los casos de uso del grafo de Hilt y crea los
+ * ViewModel a mano (ver `vistaModelo`). La navegación es el `when` de abajo.
+ */
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val casos = EntryPointAccessors.fromApplication(applicationContext, DependenciasCore::class.java).casos()
+        val navegacion = vistaModelo { Navegacion() }
+        val sala = vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra) }
+
+        setContent {
+            TemaTerraza {
+                val destino by navegacion.actual.collectAsStateWithLifecycle()
+                BackHandler(enabled = destino != Destino.Sala) { navegacion.volver() }
+
+                when (val d = destino) {
+                    Destino.Sala -> SalaPantalla(sala, casos.reloj, alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) })
+                    else -> EnConstruccion(d.toString(), alVolver = navegacion::volver)
+                }
+            }
+        }
+    }
+}
+```
+
+`app/src/main/AndroidManifest.xml` queda así:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!--
+        allowBackup=false: la base cifrada y su clave no deben salir de la tablet
+        en una copia de Google. El tema es del sistema porque la app aún no tiene
+        res/; Compose pinta encima con su propio tema.
+    -->
+    <application
+        android:name=".LaTerrazaApp"
+        android:allowBackup="false"
+        android:label="La Terraza TPV"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <activity
+            android:name=".ui.core.MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+    </application>
+
+</manifest>
+```
+
+- [ ] **Step 9: Compilar, pasar todas las pruebas y probar a mano**
+
+Run: `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+Expected: BUILD SUCCESSFUL; ninguna prueba falla.
+
+Con la tablet o el emulador (si había una instalación anterior: `adb uninstall es.laterraza.tpv.debug`):
+
+```bash
+./gradlew :app:installDebug
+adb shell am start -n es.laterraza.tpv.debug/es.laterraza.tpv.ui.core.MainActivity
+```
+
+Comprobar a mano:
+1. Salen las pestañas Interior, Terraza y Barra; en Interior, las mesas I1 a I5 en gris.
+2. Al tocar I1 se piden los comensales. Con «2» se abre la pantalla provisional de la cuenta; «atrás» vuelve a la Sala con I1 en azul, `0,00 €`, `2 pers.` y `0 min`.
+3. Al tocar I1 otra vez no se piden los comensales: va directa a su cuenta.
+4. En Barra, «+ Nueva cuenta» con el nombre vacío enseña «La cuenta de barra necesita un nombre o un apodo»; con «Paco» aparece su cuenta en la lista.
+5. Girar la tablet no cambia la pestaña ni pierde la pantalla en la que se está.
+
+- [ ] **Step 10: Commit** (solo si el usuario lo autoriza)
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/ui app/src/main/AndroidManifest.xml app/src/test/java/es/laterraza/tpv/ui
+git commit -m "Base de la interfaz del Core y pantalla de Sala
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
