@@ -7817,3 +7817,969 @@ git commit -m "Pantalla de Cuenta: carta, líneas, envío, pases, anulaciones e 
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
+
+---
+
+### Task 13: Cobro, ticket y precuenta en pantalla
+
+**Files:**
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/ticket/Maqueta.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/ticket/TicketViewModel.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/ticket/TicketPantalla.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/cobro/CobroViewModel.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/cobro/CobroPantalla.kt`
+- Modify: `app/src/main/java/es/laterraza/tpv/ui/core/MainActivity.kt`
+- Modify: `app/src/main/java/es/laterraza/tpv/ui/core/Comun.kt` (se quita `EnConstruccion`)
+- Test: `app/src/test/java/es/laterraza/tpv/ui/core/ticket/MaquetaTest.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/ui/core/ticket/TicketViewModelTest.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/ui/core/cobro/CobroViewModelTest.kt`
+
+**Interfaces:**
+- Consumes: `VistaModeloBase`, `vistaModelo`, `MostrarMensaje`, `BarraSuperior`, `Cargando`, `Destino`, `Navegacion`, `ReglaMain` (tarea 11); `CuentaViewModel` y `VistaCuenta` (tarea 12); `CasosCore` (tarea 10); `RelojDelSistema.ZONA_BAR` (tarea 8); `CobrarEnEfectivo`, `Cobro`, `OrderRepository`, `SaleRepository`, `Escenario` (tarea 6); `Venta`, `LineaVenta`, `Pago`, `DesgloseIva`, `Cuenta.desgloseIva()` (tarea 5); `Cuenta`, `ErrorCuenta` (tarea 4); `Cents`, `VatRate`.
+- Produces:
+  - Paquete `es.laterraza.tpv.ui.core.ticket`: `const val ANCHO_PAPEL = 42`; `data class Emisor(val nombre: String, val nif: String)` y `val EMISOR_EJEMPLO`; `fun maquetaTicket(venta: Venta, emisor: Emisor, zona: ZoneId, ancho: Int = ANCHO_PAPEL): List<String>`; `fun maquetaPrecuenta(cuenta: Cuenta, titulo: String, ts: Long, emisor: Emisor, zona: ZoneId, ancho: Int = ANCHO_PAPEL): List<String>`; `internal fun fila(izq: String, der: String, ancho: Int): String`; `data class VistaTicket(ventaId: String?, venta: Venta?, cargada: Boolean)`; `class TicketViewModel(ventas: SaleRepository) : VistaModeloBase` con `estado` y `abrir(ventaId)`; `@Composable Papel(lineas: List<String>)`; `TicketPantalla(vm, ventaId, zona, alTerminar)`; `PrecuentaPantalla(vm: CuentaViewModel, cuentaId, zona, alVolver, alCobrar)`.
+  - Paquete `es.laterraza.tpv.ui.core.cobro`: `fun leerImporte(texto: String): Cents?`; `data class VistaCobro(cuentaId, cuenta, texto, cargada, cobrando)` con `total`, `desglose`, `entregado`, `cambio`, `superaLimite` y `puedeCobrar`; `class CobroViewModel(cuentas: OrderRepository, cobrar: CobrarEnEfectivo) : VistaModeloBase` con `estado`, `abrir(cuentaId)`, `teclear(texto)`, `billete(euros: Int)`, `exacto()`, `borrar()` y `cobrar(alCobrar: (ventaId: String) -> Unit)`; `CobroPantalla(vm, cuentaId, alVolver, alCobrado: (String) -> Unit)`; `val BILLETES = listOf(5, 10, 20, 50)`.
+
+Decisiones que el implementador tiene que respetar:
+
+- **La maqueta es texto puro**, una lista de líneas de `ANCHO_PAPEL` columnas como mucho, sin Compose ni Android. La pantalla la pinta con letra monoespaciada y la fase 2 la mandará tal cual a la impresora térmica (ajustando el ancho al de la impresora real). Así lo que se ve en pantalla es lo que saldrá en papel, y la maqueta se prueba en la JVM.
+- **Datos del emisor de ejemplo.** El NIF y los datos fiscales son la decisión abierta 3 de la especificación: hasta que el asesor los confirme, el ticket lleva `EMISOR_EJEMPLO`, con el nombre comercial y «NIF pendiente». No se escriben ni la dirección, ni el teléfono, ni el NIF reales del bar: van en `PRIVATE/` y llegarán por configuración.
+- **La precuenta no es un documento fiscal**: dice «*** NO ES FACTURA ***» arriba y abajo, no lleva número ni la palabra «Factura simplificada», y solo enseña las líneas vivas. Si es válida así es la decisión abierta 2 (pregunta para el asesor).
+- **La fecha va en la zona del bar** (`RelojDelSistema.ZONA_BAR`, Europe/Madrid), con el formato `dd/MM/yyyy HH:mm`. La hora guardada es UTC; la zona solo se usa para pintarla.
+- **Los billetes rápidos se suman**: dos toques en 20 y uno en 5 son 45 €. «Borrar» deja lo entregado en blanco y «Exacto» pone el total.
+- **El aviso de los 3.000 € no impide cobrar**: se ve en el cobro antes de cobrar y en el ticket después (`Venta.superaLimiteSimplificada`).
+- **Un toque en «Cobrar» cobra una vez**: mientras el cobro está en curso, `cobrando` desactiva el botón y un segundo toque no hace nada. Las reglas (dinero suficiente, nada sin enviar) las aplica el dominio y llegan como aviso.
+- **Tras cobrar, la pila queda en Sala → Ticket** (`navegacion.desdeLaSala`), para que «atrás» desde el ticket vuelva a la sala y no a una cuenta ya cerrada.
+- **La precuenta reutiliza el `CuentaViewModel`** de la tarea 12, que ya observa la cuenta y conoce su título: no hace falta otro `ViewModel`.
+- Con las cinco pantallas hechas, el `when` de la navegación cubre todos los destinos y `EnConstruccion` sobra: se borra.
+
+- [ ] **Step 1: Escribir las pruebas de la maqueta, que fallan**
+
+`app/src/test/java/es/laterraza/tpv/ui/core/ticket/MaquetaTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.ticket
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.Venta
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneId
+
+class MaquetaTest {
+
+    private val madrid = ZoneId.of("Europe/Madrid")
+    private val e = Escenario()
+
+    /** Dos cañas y un secreto en ración: 21,00 €, todo al 10 %. */
+    private suspend fun cuentaEnviada(): Cuenta {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-racion")
+        return e.enviar(c.id, c.version)
+    }
+
+    private suspend fun venta(): Venta {
+        val c = cuentaEnviada()
+        return e.cobrar(c.id, c.version, Cents.of(50)).venta
+    }
+
+    private fun assertCabe(lineas: List<String>) {
+        lineas.forEach { assertTrue("«$it» pasa de $ANCHO_PAPEL columnas", it.length <= ANCHO_PAPEL) }
+    }
+
+    @Test
+    fun `el ticket lleva número, fecha del bar, líneas, total, desglose y cambio`() = runTest {
+        val t = maquetaTicket(venta(), EMISOR_EJEMPLO, madrid)
+
+        assertTrue(t.contains(fila("Factura simplificada", "T-000001", ANCHO_PAPEL)))
+        // T0 es 2025-10-09T08:53:20Z: en Madrid, en horario de verano, las 10:53.
+        assertTrue(t.contains("09/10/2025 10:53"))
+        assertEquals(2, t.count { it == fila("1 x Caña", "1,50 €", ANCHO_PAPEL) })
+        assertTrue(t.contains(fila("1 x Secreto ibérico (Ración)", "18,00 €", ANCHO_PAPEL)))
+        assertTrue(t.contains(fila("TOTAL", "21,00 €", ANCHO_PAPEL)))
+        assertTrue(t.any { it.startsWith("10 %") && it.contains("19,09 €") && it.endsWith("1,91 €") })
+        assertTrue(t.contains(fila("Entregado", "50,00 €", ANCHO_PAPEL)))
+        assertTrue(t.contains(fila("Cambio", "29,00 €", ANCHO_PAPEL)))
+        assertTrue(t.any { it.contains("NIF pendiente") })
+        assertCabe(t)
+    }
+
+    @Test
+    fun `la precuenta dice que no es factura, no tiene número y no enseña lo anulado`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.anadir(c.id, c.version, Ejemplos.ENSALADA.id, "fmt-ensalada")
+        val ensalada = c.lineas.last().id
+        c = e.anularLinea(c.id, c.version, ensalada, Ejemplos.ERROR_AL_PEDIR.id, null)
+        c = e.precuenta(c.id, c.version).cuenta
+
+        val p = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, EMISOR_EJEMPLO, madrid)
+
+        assertEquals(2, p.count { it.trim() == "*** NO ES FACTURA ***" })
+        assertTrue(p.contains(fila("Precuenta", "Mesa I1", ANCHO_PAPEL)))
+        assertTrue(p.contains(fila("1 x Caña", "1,50 €", ANCHO_PAPEL)))
+        assertFalse(p.any { it.contains("Ensalada") })
+        assertFalse(p.any { it.contains("T-0") || it.contains("Factura simplificada") })
+        assertTrue(p.contains(fila("TOTAL", "1,50 €", ANCHO_PAPEL)))
+        assertCabe(p)
+    }
+
+    @Test
+    fun `una invitación sale a cero y marcada`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.invitar(c.id, c.version, c.lineas.single().id, "Cliente habitual")
+        c = e.enviar(c.id, c.version)
+        val t = maquetaTicket(e.cobrar(c.id, c.version, Cents.ZERO).venta, EMISOR_EJEMPLO, madrid)
+        assertTrue(t.contains(fila("1 x Caña (invitación)", "0,00 €", ANCHO_PAPEL)))
+    }
+
+    @Test
+    fun `un nombre largo se corta para que quepa el importe`() {
+        val f = fila("x".repeat(60), "1.234,00 €", ANCHO_PAPEL)
+        assertEquals(ANCHO_PAPEL, f.length)
+        assertTrue(f.endsWith(" 1.234,00 €"))
+        assertTrue(f.contains("…"))
+    }
+}
+```
+
+- [ ] **Step 2: Comprobar que fallan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.ui.core.ticket.MaquetaTest"`
+Expected: FAIL de compilación: `Unresolved reference: maquetaTicket`, `fila`, `EMISOR_EJEMPLO`.
+
+- [ ] **Step 3: Escribir la maqueta**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/ticket/Maqueta.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.ticket
+
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.DesgloseIva
+import es.laterraza.tpv.domain.venta.Venta
+import es.laterraza.tpv.domain.venta.desgloseIva
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * Columnas de papel. 42 es lo habitual en una térmica de 80 mm con la letra
+ * pequeña; la fase 2 lo ajustará a la impresora que se compre.
+ */
+const val ANCHO_PAPEL = 42
+
+data class Emisor(val nombre: String, val nif: String)
+
+/**
+ * Datos de ejemplo hasta que el asesor confirme los fiscales (decisión abierta 3
+ * de la especificación). Los reales no van en el código: están en PRIVATE/ y
+ * llegarán por configuración.
+ */
+val EMISOR_EJEMPLO = Emisor("Bar La Terraza", "NIF pendiente")
+
+private val FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+
+/** Factura simplificada, tal como saldrá por la impresora en la fase 2. */
+fun maquetaTicket(venta: Venta, emisor: Emisor, zona: ZoneId, ancho: Int = ANCHO_PAPEL): List<String> = buildList {
+    cabecera(emisor, ancho)
+    add(fila("Factura simplificada", venta.ticket, ancho))
+    add(fecha(venta.ts, zona))
+    add(raya(ancho))
+    venta.lineas.forEach { l ->
+        add(filaProducto(l.cantidad, l.nombre, l.nombreFormato, l.esInvitacion, l.importe, ancho))
+    }
+    pie(venta.total, venta.desglose, ancho)
+    add(raya(ancho))
+    venta.pago.entregado?.let { add(fila("Entregado", it.format(), ancho)) }
+    venta.pago.cambio?.let { add(fila("Cambio", it.format(), ancho)) }
+    if (venta.superaLimiteSimplificada) {
+        add("")
+        add("Más de 3.000 €: conviene factura completa.")
+    }
+    add("")
+    add(centrado("Gracias por su visita", ancho))
+}
+
+/** Precuenta: sin número y con «NO ES FACTURA» arriba y abajo. */
+fun maquetaPrecuenta(
+    cuenta: Cuenta,
+    titulo: String,
+    ts: Long,
+    emisor: Emisor,
+    zona: ZoneId,
+    ancho: Int = ANCHO_PAPEL,
+): List<String> = buildList {
+    cabecera(emisor, ancho)
+    add(centrado(NO_ES_FACTURA, ancho))
+    add(fila("Precuenta", titulo, ancho))
+    add(fecha(ts, zona))
+    add(raya(ancho))
+    cuenta.lineasVivas.forEach { l ->
+        add(filaProducto(l.cantidad, l.nombre, l.nombreFormato, l.esInvitacion, l.importe, ancho))
+    }
+    pie(cuenta.total(), cuenta.desgloseIva(), ancho)
+    add("")
+    add(centrado(NO_ES_FACTURA, ancho))
+}
+
+/** Texto a la izquierda e importe a la derecha; el texto se corta si no cabe. */
+internal fun fila(izq: String, der: String, ancho: Int): String {
+    val hueco = ancho - der.length - 1
+    val texto = if (izq.length > hueco) izq.take(hueco - 1) + "…" else izq
+    return texto.padEnd(ancho - der.length) + der
+}
+
+private const val NO_ES_FACTURA = "*** NO ES FACTURA ***"
+
+private fun MutableList<String>.cabecera(emisor: Emisor, ancho: Int) {
+    add(centrado(emisor.nombre, ancho))
+    add(centrado(emisor.nif, ancho))
+    add(raya(ancho))
+}
+
+private fun MutableList<String>.pie(total: Cents, desglose: List<DesgloseIva>, ancho: Int) {
+    add(raya(ancho))
+    add(fila("TOTAL", total.format(), ancho))
+    add(columnas("IVA", "Base", "Cuota", ancho))
+    desglose.forEach { d -> add(columnas("${d.iva.percent} %", d.base.format(), d.cuota.format(), ancho)) }
+}
+
+private fun filaProducto(
+    cantidad: Int,
+    nombre: String,
+    formato: String,
+    invitacion: Boolean,
+    importe: Cents,
+    ancho: Int,
+): String {
+    val texto = buildString {
+        append("$cantidad x $nombre")
+        if (formato != nombre) append(" ($formato)")
+        if (invitacion) append(" (invitación)")
+    }
+    return fila(texto, importe.format(), ancho)
+}
+
+private fun columnas(a: String, b: String, c: String, ancho: Int): String {
+    val col = ancho / 3
+    return a.padEnd(ancho - 2 * col) + b.padStart(col) + c.padStart(col)
+}
+
+private fun centrado(texto: String, ancho: Int): String =
+    " ".repeat(((ancho - texto.length) / 2).coerceAtLeast(0)) + texto
+
+private fun raya(ancho: Int): String = "-".repeat(ancho)
+
+private fun fecha(ts: Long, zona: ZoneId): String = FECHA.format(Instant.ofEpochMilli(ts).atZone(zona))
+```
+
+- [ ] **Step 4: Comprobar que pasan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.ui.core.ticket.MaquetaTest"`
+Expected: PASS (4 pruebas).
+
+- [ ] **Step 5: Escribir las pruebas del cobro y del ticket, que fallan**
+
+`app/src/test/java/es/laterraza/tpv/ui/core/cobro/CobroViewModelTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.cobro
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class CobroViewModelTest {
+
+    @get:Rule
+    val main = ReglaMain()
+
+    private val e = Escenario()
+    private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
+
+    /** I1 con dos cañas y un secreto en ración, enviada: 21,00 €. */
+    private suspend fun lista(enviar: Boolean = true): String {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-racion")
+        if (enviar) c = e.enviar(c.id, c.version)
+        vm.abrir(c.id)
+        return c.id
+    }
+
+    @Test
+    fun `al abrir enseña el total y el desglose, todavía sin cambio`() = runTest {
+        lista()
+        val v = vm.estado.value
+        assertTrue(v.cargada)
+        assertEquals(Cents.of(21), v.total)
+        val d = v.desglose.single()
+        assertEquals(VatRate.REDUCED, d.iva)
+        assertEquals(Cents.of(19, 9), d.base)
+        assertEquals(Cents.of(1, 91), d.cuota)
+        assertNull(v.entregado)
+        assertNull(v.cambio)
+        assertFalse(v.puedeCobrar)
+        assertFalse(v.superaLimite)
+    }
+
+    @Test
+    fun `los billetes rápidos se suman y el cambio sale solo`() = runTest {
+        lista()
+        vm.billete(20)
+        vm.billete(5)
+        assertEquals("25", vm.estado.value.texto)
+        assertEquals(Cents.of(4), vm.estado.value.cambio)
+        assertTrue(vm.estado.value.puedeCobrar)
+
+        vm.borrar()
+        assertEquals("", vm.estado.value.texto)
+        assertNull(vm.estado.value.cambio)
+    }
+
+    @Test
+    fun `lo tecleado admite coma y punto, y si no es un importe no se puede cobrar`() = runTest {
+        lista()
+        vm.teclear("21,5")
+        assertEquals(Cents.of(21, 50), vm.estado.value.entregado)
+        assertEquals(Cents.of(0, 50), vm.estado.value.cambio)
+
+        vm.teclear("21.5€")
+        assertEquals("21.5", vm.estado.value.texto)
+        assertEquals(Cents.of(21, 50), vm.estado.value.entregado)
+
+        vm.teclear("1,234")
+        assertNull(vm.estado.value.entregado)
+        assertFalse(vm.estado.value.puedeCobrar)
+    }
+
+    @Test
+    fun `exacto pone el total y el cambio es cero`() = runTest {
+        lista()
+        vm.exacto()
+        assertEquals("21", vm.estado.value.texto)
+        assertEquals(Cents.ZERO, vm.estado.value.cambio)
+    }
+
+    @Test
+    fun `cobrar con 50 euros da el ticket T-000001 y 29 de cambio`() = runTest {
+        val id = lista()
+        vm.billete(50)
+        var ventaId: String? = null
+        vm.cobrar { ventaId = it }
+
+        val venta = e.ventas.ventas.getValue(ventaId!!)
+        assertEquals("T-000001", venta.ticket)
+        assertEquals(Cents.of(29), venta.pago.cambio)
+        assertEquals(EstadoCuenta.COBRADA, e.cuenta(id).estado)
+    }
+
+    @Test
+    fun `si no llega al total avisa y no cobra`() = runTest {
+        val id = lista()
+        vm.teclear("20")
+        var cobrado = false
+        vm.cobrar { cobrado = true }
+        assertFalse(cobrado)
+        assertEquals("Faltan 1,00 €: entregado 20,00 €, total 21,00 €", vm.mensaje.value)
+        assertEquals(EstadoCuenta.ABIERTA, e.cuenta(id).estado)
+        assertFalse(vm.estado.value.cobrando)
+    }
+
+    @Test
+    fun `con líneas sin enviar no cobra`() = runTest {
+        lista(enviar = false)
+        vm.billete(50)
+        var cobrado = false
+        vm.cobrar { cobrado = true }
+        assertFalse(cobrado)
+        assertEquals("Quedan 3 líneas sin enviar: envíalas o anúlalas antes de cobrar", vm.mensaje.value)
+    }
+
+    @Test
+    fun `avisa por encima de 3000 euros`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-racion", cantidad = 167)
+        vm.abrir(c.id)
+        assertEquals(Cents.of(3006), vm.estado.value.total)
+        assertTrue(vm.estado.value.superaLimite)
+    }
+
+    @Test
+    fun `leerImporte entiende euros y céntimos`() {
+        assertEquals(Cents.of(21), leerImporte("21"))
+        assertEquals(Cents.of(21, 50), leerImporte("21,5"))
+        assertEquals(Cents.of(21, 5), leerImporte("21,05"))
+        assertEquals(Cents.of(21), leerImporte("21,"))
+        assertNull(leerImporte(""))
+        assertNull(leerImporte(",5"))
+        assertNull(leerImporte("1,234"))
+    }
+}
+```
+
+`app/src/test/java/es/laterraza/tpv/ui/core/ticket/TicketViewModelTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.ticket
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class TicketViewModelTest {
+
+    @get:Rule
+    val main = ReglaMain()
+
+    private val e = Escenario()
+    private val vm by lazy { TicketViewModel(e.ventas) }
+
+    @Test
+    fun `carga la venta cobrada`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        val venta = e.cobrar(c.id, c.version, Cents.of(5)).venta
+
+        vm.abrir(venta.id)
+        assertTrue(vm.estado.value.cargada)
+        assertEquals(venta, vm.estado.value.venta)
+    }
+
+    @Test
+    fun `una venta que no existe se queda en nada`() = runTest {
+        vm.abrir("no-existe")
+        assertTrue(vm.estado.value.cargada)
+        assertNull(vm.estado.value.venta)
+    }
+}
+```
+
+- [ ] **Step 6: Comprobar que fallan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.ui.core.cobro.*" --tests "es.laterraza.tpv.ui.core.ticket.*"`
+Expected: FAIL de compilación: `Unresolved reference: CobroViewModel`, `leerImporte`, `TicketViewModel`.
+
+- [ ] **Step 7: Escribir los ViewModel**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/cobro/CobroViewModel.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.cobro
+
+import androidx.lifecycle.viewModelScope
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.DesgloseIva
+import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.Venta
+import es.laterraza.tpv.domain.venta.desgloseIva
+import es.laterraza.tpv.ui.core.VistaModeloBase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+/** Billetes rápidos del cobro, en euros. */
+val BILLETES = listOf(5, 10, 20, 50)
+
+/**
+ * Lee lo que teclea el camarero: euros con hasta dos decimales, con coma o
+ * punto. Devuelve null si no es un importe.
+ */
+fun leerImporte(texto: String): Cents? {
+    val m = Regex("""(\d{1,6})(?:[,.](\d{0,2}))?""").matchEntire(texto.trim()) ?: return null
+    val euros = m.groupValues[1].toLong()
+    val centimos = m.groupValues[2].padEnd(2, '0').toLong()
+    return Cents.of(euros, centimos)
+}
+
+/** Un importe tal como se teclearía: «25» o «21,50». */
+private fun editable(c: Cents): String =
+    if (c.value % 100 == 0L) "${c.value / 100}" else "${c.value / 100},${(c.value % 100).toString().padStart(2, '0')}"
+
+data class VistaCobro(
+    val cuentaId: String? = null,
+    val cuenta: Cuenta? = null,
+    val texto: String = "",
+    val cargada: Boolean = false,
+    val cobrando: Boolean = false,
+) {
+    val total: Cents get() = cuenta?.total() ?: Cents.ZERO
+    val desglose: List<DesgloseIva> get() = cuenta?.desgloseIva().orEmpty()
+    val entregado: Cents? get() = leerImporte(texto)
+    val cambio: Cents? get() = entregado?.let { Pago.cambio(total, it) }
+    val superaLimite: Boolean get() = Venta.superaLimite(total)
+    val puedeCobrar: Boolean get() = cuenta?.estado?.viva == true && cambio != null && !cobrando
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CobroViewModel(
+    cuentas: OrderRepository,
+    private val cobrarEnEfectivo: CobrarEnEfectivo,
+) : VistaModeloBase() {
+
+    private val cuentaId = MutableStateFlow<String?>(null)
+    private val texto = MutableStateFlow("")
+    private val cobrando = MutableStateFlow(false)
+
+    private val cuenta = cuentaId.flatMapLatest { id ->
+        if (id == null) flowOf(null to false) else cuentas.observarCuenta(id).map { it to true }
+    }
+
+    val estado: StateFlow<VistaCobro> = combine(cuentaId, cuenta, texto, cobrando) { id, (c, cargada), t, enCurso ->
+        VistaCobro(id, c?.takeIf { it.id == id }, t, cargada, enCurso)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCobro())
+
+    fun abrir(id: String) {
+        if (cuentaId.value == id) return
+        texto.value = ""
+        cuentaId.value = id
+    }
+
+    /** Solo cifras, coma y punto; lo demás se ignora. */
+    fun teclear(nuevo: String) {
+        texto.value = nuevo.filter { it.isDigit() || it == ',' || it == '.' }.take(10)
+    }
+
+    fun billete(euros: Int) {
+        val hasta = (leerImporte(texto.value) ?: Cents.ZERO) + Cents.of(euros.toLong())
+        texto.value = editable(hasta)
+    }
+
+    fun exacto() {
+        texto.value = editable(estado.value.total)
+    }
+
+    fun borrar() {
+        texto.value = ""
+    }
+
+    fun cobrar(alCobrar: (ventaId: String) -> Unit) {
+        val v = estado.value
+        val c = v.cuenta ?: return
+        if (cobrando.value) return
+        cobrando.value = true
+        lanzar {
+            try {
+                val cobro = cobrarEnEfectivo(c.id, c.version, v.entregado ?: Cents.ZERO)
+                alCobrar(cobro.venta.id)
+            } finally {
+                cobrando.value = false
+            }
+        }
+    }
+}
+```
+
+`app/src/main/java/es/laterraza/tpv/ui/core/ticket/TicketViewModel.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.ticket
+
+import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.domain.venta.Venta
+import es.laterraza.tpv.ui.core.VistaModeloBase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class VistaTicket(val ventaId: String? = null, val venta: Venta? = null, val cargada: Boolean = false)
+
+/** La venta no cambia una vez emitida: se lee una vez, sin observarla. */
+class TicketViewModel(private val ventas: SaleRepository) : VistaModeloBase() {
+
+    private val _estado = MutableStateFlow(VistaTicket())
+    val estado: StateFlow<VistaTicket> = _estado.asStateFlow()
+
+    fun abrir(ventaId: String) {
+        if (_estado.value.ventaId == ventaId) return
+        _estado.value = VistaTicket(ventaId)
+        lanzar {
+            val venta = ventas.venta(ventaId)
+            if (_estado.value.ventaId == ventaId) _estado.value = VistaTicket(ventaId, venta, cargada = true)
+        }
+    }
+}
+```
+
+- [ ] **Step 8: Comprobar que pasan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.ui.core.cobro.*" --tests "es.laterraza.tpv.ui.core.ticket.*"`
+Expected: PASS (9 de cobro, 2 de ticket y las 4 de la maqueta).
+
+- [ ] **Step 9: Escribir las pantallas del ticket y de la precuenta**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/ticket/TicketPantalla.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.ticket
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.ui.core.BarraSuperior
+import es.laterraza.tpv.ui.core.Cargando
+import es.laterraza.tpv.ui.core.MostrarMensaje
+import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+import java.time.ZoneId
+
+/** La maqueta sobre fondo blanco y en letra fija, como el papel. */
+@Composable
+fun Papel(lineas: List<String>, modifier: Modifier = Modifier) {
+    Surface(color = Color.White, contentColor = Color.Black, shadowElevation = 4.dp, modifier = modifier) {
+        Text(
+            lineas.joinToString("\n"),
+            fontFamily = FontFamily.Monospace,
+            fontSize = 15.sp,
+            softWrap = false,
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun EnPapel(lineas: List<String>, relleno: androidx.compose.foundation.layout.PaddingValues, botones: @Composable () -> Unit) {
+    Column(
+        Modifier.padding(relleno).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Papel(lineas, Modifier.widthIn(max = 520.dp))
+        botones()
+    }
+}
+
+@Composable
+fun TicketPantalla(vm: TicketViewModel, ventaId: String, zona: ZoneId, alTerminar: () -> Unit) {
+    LaunchedEffect(ventaId) { vm.abrir(ventaId) }
+    val v by vm.estado.collectAsStateWithLifecycle()
+    val avisos = remember { SnackbarHostState() }
+    MostrarMensaje(vm, avisos)
+
+    val venta = v.venta.takeIf { v.cargada && v.ventaId == ventaId }
+    Scaffold(
+        topBar = { BarraSuperior(venta?.ticket ?: "Ticket", alVolver = alTerminar) },
+        snackbarHost = { SnackbarHost(avisos) },
+    ) { relleno ->
+        when {
+            !v.cargada || v.ventaId != ventaId -> Box(Modifier.padding(relleno)) { Cargando() }
+            venta == null -> Box(Modifier.padding(relleno).fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No se encuentra este ticket.")
+            }
+            else -> EnPapel(maquetaTicket(venta, EMISOR_EJEMPLO, zona), relleno) {
+                if (venta.superaLimiteSimplificada) {
+                    Text(
+                        "Más de 3.000 €: conviene hacer factura completa.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                Button(onClick = alTerminar, modifier = Modifier.height(56.dp)) { Text("Volver a la sala") }
+            }
+        }
+    }
+}
+
+@Composable
+fun PrecuentaPantalla(
+    vm: CuentaViewModel,
+    cuentaId: String,
+    zona: ZoneId,
+    alVolver: () -> Unit,
+    alCobrar: (String) -> Unit,
+) {
+    LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
+    val v by vm.estado.collectAsStateWithLifecycle()
+    val avisos = remember { SnackbarHostState() }
+    MostrarMensaje(vm, avisos)
+
+    val cuenta = v.cuenta.takeIf { v.cargada && v.cuentaId == cuentaId }
+    Scaffold(
+        topBar = { BarraSuperior("Precuenta", alVolver = alVolver) },
+        snackbarHost = { SnackbarHost(avisos) },
+    ) { relleno ->
+        when {
+            !v.cargada || v.cuentaId != cuentaId -> Box(Modifier.padding(relleno)) { Cargando() }
+            cuenta == null -> Box(Modifier.padding(relleno).fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Esta cuenta no existe.")
+            }
+            else -> {
+                val ts = cuenta.precuentaTs ?: cuenta.abiertaTs
+                EnPapel(maquetaPrecuenta(cuenta, v.titulo, ts, EMISOR_EJEMPLO, zona), relleno) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        OutlinedButton(onClick = alVolver, modifier = Modifier.height(56.dp)) { Text("Volver a la cuenta") }
+                        Button(
+                            onClick = { vm.irACobro(alCobrar) },
+                            enabled = cuenta.estado.viva,
+                            modifier = Modifier.height(56.dp),
+                        ) { Text("Cobrar") }
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
+- [ ] **Step 10: Escribir la pantalla de cobro**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/cobro/CobroPantalla.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.cobro
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.ui.core.BarraSuperior
+import es.laterraza.tpv.ui.core.Cargando
+import es.laterraza.tpv.ui.core.MostrarMensaje
+
+@Composable
+fun CobroPantalla(vm: CobroViewModel, cuentaId: String, alVolver: () -> Unit, alCobrado: (String) -> Unit) {
+    LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
+    val v by vm.estado.collectAsStateWithLifecycle()
+    val avisos = remember { SnackbarHostState() }
+    MostrarMensaje(vm, avisos)
+
+    Scaffold(
+        topBar = { BarraSuperior("Cobro en efectivo", alVolver = alVolver) },
+        snackbarHost = { SnackbarHost(avisos) },
+    ) { relleno ->
+        Box(Modifier.padding(relleno).fillMaxSize()) {
+            val cuenta = v.cuenta
+            when {
+                !v.cargada || v.cuentaId != cuentaId -> Cargando()
+                cuenta == null || !cuenta.estado.viva -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Esta cuenta ya no se puede cobrar.")
+                }
+                else -> Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                    Total(v, Modifier.weight(1f).fillMaxHeight())
+                    Entregado(v, vm, alCobrado, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        }
+    }
+}
+
+/** Izquierda: el total en grande, el IVA desglosado y el aviso de los 3.000 €. */
+@Composable
+private fun Total(v: VistaCobro, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Total", style = MaterialTheme.typography.titleLarge)
+        Text(v.total.format(), style = MaterialTheme.typography.displayLarge)
+        v.desglose.forEach { d ->
+            Text(
+                "IVA ${d.iva.percent} %: base ${d.base.format()}, cuota ${d.cuota.format()}",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+        if (v.superaLimite) {
+            Text(
+                "Más de 3.000 €: conviene hacer factura completa. Se puede cobrar igualmente.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+    }
+}
+
+/** Derecha: lo entregado, los billetes rápidos, el cambio y el botón de cobrar. */
+@Composable
+private fun Entregado(v: VistaCobro, vm: CobroViewModel, alCobrado: (String) -> Unit, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = v.texto,
+            onValueChange = vm::teclear,
+            label = { Text("Entregado (€)") },
+            singleLine = true,
+            isError = v.texto.isNotEmpty() && v.entregado == null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            textStyle = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BILLETES.forEach { b ->
+                OutlinedButton(onClick = { vm.billete(b) }, modifier = Modifier.weight(1f).height(56.dp)) { Text("$b €") }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = vm::exacto, modifier = Modifier.weight(1f).height(56.dp)) { Text("Exacto") }
+            OutlinedButton(onClick = vm::borrar, modifier = Modifier.weight(1f).height(56.dp)) { Text("Borrar") }
+        }
+        val entregado = v.entregado
+        val cambio = v.cambio
+        Text(
+            when {
+                entregado == null -> "Cambio: —"
+                cambio == null -> "Faltan ${(v.total - entregado).format()}"
+                else -> "Cambio: ${cambio.format()}"
+            },
+            style = MaterialTheme.typography.headlineLarge,
+            color = if (entregado != null && cambio == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
+        Button(
+            onClick = { vm.cobrar(alCobrado) },
+            enabled = v.puedeCobrar,
+            modifier = Modifier.fillMaxWidth().height(72.dp),
+        ) { Text("Cobrar", style = MaterialTheme.typography.titleLarge) }
+    }
+}
+```
+
+- [ ] **Step 11: Conectar las pantallas y quitar `EnConstruccion`**
+
+En `app/src/main/java/es/laterraza/tpv/ui/core/Comun.kt`, borrar la función `EnConstruccion` entera (con su comentario) y las importaciones que solo usaba ella; el compilador avisa de las que sobran.
+
+En `app/src/main/java/es/laterraza/tpv/ui/core/MainActivity.kt`, añadir las importaciones:
+
+```kotlin
+import es.laterraza.tpv.data.sistema.RelojDelSistema
+import es.laterraza.tpv.ui.core.cobro.CobroPantalla
+import es.laterraza.tpv.ui.core.cobro.CobroViewModel
+import es.laterraza.tpv.ui.core.ticket.PrecuentaPantalla
+import es.laterraza.tpv.ui.core.ticket.TicketPantalla
+import es.laterraza.tpv.ui.core.ticket.TicketViewModel
+```
+
+Después de `val cuenta = vistaModelo { … }`:
+
+```kotlin
+        val cobro = vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) }
+        val ticket = vistaModelo { TicketViewModel(casos.ventas) }
+        val zona = RelojDelSistema.ZONA_BAR
+```
+
+Y en el `when (val d = destino)`, sustituir la rama `else -> EnConstruccion(…)` por:
+
+```kotlin
+                    is Destino.Cobro -> CobroPantalla(
+                        vm = cobro,
+                        cuentaId = d.cuentaId,
+                        alVolver = navegacion::volver,
+                        alCobrado = { navegacion.desdeLaSala(Destino.Ticket(it)) },
+                    )
+                    is Destino.Precuenta -> PrecuentaPantalla(
+                        vm = cuenta,
+                        cuentaId = d.cuentaId,
+                        zona = zona,
+                        alVolver = navegacion::volver,
+                        alCobrar = { navegacion.ir(Destino.Cobro(it)) },
+                    )
+                    is Destino.Ticket -> TicketPantalla(
+                        vm = ticket,
+                        ventaId = d.ventaId,
+                        zona = zona,
+                        alTerminar = navegacion::aLaSala,
+                    )
+```
+
+El `when` queda sin `else`: cubre los cinco destinos de `Destino`, y si mañana se añade otro, no compila hasta que tenga pantalla.
+
+- [ ] **Step 12: Compilar, pasar todas las pruebas y probar a mano**
+
+Run: `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+Expected: BUILD SUCCESSFUL; ninguna prueba falla.
+
+Con `./gradlew :app:installDebug` en la tablet o el emulador, comprobar a mano:
+1. Con una mesa con consumiciones enviadas, «Precuenta» enseña el papel con «*** NO ES FACTURA ***» arriba y abajo, el nombre de la mesa, la fecha y la hora de Madrid, y sin número. La mesa sale naranja en la sala.
+2. «Cobrar» enseña el total en grande y el IVA desglosado. 20 + 20 + 10 en los billetes dan «50» y el cambio sale solo; «Borrar» lo limpia; con menos del total, «Faltan …» en rojo y el botón desactivado.
+3. Cobrar lleva al ticket `T-000001` (el siguiente, si ya se cobró antes), con lo entregado y el cambio. «Atrás» o «Volver a la sala» van a la sala, con la mesa libre.
+4. Una cuenta de más de 3.000 € (por ejemplo, cantidad grande de un producto caro) enseña el aviso en el cobro y en el ticket, y deja cobrar.
+
+- [ ] **Step 13: Commit** (solo si el usuario lo autoriza)
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/ui/core app/src/test/java/es/laterraza/tpv/ui/core/cobro app/src/test/java/es/laterraza/tpv/ui/core/ticket
+git commit -m "Cobro en efectivo, ticket y precuenta en pantalla con la maqueta de impresión
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
