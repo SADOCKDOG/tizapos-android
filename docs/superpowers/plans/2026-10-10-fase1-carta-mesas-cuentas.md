@@ -8783,3 +8783,258 @@ git commit -m "Cobro en efectivo, ticket y precuenta en pantalla con la maqueta 
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
+
+---
+
+### Task 14: Prueba de aceptación de la fase 1
+
+**Files:**
+- Test: `app/src/testDebug/java/es/laterraza/tpv/AceptacionFase1Test.kt`
+
+**Interfaces:**
+- Consumes: `baseEnMemoria()` (tarea 1); `Ejemplos` (tarea 3); `Actor`, `EstadoCuenta`, `EstadoLinea`, `TipoComanda` (tarea 4); `Venta` (tarea 5); los casos de uso, `TipoEvento` y `TipoEntidad` (tarea 6); `PosDatabase`, `OrderDao.ticketsOf`, `OutboxDao.countByType` (tarea 7); `RoomTransaccion`, `RoomCatalogRepository`, `RoomOrderRepository`, `RoomSaleRepository`, `RoomAuditLog`, `RelojDelSistema`, `IdsAleatorios` (tarea 8); `Inicializador`, `SemillaDebug`, `DatosDeReferencia` (tarea 9); `maquetaTicket`, `maquetaPrecuenta`, `EMISOR_EJEMPLO`, `fila`, `ANCHO_PAPEL` (tarea 13).
+- Produces: nada que usen otras tareas. Es el entregable de la fase (especificación, §7).
+
+Decisiones que el implementador tiene que respetar:
+
+- **Todo de verdad salvo la pantalla**: Room en memoria, la semilla de debug, los datos de referencia de `main`, los repositorios Room y los casos de uso tal como los cablea Hilt (mismos constructores que en `CasosCore`), sin un solo fake. Lo único fijo es la hora, con un `java.time.Clock` parado en `T0`, para que la fecha del ticket sea comprobable.
+- Va en `testDebug` porque usa `SemillaDebug`, que solo existe en debug. Se lanza con `testDebugUnitTest`.
+- Las cuentas cuadran a mano: dos cañas (3,00 €), una ensalada (8,00 €, anulada) y un secreto en ración (18,00 €). Total, 21,00 €; base, 21/1,10 = 19,0909…, que da 19,09 €; IVA, 1,91 €. Con 50 € entregados, el cambio son 29,00 €.
+- Comandas esperadas: al enviar, una a barra (las cañas) y otra a cocina (la ensalada, que marcha, y el secreto, en espera); al marchar segundos, una MARCHA a cocina; al anular la ensalada, ya marchada, una ANULACION a cocina. En total, 2 + 1 + 1.
+- Si esta prueba falla y las de las tareas anteriores pasan, el fallo está en el cableado entre capas (los mapeos de Room, la transacción o la semilla): se busca ahí, no se toca la prueba.
+
+- [ ] **Step 1: Escribir la prueba de aceptación**
+
+`app/src/testDebug/java/es/laterraza/tpv/AceptacionFase1Test.kt`:
+
+```kotlin
+package es.laterraza.tpv
+
+import android.app.Application
+import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.application.cuenta.AnadirLinea
+import es.laterraza.tpv.application.cuenta.AnularLinea
+import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
+import es.laterraza.tpv.application.cuenta.EditorCuenta
+import es.laterraza.tpv.application.cuenta.EnviarComanda
+import es.laterraza.tpv.application.cuenta.MarcharPase
+import es.laterraza.tpv.application.cuenta.PedirPrecuenta
+import es.laterraza.tpv.data.baseEnMemoria
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.repo.RoomAuditLog
+import es.laterraza.tpv.data.repo.RoomCatalogRepository
+import es.laterraza.tpv.data.repo.RoomOrderRepository
+import es.laterraza.tpv.data.repo.RoomSaleRepository
+import es.laterraza.tpv.data.repo.RoomTransaccion
+import es.laterraza.tpv.data.seed.DatosDeReferencia
+import es.laterraza.tpv.data.seed.Inicializador
+import es.laterraza.tpv.data.seed.SemillaDebug
+import es.laterraza.tpv.data.sistema.IdsAleatorios
+import es.laterraza.tpv.data.sistema.RelojDelSistema
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.Ejemplos.CANA
+import es.laterraza.tpv.domain.Ejemplos.ENSALADA
+import es.laterraza.tpv.domain.Ejemplos.SECRETO
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.TipoComanda
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+import es.laterraza.tpv.ui.core.ticket.ANCHO_PAPEL
+import es.laterraza.tpv.ui.core.ticket.EMISOR_EJEMPLO
+import es.laterraza.tpv.ui.core.ticket.fila
+import es.laterraza.tpv.ui.core.ticket.maquetaPrecuenta
+import es.laterraza.tpv.ui.core.ticket.maquetaTicket
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+/**
+ * El entregable de la fase 1 (especificación, §7): de abrir la mesa a la mesa
+ * libre otra vez, con la base, la semilla y los casos de uso de verdad.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class AceptacionFase1Test {
+
+    private lateinit var db: PosDatabase
+
+    private val reloj = RelojDelSistema(RelojDelSistema.ZONA_BAR, Clock.fixed(Instant.ofEpochMilli(Ejemplos.T0), ZoneOffset.UTC))
+    private val ids = IdsAleatorios()
+    private val actor = Actor(DatosDeReferencia.ENCARGADO_ID, DatosDeReferencia.DISPOSITIVO_CORE)
+
+    private lateinit var catalogo: RoomCatalogRepository
+    private lateinit var cuentas: RoomOrderRepository
+    private lateinit var ventas: RoomSaleRepository
+    private lateinit var auditoria: RoomAuditLog
+
+    private lateinit var abrirMesa: AbrirCuentaMesa
+    private lateinit var anadir: AnadirLinea
+    private lateinit var enviar: EnviarComanda
+    private lateinit var marchar: MarcharPase
+    private lateinit var anularLinea: AnularLinea
+    private lateinit var precuenta: PedirPrecuenta
+    private lateinit var cobrar: CobrarEnEfectivo
+
+    @Before
+    fun montar() = runBlocking {
+        db = baseEnMemoria()
+        Inicializador(db, SemillaDebug()).asegurarDatos()
+
+        val tx = RoomTransaccion(db)
+        catalogo = RoomCatalogRepository(db)
+        cuentas = RoomOrderRepository(db, reloj)
+        ventas = RoomSaleRepository(db)
+        auditoria = RoomAuditLog(db)
+        val editor = EditorCuenta(tx, cuentas)
+
+        abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)
+        anadir = AnadirLinea(editor, catalogo, auditoria, reloj, ids, actor)
+        enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)
+        marchar = MarcharPase(editor, reloj, ids, actor)
+        anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor)
+        precuenta = PedirPrecuenta(editor, reloj)
+        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, reloj, ids, actor)
+    }
+
+    @After
+    fun cerrar() = db.close()
+
+    @Test
+    fun `de abrir I1 a la mesa libre, con ticket, auditoría y outbox`() = runBlocking<Unit> {
+        // 1. Abrir I1 con 2 comensales.
+        var c = abrirMesa(Ejemplos.I1.id, comensales = 2)
+        assertEquals(2, c.comensales)
+        assertEquals(c.id, cuentas.abiertaDeMesa(Ejemplos.I1.id)?.id)
+
+        // 2. Pedir: dos cañas, una ensalada y un secreto en ración.
+        c = anadir(c.id, c.version, CANA.id, "fmt-cana", cantidad = 2)
+        c = anadir(c.id, c.version, ENSALADA.id, "fmt-ensalada")
+        c = anadir(c.id, c.version, SECRETO.id, "fmt-secreto-racion")
+        val ensalada = c.lineas.single { it.productoId == ENSALADA.id }.id
+        val secreto = c.lineas.single { it.productoId == SECRETO.id }.id
+
+        // 3. Enviar: bebidas y primeros marchan, los segundos esperan.
+        c = enviar(c.id, c.version)
+        assertEquals(EstadoLinea.MARCHADA, c.linea(ensalada).estado)
+        assertEquals(EstadoLinea.EN_ESPERA, c.linea(secreto).estado)
+
+        // 4. Marchar segundos.
+        c = marchar(c.id, c.version, Ejemplos.SEGUNDOS.id)
+        assertEquals(EstadoLinea.MARCHADA, c.linea(secreto).estado)
+
+        // 5. Anular la ensalada con motivo.
+        c = anularLinea(c.id, c.version, ensalada, Ejemplos.ERROR_AL_PEDIR.id, null)
+        assertEquals(EstadoLinea.ANULADA, c.linea(ensalada).estado)
+        assertEquals(Cents.of(21), c.total())
+
+        // 6. Precuenta: la mesa pasa a PRECUENTA y el papel no es una factura.
+        c = precuenta(c.id, c.version).cuenta
+        assertEquals(EstadoCuenta.PRECUENTA, c.estado)
+        val papel = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, EMISOR_EJEMPLO, RelojDelSistema.ZONA_BAR)
+        assertTrue(papel.any { it.contains("NO ES FACTURA") })
+        assertFalse(papel.any { it.contains("Ensalada") })
+        assertTrue(papel.contains(fila("TOTAL", "21,00 €", ANCHO_PAPEL)))
+
+        // 7. Cobrar 50 € en efectivo.
+        val cobro = cobrar(c.id, c.version, Cents.of(50))
+        val venta = cobro.venta
+        assertFalse(cobro.avisoFacturaCompleta)
+
+        // El ticket: T-000001, 21,00 € con 19,09 € de base y 1,91 € de IVA, 29,00 € de cambio.
+        assertEquals("T-000001", venta.ticket)
+        assertEquals(Cents.of(21), venta.total)
+        val iva = venta.desglose.single()
+        assertEquals(VatRate.REDUCED, iva.iva)
+        assertEquals(Cents.of(19, 9), iva.base)
+        assertEquals(Cents.of(1, 91), iva.cuota)
+        assertEquals(Cents.of(50), venta.pago.entregado)
+        assertEquals(Cents.of(29), venta.pago.cambio)
+        assertEquals(listOf(CANA.id, SECRETO.id), venta.lineas.map { it.productoId })
+        assertEquals(DatosDeReferencia.ENCARGADO_ID, venta.empleadoId)
+
+        // Lo guardado en la base es lo mismo que salió del cobro.
+        assertEquals(venta, ventas.venta(venta.id))
+        val papelTicket = maquetaTicket(ventas.venta(venta.id)!!, EMISOR_EJEMPLO, RelojDelSistema.ZONA_BAR)
+        assertTrue(papelTicket.contains(fila("Factura simplificada", "T-000001", ANCHO_PAPEL)))
+        assertTrue(papelTicket.contains("09/10/2025 10:53"))
+        assertTrue(papelTicket.contains(fila("Cambio", "29,00 €", ANCHO_PAPEL)))
+
+        // La mesa queda libre y la cuenta, cobrada y enlazada con su venta.
+        assertNull(cuentas.abiertaDeMesa(Ejemplos.I1.id))
+        assertTrue(cuentas.observarAbiertas().first().isEmpty())
+        val cerrada = cuentas.cuenta(c.id)!!
+        assertEquals(EstadoCuenta.COBRADA, cerrada.estado)
+        assertEquals(venta.id, cerrada.ventaId)
+
+        // Auditoría: la anulación, con su motivo y lo que valía.
+        val eventos = auditoria.eventosDe(TipoEntidad.CUENTA, c.id)
+        val anulacion = eventos.single { it.tipo == TipoEvento.LINEA_ANULADA }
+        assertEquals(Ejemplos.ERROR_AL_PEDIR.id, anulacion.motivo)
+        assertEquals(ensalada, anulacion.datos["lineaId"])
+        assertEquals("800", anulacion.datos["importeCents"])
+        assertEquals(DatosDeReferencia.ENCARGADO_ID, anulacion.empleadoId)
+
+        // Comandas: dos al enviar (barra y cocina), una marcha y un aviso de anulación.
+        val comandas = db.orders().ticketsOf(c.id).groupingBy { it.kind }.eachCount()
+        assertEquals(
+            mapOf(TipoComanda.COMANDA.name to 2, TipoComanda.MARCHA.name to 1, TipoComanda.ANULACION.name to 1),
+            comandas,
+        )
+
+        // Outbox: la venta espera a sincronizarse.
+        assertEquals(1, db.outbox().countByType("sale"))
+    }
+
+    @Test
+    fun `la siguiente venta del día es la T-000002 y la mesa se puede volver a abrir`() = runBlocking<Unit> {
+        repeat(2) { vez ->
+            var c = abrirMesa(Ejemplos.I1.id, comensales = 2)
+            c = anadir(c.id, c.version, CANA.id, "fmt-cana")
+            c = enviar(c.id, c.version)
+            val venta = cobrar(c.id, c.version, Cents.of(2)).venta
+            assertEquals("T-00000${vez + 1}", venta.ticket)
+            assertEquals(Cents.of(0, 50), venta.pago.cambio)
+        }
+        assertEquals(2, db.outbox().countByType("sale"))
+    }
+}
+```
+
+- [ ] **Step 2: Ejecutarla**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.AceptacionFase1Test"`
+Expected: PASS (2 pruebas). Con las tareas 1 a 13 hechas no hay código que escribir: si falla, se busca el fallo en el cableado (ver las decisiones) y se arregla en su tarea, con su prueba.
+
+- [ ] **Step 3: Pasar todas las pruebas y el lint**
+
+Run: `./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug`
+Expected: BUILD SUCCESSFUL. `testReleaseUnitTest` no compila `testDebug` (ni la semilla ni esta prueba), y comprueba que `release` arranca con `SemillaVacia`.
+
+- [ ] **Step 4: Probar el recorrido entero a mano**
+
+Con `adb uninstall es.laterraza.tpv.debug` (para empezar con la base vacía y la serie en 1) y `./gradlew :app:installDebug`, hacer en la tablet o el emulador el mismo recorrido que la prueba: I1 con 2 comensales; dos cañas, ensalada y secreto en ración; enviar; marchar segundos; anular la ensalada por «Error al pedir»; precuenta; cobrar con el billete de 50 €. El ticket tiene que decir `T-000001`, 21,00 €, base 19,09 €, IVA 1,91 € y cambio 29,00 €, y la mesa I1 vuelve a salir libre en la sala.
+
+- [ ] **Step 5: Commit** (solo si el usuario lo autoriza)
+
+```bash
+git add app/src/testDebug/java/es/laterraza/tpv/AceptacionFase1Test.kt
+git commit -m "Prueba de aceptación de la fase 1: de abrir I1 a la mesa libre
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
