@@ -13,6 +13,7 @@ import es.laterraza.tpv.application.cuenta.AnadirLinea
 import es.laterraza.tpv.application.cuenta.AnotarLinea
 import es.laterraza.tpv.application.cuenta.AnularCuenta
 import es.laterraza.tpv.application.cuenta.AnularLinea
+import es.laterraza.tpv.application.cuenta.CambiarCantidad
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
 import es.laterraza.tpv.application.cuenta.EnviarComanda
 import es.laterraza.tpv.application.cuenta.Invitar
@@ -34,6 +35,7 @@ class CasosCore @Inject constructor(
     val abrirBarra: AbrirCuentaBarra,
     val anadir: AnadirLinea,
     val anotar: AnotarLinea,
+    val cambiarCantidad: CambiarCantidad,
     val enviar: EnviarComanda,
     val marchar: MarcharPase,
     val servir: MarcarServida,

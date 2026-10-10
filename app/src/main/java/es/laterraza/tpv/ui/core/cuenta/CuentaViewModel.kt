@@ -7,6 +7,7 @@ import es.laterraza.tpv.application.cuenta.AnadirLinea
 import es.laterraza.tpv.application.cuenta.AnotarLinea
 import es.laterraza.tpv.application.cuenta.AnularCuenta
 import es.laterraza.tpv.application.cuenta.AnularLinea
+import es.laterraza.tpv.application.cuenta.CambiarCantidad
 import es.laterraza.tpv.application.cuenta.EnviarComanda
 import es.laterraza.tpv.application.cuenta.Invitar
 import es.laterraza.tpv.application.cuenta.MarcarServida
@@ -47,6 +48,7 @@ class CasosCuenta(
     val anularLinea: AnularLinea,
     val invitar: Invitar,
     val anularCuenta: AnularCuenta,
+    val cambiarCantidad: CambiarCantidad,
 )
 
 data class VistaCuenta(
@@ -67,6 +69,23 @@ data class VistaCuenta(
     /** Pases con algo en espera, en el orden de la carta, para «Marchar pase». */
     val pasesEnEspera: List<Pase>
         get() = cuenta?.pasesEnEspera().orEmpty().mapNotNull { pases[it] }.sortedBy { it.orden }
+
+    /** Unidades sin enviar de cada producto, para la marca de la carta. */
+    val pendientePorProducto: Map<String, Int>
+        get() = cuenta?.lineas.orEmpty()
+            .filter { it.estado == EstadoLinea.PENDIENTE }
+            .groupBy { it.productoId }
+            .mapValues { (_, ls) -> ls.sumOf { it.cantidad } }
+
+    /**
+     * La línea sin enviar que corrige la ventana de cantidad al tocar un
+     * producto. Las que llevan nota o son invitación se corrigen desde su fila.
+     */
+    fun lineaPendiente(productoId: String, formatoId: String): LineaCuenta? =
+        cuenta?.lineas.orEmpty().lastOrNull {
+            it.estado == EstadoLinea.PENDIENTE && it.productoId == productoId &&
+                it.formatoId == formatoId && it.nota == null && !it.esInvitacion
+        }
 
     fun producto(linea: LineaCuenta): Producto? = carta.productos.firstOrNull { it.id == linea.productoId }
 
@@ -110,8 +129,11 @@ class CuentaViewModel(
         cuentaId.value = id
     }
 
-    fun anadir(productoId: String, formatoId: String) =
-        operar { casos.anadir(it.id, it.version, productoId, formatoId) }
+    fun anadir(productoId: String, formatoId: String, cantidad: Int = 1) =
+        operar { casos.anadir(it.id, it.version, productoId, formatoId, cantidad) }
+
+    fun cambiarCantidad(lineaId: String, cantidad: Int) =
+        operar { casos.cambiarCantidad(it.id, it.version, lineaId, cantidad) }
 
     fun anotar(lineaId: String, nota: String?) = operar { casos.anotar(it.id, it.version, lineaId, nota) }
 

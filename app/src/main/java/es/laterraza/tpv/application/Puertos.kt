@@ -103,6 +103,7 @@ object TipoEvento {
     const val CUENTA_ANULADA = "CUENTA_ANULADA"
     const val INVITACION = "INVITACION"
     const val PRECUENTA_REABIERTA = "PRECUENTA_REABIERTA"
+    const val CANTIDAD_CAMBIADA = "CANTIDAD_CAMBIADA"
 }
 
 object TipoEntidad {

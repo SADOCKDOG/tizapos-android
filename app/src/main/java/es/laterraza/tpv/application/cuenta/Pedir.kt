@@ -39,22 +39,62 @@ class AnadirLinea @Inject constructor(
             ?: throw ErrorCuenta.NoEncontrado("el formato $formatoId de ${producto.nombre}")
         return editor.editar(cuentaId, version) { cuenta ->
             val ts = reloj.ahora()
-            // Pedir algo con la precuenta ya entregada la invalida: queda
-            // constancia, porque es la forma de cobrar de más sin que se note.
-            if (cuenta.estado == EstadoCuenta.PRECUENTA) {
-                auditoria.registrar(
-                    EventoAuditoria(
-                        id = ids.nuevo(), ts = ts, empleadoId = actor.empleadoId,
-                        dispositivoId = actor.dispositivoId, tipo = TipoEvento.PRECUENTA_REABIERTA,
-                        tipoEntidad = TipoEntidad.CUENTA, entidadId = cuenta.id, motivo = null,
-                        datos = mapOf("totalPrecuentaCents" to cuenta.total().value.toString()),
-                    ),
-                )
-            }
+            registrarSiReabre(cuenta, ts, auditoria, ids, actor)
             val linea = LineaCuenta.nueva(ids.nuevo(), producto, formato, cantidad, nota, ts, actor)
             Cambio(cuenta.anadirLinea(linea))
         }
     }
+}
+
+/**
+ * Corrige la cantidad de una línea sin enviar. No se borra nada: el antes y el
+ * después quedan en la auditoría, como pide el principio 1 de la especificación.
+ */
+class CambiarCantidad @Inject constructor(
+    private val editor: EditorCuenta,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, cantidad: Int): Cuenta =
+        editor.editar(cuentaId, version) { cuenta ->
+            val antes = cuenta.linea(lineaId)
+            val cambiada = cuenta.cambiarCantidad(lineaId, cantidad)
+            val ts = reloj.ahora()
+            registrarSiReabre(cuenta, ts, auditoria, ids, actor)
+            auditoria.registrar(
+                EventoAuditoria(
+                    id = ids.nuevo(), ts = ts, empleadoId = actor.empleadoId,
+                    dispositivoId = actor.dispositivoId, tipo = TipoEvento.CANTIDAD_CAMBIADA,
+                    tipoEntidad = TipoEntidad.CUENTA, entidadId = cuenta.id, motivo = null,
+                    datos = mapOf(
+                        "lineaId" to antes.id,
+                        "producto" to
+                            if (antes.nombreFormato == antes.nombre) antes.nombre else "${antes.nombre} (${antes.nombreFormato})",
+                        "cantidadAntes" to antes.cantidad.toString(),
+                        "cantidadDespues" to cantidad.toString(),
+                    ),
+                ),
+            )
+            Cambio(cambiada)
+        }
+}
+
+/**
+ * Cambiar lo pedido con la precuenta ya entregada la invalida: queda
+ * constancia, porque es la forma de cobrar de más sin que se note.
+ */
+private suspend fun registrarSiReabre(cuenta: Cuenta, ts: Long, auditoria: AuditLog, ids: IdGenerator, actor: Actor) {
+    if (cuenta.estado != EstadoCuenta.PRECUENTA) return
+    auditoria.registrar(
+        EventoAuditoria(
+            id = ids.nuevo(), ts = ts, empleadoId = actor.empleadoId,
+            dispositivoId = actor.dispositivoId, tipo = TipoEvento.PRECUENTA_REABIERTA,
+            tipoEntidad = TipoEntidad.CUENTA, entidadId = cuenta.id, motivo = null,
+            datos = mapOf("totalPrecuentaCents" to cuenta.total().value.toString()),
+        ),
+    )
 }
 
 class AnotarLinea @Inject constructor(private val editor: EditorCuenta) {

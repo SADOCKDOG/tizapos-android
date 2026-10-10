@@ -26,7 +26,7 @@ class CuentaViewModelTest {
             e.catalogo, e.cuentas,
             CasosCuenta(
                 e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
-                e.precuenta, e.anularLinea, e.invitar, e.anularCuenta,
+                e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
             ),
         )
     }
@@ -160,5 +160,35 @@ class CuentaViewModelTest {
         assertEquals(paco.id, vm.estado.value.cuentaId)
         assertEquals("Paco", vm.estado.value.titulo)
         assertTrue(vm.estado.value.cuenta!!.lineas.isEmpty())
+    }
+
+    @Test
+    fun `se añade con cantidad y se corrige antes de enviar`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana", cantidad = 5)
+        val linea = lineas().single()
+        assertEquals(5, linea.cantidad)
+
+        vm.cambiarCantidad(linea.id, 3)
+        assertEquals(3, lineas().single().cantidad)
+        assertEquals(Cents.of(4, 50), vm.estado.value.cuenta!!.total())
+    }
+
+    @Test
+    fun `lo pendiente se cuenta por producto y la ventana corrige la línea sin nota`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana", cantidad = 2)
+        vm.anotar(lineas().single().id, "sin espuma")
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana", cantidad = 3)
+        vm.anadir(Ejemplos.SECRETO.id, "fmt-secreto-racion")
+        val v = vm.estado.value
+
+        assertEquals(mapOf(Ejemplos.CANA.id to 5, Ejemplos.SECRETO.id to 1), v.pendientePorProducto)
+        assertEquals(3, v.lineaPendiente(Ejemplos.CANA.id, "fmt-cana")!!.cantidad)
+        assertNull(v.lineaPendiente(Ejemplos.SECRETO.id, "fmt-secreto-plato"))
+
+        vm.enviar()
+        assertTrue(vm.estado.value.pendientePorProducto.isEmpty())
+        assertNull(vm.estado.value.lineaPendiente(Ejemplos.CANA.id, "fmt-cana"))
     }
 }

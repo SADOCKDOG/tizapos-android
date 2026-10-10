@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
                     CasosCuenta(
                         casos.anadir, casos.anotar, casos.enviar, casos.marchar, casos.servir,
                         casos.precuenta, casos.anularLinea, casos.invitar, casos.anularCuenta,
+                        casos.cambiarCantidad,
                     ),
                 )
             }

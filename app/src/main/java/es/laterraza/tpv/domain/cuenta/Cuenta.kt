@@ -63,6 +63,24 @@ data class Cuenta(
     }
 
     /**
+     * Corrige la cantidad de una línea sin enviar (el cliente pidió 5 cañas y
+     * eran 3). Lo enviado no se toca: se anula con motivo. El antes y el después
+     * quedan en el evento de auditoría que escribe el caso de uso.
+     * Si la cuenta estaba en PRECUENTA, vuelve a ABIERTA, como al añadir.
+     */
+    fun cambiarCantidad(lineaId: String, cantidad: Int): Cuenta {
+        exigirViva("cambiar una cantidad")
+        val l = linea(lineaId)
+        if (l.estado != EstadoLinea.PENDIENTE || l.esInvitacion) {
+            throw ErrorCuenta.TransicionInvalida("La cantidad solo se cambia antes de enviar")
+        }
+        if (cantidad < 1) throw ErrorCuenta.TransicionInvalida("La cantidad es al menos 1: para quitarla, anúlala")
+        if (cantidad == l.cantidad) throw ErrorCuenta.TransicionInvalida("La cantidad no ha cambiado")
+        return copy(estado = EstadoCuenta.ABIERTA, precuentaTs = null, lineas = reemplazar(l.copy(cantidad = cantidad)))
+            .siguienteVersion()
+    }
+
+    /**
      * Invita una línea: precio 0 y el motivo. El precio original no se pierde,
      * queda en el evento de auditoría que escribe el caso de uso.
      */

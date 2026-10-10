@@ -138,6 +138,45 @@ class CuentaTest {
     }
 
     @Test
+    fun `la cantidad de una línea sin enviar se corrige`() {
+        val l = Ejemplos.linea(CANA, cantidad = 5)
+        val c = Ejemplos.mesaI1().anadirLinea(l).cambiarCantidad(l.id, 3)
+        assertEquals(3, c.linea(l.id).cantidad)
+        assertEquals(Cents.of(4, 50), c.total())
+        assertEquals(2L, c.version)
+    }
+
+    @Test
+    fun `lo enviado no cambia de cantidad`() {
+        val l = Ejemplos.linea(CANA, cantidad = 5)
+        val c = servidas(Ejemplos.mesaI1().anadirLinea(l))
+        esperaError<ErrorCuenta.TransicionInvalida> { c.cambiarCantidad(l.id, 3) }
+    }
+
+    @Test
+    fun `la cantidad nueva es al menos 1 y distinta de la que había`() {
+        val l = Ejemplos.linea(CANA, cantidad = 5)
+        val c = Ejemplos.mesaI1().anadirLinea(l)
+        esperaError<ErrorCuenta.TransicionInvalida> { c.cambiarCantidad(l.id, 0) }
+        esperaError<ErrorCuenta.TransicionInvalida> { c.cambiarCantidad(l.id, 5) }
+    }
+
+    @Test
+    fun `una invitación no cambia de cantidad`() {
+        val l = Ejemplos.linea(CANA)
+        val c = Ejemplos.mesaI1().anadirLinea(l).invitar(l.id, "Cumpleaños")
+        esperaError<ErrorCuenta.TransicionInvalida> { c.cambiarCantidad(l.id, 4) }
+    }
+
+    @Test
+    fun `cambiar la cantidad en precuenta la devuelve a abierta`() {
+        val l = Ejemplos.linea(CANA, cantidad = 2)
+        val c = Ejemplos.mesaI1().anadirLinea(l).pedirPrecuenta(T0 + 1).cambiarCantidad(l.id, 1)
+        assertEquals(EstadoCuenta.ABIERTA, c.estado)
+        assertNull(c.precuentaTs)
+    }
+
+    @Test
     fun `no se cobra con líneas sin enviar`() {
         val e = esperaError<ErrorCuenta.LineasSinEnviar> {
             Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(CANA)).cobrar("v1", T0)

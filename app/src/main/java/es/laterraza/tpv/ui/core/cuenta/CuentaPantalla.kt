@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -44,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.domain.carta.Formato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
@@ -66,7 +70,8 @@ fun CuentaPantalla(
     MostrarMensaje(vm, avisos)
 
     var familia by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
-    var eligiendoFormato by remember { mutableStateOf<Producto?>(null) }
+    var pidiendo by remember { mutableStateOf<Producto?>(null) }
+    var cambiandoLinea by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
     var lineaAbierta by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
     var anulandoLinea by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
     var invitando by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
@@ -95,10 +100,7 @@ fun CuentaPantalla(
                         v = v,
                         familia = familia ?: v.carta.familias.minByOrNull { it.orden }?.id,
                         alElegirFamilia = { familia = it },
-                        alTocarProducto = { p ->
-                            val unico = p.formatoUnico
-                            if (unico != null) vm.anadir(p.id, unico.id) else eligiendoFormato = p
-                        },
+                        alTocarProducto = { pidiendo = it },
                         modifier = Modifier.weight(0.55f).fillMaxHeight(),
                     )
                     Lineas(
@@ -116,14 +118,43 @@ fun CuentaPantalla(
     }
 
     val c = cuenta ?: return
-    eligiendoFormato?.let { p ->
-        DialogoFormato(
-            producto = p,
-            alElegir = { formatoId ->
-                eligiendoFormato = null
-                vm.anadir(p.id, formatoId)
+    // Lo que hace el botón principal de la ventana de cantidad.
+    val confirmarCantidad = { productoId: String, formatoId: String, pendiente: LineaCuenta?, cantidad: Int ->
+        when (accionCantidad(pendiente?.cantidad, cantidad)) {
+            AccionCantidad.ANADIR -> vm.anadir(productoId, formatoId, cantidad)
+            AccionCantidad.MODIFICAR -> vm.cambiarCantidad(pendiente!!.id, cantidad)
+            AccionCantidad.QUITAR -> anulandoLinea = pendiente!!.id
+            AccionCantidad.SIN_CAMBIOS -> Unit
+        }
+    }
+    pidiendo?.let { p ->
+        val formatos = p.formatos.sortedBy { it.orden }
+        DialogoCantidad(
+            titulo = p.nombre,
+            formatos = formatos,
+            // Si ya hay algo sin enviar, la ventana se abre en ese formato.
+            formatoInicial = formatos.firstOrNull { v.lineaPendiente(p.id, it.id) != null } ?: formatos.first(),
+            pendienteDe = { v.lineaPendiente(p.id, it) },
+            alConfirmar = { f, pendiente, cantidad ->
+                pidiendo = null
+                confirmarCantidad(p.id, f.id, pendiente, cantidad)
             },
-            alCancelar = { eligiendoFormato = null },
+            alCancelar = { pidiendo = null },
+        )
+    }
+    cambiandoLinea?.let { id -> c.lineas.firstOrNull { it.id == id && it.estado == EstadoLinea.PENDIENTE } }?.let { l ->
+        val formato = v.producto(l)?.formatos?.firstOrNull { it.id == l.formatoId }
+            ?: Formato(l.formatoId, l.productoId, l.nombreFormato, l.precioUnitario, coste = null, orden = 0)
+        DialogoCantidad(
+            titulo = if (l.nombreFormato != l.nombre) "${l.nombre} (${l.nombreFormato})" else l.nombre,
+            formatos = emptyList(),
+            formatoInicial = formato,
+            pendienteDe = { l },
+            alConfirmar = { f, pendiente, cantidad ->
+                cambiandoLinea = null
+                confirmarCantidad(l.productoId, f.id, pendiente, cantidad)
+            },
+            alCancelar = { cambiandoLinea = null },
         )
     }
     lineaAbierta?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
@@ -135,6 +166,10 @@ fun CuentaPantalla(
             alGuardarNota = { nota ->
                 lineaAbierta = null
                 vm.anotar(l.id, nota)
+            },
+            alCambiarCantidad = {
+                lineaAbierta = null
+                cambiandoLinea = l.id
             },
             alServir = {
                 lineaAbierta = null
@@ -199,6 +234,8 @@ private fun Carta(
     alTocarProducto: (Producto) -> Unit,
     modifier: Modifier,
 ) {
+    // Se cuenta desde que la carta aparece, no desde que se tocó la mesa.
+    val visibleDesde = remember { SystemClock.uptimeMillis() }
     Column(modifier) {
         LazyRow(
             contentPadding = PaddingValues(8.dp),
@@ -217,9 +254,10 @@ private fun Carta(
             contentPadding = PaddingValues(8.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
+            val pendientes = v.pendientePorProducto
             items(familia?.let { v.carta.productosDe(it) }.orEmpty(), key = { it.id }) { p ->
                 Surface(
-                    onClick = { alTocarProducto(p) },
+                    onClick = { if (toqueDeCartaValido(visibleDesde, SystemClock.uptimeMillis())) alTocarProducto(p) },
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.padding(4.dp).fillMaxWidth().height(84.dp),
@@ -228,6 +266,7 @@ private fun Carta(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(p.nombre, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             if (p.alergenos.isNotEmpty()) IconoAlergenos()
+                            pendientes[p.id]?.let { MarcaPendiente(it) }
                         }
                         Text(
                             p.formatoUnico?.precio?.format() ?: "${p.formatos.size} formatos",
@@ -323,6 +362,25 @@ private fun FilaLinea(l: LineaCuenta, conAlergenos: Boolean, alTocar: () -> Unit
                 Text(detalle.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
             }
             Text(l.importe.format(), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+/** Unidades sin enviar del producto: lo que el camarero lleva pedido en esta comanda. */
+@Composable
+private fun MarcaPendiente(unidades: Int) {
+    Surface(
+        color = MaterialTheme.colorScheme.primary,
+        shape = CircleShape,
+        modifier = Modifier.padding(start = 4.dp).sizeIn(minWidth = 28.dp, minHeight = 28.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                "$unidades",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.padding(horizontal = 6.dp),
+            )
         }
     }
 }

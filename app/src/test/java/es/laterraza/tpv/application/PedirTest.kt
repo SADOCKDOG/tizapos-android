@@ -107,4 +107,34 @@ class PedirTest {
         assertEquals(EstadoCuenta.ABIERTA, c.estado)
         assertEquals(listOf(TipoEvento.PRECUENTA_REABIERTA), e.auditoria.eventos.map { it.tipo })
     }
+
+    @Test
+    fun `cambiar la cantidad deja el antes y el después en la auditoría`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = 5)
+        val linea = c.lineas.single()
+        c = e.cambiarCantidad(c.id, c.version, linea.id, 3)
+        assertEquals(3, c.lineas.single().cantidad)
+        assertEquals(Cents.of(4, 50), c.total())
+
+        val evento = e.auditoria.eventos.single()
+        assertEquals(TipoEvento.CANTIDAD_CAMBIADA, evento.tipo)
+        assertEquals(c.id, evento.entidadId)
+        assertEquals(linea.id, evento.datos["lineaId"])
+        assertEquals("5", evento.datos["cantidadAntes"])
+        assertEquals("3", evento.datos["cantidadDespues"])
+    }
+
+    @Test
+    fun `cambiar la cantidad con la precuenta pedida la reabre y queda registrado`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = 2)
+        val p = e.precuenta(c.id, c.version)
+        c = e.cambiarCantidad(c.id, p.cuenta.version, c.lineas.single().id, 1)
+        assertEquals(EstadoCuenta.ABIERTA, c.estado)
+        assertEquals(
+            listOf(TipoEvento.PRECUENTA_REABIERTA, TipoEvento.CANTIDAD_CAMBIADA),
+            e.auditoria.eventos.map { it.tipo },
+        )
+    }
 }

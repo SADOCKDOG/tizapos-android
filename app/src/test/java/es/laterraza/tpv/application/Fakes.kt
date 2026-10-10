@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.cuenta.AnadirLinea
 import es.laterraza.tpv.application.cuenta.AnotarLinea
 import es.laterraza.tpv.application.cuenta.AnularCuenta
 import es.laterraza.tpv.application.cuenta.AnularLinea
+import es.laterraza.tpv.application.cuenta.CambiarCantidad
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
 import es.laterraza.tpv.application.cuenta.EditorCuenta
 import es.laterraza.tpv.application.cuenta.EnviarComanda
@@ -144,6 +145,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val abrirBarra = AbrirCuentaBarra(catalogo, cuentas, reloj, ids, actor)
     val anadir = AnadirLinea(editor, catalogo, auditoria, reloj, ids, actor)
     val anotar = AnotarLinea(editor)
+    val cambiarCantidad = CambiarCantidad(editor, auditoria, reloj, ids, actor)
     val enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)
     val marchar = MarcharPase(editor, reloj, ids, actor)
     val servir = MarcarServida(editor)
