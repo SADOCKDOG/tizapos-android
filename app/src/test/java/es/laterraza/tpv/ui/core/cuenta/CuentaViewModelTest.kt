@@ -9,6 +9,7 @@ import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -76,6 +77,22 @@ class CuentaViewModelTest {
         vm.enviar()
         vm.irACobro { cobro = it }
         assertEquals(id, cobro)
+    }
+
+    @Test
+    fun `sin nada que cobrar no deja ir al cobro`() = runTest {
+        abrirI1()
+        assertFalse(vm.estado.value.hayQueCobrar)
+        var cobro: String? = null
+        vm.irACobro { cobro = it }
+        assertNull(cobro)
+        assertEquals("La cuenta no tiene nada que cobrar", vm.mensaje.value)
+
+        vm.descartarMensaje()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        assertTrue(vm.estado.value.hayQueCobrar)
+        vm.anularLinea(lineas().single().id, Ejemplos.ERROR_AL_PEDIR.id, nota = null)
+        assertFalse(vm.estado.value.hayQueCobrar)
     }
 
     @Test

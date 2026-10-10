@@ -61,6 +61,9 @@ data class VistaCuenta(
 ) {
     val pendientes: Int get() = cuenta?.lineas?.count { it.estado == EstadoLinea.PENDIENTE } ?: 0
 
+    /** Sin líneas vivas no hay precuenta ni cobro: el dominio los rechaza. */
+    val hayQueCobrar: Boolean get() = cuenta?.lineasVivas?.isNotEmpty() == true
+
     /** Pases con algo en espera, en el orden de la carta, para «Marchar pase». */
     val pasesEnEspera: List<Pase>
         get() = cuenta?.pasesEnEspera().orEmpty().mapNotNull { pases[it] }.sortedBy { it.orden }
@@ -135,6 +138,7 @@ class CuentaViewModel(
     fun irACobro(alIr: (String) -> Unit) = operar {
         val pendientes = it.lineas.count { l -> l.estado == EstadoLinea.PENDIENTE }
         if (pendientes > 0) throw ErrorCuenta.LineasSinEnviar(pendientes)
+        if (it.lineasVivas.isEmpty()) throw ErrorCuenta.TransicionInvalida("La cuenta no tiene nada que cobrar")
         alIr(it.id)
         it
     }

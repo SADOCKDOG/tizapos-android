@@ -271,8 +271,8 @@ private fun Lineas(
                 BotonMarchar(v, alMarchar, Modifier.weight(1f).height(56.dp))
             }
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = alPrecuenta, modifier = Modifier.weight(1f).height(56.dp)) { Text("Precuenta") }
-                Button(onClick = alCobrar, modifier = Modifier.weight(1f).height(56.dp)) { Text("Cobrar") }
+                OutlinedButton(onClick = alPrecuenta, enabled = v.hayQueCobrar, modifier = Modifier.weight(1f).height(56.dp)) { Text("Precuenta") }
+                Button(onClick = alCobrar, enabled = v.hayQueCobrar, modifier = Modifier.weight(1f).height(56.dp)) { Text("Cobrar") }
             }
         }
     }
