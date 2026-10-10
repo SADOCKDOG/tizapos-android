@@ -6864,3 +6864,956 @@ git commit -m "Base de la interfaz del Core y pantalla de Sala
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
+
+---
+
+### Task 12: Pantalla de Cuenta
+
+**Files:**
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/cuenta/CuentaViewModel.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/cuenta/CuentaPantalla.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/ui/core/cuenta/DialogosCuenta.kt`
+- Modify: `app/src/main/java/es/laterraza/tpv/ui/core/MainActivity.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/ui/core/cuenta/CuentaViewModelTest.kt`
+
+**Interfaces:**
+- Consumes: `VistaModeloBase`, `vistaModelo`, `MostrarMensaje`, `BarraSuperior`, `Cargando`, `Destino`, `Navegacion`, `ReglaMain` (tarea 11); `CasosCore` (tarea 10); `AnadirLinea`, `AnotarLinea`, `EnviarComanda`, `MarcharPase`, `MarcarServida`, `PedirPrecuenta`, `AnularLinea`, `Invitar`, `AnularCuenta`, `CatalogRepository`, `OrderRepository` (tareas 5 y 6); `Cuenta`, `LineaCuenta`, `EstadoLinea`, `TipoCuenta`, `MotivoAnulacion`, `ErrorCuenta`, `pasesEnEspera()` (tareas 3 y 4); `Carta`, `Producto`, `Formato`, `Alergeno`, `Pase`, `PlanoSala` (tarea 2).
+- Produces (paquete `es.laterraza.tpv.ui.core.cuenta`):
+  - `class CasosCuenta(anadir, anotar, enviar, marchar, servir, precuenta, anularLinea, invitar, anularCuenta)`: los casos de uso que usa la pantalla, agrupados.
+  - `data class VistaCuenta(cuentaId: String?, cuenta: Cuenta?, titulo: String, carta: Carta, motivos: List<MotivoAnulacion>, pases: Map<String, Pase>, cargada: Boolean)` con `pendientes: Int`, `pasesEnEspera: List<Pase>`, `producto(linea): Producto?` y `alergenosDe(linea): Set<Alergeno>`.
+  - `class CuentaViewModel(catalogo, cuentas, casos: CasosCuenta) : VistaModeloBase` con `estado: StateFlow<VistaCuenta>`, `abrir(cuentaId)`, `anadir(productoId, formatoId)`, `anotar(lineaId, nota)`, `enviar()`, `marchar(paseId)`, `servir(lineaId)`, `anularLinea(lineaId, motivoId, nota)`, `invitar(lineaId, motivo)`, `pedirPrecuenta(alPedir: (String) -> Unit)`, `anularCuenta(motivoId, nota, alAnular: () -> Unit)` e `irACobro(alIr: (String) -> Unit)`.
+  - `CuentaPantalla(vm, cuentaId, alVolver, alPrecuenta: (String) -> Unit, alCobrar: (String) -> Unit, alAnulada: () -> Unit)`.
+
+Decisiones que el implementador tiene que respetar:
+
+- **Un único `CuentaViewModel` para todas las cuentas.** `abrir(cuentaId)` cambia la cuenta observada con `flatMapLatest`; la pantalla enseña `Cargando` hasta que `estado.cuentaId` coincide con la cuenta pedida, para no pintar un instante la anterior.
+- **La versión que se manda es la última conocida.** Las operaciones van en fila (un `Mutex`) y cada una parte de la cuenta más reciente entre la que llegó de la base y la que devolvió la operación anterior. Así, tocar tres cañas seguidas no da `CuentaModificada` aunque el `Flow` de Room aún no haya emitido. Si otro dispositivo cambió la cuenta, sí salta el aviso, que es lo que se busca.
+- **Los casos de uso vienen agrupados en `CasosCuenta`**, porque los métodos del `ViewModel` se llaman como ellos (`anularLinea`, `invitar`…) y una propiedad con el mismo nombre que un método se presta a confusiones.
+- **El cobro con líneas sin enviar se para antes de salir de la pantalla**: `irACobro` lanza el mismo `ErrorCuenta.LineasSinEnviar` que lanzaría el dominio al cobrar, y el camarero lo ve sin cambiar de pantalla.
+- **Lo que se puede hacer con una línea depende de su estado**, y la pantalla solo ofrece lo que el dominio admite: la nota solo antes de enviar; «Servida» solo si está marchada; invitar y anular si está viva (invitar, además, si no está ya invitada). Si aun así algo no cuadra, el dominio lo rechaza y llega como aviso.
+- **El icono de alérgenos** sale de la carta actual (`Producto.alergenos`), buscando el producto de la línea; la línea no guarda los alérgenos.
+
+- [ ] **Step 1: Escribir las pruebas que fallan**
+
+`app/src/test/java/es/laterraza/tpv/ui/core/cuenta/CuentaViewModelTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.cuenta
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class CuentaViewModelTest {
+
+    @get:Rule
+    val main = ReglaMain()
+
+    private val e = Escenario()
+    private val vm by lazy {
+        CuentaViewModel(
+            e.catalogo, e.cuentas,
+            CasosCuenta(
+                e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
+                e.precuenta, e.anularLinea, e.invitar, e.anularCuenta,
+            ),
+        )
+    }
+
+    private suspend fun abrirI1(): String = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id.also { vm.abrir(it) }
+
+    private fun lineas(): List<LineaCuenta> = vm.estado.value.cuenta!!.lineas
+
+    @Test
+    fun `al abrir carga la cuenta con su título, la carta y los motivos`() = runTest {
+        val id = abrirI1()
+        val v = vm.estado.value
+        assertTrue(v.cargada)
+        assertEquals(id, v.cuentaId)
+        assertEquals("Mesa I1", v.titulo)
+        assertEquals(3, v.carta.familias.size)
+        assertEquals(Ejemplos.MOTIVOS, v.motivos)
+    }
+
+    @Test
+    fun `añadir y enviar deja las bebidas marchadas y los segundos en espera`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        vm.anadir(Ejemplos.SECRETO.id, "fmt-secreto-racion")
+        assertEquals(2, vm.estado.value.pendientes)
+        assertEquals(Cents.of(19, 50), vm.estado.value.cuenta!!.total())
+
+        vm.enviar()
+        assertEquals(listOf(EstadoLinea.MARCHADA, EstadoLinea.EN_ESPERA), lineas().map { it.estado })
+        assertEquals(listOf(Ejemplos.SEGUNDOS), vm.estado.value.pasesEnEspera)
+
+        vm.marchar(Ejemplos.SEGUNDOS.id)
+        assertEquals(listOf(EstadoLinea.MARCHADA, EstadoLinea.MARCHADA), lineas().map { it.estado })
+        assertTrue(vm.estado.value.pasesEnEspera.isEmpty())
+    }
+
+    @Test
+    fun `no deja ir al cobro con líneas sin enviar`() = runTest {
+        val id = abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        var cobro: String? = null
+        vm.irACobro { cobro = it }
+        assertNull(cobro)
+        assertEquals("Quedan 2 líneas sin enviar: envíalas o anúlalas antes de cobrar", vm.mensaje.value)
+
+        vm.descartarMensaje()
+        vm.enviar()
+        vm.irACobro { cobro = it }
+        assertEquals(id, cobro)
+    }
+
+    @Test
+    fun `anular una línea con un motivo que exige nota pide la nota`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        val linea = lineas().single().id
+
+        vm.anularLinea(linea, Ejemplos.OTRO.id, nota = null)
+        assertEquals("El motivo «Otro» exige una nota", vm.mensaje.value)
+        assertEquals(EstadoLinea.PENDIENTE, lineas().single().estado)
+
+        vm.anularLinea(linea, Ejemplos.OTRO.id, nota = "Se derramó")
+        assertEquals(EstadoLinea.ANULADA, lineas().single().estado)
+        assertEquals(Cents.ZERO, vm.estado.value.cuenta!!.total())
+    }
+
+    @Test
+    fun `invitar deja la línea a cero`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        vm.invitar(lineas().single().id, "Cliente habitual")
+        assertTrue(lineas().single().esInvitacion)
+        assertEquals(Cents.ZERO, vm.estado.value.cuenta!!.total())
+    }
+
+    @Test
+    fun `la nota se pone antes de enviar y se sirve lo marchado`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        val linea = lineas().single().id
+        vm.anotar(linea, "sin espuma")
+        assertEquals("sin espuma", lineas().single().nota)
+
+        vm.enviar()
+        vm.servir(linea)
+        assertEquals(EstadoLinea.SERVIDA, lineas().single().estado)
+    }
+
+    @Test
+    fun `pedir la precuenta la deja pedida y navega a ella`() = runTest {
+        val id = abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        var precuenta: String? = null
+        vm.pedirPrecuenta { precuenta = it }
+        assertEquals(id, precuenta)
+        assertEquals(EstadoCuenta.PRECUENTA, vm.estado.value.cuenta!!.estado)
+    }
+
+    @Test
+    fun `anular la cuenta la cierra y vuelve a la sala`() = runTest {
+        val id = abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        var volvio = false
+        vm.anularCuenta(Ejemplos.ERROR_AL_PEDIR.id, nota = null) { volvio = true }
+        assertTrue(volvio)
+        assertEquals(EstadoCuenta.ANULADA, e.cuenta(id).estado)
+    }
+
+    @Test
+    fun `al cambiar de cuenta se ve la nueva`() = runTest {
+        abrirI1()
+        val paco = e.abrirBarra("Paco")
+        vm.abrir(paco.id)
+        assertEquals(paco.id, vm.estado.value.cuentaId)
+        assertEquals("Paco", vm.estado.value.titulo)
+        assertTrue(vm.estado.value.cuenta!!.lineas.isEmpty())
+    }
+}
+```
+
+- [ ] **Step 2: Comprobar que fallan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.ui.core.cuenta.*"`
+Expected: FAIL de compilación: `Unresolved reference: CuentaViewModel`, `CasosCuenta`.
+
+- [ ] **Step 3: Escribir el ViewModel**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/cuenta/CuentaViewModel.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.cuenta
+
+import androidx.lifecycle.viewModelScope
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.cuenta.AnadirLinea
+import es.laterraza.tpv.application.cuenta.AnotarLinea
+import es.laterraza.tpv.application.cuenta.AnularCuenta
+import es.laterraza.tpv.application.cuenta.AnularLinea
+import es.laterraza.tpv.application.cuenta.EnviarComanda
+import es.laterraza.tpv.application.cuenta.Invitar
+import es.laterraza.tpv.application.cuenta.MarcarServida
+import es.laterraza.tpv.application.cuenta.MarcharPase
+import es.laterraza.tpv.application.cuenta.PedirPrecuenta
+import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.carta.Carta
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.cuenta.TipoCuenta
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.sala.PlanoSala
+import es.laterraza.tpv.ui.core.VistaModeloBase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** Casos de uso de la pantalla de Cuenta. */
+class CasosCuenta(
+    val anadir: AnadirLinea,
+    val anotar: AnotarLinea,
+    val enviar: EnviarComanda,
+    val marchar: MarcharPase,
+    val servir: MarcarServida,
+    val precuenta: PedirPrecuenta,
+    val anularLinea: AnularLinea,
+    val invitar: Invitar,
+    val anularCuenta: AnularCuenta,
+)
+
+data class VistaCuenta(
+    val cuentaId: String? = null,
+    /** null si la cuenta no existe. */
+    val cuenta: Cuenta? = null,
+    val titulo: String = "",
+    val carta: Carta = Carta.VACIA,
+    val motivos: List<MotivoAnulacion> = emptyList(),
+    val pases: Map<String, Pase> = emptyMap(),
+    val cargada: Boolean = false,
+) {
+    val pendientes: Int get() = cuenta?.lineas?.count { it.estado == EstadoLinea.PENDIENTE } ?: 0
+
+    /** Pases con algo en espera, en el orden de la carta, para «Marchar pase». */
+    val pasesEnEspera: List<Pase>
+        get() = cuenta?.pasesEnEspera().orEmpty().mapNotNull { pases[it] }.sortedBy { it.orden }
+
+    fun producto(linea: LineaCuenta): Producto? = carta.productos.firstOrNull { it.id == linea.productoId }
+
+    fun alergenosDe(linea: LineaCuenta): Set<Alergeno> = producto(linea)?.alergenos.orEmpty()
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CuentaViewModel(
+    catalogo: CatalogRepository,
+    cuentas: OrderRepository,
+    private val casos: CasosCuenta,
+) : VistaModeloBase() {
+
+    private val cuentaId = MutableStateFlow<String?>(null)
+
+    /** Motivos y pases no cambian en la fase 1: se leen una vez. */
+    private val referencia = flow { emit(catalogo.motivosAnulacion() to catalogo.pases()) }
+
+    val estado: StateFlow<VistaCuenta> = cuentaId.flatMapLatest { id ->
+        if (id == null) {
+            flowOf(VistaCuenta())
+        } else {
+            combine(
+                cuentas.observarCuenta(id),
+                catalogo.observarCarta(),
+                catalogo.observarSala(),
+                referencia,
+            ) { cuenta, carta, sala, (motivos, pases) ->
+                VistaCuenta(id, cuenta, tituloDe(cuenta, sala), carta, motivos, pases, cargada = true)
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCuenta())
+
+    private val enFila = Mutex()
+
+    /** Lo que devolvió la última operación; puede ir por delante del `Flow` de la base. */
+    private var ultima: Cuenta? = null
+
+    fun abrir(id: String) {
+        if (cuentaId.value != id) ultima = null
+        cuentaId.value = id
+    }
+
+    fun anadir(productoId: String, formatoId: String) =
+        operar { casos.anadir(it.id, it.version, productoId, formatoId) }
+
+    fun anotar(lineaId: String, nota: String?) = operar { casos.anotar(it.id, it.version, lineaId, nota) }
+
+    fun enviar() = operar { casos.enviar(it.id, it.version) }
+
+    fun marchar(paseId: String) = operar { casos.marchar(it.id, it.version, paseId) }
+
+    fun servir(lineaId: String) = operar { casos.servir(it.id, it.version, lineaId) }
+
+    fun anularLinea(lineaId: String, motivoId: String, nota: String?) =
+        operar { casos.anularLinea(it.id, it.version, lineaId, motivoId, nota) }
+
+    fun invitar(lineaId: String, motivo: String) = operar { casos.invitar(it.id, it.version, lineaId, motivo) }
+
+    fun pedirPrecuenta(alPedir: (String) -> Unit) = operar {
+        casos.precuenta(it.id, it.version).cuenta.also { c -> alPedir(c.id) }
+    }
+
+    fun anularCuenta(motivoId: String, nota: String?, alAnular: () -> Unit) = operar {
+        casos.anularCuenta(it.id, it.version, motivoId, nota).also { alAnular() }
+    }
+
+    /** Lo pendiente se envía o se anula antes de cobrar; se avisa sin salir de la cuenta. */
+    fun irACobro(alIr: (String) -> Unit) = operar {
+        val pendientes = it.lineas.count { l -> l.estado == EstadoLinea.PENDIENTE }
+        if (pendientes > 0) throw ErrorCuenta.LineasSinEnviar(pendientes)
+        alIr(it.id)
+        it
+    }
+
+    private fun operar(accion: suspend (Cuenta) -> Cuenta) = lanzar {
+        enFila.withLock {
+            val actual = masReciente() ?: return@withLock
+            ultima = accion(actual)
+        }
+    }
+
+    private fun masReciente(): Cuenta? {
+        val deLaBase = estado.value.cuenta?.takeIf { it.id == cuentaId.value }
+        val propia = ultima?.takeIf { it.id == cuentaId.value }
+        return listOfNotNull(deLaBase, propia).maxByOrNull { it.version }
+    }
+
+    private companion object {
+        fun tituloDe(cuenta: Cuenta?, sala: PlanoSala): String = when {
+            cuenta == null -> "Cuenta"
+            cuenta.tipo == TipoCuenta.MESA ->
+                "Mesa " + (sala.mesas.firstOrNull { it.id == cuenta.mesaId }?.nombre ?: "")
+            else -> cuenta.nombre ?: "Barra"
+        }
+    }
+}
+```
+
+- [ ] **Step 4: Comprobar que las pruebas pasan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.ui.core.cuenta.*"`
+Expected: PASS (9 pruebas).
+
+- [ ] **Step 5: Escribir los diálogos de la cuenta**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/cuenta/DialogosCuenta.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.cuenta
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.carta.NotaRapida
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+
+/** Un botón por formato, con su precio. */
+@Composable
+fun DialogoFormato(producto: Producto, alElegir: (String) -> Unit, alCancelar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text(producto.nombre) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                producto.formatos.sortedBy { it.orden }.forEach { f ->
+                    Button(onClick = { alElegir(f.id) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("${f.nombre} · ${f.precio.format()}")
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
+}
+
+/** Lo que se puede hacer con una línea, según su estado. */
+@Composable
+fun DialogoLinea(
+    linea: LineaCuenta,
+    alergenos: Set<Alergeno>,
+    notasRapidas: List<NotaRapida>,
+    alGuardarNota: (String?) -> Unit,
+    alServir: () -> Unit,
+    alInvitar: () -> Unit,
+    alAnular: () -> Unit,
+    alCerrar: () -> Unit,
+) {
+    var nota by rememberSaveable(linea.id) { mutableStateOf(linea.nota.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = alCerrar,
+        title = { Text("${linea.cantidad} × ${linea.nombre} (${linea.nombreFormato})") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (alergenos.isNotEmpty()) {
+                    Text(
+                        "Alérgenos: " + alergenos.joinToString(", ") { it.codigo.lowercase() },
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (linea.estado == EstadoLinea.PENDIENTE) {
+                    OutlinedTextField(
+                        value = nota,
+                        onValueChange = { nota = it.take(LIMITE_NOTA) },
+                        label = { Text("Nota para cocina o barra") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(notasRapidas, key = { it.id }) { n ->
+                            OutlinedButton(onClick = { nota = n.texto }) { Text(n.texto) }
+                        }
+                    }
+                    Button(onClick = { alGuardarNota(nota) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Guardar nota")
+                    }
+                } else {
+                    linea.nota?.let { Text("Nota: $it") }
+                }
+                if (linea.estado == EstadoLinea.MARCHADA) {
+                    Button(onClick = alServir, modifier = Modifier.fillMaxWidth()) { Text("Servida") }
+                }
+                if (linea.viva && !linea.esInvitacion) {
+                    OutlinedButton(onClick = alInvitar, modifier = Modifier.fillMaxWidth()) { Text("Invitar") }
+                }
+                if (linea.viva) {
+                    OutlinedButton(onClick = alAnular, modifier = Modifier.fillMaxWidth()) { Text("Anular") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+    )
+}
+
+/**
+ * Elegir motivo de la lista cerrada y, si hace falta, escribir la nota. La
+ * comprobación de la nota la hace el dominio (`MotivoAnulacion.validarNota`).
+ */
+@Composable
+fun DialogoAnular(
+    titulo: String,
+    motivos: List<MotivoAnulacion>,
+    alAnular: (motivoId: String, nota: String?) -> Unit,
+    alCancelar: () -> Unit,
+) {
+    var elegido by rememberSaveable { mutableStateOf<String?>(null) }
+    var nota by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text(titulo) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                motivos.sortedBy { it.orden }.forEach { m ->
+                    val boton: @Composable (() -> Unit) -> Unit = { contenido ->
+                        if (m.id == elegido) {
+                            Button(onClick = { elegido = m.id }, modifier = Modifier.fillMaxWidth()) { contenido() }
+                        } else {
+                            OutlinedButton(onClick = { elegido = m.id }, modifier = Modifier.fillMaxWidth()) { contenido() }
+                        }
+                    }
+                    boton { Text(if (m.exigeNota) "${m.texto} (con nota)" else m.texto) }
+                }
+                OutlinedTextField(
+                    value = nota,
+                    onValueChange = { nota = it.take(LIMITE_NOTA) },
+                    label = { Text("Nota") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            val motivo = elegido
+            TextButton(onClick = { if (motivo != null) alAnular(motivo, nota) }, enabled = motivo != null) {
+                Text("Anular")
+            }
+        },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+fun DialogoInvitar(linea: LineaCuenta, alInvitar: (String) -> Unit, alCancelar: () -> Unit) {
+    var motivo by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("Invitar: ${linea.nombre}") },
+        text = {
+            OutlinedTextField(
+                value = motivo,
+                onValueChange = { motivo = it.take(LIMITE_NOTA) },
+                label = { Text("Motivo") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { alInvitar(motivo) }) { Text("Invitar") } },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
+}
+
+private const val LIMITE_NOTA = 80
+```
+
+- [ ] **Step 6: Escribir la pantalla de la cuenta**
+
+`app/src/main/java/es/laterraza/tpv/ui/core/cuenta/CuentaPantalla.kt`:
+
+```kotlin
+package es.laterraza.tpv.ui.core.cuenta
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.ui.core.BarraSuperior
+import es.laterraza.tpv.ui.core.Cargando
+import es.laterraza.tpv.ui.core.MostrarMensaje
+
+@Composable
+fun CuentaPantalla(
+    vm: CuentaViewModel,
+    cuentaId: String,
+    alVolver: () -> Unit,
+    alPrecuenta: (String) -> Unit,
+    alCobrar: (String) -> Unit,
+    alAnulada: () -> Unit,
+) {
+    LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
+    val v by vm.estado.collectAsStateWithLifecycle()
+    val avisos = remember { SnackbarHostState() }
+    MostrarMensaje(vm, avisos)
+
+    var familia by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    var eligiendoFormato by remember { mutableStateOf<Producto?>(null) }
+    var lineaAbierta by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    var anulandoLinea by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    var invitando by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    var anulandoCuenta by rememberSaveable(cuentaId) { mutableStateOf(false) }
+
+    val cuenta = v.cuenta.takeIf { v.cargada && v.cuentaId == cuentaId }
+    Scaffold(
+        topBar = {
+            BarraSuperior(if (cuenta != null) v.titulo else "Cuenta", alVolver = alVolver) {
+                if (cuenta != null && cuenta.estado.viva) {
+                    TextButton(onClick = { anulandoCuenta = true }) {
+                        Text("Anular cuenta", color = MaterialTheme.colorScheme.onPrimary)
+                    }
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(avisos) },
+    ) { relleno ->
+        Box(Modifier.padding(relleno).fillMaxSize()) {
+            when {
+                !v.cargada || v.cuentaId != cuentaId -> Cargando()
+                cuenta == null -> Centrado("Esta cuenta no existe.")
+                !cuenta.estado.viva -> Centrado("Esta cuenta ya está cerrada.")
+                else -> Row(Modifier.fillMaxSize()) {
+                    Carta(
+                        v = v,
+                        familia = familia ?: v.carta.familias.minByOrNull { it.orden }?.id,
+                        alElegirFamilia = { familia = it },
+                        alTocarProducto = { p ->
+                            val unico = p.formatoUnico
+                            if (unico != null) vm.anadir(p.id, unico.id) else eligiendoFormato = p
+                        },
+                        modifier = Modifier.weight(0.55f).fillMaxHeight(),
+                    )
+                    Lineas(
+                        v = v,
+                        alTocarLinea = { lineaAbierta = it.id },
+                        alEnviar = vm::enviar,
+                        alMarchar = vm::marchar,
+                        alPrecuenta = { vm.pedirPrecuenta(alPrecuenta) },
+                        alCobrar = { vm.irACobro(alCobrar) },
+                        modifier = Modifier.weight(0.45f).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
+
+    val c = cuenta ?: return
+    eligiendoFormato?.let { p ->
+        DialogoFormato(
+            producto = p,
+            alElegir = { formatoId ->
+                eligiendoFormato = null
+                vm.anadir(p.id, formatoId)
+            },
+            alCancelar = { eligiendoFormato = null },
+        )
+    }
+    lineaAbierta?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
+        val familiaDeLinea = v.producto(l)?.familiaId
+        DialogoLinea(
+            linea = l,
+            alergenos = v.alergenosDe(l),
+            notasRapidas = familiaDeLinea?.let { v.carta.notasPara(it) }.orEmpty(),
+            alGuardarNota = { nota ->
+                lineaAbierta = null
+                vm.anotar(l.id, nota)
+            },
+            alServir = {
+                lineaAbierta = null
+                vm.servir(l.id)
+            },
+            alInvitar = {
+                lineaAbierta = null
+                invitando = l.id
+            },
+            alAnular = {
+                lineaAbierta = null
+                anulandoLinea = l.id
+            },
+            alCerrar = { lineaAbierta = null },
+        )
+    }
+    anulandoLinea?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
+        DialogoAnular(
+            titulo = "Anular: ${l.nombre}",
+            motivos = v.motivos,
+            alAnular = { motivoId, nota ->
+                anulandoLinea = null
+                vm.anularLinea(l.id, motivoId, nota)
+            },
+            alCancelar = { anulandoLinea = null },
+        )
+    }
+    invitando?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
+        DialogoInvitar(
+            linea = l,
+            alInvitar = { motivo ->
+                invitando = null
+                vm.invitar(l.id, motivo)
+            },
+            alCancelar = { invitando = null },
+        )
+    }
+    if (anulandoCuenta) {
+        DialogoAnular(
+            titulo = "Anular toda la cuenta",
+            motivos = v.motivos,
+            alAnular = { motivoId, nota ->
+                anulandoCuenta = false
+                vm.anularCuenta(motivoId, nota, alAnulada)
+            },
+            alCancelar = { anulandoCuenta = false },
+        )
+    }
+}
+
+@Composable
+private fun Centrado(texto: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(texto) }
+}
+
+/** Izquierda: una fila de familias y la rejilla de productos de la elegida. */
+@Composable
+private fun Carta(
+    v: VistaCuenta,
+    familia: String?,
+    alElegirFamilia: (String) -> Unit,
+    alTocarProducto: (Producto) -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier) {
+        LazyRow(
+            contentPadding = PaddingValues(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(v.carta.familias.sortedBy { it.orden }, key = { it.id }) { f ->
+                if (f.id == familia) {
+                    Button(onClick = { alElegirFamilia(f.id) }) { Text(f.nombre) }
+                } else {
+                    OutlinedButton(onClick = { alElegirFamilia(f.id) }) { Text(f.nombre) }
+                }
+            }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(140.dp),
+            contentPadding = PaddingValues(8.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(familia?.let { v.carta.productosDe(it) }.orEmpty(), key = { it.id }) { p ->
+                Surface(
+                    onClick = { alTocarProducto(p) },
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.padding(4.dp).fillMaxWidth().height(84.dp),
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.nombre, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            if (p.alergenos.isNotEmpty()) IconoAlergenos()
+                        }
+                        Text(
+                            p.formatoUnico?.precio?.format() ?: "${p.formatos.size} formatos",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Derecha: las líneas, el total y los botones de la cuenta. */
+@Composable
+private fun Lineas(
+    v: VistaCuenta,
+    alTocarLinea: (LineaCuenta) -> Unit,
+    alEnviar: () -> Unit,
+    alMarchar: (String) -> Unit,
+    alPrecuenta: () -> Unit,
+    alCobrar: () -> Unit,
+    modifier: Modifier,
+) {
+    val cuenta = v.cuenta ?: return
+    Surface(modifier, color = MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.padding(8.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                items(cuenta.lineas, key = { it.id }) { l ->
+                    FilaLinea(l, conAlergenos = v.alergenosDe(l).isNotEmpty()) { alTocarLinea(l) }
+                    HorizontalDivider()
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Total", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(cuenta.total().format(), style = MaterialTheme.typography.headlineSmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = alEnviar, enabled = v.pendientes > 0, modifier = Modifier.weight(1f).height(56.dp)) {
+                    Text(if (v.pendientes > 0) "Enviar (${v.pendientes})" else "Enviar")
+                }
+                BotonMarchar(v, alMarchar, Modifier.weight(1f).height(56.dp))
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = alPrecuenta, modifier = Modifier.weight(1f).height(56.dp)) { Text("Precuenta") }
+                Button(onClick = alCobrar, modifier = Modifier.weight(1f).height(56.dp)) { Text("Cobrar") }
+            }
+        }
+    }
+}
+
+/** Con un solo pase en espera lo marcha; con varios, pregunta cuál. */
+@Composable
+private fun BotonMarchar(v: VistaCuenta, alMarchar: (String) -> Unit, modifier: Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    val pases = v.pasesEnEspera
+    Box(modifier) {
+        OutlinedButton(
+            onClick = { if (pases.size == 1) alMarchar(pases.single().id) else menu = true },
+            enabled = pases.isNotEmpty(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Text(if (pases.size == 1) "Marchar ${pases.single().nombre.lowercase()}" else "Marchar pase")
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            pases.forEach { p ->
+                DropdownMenuItem(text = { Text(p.nombre) }, onClick = {
+                    menu = false
+                    alMarchar(p.id)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilaLinea(l: LineaCuenta, conAlergenos: Boolean, alTocar: () -> Unit) {
+    Surface(onClick = alTocar, color = MaterialTheme.colorScheme.surfaceVariant) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${l.cantidad} × ${l.nombre}" + if (l.nombreFormato != l.nombre) " (${l.nombreFormato})" else "",
+                        style = MaterialTheme.typography.bodyLarge,
+                        textDecoration = if (l.viva) null else TextDecoration.LineThrough,
+                    )
+                    if (conAlergenos) IconoAlergenos()
+                }
+                val detalle = listOfNotNull(
+                    textoEstado(l.estado),
+                    l.nota,
+                    if (l.esInvitacion) "Invitación: ${l.motivoInvitacion}" else null,
+                )
+                Text(detalle.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            }
+            Text(l.importe.format(), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+@Composable
+private fun IconoAlergenos() {
+    Icon(
+        Icons.Filled.Warning,
+        contentDescription = "Tiene alérgenos",
+        tint = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(start = 4.dp).size(18.dp),
+    )
+}
+
+private fun textoEstado(e: EstadoLinea): String = when (e) {
+    EstadoLinea.PENDIENTE -> "Sin enviar"
+    EstadoLinea.EN_ESPERA -> "En espera"
+    EstadoLinea.MARCHADA -> "Marchada"
+    EstadoLinea.SERVIDA -> "Servida"
+    EstadoLinea.ANULADA -> "Anulada"
+}
+```
+
+- [ ] **Step 7: Conectar la pantalla en la actividad**
+
+En `app/src/main/java/es/laterraza/tpv/ui/core/MainActivity.kt`, añadir las importaciones:
+
+```kotlin
+import es.laterraza.tpv.ui.core.cuenta.CasosCuenta
+import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
+import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+```
+
+Después de `val sala = vistaModelo { … }`:
+
+```kotlin
+        val cuenta = vistaModelo {
+            CuentaViewModel(
+                casos.catalogo, casos.cuentas,
+                CasosCuenta(
+                    casos.anadir, casos.anotar, casos.enviar, casos.marchar, casos.servir,
+                    casos.precuenta, casos.anularLinea, casos.invitar, casos.anularCuenta,
+                ),
+            )
+        }
+```
+
+Y en el `when (val d = destino)`, antes de `else ->`:
+
+```kotlin
+                    is Destino.Cuenta -> CuentaPantalla(
+                        vm = cuenta,
+                        cuentaId = d.cuentaId,
+                        alVolver = navegacion::volver,
+                        alPrecuenta = { navegacion.ir(Destino.Precuenta(it)) },
+                        alCobrar = { navegacion.ir(Destino.Cobro(it)) },
+                        alAnulada = navegacion::aLaSala,
+                    )
+```
+
+- [ ] **Step 8: Compilar, pasar todas las pruebas y probar a mano**
+
+Run: `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+Expected: BUILD SUCCESSFUL; ninguna prueba falla.
+
+Con `./gradlew :app:installDebug` en la tablet o el emulador, comprobar a mano:
+1. Abrir I1 con 2 comensales. A la izquierda salen las familias de la carta genérica de debug y, al elegir una, sus productos.
+2. Tocar tres veces seguidas una bebida de formato único: salen tres líneas «Sin enviar» y ningún aviso de «La cuenta ha cambiado…».
+3. Un producto con varios formatos pide el formato; uno con alérgenos lleva el icono, en la carta y en su línea.
+4. Tocar una línea sin enviar: se le pone una nota (a mano o con una nota rápida). «Enviar (n)» deja las bebidas «Marchada» y los segundos «En espera»; «Marchar segundos» los marcha.
+5. Anular una línea con «Otro» y sin nota: avisa de que exige nota. Con nota, la línea sale tachada y el total baja.
+6. «Cobrar» con algo sin enviar avisa y no sale de la cuenta. «Precuenta» y «Cobrar», ya enviado todo, llevan a las pantallas provisionales; «atrás» vuelve a la cuenta.
+7. «Anular cuenta» con un motivo vuelve a la Sala con la mesa libre.
+
+- [ ] **Step 9: Commit** (solo si el usuario lo autoriza)
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/ui/core app/src/test/java/es/laterraza/tpv/ui/core/cuenta
+git commit -m "Pantalla de Cuenta: carta, líneas, envío, pases, anulaciones e invitaciones
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
