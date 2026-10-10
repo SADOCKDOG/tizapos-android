@@ -2,6 +2,8 @@ package es.laterraza.tpv.domain.cuenta
 
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.sala.Puesto
 
 /**
  * Cuenta de una mesa o de un cliente de barra.
@@ -97,6 +99,126 @@ data class Cuenta(
             .siguienteVersion()
     }
 
+    /** Pases que tienen algo EN_ESPERA, para el botón «Marchar pase». */
+    fun pasesEnEspera(): Set<String> =
+        lineas.filter { it.estado == EstadoLinea.EN_ESPERA }.map { it.paseId }.toSet()
+
+    /**
+     * Envía lo PENDIENTE. Cada línea pasa a:
+     * - SERVIDA, en una cuenta de barra cuyo puesto no avisa de los pedidos de
+     *   barra (la bebida que sirve el barman en el momento);
+     * - MARCHADA, si su pase marcha al enviar;
+     * - EN_ESPERA, si no.
+     *
+     * Crea una comanda por puesto con todo lo enviado salvo lo servido en el acto.
+     */
+    fun enviar(
+        pases: Map<String, Pase>,
+        puestos: Map<String, Puesto>,
+        ts: Long,
+        actor: Actor,
+        nuevoId: () -> String,
+    ): Cambio {
+        exigirViva("enviar")
+        val pendientes = lineas.filter { it.estado == EstadoLinea.PENDIENTE }
+        if (pendientes.isEmpty()) throw ErrorCuenta.TransicionInvalida("No hay nada pendiente de enviar")
+
+        fun servidaEnElActo(l: LineaCuenta): Boolean {
+            val puesto = puestos[l.puestoId] ?: throw ErrorCuenta.NoEncontrado("el puesto ${l.puestoId}")
+            return tipo == TipoCuenta.BARRA && !puesto.avisaPedidosBarra
+        }
+
+        val enviadas = lineas.map { l ->
+            when {
+                l.estado != EstadoLinea.PENDIENTE -> l
+                servidaEnElActo(l) -> l.copy(estado = EstadoLinea.SERVIDA, enviadaTs = ts)
+                (pases[l.paseId] ?: throw ErrorCuenta.NoEncontrado("el pase ${l.paseId}")).marchaAlEnviar ->
+                    l.copy(estado = EstadoLinea.MARCHADA, enviadaTs = ts, marchadaTs = ts)
+                else -> l.copy(estado = EstadoLinea.EN_ESPERA, enviadaTs = ts)
+            }
+        }
+        val comandas = comandasPorPuesto(pendientes.filterNot(::servidaEnElActo), TipoComanda.COMANDA, ts, actor, nuevoId)
+        return Cambio(copy(lineas = enviadas, primerEnvioTs = primerEnvioTs ?: ts).siguienteVersion(), comandas)
+    }
+
+    /** Marcha un pase: lo EN_ESPERA de ese pase pasa a MARCHADA y se avisa a cada puesto. */
+    fun marcharPase(paseId: String, ts: Long, actor: Actor, nuevoId: () -> String): Cambio {
+        exigirViva("marchar un pase")
+        val enEspera = lineas.filter { it.estado == EstadoLinea.EN_ESPERA && it.paseId == paseId }
+        if (enEspera.isEmpty()) throw ErrorCuenta.TransicionInvalida("No hay nada en espera en ese pase")
+        val ids = enEspera.map { it.id }.toSet()
+        val marchadas = lineas.map {
+            if (it.id in ids) it.copy(estado = EstadoLinea.MARCHADA, marchadaTs = ts) else it
+        }
+        return Cambio(
+            copy(lineas = marchadas).siguienteVersion(),
+            comandasPorPuesto(enEspera, TipoComanda.MARCHA, ts, actor, nuevoId),
+        )
+    }
+
+    fun marcarServida(lineaId: String): Cuenta {
+        exigirViva("servir")
+        val l = linea(lineaId)
+        if (l.estado != EstadoLinea.MARCHADA) {
+            throw ErrorCuenta.TransicionInvalida("Solo se sirve lo que está marchado")
+        }
+        return copy(lineas = reemplazar(l.copy(estado = EstadoLinea.SERVIDA))).siguienteVersion()
+    }
+
+    /**
+     * Anula una línea con motivo; nunca se borra. Si el puesto ya la estaba
+     * esperando o preparando, se le manda una ANULACION («NO PREPARAR»).
+     */
+    fun anularLinea(
+        lineaId: String,
+        motivo: MotivoAnulacion,
+        nota: String?,
+        ts: Long,
+        actor: Actor,
+        nuevoId: () -> String,
+    ): Cambio {
+        exigirViva("anular una línea")
+        val l = linea(lineaId)
+        if (!l.viva) throw ErrorCuenta.TransicionInvalida("La línea ya está anulada")
+        val anulada = l.copy(
+            estado = EstadoLinea.ANULADA,
+            anulacion = Anulacion(ts, motivo.id, motivo.validarNota(nota), actor.empleadoId),
+        )
+        val avisos = if (l.estado in AVISAN_AL_PUESTO) {
+            comandasPorPuesto(listOf(l), TipoComanda.ANULACION, ts, actor, nuevoId)
+        } else {
+            emptyList()
+        }
+        return Cambio(copy(lineas = reemplazar(anulada)).siguienteVersion(), avisos)
+    }
+
+    /** Anula la cuenta entera y todas sus líneas vivas con el mismo motivo. */
+    fun anular(motivo: MotivoAnulacion, nota: String?, ts: Long, actor: Actor, nuevoId: () -> String): Cambio {
+        exigirViva("anular la cuenta")
+        val anulacion = Anulacion(ts, motivo.id, motivo.validarNota(nota), actor.empleadoId)
+        val avisar = lineas.filter { it.estado in AVISAN_AL_PUESTO }
+        val anuladas = lineas.map {
+            if (it.viva) it.copy(estado = EstadoLinea.ANULADA, anulacion = anulacion) else it
+        }
+        // También se olvida el nombre de barra, por lo mismo que al cobrar.
+        val cuenta = copy(
+            estado = EstadoCuenta.ANULADA, cerradaTs = ts, anulacion = anulacion,
+            nombre = null, lineas = anuladas,
+        ).siguienteVersion()
+        return Cambio(cuenta, comandasPorPuesto(avisar, TipoComanda.ANULACION, ts, actor, nuevoId))
+    }
+
+    private fun comandasPorPuesto(
+        de: List<LineaCuenta>,
+        tipo: TipoComanda,
+        ts: Long,
+        actor: Actor,
+        nuevoId: () -> String,
+    ): List<ComandaPuesto> =
+        de.groupBy { it.puestoId }.map { (puestoId, ls) ->
+            ComandaPuesto(nuevoId(), id, puestoId, tipo, ts, actor.empleadoId, ls.map(LineaComanda::de))
+        }
+
     private fun exigirViva(accion: String) {
         if (!estado.viva) throw ErrorCuenta.TransicionInvalida("No se puede $accion en una cuenta ${estado.name}")
     }
@@ -107,6 +229,9 @@ data class Cuenta(
 
     companion object {
         const val LIMITE_NOMBRE = 20
+
+        /** Estados en los que el puesto ya tiene la línea y hay que avisarle si se anula. */
+        private val AVISAN_AL_PUESTO = setOf(EstadoLinea.EN_ESPERA, EstadoLinea.MARCHADA)
 
         fun deMesa(id: String, mesa: Mesa, comensales: Int?, ts: Long, actor: Actor): Cuenta {
             if (comensales != null && comensales <= 0) {
