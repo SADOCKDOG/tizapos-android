@@ -4122,3 +4122,1026 @@ git commit -m "Esquema de la fase 1: carta, sala, cuentas, comandas, pagos y aud
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
+
+---
+
+### Task 8: Repositorios Room, reloj e identificadores
+
+**Files:**
+- Create: `app/src/main/java/es/laterraza/tpv/data/repo/Mapeos.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/repo/RoomTransaccion.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/repo/RoomCatalogRepository.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/repo/RoomOrderRepository.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/repo/RoomSaleRepository.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/repo/RoomAuditLog.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/sistema/RelojDelSistema.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/data/sistema/RelojDelSistemaTest.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/data/RepositoriosRoomTest.kt`
+
+**Interfaces:**
+- Consumes: los puertos de la tarea 6 (`Transaccion`, `Clock`, `IdGenerator`, `CatalogRepository`, `OrderRepository`, `SaleRepository`, `AuditLog`, `EventoAuditoria`); los DAO y entidades de la tarea 7; el dominio de las tareas 2 a 5; en pruebas, `baseEnMemoria()`, `cargarFixture(db)`, `esperaError<T>`, `Ejemplos`, `FakeReloj` y `AbrirCuentaMesa`.
+- Produces:
+  - Paquete `es.laterraza.tpv.data.repo`: `RoomTransaccion(db)`, `RoomCatalogRepository(db)`, `RoomOrderRepository(db, reloj: Clock)`, `RoomSaleRepository(db)` y `RoomAuditLog(db)`, todos con `@Inject constructor`. Las funciones de `Mapeos.kt` son `internal`.
+  - Paquete `es.laterraza.tpv.data.sistema`: `RelojDelSistema` (`@Inject constructor()`, zona `Europe/Madrid`; constructor secundario `RelojDelSistema(zona: ZoneId, reloj: java.time.Clock)` para las pruebas) e `IdsAleatorios` (`@Inject constructor()`, UUID).
+  - Constante `RelojDelSistema.ZONA_BAR = ZoneId.of("Europe/Madrid")`.
+
+Decisiones que el implementador tiene que respetar:
+
+- Cada repositorio que comprueba algo antes de escribir lo hace dentro de `db.withTransaction`. Si ya hay una transacción abierta (la del caso de uso), Room la reutiliza; si no, abre una. Así la comprobación de mesa libre, la de versión y la numeración son atómicas aunque alguien llame al repositorio sin pasar por un caso de uso.
+- `RoomOrderRepository.insertar` lanza `MesaOcupada` con el **nombre** de la mesa («I1»), igual que `AbrirCuentaMesa`, porque ese texto lo ve el camarero.
+- El número de una comanda (`seq`) es el siguiente del puesto contando desde el inicio del día del bar (`reloj.inicioDelDia(comanda.ts)`). Las comandas se insertan de una en una para que dos del mismo puesto en el mismo envío tengan números distintos.
+- En `orders` no hay columna para la hora de anulación de la cuenta: al anular, la cuenta se cierra en ese momento, así que se lee de `closed_ts`.
+- La venta se guarda con `shift_id = null` (los turnos llegan en la fase 4), `status = "completed"` y `sync_state = "pending"`. El pago es una sola fila con id `"<venta>-1"`; la outbox, una fila con id `"venta-<venta>"` y `entity_type = "sale"`.
+
+- [ ] **Step 1: Escribir la prueba del reloj**
+
+`app/src/test/java/es/laterraza/tpv/data/sistema/RelojDelSistemaTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.sistema
+
+import java.time.Instant
+import java.time.ZoneOffset
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class RelojDelSistemaTest {
+
+    private fun relojEn(instante: String) =
+        RelojDelSistema(RelojDelSistema.ZONA_BAR, java.time.Clock.fixed(Instant.parse(instante), ZoneOffset.UTC))
+
+    private fun ms(instante: String) = Instant.parse(instante).toEpochMilli()
+
+    @Test
+    fun `la hora es la del reloj en milisegundos`() {
+        assertEquals(ms("2026-10-09T18:00:00Z"), relojEn("2026-10-09T18:00:00Z").ahora())
+    }
+
+    @Test
+    fun `el día empieza a medianoche de Madrid, no de UTC`() {
+        // 23:30 UTC del 9 es la 1:30 del 10 en Madrid (verano, UTC+2).
+        val reloj = relojEn("2026-10-09T23:30:00Z")
+        assertEquals(ms("2026-10-09T22:00:00Z"), reloj.inicioDelDia(reloj.ahora()))
+    }
+
+    @Test
+    fun `el día del cambio de hora también empieza a medianoche`() {
+        // El 25 de octubre de 2026 se atrasa la hora; la medianoche aún es UTC+2.
+        val reloj = relojEn("2026-10-25T12:00:00Z")
+        assertEquals(ms("2026-10-24T22:00:00Z"), reloj.inicioDelDia(reloj.ahora()))
+    }
+}
+```
+
+- [ ] **Step 2: Escribir las pruebas de los repositorios**
+
+`app/src/test/java/es/laterraza/tpv/data/RepositoriosRoomTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.data
+
+import android.app.Application
+import es.laterraza.tpv.application.EventoAuditoria
+import es.laterraza.tpv.application.FakeReloj
+import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.StationTicketLineEntity
+import es.laterraza.tpv.data.repo.RoomAuditLog
+import es.laterraza.tpv.data.repo.RoomCatalogRepository
+import es.laterraza.tpv.data.repo.RoomOrderRepository
+import es.laterraza.tpv.data.repo.RoomSaleRepository
+import es.laterraza.tpv.data.repo.RoomTransaccion
+import es.laterraza.tpv.data.sistema.IdsAleatorios
+import es.laterraza.tpv.data.sistema.RelojDelSistema
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.ComandaPuesto
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.LineaComanda
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.domain.cuenta.TipoComanda
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.Venta
+import es.laterraza.tpv.esperaError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class RepositoriosRoomTest {
+
+    private lateinit var db: PosDatabase
+    private lateinit var tx: RoomTransaccion
+    private lateinit var catalogo: RoomCatalogRepository
+    private lateinit var cuentas: RoomOrderRepository
+    private lateinit var ventas: RoomSaleRepository
+    private lateinit var auditoria: RoomAuditLog
+
+    @Before
+    fun abrir() = runBlocking {
+        db = baseEnMemoria()
+        cargarFixture(db)
+        tx = RoomTransaccion(db)
+        catalogo = RoomCatalogRepository(db)
+        // FakeReloj cuenta los días en UTC: basta para probar que el número de
+        // comanda vuelve a 1 al cambiar de día. La zona de Madrid la prueba
+        // RelojDelSistemaTest.
+        cuentas = RoomOrderRepository(db, FakeReloj())
+        ventas = RoomSaleRepository(db)
+        auditoria = RoomAuditLog(db)
+    }
+
+    @After
+    fun cerrar() = db.close()
+
+    // --- Cuentas ---
+
+    @Test
+    fun `una cuenta vuelve de la base igual que entró`() = runBlocking<Unit> {
+        val abierta = Ejemplos.mesaI1()
+        cuentas.insertar(abierta)
+        val conLineas = abierta
+            .anadirLinea(Ejemplos.linea(Ejemplos.CANA, cantidad = 2, nota = "sin espuma"))
+            .anadirLinea(Ejemplos.linea(Ejemplos.SECRETO, formato = Ejemplos.SECRETO.formatos[1]))
+        cuentas.actualizar(conLineas, abierta.version)
+        assertEquals(conLineas, cuentas.cuenta(abierta.id))
+
+        val anulada = conLineas.anular(Ejemplos.OTRO, "se marchan", Ejemplos.T0 + 1, Ejemplos.ACTOR, Ejemplos.ids()).cuenta
+        cuentas.actualizar(anulada, conLineas.version)
+        assertEquals(anulada, cuentas.cuenta(abierta.id))
+        assertNull(cuentas.abiertaDeMesa(Ejemplos.I1.id))
+
+        val barra = Ejemplos.barra("Paco")
+        cuentas.insertar(barra)
+        assertEquals(barra, cuentas.cuenta(barra.id))
+    }
+
+    @Test
+    fun `guardar con una versión vieja falla y no escribe nada`() = runBlocking<Unit> {
+        val abierta = Ejemplos.mesaI1()
+        cuentas.insertar(abierta)
+        val primera = abierta.anadirLinea(Ejemplos.linea(Ejemplos.CANA))
+        cuentas.actualizar(primera, 0)
+
+        // Otro dispositivo partió de la versión 0 y añadió otra cosa.
+        val segunda = abierta.anadirLinea(Ejemplos.linea(Ejemplos.ENSALADA))
+        val e = esperaError<ErrorCuenta.CuentaModificada> { cuentas.actualizar(segunda, 0) }
+
+        assertEquals(0L, e.esperada)
+        assertEquals(1L, e.actual)
+        assertEquals(primera, cuentas.cuenta(abierta.id))
+        esperaError<ErrorCuenta.NoEncontrado> { cuentas.actualizar(segunda.copy(id = "no-existe"), 0) }
+    }
+
+    @Test
+    fun `una mesa con cuenta viva no admite otra`() = runBlocking<Unit> {
+        cuentas.insertar(Ejemplos.mesaI1())
+
+        val e = esperaError<ErrorCuenta.MesaOcupada> { cuentas.insertar(Ejemplos.mesaI1().copy(id = "cuenta-2")) }
+
+        assertEquals("I1", e.mesa)
+        assertNull(cuentas.cuenta("cuenta-2"))
+    }
+
+    @Test
+    fun `diez aperturas a la vez de la misma mesa dejan una sola cuenta`() = runBlocking<Unit> {
+        val abrir = AbrirCuentaMesa(tx, catalogo, cuentas, RelojDelSistema(), IdsAleatorios(), Ejemplos.ACTOR)
+
+        val resultados = withContext(Dispatchers.Default) {
+            (1..10).map { async { runCatching { abrir(Ejemplos.I1.id, 2) } } }.awaitAll()
+        }
+
+        assertEquals(1, resultados.count { it.isSuccess })
+        assertTrue(resultados.filter { it.isFailure }.all { it.exceptionOrNull() is ErrorCuenta.MesaOcupada })
+        assertEquals(1, cuentas.observarAbiertas().first().size)
+    }
+
+    @Test
+    fun `las abiertas son solo las vivas y llevan sus líneas`() = runBlocking<Unit> {
+        val mesa = Ejemplos.mesaI1()
+        cuentas.insertar(mesa)
+        val conLinea = mesa.anadirLinea(Ejemplos.linea(Ejemplos.ENSALADA))
+        cuentas.actualizar(conLinea, 0)
+        val barra = Ejemplos.barra()
+        cuentas.insertar(barra)
+        val barraAnulada = barra.anular(Ejemplos.ERROR_AL_PEDIR, null, Ejemplos.T0 + 1, Ejemplos.ACTOR, Ejemplos.ids()).cuenta
+        cuentas.actualizar(barraAnulada, 0)
+
+        assertEquals(listOf(conLinea), cuentas.observarAbiertas().first())
+        assertEquals(barraAnulada, cuentas.observarCuenta(barra.id).first())
+    }
+
+    // --- Comandas ---
+
+    @Test
+    fun `las comandas se numeran por puesto y el número vuelve a 1 cada día`() = runBlocking<Unit> {
+        val ensalada = Ejemplos.linea(Ejemplos.ENSALADA, id = "l-ens")
+        val secreto = Ejemplos.linea(Ejemplos.SECRETO, id = "l-sec")
+        val cana = Ejemplos.linea(Ejemplos.CANA, id = "l-cana")
+        val cuenta = Ejemplos.mesaI1()
+        cuentas.insertar(cuenta)
+        cuentas.actualizar(cuenta.anadirLinea(ensalada).anadirLinea(secreto).anadirLinea(cana), 0)
+
+        fun comanda(id: String, puestoId: String, linea: LineaCuenta, ts: Long) =
+            ComandaPuesto(id, cuenta.id, puestoId, TipoComanda.COMANDA, ts, Ejemplos.ACTOR.empleadoId, listOf(LineaComanda.de(linea)))
+
+        val dia = 86_400_000L
+        cuentas.insertarComandas(
+            listOf(
+                comanda("c1", Ejemplos.COCINA.id, ensalada, Ejemplos.T0),
+                comanda("c2", Ejemplos.PUESTO_BARRA.id, cana, Ejemplos.T0),
+                comanda("c3", Ejemplos.COCINA.id, secreto, Ejemplos.T0),
+            ),
+        )
+        cuentas.insertarComandas(listOf(comanda("c4", Ejemplos.COCINA.id, secreto, Ejemplos.T0 + dia)))
+
+        val numeros = db.orders().ticketsOf(cuenta.id).associate { it.id to it.seq }
+        assertEquals(mapOf("c1" to 1, "c2" to 1, "c3" to 2, "c4" to 1), numeros)
+        assertEquals(
+            listOf(StationTicketLineEntity("c1", "l-ens", qty = 1, notes = null)),
+            db.orders().ticketLinesOf("c1"),
+        )
+    }
+
+    // --- Ventas ---
+
+    private fun ventaDePrueba(id: String = "venta-1", numero: Long = 1): Venta {
+        val cuenta = Ejemplos.mesaI1()
+            .anadirLinea(Ejemplos.linea(Ejemplos.CANA, cantidad = 2))
+            .anadirLinea(Ejemplos.linea(Ejemplos.ENSALADA))
+        val pago = Pago.efectivo(cuenta.total(), Cents.of(20))
+        return Venta.deCuenta(cuenta, id, "T", numero, Ejemplos.T0, Ejemplos.ACTOR, pago, Ejemplos.ids())
+    }
+
+    @Test
+    fun `la serie se numera sin saltos ni repeticiones, también en paralelo`() = runBlocking<Unit> {
+        assertEquals(1L, ventas.siguienteNumero("T"))
+        assertEquals(2L, ventas.siguienteNumero("T"))
+
+        val numeros = withContext(Dispatchers.Default) {
+            (1..20).map { async { ventas.siguienteNumero("T") } }.awaitAll()
+        }
+
+        assertEquals((3L..22L).toList(), numeros.sorted())
+        assertEquals(23L, db.sales().nextNumber("T"))
+        esperaError<ErrorCuenta.NoEncontrado> { ventas.siguienteNumero("R") }
+    }
+
+    @Test
+    fun `una venta se guarda con su pago y su fila en la outbox`() = runBlocking<Unit> {
+        val venta = ventaDePrueba()
+
+        ventas.registrar(venta)
+
+        assertEquals(venta, ventas.venta(venta.id))
+        val guardada = db.sales().findById(venta.id)!!
+        assertEquals("T-000001", guardada.ticketNumber)
+        assertEquals(1100L, guardada.totalCents)
+        assertEquals(guardada.totalCents, guardada.subtotalCents + guardada.vatCents)
+        assertNull(guardada.shiftId)
+        assertEquals("pending", guardada.syncState)
+        val pago = db.sales().paymentsOf(venta.id).single()
+        assertEquals("EFECTIVO", pago.method)
+        assertEquals(2000L, pago.cashGivenCents)
+        assertEquals(900L, pago.cashChangeCents)
+        assertEquals(1, db.outbox().countByType("sale"))
+    }
+
+    @Test
+    fun `si algo falla dentro de la transacción no queda ni venta ni número gastado`() = runBlocking<Unit> {
+        val resultado = runCatching {
+            tx.ejecutar {
+                val numero = ventas.siguienteNumero("T")
+                ventas.registrar(ventaDePrueba(numero = numero))
+                error("Se ha caído la luz")
+            }
+        }
+
+        assertTrue(resultado.isFailure)
+        assertEquals(1L, db.sales().nextNumber("T"))
+        assertEquals(0, db.sales().countSales())
+        assertEquals(0, db.outbox().count())
+    }
+
+    // --- Catálogo y auditoría ---
+
+    @Test
+    fun `la carta, la sala y los motivos de la base son los de los ejemplos`() = runBlocking<Unit> {
+        assertEquals(Ejemplos.SECRETO, catalogo.producto(Ejemplos.SECRETO.id))
+        assertNull(catalogo.producto("no-existe"))
+        val carta = catalogo.observarCarta().first()
+        assertEquals(listOf(Ejemplos.CANA), carta.productosDe("fam-bebidas"))
+        assertEquals(listOf("fam-bebidas", "fam-varios", "fam-carnes"), carta.familias.map { it.id })
+
+        val sala = catalogo.observarSala().first()
+        assertEquals(listOf(Ejemplos.I1), sala.mesasDe(Ejemplos.INTERIOR.id))
+        assertEquals(Ejemplos.BARRA, catalogo.zonaBarra())
+        assertEquals(Ejemplos.I1, catalogo.mesa(Ejemplos.I1.id))
+
+        assertEquals(Ejemplos.PASES, catalogo.pases())
+        assertEquals(Ejemplos.PUESTOS, catalogo.puestos())
+        assertEquals(Ejemplos.OTRO, catalogo.motivoAnulacion(Ejemplos.OTRO.id))
+        assertEquals(Ejemplos.MOTIVOS, catalogo.motivosAnulacion())
+    }
+
+    @Test
+    fun `un evento de auditoría vuelve con sus datos`() = runBlocking<Unit> {
+        val evento = EventoAuditoria(
+            id = "ev-1", ts = Ejemplos.T0, empleadoId = "emp-encargado", dispositivoId = "core",
+            tipo = TipoEvento.LINEA_ANULADA, tipoEntidad = TipoEntidad.CUENTA, entidadId = "cuenta-1",
+            motivo = "vr-rotura", datos = mapOf("linea" to "l-1", "producto" to "Caña", "gastado" to "true"),
+        )
+
+        auditoria.registrar(evento)
+
+        assertEquals(listOf(evento), auditoria.eventosDe(TipoEntidad.CUENTA, "cuenta-1"))
+        assertEquals(emptyList<EventoAuditoria>(), auditoria.eventosDe(TipoEntidad.CUENTA, "otra"))
+    }
+}
+```
+
+`Ejemplos.ids()` devuelve un `() -> String`, que es lo que piden `Cuenta.anular` y `Venta.deCuenta`. Si al compilar `Ejemplos.SECRETO.formatos[1]` no es la ración, el fallo está en `Ejemplos`, no aquí.
+
+- [ ] **Step 3: Comprobar que fallan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.data.RepositoriosRoomTest" --tests "es.laterraza.tpv.data.sistema.*"`
+Expected: FAIL de compilación: `Unresolved reference: RoomTransaccion`, `RelojDelSistema`…
+
+- [ ] **Step 4: Escribir el reloj y los identificadores**
+
+`app/src/main/java/es/laterraza/tpv/data/sistema/RelojDelSistema.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.sistema
+
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.IdGenerator
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+import javax.inject.Inject
+
+/**
+ * Reloj del bar. La hora se guarda siempre en UTC; la zona solo sirve para
+ * saber dónde empieza el día, que es lo que reinicia el número de comanda.
+ */
+class RelojDelSistema(
+    private val zona: ZoneId,
+    private val reloj: java.time.Clock,
+) : Clock {
+
+    @Inject
+    constructor() : this(ZONA_BAR, java.time.Clock.systemUTC())
+
+    override fun ahora(): Long = reloj.millis()
+
+    override fun inicioDelDia(ts: Long): Long =
+        Instant.ofEpochMilli(ts).atZone(zona).toLocalDate().atStartOfDay(zona).toInstant().toEpochMilli()
+
+    companion object {
+        val ZONA_BAR: ZoneId = ZoneId.of("Europe/Madrid")
+    }
+}
+
+/** Identificadores UUID: los genera quien crea el dato, sin pedirlos a la base. */
+class IdsAleatorios @Inject constructor() : IdGenerator {
+    override fun nuevo(): String = UUID.randomUUID().toString()
+}
+```
+
+- [ ] **Step 5: Escribir los mapeos**
+
+`app/src/main/java/es/laterraza/tpv/data/repo/Mapeos.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.repo
+
+import es.laterraza.tpv.data.db.CourseEntity
+import es.laterraza.tpv.data.db.DiningAreaEntity
+import es.laterraza.tpv.data.db.FamilyEntity
+import es.laterraza.tpv.data.db.NotePresetEntity
+import es.laterraza.tpv.data.db.OrderEntity
+import es.laterraza.tpv.data.db.OrderLineEntity
+import es.laterraza.tpv.data.db.PrepStationEntity
+import es.laterraza.tpv.data.db.ProductAllergenEntity
+import es.laterraza.tpv.data.db.ProductEntity
+import es.laterraza.tpv.data.db.ProductFormatEntity
+import es.laterraza.tpv.data.db.SaleEntity
+import es.laterraza.tpv.data.db.SaleLineEntity
+import es.laterraza.tpv.data.db.SalePaymentEntity
+import es.laterraza.tpv.data.db.SaleStatus
+import es.laterraza.tpv.data.db.SyncState
+import es.laterraza.tpv.data.db.TableEntity
+import es.laterraza.tpv.data.db.VoidReasonEntity
+import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.carta.Familia
+import es.laterraza.tpv.domain.carta.Formato
+import es.laterraza.tpv.domain.carta.NotaRapida
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.Anulacion
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.Gastado
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.cuenta.TipoCuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.domain.sala.Zona
+import es.laterraza.tpv.domain.venta.LineaVenta
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.Venta
+
+// Conversión entre las filas de Room y el dominio. Es el único sitio que sabe
+// que los estados se guardan como el `name` del enum y el dinero como Long.
+
+// --- Carta y sala ---
+
+internal fun FamilyEntity.aDominio() = Familia(id, name, sortOrder)
+
+internal fun ProductFormatEntity.aDominio() =
+    Formato(id, productId, name, Cents(priceCents), costCents?.let(::Cents), sortOrder)
+
+/** Null si el producto no tiene ningún formato activo: no se puede vender. */
+internal fun ProductEntity.aDominio(
+    formatos: List<ProductFormatEntity>,
+    alergenos: List<ProductAllergenEntity>,
+): Producto? {
+    if (formatos.isEmpty()) return null
+    return Producto(
+        id = id,
+        familiaId = familyId,
+        nombre = name,
+        iva = VatRate(vatRate),
+        puestoId = stationId,
+        paseId = defaultCourseId,
+        formatos = formatos.sortedBy { it.sortOrder }.map { it.aDominio() },
+        alergenos = alergenos.map { Alergeno(it.allergen) }.toSet(),
+        orden = sortOrder,
+    )
+}
+
+internal fun NotePresetEntity.aDominio() = NotaRapida(id, familyId, text, sortOrder)
+
+internal fun DiningAreaEntity.aDominio() = Zona(id, name, hasTables, sortOrder)
+
+internal fun TableEntity.aDominio() = Mesa(id, areaId, name, seats, sortOrder)
+
+internal fun CourseEntity.aDominio() = Pase(id, name, sortOrder, fireOnSend)
+
+internal fun PrepStationEntity.aDominio() = Puesto(id, name, notifyBarOrders)
+
+internal fun VoidReasonEntity.aDominio() =
+    MotivoAnulacion(id, text, Gastado.valueOf(consumed), requiresNote, sortOrder)
+
+// --- Cuentas ---
+
+internal fun Cuenta.aEntidad() = OrderEntity(
+    id = id,
+    kind = tipo.name,
+    tableId = mesaId,
+    areaId = zonaId,
+    label = nombre,
+    guests = comensales,
+    status = estado.name,
+    version = version,
+    openedTs = abiertaTs,
+    openedByEmployeeId = abiertaPor.empleadoId,
+    openedByDeviceId = abiertaPor.dispositivoId,
+    firstSentTs = primerEnvioTs,
+    precheckTs = precuentaTs,
+    closedTs = cerradaTs,
+    saleId = ventaId,
+    voidReasonId = anulacion?.motivoId,
+    voidNote = anulacion?.nota,
+    voidedByEmployeeId = anulacion?.empleadoId,
+)
+
+internal fun OrderEntity.aDominio(lineas: List<OrderLineEntity>) = Cuenta(
+    id = id,
+    tipo = TipoCuenta.valueOf(kind),
+    mesaId = tableId,
+    zonaId = areaId,
+    nombre = label,
+    comensales = guests,
+    estado = EstadoCuenta.valueOf(status),
+    version = version,
+    abiertaTs = openedTs,
+    abiertaPor = Actor(openedByEmployeeId, openedByDeviceId),
+    primerEnvioTs = firstSentTs,
+    precuentaTs = precheckTs,
+    cerradaTs = closedTs,
+    ventaId = saleId,
+    // La cuenta se anula y se cierra en el mismo instante: la hora es closed_ts.
+    anulacion = voidReasonId?.let {
+        Anulacion(
+            ts = checkNotNull(closedTs) { "Cuenta $id anulada sin closed_ts" },
+            motivoId = it,
+            nota = voidNote,
+            empleadoId = checkNotNull(voidedByEmployeeId) { "Cuenta $id anulada sin empleado" },
+        )
+    },
+    lineas = lineas.map { it.aDominio() },
+)
+
+internal fun LineaCuenta.aEntidad(cuentaId: String) = OrderLineEntity(
+    id = id,
+    orderId = cuentaId,
+    productId = productoId,
+    formatId = formatoId,
+    nameSnapshot = nombre,
+    formatNameSnapshot = nombreFormato,
+    qty = cantidad,
+    unitPriceCents = precioUnitario.value,
+    unitCostCents = costeUnitario?.value,
+    vatRate = iva.percent,
+    notes = nota,
+    courseId = paseId,
+    stationId = puestoId,
+    isInvitation = esInvitacion,
+    invitationReason = motivoInvitacion,
+    status = estado.name,
+    createdTs = creadaTs,
+    createdByEmployeeId = creadaPor.empleadoId,
+    createdByDeviceId = creadaPor.dispositivoId,
+    sentTs = enviadaTs,
+    firedTs = marchadaTs,
+    voidedTs = anulacion?.ts,
+    voidReasonId = anulacion?.motivoId,
+    voidNote = anulacion?.nota,
+    voidedByEmployeeId = anulacion?.empleadoId,
+)
+
+internal fun OrderLineEntity.aDominio() = LineaCuenta(
+    id = id,
+    productoId = productId,
+    formatoId = formatId,
+    nombre = nameSnapshot,
+    nombreFormato = formatNameSnapshot,
+    cantidad = qty,
+    precioUnitario = Cents(unitPriceCents),
+    costeUnitario = unitCostCents?.let(::Cents),
+    iva = VatRate(vatRate),
+    nota = notes,
+    paseId = courseId,
+    puestoId = stationId,
+    creadaTs = createdTs,
+    creadaPor = Actor(createdByEmployeeId, createdByDeviceId),
+    estado = EstadoLinea.valueOf(status),
+    esInvitacion = isInvitation,
+    motivoInvitacion = invitationReason,
+    enviadaTs = sentTs,
+    marchadaTs = firedTs,
+    anulacion = voidReasonId?.let {
+        Anulacion(
+            ts = checkNotNull(voidedTs) { "Línea $id anulada sin voided_ts" },
+            motivoId = it,
+            nota = voidNote,
+            empleadoId = checkNotNull(voidedByEmployeeId) { "Línea $id anulada sin empleado" },
+        )
+    },
+)
+
+// --- Ventas ---
+
+internal fun Venta.aEntidad() = SaleEntity(
+    id = id,
+    ticketNumber = ticket,
+    timestamp = ts,
+    orderId = cuentaId,
+    seriesId = serieId,
+    number = numero,
+    subtotalCents = base.value,
+    vatCents = cuota.value,
+    totalCents = total.value,
+    status = SaleStatus.COMPLETED.value,
+    employeeId = empleadoId,
+    deviceId = dispositivoId,
+    // Los turnos de caja llegan en la fase 4.
+    shiftId = null,
+    fiscalRecordId = null,
+    syncState = SyncState.PENDING.value,
+)
+
+internal fun LineaVenta.aEntidad(ventaId: String) = SaleLineEntity(
+    id = id,
+    saleId = ventaId,
+    productId = productoId,
+    formatId = formatoId,
+    nameSnapshot = nombre,
+    formatNameSnapshot = nombreFormato,
+    quantity = cantidad,
+    unitPriceCents = precioUnitario.value,
+    unitCostCents = costeUnitario?.value,
+    discountPercent = 0,
+    vatRate = iva.percent,
+    lineTotalCents = importe.value,
+    isInvitation = esInvitacion,
+)
+
+/** En la fase 1 una venta tiene un solo pago; los pagos mixtos llegan con la tarjeta. */
+internal fun Venta.pagoAEntidad() = SalePaymentEntity(
+    id = "$id-1",
+    saleId = id,
+    method = pago.metodo.name,
+    amountCents = pago.importe.value,
+    cashGivenCents = pago.entregado?.value,
+    cashChangeCents = pago.cambio?.value,
+)
+
+internal fun SaleLineEntity.aDominio() = LineaVenta(
+    id = id,
+    productoId = productId,
+    formatoId = formatId,
+    nombre = nameSnapshot,
+    nombreFormato = formatNameSnapshot,
+    cantidad = quantity,
+    precioUnitario = Cents(unitPriceCents),
+    costeUnitario = unitCostCents?.let(::Cents),
+    iva = VatRate(vatRate),
+    esInvitacion = isInvitation,
+)
+
+internal fun SalePaymentEntity.aDominio() = Pago(
+    metodo = MetodoPago.valueOf(method),
+    importe = Cents(amountCents),
+    entregado = cashGivenCents?.let(::Cents),
+    cambio = cashChangeCents?.let(::Cents),
+)
+
+internal fun SaleEntity.aDominio(lineas: List<SaleLineEntity>, pagos: List<SalePaymentEntity>) = Venta(
+    id = id,
+    serieId = seriesId,
+    numero = number,
+    cuentaId = orderId,
+    ts = timestamp,
+    empleadoId = employeeId,
+    dispositivoId = deviceId,
+    lineas = lineas.map { it.aDominio() },
+    pago = pagos.first().aDominio(),
+)
+```
+
+- [ ] **Step 6: Escribir la transacción y el catálogo**
+
+`app/src/main/java/es/laterraza/tpv/data/repo/RoomTransaccion.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.repo
+
+import androidx.room.withTransaction
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.data.db.PosDatabase
+import javax.inject.Inject
+
+/**
+ * Transacción de Room. Si dentro ya hay otra abierta, Room la reutiliza: los
+ * repositorios pueden abrir la suya sin romper la del caso de uso.
+ */
+class RoomTransaccion @Inject constructor(private val db: PosDatabase) : Transaccion {
+    override suspend fun <T> ejecutar(bloque: suspend () -> T): T = db.withTransaction { bloque() }
+}
+```
+
+`app/src/main/java/es/laterraza/tpv/data/repo/RoomCatalogRepository.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.repo
+
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.domain.carta.Carta
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.sala.PlanoSala
+import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.domain.sala.Zona
+import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+
+class RoomCatalogRepository @Inject constructor(db: PosDatabase) : CatalogRepository {
+
+    private val dao = db.catalog()
+
+    override fun observarCarta(): Flow<Carta> = combine(
+        dao.observeFamilies(),
+        dao.observeProducts(),
+        dao.observeFormats(),
+        dao.observeAllergens(),
+        dao.observeNotes(),
+    ) { familias, productos, formatos, alergenos, notas ->
+        val formatosDe = formatos.groupBy { it.productId }
+        val alergenosDe = alergenos.groupBy { it.productId }
+        Carta(
+            familias = familias.map { it.aDominio() },
+            // Un producto sin formatos activos no se puede pedir: no sale en la carta.
+            productos = productos.mapNotNull {
+                it.aDominio(formatosDe[it.id].orEmpty(), alergenosDe[it.id].orEmpty())
+            },
+            notas = notas.map { it.aDominio() },
+        )
+    }
+
+    override fun observarSala(): Flow<PlanoSala> =
+        combine(dao.observeAreas(), dao.observeTables()) { zonas, mesas ->
+            PlanoSala(zonas.map { it.aDominio() }, mesas.map { it.aDominio() })
+        }
+
+    override suspend fun mesa(id: String): Mesa? = dao.table(id)?.aDominio()
+
+    override suspend fun producto(id: String): Producto? =
+        dao.product(id)?.aDominio(dao.formatsOf(id), dao.allergensOf(id))
+
+    override suspend fun pases(): Map<String, Pase> = dao.courses().map { it.aDominio() }.associateBy { it.id }
+
+    override suspend fun puestos(): Map<String, Puesto> = dao.stations().map { it.aDominio() }.associateBy { it.id }
+
+    override suspend fun motivoAnulacion(id: String): MotivoAnulacion? = dao.voidReason(id)?.aDominio()
+
+    override suspend fun motivosAnulacion(): List<MotivoAnulacion> = dao.voidReasons().map { it.aDominio() }
+
+    override suspend fun zonaBarra(): Zona? = dao.barArea()?.aDominio()
+}
+```
+
+- [ ] **Step 7: Escribir el repositorio de cuentas**
+
+`app/src/main/java/es/laterraza/tpv/data/repo/RoomOrderRepository.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.repo
+
+import androidx.room.withTransaction
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.StationTicketEntity
+import es.laterraza.tpv.data.db.StationTicketLineEntity
+import es.laterraza.tpv.domain.cuenta.ComandaPuesto
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+
+class RoomOrderRepository @Inject constructor(
+    private val db: PosDatabase,
+    private val reloj: Clock,
+) : OrderRepository {
+
+    private val dao = db.orders()
+
+    override fun observarAbiertas(): Flow<List<Cuenta>> =
+        combine(dao.observeOpen(), dao.observeOpenLines()) { cuentas, lineas ->
+            val lineasDe = lineas.groupBy { it.orderId }
+            cuentas.map { it.aDominio(lineasDe[it.id].orEmpty()) }
+        }
+
+    override fun observarCuenta(id: String): Flow<Cuenta?> =
+        combine(dao.observeOrder(id), dao.observeLines(id)) { cuenta, lineas -> cuenta?.aDominio(lineas) }
+
+    override suspend fun cuenta(id: String): Cuenta? =
+        db.withTransaction { dao.order(id)?.aDominio(dao.lines(id)) }
+
+    override suspend fun abiertaDeMesa(mesaId: String): Cuenta? =
+        db.withTransaction { dao.openOfTable(mesaId)?.let { it.aDominio(dao.lines(it.id)) } }
+
+    override suspend fun insertar(cuenta: Cuenta): Unit = db.withTransaction {
+        // Comprobar y escribir en la misma transacción: Room no deja que otra
+        // escritura se cuele entre las dos.
+        val mesaId = cuenta.mesaId
+        if (mesaId != null && dao.openOfTable(mesaId) != null) {
+            throw ErrorCuenta.MesaOcupada(db.catalog().table(mesaId)?.name ?: mesaId)
+        }
+        dao.insertOrder(cuenta.aEntidad())
+        dao.upsertLines(cuenta.lineas.map { it.aEntidad(cuenta.id) })
+    }
+
+    override suspend fun actualizar(cuenta: Cuenta, versionEsperada: Long): Unit = db.withTransaction {
+        val actual = dao.version(cuenta.id) ?: throw ErrorCuenta.NoEncontrado("la cuenta ${cuenta.id}")
+        if (actual != versionEsperada) throw ErrorCuenta.CuentaModificada(versionEsperada, actual)
+        dao.updateOrder(cuenta.aEntidad())
+        // Upsert y no REPLACE: REPLACE borra la fila antes de insertarla y
+        // chocaría con las comandas que ya apuntan a la línea.
+        dao.upsertLines(cuenta.lineas.map { it.aEntidad(cuenta.id) })
+    }
+
+    override suspend fun insertarComandas(comandas: List<ComandaPuesto>): Unit = db.withTransaction {
+        // De una en una: la segunda comanda del mismo puesto tiene que ver ya la
+        // primera para llevar el número siguiente.
+        for (c in comandas) {
+            val seq = dao.lastSeq(c.puestoId, reloj.inicioDelDia(c.ts)) + 1
+            dao.insertTickets(
+                listOf(
+                    StationTicketEntity(
+                        id = c.id,
+                        orderId = c.cuentaId,
+                        stationId = c.puestoId,
+                        kind = c.tipo.name,
+                        seq = seq,
+                        createdTs = c.ts,
+                        createdByEmployeeId = c.empleadoId,
+                    ),
+                ),
+            )
+            dao.insertTicketLines(
+                c.lineas.map { StationTicketLineEntity(c.id, it.lineaId, it.cantidad, it.nota) },
+            )
+        }
+    }
+}
+```
+
+`lastSeq` cuenta desde `created_ts >= since`, así que una comanda de ayer no suma. Si el bar cierra después de medianoche, las comandas de la 1:00 empiezan otra vez en 1: es lo que espera la cocina, porque es la numeración del día natural.
+
+- [ ] **Step 8: Escribir el repositorio de ventas y la auditoría**
+
+`app/src/main/java/es/laterraza/tpv/data/repo/RoomSaleRepository.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.repo
+
+import androidx.room.withTransaction
+import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.data.db.OutboxEntity
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.venta.Venta
+import javax.inject.Inject
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : SaleRepository {
+
+    private val dao = db.sales()
+
+    override suspend fun siguienteNumero(serieId: String): Long = db.withTransaction {
+        val numero = dao.nextNumber(serieId) ?: throw ErrorCuenta.NoEncontrado("la serie $serieId")
+        dao.advanceSeries(serieId)
+        numero
+    }
+
+    override suspend fun registrar(venta: Venta) {
+        dao.recordSaleWithOutbox(
+            sale = venta.aEntidad(),
+            lines = venta.lineas.map { it.aEntidad(venta.id) },
+            payments = listOf(venta.pagoAEntidad()),
+            outbox = OutboxEntity(
+                id = "venta-${venta.id}",
+                entityType = "sale",
+                entityId = venta.id,
+                payloadJson = cuerpo(venta).toString(),
+                createdTs = venta.ts,
+                nextAttemptTs = venta.ts,
+            ),
+        )
+    }
+
+    override suspend fun venta(id: String): Venta? = db.withTransaction {
+        dao.findById(id)?.aDominio(dao.linesOf(id), dao.paymentsOf(id))
+    }
+
+    /**
+     * Lo que se subirá al servidor cuando lo haya (fase 3). Lleva lo mismo que
+     * el ticket impreso; nunca el nombre de barra, que no está en la venta.
+     */
+    private fun cuerpo(venta: Venta): JsonObject = buildJsonObject {
+        put("id", venta.id)
+        put("ticket", venta.ticket)
+        put("serie", venta.serieId)
+        put("numero", venta.numero)
+        put("cuentaId", venta.cuentaId)
+        put("ts", venta.ts)
+        put("empleadoId", venta.empleadoId)
+        put("dispositivoId", venta.dispositivoId)
+        put("totalCents", venta.total.value)
+        put("baseCents", venta.base.value)
+        put("cuotaCents", venta.cuota.value)
+        putJsonArray("lineas") {
+            venta.lineas.forEach { l ->
+                addJsonObject {
+                    put("id", l.id)
+                    put("productoId", l.productoId)
+                    put("formatoId", l.formatoId)
+                    put("nombre", l.nombre)
+                    put("formato", l.nombreFormato)
+                    put("cantidad", l.cantidad)
+                    put("precioCents", l.precioUnitario.value)
+                    put("iva", l.iva.percent)
+                    put("invitacion", l.esInvitacion)
+                }
+            }
+        }
+        putJsonObject("pago") {
+            put("metodo", venta.pago.metodo.name)
+            put("importeCents", venta.pago.importe.value)
+            put("entregadoCents", venta.pago.entregado?.value)
+            put("cambioCents", venta.pago.cambio?.value)
+        }
+    }
+}
+```
+
+`app/src/main/java/es/laterraza/tpv/data/repo/RoomAuditLog.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.repo
+
+import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.EventoAuditoria
+import es.laterraza.tpv.data.db.AuditEventEntity
+import es.laterraza.tpv.data.db.PosDatabase
+import javax.inject.Inject
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+
+class RoomAuditLog @Inject constructor(db: PosDatabase) : AuditLog {
+
+    private val dao = db.audit()
+    private val datos = MapSerializer(String.serializer(), String.serializer())
+
+    override suspend fun registrar(evento: EventoAuditoria) {
+        dao.insert(
+            AuditEventEntity(
+                id = evento.id,
+                ts = evento.ts,
+                employeeId = evento.empleadoId,
+                deviceId = evento.dispositivoId,
+                kind = evento.tipo,
+                entityType = evento.tipoEntidad,
+                entityId = evento.entidadId,
+                reason = evento.motivo,
+                payloadJson = Json.encodeToString(datos, evento.datos),
+            ),
+        )
+    }
+
+    override suspend fun eventosDe(tipoEntidad: String, entidadId: String): List<EventoAuditoria> =
+        dao.eventsOf(tipoEntidad, entidadId).map {
+            EventoAuditoria(
+                id = it.id,
+                ts = it.ts,
+                empleadoId = it.employeeId,
+                dispositivoId = it.deviceId,
+                tipo = it.kind,
+                tipoEntidad = it.entityType,
+                entidadId = it.entityId,
+                motivo = it.reason,
+                datos = Json.decodeFromString(datos, it.payloadJson),
+            )
+        }
+}
+```
+
+- [ ] **Step 9: Comprobar que pasan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.data.RepositoriosRoomTest" --tests "es.laterraza.tpv.data.sistema.*"`
+Expected: PASS (11 de `RepositoriosRoomTest` y 3 de `RelojDelSistemaTest`).
+
+Si la prueba de las diez aperturas falla con dos cuentas abiertas, la comprobación de `insertar` se ha sacado de `withTransaction`: tiene que estar dentro. Si falla con `SQLiteDatabaseLockedException`, se ha usado `runInTransaction` en lugar de `withTransaction`.
+
+Run: `./gradlew :app:testDebugUnitTest`
+Expected: PASS, todas.
+
+- [ ] **Step 10: Comprobar que application/ sigue limpio**
+
+Run: `grep -rnE "import (android|androidx|dagger)" app/src/main/java/es/laterraza/tpv/application app/src/main/java/es/laterraza/tpv/domain`
+Expected: ninguna línea.
+
+- [ ] **Step 11: Commit** (solo si el usuario lo autoriza)
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/data/repo app/src/main/java/es/laterraza/tpv/data/sistema app/src/test/java/es/laterraza/tpv/data
+git commit -m "Repositorios Room, reloj del bar e identificadores
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
