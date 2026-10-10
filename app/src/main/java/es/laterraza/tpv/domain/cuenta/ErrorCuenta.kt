@@ -1,0 +1,33 @@
+package es.laterraza.tpv.domain.cuenta
+
+import es.laterraza.tpv.domain.money.Cents
+
+/**
+ * Errores de negocio. Son excepciones, y no un `Result`, por una razón
+ * concreta: dentro de una transacción de Room una excepción deshace todo lo
+ * escrito. Un error de negocio a mitad de un cobro no puede dejar media venta.
+ *
+ * El mensaje es el que ve el camarero.
+ */
+sealed class ErrorCuenta(mensaje: String) : Exception(mensaje) {
+
+    class MesaOcupada(val mesa: String) :
+        ErrorCuenta("La mesa $mesa ya tiene una cuenta abierta")
+
+    class CuentaModificada(val esperada: Long, val actual: Long) :
+        ErrorCuenta("La cuenta ha cambiado desde otro sitio; revisa los cambios y repite")
+
+    class MotivoObligatorio(detalle: String) : ErrorCuenta(detalle)
+
+    class TransicionInvalida(detalle: String) : ErrorCuenta(detalle)
+
+    class ImporteInsuficiente(val total: Cents, val entregado: Cents) :
+        ErrorCuenta("Faltan ${(total - entregado).format()}: entregado ${entregado.format()}, total ${total.format()}")
+
+    class LineasSinEnviar(val cuantas: Int) :
+        ErrorCuenta("Quedan $cuantas líneas sin enviar: envíalas o anúlalas antes de cobrar")
+
+    class NombreObligatorio : ErrorCuenta("La cuenta de barra necesita un nombre o un apodo")
+
+    class NoEncontrado(que: String) : ErrorCuenta("No existe $que")
+}
