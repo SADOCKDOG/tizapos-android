@@ -5145,3 +5145,550 @@ git commit -m "Repositorios Room, reloj del bar e identificadores
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
+
+---
+
+### Task 9: Datos de referencia y semillas
+
+**Files:**
+- Create: `app/src/main/java/es/laterraza/tpv/data/seed/DatosDeReferencia.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/seed/Inicializador.kt`
+- Create: `app/src/debug/java/es/laterraza/tpv/data/seed/SemillaDebug.kt`
+- Create: `app/src/debug/java/es/laterraza/tpv/di/SemillaModule.kt`
+- Create: `app/src/release/java/es/laterraza/tpv/di/SemillaModule.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/data/InicializadorTest.kt`
+- Test: `app/src/testDebug/java/es/laterraza/tpv/SemillaDebugTest.kt`
+
+**Interfaces:**
+- Consumes: `PosDatabase` y sus DAO (tarea 7), en especial `insertVoidReasons`, `insertEmployees` e `insertSeries` (IGNORE) y `countProducts()`; `SERIE_TICKETS` (tarea 6); `RoomCatalogRepository` (tarea 8); en pruebas, `baseEnMemoria()`, `cargarFixture(db)` y `Ejemplos`.
+- Produces:
+  - Paquete `es.laterraza.tpv.data.seed`:
+    - `object DatosDeReferencia { const val ENCARGADO_ID = "emp-encargado"; const val DISPOSITIVO_CORE = "core"; val MOTIVOS: List<VoidReasonEntity>; val ENCARGADO: EmployeeEntity; val SERIE: InvoiceSeriesEntity; suspend fun cargar(db: PosDatabase) }`
+    - `interface SemillaInicial { suspend fun cargar(db: PosDatabase) }`
+    - `class SemillaVacia @Inject constructor() : SemillaInicial`
+    - `class Inicializador @Inject constructor(db: PosDatabase, semilla: SemillaInicial) { suspend fun asegurarDatos() }`
+  - Solo en debug: `class SemillaDebug @Inject constructor() : SemillaInicial`.
+  - `es.laterraza.tpv.di.SemillaModule` (uno en `debug`, otro en `release`) enlaza `SemillaInicial`. La tarea 10 lo da por hecho.
+
+Decisiones que el implementador tiene que respetar:
+
+- Lo que el cobro necesita para funcionar (la serie `T`, los siete motivos de anulación y el empleado «Encargado») está en `main` y se inserta **en cada arranque** con IGNORE. Así una instalación de `release` puede cobrar desde el primer día y un arranque nunca reinicia el contador de la serie ni pisa un motivo que el encargado haya cambiado.
+- La carta y la sala de ejemplo se cargan **solo si no hay ningún producto**. En `release` la semilla es `SemillaVacia`: la carta real se dará de alta el 12 de octubre.
+- Los identificadores de la semilla de debug coinciden con los de `Ejemplos` para la caña, la ensalada y el secreto, y con los pases, puestos y zonas. La prueba de aceptación (tarea 13) se apoya en ello.
+- La carta de debug es **genérica**, no la del bar: la carta reciente solo existe en fotos que están en `PRIVATE/` y no va a git. Precios orientativos, IVA del 10 % (hostelería). Sin dirección, teléfono ni NIF del bar.
+
+- [ ] **Step 1: Escribir la prueba del inicializador**
+
+`app/src/test/java/es/laterraza/tpv/data/InicializadorTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.data
+
+import android.app.Application
+import es.laterraza.tpv.application.cuenta.SERIE_TICKETS
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.repo.RoomCatalogRepository
+import es.laterraza.tpv.data.seed.DatosDeReferencia
+import es.laterraza.tpv.data.seed.Inicializador
+import es.laterraza.tpv.data.seed.SemillaInicial
+import es.laterraza.tpv.data.seed.SemillaVacia
+import es.laterraza.tpv.domain.Ejemplos
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class InicializadorTest {
+
+    /** Semilla que cuenta las veces que se carga y mete la carta del fixture. */
+    private class SemillaContada : SemillaInicial {
+        var veces = 0
+        override suspend fun cargar(db: PosDatabase) {
+            veces++
+            cargarFixture(db)
+        }
+    }
+
+    private lateinit var db: PosDatabase
+
+    @Before
+    fun abrir() {
+        db = baseEnMemoria()
+    }
+
+    @After
+    fun cerrar() = db.close()
+
+    private fun filas(tabla: String): Int =
+        db.query("SELECT COUNT(*) FROM $tabla", null).use { it.moveToFirst(); it.getInt(0) }
+
+    @Test
+    fun `en una base vacía crea la serie, los motivos, el encargado y la carta`() = runBlocking<Unit> {
+        val semilla = SemillaContada()
+
+        Inicializador(db, semilla).asegurarDatos()
+
+        assertEquals(1L, db.sales().nextNumber(SERIE_TICKETS))
+        assertEquals(7, db.catalog().voidReasons().size)
+        assertEquals(1, filas("employees"))
+        assertEquals(1, semilla.veces)
+        assertEquals(3, db.catalog().countProducts())
+    }
+
+    @Test
+    fun `arrancar otra vez no repite la semilla ni reinicia la serie`() = runBlocking<Unit> {
+        val semilla = SemillaContada()
+        val inicializador = Inicializador(db, semilla)
+        inicializador.asegurarDatos()
+        db.sales().advanceSeries(SERIE_TICKETS)
+
+        inicializador.asegurarDatos()
+
+        assertEquals(1, semilla.veces)
+        assertEquals(2L, db.sales().nextNumber(SERIE_TICKETS))
+        assertEquals(7, db.catalog().voidReasons().size)
+        assertEquals(1, filas("employees"))
+    }
+
+    @Test
+    fun `un motivo cambiado por el encargado no se pisa al arrancar`() = runBlocking<Unit> {
+        val inicializador = Inicializador(db, SemillaVacia())
+        inicializador.asegurarDatos()
+        val cambiado = DatosDeReferencia.MOTIVOS.first().copy(text = "Se ha caído")
+        db.openHelper.writableDatabase.execSQL("UPDATE void_reasons SET text = 'Se ha caído' WHERE id = '${cambiado.id}'")
+
+        inicializador.asegurarDatos()
+
+        assertEquals(cambiado, db.catalog().voidReason(cambiado.id))
+    }
+
+    @Test
+    fun `en release la carta queda vacía pero se puede cobrar`() = runBlocking<Unit> {
+        Inicializador(db, SemillaVacia()).asegurarDatos()
+
+        assertEquals(0, db.catalog().countProducts())
+        assertEquals(1L, db.sales().nextNumber(SERIE_TICKETS))
+    }
+
+    @Test
+    fun `los motivos de referencia son los de los ejemplos y la especificación`() = runBlocking<Unit> {
+        Inicializador(db, SemillaVacia()).asegurarDatos()
+        val catalogo = RoomCatalogRepository(db)
+
+        val motivos = catalogo.motivosAnulacion()
+
+        assertEquals(
+            listOf("vr-rotura", "vr-devuelto", "vr-error-cocina", "vr-error-pedir", "vr-cambio-idea", "vr-agotado", "vr-otro"),
+            motivos.map { it.id },
+        )
+        assertTrue(motivos.containsAll(Ejemplos.MOTIVOS))
+        assertEquals(listOf("vr-otro"), motivos.filter { it.exigeNota }.map { it.id })
+    }
+}
+```
+
+`voidReasons()` devuelve los motivos activos ordenados por `sort_order` (tarea 7). `db.query(...)` es la consulta directa de `RoomDatabase`. En la prueba del motivo cambiado el `UPDATE` va por `openHelper.writableDatabase.execSQL` porque ningún DAO de la fase 1 edita motivos.
+
+- [ ] **Step 2: Escribir la prueba de la semilla de debug**
+
+`app/src/testDebug/java/es/laterraza/tpv/SemillaDebugTest.kt`:
+
+```kotlin
+package es.laterraza.tpv
+
+import android.app.Application
+import es.laterraza.tpv.data.baseEnMemoria
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.repo.RoomCatalogRepository
+import es.laterraza.tpv.data.seed.Inicializador
+import es.laterraza.tpv.data.seed.SemillaDebug
+import es.laterraza.tpv.domain.Ejemplos
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SemillaDebugTest {
+
+    private lateinit var db: PosDatabase
+    private lateinit var catalogo: RoomCatalogRepository
+
+    @Before
+    fun abrir() = runBlocking {
+        db = baseEnMemoria()
+        Inicializador(db, SemillaDebug()).asegurarDatos()
+        catalogo = RoomCatalogRepository(db)
+    }
+
+    @After
+    fun cerrar() = db.close()
+
+    @Test
+    fun `la sala tiene interior, terraza y barra`() = runBlocking<Unit> {
+        val sala = catalogo.observarSala().first()
+
+        assertEquals(listOf("zona-interior", "zona-terraza", "zona-barra"), sala.zonas.map { it.id })
+        assertEquals((1..5).map { "I$it" }, sala.mesasDe("zona-interior").map { it.nombre })
+        assertEquals((1..8).map { "T$it" }, sala.mesasDe("zona-terraza").map { it.nombre })
+        assertEquals(emptyList<Any>(), sala.mesasDe("zona-barra"))
+        assertEquals(Ejemplos.I1, catalogo.mesa(Ejemplos.I1.id))
+        assertEquals(Ejemplos.BARRA, catalogo.zonaBarra())
+    }
+
+    @Test
+    fun `los productos de los ejemplos están tal cual`() = runBlocking<Unit> {
+        assertEquals(Ejemplos.CANA, catalogo.producto(Ejemplos.CANA.id))
+        assertEquals(Ejemplos.ENSALADA, catalogo.producto(Ejemplos.ENSALADA.id))
+        assertEquals(Ejemplos.SECRETO, catalogo.producto(Ejemplos.SECRETO.id))
+        assertEquals(Ejemplos.COCINA, catalogo.puestos()[Ejemplos.COCINA.id])
+        assertEquals(Ejemplos.SEGUNDOS, catalogo.pases()[Ejemplos.SEGUNDOS.id])
+    }
+
+    @Test
+    fun `cada producto apunta a un pase y a un puesto que existen`() = runBlocking<Unit> {
+        val carta = catalogo.observarCarta().first()
+        val pases = catalogo.pases()
+        val puestos = catalogo.puestos()
+        val familias = carta.familias.map { it.id }.toSet()
+
+        assertTrue(carta.productos.size >= 12)
+        for (p in carta.productos) {
+            assertTrue("${p.nombre}: pase ${p.paseId}", p.paseId in pases)
+            assertTrue("${p.nombre}: puesto ${p.puestoId}", p.puestoId in puestos)
+            assertTrue("${p.nombre}: familia ${p.familiaId}", p.familiaId in familias)
+            assertTrue("${p.nombre}: precio", p.formatos.all { it.precio.value > 0 })
+        }
+    }
+
+    @Test
+    fun `pases, puestos y notas son los de la especificación`() = runBlocking<Unit> {
+        val pases = catalogo.pases().values.sortedBy { it.orden }
+        assertEquals(listOf("Bebidas", "Primeros", "Segundos", "Postres"), pases.map { it.nombre })
+        assertEquals(listOf(true, true, false, false), pases.map { it.marchaAlEnviar })
+        assertEquals(setOf("Cocina", "Barra"), catalogo.puestos().values.map { it.nombre }.toSet())
+
+        val notas = catalogo.observarCarta().first().notas.map { it.texto }
+        assertEquals(listOf("Poco hecho", "Al punto", "Muy hecho", "Sin sal", "Sin cebolla", "Para compartir"), notas)
+    }
+
+    @Test
+    fun `la semilla no lleva datos del bar`() = runBlocking<Unit> {
+        val textos = catalogo.observarCarta().first().let { c ->
+            c.familias.map { it.nombre } + c.productos.map { it.nombre } + c.notas.map { it.texto }
+        }
+        // Ni NIF, ni teléfono, ni dirección: ningún texto con 9 cifras seguidas ni «calle».
+        assertFalse(textos.any { Regex("\\d{9}").containsMatchIn(it) || it.contains("calle", ignoreCase = true) })
+    }
+}
+```
+
+`testDebug` comparte clases con `test` al lanzar `testDebugUnitTest`: `baseEnMemoria()` y `Ejemplos` están disponibles. `Ejemplos.SEGUNDOS` es el pase `pase-segundos` (tarea 3).
+
+- [ ] **Step 3: Comprobar que fallan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.data.InicializadorTest" --tests "es.laterraza.tpv.SemillaDebugTest"`
+Expected: FAIL de compilación: `Unresolved reference: Inicializador`, `SemillaDebug`…
+
+- [ ] **Step 4: Escribir los datos de referencia**
+
+`app/src/main/java/es/laterraza/tpv/data/seed/DatosDeReferencia.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.seed
+
+import es.laterraza.tpv.application.cuenta.SERIE_TICKETS
+import es.laterraza.tpv.data.db.EmployeeEntity
+import es.laterraza.tpv.data.db.InvoiceSeriesEntity
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.VoidReasonEntity
+
+/**
+ * Lo mínimo para poder cobrar, también en `release`: la serie de tickets, los
+ * motivos de anulación (especificación, §3.3) y el único empleado de la fase 1.
+ * Se inserta en cada arranque con IGNORE: lo que ya existe no se toca.
+ */
+object DatosDeReferencia {
+
+    const val ENCARGADO_ID = "emp-encargado"
+
+    /** El Core es la tablet de barra. Las comanderas tendrán su propio id en la fase 2. */
+    const val DISPOSITIVO_CORE = "core"
+
+    val MOTIVOS = listOf(
+        VoidReasonEntity("vr-rotura", "Rotura o caída", "SI", requiresNote = false, sortOrder = 1),
+        VoidReasonEntity("vr-devuelto", "Devuelto por el cliente", "SI", requiresNote = false, sortOrder = 2),
+        VoidReasonEntity("vr-error-cocina", "Error de cocina o de barra", "SI", requiresNote = false, sortOrder = 3),
+        VoidReasonEntity("vr-error-pedir", "Error al pedir", "NO", requiresNote = false, sortOrder = 4),
+        VoidReasonEntity("vr-cambio-idea", "El cliente cambió de idea", "SEGUN_ESTADO", requiresNote = false, sortOrder = 5),
+        VoidReasonEntity("vr-agotado", "Producto agotado", "NO", requiresNote = false, sortOrder = 6),
+        VoidReasonEntity("vr-otro", "Otro", "SEGUN_ESTADO", requiresNote = true, sortOrder = 7),
+    )
+
+    val ENCARGADO = EmployeeEntity(ENCARGADO_ID, "Encargado", role = "ENCARGADO")
+
+    val SERIE = InvoiceSeriesEntity(SERIE_TICKETS, "Facturas simplificadas", nextNumber = 1, isRectifying = false)
+
+    suspend fun cargar(db: PosDatabase) {
+        db.catalog().insertVoidReasons(MOTIVOS)
+        db.catalog().insertEmployees(listOf(ENCARGADO))
+        db.sales().insertSeries(SERIE)
+    }
+}
+```
+
+Los textos y el `consumed` de los motivos que también están en `Ejemplos` tienen que ser idénticos; la última prueba del paso 1 lo comprueba.
+
+- [ ] **Step 5: Escribir el inicializador**
+
+`app/src/main/java/es/laterraza/tpv/data/seed/Inicializador.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.seed
+
+import androidx.room.withTransaction
+import es.laterraza.tpv.data.db.PosDatabase
+import javax.inject.Inject
+
+/** Carta y sala de partida. En debug es la de ejemplo; en release, ninguna. */
+interface SemillaInicial {
+    suspend fun cargar(db: PosDatabase)
+}
+
+/** La de `release`: la carta real la da de alta el encargado. */
+class SemillaVacia @Inject constructor() : SemillaInicial {
+    override suspend fun cargar(db: PosDatabase) = Unit
+}
+
+/** Se llama en cada arranque, antes de enseñar la sala. */
+class Inicializador @Inject constructor(
+    private val db: PosDatabase,
+    private val semilla: SemillaInicial,
+) {
+    suspend fun asegurarDatos(): Unit = db.withTransaction {
+        DatosDeReferencia.cargar(db)
+        // Solo la primera vez: en cuanto hay un producto, la carta es del bar.
+        if (db.catalog().countProducts() == 0) semilla.cargar(db)
+    }
+}
+```
+
+- [ ] **Step 6: Escribir la semilla de debug**
+
+`app/src/debug/java/es/laterraza/tpv/data/seed/SemillaDebug.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.seed
+
+import es.laterraza.tpv.data.db.CourseEntity
+import es.laterraza.tpv.data.db.DiningAreaEntity
+import es.laterraza.tpv.data.db.FamilyEntity
+import es.laterraza.tpv.data.db.NotePresetEntity
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.PrepStationEntity
+import es.laterraza.tpv.data.db.ProductAllergenEntity
+import es.laterraza.tpv.data.db.ProductEntity
+import es.laterraza.tpv.data.db.ProductFormatEntity
+import es.laterraza.tpv.data.db.TableEntity
+import javax.inject.Inject
+
+/**
+ * Carta y sala de ejemplo, solo en debug. Es genérica: la carta del bar está en
+ * fotos que no van a git y llega de verdad el 12 de octubre. La caña, la
+ * ensalada y el secreto son los de las pruebas (`Ejemplos`), con los mismos ids.
+ */
+class SemillaDebug @Inject constructor() : SemillaInicial {
+
+    override suspend fun cargar(db: PosDatabase) {
+        val c = db.catalog()
+        c.insertAreas(
+            listOf(
+                DiningAreaEntity("zona-interior", "Interior", hasTables = true, sortOrder = 1),
+                DiningAreaEntity("zona-terraza", "Terraza", hasTables = true, sortOrder = 2),
+                DiningAreaEntity("zona-barra", "Barra", hasTables = false, sortOrder = 3),
+            ),
+        )
+        c.insertTables(
+            (1..5).map { TableEntity("mesa-i$it", "zona-interior", "I$it", seats = 4, sortOrder = it) } +
+                (1..8).map { TableEntity("mesa-t$it", "zona-terraza", "T$it", seats = 4, sortOrder = it) },
+        )
+        c.insertStations(
+            listOf(
+                PrepStationEntity("puesto-cocina", "Cocina", notifyBarOrders = true),
+                PrepStationEntity("puesto-barra", "Barra", notifyBarOrders = false),
+            ),
+        )
+        // Provisional hasta la decisión abierta 6 de la especificación.
+        c.insertCourses(
+            listOf(
+                CourseEntity("pase-bebidas", "Bebidas", sortOrder = 1, fireOnSend = true),
+                CourseEntity("pase-primeros", "Primeros", sortOrder = 2, fireOnSend = true),
+                CourseEntity("pase-segundos", "Segundos", sortOrder = 3, fireOnSend = false),
+                CourseEntity("pase-postres", "Postres", sortOrder = 4, fireOnSend = false),
+            ),
+        )
+        c.insertFamilies(
+            listOf(
+                FamilyEntity("fam-bebidas", "Bebidas", sortOrder = 1),
+                FamilyEntity("fam-varios", "Varios", sortOrder = 2),
+                FamilyEntity("fam-carnes", "Carnes", sortOrder = 3),
+                FamilyEntity("fam-postres", "Postres", sortOrder = 4),
+            ),
+        )
+
+        val productos = mutableListOf<ProductEntity>()
+        val formatos = mutableListOf<ProductFormatEntity>()
+
+        // Un formato por producto salvo que se pasen varios: (id, nombre, céntimos, coste).
+        fun producto(
+            id: String, familia: String, nombre: String, puesto: String, pase: String, orden: Int,
+            vararg fmt: Formato,
+        ) {
+            productos += ProductEntity(id, familia, nombre, 10, puesto, pase, sortOrder = orden)
+            fmt.forEachIndexed { i, f ->
+                formatos += ProductFormatEntity(f.id, id, f.nombre, f.precio, f.coste, sortOrder = i + 1)
+            }
+        }
+
+        val barra = "puesto-barra"
+        val cocina = "puesto-cocina"
+        producto("prod-cana", "fam-bebidas", "Caña", barra, "pase-bebidas", 1, Formato("fmt-cana", "Caña", 150))
+        producto("prod-refresco", "fam-bebidas", "Refresco", barra, "pase-bebidas", 2, Formato("fmt-refresco", "Lata", 220))
+        producto("prod-agua", "fam-bebidas", "Agua", barra, "pase-bebidas", 3, Formato("fmt-agua", "Botella", 150))
+        producto("prod-cafe", "fam-bebidas", "Café", barra, "pase-bebidas", 4, Formato("fmt-cafe", "Taza", 130))
+        producto(
+            "prod-vino", "fam-bebidas", "Vino de la casa", barra, "pase-bebidas", 5,
+            Formato("fmt-vino-copa", "Copa", 250), Formato("fmt-vino-botella", "Botella", 1200),
+        )
+        producto("prod-copa", "fam-bebidas", "Copa", barra, "pase-bebidas", 6, Formato("fmt-copa", "Copa", 700))
+
+        producto(
+            "prod-ensalada", "fam-varios", "Ensalada mixta", cocina, "pase-primeros", 1,
+            Formato("fmt-ensalada", "Unidad", 800, coste = 240),
+        )
+        producto(
+            "prod-croquetas", "fam-varios", "Croquetas caseras", cocina, "pase-primeros", 2,
+            Formato("fmt-croquetas-tapa", "Tapa", 300), Formato("fmt-croquetas-racion", "Ración", 900),
+        )
+        producto(
+            "prod-bravas", "fam-varios", "Patatas bravas", cocina, "pase-primeros", 3,
+            Formato("fmt-bravas-tapa", "Tapa", 250), Formato("fmt-bravas-racion", "Ración", 650),
+        )
+
+        producto(
+            "prod-secreto", "fam-carnes", "Secreto ibérico", cocina, "pase-segundos", 1,
+            Formato("fmt-secreto-plato", "Plato", 900), Formato("fmt-secreto-racion", "Ración", 1800),
+        )
+        producto(
+            "prod-chuletillas", "fam-carnes", "Chuletillas de cordero", cocina, "pase-segundos", 2,
+            Formato("fmt-chuletillas-racion", "Ración", 1600),
+        )
+
+        producto("prod-tarta", "fam-postres", "Tarta de queso", cocina, "pase-postres", 1, Formato("fmt-tarta", "Porción", 450))
+        producto("prod-flan", "fam-postres", "Flan casero", cocina, "pase-postres", 2, Formato("fmt-flan", "Unidad", 400))
+
+        c.insertProducts(productos)
+        c.insertFormats(formatos)
+        // Los de los ejemplos van sin alérgenos para que las pruebas los comparen tal cual.
+        c.insertAllergens(
+            listOf(
+                ProductAllergenEntity("prod-croquetas", "GLUTEN"),
+                ProductAllergenEntity("prod-croquetas", "LACTEOS"),
+                ProductAllergenEntity("prod-croquetas", "HUEVOS"),
+                ProductAllergenEntity("prod-tarta", "LACTEOS"),
+                ProductAllergenEntity("prod-tarta", "HUEVOS"),
+                ProductAllergenEntity("prod-tarta", "GLUTEN"),
+                ProductAllergenEntity("prod-flan", "LACTEOS"),
+                ProductAllergenEntity("prod-flan", "HUEVOS"),
+            ),
+        )
+        c.insertNotes(
+            listOf("Poco hecho", "Al punto", "Muy hecho", "Sin sal", "Sin cebolla", "Para compartir")
+                .mapIndexed { i, texto -> NotePresetEntity("nota-${i + 1}", familyId = null, text = texto, sortOrder = i + 1) },
+        )
+    }
+
+    private class Formato(val id: String, val nombre: String, val precio: Long, val coste: Long? = null)
+}
+```
+
+Comprueba antes de compilar que los nombres de parámetro de `NotePresetEntity` (`familyId`, `text`, `sortOrder`) son los de la tarea 7; si `ProductAllergenEntity` usa otro nombre que `allergen`, el constructor posicional sigue valiendo.
+
+- [ ] **Step 7: Enlazar la semilla con Hilt**
+
+`app/src/debug/java/es/laterraza/tpv/di/SemillaModule.kt`:
+
+```kotlin
+package es.laterraza.tpv.di
+
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.data.seed.SemillaDebug
+import es.laterraza.tpv.data.seed.SemillaInicial
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class SemillaModule {
+    @Binds
+    abstract fun semilla(impl: SemillaDebug): SemillaInicial
+}
+```
+
+`app/src/release/java/es/laterraza/tpv/di/SemillaModule.kt`:
+
+```kotlin
+package es.laterraza.tpv.di
+
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.data.seed.SemillaInicial
+import es.laterraza.tpv.data.seed.SemillaVacia
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class SemillaModule {
+    @Binds
+    abstract fun semilla(impl: SemillaVacia): SemillaInicial
+}
+```
+
+Mismo nombre y paquete en los dos: cada variante compila solo el suyo.
+
+- [ ] **Step 8: Comprobar que pasan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.data.InicializadorTest" --tests "es.laterraza.tpv.SemillaDebugTest"`
+Expected: PASS (5 de `InicializadorTest` y 5 de `SemillaDebugTest`).
+
+Run: `./gradlew :app:compileReleaseKotlin`
+Expected: BUILD SUCCESSFUL. Si dice `Unresolved reference: SemillaDebug`, el módulo de debug se ha puesto en `main`.
+
+Run: `./gradlew :app:testDebugUnitTest`
+Expected: PASS, todas.
+
+- [ ] **Step 9: Commit** (solo si el usuario lo autoriza)
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/data/seed app/src/debug app/src/release app/src/test/java/es/laterraza/tpv/data/InicializadorTest.kt app/src/testDebug
+git commit -m "Datos de referencia, inicializador y semilla de ejemplo
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
