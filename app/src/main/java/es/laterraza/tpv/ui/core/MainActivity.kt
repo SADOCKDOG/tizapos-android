@@ -20,11 +20,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.EntryPointAccessors
 import es.laterraza.tpv.LaTerrazaApp
+import es.laterraza.tpv.data.sistema.RelojDelSistema
+import es.laterraza.tpv.ui.core.cobro.CobroPantalla
+import es.laterraza.tpv.ui.core.cobro.CobroViewModel
 import es.laterraza.tpv.ui.core.cuenta.CasosCuenta
 import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import es.laterraza.tpv.ui.core.sala.SalaPantalla
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
+import es.laterraza.tpv.ui.core.ticket.PrecuentaPantalla
+import es.laterraza.tpv.ui.core.ticket.TicketPantalla
+import es.laterraza.tpv.ui.core.ticket.TicketViewModel
 import kotlinx.coroutines.CancellationException
 
 /** Lo que la actividad sabe de la base: todavía abriéndose, lista o fallida. */
@@ -92,6 +98,9 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
+        val ticket = remember { vistaModelo { TicketViewModel(casos.ventas) } }
+        val zona = RelojDelSistema.ZONA_BAR
 
         val destino by navegacion.actual.collectAsStateWithLifecycle()
         BackHandler(enabled = destino != Destino.Sala) { navegacion.volver() }
@@ -106,7 +115,25 @@ class MainActivity : ComponentActivity() {
                 alCobrar = { navegacion.ir(Destino.Cobro(it)) },
                 alAnulada = navegacion::aLaSala,
             )
-            else -> EnConstruccion(d.toString(), alVolver = navegacion::volver)
+            is Destino.Cobro -> CobroPantalla(
+                vm = cobro,
+                cuentaId = d.cuentaId,
+                alVolver = navegacion::volver,
+                alCobrado = { navegacion.desdeLaSala(Destino.Ticket(it)) },
+            )
+            is Destino.Precuenta -> PrecuentaPantalla(
+                vm = cuenta,
+                cuentaId = d.cuentaId,
+                zona = zona,
+                alVolver = navegacion::volver,
+                alCobrar = { navegacion.ir(Destino.Cobro(it)) },
+            )
+            is Destino.Ticket -> TicketPantalla(
+                vm = ticket,
+                ventaId = d.ventaId,
+                zona = zona,
+                alTerminar = navegacion::aLaSala,
+            )
         }
     }
 }
