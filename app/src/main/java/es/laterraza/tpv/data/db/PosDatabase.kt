@@ -32,18 +32,43 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
  */
 @Database(
     entities = [
+        // Carta y sala (fase 1)
+        FamilyEntity::class,
         ProductEntity::class,
+        ProductFormatEntity::class,
+        ProductAllergenEntity::class,
+        NotePresetEntity::class,
+        DiningAreaEntity::class,
+        TableEntity::class,
+        CourseEntity::class,
+        PrepStationEntity::class,
+        EmployeeEntity::class,
+        // Cuentas (fase 1)
+        VoidReasonEntity::class,
+        OrderEntity::class,
+        OrderLineEntity::class,
+        StationTicketEntity::class,
+        StationTicketLineEntity::class,
+        // Ventas
+        InvoiceSeriesEntity::class,
         SaleEntity::class,
         SaleLineEntity::class,
+        SalePaymentEntity::class,
+        AuditEventEntity::class,
         CashShiftEntity::class,
         FiscalRecordEntity::class,
         OutboxEntity::class,
     ],
+    // Sigue en 1: no hay ninguna instalación con datos, así que no hace falta
+    // migración. En cuanto haya una tablet en el bar, cada cambio sube la
+    // versión con su Migration probada.
     version = 1,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
-    abstract fun products(): ProductDao
+    abstract fun catalog(): CatalogDao
+    abstract fun orders(): OrderDao
+    abstract fun audit(): AuditDao
     abstract fun sales(): SaleDao
     abstract fun cashShifts(): CashShiftDao
     abstract fun fiscalRecords(): FiscalRecordDao

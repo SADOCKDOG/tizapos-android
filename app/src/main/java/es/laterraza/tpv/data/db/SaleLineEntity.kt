@@ -35,7 +35,8 @@ import androidx.room.PrimaryKey
             entity = SaleEntity::class,
             parentColumns = ["id"],
             childColumns = ["sale_id"],
-            onDelete = ForeignKey.CASCADE,
+            // NO_ACTION y no CASCADE: una venta no se borra, y si alguien lo intentara la base tiene que impedirlo, no llevarse las líneas con ella.
+            onDelete = ForeignKey.NO_ACTION,
         ),
     ],
     indices = [
@@ -55,9 +56,16 @@ data class SaleLineEntity(
     @ColumnInfo(name = "product_id")
     val productId: String,
 
+    @ColumnInfo(name = "format_id")
+    val formatId: String,
+
     /** Instantánea del nombre en el momento de la venta. */
     @ColumnInfo(name = "name_snapshot")
     val nameSnapshot: String,
+
+    /** Instantánea del formato: "Tapa", "Ración". */
+    @ColumnInfo(name = "format_name_snapshot")
+    val formatNameSnapshot: String,
 
     @ColumnInfo(name = "qty")
     val quantity: Int,
@@ -65,6 +73,10 @@ data class SaleLineEntity(
     /** Precio unitario con IVA incluido, en céntimos, en el momento de la venta. */
     @ColumnInfo(name = "unit_price_cents")
     val unitPriceCents: Long,
+
+    /** Coste unitario, si se conocía. Sirve para el margen; nunca sale en el ticket. */
+    @ColumnInfo(name = "unit_cost_cents")
+    val unitCostCents: Long?,
 
     /** Descuento en porcentaje entero sobre la línea. 0 si no hay. */
     @ColumnInfo(name = "discount_pct")
@@ -77,4 +89,8 @@ data class SaleLineEntity(
     /** Total de la línea con descuento e IVA incluidos, en céntimos. */
     @ColumnInfo(name = "line_total_cents")
     val lineTotalCents: Long,
+
+    /** Línea invitada: precio 0. El precio original está en `audit_events`. */
+    @ColumnInfo(name = "is_invitation")
+    val isInvitation: Boolean,
 )
