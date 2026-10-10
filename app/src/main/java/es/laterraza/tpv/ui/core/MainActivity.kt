@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
                     Arranque.Esperando -> Cargando()
                     is Arranque.Fallo -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            "No se ha podido abrir la base de datos: ${a.motivo}",
+                            "No se ha podido arrancar. ${a.motivo}",
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }

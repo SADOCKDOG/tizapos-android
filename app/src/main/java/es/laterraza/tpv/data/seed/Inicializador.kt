@@ -4,12 +4,12 @@ import androidx.room.withTransaction
 import es.laterraza.tpv.data.db.PosDatabase
 import javax.inject.Inject
 
-/** Carta y sala de partida. En debug es la de ejemplo; en release, ninguna. */
+/** Carta y sala de partida. En debug es la de ejemplo; en release, la del fichero de carta. */
 interface SemillaInicial {
     suspend fun cargar(db: PosDatabase)
 }
 
-/** La de `release`: la carta real la da de alta el encargado. */
+/** Sin carta ni sala: para las pruebas que no la necesitan. */
 class SemillaVacia @Inject constructor() : SemillaInicial {
     override suspend fun cargar(db: PosDatabase) = Unit
 }
