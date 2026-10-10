@@ -116,27 +116,33 @@ complejidad operativa. La modularidad se conserva **dentro** del código, que es
 donde aporta valor. El servidor LAN del Core no es un microservicio: es la misma
 app exponiendo sus casos de uso a las comanderas.
 
-## Estructura de carpetas (prevista)
+## Estructura de carpetas
+
+Lo marcado como implementado existe al cerrar la fase 1; el resto está previsto.
 
 ```
 app/src/main/java/es/laterraza/tpv/
 ├── domain/              Kotlin puro
 │   ├── money/           Cents, VatRate          (implementado)
 │   ├── cart/            Cart, CartLine          (implementado; base de Cuenta)
-│   ├── sala/            DiningArea, Table
-│   ├── cuenta/          Order, OrderLine, Course
-│   ├── venta/           Sale, SalePayment
+│   ├── carta/           Familias, productos, formatos (implementado)
+│   ├── sala/            Zonas, mesas, pases, puestos (implementado)
+│   ├── cuenta/          Cuenta, líneas, comandas    (implementado)
+│   ├── venta/           Venta, pagos, desglose IVA  (implementado)
 │   ├── turno/           CashShift
 │   └── inventario/      StockItem, Recipe, StockMovement
-├── application/         Casos de uso y puertos
+├── application/         Casos de uso y puertos      (implementado: cuenta/)
+├── di/                  Módulos Hilt                (implementado)
 ├── data/                Adaptadores
 │   ├── db/              Room: entidades, DAOs, PosDatabase   (implementado)
+│   ├── repo/            Repositorios Room de los puertos     (implementado)
+│   ├── seed/            Datos de referencia                  (implementado)
 │   ├── lan/             Servidor (Core) y cliente (comandera)
 │   ├── impresion/       EscPosTcpAdapter, cola
 │   ├── pago/            ComerciaRestAdapter, SumUpCloudAdapter, FakeCardPayment
 │   └── remoto/          Nube, outbox
 └── ui/
-    ├── core/            Sala, cuenta, cobro, caja, inventario, gestión
+    ├── core/            Sala, cuenta, cobro, ticket (implementado); caja, inventario, gestión
     └── comandera/       Sala, comanda, marcha
 ```
 

@@ -9,8 +9,10 @@ caja cobra en la tablet de barra (TPV Core). Todo funciona en la red local del
 bar: **el servicio nunca depende de internet**, y la nube se sincroniza en segundo
 plano.
 
-> **Estado: en construcción.** La fase 0 (cimientos) está completa y verificada.
-> Las demás fases están documentadas y planificadas, no implementadas.
+> **Estado: en construcción.** Las fases 0 (cimientos) y 1 (carta, mesas y
+> cuentas) están completas y probadas en la JVM. La versión de release todavía no
+> sirve para el bar: falta el emisor real del ticket y cargar la carta y las mesas
+> reales. Las demás fases están documentadas y planificadas, no implementadas.
 > Ver [Planificación](docs/planificacion.md).
 
 ## El negocio en números
@@ -97,27 +99,48 @@ detallados y diagramas, está en:
 
 ```
 app/src/main/java/es/laterraza/tpv/
-├── domain/                  Kotlin puro, sin Android. Testeable en la JVM.
-│   ├── money/               Cents, VatRate
-│   └── cart/                Cart, CartLine
-└── data/db/                 Room: entidades, DAOs, base de datos cifrada
-    ├── PassphraseManager.kt Clave de la base, envuelta por el Android Keystore
-    └── PosDatabase.kt       Room + SQLCipher
+├── domain/          Kotlin puro, sin Android. Testeable en la JVM.
+│   ├── money/       Cents, VatRate
+│   ├── cart/        Cart, CartLine
+│   ├── carta/       Familias, productos, formatos y alérgenos
+│   ├── sala/        Zonas, mesas, pases y puestos
+│   ├── cuenta/      Cuenta, líneas, estados y errores
+│   └── venta/       Venta, pagos y desglose de IVA
+├── application/     Puertos y casos de uso: abrir, pedir, anular, cobrar
+├── data/
+│   ├── db/          Room + SQLCipher: entidades y DAOs
+│   ├── repo/        Repositorios Room que implementan los puertos
+│   ├── seed/        Datos de referencia que necesita cualquier instalación
+│   └── sistema/     Reloj del sistema
+├── di/              Módulos Hilt
+└── ui/core/         Compose: Sala, Cuenta, Cobro y Ticket (tablet de barra)
 ```
 
-**Fase 0 completada:**
+**Fase 1 completada** (carta, mesas y cuentas):
 
-- 28 pruebas del dominio en verde
-- Esquema Room v1 exportado (6 tablas, 12 índices)
+- Se abre una mesa o una cuenta de barra, se pide, se envía, se marchan los pases,
+  se anula o se invita con motivo, se pide la precuenta y se cobra en efectivo.
+  El ticket y la precuenta se ven en pantalla con la maqueta de impresión; la
+  impresora llega en la fase 2
+- Esquema de hostelería en Room v1: 23 tablas y 31 índices, sin migración porque
+  no hay ninguna instalación en producción. Ver [modelo de datos](docs/modelo-datos.md)
+- Las anulaciones, las invitaciones y los cambios sobre una precuenta ya entregada
+  quedan en `audit_events`, con quién, cuándo y el motivo cuando lo hay
+- 172 pruebas en verde en debug (165 en release), con una prueba de aceptación que
+  recorre la fase entera. Room se prueba en la JVM con Robolectric
+- La carta y las mesas de debug son de ejemplo (`SemillaDebug`). Release arranca
+  sin carta ni mesas: las reales se cargarán desde datos privados, fuera de git
+
+**Fase 0 completada** (cimientos):
+
 - **Base de datos cifrada con SQLCipher**: la clave es de 32 bytes generados al
   azar y se guarda cifrada con una clave AES del Android Keystore, que no se puede
   exportar. Quien tenga el APK no puede leer la base
 - **`shift_id` en las ventas**, con clave foránea a `cash_shifts`: es lo que
-  permite el arqueo de caja de la fase 4. Se añadió ahora, con el esquema todavía
-  en `version = 1`, porque después habría costado una `Migration`
+  permite el arqueo de caja de la fase 4
 - Sin `fallbackToDestructiveMigration()`: la app **falla al abrir la base** antes
   que borrar el histórico fiscal
-- Compilando con Gradle 9.5.0 + AGP 8.13.0 + Kotlin 2.2.20
+- Compilando con Gradle 9.5.0 + AGP 8.13.0 + Kotlin 2.2.20 + Hilt 2.56.2
 
 ---
 

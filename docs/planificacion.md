@@ -15,7 +15,7 @@ reordenaron en consecuencia.
 | Fase | Contenido | Depende de | Entregable verificable | Estado |
 |---|---|---|---|---|
 | **0. Cimientos** | Proyecto en `es.laterraza.tpv`, dominio puro, `Cents`, esquema Room cifrado | — | Pruebas del dominio en verde | ✅ **Hecha** |
-| **1. Carta, mesas y cuentas** | Esquema de hostelería, carta con puestos y pases, zonas y mesas, cuentas abiertas en el Core, cobro en efectivo | 0 | **Se abre una mesa, se pide y se cobra en la tablet, sin hardware** | Pendiente |
+| **1. Carta, mesas y cuentas** | Esquema de hostelería, carta con puestos y pases, zonas y mesas, cuentas abiertas en el Core, cobro en efectivo | 0 | **Se abre una mesa, se pide y se cobra en la tablet, sin hardware** | ✅ **Hecha** |
 | **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | Pendiente |
 | **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | Pendiente |
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | Pendiente |
@@ -50,7 +50,33 @@ llegue la apiKey.
 - [x] Sin `fallbackToDestructiveMigration()`
 - [x] 28 pruebas del dominio en verde
 - [x] Wrapper de Gradle funcionando
-- [ ] **Capa de inyección de dependencias (Hilt)** — declarado, sin módulos todavía
+- [x] Capa de inyección de dependencias (Hilt): sus módulos llegaron con la fase 1
+
+## Estado de la fase 1
+
+Plan: [2026-10-10-fase1-carta-mesas-cuentas](superpowers/plans/2026-10-10-fase1-carta-mesas-cuentas.md).
+Especificación: [diseño de la fase 1](superpowers/specs/2026-10-10-fase1-carta-mesas-cuentas-design.md).
+
+- [x] Esquema de hostelería en Room v1 (23 tablas), con alérgenos por producto
+- [x] Dominio de carta, sala, cuenta y venta, en Kotlin puro
+- [x] Casos de uso: abrir mesa o cuenta de barra, pedir, enviar, marchar pase,
+      anular, invitar, precuenta y cobro en efectivo
+- [x] Pantallas del Core: Sala, Cuenta, Cobro, Precuenta y Ticket
+- [x] Prueba de aceptación: de abrir I1 a la mesa libre, con el ticket `T-000001`
+- [x] 172 pruebas en verde en debug y 165 en release
+- [ ] **Comprobar en la tablet:** el arranque, SQLCipher con R8 en release y los
+      pasos manuales de Sala, Cuenta y Cobro
+- [ ] **Antes de usar release en el bar:** el ticket lleva un emisor de ejemplo
+      («NIF pendiente», decisión 3) y release arranca sin carta ni mesas
+      (decisiones 4 y 5); hay que cargar los datos reales
+
+Detalles menores que se dejaron para más adelante:
+
+- La regla de «líneas sin enviar» está repetida en `CuentaViewModel`.
+- `OutboxDao.deleteOldest` es peligrosa si se usa sin cuidado; nada la llama aún.
+- Abrir una cuenta de barra no va en una transacción.
+- Invitar o anular con la precuenta pedida no deja un evento propio de precuenta.
+- Una cuenta vacía no se puede cerrar limpiamente: hay que anularla.
 
 ## Decisiones abiertas
 
@@ -64,7 +90,6 @@ llegue la apiKey.
 | 6 | **Pases por defecto** (¿primeros, segundos, postres?) | Gerente y cocina | 1 | Antes de la 1 |
 | 7 | **Política de marcha:** qué pases salen al enviar y cuáles espera el camarero; si hay aviso por tiempo | Gerente, cocina y camareros | 3 | Antes de la 3 |
 | 8 | **Roles y permisos:** quién anula, quién invita, quién abre el cajón, quién cierra caja | Gerente | 4 | Antes de la 4 |
-| 9 | **Alérgenos en la carta:** ¿se gestionan en el TPV y se imprimen en la comanda? | Gerente | 1 | Antes de la 1 |
 | 10 | **Comprar la TM-U220IIB (142)** para cocina | Titular | 2 (cocina) | Antes de la 2 |
 | 11 | **Red de la cocina:** cable Ethernet o puente Wi-Fi | Titular | 2 (cocina) | Antes de instalar |
 | 12 | **IP fijas** de impresoras, Core y datáfono | Instalador | 2, 3, 6 | Antes de instalar |
@@ -80,6 +105,7 @@ llegue la apiKey.
 | ¿Cómo se conecta la impresora de barra? | **Por Wi-Fi** | ESC/POS sobre TCP 9100, como ya estaba diseñado. El Core y la impresora comparten red y la impresora necesita **IP fija** |
 | ¿Mostrador o servicio en mesa? | **Mesas, con comanderas Android y un Core en barra** | [ADR 0002](adr/0002-core-y-comanderas.md). Nuevo modelo de datos y nuevas fases |
 | ¿Qué proveedores de pago? | **Comercia (DX4000) en producción y SumUp como banco de pruebas**, detrás de un mismo puerto | [ADR 0003](adr/0003-cobro-con-tarjeta.md). El SumUp Air no se usa en producción: el dueño no quiere depender de SumUp |
+| ¿Alérgenos en la carta? | **Sí, en el TPV, introducidos a mano** | Tabla `product_allergens` con los 14 del Reglamento (UE) 1169/2011. En la fase 5 se calcularán desde el escandallo |
 | ¿Impresora de cocina? | **Epson TM-U220IIB (142)**, de impacto | Aguanta el calor de cocina. Necesita Ethernet o un puente Wi-Fi. Ver [hardware](hardware.md) |
 
 ## Riesgos
