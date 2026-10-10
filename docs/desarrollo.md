@@ -51,6 +51,40 @@ comercia.apiKey=...        # cuando Comercia la entregue
 La documentación interna del bar (albaranes, números de serie y de comercio,
 borradores de correo) vive en `PRIVATE/`, también ignorada por git.
 
+### Probar el cobro contra el sandbox de SumUp
+
+`tools/sumup_sandbox.py` hace las mismas llamadas que hará el adaptador de
+SumUp, sin la app ni dependencias: solo Python y las claves de
+`local.properties`.
+
+1. En el panel de SumUp, entrar en el **comercio sandbox** y crear allí una
+   clave **secreta** (`sup_sk_...`). La pública (`sup_pk_...`) es para widgets
+   web y la API responde 401.
+2. Abrir [virtual-solo.sumup.com](https://virtual-solo.sumup.com) y emparejar el
+   lector virtual con el comercio sandbox. **Solo está ONLINE mientras la
+   pestaña está abierta**; con ella cerrada, el cobro devuelve `READER_OFFLINE`.
+3. Lanzar las órdenes:
+
+```bash
+python tools/sumup_sandbox.py                    # comercios y lectores
+python tools/sumup_sandbox.py cobrar 100         # 1,00 EUR al lector
+python tools/sumup_sandbox.py estado <client_transaction_id>
+python tools/sumup_sandbox.py cancelar <reader_id>
+```
+
+Tras `cobrar`, el lector virtual muestra el importe y se aprueba con **Pay**.
+
+| Situación | Qué pasa |
+|---|---|
+| Importe de 11,00 EUR (`cobrar 1100`) | El sandbox lo rechaza adrede |
+| Dos cobros en menos de 60 s | `READER_BUSY` |
+| Recargar la pestaña del lector virtual | Puede emparejarse como lector nuevo; borrar el viejo en el panel |
+
+> La Cloud API **no** permite consultar un checkout por su id (404). El
+> resultado es la transacción que crea, y se busca por el
+> `client_transaction_id` que devuelve `cobrar`. El adaptador hará lo mismo en
+> `queryStatus`.
+
 ```bash
 ./gradlew :app:testDebugUnitTest    # pruebas del dominio
 ./gradlew :app:assembleDebug        # APK
