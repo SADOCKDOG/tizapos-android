@@ -1,0 +1,40 @@
+package es.laterraza.tpv.data.seed
+
+import es.laterraza.tpv.application.cuenta.SERIE_TICKETS
+import es.laterraza.tpv.data.db.EmployeeEntity
+import es.laterraza.tpv.data.db.InvoiceSeriesEntity
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.VoidReasonEntity
+
+/**
+ * Lo mínimo para poder cobrar, también en `release`: la serie de tickets, los
+ * motivos de anulación (especificación, §3.3) y el único empleado de la fase 1.
+ * Se inserta en cada arranque con IGNORE: lo que ya existe no se toca.
+ */
+object DatosDeReferencia {
+
+    const val ENCARGADO_ID = "emp-encargado"
+
+    /** El Core es la tablet de barra. Las comanderas tendrán su propio id en la fase 2. */
+    const val DISPOSITIVO_CORE = "core"
+
+    val MOTIVOS = listOf(
+        VoidReasonEntity("vr-rotura", "Rotura o caída", "SI", requiresNote = false, sortOrder = 1),
+        VoidReasonEntity("vr-devuelto", "Devuelto por el cliente", "SI", requiresNote = false, sortOrder = 2),
+        VoidReasonEntity("vr-error-cocina", "Error de cocina o de barra", "SI", requiresNote = false, sortOrder = 3),
+        VoidReasonEntity("vr-error-pedir", "Error al pedir", "NO", requiresNote = false, sortOrder = 4),
+        VoidReasonEntity("vr-cambio-idea", "El cliente cambió de idea", "SEGUN_ESTADO", requiresNote = false, sortOrder = 5),
+        VoidReasonEntity("vr-agotado", "Producto agotado", "NO", requiresNote = false, sortOrder = 6),
+        VoidReasonEntity("vr-otro", "Otro", "SEGUN_ESTADO", requiresNote = true, sortOrder = 7),
+    )
+
+    val ENCARGADO = EmployeeEntity(ENCARGADO_ID, "Encargado", role = "ENCARGADO")
+
+    val SERIE = InvoiceSeriesEntity(SERIE_TICKETS, "Facturas simplificadas", nextNumber = 1, isRectifying = false)
+
+    suspend fun cargar(db: PosDatabase) {
+        db.catalog().insertVoidReasons(MOTIVOS)
+        db.catalog().insertEmployees(listOf(ENCARGADO))
+        db.sales().insertSeries(SERIE)
+    }
+}
