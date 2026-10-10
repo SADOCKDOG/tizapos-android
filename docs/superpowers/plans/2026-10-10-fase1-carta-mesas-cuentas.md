@@ -1,0 +1,4124 @@
+# Fase 1: carta, mesas y cuentas. Plan de implementación
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** el Core (la tablet de barra) abre una mesa o una cuenta de barra, pide, envía, marcha pases, anula, invita, pide la precuenta y cobra en efectivo, sin red ni impresoras, con el ticket `T-000001` en pantalla.
+
+**Architecture:** dominio puro en Kotlin (`domain/`) con la cuenta inmutable y versionada; casos de uso en `application/` que hablan con puertos; adaptadores Room en `data/` y Hilt para cablearlo todo; cuatro pantallas Compose en `ui/core/`, con un `ViewModel` por pantalla que solo llama a casos de uso. Cada operación que modifica una cuenta se hace en una transacción y comprueba la versión esperada.
+
+**Tech Stack:** Kotlin 2.2.20, AGP 8.13.0, Room 2.7.1 + SQLCipher 4.6.1, Hilt 2.56.2, Compose (BOM 2025.06.00), coroutines 1.10.2, kotlinx.serialization 1.9.0, JUnit 4.13.2, kotlinx-coroutines-test, Robolectric 4.14.1 (nuevo, solo pruebas).
+
+**Spec:** [`docs/superpowers/specs/2026-10-10-fase1-carta-mesas-cuentas-design.md`](../specs/2026-10-10-fase1-carta-mesas-cuentas-design.md)
+
+## Global Constraints
+
+- Todo el texto en castellano con la ortografía correcta. `python tools/scan_texto.py .` sin avisos antes de cada commit.
+- `domain/` y `application/` **sin imports de Android, Room ni Hilt**. La única excepción es `javax.inject.Inject` en los constructores de los casos de uso. El dominio tiene que poder moverse tal cual a un módulo Kotlin Multiplatform para el futuro Core de Windows.
+- Dinero siempre en céntimos (`Cents`, `Long`). Nunca `Double`.
+- Ningún DAO de datos de negocio tiene `@Delete` ni un `@Query` que empiece por `DELETE`. La única excepción es `OutboxDao`, que es una cola técnica.
+- Sin `fallbackToDestructiveMigration()`. El esquema sigue en la `version = 1`, sin migración, porque no hay instalaciones. Se regenera `app/schemas/es.laterraza.tpv.data.db.PosDatabase/1.json`.
+- Dependencias nuevas permitidas, y ninguna más: `org.robolectric:robolectric:4.14.1` (pruebas), `androidx.test:core:1.6.1` (pruebas), `androidx.lifecycle:lifecycle-runtime-compose:2.9.1` y `androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.1`. Robolectric es la única que no está en la caché de Gradle.
+- Nada de `PRIVATE/` va a git. La semilla de debug no lleva dirección, teléfono ni NIF del bar.
+- Pruebas con JUnit 4 y nombres entre comillas invertidas, en castellano. Las de Room usan Robolectric con `@Config(sdk = [34], application = Application::class)`, y la base en memoria va sin SQLCipher.
+- Comandos con `./gradlew` (en Windows, `gradlew.bat`). Las pruebas se lanzan desde la raíz del repositorio.
+- Los commits solo se hacen si el usuario ha autorizado la ejecución con commits. El mensaje termina en `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Las reglas viven en el dominio. Un `if` sobre precios, IVA o estados en un `ViewModel` o en Compose está en el sitio equivocado; la interfaz solo decide qué botones enseña.
+
+## Ajustes a la especificación que introduce este plan
+
+| Ajuste | Motivo |
+|---|---|
+| La serie `T`, los motivos de anulación y el empleado «Encargado» se crean en `main` (`Inicializador`), no en la semilla de debug | Sin ellos el cobro no funciona en `release`. Solo la carta y la sala de ejemplo van en `src/debug/` |
+| `sales.operator_id` se sustituye por `sales.employee_id` | La especificación añade `employee_id`; tener las dos sería guardar lo mismo dos veces |
+| Se añade el caso de uso `AnotarLinea` | La pantalla de la cuenta permite poner una nota a una línea (§5) y ningún caso de uso lo cubría. Solo vale antes de enviar |
+| Al anular una cuenta de barra también se pone `label = null` | El mismo motivo que al cobrar: el nombre deja de hacer falta |
+| `DatabaseModule` provee la base, no los DAO | Los repositorios necesitan la base para `withTransaction`; ningún otro sitio usa los DAO |
+
+---
+
+## Estructura de ficheros
+
+```
+app/src/main/java/es/laterraza/tpv/
+  LaTerrazaApp.kt                         @HiltAndroidApp
+  domain/carta/Carta.kt                   Familia, Producto, Formato, Alergeno, NotaRapida, Carta
+  domain/sala/Sala.kt                     Zona, Mesa, Pase, Puesto, PlanoSala
+  domain/cuenta/Estados.kt                TipoCuenta, EstadoCuenta, EstadoLinea, Gastado, TipoComanda
+  domain/cuenta/ErrorCuenta.kt            errores de negocio sellados
+  domain/cuenta/Actor.kt                  Actor, Anulacion
+  domain/cuenta/MotivoAnulacion.kt
+  domain/cuenta/LineaCuenta.kt
+  domain/cuenta/Cuenta.kt                 la cuenta inmutable y sus transiciones
+  domain/cuenta/ComandaPuesto.kt          ComandaPuesto, LineaComanda, FilaComanda, Cambio
+  domain/venta/Venta.kt                   Venta, LineaVenta, Pago, MetodoPago
+  domain/venta/Desglose.kt                DesgloseIva, desglosarIva, Cuenta.desgloseIva
+  application/Puertos.kt                  Transaccion, Clock, IdGenerator, repositorios, AuditLog
+  application/cuenta/EditorCuenta.kt      cargar, comprobar versión, guardar, en una transacción
+  application/cuenta/AbrirCuenta.kt       AbrirCuentaMesa, AbrirCuentaBarra
+  application/cuenta/Pedir.kt             AnadirLinea, AnotarLinea, EnviarComanda, MarcharPase, MarcarServida, PedirPrecuenta
+  application/cuenta/Anular.kt            AnularLinea, Invitar, AnularCuenta
+  application/cuenta/Cobrar.kt            CobrarEnEfectivo, Cobro, SERIE_TICKETS
+  data/db/ProductEntity.kt                (reescrito)
+  data/db/CartaEntities.kt                families, product_formats, product_allergens, note_presets
+  data/db/SalaEntities.kt                 dining_areas, tables, courses, prep_stations, employees
+  data/db/CuentaEntities.kt               orders, order_lines, void_reasons, station_tickets, station_ticket_lines
+  data/db/VentaEntities.kt                invoice_series, sale_payments, audit_events
+  data/db/SaleEntity.kt, SaleLineEntity.kt (modificados)
+  data/db/States.kt                       (se quita PaymentMethod)
+  data/db/CatalogDao.kt, OrderDao.kt, AuditDao.kt, OutboxDao.kt (nuevos)
+  data/db/Daos.kt                         SaleDao reescrito; CashShiftDao y FiscalRecordDao sin cambios
+  data/db/PosDatabase.kt                  (modificado)
+  data/repo/Mapeos.kt                     entidad ↔ dominio
+  data/repo/RoomTransaccion.kt, RoomCatalogRepository.kt, RoomOrderRepository.kt,
+  data/repo/RoomSaleRepository.kt, RoomAuditLog.kt
+  data/seed/DatosDeReferencia.kt          serie T, motivos, Encargado
+  data/seed/Inicializador.kt              SemillaInicial, SemillaVacia, Inicializador
+  data/sistema/RelojDelSistema.kt         RelojDelSistema, IdsAleatorios
+  di/DatabaseModule.kt, RepositoryModule.kt, ClockModule.kt
+  ui/core/Tema.kt, Comun.kt, MainActivity.kt
+  ui/core/sala/SalaViewModel.kt, SalaPantalla.kt
+  ui/core/cuenta/CuentaViewModel.kt, CuentaPantalla.kt
+  ui/core/cobro/CobroViewModel.kt, CobroPantalla.kt
+  ui/core/ticket/TicketViewModel.kt, TicketPantalla.kt
+app/src/debug/java/es/laterraza/tpv/
+  data/seed/SemillaDebug.kt               carta reciente y sala de ejemplo
+  di/SemillaModule.kt                     enlaza SemillaDebug
+app/src/release/java/es/laterraza/tpv/
+  di/SemillaModule.kt                     enlaza SemillaVacia
+app/src/test/java/es/laterraza/tpv/
+  Errores.kt                              esperaError<T>
+  domain/Ejemplos.kt                      datos de prueba del dominio
+  domain/carta/CartaTest.kt, domain/sala/SalaTest.kt
+  domain/cuenta/CuentaTest.kt, domain/cuenta/EnvioTest.kt
+  domain/venta/VentaTest.kt
+  application/Fakes.kt, application/PedirTest.kt, application/AnularYCobrarTest.kt
+  data/BaseDePrueba.kt                    baseEnMemoria(), cargarFixture()
+  data/BaseEnMemoriaTest.kt, data/SinBorradosTest.kt, data/CatalogDaoTest.kt
+  data/RepositoriosRoomTest.kt, data/InicializadorTest.kt
+  data/sistema/RelojDelSistemaTest.kt
+app/src/testDebug/java/es/laterraza/tpv/
+  SemillaDebugTest.kt, AceptacionFase1Test.kt
+```
+
+`domain/cart/Cart.kt` y sus pruebas no se tocan.
+
+---
+
+### Task 1: Rama, dependencias y Robolectric
+
+**Files:**
+- Modify: `gradle/libs.versions.toml`
+- Modify: `app/build.gradle.kts`
+- Create: `app/src/test/java/es/laterraza/tpv/Errores.kt`
+- Create: `app/src/test/java/es/laterraza/tpv/data/BaseDePrueba.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/data/BaseEnMemoriaTest.kt`
+
+**Interfaces:**
+- Produces: `fun baseEnMemoria(): PosDatabase` (paquete `es.laterraza.tpv.data`, en pruebas); `inline fun <reified T : Throwable> esperaError(bloque: () -> Unit): T` (paquete `es.laterraza.tpv`, en pruebas).
+
+- [ ] **Step 1: Crear la rama**
+
+```bash
+git checkout -b fase/1-carta-mesas-cuentas
+```
+
+- [ ] **Step 2: Añadir las versiones y librerías al catálogo**
+
+En `gradle/libs.versions.toml`, dentro de `[versions]`, bajo `mockk = "1.13.17"`:
+
+```toml
+# Robolectric: la única descarga nueva de la fase 1. Permite probar Room en la
+# JVM sin emulador. Ver docs/adr/0001-stack-tecnologico.md.
+robolectric = "4.14.1"
+androidxTestCore = "1.6.1"
+```
+
+Dentro de `[libraries]`, bajo `androidx-activity-compose`:
+
+```toml
+androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+androidx-lifecycle-viewmodel-ktx = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
+```
+
+Dentro de `[libraries]`, al final de `# --- Pruebas ---`:
+
+```toml
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
+```
+
+- [ ] **Step 3: Usarlas en el módulo**
+
+En `app/build.gradle.kts`, sustituir el bloque `testOptions` por:
+
+```kotlin
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        // Robolectric necesita el manifiesto y los recursos fusionados.
+        unitTests.isIncludeAndroidResources = true
+    }
+```
+
+En `dependencies`, bajo `implementation(libs.androidx.activity.compose)`:
+
+```kotlin
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
+```
+
+Y al final de `dependencies`:
+
+```kotlin
+    // Room en la JVM, sin emulador. Ver docs/adr/0001-stack-tecnologico.md.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+```
+
+- [ ] **Step 4: Escribir el ayudante de errores de las pruebas**
+
+`app/src/test/java/es/laterraza/tpv/Errores.kt`:
+
+```kotlin
+package es.laterraza.tpv
+
+/**
+ * Comprueba que [bloque] falla con un error del tipo [T] y lo devuelve.
+ *
+ * Es `inline` a propósito: así el bloque puede llamar a funciones `suspend`
+ * cuando la prueba ya está dentro de `runTest` o `runBlocking`.
+ */
+inline fun <reified T : Throwable> esperaError(bloque: () -> Unit): T {
+    try {
+        bloque()
+    } catch (e: Throwable) {
+        if (e is T) return e
+        throw AssertionError("Se esperaba ${T::class.simpleName} y salió $e", e)
+    }
+    throw AssertionError("Se esperaba ${T::class.simpleName} y no falló")
+}
+```
+
+- [ ] **Step 5: Escribir la base en memoria de las pruebas**
+
+`app/src/test/java/es/laterraza/tpv/data/BaseDePrueba.kt`:
+
+```kotlin
+package es.laterraza.tpv.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import es.laterraza.tpv.data.db.PosDatabase
+
+/**
+ * Base Room en memoria y **sin SQLCipher**: lo que se prueba es el esquema y las
+ * consultas, no el cifrado, que ya cubre PassphraseManager en el dispositivo.
+ */
+fun baseEnMemoria(): PosDatabase =
+    Room.inMemoryDatabaseBuilder(
+        ApplicationProvider.getApplicationContext<Context>(),
+        PosDatabase::class.java,
+    ).build()
+```
+
+- [ ] **Step 6: Escribir la prueba de humo**
+
+`app/src/test/java/es/laterraza/tpv/data/BaseEnMemoriaTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.data
+
+import android.app.Application
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+// `application = Application::class`: la app real lleva @HiltAndroidApp y aquí
+// no hace falta Hilt, solo un Context.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class BaseEnMemoriaTest {
+
+    @Test
+    fun `la base en memoria abre y está vacía`() = runBlocking<Unit> {
+        val db = baseEnMemoria()
+        assertEquals(0, db.outbox().count())
+        db.close()
+    }
+}
+```
+
+- [ ] **Step 7: Ejecutar la prueba**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.data.BaseEnMemoriaTest"`
+Expected: PASS. La primera vez Gradle descarga Robolectric y, al ejecutar, Robolectric descarga el `android-all` del SDK 34 (unos 150 MB, una sola vez).
+
+Si falla al cargar la librería nativa de SQLite en Windows, añadir a la clase `@SQLiteMode(SQLiteMode.Mode.LEGACY)` (import `org.robolectric.annotation.SQLiteMode`) y apuntarlo en el ADR 0001 en la tarea 14.
+
+- [ ] **Step 8: Ejecutar todas las pruebas**
+
+Run: `./gradlew :app:testDebugUnitTest`
+Expected: PASS (las 28 de la fase 0 más la nueva).
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add gradle/libs.versions.toml app/build.gradle.kts app/src/test/java/es/laterraza/tpv/Errores.kt app/src/test/java/es/laterraza/tpv/data/
+git commit -m "Robolectric para probar Room en la JVM
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 2: Carta y sala en el dominio
+
+**Files:**
+- Create: `app/src/main/java/es/laterraza/tpv/domain/carta/Carta.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/domain/sala/Sala.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/domain/carta/CartaTest.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/domain/sala/SalaTest.kt`
+
+**Interfaces:**
+- Consumes: `Cents`, `VatRate` (`es.laterraza.tpv.domain.money`).
+- Produces:
+  - `@JvmInline value class Alergeno(val codigo: String)` con las 14 constantes y `Alergeno.TODOS: List<Alergeno>`.
+  - `data class Familia(val id: String, val nombre: String, val orden: Int)`
+  - `data class Formato(val id: String, val productoId: String, val nombre: String, val precio: Cents, val coste: Cents?, val orden: Int)`
+  - `data class Producto(val id: String, val familiaId: String, val nombre: String, val iva: VatRate, val puestoId: String, val paseId: String, val formatos: List<Formato>, val alergenos: Set<Alergeno> = emptySet(), val orden: Int = 0)` con `val formatoUnico: Formato?`.
+  - `data class NotaRapida(val id: String, val familiaId: String?, val texto: String, val orden: Int)`
+  - `data class Carta(val familias: List<Familia>, val productos: List<Producto>, val notas: List<NotaRapida>)` con `productosDe(familiaId)`, `notasPara(familiaId)` y `Carta.VACIA`.
+  - `data class Zona(val id: String, val nombre: String, val tieneMesas: Boolean, val orden: Int)`
+  - `data class Mesa(val id: String, val zonaId: String, val nombre: String, val plazas: Int, val orden: Int)`
+  - `data class Pase(val id: String, val nombre: String, val orden: Int, val marchaAlEnviar: Boolean)`
+  - `data class Puesto(val id: String, val nombre: String, val avisaPedidosBarra: Boolean)`
+  - `data class PlanoSala(val zonas: List<Zona>, val mesas: List<Mesa>)` con `mesasDe(zonaId)`, `val zonaBarra: Zona?` y `PlanoSala.VACIO`.
+
+- [ ] **Step 1: Escribir las pruebas que fallan**
+
+`app/src/test/java/es/laterraza/tpv/domain/carta/CartaTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.carta
+
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+import es.laterraza.tpv.esperaError
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class CartaTest {
+
+    private fun formato(id: String, nombre: String, euros: Long, orden: Int = 1) =
+        Formato(id, "p", nombre, Cents.of(euros), coste = null, orden = orden)
+
+    private fun producto(id: String, familia: String, nombre: String, orden: Int, vararg formatos: Formato) =
+        Producto(
+            id = id, familiaId = familia, nombre = nombre, iva = VatRate.REDUCED,
+            puestoId = "cocina", paseId = "primeros", formatos = formatos.toList(), orden = orden,
+        )
+
+    @Test
+    fun `un producto sin formatos no se puede crear`() {
+        esperaError<IllegalArgumentException> { producto("p", "f", "Nada", 1) }
+    }
+
+    @Test
+    fun `con un solo formato no hay que preguntar`() {
+        val unidad = formato("u", "Unidad", 4)
+        assertEquals(unidad, producto("p", "f", "Montao", 1, unidad).formatoUnico)
+        assertNull(producto("p", "f", "Carne", 1, formato("t", "Tapa", 4), formato("r", "Ración", 16)).formatoUnico)
+    }
+
+    @Test
+    fun `son los catorce alérgenos del reglamento`() {
+        assertEquals(14, Alergeno.TODOS.size)
+        assertEquals(14, Alergeno.TODOS.toSet().size)
+    }
+
+    @Test
+    fun `las notas generales salen en todas las familias`() {
+        val carta = Carta(
+            familias = emptyList(),
+            productos = emptyList(),
+            notas = listOf(
+                NotaRapida("n1", familiaId = null, texto = "Para compartir", orden = 2),
+                NotaRapida("n2", familiaId = "carnes", texto = "Al punto", orden = 1),
+                NotaRapida("n3", familiaId = "postres", texto = "Sin nata", orden = 1),
+            ),
+        )
+        assertEquals(listOf("Al punto", "Para compartir"), carta.notasPara("carnes").map { it.texto })
+    }
+
+    @Test
+    fun `los productos de una familia salen en su orden`() {
+        val u = formato("u", "Unidad", 4)
+        val carta = Carta(
+            familias = listOf(Familia("montaos", "Montaos", 1)),
+            productos = listOf(
+                producto("b", "montaos", "Pollo", 2, u),
+                producto("a", "montaos", "Lomo", 1, u),
+                producto("c", "tostas", "Salmón", 1, u),
+            ),
+            notas = emptyList(),
+        )
+        assertEquals(listOf("Lomo", "Pollo"), carta.productosDe("montaos").map { it.nombre })
+    }
+}
+```
+
+`app/src/test/java/es/laterraza/tpv/domain/sala/SalaTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.sala
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class SalaTest {
+
+    private val interior = Zona("interior", "Interior", tieneMesas = true, orden = 1)
+    private val barra = Zona("barra", "Barra", tieneMesas = false, orden = 3)
+    private val plano = PlanoSala(
+        zonas = listOf(interior, barra),
+        mesas = listOf(
+            Mesa("i2", "interior", "I2", plazas = 4, orden = 2),
+            Mesa("t1", "terraza", "T1", plazas = 4, orden = 1),
+            Mesa("i1", "interior", "I1", plazas = 2, orden = 1),
+        ),
+    )
+
+    @Test
+    fun `la zona de barra es la que no tiene mesas`() {
+        assertEquals(barra, plano.zonaBarra)
+    }
+
+    @Test
+    fun `las mesas de una zona salen en su orden`() {
+        assertEquals(listOf("I1", "I2"), plano.mesasDe("interior").map { it.nombre })
+    }
+}
+```
+
+- [ ] **Step 2: Comprobar que fallan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.domain.carta.*" --tests "es.laterraza.tpv.domain.sala.*"`
+Expected: FAIL de compilación («Unresolved reference: Producto», «Unresolved reference: PlanoSala»).
+
+- [ ] **Step 3: Escribir la carta**
+
+`app/src/main/java/es/laterraza/tpv/domain/carta/Carta.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.carta
+
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+
+/**
+ * Uno de los 14 alérgenos de declaración obligatoria (Reglamento (UE)
+ * 1169/2011, anexo II).
+ *
+ * `value class` sobre el código y no `enum`, por lo mismo que los estados de
+ * la base: se guarda como texto y un código desconocido no rompe la lectura.
+ */
+@JvmInline
+value class Alergeno(val codigo: String) {
+    companion object {
+        val GLUTEN = Alergeno("GLUTEN")
+        val CRUSTACEOS = Alergeno("CRUSTACEOS")
+        val HUEVOS = Alergeno("HUEVOS")
+        val PESCADO = Alergeno("PESCADO")
+        val CACAHUETES = Alergeno("CACAHUETES")
+        val SOJA = Alergeno("SOJA")
+        val LACTEOS = Alergeno("LACTEOS")
+        val FRUTOS_CASCARA = Alergeno("FRUTOS_CASCARA")
+        val APIO = Alergeno("APIO")
+        val MOSTAZA = Alergeno("MOSTAZA")
+        val SESAMO = Alergeno("SESAMO")
+        val SULFITOS = Alergeno("SULFITOS")
+        val ALTRAMUCES = Alergeno("ALTRAMUCES")
+        val MOLUSCOS = Alergeno("MOLUSCOS")
+
+        val TODOS = listOf(
+            GLUTEN, CRUSTACEOS, HUEVOS, PESCADO, CACAHUETES, SOJA, LACTEOS,
+            FRUTOS_CASCARA, APIO, MOSTAZA, SESAMO, SULFITOS, ALTRAMUCES, MOLUSCOS,
+        )
+    }
+}
+
+data class Familia(val id: String, val nombre: String, val orden: Int)
+
+/**
+ * Una forma de servir un producto: tapa, plato, ración, caña, jarra…
+ *
+ * El precio está aquí, con IVA incluido; el tipo de IVA está en el producto.
+ * [coste] es opcional hasta la fase 5, en la que lo calculará el escandallo.
+ */
+data class Formato(
+    val id: String,
+    val productoId: String,
+    val nombre: String,
+    val precio: Cents,
+    val coste: Cents?,
+    val orden: Int,
+)
+
+data class Producto(
+    val id: String,
+    val familiaId: String,
+    val nombre: String,
+    val iva: VatRate,
+    /** Puesto que lo prepara (cocina, barra). */
+    val puestoId: String,
+    /** Pase por defecto (bebidas, primeros, segundos, postres). */
+    val paseId: String,
+    val formatos: List<Formato>,
+    val alergenos: Set<Alergeno> = emptySet(),
+    val orden: Int = 0,
+) {
+    init {
+        require(formatos.isNotEmpty()) { "El producto $nombre no tiene ningún formato" }
+    }
+
+    /** Si solo hay un formato, la pantalla lo añade sin preguntar. */
+    val formatoUnico: Formato? get() = formatos.singleOrNull()
+}
+
+/** Nota rápida para una línea. Sin familia, vale para toda la carta. */
+data class NotaRapida(val id: String, val familiaId: String?, val texto: String, val orden: Int)
+
+data class Carta(
+    val familias: List<Familia>,
+    val productos: List<Producto>,
+    val notas: List<NotaRapida>,
+) {
+    fun productosDe(familiaId: String): List<Producto> =
+        productos.filter { it.familiaId == familiaId }.sortedWith(compareBy({ it.orden }, { it.nombre }))
+
+    fun notasPara(familiaId: String): List<NotaRapida> =
+        notas.filter { it.familiaId == null || it.familiaId == familiaId }.sortedBy { it.orden }
+
+    companion object {
+        val VACIA = Carta(emptyList(), emptyList(), emptyList())
+    }
+}
+```
+
+- [ ] **Step 4: Escribir la sala**
+
+`app/src/main/java/es/laterraza/tpv/domain/sala/Sala.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.sala
+
+/** Zona del bar. Barra es la única sin mesas: sus cuentas llevan el nombre del cliente. */
+data class Zona(val id: String, val nombre: String, val tieneMesas: Boolean, val orden: Int)
+
+data class Mesa(val id: String, val zonaId: String, val nombre: String, val plazas: Int, val orden: Int)
+
+/**
+ * Pase de la comanda. Si [marchaAlEnviar] es falso, lo enviado queda EN_ESPERA
+ * hasta que el camarero lo marcha.
+ */
+data class Pase(val id: String, val nombre: String, val orden: Int, val marchaAlEnviar: Boolean)
+
+/**
+ * Puesto de preparación. [avisaPedidosBarra] falso significa que, en una cuenta
+ * de barra, lo de este puesto lo sirve el barman en el momento y no genera
+ * comanda.
+ */
+data class Puesto(val id: String, val nombre: String, val avisaPedidosBarra: Boolean)
+
+data class PlanoSala(val zonas: List<Zona>, val mesas: List<Mesa>) {
+
+    fun mesasDe(zonaId: String): List<Mesa> = mesas.filter { it.zonaId == zonaId }.sortedBy { it.orden }
+
+    val zonaBarra: Zona? get() = zonas.firstOrNull { !it.tieneMesas }
+
+    companion object {
+        val VACIO = PlanoSala(emptyList(), emptyList())
+    }
+}
+```
+
+- [ ] **Step 5: Comprobar que pasan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.domain.carta.*" --tests "es.laterraza.tpv.domain.sala.*"`
+Expected: PASS (7 pruebas).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/domain/carta app/src/main/java/es/laterraza/tpv/domain/sala app/src/test/java/es/laterraza/tpv/domain/carta app/src/test/java/es/laterraza/tpv/domain/sala
+git commit -m "Dominio de la carta y de la sala
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 3: La cuenta y sus líneas
+
+**Files:**
+- Create: `app/src/main/java/es/laterraza/tpv/domain/cuenta/Estados.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/domain/cuenta/ErrorCuenta.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/domain/cuenta/Actor.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/domain/cuenta/MotivoAnulacion.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/domain/cuenta/LineaCuenta.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/domain/cuenta/Cuenta.kt`
+- Create: `app/src/test/java/es/laterraza/tpv/domain/Ejemplos.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/domain/cuenta/CuentaTest.kt`
+
+**Interfaces:**
+- Consumes: `Producto`, `Formato` (tarea 2), `Mesa`, `Pase`, `Puesto`, `Zona` (tarea 2), `Cents`, `VatRate`.
+- Produces:
+  - `enum class TipoCuenta { MESA, BARRA }`, `enum class EstadoCuenta { ABIERTA, PRECUENTA, COBRADA, ANULADA }` con `val viva: Boolean`, `enum class EstadoLinea { PENDIENTE, EN_ESPERA, MARCHADA, SERVIDA, ANULADA }`, `enum class Gastado { SI, NO, SEGUN_ESTADO }`, `enum class TipoComanda { COMANDA, MARCHA, ANULACION }`.
+  - `sealed class ErrorCuenta : Exception` con `MesaOcupada(mesa: String)`, `CuentaModificada(esperada: Long, actual: Long)`, `MotivoObligatorio(detalle: String)`, `TransicionInvalida(detalle: String)`, `ImporteInsuficiente(total: Cents, entregado: Cents)`, `LineasSinEnviar(cuantas: Int)`, `NombreObligatorio()`, `NoEncontrado(que: String)`.
+  - `data class Actor(val empleadoId: String, val dispositivoId: String)`, `data class Anulacion(val ts: Long, val motivoId: String, val nota: String?, val empleadoId: String)`.
+  - `data class MotivoAnulacion(val id: String, val texto: String, val gastado: Gastado, val exigeNota: Boolean, val orden: Int = 0)` con `seGasto(estado: EstadoLinea): Boolean` y `validarNota(nota: String?): String?`.
+  - `data class LineaCuenta(...)` (campos en el código) con `val viva`, `val importe: Cents` y `LineaCuenta.nueva(id, producto, formato, cantidad, nota, ts, actor)`.
+  - `data class Cuenta(...)` con `lineasVivas`, `total()`, `linea(id)`, `anadirLinea(linea)`, `anotar(lineaId, nota)`, `invitar(lineaId, motivo)`, `pedirPrecuenta(ts)`, `cobrar(ventaId, ts)`, `exigirVersion(esperada)`, `Cuenta.deMesa(id, mesa, comensales, ts, actor)`, `Cuenta.deBarra(id, zonaId, nombre, ts, actor)` y `Cuenta.LIMITE_NOMBRE = 20`.
+  - En pruebas, `object Ejemplos` (paquete `es.laterraza.tpv.domain`), que usan las tareas 4 a 13.
+
+- [ ] **Step 1: Escribir los datos de ejemplo de las pruebas**
+
+`app/src/test/java/es/laterraza/tpv/domain/Ejemplos.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain
+
+import es.laterraza.tpv.domain.carta.Formato
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.Gastado
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.domain.sala.Zona
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Datos de prueba compartidos. Los identificadores coinciden con el fixture de Room. */
+object Ejemplos {
+    const val T0 = 1_760_000_000_000L
+    val ACTOR = Actor("emp-encargado", "core")
+
+    val INTERIOR = Zona("zona-interior", "Interior", tieneMesas = true, orden = 1)
+    val BARRA = Zona("zona-barra", "Barra", tieneMesas = false, orden = 3)
+    val I1 = Mesa("mesa-i1", INTERIOR.id, "I1", plazas = 4, orden = 1)
+
+    val BEBIDAS = Pase("pase-bebidas", "Bebidas", orden = 1, marchaAlEnviar = true)
+    val PRIMEROS = Pase("pase-primeros", "Primeros", orden = 2, marchaAlEnviar = true)
+    val SEGUNDOS = Pase("pase-segundos", "Segundos", orden = 3, marchaAlEnviar = false)
+    val PASES = listOf(BEBIDAS, PRIMEROS, SEGUNDOS).associateBy { it.id }
+
+    val COCINA = Puesto("puesto-cocina", "Cocina", avisaPedidosBarra = true)
+    val PUESTO_BARRA = Puesto("puesto-barra", "Barra", avisaPedidosBarra = false)
+    val PUESTOS = listOf(COCINA, PUESTO_BARRA).associateBy { it.id }
+
+    val CANA = Producto(
+        id = "prod-cana", familiaId = "fam-bebidas", nombre = "Caña", iva = VatRate.REDUCED,
+        puestoId = PUESTO_BARRA.id, paseId = BEBIDAS.id,
+        formatos = listOf(Formato("fmt-cana", "prod-cana", "Caña", Cents.of(1, 50), coste = null, orden = 1)),
+        orden = 1,
+    )
+    val ENSALADA = Producto(
+        id = "prod-ensalada", familiaId = "fam-varios", nombre = "Ensalada mixta", iva = VatRate.REDUCED,
+        puestoId = COCINA.id, paseId = PRIMEROS.id,
+        formatos = listOf(Formato("fmt-ensalada", "prod-ensalada", "Unidad", Cents.of(8), coste = Cents.of(2, 40), orden = 1)),
+        orden = 1,
+    )
+    val SECRETO = Producto(
+        id = "prod-secreto", familiaId = "fam-carnes", nombre = "Secreto ibérico", iva = VatRate.REDUCED,
+        puestoId = COCINA.id, paseId = SEGUNDOS.id,
+        formatos = listOf(
+            Formato("fmt-secreto-plato", "prod-secreto", "Plato", Cents.of(9), coste = null, orden = 1),
+            Formato("fmt-secreto-racion", "prod-secreto", "Ración", Cents.of(18), coste = null, orden = 2),
+        ),
+        orden = 1,
+    )
+
+    val ROTURA = MotivoAnulacion("vr-rotura", "Rotura o caída", Gastado.SI, exigeNota = false, orden = 1)
+    val ERROR_AL_PEDIR = MotivoAnulacion("vr-error-pedir", "Error al pedir", Gastado.NO, exigeNota = false, orden = 4)
+    val CAMBIO_DE_IDEA = MotivoAnulacion("vr-cambio-idea", "El cliente cambió de idea", Gastado.SEGUN_ESTADO, exigeNota = false, orden = 5)
+    val OTRO = MotivoAnulacion("vr-otro", "Otro", Gastado.SEGUN_ESTADO, exigeNota = true, orden = 7)
+    val MOTIVOS = listOf(ROTURA, ERROR_AL_PEDIR, CAMBIO_DE_IDEA, OTRO)
+
+    private val contador = AtomicInteger()
+
+    fun mesaI1(): Cuenta = Cuenta.deMesa("cuenta-1", I1, comensales = 2, ts = T0, actor = ACTOR)
+
+    fun barra(nombre: String = "Paco"): Cuenta = Cuenta.deBarra("cuenta-b", BARRA.id, nombre, T0, ACTOR)
+
+    fun linea(
+        producto: Producto,
+        formato: Formato = producto.formatos.first(),
+        cantidad: Int = 1,
+        nota: String? = null,
+        id: String = "l-${contador.incrementAndGet()}",
+    ): LineaCuenta = LineaCuenta.nueva(id, producto, formato, cantidad, nota, T0, ACTOR)
+
+    /** Generador de identificadores para las operaciones que crean comandas. */
+    fun ids(): () -> String {
+        val n = AtomicInteger()
+        return { "c-${n.incrementAndGet()}" }
+    }
+}
+```
+
+- [ ] **Step 2: Escribir las pruebas que fallan**
+
+`app/src/test/java/es/laterraza/tpv/domain/cuenta/CuentaTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.cuenta
+
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.Ejemplos.CANA
+import es.laterraza.tpv.domain.Ejemplos.SECRETO
+import es.laterraza.tpv.domain.Ejemplos.T0
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.esperaError
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CuentaTest {
+
+    private fun servidas(c: Cuenta) = c.copy(lineas = c.lineas.map { it.copy(estado = EstadoLinea.SERVIDA) })
+
+    @Test
+    fun `una mesa se abre vacía, sin nombre y en la versión 0`() {
+        val c = Ejemplos.mesaI1()
+        assertEquals(EstadoCuenta.ABIERTA, c.estado)
+        assertEquals(TipoCuenta.MESA, c.tipo)
+        assertEquals(0L, c.version)
+        assertNull(c.nombre)
+        assertEquals(2, c.comensales)
+        assertEquals("mesa-i1", c.mesaId)
+        assertEquals(Cents.ZERO, c.total())
+    }
+
+    @Test
+    fun `cero comensales no tiene sentido`() {
+        esperaError<ErrorCuenta.TransicionInvalida> {
+            Cuenta.deMesa("c", Ejemplos.I1, comensales = 0, ts = T0, actor = Ejemplos.ACTOR)
+        }
+    }
+
+    @Test
+    fun `la cuenta de barra recorta el nombre y lo limita a 20 caracteres`() {
+        assertEquals("Paco", Ejemplos.barra("  Paco  ").nombre)
+        assertEquals(Cuenta.LIMITE_NOMBRE, Ejemplos.barra("x".repeat(30)).nombre!!.length)
+        assertNull(Ejemplos.barra().mesaId)
+    }
+
+    @Test
+    fun `la cuenta de barra sin nombre no se abre`() {
+        esperaError<ErrorCuenta.NombreObligatorio> { Ejemplos.barra("   ") }
+    }
+
+    @Test
+    fun `cada línea suma al total y a la versión`() {
+        val c = Ejemplos.mesaI1()
+            .anadirLinea(Ejemplos.linea(CANA, cantidad = 2))
+            .anadirLinea(Ejemplos.linea(SECRETO))
+        assertEquals(Cents.of(12), c.total()) // 2 × 1,50 + 9,00
+        assertEquals(2L, c.version)
+    }
+
+    @Test
+    fun `una línea nueva tiene que llegar pendiente`() {
+        esperaError<ErrorCuenta.TransicionInvalida> {
+            Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(CANA).copy(estado = EstadoLinea.SERVIDA))
+        }
+    }
+
+    @Test
+    fun `añadir en precuenta la devuelve a abierta`() {
+        val c = Ejemplos.mesaI1()
+            .anadirLinea(Ejemplos.linea(CANA))
+            .pedirPrecuenta(T0 + 1)
+            .anadirLinea(Ejemplos.linea(CANA))
+        assertEquals(EstadoCuenta.ABIERTA, c.estado)
+    }
+
+    @Test
+    fun `la precuenta guarda cuándo se pidió`() {
+        val c = Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(CANA)).pedirPrecuenta(T0 + 5)
+        assertEquals(EstadoCuenta.PRECUENTA, c.estado)
+        assertEquals(T0 + 5, c.precuentaTs)
+    }
+
+    @Test
+    fun `la precuenta sin líneas no tiene sentido`() {
+        esperaError<ErrorCuenta.TransicionInvalida> { Ejemplos.mesaI1().pedirPrecuenta(T0) }
+    }
+
+    @Test
+    fun `invitar pone el precio a cero y guarda el motivo`() {
+        val l = Ejemplos.linea(SECRETO)
+        val c = Ejemplos.mesaI1().anadirLinea(l).invitar(l.id, " Cliente habitual ")
+        val invitada = c.linea(l.id)
+        assertTrue(invitada.esInvitacion)
+        assertEquals(Cents.ZERO, invitada.precioUnitario)
+        assertEquals("Cliente habitual", invitada.motivoInvitacion)
+        assertEquals(Cents.ZERO, c.total())
+    }
+
+    @Test
+    fun `invitar sin motivo falla`() {
+        val l = Ejemplos.linea(SECRETO)
+        esperaError<ErrorCuenta.MotivoObligatorio> { Ejemplos.mesaI1().anadirLinea(l).invitar(l.id, "  ") }
+    }
+
+    @Test
+    fun `no se invita dos veces`() {
+        val l = Ejemplos.linea(SECRETO)
+        val c = Ejemplos.mesaI1().anadirLinea(l).invitar(l.id, "Cumpleaños")
+        esperaError<ErrorCuenta.TransicionInvalida> { c.invitar(l.id, "Otra vez") }
+    }
+
+    @Test
+    fun `la nota solo se cambia antes de enviar`() {
+        val l = Ejemplos.linea(SECRETO)
+        val c = Ejemplos.mesaI1().anadirLinea(l)
+        assertEquals("Al punto", c.anotar(l.id, " Al punto ").linea(l.id).nota)
+        esperaError<ErrorCuenta.TransicionInvalida> { servidas(c).anotar(l.id, "Muy hecho") }
+    }
+
+    @Test
+    fun `no se cobra con líneas sin enviar`() {
+        val e = esperaError<ErrorCuenta.LineasSinEnviar> {
+            Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(CANA)).cobrar("v1", T0)
+        }
+        assertEquals(1, e.cuantas)
+    }
+
+    @Test
+    fun `al cobrar una cuenta de barra se olvida el nombre`() {
+        val c = servidas(Ejemplos.barra("Paco").anadirLinea(Ejemplos.linea(CANA))).cobrar("v1", T0 + 9)
+        assertEquals(EstadoCuenta.COBRADA, c.estado)
+        assertNull(c.nombre)
+        assertEquals("v1", c.ventaId)
+        assertEquals(T0 + 9, c.cerradaTs)
+    }
+
+    @Test
+    fun `una cuenta cobrada ya no admite cambios`() {
+        val cobrada = servidas(Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(CANA))).cobrar("v1", T0)
+        esperaError<ErrorCuenta.TransicionInvalida> { cobrada.anadirLinea(Ejemplos.linea(CANA)) }
+    }
+
+    @Test
+    fun `las líneas anuladas no suman`() {
+        val c = Ejemplos.mesaI1()
+            .anadirLinea(Ejemplos.linea(CANA))
+            .anadirLinea(Ejemplos.linea(SECRETO))
+        val conAnulada = c.copy(lineas = c.lineas.map {
+            if (it.productoId == SECRETO.id) it.copy(estado = EstadoLinea.ANULADA) else it
+        })
+        assertEquals(Cents.of(1, 50), conAnulada.total())
+        assertEquals(1, conAnulada.lineasVivas.size)
+    }
+
+    @Test
+    fun `la versión esperada tiene que coincidir`() {
+        esperaError<ErrorCuenta.CuentaModificada> { Ejemplos.mesaI1().exigirVersion(3) }
+    }
+}
+```
+
+- [ ] **Step 3: Comprobar que fallan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.domain.cuenta.CuentaTest"`
+Expected: FAIL de compilación («Unresolved reference: Cuenta»).
+
+- [ ] **Step 4: Escribir los estados**
+
+`app/src/main/java/es/laterraza/tpv/domain/cuenta/Estados.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.cuenta
+
+// En el dominio son `enum` para que el compilador obligue a tratar todos los
+// casos. En la base se guardan como texto (ver docs/modelo-datos.md, «Estados
+// como String, no como enum»): la conversión está en data/repo/Mapeos.kt.
+
+enum class TipoCuenta { MESA, BARRA }
+
+enum class EstadoCuenta {
+    ABIERTA, PRECUENTA, COBRADA, ANULADA;
+
+    /** Una cuenta viva todavía admite cambios y ocupa su mesa. */
+    val viva: Boolean get() = this == ABIERTA || this == PRECUENTA
+}
+
+enum class EstadoLinea { PENDIENTE, EN_ESPERA, MARCHADA, SERVIDA, ANULADA }
+
+/** Si el producto de una línea anulada se llegó a gastar. En la fase 5 será una merma. */
+enum class Gastado { SI, NO, SEGUN_ESTADO }
+
+enum class TipoComanda { COMANDA, MARCHA, ANULACION }
+```
+
+- [ ] **Step 5: Escribir los errores**
+
+`app/src/main/java/es/laterraza/tpv/domain/cuenta/ErrorCuenta.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.cuenta
+
+import es.laterraza.tpv.domain.money.Cents
+
+/**
+ * Errores de negocio. Son excepciones, y no un `Result`, por una razón
+ * concreta: dentro de una transacción de Room una excepción deshace todo lo
+ * escrito. Un error de negocio a mitad de un cobro no puede dejar media venta.
+ *
+ * El mensaje es el que ve el camarero.
+ */
+sealed class ErrorCuenta(mensaje: String) : Exception(mensaje) {
+
+    class MesaOcupada(val mesa: String) :
+        ErrorCuenta("La mesa $mesa ya tiene una cuenta abierta")
+
+    class CuentaModificada(val esperada: Long, val actual: Long) :
+        ErrorCuenta("La cuenta ha cambiado desde otro sitio; revisa los cambios y repite")
+
+    class MotivoObligatorio(detalle: String) : ErrorCuenta(detalle)
+
+    class TransicionInvalida(detalle: String) : ErrorCuenta(detalle)
+
+    class ImporteInsuficiente(val total: Cents, val entregado: Cents) :
+        ErrorCuenta("Faltan ${(total - entregado).format()}: entregado ${entregado.format()}, total ${total.format()}")
+
+    class LineasSinEnviar(val cuantas: Int) :
+        ErrorCuenta("Quedan $cuantas líneas sin enviar: envíalas o anúlalas antes de cobrar")
+
+    class NombreObligatorio : ErrorCuenta("La cuenta de barra necesita un nombre o un apodo")
+
+    class NoEncontrado(que: String) : ErrorCuenta("No existe $que")
+}
+```
+
+- [ ] **Step 6: Escribir el actor y la anulación**
+
+`app/src/main/java/es/laterraza/tpv/domain/cuenta/Actor.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.cuenta
+
+/** Quién hace algo y desde qué dispositivo. Todo cambio lo lleva. */
+data class Actor(val empleadoId: String, val dispositivoId: String)
+
+/** Datos de una anulación: nada se borra, se anula con motivo, con quién y con cuándo. */
+data class Anulacion(val ts: Long, val motivoId: String, val nota: String?, val empleadoId: String)
+```
+
+- [ ] **Step 7: Escribir el motivo de anulación**
+
+`app/src/main/java/es/laterraza/tpv/domain/cuenta/MotivoAnulacion.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.cuenta
+
+/** Motivo de la lista cerrada `void_reasons`. */
+data class MotivoAnulacion(
+    val id: String,
+    val texto: String,
+    val gastado: Gastado,
+    val exigeNota: Boolean,
+    val orden: Int = 0,
+) {
+    /**
+     * Si el producto se gastó. Con SEGUN_ESTADO, se gastó si la cocina o la
+     * barra ya lo estaban preparando o lo habían servido.
+     */
+    fun seGasto(estado: EstadoLinea): Boolean = when (gastado) {
+        Gastado.SI -> true
+        Gastado.NO -> false
+        Gastado.SEGUN_ESTADO -> estado == EstadoLinea.MARCHADA || estado == EstadoLinea.SERVIDA
+    }
+
+    /** Devuelve la nota limpia, o null; falla si el motivo la exige y no la hay. */
+    fun validarNota(nota: String?): String? {
+        val limpia = nota?.trim()?.takeIf { it.isNotEmpty() }
+        if (exigeNota && limpia == null) {
+            throw ErrorCuenta.MotivoObligatorio("El motivo «$texto» exige una nota")
+        }
+        return limpia
+    }
+}
+```
+
+- [ ] **Step 8: Escribir la línea**
+
+`app/src/main/java/es/laterraza/tpv/domain/cuenta/LineaCuenta.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.cuenta
+
+import es.laterraza.tpv.domain.carta.Formato
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+
+/**
+ * Línea de una cuenta.
+ *
+ * Nombre, formato, precio, coste e IVA son **instantáneas**: si la carta cambia
+ * después, lo ya pedido no cambia (ver la especificación, §2.3).
+ */
+data class LineaCuenta(
+    val id: String,
+    val productoId: String,
+    val formatoId: String,
+    val nombre: String,
+    val nombreFormato: String,
+    val cantidad: Int,
+    val precioUnitario: Cents,
+    val costeUnitario: Cents?,
+    val iva: VatRate,
+    val nota: String?,
+    val paseId: String,
+    val puestoId: String,
+    val creadaTs: Long,
+    val creadaPor: Actor,
+    val estado: EstadoLinea = EstadoLinea.PENDIENTE,
+    val esInvitacion: Boolean = false,
+    val motivoInvitacion: String? = null,
+    val enviadaTs: Long? = null,
+    val marchadaTs: Long? = null,
+    val anulacion: Anulacion? = null,
+) {
+    init {
+        require(cantidad > 0) { "La cantidad tiene que ser positiva: $cantidad" }
+    }
+
+    val viva: Boolean get() = estado != EstadoLinea.ANULADA
+
+    /** Lo que suma a la cuenta. Una anulada no suma; una invitada suma 0 porque su precio ya es 0. */
+    val importe: Cents get() = if (viva) precioUnitario * cantidad else Cents.ZERO
+
+    companion object {
+        fun nueva(
+            id: String,
+            producto: Producto,
+            formato: Formato,
+            cantidad: Int,
+            nota: String?,
+            ts: Long,
+            actor: Actor,
+        ) = LineaCuenta(
+            id = id,
+            productoId = producto.id,
+            formatoId = formato.id,
+            nombre = producto.nombre,
+            nombreFormato = formato.nombre,
+            cantidad = cantidad,
+            precioUnitario = formato.precio,
+            costeUnitario = formato.coste,
+            iva = producto.iva,
+            nota = nota?.trim()?.takeIf { it.isNotEmpty() },
+            paseId = producto.paseId,
+            puestoId = producto.puestoId,
+            creadaTs = ts,
+            creadaPor = actor,
+        )
+    }
+}
+```
+
+- [ ] **Step 9: Escribir la cuenta**
+
+`app/src/main/java/es/laterraza/tpv/domain/cuenta/Cuenta.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.cuenta
+
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.sala.Mesa
+
+/**
+ * Cuenta de una mesa o de un cliente de barra.
+ *
+ * Es inmutable: cada operación devuelve una cuenta nueva con `version + 1`. Los
+ * casos de uso guardan comparando la versión que leyeron con la de la base, y
+ * así dos dispositivos no se pisan los cambios sin enterarse.
+ */
+data class Cuenta(
+    val id: String,
+    val tipo: TipoCuenta,
+    val mesaId: String?,
+    val zonaId: String,
+    /** Nombre de pila o apodo. Solo en barra; se borra al cerrar la cuenta. */
+    val nombre: String?,
+    val comensales: Int?,
+    val estado: EstadoCuenta,
+    val version: Long,
+    val abiertaTs: Long,
+    val abiertaPor: Actor,
+    val primerEnvioTs: Long? = null,
+    val precuentaTs: Long? = null,
+    val cerradaTs: Long? = null,
+    val ventaId: String? = null,
+    val anulacion: Anulacion? = null,
+    val lineas: List<LineaCuenta> = emptyList(),
+) {
+    val lineasVivas: List<LineaCuenta> get() = lineas.filter { it.viva }
+
+    fun total(): Cents = lineas.fold(Cents.ZERO) { acc, l -> acc + l.importe }
+
+    fun linea(id: String): LineaCuenta =
+        lineas.firstOrNull { it.id == id } ?: throw ErrorCuenta.NoEncontrado("la línea $id")
+
+    fun exigirVersion(esperada: Long) {
+        if (version != esperada) throw ErrorCuenta.CuentaModificada(esperada, version)
+    }
+
+    /** Añade una línea. Si la cuenta estaba en PRECUENTA, vuelve a ABIERTA. */
+    fun anadirLinea(linea: LineaCuenta): Cuenta {
+        exigirViva("añadir una línea")
+        if (linea.estado != EstadoLinea.PENDIENTE) {
+            throw ErrorCuenta.TransicionInvalida("Una línea nueva empieza sin enviar")
+        }
+        return copy(estado = EstadoCuenta.ABIERTA, lineas = lineas + linea).siguienteVersion()
+    }
+
+    /** Cambia la nota de una línea. Solo antes de enviarla: lo enviado ya está en cocina. */
+    fun anotar(lineaId: String, nota: String?): Cuenta {
+        exigirViva("cambiar una nota")
+        val l = linea(lineaId)
+        if (l.estado != EstadoLinea.PENDIENTE) {
+            throw ErrorCuenta.TransicionInvalida("La nota solo se cambia antes de enviar")
+        }
+        return copy(lineas = reemplazar(l.copy(nota = nota?.trim()?.takeIf { it.isNotEmpty() })))
+            .siguienteVersion()
+    }
+
+    /**
+     * Invita una línea: precio 0 y el motivo. El precio original no se pierde,
+     * queda en el evento de auditoría que escribe el caso de uso.
+     */
+    fun invitar(lineaId: String, motivo: String): Cuenta {
+        exigirViva("invitar")
+        val limpio = motivo.trim()
+        if (limpio.isEmpty()) throw ErrorCuenta.MotivoObligatorio("La invitación necesita un motivo")
+        val l = linea(lineaId)
+        if (!l.viva || l.esInvitacion) {
+            throw ErrorCuenta.TransicionInvalida("La línea ${l.nombre} no se puede invitar")
+        }
+        val invitada = l.copy(precioUnitario = Cents.ZERO, esInvitacion = true, motivoInvitacion = limpio)
+        return copy(lineas = reemplazar(invitada)).siguienteVersion()
+    }
+
+    fun pedirPrecuenta(ts: Long): Cuenta {
+        exigirViva("pedir la precuenta")
+        if (lineasVivas.isEmpty()) throw ErrorCuenta.TransicionInvalida("La cuenta no tiene nada que cobrar")
+        return copy(estado = EstadoCuenta.PRECUENTA, precuentaTs = ts).siguienteVersion()
+    }
+
+    /**
+     * Cierra la cuenta como cobrada. Exige que no quede nada sin enviar: lo
+     * pendiente o se envía o se anula, para que la cocina y la venta cuadren.
+     */
+    fun cobrar(ventaId: String, ts: Long): Cuenta {
+        exigirViva("cobrar")
+        val pendientes = lineas.count { it.estado == EstadoLinea.PENDIENTE }
+        if (pendientes > 0) throw ErrorCuenta.LineasSinEnviar(pendientes)
+        if (lineasVivas.isEmpty()) throw ErrorCuenta.TransicionInvalida("La cuenta no tiene nada que cobrar")
+        // El nombre de barra es un dato personal que ya no hace falta: se
+        // olvida al cerrar (RGPD, minimización de datos). Nunca va al ticket.
+        return copy(estado = EstadoCuenta.COBRADA, cerradaTs = ts, ventaId = ventaId, nombre = null)
+            .siguienteVersion()
+    }
+
+    private fun exigirViva(accion: String) {
+        if (!estado.viva) throw ErrorCuenta.TransicionInvalida("No se puede $accion en una cuenta ${estado.name}")
+    }
+
+    private fun reemplazar(nueva: LineaCuenta) = lineas.map { if (it.id == nueva.id) nueva else it }
+
+    private fun siguienteVersion() = copy(version = version + 1)
+
+    companion object {
+        const val LIMITE_NOMBRE = 20
+
+        fun deMesa(id: String, mesa: Mesa, comensales: Int?, ts: Long, actor: Actor): Cuenta {
+            if (comensales != null && comensales <= 0) {
+                throw ErrorCuenta.TransicionInvalida("Los comensales tienen que ser al menos 1")
+            }
+            return Cuenta(
+                id = id, tipo = TipoCuenta.MESA, mesaId = mesa.id, zonaId = mesa.zonaId,
+                nombre = null, comensales = comensales, estado = EstadoCuenta.ABIERTA,
+                version = 0, abiertaTs = ts, abiertaPor = actor,
+            )
+        }
+
+        fun deBarra(id: String, zonaId: String, nombre: String, ts: Long, actor: Actor): Cuenta {
+            val limpio = nombre.trim().take(LIMITE_NOMBRE)
+            if (limpio.isEmpty()) throw ErrorCuenta.NombreObligatorio()
+            return Cuenta(
+                id = id, tipo = TipoCuenta.BARRA, mesaId = null, zonaId = zonaId,
+                nombre = limpio, comensales = null, estado = EstadoCuenta.ABIERTA,
+                version = 0, abiertaTs = ts, abiertaPor = actor,
+            )
+        }
+    }
+}
+```
+
+- [ ] **Step 10: Comprobar que pasan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.domain.cuenta.CuentaTest"`
+Expected: PASS (18 pruebas).
+
+- [ ] **Step 11: Commit**
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/domain/cuenta app/src/test/java/es/laterraza/tpv/domain/Ejemplos.kt app/src/test/java/es/laterraza/tpv/domain/cuenta
+git commit -m "Cuenta inmutable con versión, líneas e invitaciones
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 4: Envío, pases, anulaciones y comandas por puesto
+
+**Files:**
+- Create: `app/src/main/java/es/laterraza/tpv/domain/cuenta/ComandaPuesto.kt`
+- Modify: `app/src/main/java/es/laterraza/tpv/domain/cuenta/Cuenta.kt` (métodos nuevos antes de `private fun exigirViva`)
+- Test: `app/src/test/java/es/laterraza/tpv/domain/cuenta/EnvioTest.kt`
+
+**Interfaces:**
+- Consumes: `Cuenta`, `LineaCuenta`, `MotivoAnulacion`, `Actor`, `Anulacion` (tarea 3); `Pase`, `Puesto` (tarea 2).
+- Produces:
+  - `data class LineaComanda(val lineaId: String, val formatoId: String, val nombre: String, val nombreFormato: String, val cantidad: Int, val nota: String?)` con `LineaComanda.de(linea: LineaCuenta)`.
+  - `data class FilaComanda(val nombre: String, val nombreFormato: String, val cantidad: Int, val nota: String?)`
+  - `data class ComandaPuesto(val id: String, val cuentaId: String, val puestoId: String, val tipo: TipoComanda, val ts: Long, val empleadoId: String, val lineas: List<LineaComanda>)` con `agrupada(): List<FilaComanda>`.
+  - `data class Cambio(val cuenta: Cuenta, val comandas: List<ComandaPuesto> = emptyList())`
+  - En `Cuenta`: `enviar(pases: Map<String, Pase>, puestos: Map<String, Puesto>, ts: Long, actor: Actor, nuevoId: () -> String): Cambio`, `marcharPase(paseId: String, ts: Long, actor: Actor, nuevoId: () -> String): Cambio`, `marcarServida(lineaId: String): Cuenta`, `anularLinea(lineaId: String, motivo: MotivoAnulacion, nota: String?, ts: Long, actor: Actor, nuevoId: () -> String): Cambio`, `anular(motivo: MotivoAnulacion, nota: String?, ts: Long, actor: Actor, nuevoId: () -> String): Cambio`, `pasesEnEspera(): Set<String>`.
+
+- [ ] **Step 1: Escribir las pruebas que fallan**
+
+`app/src/test/java/es/laterraza/tpv/domain/cuenta/EnvioTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.cuenta
+
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.Ejemplos.ACTOR
+import es.laterraza.tpv.domain.Ejemplos.CANA
+import es.laterraza.tpv.domain.Ejemplos.COCINA
+import es.laterraza.tpv.domain.Ejemplos.ENSALADA
+import es.laterraza.tpv.domain.Ejemplos.PUESTO_BARRA
+import es.laterraza.tpv.domain.Ejemplos.SECRETO
+import es.laterraza.tpv.domain.Ejemplos.SEGUNDOS
+import es.laterraza.tpv.domain.Ejemplos.T0
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.esperaError
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EnvioTest {
+
+    private val ids = Ejemplos.ids()
+
+    private fun enviar(c: Cuenta, ts: Long = T0 + 1) =
+        c.enviar(Ejemplos.PASES, Ejemplos.PUESTOS, ts, ACTOR, ids)
+
+    @Test
+    fun `al enviar, cada línea pasa al estado que marca su pase`() {
+        val cana = Ejemplos.linea(CANA)
+        val secreto = Ejemplos.linea(SECRETO)
+        val r = enviar(Ejemplos.mesaI1().anadirLinea(cana).anadirLinea(secreto))
+        assertEquals(EstadoLinea.MARCHADA, r.cuenta.linea(cana.id).estado)
+        assertEquals(EstadoLinea.EN_ESPERA, r.cuenta.linea(secreto.id).estado)
+        assertEquals(T0 + 1, r.cuenta.linea(secreto.id).enviadaTs)
+        assertEquals(T0 + 1, r.cuenta.primerEnvioTs)
+        assertEquals(setOf(SEGUNDOS.id), r.cuenta.pasesEnEspera())
+    }
+
+    @Test
+    fun `se crea una comanda por puesto`() {
+        val r = enviar(Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(CANA)).anadirLinea(Ejemplos.linea(SECRETO)))
+        assertEquals(setOf(PUESTO_BARRA.id, COCINA.id), r.comandas.map { it.puestoId }.toSet())
+        assertTrue(r.comandas.all { it.tipo == TipoComanda.COMANDA })
+    }
+
+    @Test
+    fun `el primer envío no se sobrescribe`() {
+        val primera = enviar(Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(CANA)), ts = T0 + 1).cuenta
+        val segunda = enviar(primera.anadirLinea(Ejemplos.linea(CANA)), ts = T0 + 50).cuenta
+        assertEquals(T0 + 1, segunda.primerEnvioTs)
+    }
+
+    @Test
+    fun `en barra, la bebida que sirve el barman no genera comanda`() {
+        val cana = Ejemplos.linea(CANA)
+        val ensalada = Ejemplos.linea(ENSALADA)
+        val r = enviar(Ejemplos.barra().anadirLinea(cana).anadirLinea(ensalada))
+        assertEquals(EstadoLinea.SERVIDA, r.cuenta.linea(cana.id).estado)
+        assertEquals(EstadoLinea.MARCHADA, r.cuenta.linea(ensalada.id).estado)
+        assertEquals(listOf(COCINA.id), r.comandas.map { it.puestoId })
+    }
+
+    @Test
+    fun `sin nada pendiente no se envía`() {
+        esperaError<ErrorCuenta.TransicionInvalida> { enviar(Ejemplos.mesaI1()) }
+    }
+
+    @Test
+    fun `marchar un pase pasa a marchada lo que esperaba y avisa al puesto`() {
+        val secreto = Ejemplos.linea(SECRETO)
+        val enviada = enviar(Ejemplos.mesaI1().anadirLinea(secreto)).cuenta
+        val r = enviada.marcharPase(SEGUNDOS.id, T0 + 2, ACTOR, ids)
+        assertEquals(EstadoLinea.MARCHADA, r.cuenta.linea(secreto.id).estado)
+        assertEquals(T0 + 2, r.cuenta.linea(secreto.id).marchadaTs)
+        assertEquals(TipoComanda.MARCHA, r.comandas.single().tipo)
+        assertEquals(COCINA.id, r.comandas.single().puestoId)
+        assertEquals(enviada.version + 1, r.cuenta.version)
+    }
+
+    @Test
+    fun `marchar un pase sin nada en espera falla`() {
+        esperaError<ErrorCuenta.TransicionInvalida> {
+            Ejemplos.mesaI1().marcharPase(SEGUNDOS.id, T0, ACTOR, ids)
+        }
+    }
+
+    @Test
+    fun `solo se sirve lo que está marchado`() {
+        val cana = Ejemplos.linea(CANA)
+        val secreto = Ejemplos.linea(SECRETO)
+        val enviada = enviar(Ejemplos.mesaI1().anadirLinea(cana).anadirLinea(secreto)).cuenta
+        assertEquals(EstadoLinea.SERVIDA, enviada.marcarServida(cana.id).linea(cana.id).estado)
+        esperaError<ErrorCuenta.TransicionInvalida> { enviada.marcarServida(secreto.id) }
+    }
+
+    @Test
+    fun `anular una línea pendiente no avisa a nadie y la conserva`() {
+        val cana = Ejemplos.linea(CANA)
+        val r = Ejemplos.mesaI1().anadirLinea(cana)
+            .anularLinea(cana.id, Ejemplos.ERROR_AL_PEDIR, null, T0 + 3, ACTOR, ids)
+        val anulada = r.cuenta.linea(cana.id)
+        assertEquals(EstadoLinea.ANULADA, anulada.estado)
+        assertEquals(Anulacion(T0 + 3, "vr-error-pedir", null, ACTOR.empleadoId), anulada.anulacion)
+        assertTrue(r.comandas.isEmpty())
+        assertEquals(Cents.ZERO, r.cuenta.total())
+    }
+
+    @Test
+    fun `anular una línea marchada manda un NO PREPARAR a su puesto`() {
+        val cana = Ejemplos.linea(CANA)
+        val enviada = enviar(Ejemplos.mesaI1().anadirLinea(cana)).cuenta
+        val r = enviada.anularLinea(cana.id, Ejemplos.ROTURA, null, T0 + 3, ACTOR, ids)
+        val aviso = r.comandas.single()
+        assertEquals(TipoComanda.ANULACION, aviso.tipo)
+        assertEquals(PUESTO_BARRA.id, aviso.puestoId)
+        assertEquals(cana.id, aviso.lineas.single().lineaId)
+    }
+
+    @Test
+    fun `el motivo Otro exige nota`() {
+        val cana = Ejemplos.linea(CANA)
+        val c = Ejemplos.mesaI1().anadirLinea(cana)
+        esperaError<ErrorCuenta.MotivoObligatorio> { c.anularLinea(cana.id, Ejemplos.OTRO, "  ", T0, ACTOR, ids) }
+        val r = c.anularLinea(cana.id, Ejemplos.OTRO, " Se equivocó de mesa ", T0, ACTOR, ids)
+        assertEquals("Se equivocó de mesa", r.cuenta.linea(cana.id).anulacion?.nota)
+    }
+
+    @Test
+    fun `una línea anulada no se vuelve a anular`() {
+        val cana = Ejemplos.linea(CANA)
+        val c = Ejemplos.mesaI1().anadirLinea(cana)
+            .anularLinea(cana.id, Ejemplos.ERROR_AL_PEDIR, null, T0, ACTOR, ids).cuenta
+        esperaError<ErrorCuenta.TransicionInvalida> {
+            c.anularLinea(cana.id, Ejemplos.ERROR_AL_PEDIR, null, T0, ACTOR, ids)
+        }
+    }
+
+    @Test
+    fun `anular la cuenta anula todas sus líneas vivas con el mismo motivo`() {
+        val cana = Ejemplos.linea(CANA)
+        val secreto = Ejemplos.linea(SECRETO)
+        val enviada = enviar(Ejemplos.barra().anadirLinea(cana).anadirLinea(secreto)).cuenta
+        val r = enviada.anular(Ejemplos.CAMBIO_DE_IDEA, null, T0 + 9, ACTOR, ids)
+        assertEquals(EstadoCuenta.ANULADA, r.cuenta.estado)
+        assertEquals(T0 + 9, r.cuenta.cerradaTs)
+        assertTrue(r.cuenta.lineas.all { it.estado == EstadoLinea.ANULADA && it.anulacion?.motivoId == "vr-cambio-idea" })
+        assertEquals(null, r.cuenta.nombre)
+        // La caña de barra se sirvió sin comanda; solo el secreto, en espera en cocina, recibe el NO PREPARAR.
+        assertEquals(listOf(COCINA.id), r.comandas.map { it.puestoId })
+        assertTrue(r.comandas.all { it.tipo == TipoComanda.ANULACION })
+    }
+
+    @Test
+    fun `la comanda agrupa mismo producto, formato y nota`() {
+        val comanda = ComandaPuesto(
+            id = "c", cuentaId = "cuenta", puestoId = COCINA.id, tipo = TipoComanda.COMANDA,
+            ts = T0, empleadoId = "e",
+            lineas = listOf(
+                LineaComanda("l1", "fmt-secreto-plato", "Secreto ibérico", "Plato", 1, null),
+                LineaComanda("l2", "fmt-secreto-plato", "Secreto ibérico", "Plato", 2, null),
+                LineaComanda("l3", "fmt-secreto-plato", "Secreto ibérico", "Plato", 1, "Poco hecho"),
+                LineaComanda("l4", "fmt-secreto-racion", "Secreto ibérico", "Ración", 1, null),
+            ),
+        )
+        assertEquals(
+            listOf(
+                FilaComanda("Secreto ibérico", "Plato", 3, null),
+                FilaComanda("Secreto ibérico", "Plato", 1, "Poco hecho"),
+                FilaComanda("Secreto ibérico", "Ración", 1, null),
+            ),
+            comanda.agrupada(),
+        )
+    }
+
+    @Test
+    fun `si se gastó depende del motivo y del estado de la línea`() {
+        assertTrue(Ejemplos.ROTURA.seGasto(EstadoLinea.PENDIENTE))
+        assertFalse(Ejemplos.ERROR_AL_PEDIR.seGasto(EstadoLinea.SERVIDA))
+        assertFalse(Ejemplos.CAMBIO_DE_IDEA.seGasto(EstadoLinea.EN_ESPERA))
+        assertTrue(Ejemplos.CAMBIO_DE_IDEA.seGasto(EstadoLinea.MARCHADA))
+    }
+}
+```
+
+- [ ] **Step 2: Comprobar que fallan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.domain.cuenta.EnvioTest"`
+Expected: FAIL de compilación («Unresolved reference: enviar», «Unresolved reference: ComandaPuesto»).
+
+- [ ] **Step 3: Escribir las comandas**
+
+`app/src/main/java/es/laterraza/tpv/domain/cuenta/ComandaPuesto.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.cuenta
+
+/**
+ * Comanda, marcha o anulación para un puesto. En la fase 1 se guarda sin
+ * imprimir; deja constancia de qué se mandó a cada puesto y la fase 2 imprimirá
+ * a partir de ella.
+ */
+data class ComandaPuesto(
+    val id: String,
+    val cuentaId: String,
+    val puestoId: String,
+    val tipo: TipoComanda,
+    val ts: Long,
+    val empleadoId: String,
+    val lineas: List<LineaComanda>,
+) {
+    init {
+        require(lineas.isNotEmpty()) { "Una comanda sin líneas no se manda" }
+    }
+
+    /** Como se imprimirá: mismo producto, formato y nota en una sola fila, en el orden en que se pidió. */
+    fun agrupada(): List<FilaComanda> =
+        lineas.groupBy { it.formatoId to it.nota }.values.map { grupo ->
+            val primera = grupo.first()
+            FilaComanda(primera.nombre, primera.nombreFormato, grupo.sumOf { it.cantidad }, primera.nota)
+        }
+}
+
+data class LineaComanda(
+    val lineaId: String,
+    val formatoId: String,
+    val nombre: String,
+    val nombreFormato: String,
+    val cantidad: Int,
+    val nota: String?,
+) {
+    companion object {
+        fun de(l: LineaCuenta) = LineaComanda(l.id, l.formatoId, l.nombre, l.nombreFormato, l.cantidad, l.nota)
+    }
+}
+
+data class FilaComanda(val nombre: String, val nombreFormato: String, val cantidad: Int, val nota: String?)
+
+/** Resultado de una operación: la cuenta nueva y lo que hay que avisar a los puestos. */
+data class Cambio(val cuenta: Cuenta, val comandas: List<ComandaPuesto> = emptyList())
+```
+
+- [ ] **Step 4: Añadir las operaciones a la cuenta**
+
+En `app/src/main/java/es/laterraza/tpv/domain/cuenta/Cuenta.kt`, añadir el import:
+
+```kotlin
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.sala.Puesto
+```
+
+E insertar justo antes de `private fun exigirViva(accion: String)`:
+
+```kotlin
+    /** Pases que tienen algo EN_ESPERA, para el botón «Marchar pase». */
+    fun pasesEnEspera(): Set<String> =
+        lineas.filter { it.estado == EstadoLinea.EN_ESPERA }.map { it.paseId }.toSet()
+
+    /**
+     * Envía lo PENDIENTE. Cada línea pasa a:
+     * - SERVIDA, en una cuenta de barra cuyo puesto no avisa de los pedidos de
+     *   barra (la bebida que sirve el barman en el momento);
+     * - MARCHADA, si su pase marcha al enviar;
+     * - EN_ESPERA, si no.
+     *
+     * Crea una comanda por puesto con todo lo enviado salvo lo servido en el acto.
+     */
+    fun enviar(
+        pases: Map<String, Pase>,
+        puestos: Map<String, Puesto>,
+        ts: Long,
+        actor: Actor,
+        nuevoId: () -> String,
+    ): Cambio {
+        exigirViva("enviar")
+        val pendientes = lineas.filter { it.estado == EstadoLinea.PENDIENTE }
+        if (pendientes.isEmpty()) throw ErrorCuenta.TransicionInvalida("No hay nada pendiente de enviar")
+
+        fun servidaEnElActo(l: LineaCuenta): Boolean {
+            val puesto = puestos[l.puestoId] ?: throw ErrorCuenta.NoEncontrado("el puesto ${l.puestoId}")
+            return tipo == TipoCuenta.BARRA && !puesto.avisaPedidosBarra
+        }
+
+        val enviadas = lineas.map { l ->
+            when {
+                l.estado != EstadoLinea.PENDIENTE -> l
+                servidaEnElActo(l) -> l.copy(estado = EstadoLinea.SERVIDA, enviadaTs = ts)
+                (pases[l.paseId] ?: throw ErrorCuenta.NoEncontrado("el pase ${l.paseId}")).marchaAlEnviar ->
+                    l.copy(estado = EstadoLinea.MARCHADA, enviadaTs = ts, marchadaTs = ts)
+                else -> l.copy(estado = EstadoLinea.EN_ESPERA, enviadaTs = ts)
+            }
+        }
+        val comandas = comandasPorPuesto(pendientes.filterNot(::servidaEnElActo), TipoComanda.COMANDA, ts, actor, nuevoId)
+        return Cambio(copy(lineas = enviadas, primerEnvioTs = primerEnvioTs ?: ts).siguienteVersion(), comandas)
+    }
+
+    /** Marcha un pase: lo EN_ESPERA de ese pase pasa a MARCHADA y se avisa a cada puesto. */
+    fun marcharPase(paseId: String, ts: Long, actor: Actor, nuevoId: () -> String): Cambio {
+        exigirViva("marchar un pase")
+        val enEspera = lineas.filter { it.estado == EstadoLinea.EN_ESPERA && it.paseId == paseId }
+        if (enEspera.isEmpty()) throw ErrorCuenta.TransicionInvalida("No hay nada en espera en ese pase")
+        val ids = enEspera.map { it.id }.toSet()
+        val marchadas = lineas.map {
+            if (it.id in ids) it.copy(estado = EstadoLinea.MARCHADA, marchadaTs = ts) else it
+        }
+        return Cambio(
+            copy(lineas = marchadas).siguienteVersion(),
+            comandasPorPuesto(enEspera, TipoComanda.MARCHA, ts, actor, nuevoId),
+        )
+    }
+
+    fun marcarServida(lineaId: String): Cuenta {
+        exigirViva("servir")
+        val l = linea(lineaId)
+        if (l.estado != EstadoLinea.MARCHADA) {
+            throw ErrorCuenta.TransicionInvalida("Solo se sirve lo que está marchado")
+        }
+        return copy(lineas = reemplazar(l.copy(estado = EstadoLinea.SERVIDA))).siguienteVersion()
+    }
+
+    /**
+     * Anula una línea con motivo; nunca se borra. Si el puesto ya la estaba
+     * esperando o preparando, se le manda una ANULACION («NO PREPARAR»).
+     */
+    fun anularLinea(
+        lineaId: String,
+        motivo: MotivoAnulacion,
+        nota: String?,
+        ts: Long,
+        actor: Actor,
+        nuevoId: () -> String,
+    ): Cambio {
+        exigirViva("anular una línea")
+        val l = linea(lineaId)
+        if (!l.viva) throw ErrorCuenta.TransicionInvalida("La línea ya está anulada")
+        val anulada = l.copy(
+            estado = EstadoLinea.ANULADA,
+            anulacion = Anulacion(ts, motivo.id, motivo.validarNota(nota), actor.empleadoId),
+        )
+        val avisos = if (l.estado in AVISAN_AL_PUESTO) {
+            comandasPorPuesto(listOf(l), TipoComanda.ANULACION, ts, actor, nuevoId)
+        } else {
+            emptyList()
+        }
+        return Cambio(copy(lineas = reemplazar(anulada)).siguienteVersion(), avisos)
+    }
+
+    /** Anula la cuenta entera y todas sus líneas vivas con el mismo motivo. */
+    fun anular(motivo: MotivoAnulacion, nota: String?, ts: Long, actor: Actor, nuevoId: () -> String): Cambio {
+        exigirViva("anular la cuenta")
+        val anulacion = Anulacion(ts, motivo.id, motivo.validarNota(nota), actor.empleadoId)
+        val avisar = lineas.filter { it.estado in AVISAN_AL_PUESTO }
+        val anuladas = lineas.map {
+            if (it.viva) it.copy(estado = EstadoLinea.ANULADA, anulacion = anulacion) else it
+        }
+        // También se olvida el nombre de barra, por lo mismo que al cobrar.
+        val cuenta = copy(
+            estado = EstadoCuenta.ANULADA, cerradaTs = ts, anulacion = anulacion,
+            nombre = null, lineas = anuladas,
+        ).siguienteVersion()
+        return Cambio(cuenta, comandasPorPuesto(avisar, TipoComanda.ANULACION, ts, actor, nuevoId))
+    }
+
+    private fun comandasPorPuesto(
+        de: List<LineaCuenta>,
+        tipo: TipoComanda,
+        ts: Long,
+        actor: Actor,
+        nuevoId: () -> String,
+    ): List<ComandaPuesto> =
+        de.groupBy { it.puestoId }.map { (puestoId, ls) ->
+            ComandaPuesto(nuevoId(), id, puestoId, tipo, ts, actor.empleadoId, ls.map(LineaComanda::de))
+        }
+```
+
+Y dentro de `companion object`, bajo `const val LIMITE_NOMBRE = 20`:
+
+```kotlin
+        /** Estados en los que el puesto ya tiene la línea y hay que avisarle si se anula. */
+        private val AVISAN_AL_PUESTO = setOf(EstadoLinea.EN_ESPERA, EstadoLinea.MARCHADA)
+```
+
+- [ ] **Step 5: Comprobar que pasan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.domain.cuenta.*"`
+Expected: PASS (las 18 de `CuentaTest` y las 15 de `EnvioTest`).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/domain/cuenta app/src/test/java/es/laterraza/tpv/domain/cuenta/EnvioTest.kt
+git commit -m "Envío por pases, anulaciones y comandas por puesto
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 5: Venta, IVA, pago y aviso de los 3.000 €
+
+**Files:**
+- Create: `app/src/main/java/es/laterraza/tpv/domain/venta/Desglose.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/domain/venta/Venta.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/domain/venta/VentaTest.kt`
+
+**Interfaces:**
+- Consumes: `Cuenta`, `LineaCuenta`, `Actor`, `ErrorCuenta.ImporteInsuficiente` (tarea 3); `Cents`, `VatRate`.
+- Produces:
+  - `data class DesgloseIva(val iva: VatRate, val base: Cents, val cuota: Cents, val total: Cents)`
+  - `fun desglosarIva(importes: List<Pair<VatRate, Cents>>): List<DesgloseIva>` y `fun Cuenta.desgloseIva(): List<DesgloseIva>`.
+  - `enum class MetodoPago { EFECTIVO, TARJETA, TARJETA_MANUAL, A_CUENTA }`
+  - `data class Pago(val metodo: MetodoPago, val importe: Cents, val entregado: Cents?, val cambio: Cents?)` con `Pago.efectivo(total, entregado)` y `Pago.cambio(total, entregado): Cents?`.
+  - `data class LineaVenta(val id: String, val productoId: String, val formatoId: String, val nombre: String, val nombreFormato: String, val cantidad: Int, val precioUnitario: Cents, val costeUnitario: Cents?, val iva: VatRate, val esInvitacion: Boolean)` con `val importe`.
+  - `data class Venta(val id: String, val serieId: String, val numero: Long, val cuentaId: String, val ts: Long, val empleadoId: String, val dispositivoId: String, val lineas: List<LineaVenta>, val pago: Pago)` con `ticket`, `total`, `desglose`, `base`, `cuota`, `superaLimiteSimplificada`, y en el `companion`: `LIMITE_SIMPLIFICADA`, `superaLimite(total)`, `numeroDeTicket(serie, numero)`, `deCuenta(cuenta, id, serieId, numero, ts, actor, pago, nuevoId)`.
+
+- [ ] **Step 1: Escribir las pruebas que fallan**
+
+`app/src/test/java/es/laterraza/tpv/domain/venta/VentaTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.venta
+
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.Ejemplos.ACTOR
+import es.laterraza.tpv.domain.Ejemplos.CANA
+import es.laterraza.tpv.domain.Ejemplos.ENSALADA
+import es.laterraza.tpv.domain.Ejemplos.SECRETO
+import es.laterraza.tpv.domain.Ejemplos.T0
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+import es.laterraza.tpv.esperaError
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VentaTest {
+
+    @Test
+    fun `el número de ticket lleva la serie y seis cifras`() {
+        assertEquals("T-000001", Venta.numeroDeTicket("T", 1))
+        assertEquals("T-123456", Venta.numeroDeTicket("T", 123_456))
+    }
+
+    @Test
+    fun `desglose de IVA con precios que ya lo incluyen`() {
+        val d = desglosarIva(listOf(VatRate.REDUCED to Cents.of(21))).single()
+        assertEquals(Cents(1909), d.base)
+        assertEquals(Cents(191), d.cuota)
+        assertEquals(Cents.of(21), d.total)
+    }
+
+    @Test
+    fun `cada tipo de IVA se desglosa por separado, de mayor a menor`() {
+        val d = desglosarIva(listOf(VatRate.REDUCED to Cents.of(11), VatRate.GENERAL to Cents.of(5)))
+        assertEquals(listOf(21, 10), d.map { it.iva.percent })
+        assertEquals(Cents(413), d[0].base)
+        assertEquals(Cents(87), d[0].cuota)
+        assertEquals(Cents(1000), d[1].base)
+        assertEquals(Cents(100), d[1].cuota)
+    }
+
+    @Test
+    fun `el IVA se calcula sobre la suma de cada tipo y no línea a línea`() {
+        // Línea a línea: 3 × 136 = 408. Sobre la suma: 450 / 1,10 = 409,09 → 409.
+        val d = desglosarIva(List(3) { VatRate.REDUCED to Cents.of(1, 50) }).single()
+        assertEquals(Cents(409), d.base)
+        assertEquals(Cents(41), d.cuota)
+    }
+
+    @Test
+    fun `el cambio es lo entregado menos el total`() {
+        val pago = Pago.efectivo(Cents.of(21), Cents.of(50))
+        assertEquals(MetodoPago.EFECTIVO, pago.metodo)
+        assertEquals(Cents.of(29), pago.cambio)
+        assertEquals(Cents.of(29), Pago.cambio(Cents.of(21), Cents.of(50)))
+        assertNull(Pago.cambio(Cents.of(21), Cents.of(20)))
+    }
+
+    @Test
+    fun `con menos dinero que el total no se cobra`() {
+        val e = esperaError<ErrorCuenta.ImporteInsuficiente> { Pago.efectivo(Cents.of(21), Cents.of(20)) }
+        assertEquals(Cents.of(21), e.total)
+    }
+
+    @Test
+    fun `el aviso de factura completa salta por encima de 3000 euros`() {
+        assertFalse(Venta.superaLimite(Cents.of(3000)))
+        assertTrue(Venta.superaLimite(Cents.of(3000, 1)))
+    }
+
+    @Test
+    fun `la venta copia solo las líneas vivas y conserva las invitaciones`() {
+        val cana = Ejemplos.linea(CANA, cantidad = 2)
+        val ensalada = Ejemplos.linea(ENSALADA)
+        val secreto = Ejemplos.linea(SECRETO)
+        val base = Ejemplos.mesaI1().anadirLinea(cana).anadirLinea(ensalada).anadirLinea(secreto)
+            .invitar(secreto.id, "Cumpleaños")
+        val cuenta = base.copy(lineas = base.lineas.map {
+            if (it.id == ensalada.id) it.copy(estado = EstadoLinea.ANULADA) else it.copy(estado = EstadoLinea.SERVIDA)
+        })
+        val ids = Ejemplos.ids()
+        val venta = Venta.deCuenta(
+            cuenta, id = "v1", serieId = "T", numero = 1, ts = T0, actor = ACTOR,
+            pago = Pago.efectivo(cuenta.total(), Cents.of(5)), nuevoId = ids,
+        )
+        assertEquals("T-000001", venta.ticket)
+        assertEquals(2, venta.lineas.size)
+        assertEquals(Cents.of(3), venta.total)
+        assertTrue(venta.lineas.single { it.productoId == SECRETO.id }.esInvitacion)
+        assertEquals(Cents.ZERO, venta.lineas.single { it.productoId == SECRETO.id }.importe)
+        assertEquals(venta.total, venta.base + venta.cuota)
+        assertEquals(cuenta.desgloseIva(), venta.desglose)
+    }
+
+    @Test
+    fun `el pago tiene que cuadrar con el total`() {
+        val cuenta = Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(CANA))
+        esperaError<IllegalArgumentException> {
+            Venta.deCuenta(cuenta, "v", "T", 1, T0, ACTOR, Pago.efectivo(Cents.of(9), Cents.of(10)), Ejemplos.ids())
+        }
+    }
+}
+```
+
+- [ ] **Step 2: Comprobar que fallan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.domain.venta.VentaTest"`
+Expected: FAIL de compilación («Unresolved reference: Venta»).
+
+- [ ] **Step 3: Escribir el desglose**
+
+`app/src/main/java/es/laterraza/tpv/domain/venta/Desglose.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.venta
+
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+
+data class DesgloseIva(val iva: VatRate, val base: Cents, val cuota: Cents, val total: Cents)
+
+/**
+ * Agrupa los importes (con IVA incluido) por tipo y descompone cada grupo.
+ *
+ * Se suma primero y se descompone después, no línea a línea: así el redondeo
+ * se hace una vez por tipo y base + cuota cuadran con el total del ticket.
+ */
+fun desglosarIva(importes: List<Pair<VatRate, Cents>>): List<DesgloseIva> =
+    importes
+        .groupBy({ it.first }, { it.second })
+        .map { (iva, cantidades) ->
+            val d = iva.splitIncludingVat(cantidades.fold(Cents.ZERO) { acc, c -> acc + c })
+            DesgloseIva(iva, d.net, d.tax, d.gross)
+        }
+        .sortedByDescending { it.iva.percent }
+
+fun Cuenta.desgloseIva(): List<DesgloseIva> = desglosarIva(lineasVivas.map { it.iva to it.importe })
+```
+
+- [ ] **Step 4: Escribir la venta y el pago**
+
+`app/src/main/java/es/laterraza/tpv/domain/venta/Venta.kt`:
+
+```kotlin
+package es.laterraza.tpv.domain.venta
+
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+import java.util.Locale
+
+/** `A_CUENTA` queda reservado para el fiado de la fase 4. En la fase 1 solo se usa EFECTIVO. */
+enum class MetodoPago { EFECTIVO, TARJETA, TARJETA_MANUAL, A_CUENTA }
+
+data class Pago(val metodo: MetodoPago, val importe: Cents, val entregado: Cents?, val cambio: Cents?) {
+    companion object {
+        fun efectivo(total: Cents, entregado: Cents): Pago {
+            if (entregado < total) throw ErrorCuenta.ImporteInsuficiente(total, entregado)
+            return Pago(MetodoPago.EFECTIVO, total, entregado, entregado - total)
+        }
+
+        /** El cambio que hay que dar, o null si todavía falta dinero. */
+        fun cambio(total: Cents, entregado: Cents): Cents? = if (entregado >= total) entregado - total else null
+    }
+}
+
+data class LineaVenta(
+    val id: String,
+    val productoId: String,
+    val formatoId: String,
+    val nombre: String,
+    val nombreFormato: String,
+    val cantidad: Int,
+    val precioUnitario: Cents,
+    val costeUnitario: Cents?,
+    val iva: VatRate,
+    val esInvitacion: Boolean,
+) {
+    val importe: Cents get() = precioUnitario * cantidad
+}
+
+/**
+ * Venta cobrada. Es inmutable: una vez emitida no se toca, se rectifica en una
+ * serie aparte (RD 1619/2012, arts. 6 y 15; fase 4).
+ */
+data class Venta(
+    val id: String,
+    val serieId: String,
+    val numero: Long,
+    val cuentaId: String,
+    val ts: Long,
+    val empleadoId: String,
+    val dispositivoId: String,
+    val lineas: List<LineaVenta>,
+    val pago: Pago,
+) {
+    val ticket: String get() = numeroDeTicket(serieId, numero)
+    val total: Cents get() = lineas.fold(Cents.ZERO) { acc, l -> acc + l.importe }
+    val desglose: List<DesgloseIva> get() = desglosarIva(lineas.map { it.iva to it.importe })
+    val base: Cents get() = desglose.fold(Cents.ZERO) { acc, d -> acc + d.base }
+    val cuota: Cents get() = desglose.fold(Cents.ZERO) { acc, d -> acc + d.cuota }
+    val superaLimiteSimplificada: Boolean get() = superaLimite(total)
+
+    companion object {
+        /**
+         * Límite de la factura simplificada en hostelería: RD 1619/2012, art.
+         * 4.2 (pendiente de verificar en el BOE). Por encima se avisa de que
+         * conviene una factura completa, pero no se impide cobrar.
+         */
+        val LIMITE_SIMPLIFICADA: Cents = Cents.of(3000)
+
+        fun superaLimite(total: Cents): Boolean = total > LIMITE_SIMPLIFICADA
+
+        fun numeroDeTicket(serie: String, numero: Long): String =
+            String.format(Locale.ROOT, "%s-%06d", serie, numero)
+
+        /** Crea la venta con las líneas vivas de la cuenta; las anuladas no se cobran. */
+        fun deCuenta(
+            cuenta: Cuenta,
+            id: String,
+            serieId: String,
+            numero: Long,
+            ts: Long,
+            actor: Actor,
+            pago: Pago,
+            nuevoId: () -> String,
+        ): Venta {
+            val lineas = cuenta.lineasVivas.map { l ->
+                LineaVenta(
+                    id = nuevoId(), productoId = l.productoId, formatoId = l.formatoId,
+                    nombre = l.nombre, nombreFormato = l.nombreFormato, cantidad = l.cantidad,
+                    precioUnitario = l.precioUnitario, costeUnitario = l.costeUnitario,
+                    iva = l.iva, esInvitacion = l.esInvitacion,
+                )
+            }
+            val venta = Venta(id, serieId, numero, cuenta.id, ts, actor.empleadoId, actor.dispositivoId, lineas, pago)
+            require(pago.importe == venta.total) {
+                "El pago (${pago.importe.format()}) no cuadra con el total (${venta.total.format()})"
+            }
+            return venta
+        }
+    }
+}
+```
+
+- [ ] **Step 5: Comprobar que pasan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.domain.*"`
+Expected: PASS (todo el dominio, incluidas las 9 nuevas de `VentaTest`).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/domain/venta app/src/test/java/es/laterraza/tpv/domain/venta
+git commit -m "Venta con desglose de IVA, pago en efectivo y aviso de 3.000 euros
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+
+---
+
+### Task 6: Puertos y casos de uso
+
+**Files:**
+- Create: `app/src/main/java/es/laterraza/tpv/application/Puertos.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/application/cuenta/EditorCuenta.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/application/cuenta/AbrirCuenta.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/application/cuenta/Pedir.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/application/cuenta/Anular.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/application/cuenta/Cobrar.kt`
+- Create: `app/src/test/java/es/laterraza/tpv/application/Fakes.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/application/PedirTest.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/application/AnularYCobrarTest.kt`
+
+**Interfaces:**
+- Consumes: todo el dominio de las tareas 2 a 5 (`Cuenta`, `LineaCuenta`, `Cambio`, `ComandaPuesto`, `MotivoAnulacion`, `ErrorCuenta`, `Actor`, `Venta`, `Pago`, `desgloseIva()`), y `Ejemplos` en las pruebas.
+- Produces (paquete `es.laterraza.tpv.application`):
+  - `interface Transaccion { suspend fun <T> ejecutar(bloque: suspend () -> T): T }`
+  - `interface Clock { fun ahora(): Long; fun inicioDelDia(ts: Long): Long }`
+  - `interface IdGenerator { fun nuevo(): String }`
+  - `interface CatalogRepository { fun observarCarta(): Flow<Carta>; fun observarSala(): Flow<PlanoSala>; suspend fun mesa(id: String): Mesa?; suspend fun producto(id: String): Producto?; suspend fun pases(): Map<String, Pase>; suspend fun puestos(): Map<String, Puesto>; suspend fun motivoAnulacion(id: String): MotivoAnulacion?; suspend fun motivosAnulacion(): List<MotivoAnulacion>; suspend fun zonaBarra(): Zona? }`
+  - `interface OrderRepository { fun observarAbiertas(): Flow<List<Cuenta>>; fun observarCuenta(id: String): Flow<Cuenta?>; suspend fun cuenta(id: String): Cuenta?; suspend fun abiertaDeMesa(mesaId: String): Cuenta?; suspend fun insertar(cuenta: Cuenta); suspend fun actualizar(cuenta: Cuenta, versionEsperada: Long); suspend fun insertarComandas(comandas: List<ComandaPuesto>) }`
+  - `interface SaleRepository { suspend fun siguienteNumero(serieId: String): Long; suspend fun registrar(venta: Venta); suspend fun venta(id: String): Venta? }`
+  - `interface AuditLog { suspend fun registrar(evento: EventoAuditoria); suspend fun eventosDe(tipoEntidad: String, entidadId: String): List<EventoAuditoria> }`
+  - `data class EventoAuditoria(id, ts, empleadoId, dispositivoId, tipo, tipoEntidad, entidadId, motivo: String?, datos: Map<String, String>)` y `object TipoEvento { LINEA_ANULADA, CUENTA_ANULADA, INVITACION, PRECUENTA_REABIERTA }`, `object TipoEntidad { CUENTA }`.
+  - Paquete `es.laterraza.tpv.application.cuenta`: `EditorCuenta.editar(cuentaId, versionEsperada, cambio: suspend (Cuenta) -> Cambio): Cuenta`; `AbrirCuentaMesa(mesaId, comensales: Int?): Cuenta`; `AbrirCuentaBarra(nombre): Cuenta`; `AnadirLinea(cuentaId, version, productoId, formatoId, cantidad = 1, nota = null): Cuenta`; `AnotarLinea(cuentaId, version, lineaId, nota): Cuenta`; `EnviarComanda(cuentaId, version): Cuenta`; `MarcharPase(cuentaId, version, paseId): Cuenta`; `MarcarServida(cuentaId, version, lineaId): Cuenta`; `PedirPrecuenta(cuentaId, version): Precuenta`; `AnularLinea(cuentaId, version, lineaId, motivoId, nota): Cuenta`; `Invitar(cuentaId, version, lineaId, motivo): Cuenta`; `AnularCuenta(cuentaId, version, motivoId, nota): Cuenta`; `CobrarEnEfectivo(cuentaId, version, entregado: Cents): Cobro`; `data class Cobro(venta: Venta, avisoFacturaCompleta: Boolean)`; `data class Precuenta(cuenta: Cuenta)`; `const val SERIE_TICKETS = "T"`. Todos se invocan con `operator fun invoke` y son `suspend`.
+  - En pruebas (`es.laterraza.tpv.application`): `class Escenario` con los fakes y todos los casos de uso ya construidos.
+
+Por qué los casos de uso reciben el `Actor` en el constructor: en la fase 1 solo hay un dispositivo (el Core) y un empleado (el Encargado). En la fase 3 el actor vendrá de la petición de cada comandera y pasará a ser un parámetro; cambiarlo entonces es mecánico.
+
+- [ ] **Step 1: Escribir los puertos**
+
+`app/src/main/java/es/laterraza/tpv/application/Puertos.kt`:
+
+```kotlin
+package es.laterraza.tpv.application
+
+import es.laterraza.tpv.domain.carta.Carta
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.ComandaPuesto
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.sala.PlanoSala
+import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.domain.sala.Zona
+import es.laterraza.tpv.domain.venta.Venta
+import kotlinx.coroutines.flow.Flow
+
+// Puertos de la aplicación. Los declara este paquete y los implementa data/:
+// así application/ no sabe nada de Room y se puede llevar tal cual al Core de
+// Windows. Flow es de kotlinx.coroutines, que también existe fuera de Android.
+
+/**
+ * Todo lo que se escribe dentro de [ejecutar] se guarda junto o no se guarda.
+ * Una excepción dentro del bloque lo deshace todo.
+ */
+interface Transaccion {
+    suspend fun <T> ejecutar(bloque: suspend () -> T): T
+}
+
+interface Clock {
+    /** Epoch millis UTC. */
+    fun ahora(): Long
+
+    /** Comienzo del día natural de [ts] en la zona del bar. */
+    fun inicioDelDia(ts: Long): Long
+}
+
+interface IdGenerator {
+    fun nuevo(): String
+}
+
+interface CatalogRepository {
+    fun observarCarta(): Flow<Carta>
+    fun observarSala(): Flow<PlanoSala>
+    suspend fun mesa(id: String): Mesa?
+    suspend fun producto(id: String): Producto?
+    suspend fun pases(): Map<String, Pase>
+    suspend fun puestos(): Map<String, Puesto>
+    suspend fun motivoAnulacion(id: String): MotivoAnulacion?
+    suspend fun motivosAnulacion(): List<MotivoAnulacion>
+    suspend fun zonaBarra(): Zona?
+}
+
+interface OrderRepository {
+    /** Cuentas ABIERTA o PRECUENTA, con sus líneas. */
+    fun observarAbiertas(): Flow<List<Cuenta>>
+    fun observarCuenta(id: String): Flow<Cuenta?>
+    suspend fun cuenta(id: String): Cuenta?
+    suspend fun abiertaDeMesa(mesaId: String): Cuenta?
+
+    /** Falla con `ErrorCuenta.MesaOcupada` si la mesa ya tiene una cuenta viva. */
+    suspend fun insertar(cuenta: Cuenta)
+
+    /**
+     * Guarda la cuenta y sus líneas si en la base sigue en [versionEsperada].
+     * Si no, falla con `ErrorCuenta.CuentaModificada`.
+     */
+    suspend fun actualizar(cuenta: Cuenta, versionEsperada: Long)
+
+    /** Guarda las comandas; el número del día por puesto lo pone el repositorio. */
+    suspend fun insertarComandas(comandas: List<ComandaPuesto>)
+}
+
+interface SaleRepository {
+    /**
+     * Reserva el siguiente número de la serie. Solo tiene sentido dentro de una
+     * [Transaccion]: si la venta no llega a guardarse, el número vuelve atrás y
+     * la serie no tiene huecos.
+     */
+    suspend fun siguienteNumero(serieId: String): Long
+    suspend fun registrar(venta: Venta)
+    suspend fun venta(id: String): Venta?
+}
+
+interface AuditLog {
+    suspend fun registrar(evento: EventoAuditoria)
+    suspend fun eventosDe(tipoEntidad: String, entidadId: String): List<EventoAuditoria>
+}
+
+/** Evento de auditoría. Solo se añaden; nunca se cambian ni se borran. */
+data class EventoAuditoria(
+    val id: String,
+    val ts: Long,
+    val empleadoId: String,
+    val dispositivoId: String,
+    val tipo: String,
+    val tipoEntidad: String,
+    val entidadId: String,
+    val motivo: String?,
+    val datos: Map<String, String>,
+)
+
+object TipoEvento {
+    const val LINEA_ANULADA = "LINEA_ANULADA"
+    const val CUENTA_ANULADA = "CUENTA_ANULADA"
+    const val INVITACION = "INVITACION"
+    const val PRECUENTA_REABIERTA = "PRECUENTA_REABIERTA"
+}
+
+object TipoEntidad {
+    const val CUENTA = "order"
+}
+```
+
+- [ ] **Step 2: Escribir los fakes de las pruebas**
+
+`app/src/test/java/es/laterraza/tpv/application/Fakes.kt`:
+
+```kotlin
+package es.laterraza.tpv.application
+
+import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
+import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.application.cuenta.AnadirLinea
+import es.laterraza.tpv.application.cuenta.AnotarLinea
+import es.laterraza.tpv.application.cuenta.AnularCuenta
+import es.laterraza.tpv.application.cuenta.AnularLinea
+import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
+import es.laterraza.tpv.application.cuenta.EditorCuenta
+import es.laterraza.tpv.application.cuenta.EnviarComanda
+import es.laterraza.tpv.application.cuenta.Invitar
+import es.laterraza.tpv.application.cuenta.MarcarServida
+import es.laterraza.tpv.application.cuenta.MarcharPase
+import es.laterraza.tpv.application.cuenta.PedirPrecuenta
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.Carta
+import es.laterraza.tpv.domain.carta.Familia
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.ComandaPuesto
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.sala.PlanoSala
+import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.domain.sala.Zona
+import es.laterraza.tpv.domain.venta.Venta
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+
+// Fakes en memoria. No deshacen nada si falla una transacción: eso se prueba
+// contra Room en RepositoriosRoomTest. Aquí se prueban las reglas.
+
+class FakeTransaccion : Transaccion {
+    override suspend fun <T> ejecutar(bloque: suspend () -> T): T = bloque()
+}
+
+class FakeReloj(var ts: Long = Ejemplos.T0) : Clock {
+    override fun ahora(): Long = ts
+    override fun inicioDelDia(ts: Long): Long = ts - ts % 86_400_000L
+}
+
+class FakeIds : IdGenerator {
+    private var n = 0
+    override fun nuevo(): String = "id-${++n}"
+}
+
+class FakeCatalogo(
+    productos: List<Producto> = listOf(Ejemplos.CANA, Ejemplos.ENSALADA, Ejemplos.SECRETO),
+    private val zonas: List<Zona> = listOf(Ejemplos.INTERIOR, Ejemplos.BARRA),
+    private val mesas: List<Mesa> = listOf(Ejemplos.I1),
+    private val pases: Map<String, Pase> = Ejemplos.PASES,
+    private val puestos: Map<String, Puesto> = Ejemplos.PUESTOS,
+    private val motivos: List<MotivoAnulacion> = Ejemplos.MOTIVOS,
+) : CatalogRepository {
+    private val carta = Carta(
+        familias = productos.map { it.familiaId }.distinct().mapIndexed { i, f -> Familia(f, f, i) },
+        productos = productos,
+        notas = emptyList(),
+    )
+
+    override fun observarCarta(): Flow<Carta> = MutableStateFlow(carta)
+    override fun observarSala(): Flow<PlanoSala> = MutableStateFlow(PlanoSala(zonas, mesas))
+    override suspend fun mesa(id: String) = mesas.firstOrNull { it.id == id }
+    override suspend fun producto(id: String) = carta.productos.firstOrNull { it.id == id }
+    override suspend fun pases() = pases
+    override suspend fun puestos() = puestos
+    override suspend fun motivoAnulacion(id: String) = motivos.firstOrNull { it.id == id }
+    override suspend fun motivosAnulacion() = motivos
+    override suspend fun zonaBarra() = zonas.firstOrNull { !it.tieneMesas }
+}
+
+class FakeCuentas : OrderRepository {
+    val cuentas = MutableStateFlow<Map<String, Cuenta>>(emptyMap())
+    val comandas = mutableListOf<ComandaPuesto>()
+
+    override fun observarAbiertas(): Flow<List<Cuenta>> =
+        cuentas.map { m -> m.values.filter { it.estado.viva }.sortedBy { it.abiertaTs } }
+
+    override fun observarCuenta(id: String): Flow<Cuenta?> = cuentas.map { it[id] }
+    override suspend fun cuenta(id: String) = cuentas.value[id]
+    override suspend fun abiertaDeMesa(mesaId: String) =
+        cuentas.value.values.firstOrNull { it.mesaId == mesaId && it.estado.viva }
+
+    override suspend fun insertar(cuenta: Cuenta) {
+        val mesaId = cuenta.mesaId
+        if (mesaId != null && abiertaDeMesa(mesaId) != null) throw ErrorCuenta.MesaOcupada(mesaId)
+        cuentas.value = cuentas.value + (cuenta.id to cuenta)
+    }
+
+    override suspend fun actualizar(cuenta: Cuenta, versionEsperada: Long) {
+        val actual = cuentas.value[cuenta.id] ?: throw ErrorCuenta.NoEncontrado("la cuenta ${cuenta.id}")
+        actual.exigirVersion(versionEsperada)
+        cuentas.value = cuentas.value + (cuenta.id to cuenta)
+    }
+
+    override suspend fun insertarComandas(comandas: List<ComandaPuesto>) {
+        this.comandas += comandas
+    }
+}
+
+class FakeVentas : SaleRepository {
+    val ventas = mutableMapOf<String, Venta>()
+    private val siguiente = mutableMapOf("T" to 1L)
+
+    override suspend fun siguienteNumero(serieId: String): Long {
+        val n = siguiente[serieId] ?: throw ErrorCuenta.NoEncontrado("la serie $serieId")
+        siguiente[serieId] = n + 1
+        return n
+    }
+
+    override suspend fun registrar(venta: Venta) {
+        ventas[venta.id] = venta
+    }
+
+    override suspend fun venta(id: String) = ventas[id]
+}
+
+class FakeAuditoria : AuditLog {
+    val eventos = mutableListOf<EventoAuditoria>()
+    override suspend fun registrar(evento: EventoAuditoria) {
+        eventos += evento
+    }
+
+    override suspend fun eventosDe(tipoEntidad: String, entidadId: String) =
+        eventos.filter { it.tipoEntidad == tipoEntidad && it.entidadId == entidadId }
+}
+
+/** Todos los casos de uso cableados con los fakes, como lo hará Hilt con Room. */
+class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
+    val tx = FakeTransaccion()
+    val reloj = FakeReloj()
+    val ids = FakeIds()
+    val cuentas = FakeCuentas()
+    val ventas = FakeVentas()
+    val auditoria = FakeAuditoria()
+    val actor = Ejemplos.ACTOR
+    val editor = EditorCuenta(tx, cuentas)
+
+    val abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)
+    val abrirBarra = AbrirCuentaBarra(catalogo, cuentas, reloj, ids, actor)
+    val anadir = AnadirLinea(editor, catalogo, auditoria, reloj, ids, actor)
+    val anotar = AnotarLinea(editor)
+    val enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)
+    val marchar = MarcharPase(editor, reloj, ids, actor)
+    val servir = MarcarServida(editor)
+    val precuenta = PedirPrecuenta(editor, reloj)
+    val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor)
+    val invitar = Invitar(editor, auditoria, reloj, ids, actor)
+    val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor)
+    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, reloj, ids, actor)
+
+    suspend fun cuenta(id: String): Cuenta = cuentas.cuenta(id)!!
+}
+```
+
+- [ ] **Step 3: Escribir las pruebas de pedir**
+
+`app/src/test/java/es/laterraza/tpv/application/PedirTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.application
+
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.TipoComanda
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.esperaError
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PedirTest {
+
+    private val e = Escenario()
+
+    @Test
+    fun `abrir una mesa la deja ocupada`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        assertEquals(c, e.cuentas.abiertaDeMesa(Ejemplos.I1.id))
+        val error = esperaError<ErrorCuenta.MesaOcupada> { e.abrirMesa(Ejemplos.I1.id, comensales = 3) }
+        assertEquals("I1", error.mesa)
+    }
+
+    @Test
+    fun `una mesa que no existe no se abre`() = runTest {
+        esperaError<ErrorCuenta.NoEncontrado> { e.abrirMesa("mesa-x", null) }
+    }
+
+    @Test
+    fun `la cuenta de barra va a la zona sin mesas`() = runTest {
+        val c = e.abrirBarra("Paco")
+        assertEquals(Ejemplos.BARRA.id, c.zonaId)
+        assertNull(c.mesaId)
+    }
+
+    @Test
+    fun `añadir copia el formato elegido y sube la versión`() = runTest {
+        val c0 = e.abrirMesa(Ejemplos.I1.id, 2)
+        val c1 = e.anadir(c0.id, c0.version, Ejemplos.SECRETO.id, "fmt-secreto-racion", cantidad = 2)
+        val l = c1.lineas.single()
+        assertEquals("Ración", l.nombreFormato)
+        assertEquals(Cents.of(36), c1.total())
+        assertEquals(1L, c1.version)
+        assertEquals(c1, e.cuenta(c0.id))
+    }
+
+    @Test
+    fun `un formato de otro producto no se acepta`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        esperaError<ErrorCuenta.NoEncontrado> { e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-secreto-plato") }
+    }
+
+    @Test
+    fun `con una versión antigua no se guarda nada`() = runTest {
+        val c0 = e.abrirMesa(Ejemplos.I1.id, 2)
+        e.anadir(c0.id, c0.version, Ejemplos.CANA.id, "fmt-cana")
+        esperaError<ErrorCuenta.CuentaModificada> { e.anadir(c0.id, c0.version, Ejemplos.CANA.id, "fmt-cana") }
+        assertEquals(1, e.cuenta(c0.id).lineas.size)
+    }
+
+    @Test
+    fun `la nota se cambia antes de enviar`() = runTest {
+        val c0 = e.abrirMesa(Ejemplos.I1.id, 2)
+        val c1 = e.anadir(c0.id, c0.version, Ejemplos.SECRETO.id, "fmt-secreto-plato")
+        val c2 = e.anotar(c1.id, c1.version, c1.lineas.single().id, "Al punto")
+        assertEquals("Al punto", c2.lineas.single().nota)
+    }
+
+    @Test
+    fun `enviar guarda una comanda por puesto y deja segundos en espera`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-plato")
+        c = e.enviar(c.id, c.version)
+
+        assertEquals(setOf(Ejemplos.PUESTO_BARRA.id, Ejemplos.COCINA.id), e.cuentas.comandas.map { it.puestoId }.toSet())
+        assertEquals(EstadoLinea.MARCHADA, c.lineas.first { it.productoId == Ejemplos.CANA.id }.estado)
+        assertEquals(EstadoLinea.EN_ESPERA, c.lineas.first { it.productoId == Ejemplos.SECRETO.id }.estado)
+        assertEquals(setOf(Ejemplos.SEGUNDOS.id), c.pasesEnEspera())
+    }
+
+    @Test
+    fun `marchar segundos avisa a cocina`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-plato")
+        c = e.enviar(c.id, c.version)
+        c = e.marchar(c.id, c.version, Ejemplos.SEGUNDOS.id)
+
+        assertEquals(TipoComanda.MARCHA, e.cuentas.comandas.last().tipo)
+        assertEquals(EstadoLinea.MARCHADA, c.lineas.single().estado)
+        c = e.servir(c.id, c.version, c.lineas.single().id)
+        assertEquals(EstadoLinea.SERVIDA, c.lineas.single().estado)
+    }
+
+    @Test
+    fun `añadir con la precuenta pedida la reabre y queda registrado`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        val p = e.precuenta(c.id, c.version)
+        assertEquals(EstadoCuenta.PRECUENTA, p.cuenta.estado)
+        assertEquals(Cents.of(1, 50), p.total)
+
+        c = e.anadir(c.id, p.cuenta.version, Ejemplos.CANA.id, "fmt-cana")
+        assertEquals(EstadoCuenta.ABIERTA, c.estado)
+        assertEquals(listOf(TipoEvento.PRECUENTA_REABIERTA), e.auditoria.eventos.map { it.tipo })
+    }
+}
+```
+
+- [ ] **Step 4: Escribir las pruebas de anular y cobrar**
+
+`app/src/test/java/es/laterraza/tpv/application/AnularYCobrarTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.application
+
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.TipoComanda
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.esperaError
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AnularYCobrarTest {
+
+    private val e = Escenario()
+
+    /** Mesa I1 con 2 cañas y una ensalada, ya enviadas. */
+    private suspend fun mesaEnviada(): Cuenta {
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.ENSALADA.id, "fmt-ensalada")
+        return e.enviar(c.id, c.version)
+    }
+
+    @Test
+    fun `anular una línea enviada avisa a cocina y queda en la auditoría`() = runTest {
+        val c0 = mesaEnviada()
+        val ensalada = c0.lineas.first { it.productoId == Ejemplos.ENSALADA.id }
+        val c1 = e.anularLinea(c0.id, c0.version, ensalada.id, Ejemplos.ERROR_AL_PEDIR.id, nota = null)
+
+        assertEquals(Cents.of(3), c1.total())
+        val aviso = e.cuentas.comandas.last()
+        assertEquals(TipoComanda.ANULACION, aviso.tipo)
+        assertEquals(Ejemplos.COCINA.id, aviso.puestoId)
+
+        val evento = e.auditoria.eventos.single()
+        assertEquals(TipoEvento.LINEA_ANULADA, evento.tipo)
+        assertEquals(Ejemplos.ERROR_AL_PEDIR.id, evento.motivo)
+        assertEquals(ensalada.id, evento.datos["lineaId"])
+        assertEquals("800", evento.datos["importeCents"])
+        assertEquals("MARCHADA", evento.datos["estadoPrevio"])
+        assertEquals("false", evento.datos["gastado"])
+    }
+
+    @Test
+    fun `un motivo que no existe no anula nada`() = runTest {
+        val c = mesaEnviada()
+        esperaError<ErrorCuenta.NoEncontrado> { e.anularLinea(c.id, c.version, c.lineas.first().id, "vr-x", null) }
+        assertTrue(e.auditoria.eventos.isEmpty())
+    }
+
+    @Test
+    fun `invitar guarda el precio original en la auditoría`() = runTest {
+        val c0 = mesaEnviada()
+        val ensalada = c0.lineas.first { it.productoId == Ejemplos.ENSALADA.id }
+        val c1 = e.invitar(c0.id, c0.version, ensalada.id, "Cliente habitual")
+
+        assertEquals(Cents.of(3), c1.total())
+        val evento = e.auditoria.eventos.single()
+        assertEquals(TipoEvento.INVITACION, evento.tipo)
+        assertEquals("Cliente habitual", evento.motivo)
+        assertEquals("800", evento.datos["precioUnitarioCents"])
+    }
+
+    @Test
+    fun `anular la cuenta libera la mesa`() = runTest {
+        val c0 = mesaEnviada()
+        val c1 = e.anularCuenta(c0.id, c0.version, Ejemplos.OTRO.id, "Se fueron sin pedir más")
+        assertEquals(EstadoCuenta.ANULADA, c1.estado)
+        assertNull(e.cuentas.abiertaDeMesa(Ejemplos.I1.id))
+        assertEquals(TipoEvento.CUENTA_ANULADA, e.auditoria.eventos.single().tipo)
+    }
+
+    @Test
+    fun `cobrar crea el ticket T-000001, da el cambio y libera la mesa`() = runTest {
+        val c = mesaEnviada()
+        val cobro = e.cobrar(c.id, c.version, entregado = Cents.of(20))
+
+        assertEquals("T-000001", cobro.venta.ticket)
+        assertEquals(Cents.of(11), cobro.venta.total)
+        assertEquals(Cents.of(9), cobro.venta.pago.cambio)
+        assertFalse(cobro.avisoFacturaCompleta)
+        assertEquals(EstadoCuenta.COBRADA, e.cuenta(c.id).estado)
+        assertEquals(cobro.venta.id, e.cuenta(c.id).ventaId)
+        assertNull(e.cuentas.abiertaDeMesa(Ejemplos.I1.id))
+        assertEquals(cobro.venta, e.ventas.venta(cobro.venta.id))
+    }
+
+    @Test
+    fun `si falta dinero no se gasta número ni se cierra la cuenta`() = runTest {
+        val c = mesaEnviada()
+        esperaError<ErrorCuenta.ImporteInsuficiente> { e.cobrar(c.id, c.version, entregado = Cents.of(10)) }
+        assertEquals(EstadoCuenta.ABIERTA, e.cuenta(c.id).estado)
+        assertEquals(1L, e.ventas.siguienteNumero("T"))
+    }
+
+    @Test
+    fun `con líneas sin enviar no se cobra`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        esperaError<ErrorCuenta.LineasSinEnviar> { e.cobrar(c.id, c.version, Cents.of(5)) }
+        assertTrue(e.ventas.ventas.isEmpty())
+    }
+
+    @Test
+    fun `por encima de 3000 euros avisa pero cobra`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-racion", cantidad = 170)
+        c = e.enviar(c.id, c.version)
+        val cobro = e.cobrar(c.id, c.version, entregado = Cents.of(3100))
+        assertTrue(cobro.avisoFacturaCompleta)
+    }
+}
+```
+
+- [ ] **Step 5: Ejecutar las pruebas y ver que no compilan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.application.*"`
+Expected: FAIL de compilación: `Unresolved reference: EditorCuenta` (y el resto de casos de uso).
+
+- [ ] **Step 6: Escribir el editor de cuentas**
+
+`app/src/main/java/es/laterraza/tpv/application/cuenta/EditorCuenta.kt`:
+
+```kotlin
+package es.laterraza.tpv.application.cuenta
+
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.domain.cuenta.Cambio
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import javax.inject.Inject
+
+/**
+ * El patrón de todas las operaciones sobre una cuenta: leer, comprobar que
+ * nadie la ha cambiado desde que la pantalla la leyó, aplicar el cambio del
+ * dominio y guardar la cuenta y sus comandas. Todo en una transacción.
+ *
+ * El bloque [cambio] corre dentro de la transacción, así que lo que escriba
+ * (un evento de auditoría, por ejemplo) se deshace con lo demás si algo falla.
+ */
+class EditorCuenta @Inject constructor(
+    private val tx: Transaccion,
+    private val cuentas: OrderRepository,
+) {
+    suspend fun editar(cuentaId: String, versionEsperada: Long, cambio: suspend (Cuenta) -> Cambio): Cuenta =
+        tx.ejecutar {
+            val actual = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
+            actual.exigirVersion(versionEsperada)
+            val resultado = cambio(actual)
+            // Primero la cuenta y sus líneas: las comandas apuntan a ellas.
+            cuentas.actualizar(resultado.cuenta, versionEsperada)
+            if (resultado.comandas.isNotEmpty()) cuentas.insertarComandas(resultado.comandas)
+            resultado.cuenta
+        }
+}
+```
+
+- [ ] **Step 7: Escribir abrir cuenta**
+
+`app/src/main/java/es/laterraza/tpv/application/cuenta/AbrirCuenta.kt`:
+
+```kotlin
+package es.laterraza.tpv.application.cuenta
+
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import javax.inject.Inject
+
+class AbrirCuentaMesa @Inject constructor(
+    private val tx: Transaccion,
+    private val catalogo: CatalogRepository,
+    private val cuentas: OrderRepository,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    /**
+     * Abre la cuenta de una mesa libre. La comprobación de que está libre y el
+     * alta van en la misma transacción: dos camareros que abren la misma mesa a
+     * la vez no pueden crear dos cuentas.
+     */
+    suspend operator fun invoke(mesaId: String, comensales: Int?): Cuenta = tx.ejecutar {
+        val mesa = catalogo.mesa(mesaId) ?: throw ErrorCuenta.NoEncontrado("la mesa $mesaId")
+        if (cuentas.abiertaDeMesa(mesaId) != null) throw ErrorCuenta.MesaOcupada(mesa.nombre)
+        Cuenta.deMesa(ids.nuevo(), mesa, comensales, reloj.ahora(), actor).also { cuentas.insertar(it) }
+    }
+}
+
+class AbrirCuentaBarra @Inject constructor(
+    private val catalogo: CatalogRepository,
+    private val cuentas: OrderRepository,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    suspend operator fun invoke(nombre: String): Cuenta {
+        val zona = catalogo.zonaBarra() ?: throw ErrorCuenta.NoEncontrado("la zona de barra")
+        return Cuenta.deBarra(ids.nuevo(), zona.id, nombre, reloj.ahora(), actor).also { cuentas.insertar(it) }
+    }
+}
+```
+
+- [ ] **Step 8: Escribir pedir, enviar, marchar y precuenta**
+
+`app/src/main/java/es/laterraza/tpv/application/cuenta/Pedir.kt`:
+
+```kotlin
+package es.laterraza.tpv.application.cuenta
+
+import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.EventoAuditoria
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.Cambio
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.DesgloseIva
+import es.laterraza.tpv.domain.venta.desgloseIva
+import javax.inject.Inject
+
+class AnadirLinea @Inject constructor(
+    private val editor: EditorCuenta,
+    private val catalogo: CatalogRepository,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    suspend operator fun invoke(
+        cuentaId: String,
+        version: Long,
+        productoId: String,
+        formatoId: String,
+        cantidad: Int = 1,
+        nota: String? = null,
+    ): Cuenta {
+        val producto = catalogo.producto(productoId) ?: throw ErrorCuenta.NoEncontrado("el producto $productoId")
+        val formato = producto.formatos.firstOrNull { it.id == formatoId }
+            ?: throw ErrorCuenta.NoEncontrado("el formato $formatoId de ${producto.nombre}")
+        return editor.editar(cuentaId, version) { cuenta ->
+            val ts = reloj.ahora()
+            // Pedir algo con la precuenta ya entregada la invalida: queda
+            // constancia, porque es la forma de cobrar de más sin que se note.
+            if (cuenta.estado == EstadoCuenta.PRECUENTA) {
+                auditoria.registrar(
+                    EventoAuditoria(
+                        id = ids.nuevo(), ts = ts, empleadoId = actor.empleadoId,
+                        dispositivoId = actor.dispositivoId, tipo = TipoEvento.PRECUENTA_REABIERTA,
+                        tipoEntidad = TipoEntidad.CUENTA, entidadId = cuenta.id, motivo = null,
+                        datos = mapOf("totalPrecuentaCents" to cuenta.total().value.toString()),
+                    ),
+                )
+            }
+            val linea = LineaCuenta.nueva(ids.nuevo(), producto, formato, cantidad, nota, ts, actor)
+            Cambio(cuenta.anadirLinea(linea))
+        }
+    }
+}
+
+class AnotarLinea @Inject constructor(private val editor: EditorCuenta) {
+    suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, nota: String?): Cuenta =
+        editor.editar(cuentaId, version) { Cambio(it.anotar(lineaId, nota)) }
+}
+
+class EnviarComanda @Inject constructor(
+    private val editor: EditorCuenta,
+    private val catalogo: CatalogRepository,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    suspend operator fun invoke(cuentaId: String, version: Long): Cuenta {
+        val pases = catalogo.pases()
+        val puestos = catalogo.puestos()
+        return editor.editar(cuentaId, version) {
+            it.enviar(pases, puestos, reloj.ahora(), actor, ids::nuevo)
+        }
+    }
+}
+
+class MarcharPase @Inject constructor(
+    private val editor: EditorCuenta,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    suspend operator fun invoke(cuentaId: String, version: Long, paseId: String): Cuenta =
+        editor.editar(cuentaId, version) { it.marcharPase(paseId, reloj.ahora(), actor, ids::nuevo) }
+}
+
+class MarcarServida @Inject constructor(private val editor: EditorCuenta) {
+    suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String): Cuenta =
+        editor.editar(cuentaId, version) { Cambio(it.marcarServida(lineaId)) }
+}
+
+/** La precuenta no es un documento fiscal: no lleva número y dice «NO ES FACTURA». */
+data class Precuenta(val cuenta: Cuenta) {
+    val total: Cents get() = cuenta.total()
+    val desglose: List<DesgloseIva> get() = cuenta.desgloseIva()
+}
+
+class PedirPrecuenta @Inject constructor(
+    private val editor: EditorCuenta,
+    private val reloj: Clock,
+) {
+    suspend operator fun invoke(cuentaId: String, version: Long): Precuenta =
+        Precuenta(editor.editar(cuentaId, version) { Cambio(it.pedirPrecuenta(reloj.ahora())) })
+}
+```
+
+- [ ] **Step 9: Escribir anular e invitar**
+
+`app/src/main/java/es/laterraza/tpv/application/cuenta/Anular.kt`:
+
+```kotlin
+package es.laterraza.tpv.application.cuenta
+
+import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.EventoAuditoria
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.Cambio
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import javax.inject.Inject
+
+private suspend fun CatalogRepository.motivoObligatorio(id: String): MotivoAnulacion =
+    motivoAnulacion(id) ?: throw ErrorCuenta.NoEncontrado("el motivo de anulación $id")
+
+private fun evento(
+    ids: IdGenerator, ts: Long, actor: Actor, tipo: String, cuentaId: String, motivo: String?,
+    datos: Map<String, String>,
+) = EventoAuditoria(
+    id = ids.nuevo(), ts = ts, empleadoId = actor.empleadoId, dispositivoId = actor.dispositivoId,
+    tipo = tipo, tipoEntidad = TipoEntidad.CUENTA, entidadId = cuentaId, motivo = motivo, datos = datos,
+)
+
+class AnularLinea @Inject constructor(
+    private val editor: EditorCuenta,
+    private val catalogo: CatalogRepository,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, motivoId: String, nota: String?): Cuenta {
+        val motivo = catalogo.motivoObligatorio(motivoId)
+        return editor.editar(cuentaId, version) { cuenta ->
+            val ts = reloj.ahora()
+            val antes = cuenta.linea(lineaId)
+            val cambio = cuenta.anularLinea(lineaId, motivo, nota, ts, actor, ids::nuevo)
+            auditoria.registrar(
+                evento(
+                    ids, ts, actor, TipoEvento.LINEA_ANULADA, cuenta.id, motivo.id,
+                    mapOf(
+                        "lineaId" to antes.id,
+                        "producto" to "${antes.nombre} (${antes.nombreFormato})",
+                        "cantidad" to antes.cantidad.toString(),
+                        "importeCents" to antes.importe.value.toString(),
+                        "estadoPrevio" to antes.estado.name,
+                        // En la fase 5, lo gastado será una merma a coste.
+                        "gastado" to motivo.seGasto(antes.estado).toString(),
+                    ) + listOfNotNull(cambio.cuenta.linea(lineaId).anulacion?.nota?.let { "nota" to it }),
+                ),
+            )
+            cambio
+        }
+    }
+}
+
+class Invitar @Inject constructor(
+    private val editor: EditorCuenta,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, motivo: String): Cuenta =
+        editor.editar(cuentaId, version) { cuenta ->
+            val antes = cuenta.linea(lineaId)
+            val invitada = cuenta.invitar(lineaId, motivo)
+            auditoria.registrar(
+                evento(
+                    ids, reloj.ahora(), actor, TipoEvento.INVITACION, cuenta.id,
+                    invitada.linea(lineaId).motivoInvitacion,
+                    mapOf(
+                        "lineaId" to antes.id,
+                        "producto" to "${antes.nombre} (${antes.nombreFormato})",
+                        "cantidad" to antes.cantidad.toString(),
+                        "precioUnitarioCents" to antes.precioUnitario.value.toString(),
+                    ),
+                ),
+            )
+            Cambio(invitada)
+        }
+}
+
+class AnularCuenta @Inject constructor(
+    private val editor: EditorCuenta,
+    private val catalogo: CatalogRepository,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    suspend operator fun invoke(cuentaId: String, version: Long, motivoId: String, nota: String?): Cuenta {
+        val motivo = catalogo.motivoObligatorio(motivoId)
+        return editor.editar(cuentaId, version) { cuenta ->
+            val ts = reloj.ahora()
+            val cambio = cuenta.anular(motivo, nota, ts, actor, ids::nuevo)
+            auditoria.registrar(
+                evento(
+                    ids, ts, actor, TipoEvento.CUENTA_ANULADA, cuenta.id, motivo.id,
+                    mapOf(
+                        "totalCents" to cuenta.total().value.toString(),
+                        "lineas" to cuenta.lineasVivas.size.toString(),
+                    ) + listOfNotNull(cambio.cuenta.anulacion?.nota?.let { "nota" to it }),
+                ),
+            )
+            cambio
+        }
+    }
+}
+```
+
+- [ ] **Step 10: Escribir el cobro en efectivo**
+
+`app/src/main/java/es/laterraza/tpv/application/cuenta/Cobrar.kt`:
+
+```kotlin
+package es.laterraza.tpv.application.cuenta
+
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.Venta
+import javax.inject.Inject
+
+/** Serie de las facturas simplificadas (tickets). La crea `Inicializador`. */
+const val SERIE_TICKETS = "T"
+
+/**
+ * Resultado de un cobro. [avisoFacturaCompleta] pide a la pantalla que avise
+ * de que, por el importe, conviene emitir factura completa.
+ */
+data class Cobro(val venta: Venta, val avisoFacturaCompleta: Boolean)
+
+class CobrarEnEfectivo @Inject constructor(
+    private val tx: Transaccion,
+    private val cuentas: OrderRepository,
+    private val ventas: SaleRepository,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    /**
+     * Cobra la cuenta entera en efectivo. Número de ticket, venta, outbox y
+     * cierre de la cuenta van en una sola transacción: si algo falla, no queda
+     * ni una venta sin cuenta cerrada ni un número gastado.
+     */
+    suspend operator fun invoke(cuentaId: String, version: Long, entregado: Cents): Cobro = tx.ejecutar {
+        val cuenta = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
+        cuenta.exigirVersion(version)
+        val ts = reloj.ahora()
+        val ventaId = ids.nuevo()
+        // Las reglas primero (dinero suficiente, nada sin enviar); el número, al final.
+        val pago = Pago.efectivo(cuenta.total(), entregado)
+        val cobrada = cuenta.cobrar(ventaId, ts)
+        val numero = ventas.siguienteNumero(SERIE_TICKETS)
+        val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
+        ventas.registrar(venta)
+        cuentas.actualizar(cobrada, version)
+        Cobro(venta, venta.superaLimiteSimplificada)
+    }
+}
+```
+
+- [ ] **Step 11: Ejecutar las pruebas**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.application.*"`
+Expected: PASS (18 pruebas: 10 de `PedirTest` y 8 de `AnularYCobrarTest`).
+
+- [ ] **Step 12: Comprobar que application/ no importa nada de Android**
+
+Run: `grep -rnE "import (android|androidx|dagger)" app/src/main/java/es/laterraza/tpv/application app/src/main/java/es/laterraza/tpv/domain`
+Expected: ninguna línea.
+
+- [ ] **Step 13: Commit**
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/application app/src/test/java/es/laterraza/tpv/application
+git commit -m "Puertos y casos de uso de la cuenta
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 7: Entidades y DAO del esquema de la fase 1
+
+**Files:**
+- Modify: `app/src/main/java/es/laterraza/tpv/data/db/States.kt` (se quita `PaymentMethod`)
+- Modify: `app/src/main/java/es/laterraza/tpv/data/db/ProductEntity.kt` (reescrito)
+- Modify: `app/src/main/java/es/laterraza/tpv/data/db/SaleEntity.kt`
+- Modify: `app/src/main/java/es/laterraza/tpv/data/db/SaleLineEntity.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/db/CartaEntities.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/db/SalaEntities.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/db/CuentaEntities.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/db/VentaEntities.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/db/CatalogDao.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/db/OrderDao.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/db/AuditDao.kt`
+- Create: `app/src/main/java/es/laterraza/tpv/data/db/OutboxDao.kt` (movido tal cual desde `Daos.kt`)
+- Modify: `app/src/main/java/es/laterraza/tpv/data/db/Daos.kt` (sin `ProductDao` ni `OutboxDao`; `SaleDao` reescrito)
+- Modify: `app/src/main/java/es/laterraza/tpv/data/db/PosDatabase.kt`
+- Modify: `app/schemas/es.laterraza.tpv.data.db.PosDatabase/1.json` (regenerado por KSP)
+- Modify: `app/src/test/java/es/laterraza/tpv/data/BaseDePrueba.kt` (se añade `cargarFixture`)
+- Test: `app/src/test/java/es/laterraza/tpv/data/SinBorradosTest.kt`
+- Test: `app/src/test/java/es/laterraza/tpv/data/CatalogDaoTest.kt`
+
+**Interfaces:**
+- Consumes: `baseEnMemoria()` (tarea 1); los identificadores de `Ejemplos` (tarea 3); `esperaError<T>` (tarea 1).
+- Produces (paquete `es.laterraza.tpv.data.db`):
+  - Entidades: `FamilyEntity`, `ProductEntity`, `ProductFormatEntity`, `ProductAllergenEntity`, `NotePresetEntity`, `DiningAreaEntity`, `TableEntity`, `CourseEntity`, `PrepStationEntity`, `EmployeeEntity`, `VoidReasonEntity`, `OrderEntity`, `OrderLineEntity`, `StationTicketEntity`, `StationTicketLineEntity`, `InvoiceSeriesEntity`, `SalePaymentEntity`, `AuditEventEntity`; `SaleEntity` y `SaleLineEntity` con las columnas nuevas. Los campos están en el código de los pasos 6 a 9.
+  - `CatalogDao`: `observeFamilies()`, `observeProducts()`, `observeFormats()`, `observeAllergens()`, `observeNotes()`, `observeAreas()`, `observeTables()` (todas `Flow<List<…>>`, solo activas); `product(id)`, `formatsOf(productId)`, `allergensOf(productId)`, `table(id)`, `barArea()`, `courses()`, `stations()`, `voidReason(id)`, `voidReasons()`, `countProducts()`; `insertFamilies`, `insertProducts`, `insertFormats`, `insertAllergens`, `insertNotes`, `insertAreas`, `insertTables`, `insertCourses`, `insertStations` (ABORT) e `insertEmployees`, `insertVoidReasons` (IGNORE).
+  - `OrderDao`: `observeOpen()`, `observeOpenLines()`, `observeOrder(id)`, `observeLines(orderId)`, `order(id)`, `lines(orderId)`, `openOfTable(tableId)`, `version(id): Long?`, `insertOrder`, `updateOrder` (`@Update`), `upsertLines` (`@Upsert`), `insertTickets`, `insertTicketLines`, `lastSeq(stationId, since): Int`, `ticketsOf(orderId)`, `ticketLinesOf(ticketId)`.
+  - `AuditDao`: `insert(event)`, `eventsOf(entityType, entityId)`, `countByKind(kind)`.
+  - `SaleDao`: `findById`, `observeRecent`, `findBySyncState`, `ticketNumberExists`, `countSales`, `insertSale`, `insertLines`, `insertPayments`, `insertOutboxEntry`, `updateSyncState`, `linesOf`, `paymentsOf`, `linesOfProduct`, `salesOfShift`, `recordSaleWithOutbox(sale, lines, payments, outbox)`, `nextNumber(seriesId): Long?`, `advanceSeries(seriesId): Int`, `insertSeries` (IGNORE).
+  - `PosDatabase`: `catalog()`, `orders()`, `audit()`, `sales()`, `cashShifts()`, `fiscalRecords()`, `outbox()`. Desaparece `products()`.
+  - En pruebas (`es.laterraza.tpv.data`): `suspend fun cargarFixture(db: PosDatabase)`, con los mismos identificadores que `Ejemplos`.
+
+Decisiones que el implementador tiene que respetar:
+
+- Los estados se guardan como texto con el `name` del `enum` del dominio (`"ABIERTA"`, `"PENDIENTE"`, `"EFECTIVO"`…). Las consultas que filtran por estado los escriben literales: `'ABIERTA'`, `'PRECUENTA'`.
+- Las líneas de la cuenta se guardan con `@Upsert`, nunca con `REPLACE`. `REPLACE` borra la fila y la vuelve a insertar, y ese borrado choca con la clave foránea de `station_ticket_lines`.
+- Todas las claves foráneas van con `NO_ACTION`: nada de negocio se borra.
+- `sales.order_id` lleva índice pero no clave foránea, igual que `orders.sale_id`: así no hay un ciclo de claves foráneas entre las dos tablas.
+
+- [ ] **Step 1: Añadir el fixture a la base de prueba**
+
+Sustituir el contenido de `app/src/test/java/es/laterraza/tpv/data/BaseDePrueba.kt` por:
+
+```kotlin
+package es.laterraza.tpv.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import es.laterraza.tpv.data.db.CourseEntity
+import es.laterraza.tpv.data.db.DiningAreaEntity
+import es.laterraza.tpv.data.db.EmployeeEntity
+import es.laterraza.tpv.data.db.FamilyEntity
+import es.laterraza.tpv.data.db.InvoiceSeriesEntity
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.PrepStationEntity
+import es.laterraza.tpv.data.db.ProductEntity
+import es.laterraza.tpv.data.db.ProductFormatEntity
+import es.laterraza.tpv.data.db.TableEntity
+import es.laterraza.tpv.data.db.VoidReasonEntity
+
+/**
+ * Base Room en memoria y **sin SQLCipher**: lo que se prueba es el esquema y las
+ * consultas, no el cifrado, que ya cubre PassphraseManager en el dispositivo.
+ */
+fun baseEnMemoria(): PosDatabase =
+    Room.inMemoryDatabaseBuilder(
+        ApplicationProvider.getApplicationContext<Context>(),
+        PosDatabase::class.java,
+    ).build()
+
+/**
+ * Carga en [db] los mismos datos que `domain/Ejemplos`: mismos identificadores,
+ * precios y pases. Así una prueba de Room puede usar `Ejemplos.CANA.id` sin más.
+ */
+suspend fun cargarFixture(db: PosDatabase) {
+    val c = db.catalog()
+    c.insertFamilies(
+        listOf(
+            FamilyEntity("fam-bebidas", "Bebidas", sortOrder = 1),
+            FamilyEntity("fam-varios", "Varios", sortOrder = 2),
+            FamilyEntity("fam-carnes", "Carnes", sortOrder = 3),
+        ),
+    )
+    c.insertCourses(
+        listOf(
+            CourseEntity("pase-bebidas", "Bebidas", sortOrder = 1, fireOnSend = true),
+            CourseEntity("pase-primeros", "Primeros", sortOrder = 2, fireOnSend = true),
+            CourseEntity("pase-segundos", "Segundos", sortOrder = 3, fireOnSend = false),
+        ),
+    )
+    c.insertStations(
+        listOf(
+            PrepStationEntity("puesto-cocina", "Cocina", notifyBarOrders = true),
+            PrepStationEntity("puesto-barra", "Barra", notifyBarOrders = false),
+        ),
+    )
+    c.insertProducts(
+        listOf(
+            ProductEntity("prod-cana", "fam-bebidas", "Caña", 10, "puesto-barra", "pase-bebidas", sortOrder = 1),
+            ProductEntity("prod-ensalada", "fam-varios", "Ensalada mixta", 10, "puesto-cocina", "pase-primeros", sortOrder = 1),
+            ProductEntity("prod-secreto", "fam-carnes", "Secreto ibérico", 10, "puesto-cocina", "pase-segundos", sortOrder = 1),
+        ),
+    )
+    c.insertFormats(
+        listOf(
+            ProductFormatEntity("fmt-cana", "prod-cana", "Caña", 150, null, sortOrder = 1),
+            ProductFormatEntity("fmt-ensalada", "prod-ensalada", "Unidad", 800, 240, sortOrder = 1),
+            ProductFormatEntity("fmt-secreto-plato", "prod-secreto", "Plato", 900, null, sortOrder = 1),
+            ProductFormatEntity("fmt-secreto-racion", "prod-secreto", "Ración", 1800, null, sortOrder = 2),
+        ),
+    )
+    c.insertAreas(
+        listOf(
+            DiningAreaEntity("zona-interior", "Interior", hasTables = true, sortOrder = 1),
+            DiningAreaEntity("zona-barra", "Barra", hasTables = false, sortOrder = 3),
+        ),
+    )
+    c.insertTables(listOf(TableEntity("mesa-i1", "zona-interior", "I1", seats = 4, sortOrder = 1)))
+    c.insertVoidReasons(
+        listOf(
+            VoidReasonEntity("vr-rotura", "Rotura o caída", "SI", requiresNote = false, sortOrder = 1),
+            VoidReasonEntity("vr-error-pedir", "Error al pedir", "NO", requiresNote = false, sortOrder = 4),
+            VoidReasonEntity("vr-cambio-idea", "El cliente cambió de idea", "SEGUN_ESTADO", requiresNote = false, sortOrder = 5),
+            VoidReasonEntity("vr-otro", "Otro", "SEGUN_ESTADO", requiresNote = true, sortOrder = 7),
+        ),
+    )
+    c.insertEmployees(listOf(EmployeeEntity("emp-encargado", "Encargado", role = "ENCARGADO")))
+    db.sales().insertSeries(InvoiceSeriesEntity("T", "Facturas simplificadas", nextNumber = 1, isRectifying = false))
+}
+```
+
+Los nombres, precios e IVA tienen que coincidir con `Ejemplos` (tarea 3). Si `Ejemplos` dice otra cosa, manda `Ejemplos`: hay que corregir el fixture, no el ejemplo.
+
+- [ ] **Step 2: Escribir la prueba de que nada se borra**
+
+`app/src/test/java/es/laterraza/tpv/data/SinBorradosTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.data
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Regla del proyecto: los datos de negocio no se borran, se anulan. Esta prueba
+ * lee el código de los DAO y falla si aparece un borrado o un `REPLACE` (que
+ * por dentro es un borrado seguido de un alta).
+ *
+ * La única excepción es `OutboxDao.kt`: la outbox es una cola técnica y sus
+ * filas se borran cuando el servidor confirma la recepción.
+ *
+ * Gradle ejecuta las pruebas con el módulo `app/` como directorio de trabajo.
+ */
+class SinBorradosTest {
+
+    private val carpeta = File("src/main/java/es/laterraza/tpv/data/db")
+    private val excepcion = "OutboxDao.kt"
+
+    private fun ficheros(): List<File> =
+        carpeta.listFiles { f -> f.name.endsWith(".kt") }.orEmpty().filter { it.name != excepcion }
+
+    @Test
+    fun `la carpeta de la base existe y la excepción también`() {
+        assertTrue("No encuentro ${carpeta.absolutePath}", ficheros().size >= 10)
+        assertTrue("Falta $excepcion", File(carpeta, excepcion).exists())
+    }
+
+    @Test
+    fun `ningún DAO de negocio borra filas`() {
+        val borrado = Regex("""@Delete\b|@Query\(\s*"\s*DELETE""", RegexOption.IGNORE_CASE)
+        val culpables = ficheros().filter { borrado.containsMatchIn(it.readText()) }.map { it.name }
+        assertTrue("Borrados en: $culpables", culpables.isEmpty())
+    }
+
+    @Test
+    fun `ningún DAO de negocio usa REPLACE`() {
+        val culpables = ficheros().filter { "OnConflictStrategy.REPLACE" in it.readText() }.map { it.name }
+        assertTrue("REPLACE en: $culpables", culpables.isEmpty())
+    }
+}
+```
+
+- [ ] **Step 3: Escribir las pruebas del catálogo**
+
+`app/src/test/java/es/laterraza/tpv/data/CatalogDaoTest.kt`:
+
+```kotlin
+package es.laterraza.tpv.data
+
+import android.app.Application
+import android.database.sqlite.SQLiteConstraintException
+import es.laterraza.tpv.data.db.InvoiceSeriesEntity
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.ProductEntity
+import es.laterraza.tpv.esperaError
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class CatalogDaoTest {
+
+    private lateinit var db: PosDatabase
+
+    @Before
+    fun abrir() = runBlocking {
+        db = baseEnMemoria()
+        cargarFixture(db)
+    }
+
+    @After
+    fun cerrar() = db.close()
+
+    @Test
+    fun `el fixture carga la carta, la sala y los motivos`() = runBlocking<Unit> {
+        val c = db.catalog()
+        assertEquals(3, c.countProducts())
+        assertEquals(listOf("Plato", "Ración"), c.formatsOf("prod-secreto").map { it.name })
+        assertEquals("zona-barra", c.barArea()?.id)
+        assertEquals(listOf("vr-rotura", "vr-error-pedir", "vr-cambio-idea", "vr-otro"), c.voidReasons().map { it.id })
+        assertEquals(listOf("I1"), c.observeTables().first().map { it.name })
+    }
+
+    @Test
+    fun `un producto con una familia inexistente no entra`() = runBlocking<Unit> {
+        esperaError<SQLiteConstraintException> {
+            db.catalog().insertProducts(
+                listOf(ProductEntity("prod-x", "fam-no-existe", "X", 10, "puesto-cocina", "pase-bebidas")),
+            )
+        }
+        assertEquals(3, db.catalog().countProducts())
+    }
+
+    @Test
+    fun `la serie avanza de uno en uno`() = runBlocking<Unit> {
+        val s = db.sales()
+        assertEquals(1L, s.nextNumber("T"))
+        assertEquals(1, s.advanceSeries("T"))
+        assertEquals(2L, s.nextNumber("T"))
+        assertNull(s.nextNumber("R"))
+    }
+
+    @Test
+    fun `los datos de referencia no se duplican ni se pisan al volver a insertarlos`() = runBlocking<Unit> {
+        // Lo mismo que hará Inicializador en cada arranque: IGNORE, no ABORT.
+        val c = db.catalog()
+        c.insertVoidReasons(c.voidReasons())
+        db.sales().insertSeries(InvoiceSeriesEntity("T", "Otra", nextNumber = 99, isRectifying = false))
+
+        assertEquals(4, c.voidReasons().size)
+        assertEquals(1L, db.sales().nextNumber("T"))
+    }
+}
+```
+
+`esperaError` es `inline`, así que su bloque admite llamadas `suspend` sin más.
+
+- [ ] **Step 4: Comprobar que fallan**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.data.*"`
+Expected: FAIL de compilación («Unresolved reference: catalog», «Unresolved reference: FamilyEntity»…).
+
+- [ ] **Step 5: Quitar `PaymentMethod` de los estados**
+
+En `app/src/main/java/es/laterraza/tpv/data/db/States.kt`, borrar el `value class PaymentMethod` entero y mover su KDoc (con el párrafo «Por qué no un `enum`») encima de `value class SaleStatus`, cambiando la primera frase por «Estados de una venta.». El método de pago vive ahora en `sale_payments.method`, con los nombres de `MetodoPago` del dominio. `SaleStatus`, `SyncState` y `AeatStatus` no cambian.
+
+Comprobar que nadie más lo usaba:
+
+Run: `grep -rn "PaymentMethod" app/src`
+Expected: ninguna línea.
+
+- [ ] **Step 6: Reescribir el producto y crear el resto de la carta**
+
+`app/src/main/java/es/laterraza/tpv/data/db/ProductEntity.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/**
+ * Producto de la carta.
+ *
+ * El precio y el coste ya no están aquí: están en cada formato
+ * ([ProductFormatEntity]), porque una tapa, un plato y una ración del mismo
+ * producto cuestan distinto. Aquí queda lo común: el IVA, el puesto que lo
+ * prepara y el pase en el que sale.
+ *
+ * El IVA es un porcentaje entero. Nunca [Double]: ver `Cents` para el porqué.
+ * La conversión a los tipos del dominio ocurre en `data/repo/Mapeos.kt`.
+ *
+ * El índice sobre [barcode] es único porque dos productos con el mismo código
+ * es un error de captura que hay que hacer visible, no resolver en silencio.
+ *
+ * No se borra nunca: las ventas antiguas lo referencian. Se archiva con
+ * [isActive].
+ *
+ * Ver docs/superpowers/specs/2026-10-10-fase1-carta-mesas-cuentas-design.md §3.1
+ */
+@Entity(
+    tableName = "products",
+    foreignKeys = [
+        ForeignKey(entity = FamilyEntity::class, parentColumns = ["id"], childColumns = ["family_id"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(entity = PrepStationEntity::class, parentColumns = ["id"], childColumns = ["station_id"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(entity = CourseEntity::class, parentColumns = ["id"], childColumns = ["default_course_id"], onDelete = ForeignKey.NO_ACTION),
+    ],
+    indices = [
+        Index(value = ["barcode"], unique = true),
+        Index(value = ["family_id"]),
+        Index(value = ["station_id"]),
+        Index(value = ["default_course_id"]),
+    ],
+)
+data class ProductEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "id")
+    val id: String,
+
+    @ColumnInfo(name = "family_id")
+    val familyId: String,
+
+    @ColumnInfo(name = "name")
+    val name: String,
+
+    /** Tipo de IVA como porcentaje entero: 21, 10, 4 o 0. */
+    @ColumnInfo(name = "vat_rate")
+    val vatRate: Int,
+
+    /** Puesto que lo prepara: cocina o barra. */
+    @ColumnInfo(name = "station_id")
+    val stationId: String,
+
+    /** Pase en el que sale por defecto: bebidas, primeros, segundos, postres. */
+    @ColumnInfo(name = "default_course_id")
+    val defaultCourseId: String,
+
+    /** Código de barras EAN/UPC leído por el lector. */
+    @ColumnInfo(name = "barcode")
+    val barcode: String? = null,
+
+    /** Código QR propio, si el producto lo tiene. */
+    @ColumnInfo(name = "qr_code")
+    val qrCode: String? = null,
+
+    @ColumnInfo(name = "sort_order")
+    val sortOrder: Int = 0,
+
+    @ColumnInfo(name = "is_active")
+    val isActive: Boolean = true,
+)
+```
+
+`app/src/main/java/es/laterraza/tpv/data/db/CartaEntities.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+// Carta: familias, formatos, alérgenos y notas rápidas. El producto está en
+// ProductEntity.kt. Ver la especificación de la fase 1, §3.1.
+
+@Entity(tableName = "families")
+data class FamilyEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+    @ColumnInfo(name = "is_active") val isActive: Boolean = true,
+)
+
+/**
+ * Forma de servir un producto: tapa, plato, ración, caña, jarra…
+ *
+ * [priceCents] lleva el IVA incluido. [costCents] es opcional hasta la fase 5.
+ * [stockRatioMilli] es la fracción de la unidad de stock que gasta el formato,
+ * en milésimas (con un barril de 1 L, la caña de 200 ml es 200); no se usa
+ * hasta la fase 5.
+ */
+@Entity(
+    tableName = "product_formats",
+    foreignKeys = [
+        ForeignKey(entity = ProductEntity::class, parentColumns = ["id"], childColumns = ["product_id"], onDelete = ForeignKey.NO_ACTION),
+    ],
+    indices = [Index(value = ["product_id"])],
+)
+data class ProductFormatEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "product_id") val productId: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "price_cents") val priceCents: Long,
+    @ColumnInfo(name = "cost_cents") val costCents: Long?,
+    @ColumnInfo(name = "stock_ratio_milli") val stockRatioMilli: Int? = null,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+    @ColumnInfo(name = "is_active") val isActive: Boolean = true,
+)
+
+/** Uno de los 14 alérgenos del anexo II del Reglamento (UE) 1169/2011. */
+@Entity(
+    tableName = "product_allergens",
+    primaryKeys = ["product_id", "allergen"],
+    foreignKeys = [
+        ForeignKey(entity = ProductEntity::class, parentColumns = ["id"], childColumns = ["product_id"], onDelete = ForeignKey.NO_ACTION),
+    ],
+)
+data class ProductAllergenEntity(
+    @ColumnInfo(name = "product_id") val productId: String,
+    @ColumnInfo(name = "allergen") val allergen: String,
+)
+
+/** Nota rápida. Con [familyId] nulo vale para toda la carta. */
+@Entity(
+    tableName = "note_presets",
+    foreignKeys = [
+        ForeignKey(entity = FamilyEntity::class, parentColumns = ["id"], childColumns = ["family_id"], onDelete = ForeignKey.NO_ACTION),
+    ],
+    indices = [Index(value = ["family_id"])],
+)
+data class NotePresetEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "family_id") val familyId: String?,
+    @ColumnInfo(name = "text") val text: String,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+    @ColumnInfo(name = "is_active") val isActive: Boolean = true,
+)
+```
+
+- [ ] **Step 7: Crear la sala**
+
+`app/src/main/java/es/laterraza/tpv/data/db/SalaEntities.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+// Sala, pases, puestos y empleados. Ver la especificación de la fase 1, §3.2.
+
+/** Zona del bar. [hasTables] es falso en Barra: sus cuentas no tienen mesa. */
+@Entity(tableName = "dining_areas")
+data class DiningAreaEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "has_tables") val hasTables: Boolean,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+    @ColumnInfo(name = "is_active") val isActive: Boolean = true,
+)
+
+@Entity(
+    tableName = "tables",
+    foreignKeys = [
+        ForeignKey(entity = DiningAreaEntity::class, parentColumns = ["id"], childColumns = ["area_id"], onDelete = ForeignKey.NO_ACTION),
+    ],
+    indices = [Index(value = ["area_id"])],
+)
+data class TableEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "area_id") val areaId: String,
+    /** Lo que se ve en el plano: "I1", "T4". */
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "seats") val seats: Int,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+    @ColumnInfo(name = "is_active") val isActive: Boolean = true,
+)
+
+/** Pase. Si [fireOnSend] es falso, lo enviado espera a que el camarero lo marche. */
+@Entity(tableName = "courses")
+data class CourseEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+    @ColumnInfo(name = "fire_on_send") val fireOnSend: Boolean,
+    /** Minutos en espera a partir de los cuales se avisará (fase 3). */
+    @ColumnInfo(name = "hold_warning_minutes") val holdWarningMinutes: Int? = null,
+)
+
+/**
+ * Puesto de preparación. Con [notifyBarOrders] falso, lo de este puesto en una
+ * cuenta de barra no genera comanda: lo sirve el barman en el momento.
+ */
+@Entity(tableName = "prep_stations")
+data class PrepStationEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "name") val name: String,
+    /** Impresora de comandas (fase 2). */
+    @ColumnInfo(name = "printer_id") val printerId: String? = null,
+    @ColumnInfo(name = "backup_printer_id") val backupPrinterId: String? = null,
+    @ColumnInfo(name = "notify_bar_orders") val notifyBarOrders: Boolean,
+)
+
+/** En la fase 1 solo existe «Encargado», sin PIN. El PIN y los roles llegan en la fase 4. */
+@Entity(tableName = "employees")
+data class EmployeeEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "role") val role: String,
+    @ColumnInfo(name = "pin_hash") val pinHash: String? = null,
+    @ColumnInfo(name = "is_active") val isActive: Boolean = true,
+)
+```
+
+- [ ] **Step 8: Crear las cuentas, las comandas y los motivos**
+
+`app/src/main/java/es/laterraza/tpv/data/db/CuentaEntities.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+// Cuentas, líneas, comandas por puesto y motivos de anulación. Los estados se
+// guardan con el `name` del enum del dominio. Ver la especificación, §3.3 y §3.4.
+
+/** Motivo de anulación de la lista cerrada. [consumed]: SI, NO o SEGUN_ESTADO. */
+@Entity(tableName = "void_reasons")
+data class VoidReasonEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "text") val text: String,
+    @ColumnInfo(name = "consumed") val consumed: String,
+    @ColumnInfo(name = "requires_note") val requiresNote: Boolean,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+    @ColumnInfo(name = "is_active") val isActive: Boolean = true,
+)
+
+/**
+ * Cuenta de una mesa o de un cliente de barra.
+ *
+ * [version] suma 1 con cada cambio en la cuenta o en sus líneas; el repositorio
+ * la compara antes de escribir. [label] es el nombre de pila o el apodo del
+ * cliente de barra y se pone a null al cobrar o anular.
+ *
+ * [saleId] no tiene clave foránea: la venta apunta a la cuenta con
+ * `sales.order_id`, y dos claves foráneas cruzadas obligarían a insertar en un
+ * orden imposible.
+ */
+@Entity(
+    tableName = "orders",
+    foreignKeys = [
+        ForeignKey(entity = TableEntity::class, parentColumns = ["id"], childColumns = ["table_id"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(entity = DiningAreaEntity::class, parentColumns = ["id"], childColumns = ["area_id"], onDelete = ForeignKey.NO_ACTION),
+    ],
+    indices = [
+        Index(value = ["table_id"]),
+        Index(value = ["area_id"]),
+        Index(value = ["status"]),
+    ],
+)
+data class OrderEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    /** MESA o BARRA. */
+    @ColumnInfo(name = "kind") val kind: String,
+    @ColumnInfo(name = "table_id") val tableId: String?,
+    @ColumnInfo(name = "area_id") val areaId: String,
+    @ColumnInfo(name = "label") val label: String?,
+    @ColumnInfo(name = "guests") val guests: Int?,
+    /** ABIERTA, PRECUENTA, COBRADA o ANULADA. */
+    @ColumnInfo(name = "status") val status: String,
+    @ColumnInfo(name = "version") val version: Long,
+    @ColumnInfo(name = "opened_ts") val openedTs: Long,
+    @ColumnInfo(name = "opened_by_employee_id") val openedByEmployeeId: String,
+    @ColumnInfo(name = "opened_by_device_id") val openedByDeviceId: String,
+    @ColumnInfo(name = "first_sent_ts") val firstSentTs: Long?,
+    @ColumnInfo(name = "precheck_ts") val precheckTs: Long?,
+    @ColumnInfo(name = "closed_ts") val closedTs: Long?,
+    @ColumnInfo(name = "sale_id") val saleId: String?,
+    @ColumnInfo(name = "void_reason_id") val voidReasonId: String?,
+    @ColumnInfo(name = "void_note") val voidNote: String?,
+    @ColumnInfo(name = "voided_by_employee_id") val voidedByEmployeeId: String?,
+)
+
+/**
+ * Línea de una cuenta. Nombre, formato, precio, coste e IVA son instantáneas:
+ * si la carta cambia después, lo pedido no cambia. Por eso [productId] y
+ * [formatId] no tienen clave foránea.
+ *
+ * Nunca se borra: una línea anulada se queda con su motivo, su nota, quién y
+ * cuándo.
+ */
+@Entity(
+    tableName = "order_lines",
+    foreignKeys = [
+        ForeignKey(entity = OrderEntity::class, parentColumns = ["id"], childColumns = ["order_id"], onDelete = ForeignKey.NO_ACTION),
+    ],
+    indices = [Index(value = ["order_id"]), Index(value = ["status"])],
+)
+data class OrderLineEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "order_id") val orderId: String,
+    @ColumnInfo(name = "product_id") val productId: String,
+    @ColumnInfo(name = "format_id") val formatId: String,
+    @ColumnInfo(name = "name_snapshot") val nameSnapshot: String,
+    @ColumnInfo(name = "format_name_snapshot") val formatNameSnapshot: String,
+    @ColumnInfo(name = "qty") val qty: Int,
+    @ColumnInfo(name = "unit_price_cents") val unitPriceCents: Long,
+    @ColumnInfo(name = "unit_cost_cents") val unitCostCents: Long?,
+    @ColumnInfo(name = "vat_rate") val vatRate: Int,
+    @ColumnInfo(name = "notes") val notes: String?,
+    @ColumnInfo(name = "course_id") val courseId: String,
+    @ColumnInfo(name = "station_id") val stationId: String,
+    @ColumnInfo(name = "is_invitation") val isInvitation: Boolean,
+    @ColumnInfo(name = "invitation_reason") val invitationReason: String?,
+    /** PENDIENTE, EN_ESPERA, MARCHADA, SERVIDA o ANULADA. */
+    @ColumnInfo(name = "status") val status: String,
+    @ColumnInfo(name = "created_ts") val createdTs: Long,
+    @ColumnInfo(name = "created_by_employee_id") val createdByEmployeeId: String,
+    @ColumnInfo(name = "created_by_device_id") val createdByDeviceId: String,
+    @ColumnInfo(name = "sent_ts") val sentTs: Long?,
+    @ColumnInfo(name = "fired_ts") val firedTs: Long?,
+    @ColumnInfo(name = "voided_ts") val voidedTs: Long?,
+    @ColumnInfo(name = "void_reason_id") val voidReasonId: String?,
+    @ColumnInfo(name = "void_note") val voidNote: String?,
+    @ColumnInfo(name = "voided_by_employee_id") val voidedByEmployeeId: String?,
+)
+
+/**
+ * Comanda, marcha o anulación para un puesto. [seq] es correlativo por puesto y
+ * día. En la fase 1 se guarda sin imprimir; [printedTs] lo rellenará la fase 2.
+ */
+@Entity(
+    tableName = "station_tickets",
+    foreignKeys = [
+        ForeignKey(entity = OrderEntity::class, parentColumns = ["id"], childColumns = ["order_id"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(entity = PrepStationEntity::class, parentColumns = ["id"], childColumns = ["station_id"], onDelete = ForeignKey.NO_ACTION),
+    ],
+    indices = [Index(value = ["order_id"]), Index(value = ["station_id", "created_ts"])],
+)
+data class StationTicketEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "order_id") val orderId: String,
+    @ColumnInfo(name = "station_id") val stationId: String,
+    /** COMANDA, MARCHA o ANULACION. */
+    @ColumnInfo(name = "kind") val kind: String,
+    @ColumnInfo(name = "seq") val seq: Int,
+    @ColumnInfo(name = "created_ts") val createdTs: Long,
+    @ColumnInfo(name = "created_by_employee_id") val createdByEmployeeId: String,
+    @ColumnInfo(name = "printed_ts") val printedTs: Long? = null,
+)
+
+@Entity(
+    tableName = "station_ticket_lines",
+    primaryKeys = ["station_ticket_id", "order_line_id"],
+    foreignKeys = [
+        ForeignKey(entity = StationTicketEntity::class, parentColumns = ["id"], childColumns = ["station_ticket_id"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(entity = OrderLineEntity::class, parentColumns = ["id"], childColumns = ["order_line_id"], onDelete = ForeignKey.NO_ACTION),
+    ],
+    indices = [Index(value = ["order_line_id"])],
+)
+data class StationTicketLineEntity(
+    @ColumnInfo(name = "station_ticket_id") val stationTicketId: String,
+    @ColumnInfo(name = "order_line_id") val orderLineId: String,
+    @ColumnInfo(name = "qty") val qty: Int,
+    @ColumnInfo(name = "notes") val notes: String?,
+)
+```
+
+- [ ] **Step 9: Crear series, pagos y auditoría, y ajustar la venta**
+
+`app/src/main/java/es/laterraza/tpv/data/db/VentaEntities.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+// Series de numeración, pagos y auditoría. Ver la especificación, §3.5.
+
+/**
+ * Serie de numeración. [nextNumber] se lee y se incrementa dentro de la misma
+ * transacción que crea la venta: sin huecos ni duplicados.
+ */
+@Entity(tableName = "invoice_series")
+data class InvoiceSeriesEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "description") val description: String,
+    @ColumnInfo(name = "next_number") val nextNumber: Long,
+    @ColumnInfo(name = "is_rectifying") val isRectifying: Boolean,
+)
+
+/**
+ * Pago de una venta. Una venta puede tener varios (pago mixto, fase 4).
+ *
+ * [method] lleva el `name` de `MetodoPago`. De la tarjeta solo se guardan los
+ * 4 últimos dígitos ([cardLast4]), nunca el número completo.
+ */
+@Entity(
+    tableName = "sale_payments",
+    foreignKeys = [
+        ForeignKey(entity = SaleEntity::class, parentColumns = ["id"], childColumns = ["sale_id"], onDelete = ForeignKey.NO_ACTION),
+    ],
+    indices = [Index(value = ["sale_id"])],
+)
+data class SalePaymentEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "sale_id") val saleId: String,
+    @ColumnInfo(name = "method") val method: String,
+    @ColumnInfo(name = "amount_cents") val amountCents: Long,
+    /** Efectivo entregado. Invariante: `cashGiven - cashChange == amountCents`. */
+    @ColumnInfo(name = "cash_given_cents") val cashGivenCents: Long?,
+    @ColumnInfo(name = "cash_change_cents") val cashChangeCents: Long?,
+    @ColumnInfo(name = "provider") val provider: String? = null,
+    @ColumnInfo(name = "provider_tx_id") val providerTxId: String? = null,
+    @ColumnInfo(name = "auth_code") val authCode: String? = null,
+    @ColumnInfo(name = "card_last4") val cardLast4: String? = null,
+    @ColumnInfo(name = "attempt_id") val attemptId: String? = null,
+)
+
+/**
+ * Evento de auditoría. Solo se añaden filas: ningún DAO las cambia ni las borra.
+ * [payloadJson] guarda los datos del evento (por ejemplo, el precio original de
+ * una línea invitada).
+ */
+@Entity(
+    tableName = "audit_events",
+    indices = [Index(value = ["entity_type", "entity_id"]), Index(value = ["kind"])],
+)
+data class AuditEventEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "ts") val ts: Long,
+    @ColumnInfo(name = "employee_id") val employeeId: String,
+    @ColumnInfo(name = "device_id") val deviceId: String,
+    @ColumnInfo(name = "kind") val kind: String,
+    @ColumnInfo(name = "entity_type") val entityType: String,
+    @ColumnInfo(name = "entity_id") val entityId: String,
+    @ColumnInfo(name = "reason") val reason: String?,
+    @ColumnInfo(name = "payload_json") val payloadJson: String,
+)
+```
+
+`app/src/main/java/es/laterraza/tpv/data/db/SaleEntity.kt`: conservar el KDoc de la clase, el bloque `foreignKeys` (con su comentario sobre `NO_ACTION`) y los KDoc de las columnas que se quedan. Los cambios son:
+
+- Fuera: `payment_method`, `operator_id`, `cash_given_cents`, `cash_change_cents`, `psp_tx_id`, `psp_auth_code` y `card_last4` (los datos del pago están ahora en `SalePaymentEntity`). En el KDoc de la clase, donde dice que las líneas viven en `SaleLineEntity`, añadir «y los pagos en [SalePaymentEntity]».
+- Índices nuevos, debajo del de `ticket_number`:
+
+```kotlin
+        // La pareja serie y número es la identidad fiscal del ticket: única.
+        Index(value = ["series_id", "number"], unique = true),
+        Index(value = ["order_id"]),
+```
+
+- Columnas nuevas, en este orden después de `timestamp`:
+
+```kotlin
+    /** Cuenta cobrada. Sin clave foránea; ver OrderEntity.saleId. */
+    @ColumnInfo(name = "order_id")
+    val orderId: String,
+
+    @ColumnInfo(name = "series_id")
+    val seriesId: String,
+
+    @ColumnInfo(name = "number")
+    val number: Long,
+```
+
+- En lugar de `operator_id`, después de `status`:
+
+```kotlin
+    /** Quién cobró. Sustituye a `operator_id`. */
+    @ColumnInfo(name = "employee_id")
+    val employeeId: String,
+
+    @ColumnInfo(name = "device_id")
+    val deviceId: String,
+```
+
+- Al KDoc de `shiftId` se le añade al final: «En la fase 1 siempre es nulo; los turnos llegan en la fase 4.»
+
+El resultado tiene, en este orden: `id`, `ticketNumber`, `timestamp`, `orderId`, `seriesId`, `number`, `subtotalCents`, `vatCents`, `totalCents`, `status`, `employeeId`, `deviceId`, `shiftId`, `fiscalRecordId`, `syncState`.
+
+`app/src/main/java/es/laterraza/tpv/data/db/SaleLineEntity.kt`: conservar el KDoc entero y cambiar dos cosas.
+
+1. En la `ForeignKey` hacia `SaleEntity`, `onDelete = ForeignKey.CASCADE` pasa a `onDelete = ForeignKey.NO_ACTION`, con este comentario encima: `// NO_ACTION y no CASCADE: una venta no se borra, y si alguien lo intentara la base tiene que impedirlo, no llevarse las líneas con ella.`
+2. Añadir tres columnas después de `productId` y una al final:
+
+```kotlin
+    @ColumnInfo(name = "format_id")
+    val formatId: String,
+```
+
+después de `nameSnapshot`:
+
+```kotlin
+    /** Instantánea del formato: "Tapa", "Ración". */
+    @ColumnInfo(name = "format_name_snapshot")
+    val formatNameSnapshot: String,
+```
+
+después de `unitPriceCents`:
+
+```kotlin
+    /** Coste unitario, si se conocía. Sirve para el margen; nunca sale en el ticket. */
+    @ColumnInfo(name = "unit_cost_cents")
+    val unitCostCents: Long?,
+```
+
+y al final, después de `lineTotalCents`:
+
+```kotlin
+    /** Línea invitada: precio 0. El precio original está en `audit_events`. */
+    @ColumnInfo(name = "is_invitation")
+    val isInvitation: Boolean,
+```
+
+El resultado tiene, en este orden: `id`, `saleId`, `productId`, `formatId`, `nameSnapshot`, `formatNameSnapshot`, `quantity`, `unitPriceCents`, `unitCostCents`, `discountPercent`, `vatRate`, `lineTotalCents`, `isInvitation`.
+
+- [ ] **Step 10: Escribir los DAO nuevos**
+
+`app/src/main/java/es/laterraza/tpv/data/db/CatalogDao.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Carta, sala, pases, puestos y motivos de anulación.
+ *
+ * Las lecturas que ve la pantalla devuelven [Flow] para que se actualice sola.
+ * Los inserts de la carta van con ABORT: un identificador repetido en la
+ * semilla es un error y tiene que verse. Los de los datos de referencia
+ * (empleados, motivos) van con IGNORE porque `Inicializador` los vuelve a
+ * insertar en cada arranque. No hay `@Update` ni borrados en la fase 1: la
+ * carta se edita en la fase 2.
+ */
+@Dao
+interface CatalogDao {
+
+    @Query("SELECT * FROM families WHERE is_active = 1 ORDER BY sort_order, name")
+    fun observeFamilies(): Flow<List<FamilyEntity>>
+
+    @Query("SELECT * FROM products WHERE is_active = 1 ORDER BY sort_order, name")
+    fun observeProducts(): Flow<List<ProductEntity>>
+
+    @Query("SELECT * FROM product_formats WHERE is_active = 1 ORDER BY product_id, sort_order")
+    fun observeFormats(): Flow<List<ProductFormatEntity>>
+
+    @Query("SELECT * FROM product_allergens")
+    fun observeAllergens(): Flow<List<ProductAllergenEntity>>
+
+    @Query("SELECT * FROM note_presets WHERE is_active = 1 ORDER BY sort_order")
+    fun observeNotes(): Flow<List<NotePresetEntity>>
+
+    @Query("SELECT * FROM dining_areas WHERE is_active = 1 ORDER BY sort_order")
+    fun observeAreas(): Flow<List<DiningAreaEntity>>
+
+    @Query("SELECT * FROM tables WHERE is_active = 1 ORDER BY sort_order, name")
+    fun observeTables(): Flow<List<TableEntity>>
+
+    @Query("SELECT * FROM products WHERE id = :id AND is_active = 1")
+    suspend fun product(id: String): ProductEntity?
+
+    @Query("SELECT * FROM product_formats WHERE product_id = :productId AND is_active = 1 ORDER BY sort_order")
+    suspend fun formatsOf(productId: String): List<ProductFormatEntity>
+
+    @Query("SELECT * FROM product_allergens WHERE product_id = :productId")
+    suspend fun allergensOf(productId: String): List<ProductAllergenEntity>
+
+    @Query("SELECT * FROM tables WHERE id = :id")
+    suspend fun table(id: String): TableEntity?
+
+    /** La zona sin mesas. Solo hay una: Barra. */
+    @Query("SELECT * FROM dining_areas WHERE has_tables = 0 AND is_active = 1 ORDER BY sort_order LIMIT 1")
+    suspend fun barArea(): DiningAreaEntity?
+
+    @Query("SELECT * FROM courses ORDER BY sort_order")
+    suspend fun courses(): List<CourseEntity>
+
+    @Query("SELECT * FROM prep_stations ORDER BY name")
+    suspend fun stations(): List<PrepStationEntity>
+
+    @Query("SELECT * FROM void_reasons WHERE id = :id")
+    suspend fun voidReason(id: String): VoidReasonEntity?
+
+    @Query("SELECT * FROM void_reasons WHERE is_active = 1 ORDER BY sort_order")
+    suspend fun voidReasons(): List<VoidReasonEntity>
+
+    @Query("SELECT COUNT(*) FROM products")
+    suspend fun countProducts(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertFamilies(rows: List<FamilyEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertProducts(rows: List<ProductEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertFormats(rows: List<ProductFormatEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllergens(rows: List<ProductAllergenEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertNotes(rows: List<NotePresetEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAreas(rows: List<DiningAreaEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTables(rows: List<TableEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertCourses(rows: List<CourseEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertStations(rows: List<PrepStationEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertEmployees(rows: List<EmployeeEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertVoidReasons(rows: List<VoidReasonEntity>)
+}
+```
+
+`app/src/main/java/es/laterraza/tpv/data/db/OrderDao.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Cuentas, líneas y comandas por puesto.
+ *
+ * La comprobación de versión no está aquí sino en `RoomOrderRepository`, dentro
+ * de una transacción: este DAO solo lee y escribe filas.
+ *
+ * Las líneas se guardan con [Upsert] y no con `REPLACE`: `REPLACE` borra la
+ * fila antes de volver a insertarla, y ese borrado chocaría con la clave
+ * foránea de `station_ticket_lines`.
+ */
+@Dao
+interface OrderDao {
+
+    @Query("SELECT * FROM orders WHERE status IN ('ABIERTA', 'PRECUENTA') ORDER BY opened_ts")
+    fun observeOpen(): Flow<List<OrderEntity>>
+
+    @Query(
+        """
+        SELECT order_lines.* FROM order_lines
+        INNER JOIN orders ON orders.id = order_lines.order_id
+        WHERE orders.status IN ('ABIERTA', 'PRECUENTA')
+        ORDER BY order_lines.created_ts, order_lines.rowid
+        """,
+    )
+    fun observeOpenLines(): Flow<List<OrderLineEntity>>
+
+    @Query("SELECT * FROM orders WHERE id = :id")
+    fun observeOrder(id: String): Flow<OrderEntity?>
+
+    @Query("SELECT * FROM order_lines WHERE order_id = :orderId ORDER BY created_ts, rowid")
+    fun observeLines(orderId: String): Flow<List<OrderLineEntity>>
+
+    @Query("SELECT * FROM orders WHERE id = :id")
+    suspend fun order(id: String): OrderEntity?
+
+    @Query("SELECT * FROM order_lines WHERE order_id = :orderId ORDER BY created_ts, rowid")
+    suspend fun lines(orderId: String): List<OrderLineEntity>
+
+    @Query("SELECT * FROM orders WHERE table_id = :tableId AND status IN ('ABIERTA', 'PRECUENTA') LIMIT 1")
+    suspend fun openOfTable(tableId: String): OrderEntity?
+
+    @Query("SELECT version FROM orders WHERE id = :id")
+    suspend fun version(id: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertOrder(order: OrderEntity)
+
+    @Update
+    suspend fun updateOrder(order: OrderEntity)
+
+    @Upsert
+    suspend fun upsertLines(lines: List<OrderLineEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTickets(tickets: List<StationTicketEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTicketLines(lines: List<StationTicketLineEntity>)
+
+    /** Último número de comanda de un puesto desde [since] (el inicio del día). */
+    @Query("SELECT COALESCE(MAX(seq), 0) FROM station_tickets WHERE station_id = :stationId AND created_ts >= :since")
+    suspend fun lastSeq(stationId: String, since: Long): Int
+
+    @Query("SELECT * FROM station_tickets WHERE order_id = :orderId ORDER BY created_ts, rowid")
+    suspend fun ticketsOf(orderId: String): List<StationTicketEntity>
+
+    @Query("SELECT * FROM station_ticket_lines WHERE station_ticket_id = :ticketId")
+    suspend fun ticketLinesOf(ticketId: String): List<StationTicketLineEntity>
+}
+```
+
+`app/src/main/java/es/laterraza/tpv/data/db/AuditDao.kt`:
+
+```kotlin
+package es.laterraza.tpv.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+
+/** Auditoría: solo añadir y leer. Ni `@Update` ni borrados, a propósito. */
+@Dao
+interface AuditDao {
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(event: AuditEventEntity)
+
+    @Query("SELECT * FROM audit_events WHERE entity_type = :entityType AND entity_id = :entityId ORDER BY ts, rowid")
+    suspend fun eventsOf(entityType: String, entityId: String): List<AuditEventEntity>
+
+    @Query("SELECT COUNT(*) FROM audit_events WHERE kind = :kind")
+    suspend fun countByKind(kind: String): Int
+}
+```
+
+`app/src/main/java/es/laterraza/tpv/data/db/OutboxDao.kt`: mover **sin cambios** la interfaz `OutboxDao` desde `Daos.kt`, con su KDoc y todas sus consultas (`dueForSync`, `count`, `countByType`, `insert`, `delete`, `markFailed`, `deleteOldest`), bajo este encabezado:
+
+```kotlin
+package es.laterraza.tpv.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+
+// Fichero aparte a propósito: la outbox es una cola técnica y es el único DAO
+// que borra filas. SinBorradosTest revisa todos los demás.
+```
+
+Si el `OutboxDao` original importa algo más (por ejemplo `Flow`), se copia el import también.
+
+- [ ] **Step 11: Ajustar `Daos.kt`**
+
+En `app/src/main/java/es/laterraza/tpv/data/db/Daos.kt`:
+
+1. Borrar la interfaz `ProductDao` entera con su KDoc. Su papel lo hace ahora `CatalogDao`, y el stock llega en la fase 5.
+2. Borrar la interfaz `OutboxDao` (ya está en `OutboxDao.kt`).
+3. Sustituir la interfaz `SaleDao` (con su KDoc) por:
+
+```kotlin
+/**
+ * Acceso a ventas, líneas, pagos y series.
+ *
+ * [recordSaleWithOutbox] es la operación que sostiene el modo sin conexión. La
+ * cabecera, las líneas, los pagos y la fila de la outbox se escriben **en una
+ * sola transacción**: o está todo, o no está nada.
+ *
+ * No hay `@Update` de la venta: una venta emitida no cambia. Solo cambia su
+ * estado de sincronización.
+ */
+@Dao
+interface SaleDao {
+
+    @Query("SELECT * FROM sales WHERE id = :id")
+    suspend fun findById(id: String): SaleEntity?
+
+    @Query("SELECT * FROM sales ORDER BY ts DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 50): Flow<List<SaleEntity>>
+
+    @Query("SELECT * FROM sales WHERE sync_state = :state ORDER BY ts ASC")
+    suspend fun findBySyncState(state: String): List<SaleEntity>
+
+    @Query("SELECT COUNT(*) FROM sales WHERE ticket_number = :ticketNumber")
+    suspend fun ticketNumberExists(ticketNumber: String): Int
+
+    @Query("SELECT COUNT(*) FROM sales")
+    suspend fun countSales(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSale(sale: SaleEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertLines(lines: List<SaleLineEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPayments(payments: List<SalePaymentEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertOutboxEntry(outbox: OutboxEntity)
+
+    @Query("UPDATE sales SET sync_state = :state WHERE id = :id")
+    suspend fun updateSyncState(id: String, state: String)
+
+    @Query("SELECT * FROM sale_lines WHERE sale_id = :saleId ORDER BY rowid")
+    suspend fun linesOf(saleId: String): List<SaleLineEntity>
+
+    @Query("SELECT * FROM sale_payments WHERE sale_id = :saleId ORDER BY rowid")
+    suspend fun paymentsOf(saleId: String): List<SalePaymentEntity>
+
+    @Query("SELECT * FROM sale_lines WHERE product_id = :productId")
+    suspend fun linesOfProduct(productId: String): List<SaleLineEntity>
+
+    /**
+     * Ventas de un turno, para el arqueo.
+     *
+     * Solo las de [completedStatus]: una venta anulada no ha entrado en caja, y
+     * sumarla haría que el arqueo mostrara un descuadre que en realidad es una
+     * venta que se canceló.
+     *
+     * Usa el índice de `shift_id`. Ver SaleEntity.
+     */
+    @Query("SELECT * FROM sales WHERE shift_id = :shiftId AND status = :completedStatus ORDER BY ts ASC")
+    suspend fun salesOfShift(shiftId: String, completedStatus: String): List<SaleEntity>
+
+    /**
+     * Venta completa más su entrada en la outbox, todo o nada.
+     *
+     * `ABORT` y no `REPLACE` en los inserts: si el UUID ya existe, es una
+     * reentrega del mismo cobro y debe fallar, no sobrescribir el ticket ya
+     * emitido. Sobrescribir un ticket fiscal ya impreso es peor que duplicarlo.
+     */
+    @Transaction
+    suspend fun recordSaleWithOutbox(
+        sale: SaleEntity,
+        lines: List<SaleLineEntity>,
+        payments: List<SalePaymentEntity>,
+        outbox: OutboxEntity,
+    ) {
+        insertSale(sale)
+        insertLines(lines)
+        insertPayments(payments)
+        insertOutboxEntry(outbox)
+    }
+
+    /** El número que toca en la serie, o null si la serie no existe. */
+    @Query("SELECT next_number FROM invoice_series WHERE id = :seriesId")
+    suspend fun nextNumber(seriesId: String): Long?
+
+    /** Gasta el número. Devuelve las filas tocadas: 1, o 0 si la serie no existe. */
+    @Query("UPDATE invoice_series SET next_number = next_number + 1 WHERE id = :seriesId")
+    suspend fun advanceSeries(seriesId: String): Int
+
+    /** IGNORE: `Inicializador` la inserta en cada arranque y no debe reiniciar el contador. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSeries(series: InvoiceSeriesEntity)
+}
+```
+
+Si el `salesOfShift` original tiene otro KDoc u otra firma, se conserva el original: lo usa el arqueo de la fase 4. `CashShiftDao` y `FiscalRecordDao` no cambian. Comprobar que los imports de `Daos.kt` siguen cubriendo `Dao`, `Insert`, `OnConflictStrategy`, `Query`, `Transaction`, `Update` (lo usa `CashShiftDao`) y `Flow`.
+
+- [ ] **Step 12: Registrar las entidades y los DAO en la base**
+
+En `app/src/main/java/es/laterraza/tpv/data/db/PosDatabase.kt`, conservar el KDoc y `obtener(context)` tal cual, y sustituir la anotación `@Database` y los DAO abstractos por:
+
+```kotlin
+@Database(
+    entities = [
+        // Carta y sala (fase 1)
+        FamilyEntity::class,
+        ProductEntity::class,
+        ProductFormatEntity::class,
+        ProductAllergenEntity::class,
+        NotePresetEntity::class,
+        DiningAreaEntity::class,
+        TableEntity::class,
+        CourseEntity::class,
+        PrepStationEntity::class,
+        EmployeeEntity::class,
+        // Cuentas (fase 1)
+        VoidReasonEntity::class,
+        OrderEntity::class,
+        OrderLineEntity::class,
+        StationTicketEntity::class,
+        StationTicketLineEntity::class,
+        // Ventas
+        InvoiceSeriesEntity::class,
+        SaleEntity::class,
+        SaleLineEntity::class,
+        SalePaymentEntity::class,
+        AuditEventEntity::class,
+        CashShiftEntity::class,
+        FiscalRecordEntity::class,
+        OutboxEntity::class,
+    ],
+    // Sigue en 1: no hay ninguna instalación con datos, así que no hace falta
+    // migración. En cuanto haya una tablet en el bar, cada cambio sube la
+    // versión con su Migration probada.
+    version = 1,
+    exportSchema = true,
+)
+abstract class PosDatabase : RoomDatabase() {
+    abstract fun catalog(): CatalogDao
+    abstract fun orders(): OrderDao
+    abstract fun audit(): AuditDao
+    abstract fun sales(): SaleDao
+    abstract fun cashShifts(): CashShiftDao
+    abstract fun fiscalRecords(): FiscalRecordDao
+    abstract fun outbox(): OutboxDao
+```
+
+Buscar usos de `products()` fuera de `data/db`:
+
+Run: `grep -rn "\.products()" app/src`
+Expected: ninguna línea. Si sale alguna, se cambia por `catalog()` con la consulta equivalente.
+
+- [ ] **Step 13: Regenerar el esquema exportado**
+
+Run: `./gradlew :app:kspDebugKotlin`
+Expected: BUILD SUCCESSFUL, sin avisos de Room del tipo «… column references a foreign key but it is not part of an index». `git diff --stat app/schemas` muestra cambios en `1.json`, y `grep -c '"tableName"' app/schemas/es.laterraza.tpv.data.db.PosDatabase/1.json` devuelve 23.
+
+- [ ] **Step 14: Ejecutar las pruebas**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.data.*"`
+Expected: PASS (`BaseEnMemoriaTest` 1, `SinBorradosTest` 3, `CatalogDaoTest` 4).
+
+Run: `./gradlew :app:testDebugUnitTest`
+Expected: PASS, todas.
+
+- [ ] **Step 15: Commit** (solo si el usuario lo autoriza)
+
+```bash
+git add app/src/main/java/es/laterraza/tpv/data/db app/schemas app/src/test/java/es/laterraza/tpv/data
+git commit -m "Esquema de la fase 1: carta, sala, cuentas, comandas, pagos y auditoría
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
