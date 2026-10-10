@@ -9038,3 +9038,320 @@ git commit -m "Prueba de aceptación de la fase 1: de abrir I1 a la mesa libre
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
+
+---
+
+### Task 15: Documentación de la fase 1
+
+Deja los documentos diciendo lo que hay en el código al acabar la fase 1. No hay código ni pruebas nuevas: cada paso sustituye un texto exacto por otro. Si el texto de «Antes» ya no está tal cual (porque alguien tocó el documento), se busca el párrafo equivalente y se aplica el mismo cambio.
+
+**Files:**
+- Modify: `docs/desarrollo.md` (pruebas y «Lo que todavía no hay»)
+- Modify: `docs/modelo-datos.md` (títulos de los esquemas y alérgenos)
+- Modify: `docs/superpowers/specs/2026-10-10-fase1-carta-mesas-cuentas-design.md` (errores y carta de debug)
+- Modify: `docs/auditoria.md` (B4, B5 y B6)
+- Modify: `docs/adr/0001-stack-tecnologico.md` (dependencias de pruebas y de interfaz)
+
+**Interfaces:**
+- Consumes: lo construido en las tareas 1 a 14. Los nombres que se citan (`ErrorCuenta.NombreObligatorio`, `ErrorCuenta.NoEncontrado`, `product_allergens`, `sale_payments`, `employees`, `SemillaDebug`, `AceptacionFase1Test`) salen de esas tareas.
+- Produces: nada que use otra tarea.
+
+- [ ] **Step 1: `docs/desarrollo.md`, las pruebas**
+
+Antes, dentro del bloque `bash`:
+
+~~~
+./gradlew :app:testDebugUnitTest    # pruebas del dominio
+~~~
+
+Después:
+
+~~~
+./gradlew :app:testDebugUnitTest    # dominio, casos de uso, Room, interfaz y aceptación
+./gradlew :app:testReleaseUnitTest  # comprueba que release arranca con la base vacía
+~~~
+
+En la tabla «Se prueba en la JVM | Necesita hardware», sustituir la fila de `data/db`:
+
+Antes:
+
+```markdown
+| `data/db` — DAOs con base en memoria | Datáfono DX4000 (fase 6) |
+```
+
+Después:
+
+```markdown
+| `data/db` y repositorios Room — base en memoria con Robolectric | Datáfono DX4000 (fase 6) |
+| `domain/sala`, `cuenta`, `venta` y los casos de uso, con dobles en memoria | |
+| ViewModels del Core y maqueta del ticket | |
+| Recorrido completo de la fase 1 (`AceptacionFase1Test`, en `testDebug`) | |
+```
+
+Y el párrafo de debajo:
+
+Antes:
+
+```markdown
+Las pruebas de `data/db` usan una base Room en memoria, así que los DAOs se
+verifican sin dispositivo.
+```
+
+Después:
+
+```markdown
+Las pruebas de `data/db` usan una base Room en memoria sobre Robolectric, sin
+SQLCipher, así que los DAOs y los repositorios se verifican sin dispositivo. La
+prueba de aceptación está en `app/src/testDebug/` porque usa `SemillaDebug`, que
+solo existe en debug.
+```
+
+- [ ] **Step 2: `docs/desarrollo.md`, lo que todavía no hay**
+
+En la tabla «Falta | Cuándo», borrar las filas que la fase 1 ya ha creado:
+
+```markdown
+| `domain/sala/`, `domain/cuenta/`, `domain/venta/` | Fase 1 |
+| `application/` (puertos y casos de uso) | Fase 1 |
+| `ui/core/` | Fase 1 |
+| Módulos Hilt | Fase 1 |
+```
+
+Y cambiar la de `res/`, que la fase 1 no necesita (el tema de Material 3 y los textos van en código):
+
+Antes:
+
+```markdown
+| `res/` (tema, icono, cadenas) | Fase 1 |
+```
+
+Después:
+
+```markdown
+| `res/` (icono y cadenas traducibles) | Cuando haga falta un icono propio |
+```
+
+- [ ] **Step 3: `docs/modelo-datos.md`**
+
+Antes:
+
+```markdown
+## Esquema local (Room v1, implementado)
+
+Es el esquema de la fase 0, pensado para un TPV de mostrador. La sección
+[Esquema de hostelería](#esquema-de-hostelería-previsto) describe lo que se le
+añade.
+```
+
+Después:
+
+```markdown
+## Esquema local de la fase 0 (sustituido)
+
+Es el esquema de la fase 0, pensado para un TPV de mostrador. Se conserva como
+referencia: la fase 1 lo cambió según la sección
+[Esquema de hostelería](#esquema-de-hostelería-implementado-en-la-fase-1), sin
+subir la versión, porque no había ninguna instalación en producción.
+```
+
+Antes:
+
+```markdown
+## Esquema de hostelería (previsto)
+```
+
+Después:
+
+```markdown
+## Esquema de hostelería (implementado en la fase 1)
+```
+
+En el párrafo siguiente, antes:
+
+```markdown
+([ADR 0003](adr/0003-cobro-con-tarjeta.md)). **Todavía no está en el código.** Como
+el esquema sigue en `version = 1` y no hay ninguna instalación en producción, se
+incorpora a la v1 sin migración.
+```
+
+Después:
+
+```markdown
+([ADR 0003](adr/0003-cobro-con-tarjeta.md)). **Está en el código desde la fase 1**,
+en `version = 1` y sin migración, porque no había ninguna instalación en
+producción. A partir de la primera instalación real, cada cambio sube la versión
+con su `Migration` probada.
+```
+
+En «Cambios en la carta, las ventas y los pagos», antes:
+
+```markdown
+                  + allergens (pendiente de decidir)
+```
+
+Después:
+
+```markdown
+                  + alérgenos en product_allergens (product_id, allergen),
+                    los 14 del Reglamento (UE) 1169/2011, anexo II
+```
+
+Y en el bloque de `sales`, antes:
+
+```markdown
+sales             + order_id · device_id · employee_id
+                  − payment_method · psp_tx_id · psp_auth_code · card_last4
+                    (pasan a sale_payments)
+```
+
+Después:
+
+```markdown
+sales             + order_id · device_id · employee_id (el Encargado en la fase 1)
+                  − operator_id (lo sustituye employee_id)
+                  − payment_method · psp_tx_id · psp_auth_code · card_last4
+                    · cash_given_cents · cash_change_cents (pasan a sale_payments)
+```
+
+Comprobar que no queda ningún otro «previsto» que hable del esquema de la fase 1:
+
+Run: `grep -n "previsto\|Todavía no está" docs/modelo-datos.md`
+Expected: solo líneas de tablas de fases posteriores (inventario, caja, turnos). Si aparece alguna de una tabla de la fase 1, se corrige igual.
+
+- [ ] **Step 4: La especificación**
+
+En `docs/superpowers/specs/2026-10-10-fase1-carta-mesas-cuentas-design.md`, completar la lista de errores con los dos que añadió el plan.
+
+Antes:
+
+```markdown
+- `ImporteInsuficiente`
+- `LineasSinEnviar`
+```
+
+Después:
+
+```markdown
+- `ImporteInsuficiente`
+- `LineasSinEnviar`
+- `NombreObligatorio` (cuenta de barra sin nombre ni apodo)
+- `NoEncontrado` (línea, puesto o pase que no existe)
+```
+
+Y en §3.6, donde describe la semilla de debug, antes:
+
+```markdown
+  - la carta reciente del bar, con sus familias y sus formatos de tapa, plato y
+```
+
+Después (el resto de la frase no cambia):
+
+```markdown
+  - una carta genérica de ejemplo (la real está en `PRIVATE/` y no va a git), con
+    familias y formatos de tapa, plato y
+```
+
+Leer el párrafo entero después del cambio y reajustar el salto de línea para que no pase de 80 columnas.
+
+- [ ] **Step 5: `docs/auditoria.md`**
+
+En la tabla resumen, antes:
+
+```markdown
+| B4 | Bajo | FALTA DECIDIR | Sin modelo de roles: `operator_id` es `TEXT` libre y no hay autenticación local |
+| B5 | Bajo | FALTA IMPLEMENTAR | `PaymentMethod.OTHER` y `SaleStatus.REFUNDED` sin flujo que los produzca |
+| B6 | Bajo | FALTA IMPLEMENTAR | Sin UI: `docs/ui-ux.md` y `docs/funciones.md` describen 5 pantallas inexistentes |
+```
+
+Después:
+
+```markdown
+| B4 | Bajo | ~~FALTA DECIDIR~~ | Sin modelo de roles: `operator_id` es `TEXT` libre y no hay autenticación local — **◐ parcialmente resuelto** |
+| B5 | Bajo | FALTA IMPLEMENTAR | `PaymentMethod.OTHER` y `SaleStatus.REFUNDED` sin flujo que los produzca — **◐ parcialmente resuelto** |
+| B6 | Bajo | FALTA IMPLEMENTAR | Sin UI: `docs/ui-ux.md` y `docs/funciones.md` describen 5 pantallas inexistentes — **◐ parcialmente resuelto** |
+```
+
+Debajo de cada encabezado, antes del primer punto, añadir la nota (mismo formato que la de B7):
+
+Bajo `### B4 — Sin modelo de roles · BAJO · FALTA DECIDIR`:
+
+```markdown
+> **Parcialmente resuelto en la fase 1.** `operator_id` ya no existe: la venta
+> guarda `employee_id`, un empleado de la tabla `employees`, y las cuentas, las líneas y la
+> auditoría guardan quién las abrió, creó o anuló. De momento hay un solo
+> empleado, el Encargado, sin PIN ni roles; eso llega con la caja (fase 4).
+```
+
+Bajo `### B5 — Estados sin flujo que los produzca · BAJO · FALTA IMPLEMENTAR`:
+
+```markdown
+> **Parcialmente resuelto en la fase 1.** `PaymentMethod` ya no existe: el método
+> va en `sale_payments.method`, con los valores de `MetodoPago`, y no hay un
+> «otro» genérico. Siguen sin flujo `SaleStatus.REFUNDED` (devoluciones) y la
+> pantalla de intervención de `SyncState.FAILED`.
+```
+
+Bajo `### B6 — UI documentada e inexistente · BAJO · FALTA IMPLEMENTAR`:
+
+```markdown
+> **Parcialmente resuelto en la fase 1.** Existen las pantallas del Core: Sala,
+> Cuenta, Cobro en efectivo, Precuenta y Ticket. Faltan las de la comandera
+> (fase 3), la caja (fase 4) y el cobro con tarjeta (fase 6).
+```
+
+- [ ] **Step 6: ADR 0001**
+
+En la tabla de la decisión, antes:
+
+```markdown
+| Pruebas | JUnit 4 + Turbine + coroutines-test | — |
+```
+
+Después:
+
+```markdown
+| Pruebas | JUnit 4 + Turbine + coroutines-test | — |
+| Pruebas de Room y de Android | Robolectric + androidx.test:core | 4.14.1 · 1.6.1 |
+| Estado de la interfaz | lifecycle-runtime-compose + lifecycle-viewmodel-ktx | 2.9.1 |
+```
+
+Y debajo de la línea de `minSdk`, añadir:
+
+```markdown
+No se usa `hilt-navigation-compose`: la navegación de la fase 1 es un estado en
+`MainActivity` y los ViewModels se crean con `vistaModelo`, así que no hace falta
+otra dependencia.
+```
+
+En «Consecuencias», antes:
+
+```markdown
+- Las tres versiones están probadas juntas por esta compilación: 28 tests en verde.
+```
+
+Después (poner el número real que da el paso 7):
+
+```markdown
+- Las tres versiones están probadas juntas por esta compilación: N pruebas en
+  verde al cerrar la fase 1.
+```
+
+- [ ] **Step 7: Verificar**
+
+Run: `./gradlew :app:testDebugUnitTest`
+Expected: BUILD SUCCESSFUL. Contar las pruebas en `app/build/test-results/testDebugUnitTest/*.xml` (`grep -ho 'tests="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | grep -o '[0-9]*' | paste -sd+ | bc`) y poner ese número en lugar de N en el ADR.
+
+Run: `python tools/scan_texto.py . && python tools/check_enlaces.py`
+Expected: sin avisos. El enlace nuevo a `#esquema-de-hostelería-implementado-en-la-fase-1` tiene que resolver.
+
+Run: `grep -rn "carta reciente\|operator_id\|PaymentMethod" docs/ --include=*.md`
+Expected: solo menciones históricas (la auditoría y el bloque de la fase 0 de `modelo-datos.md`), nunca como algo vigente.
+
+- [ ] **Step 8: Commit** (solo si el usuario lo autoriza)
+
+```bash
+git add docs/desarrollo.md docs/modelo-datos.md docs/auditoria.md docs/adr/0001-stack-tecnologico.md docs/superpowers/specs/2026-10-10-fase1-carta-mesas-cuentas-design.md
+git commit -m "Documentación al cerrar la fase 1
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
