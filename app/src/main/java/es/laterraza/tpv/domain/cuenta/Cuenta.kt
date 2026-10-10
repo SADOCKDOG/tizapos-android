@@ -120,7 +120,7 @@ data class Cuenta(
         }
 
         fun deBarra(id: String, zonaId: String, nombre: String, ts: Long, actor: Actor): Cuenta {
-            val limpio = nombre.trim().take(LIMITE_NOMBRE)
+            val limpio = nombre.trim().take(LIMITE_NOMBRE).trimEnd()
             if (limpio.isEmpty()) throw ErrorCuenta.NombreObligatorio()
             return Cuenta(
                 id = id, tipo = TipoCuenta.BARRA, mesaId = null, zonaId = zonaId,

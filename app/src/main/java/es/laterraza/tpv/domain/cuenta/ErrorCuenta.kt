@@ -25,7 +25,10 @@ sealed class ErrorCuenta(mensaje: String) : Exception(mensaje) {
         ErrorCuenta("Faltan ${(total - entregado).format()}: entregado ${entregado.format()}, total ${total.format()}")
 
     class LineasSinEnviar(val cuantas: Int) :
-        ErrorCuenta("Quedan $cuantas líneas sin enviar: envíalas o anúlalas antes de cobrar")
+        ErrorCuenta(
+            if (cuantas == 1) "Queda 1 línea sin enviar: envíala o anúlala antes de cobrar"
+            else "Quedan $cuantas líneas sin enviar: envíalas o anúlalas antes de cobrar",
+        )
 
     class NombreObligatorio : ErrorCuenta("La cuenta de barra necesita un nombre o un apodo")
 

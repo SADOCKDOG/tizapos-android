@@ -7,6 +7,7 @@ import es.laterraza.tpv.domain.Ejemplos.T0
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.esperaError
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,6 +40,26 @@ class CuentaTest {
         assertEquals("Paco", Ejemplos.barra("  Paco  ").nombre)
         assertEquals(Cuenta.LIMITE_NOMBRE, Ejemplos.barra("x".repeat(30)).nombre!!.length)
         assertNull(Ejemplos.barra().mesaId)
+    }
+
+    @Test
+    fun `el nombre recortado no termina en espacio aunque el corte caiga en uno`() {
+        val nombre = "x".repeat(Cuenta.LIMITE_NOMBRE - 1) + " y"
+        val guardado = Ejemplos.barra(nombre).nombre!!
+        assertEquals("x".repeat(Cuenta.LIMITE_NOMBRE - 1), guardado)
+        assertFalse(guardado.endsWith(" "))
+    }
+
+    @Test
+    fun `el mensaje de líneas sin enviar cambia entre singular y plural`() {
+        assertEquals(
+            "Queda 1 línea sin enviar: envíala o anúlala antes de cobrar",
+            ErrorCuenta.LineasSinEnviar(1).message,
+        )
+        assertEquals(
+            "Quedan 3 líneas sin enviar: envíalas o anúlalas antes de cobrar",
+            ErrorCuenta.LineasSinEnviar(3).message,
+        )
     }
 
     @Test
