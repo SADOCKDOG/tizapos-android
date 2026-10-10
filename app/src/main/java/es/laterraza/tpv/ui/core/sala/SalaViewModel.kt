@@ -1,0 +1,73 @@
+package es.laterraza.tpv.ui.core.sala
+
+import androidx.lifecycle.viewModelScope
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
+import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.sala.PlanoSala
+import es.laterraza.tpv.domain.sala.Zona
+import es.laterraza.tpv.ui.core.VistaModeloBase
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+
+enum class EstadoMesa { LIBRE, ABIERTA, PRECUENTA }
+
+data class MesaEnSala(val mesa: Mesa, val cuenta: Cuenta?) {
+    val estado: EstadoMesa
+        get() = when (cuenta?.estado) {
+            null -> EstadoMesa.LIBRE
+            EstadoCuenta.PRECUENTA -> EstadoMesa.PRECUENTA
+            else -> EstadoMesa.ABIERTA
+        }
+}
+
+/** Una pestaña: sus mesas o, si es la barra, sus cuentas con nombre. */
+data class ZonaEnSala(val zona: Zona, val mesas: List<MesaEnSala>, val cuentas: List<Cuenta>)
+
+/** `cargada` distingue «todavía no ha llegado nada» de «no hay zonas dadas de alta». */
+data class EstadoSala(val zonas: List<ZonaEnSala> = emptyList(), val cargada: Boolean = false)
+
+class SalaViewModel(
+    catalogo: CatalogRepository,
+    cuentas: OrderRepository,
+    private val abrirCuentaMesa: AbrirCuentaMesa,
+    private val abrirCuentaBarra: AbrirCuentaBarra,
+) : VistaModeloBase() {
+
+    val estado: StateFlow<EstadoSala> =
+        combine(catalogo.observarSala(), cuentas.observarAbiertas(), ::componer)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, EstadoSala())
+
+    /** `comensales` es null si el camarero se salta la pregunta. */
+    fun abrirMesa(mesaId: String, comensales: Int?, alAbrir: (String) -> Unit) = lanzar {
+        alAbrir(abrirCuentaMesa(mesaId, comensales).id)
+    }
+
+    fun abrirBarra(nombre: String, alAbrir: (String) -> Unit) = lanzar {
+        alAbrir(abrirCuentaBarra(nombre).id)
+    }
+
+    private companion object {
+        fun componer(plano: PlanoSala, abiertas: List<Cuenta>): EstadoSala {
+            val porMesa = abiertas.filter { it.mesaId != null }.associateBy { it.mesaId }
+            val zonas = plano.zonas.sortedBy { it.orden }.map { zona ->
+                ZonaEnSala(
+                    zona = zona,
+                    mesas = plano.mesasDe(zona.id).map { MesaEnSala(it, porMesa[it.id]) },
+                    cuentas = if (zona.tieneMesas) {
+                        emptyList()
+                    } else {
+                        abiertas.filter { it.zonaId == zona.id && it.mesaId == null }
+                    },
+                )
+            }
+            return EstadoSala(zonas, cargada = true)
+        }
+    }
+}

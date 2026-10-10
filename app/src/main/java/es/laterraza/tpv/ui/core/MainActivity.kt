@@ -1,0 +1,90 @@
+package es.laterraza.tpv.ui.core
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dagger.hilt.android.EntryPointAccessors
+import es.laterraza.tpv.LaTerrazaApp
+import es.laterraza.tpv.ui.core.sala.SalaPantalla
+import es.laterraza.tpv.ui.core.sala.SalaViewModel
+import kotlinx.coroutines.CancellationException
+
+/** Lo que la actividad sabe de la base: todavía abriéndose, lista o fallida. */
+private sealed interface Arranque {
+    data object Esperando : Arranque
+    data class Listo(val casos: CasosCore) : Arranque
+    data class Fallo(val motivo: String) : Arranque
+}
+
+/**
+ * Única actividad del Core. Espera a que la aplicación termine de abrir la base
+ * (`datosListos`, en un hilo de fondo) y solo entonces saca los casos de uso del
+ * grafo de Hilt y crea los ViewModel a mano (ver `vistaModelo`): así ni la base
+ * ni el Keystore se tocan en el hilo principal. La navegación es el `when` de abajo.
+ */
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            TemaTerraza {
+                val arranque by produceState<Arranque>(Arranque.Esperando) {
+                    value = try {
+                        (application as LaTerrazaApp).datosListos.await()
+                        Arranque.Listo(
+                            EntryPointAccessors.fromApplication(applicationContext, DependenciasCore::class.java).casos(),
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Arranque.Fallo(e.message ?: e.javaClass.simpleName)
+                    }
+                }
+                when (val a = arranque) {
+                    Arranque.Esperando -> Cargando()
+                    is Arranque.Fallo -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            "No se ha podido abrir la base de datos: ${a.motivo}",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    is Arranque.Listo -> Core(a.casos)
+                }
+            }
+        }
+    }
+
+    /** Se compone cuando la base ya está abierta; los ViewModel sobreviven a los giros. */
+    @Composable
+    private fun Core(casos: CasosCore) {
+        val navegacion = remember { vistaModelo { Navegacion() } }
+        val sala = remember {
+            vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra) }
+        }
+
+        val destino by navegacion.actual.collectAsStateWithLifecycle()
+        BackHandler(enabled = destino != Destino.Sala) { navegacion.volver() }
+
+        when (val d = destino) {
+            Destino.Sala -> SalaPantalla(sala, casos.reloj, alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) })
+            else -> EnConstruccion(d.toString(), alVolver = navegacion::volver)
+        }
+    }
+}
