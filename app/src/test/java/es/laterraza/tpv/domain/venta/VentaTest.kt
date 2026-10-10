@@ -44,6 +44,14 @@ class VentaTest {
     }
 
     @Test
+    fun `un tipo de IVA cuyo importe es cero no genera fila de desglose`() {
+        val d = desglosarIva(listOf(VatRate.GENERAL to Cents.ZERO, VatRate.REDUCED to Cents.of(11)))
+        assertEquals(1, d.size)
+        assertEquals(VatRate.REDUCED, d.single().iva)
+        assertEquals(Cents.of(11), d.single().total)
+    }
+
+    @Test
     fun `el IVA se calcula sobre la suma de cada tipo y no línea a línea`() {
         // Línea a línea: 3 × 136 = 408. Sobre la suma: 450 / 1,10 = 409,09 → 409.
         val d = desglosarIva(List(3) { VatRate.REDUCED to Cents.of(1, 50) }).single()
