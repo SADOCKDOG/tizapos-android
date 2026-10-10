@@ -20,6 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.EntryPointAccessors
 import es.laterraza.tpv.LaTerrazaApp
+import es.laterraza.tpv.ui.core.cuenta.CasosCuenta
+import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
+import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import es.laterraza.tpv.ui.core.sala.SalaPantalla
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
 import kotlinx.coroutines.CancellationException
@@ -78,12 +81,31 @@ class MainActivity : ComponentActivity() {
         val sala = remember {
             vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra) }
         }
+        val cuenta = remember {
+            vistaModelo {
+                CuentaViewModel(
+                    casos.catalogo, casos.cuentas,
+                    CasosCuenta(
+                        casos.anadir, casos.anotar, casos.enviar, casos.marchar, casos.servir,
+                        casos.precuenta, casos.anularLinea, casos.invitar, casos.anularCuenta,
+                    ),
+                )
+            }
+        }
 
         val destino by navegacion.actual.collectAsStateWithLifecycle()
         BackHandler(enabled = destino != Destino.Sala) { navegacion.volver() }
 
         when (val d = destino) {
             Destino.Sala -> SalaPantalla(sala, casos.reloj, alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) })
+            is Destino.Cuenta -> CuentaPantalla(
+                vm = cuenta,
+                cuentaId = d.cuentaId,
+                alVolver = navegacion::volver,
+                alPrecuenta = { navegacion.ir(Destino.Precuenta(it)) },
+                alCobrar = { navegacion.ir(Destino.Cobro(it)) },
+                alAnulada = navegacion::aLaSala,
+            )
             else -> EnConstruccion(d.toString(), alVolver = navegacion::volver)
         }
     }
