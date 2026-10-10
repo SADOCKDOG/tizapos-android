@@ -1,0 +1,44 @@
+package es.laterraza.tpv.application.cuenta
+
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import javax.inject.Inject
+
+class AbrirCuentaMesa @Inject constructor(
+    private val tx: Transaccion,
+    private val catalogo: CatalogRepository,
+    private val cuentas: OrderRepository,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    /**
+     * Abre la cuenta de una mesa libre. La comprobación de que está libre y el
+     * alta van en la misma transacción: dos camareros que abren la misma mesa a
+     * la vez no pueden crear dos cuentas.
+     */
+    suspend operator fun invoke(mesaId: String, comensales: Int?): Cuenta = tx.ejecutar {
+        val mesa = catalogo.mesa(mesaId) ?: throw ErrorCuenta.NoEncontrado("la mesa $mesaId")
+        if (cuentas.abiertaDeMesa(mesaId) != null) throw ErrorCuenta.MesaOcupada(mesa.nombre)
+        Cuenta.deMesa(ids.nuevo(), mesa, comensales, reloj.ahora(), actor).also { cuentas.insertar(it) }
+    }
+}
+
+class AbrirCuentaBarra @Inject constructor(
+    private val catalogo: CatalogRepository,
+    private val cuentas: OrderRepository,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    suspend operator fun invoke(nombre: String): Cuenta {
+        val zona = catalogo.zonaBarra() ?: throw ErrorCuenta.NoEncontrado("la zona de barra")
+        return Cuenta.deBarra(ids.nuevo(), zona.id, nombre, reloj.ahora(), actor).also { cuentas.insertar(it) }
+    }
+}

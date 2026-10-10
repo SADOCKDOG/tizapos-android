@@ -1,0 +1,42 @@
+package es.laterraza.tpv.ui.core
+
+import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+sealed interface Destino {
+    data object Sala : Destino
+    data class Cuenta(val cuentaId: String) : Destino
+    data class Cobro(val cuentaId: String) : Destino
+    data class Precuenta(val cuentaId: String) : Destino
+    data class Ticket(val ventaId: String) : Destino
+}
+
+/**
+ * Pila de pantallas del Core. Está en un ViewModel para sobrevivir a un giro.
+ * Si Android mata el proceso se vuelve a la Sala: todo lo demás está en la base.
+ */
+class Navegacion : ViewModel() {
+
+    private var pila: List<Destino> = listOf(Destino.Sala)
+    private val _actual = MutableStateFlow<Destino>(Destino.Sala)
+    val actual: StateFlow<Destino> = _actual.asStateFlow()
+
+    fun ir(destino: Destino) = cambiar(pila + destino)
+
+    /** Desde la Sala no hay atrás. */
+    fun volver() {
+        if (pila.size > 1) cambiar(pila.dropLast(1))
+    }
+
+    /** Tras cobrar, la cuenta está cerrada: «atrás» desde el ticket lleva a la Sala. */
+    fun desdeLaSala(destino: Destino) = cambiar(listOf(Destino.Sala, destino))
+
+    fun aLaSala() = cambiar(listOf(Destino.Sala))
+
+    private fun cambiar(nueva: List<Destino>) {
+        pila = nueva
+        _actual.value = nueva.last()
+    }
+}

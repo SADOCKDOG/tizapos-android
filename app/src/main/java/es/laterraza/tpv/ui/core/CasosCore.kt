@@ -1,0 +1,52 @@
+package es.laterraza.tpv.ui.core
+
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
+import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.application.cuenta.AnadirLinea
+import es.laterraza.tpv.application.cuenta.AnotarLinea
+import es.laterraza.tpv.application.cuenta.AnularCuenta
+import es.laterraza.tpv.application.cuenta.AnularLinea
+import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
+import es.laterraza.tpv.application.cuenta.EnviarComanda
+import es.laterraza.tpv.application.cuenta.Invitar
+import es.laterraza.tpv.application.cuenta.MarcarServida
+import es.laterraza.tpv.application.cuenta.MarcharPase
+import es.laterraza.tpv.application.cuenta.PedirPrecuenta
+import javax.inject.Inject
+
+/**
+ * Todo lo que las pantallas del Core pueden pedir. Los ViewModel no conocen
+ * Hilt: reciben de aquí lo que necesitan por constructor.
+ */
+class CasosCore @Inject constructor(
+    val catalogo: CatalogRepository,
+    val cuentas: OrderRepository,
+    val ventas: SaleRepository,
+    val reloj: Clock,
+    val abrirMesa: AbrirCuentaMesa,
+    val abrirBarra: AbrirCuentaBarra,
+    val anadir: AnadirLinea,
+    val anotar: AnotarLinea,
+    val enviar: EnviarComanda,
+    val marchar: MarcharPase,
+    val servir: MarcarServida,
+    val precuenta: PedirPrecuenta,
+    val anularLinea: AnularLinea,
+    val invitar: Invitar,
+    val anularCuenta: AnularCuenta,
+    val cobrar: CobrarEnEfectivo,
+)
+
+/** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface DependenciasCore {
+    fun casos(): CasosCore
+}

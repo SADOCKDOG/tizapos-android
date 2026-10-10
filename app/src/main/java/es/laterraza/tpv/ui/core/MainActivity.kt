@@ -1,0 +1,139 @@
+package es.laterraza.tpv.ui.core
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dagger.hilt.android.EntryPointAccessors
+import es.laterraza.tpv.LaTerrazaApp
+import es.laterraza.tpv.data.sistema.RelojDelSistema
+import es.laterraza.tpv.ui.core.cobro.CobroPantalla
+import es.laterraza.tpv.ui.core.cobro.CobroViewModel
+import es.laterraza.tpv.ui.core.cuenta.CasosCuenta
+import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
+import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+import es.laterraza.tpv.ui.core.sala.SalaPantalla
+import es.laterraza.tpv.ui.core.sala.SalaViewModel
+import es.laterraza.tpv.ui.core.ticket.PrecuentaPantalla
+import es.laterraza.tpv.ui.core.ticket.TicketPantalla
+import es.laterraza.tpv.ui.core.ticket.TicketViewModel
+import kotlinx.coroutines.CancellationException
+
+/** Lo que la actividad sabe de la base: todavía abriéndose, lista o fallida. */
+private sealed interface Arranque {
+    data object Esperando : Arranque
+    data class Listo(val casos: CasosCore) : Arranque
+    data class Fallo(val motivo: String) : Arranque
+}
+
+/**
+ * Única actividad del Core. Espera a que la aplicación termine de abrir la base
+ * (`datosListos`, en un hilo de fondo) y solo entonces saca los casos de uso del
+ * grafo de Hilt y crea los ViewModel a mano (ver `vistaModelo`): así ni la base
+ * ni el Keystore se tocan en el hilo principal. La navegación es el `when` de abajo.
+ */
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            TemaTerraza {
+                val arranque by produceState<Arranque>(Arranque.Esperando) {
+                    value = try {
+                        (application as LaTerrazaApp).datosListos.await()
+                        Arranque.Listo(
+                            EntryPointAccessors.fromApplication(applicationContext, DependenciasCore::class.java).casos(),
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Arranque.Fallo(e.message ?: e.javaClass.simpleName)
+                    }
+                }
+                when (val a = arranque) {
+                    Arranque.Esperando -> Cargando()
+                    is Arranque.Fallo -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            "No se ha podido abrir la base de datos: ${a.motivo}",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    is Arranque.Listo -> Core(a.casos)
+                }
+            }
+        }
+    }
+
+    /** Se compone cuando la base ya está abierta; los ViewModel sobreviven a los giros. */
+    @Composable
+    private fun Core(casos: CasosCore) {
+        val navegacion = remember { vistaModelo { Navegacion() } }
+        val sala = remember {
+            vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra) }
+        }
+        val cuenta = remember {
+            vistaModelo {
+                CuentaViewModel(
+                    casos.catalogo, casos.cuentas,
+                    CasosCuenta(
+                        casos.anadir, casos.anotar, casos.enviar, casos.marchar, casos.servir,
+                        casos.precuenta, casos.anularLinea, casos.invitar, casos.anularCuenta,
+                    ),
+                )
+            }
+        }
+        val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
+        val ticket = remember { vistaModelo { TicketViewModel(casos.ventas) } }
+        val zona = RelojDelSistema.ZONA_BAR
+
+        val destino by navegacion.actual.collectAsStateWithLifecycle()
+        BackHandler(enabled = destino != Destino.Sala) { navegacion.volver() }
+
+        when (val d = destino) {
+            Destino.Sala -> SalaPantalla(sala, casos.reloj, alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) })
+            is Destino.Cuenta -> CuentaPantalla(
+                vm = cuenta,
+                cuentaId = d.cuentaId,
+                alVolver = navegacion::volver,
+                alPrecuenta = { navegacion.ir(Destino.Precuenta(it)) },
+                alCobrar = { navegacion.ir(Destino.Cobro(it)) },
+                alAnulada = navegacion::aLaSala,
+            )
+            is Destino.Cobro -> CobroPantalla(
+                vm = cobro,
+                cuentaId = d.cuentaId,
+                alVolver = navegacion::volver,
+                alCobrado = { navegacion.desdeLaSala(Destino.Ticket(it)) },
+            )
+            is Destino.Precuenta -> PrecuentaPantalla(
+                vm = cuenta,
+                cuentaId = d.cuentaId,
+                zona = zona,
+                alVolver = navegacion::volver,
+                alCobrar = { navegacion.ir(Destino.Cobro(it)) },
+            )
+            is Destino.Ticket -> TicketPantalla(
+                vm = ticket,
+                ventaId = d.ventaId,
+                zona = zona,
+                alTerminar = navegacion::aLaSala,
+            )
+        }
+    }
+}

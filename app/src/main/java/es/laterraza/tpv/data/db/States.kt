@@ -14,16 +14,6 @@ package es.laterraza.tpv.data.db
  * Ver docs/diseno/2026-10-09-terraza-tpv-design.md §6.2
  */
 @JvmInline
-value class PaymentMethod(val value: String) {
-    companion object {
-        val CASH = PaymentMethod("cash")
-        val CARD = PaymentMethod("card")
-        val QR = PaymentMethod("qr")
-        val OTHER = PaymentMethod("other")
-    }
-}
-
-@JvmInline
 value class SaleStatus(val value: String) {
     companion object {
         /** Cobrada y pendiente de imprimir. */

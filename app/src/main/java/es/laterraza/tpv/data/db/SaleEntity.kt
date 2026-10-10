@@ -9,7 +9,7 @@ import androidx.room.PrimaryKey
 /**
  * Cabecera de una venta: los totales, no el detalle.
  *
- * Las líneas viven en [SaleLineEntity]. El prototipo las guardaba como una cadena
+ * Las líneas viven en [SaleLineEntity] y los pagos en [SalePaymentEntity]. El prototipo las guardaba como una cadena
  * JSON dentro de esta tabla, lo que obligaba a parsear todas las ventas en
  * memoria para responder a una pregunta de reporting. Ver §6.3 del diseño.
  *
@@ -41,6 +41,9 @@ import androidx.room.PrimaryKey
     ],
     indices = [
         Index(value = ["ticket_number"], unique = true),
+        // La pareja serie y número es la identidad fiscal del ticket: única.
+        Index(value = ["series_id", "number"], unique = true),
+        Index(value = ["order_id"]),
         Index(value = ["ts"]),
         Index(value = ["sync_state"]),
         // El arqueo lista las ventas de un turno; sin este índice sería un
@@ -61,6 +64,16 @@ data class SaleEntity(
     @ColumnInfo(name = "ts")
     val timestamp: Long,
 
+    /** Cuenta cobrada. Sin clave foránea; ver OrderEntity.saleId. */
+    @ColumnInfo(name = "order_id")
+    val orderId: String,
+
+    @ColumnInfo(name = "series_id")
+    val seriesId: String,
+
+    @ColumnInfo(name = "number")
+    val number: Long,
+
     @ColumnInfo(name = "subtotal_cents")
     val subtotalCents: Long,
 
@@ -71,14 +84,15 @@ data class SaleEntity(
     @ColumnInfo(name = "total_cents")
     val totalCents: Long,
 
-    @ColumnInfo(name = "payment_method")
-    val paymentMethod: String,
-
     @ColumnInfo(name = "status")
     val status: String,
 
-    @ColumnInfo(name = "operator_id")
-    val operatorId: String,
+    /** Quién cobró. Sustituye a `operator_id`. */
+    @ColumnInfo(name = "employee_id")
+    val employeeId: String,
+
+    @ColumnInfo(name = "device_id")
+    val deviceId: String,
 
     /**
      * Turno de caja al que pertenece la venta.
@@ -92,28 +106,11 @@ data class SaleEntity(
      * esta columna no hay forma de comparar el efectivo contado con el esperado,
      * y el descuadre —que es justo lo que el arqueo sirve para detectar— sería
      * imposible de calcular.
+     *
+     * En la fase 1 siempre es nulo; los turnos llegan en la fase 4.
      */
     @ColumnInfo(name = "shift_id")
     val shiftId: String?,
-
-    /** Efectivo entregado por el cliente. Solo para efectivo. */
-    @ColumnInfo(name = "cash_given_cents")
-    val cashGivenCents: Long?,
-
-    /** Devuelto. Invariante: `cashGiven - cashChange == totalCents`. */
-    @ColumnInfo(name = "cash_change_cents")
-    val cashChangeCents: Long?,
-
-    /** Identificador de la operación del proveedor de pago. */
-    @ColumnInfo(name = "psp_tx_id")
-    val pspTxId: String?,
-
-    @ColumnInfo(name = "psp_auth_code")
-    val pspAuthCode: String?,
-
-    /** Solo los 4 últimos dígitos. Nunca el número completo. */
-    @ColumnInfo(name = "card_last4")
-    val cardLast4: String?,
 
     /** Referencia al registro fiscal si esta venta ya tiene uno. */
     @ColumnInfo(name = "fiscal_record_id")

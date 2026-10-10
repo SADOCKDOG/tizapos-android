@@ -1,0 +1,147 @@
+package es.laterraza.tpv.ui.core.cuenta
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class CuentaViewModelTest {
+
+    @get:Rule
+    val main = ReglaMain()
+
+    private val e = Escenario()
+    private val vm by lazy {
+        CuentaViewModel(
+            e.catalogo, e.cuentas,
+            CasosCuenta(
+                e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
+                e.precuenta, e.anularLinea, e.invitar, e.anularCuenta,
+            ),
+        )
+    }
+
+    private suspend fun abrirI1(): String = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id.also { vm.abrir(it) }
+
+    private fun lineas(): List<LineaCuenta> = vm.estado.value.cuenta!!.lineas
+
+    @Test
+    fun `al abrir carga la cuenta con su título, la carta y los motivos`() = runTest {
+        val id = abrirI1()
+        val v = vm.estado.value
+        assertTrue(v.cargada)
+        assertEquals(id, v.cuentaId)
+        assertEquals("Mesa I1", v.titulo)
+        assertEquals(3, v.carta.familias.size)
+        assertEquals(Ejemplos.MOTIVOS, v.motivos)
+    }
+
+    @Test
+    fun `añadir y enviar deja las bebidas marchadas y los segundos en espera`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        vm.anadir(Ejemplos.SECRETO.id, "fmt-secreto-racion")
+        assertEquals(2, vm.estado.value.pendientes)
+        assertEquals(Cents.of(19, 50), vm.estado.value.cuenta!!.total())
+
+        vm.enviar()
+        assertEquals(listOf(EstadoLinea.MARCHADA, EstadoLinea.EN_ESPERA), lineas().map { it.estado })
+        assertEquals(listOf(Ejemplos.SEGUNDOS), vm.estado.value.pasesEnEspera)
+
+        vm.marchar(Ejemplos.SEGUNDOS.id)
+        assertEquals(listOf(EstadoLinea.MARCHADA, EstadoLinea.MARCHADA), lineas().map { it.estado })
+        assertTrue(vm.estado.value.pasesEnEspera.isEmpty())
+    }
+
+    @Test
+    fun `no deja ir al cobro con líneas sin enviar`() = runTest {
+        val id = abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        var cobro: String? = null
+        vm.irACobro { cobro = it }
+        assertNull(cobro)
+        assertEquals("Quedan 2 líneas sin enviar: envíalas o anúlalas antes de cobrar", vm.mensaje.value)
+
+        vm.descartarMensaje()
+        vm.enviar()
+        vm.irACobro { cobro = it }
+        assertEquals(id, cobro)
+    }
+
+    @Test
+    fun `anular una línea con un motivo que exige nota pide la nota`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        val linea = lineas().single().id
+
+        vm.anularLinea(linea, Ejemplos.OTRO.id, nota = null)
+        assertEquals("El motivo «Otro» exige una nota", vm.mensaje.value)
+        assertEquals(EstadoLinea.PENDIENTE, lineas().single().estado)
+
+        vm.anularLinea(linea, Ejemplos.OTRO.id, nota = "Se derramó")
+        assertEquals(EstadoLinea.ANULADA, lineas().single().estado)
+        assertEquals(Cents.ZERO, vm.estado.value.cuenta!!.total())
+    }
+
+    @Test
+    fun `invitar deja la línea a cero`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        vm.invitar(lineas().single().id, "Cliente habitual")
+        assertTrue(lineas().single().esInvitacion)
+        assertEquals(Cents.ZERO, vm.estado.value.cuenta!!.total())
+    }
+
+    @Test
+    fun `la nota se pone antes de enviar y se sirve lo marchado`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        val linea = lineas().single().id
+        vm.anotar(linea, "sin espuma")
+        assertEquals("sin espuma", lineas().single().nota)
+
+        vm.enviar()
+        vm.servir(linea)
+        assertEquals(EstadoLinea.SERVIDA, lineas().single().estado)
+    }
+
+    @Test
+    fun `pedir la precuenta la deja pedida y navega a ella`() = runTest {
+        val id = abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        var precuenta: String? = null
+        vm.pedirPrecuenta { precuenta = it }
+        assertEquals(id, precuenta)
+        assertEquals(EstadoCuenta.PRECUENTA, vm.estado.value.cuenta!!.estado)
+    }
+
+    @Test
+    fun `anular la cuenta la cierra y vuelve a la sala`() = runTest {
+        val id = abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        var volvio = false
+        vm.anularCuenta(Ejemplos.ERROR_AL_PEDIR.id, nota = null) { volvio = true }
+        assertTrue(volvio)
+        assertEquals(EstadoCuenta.ANULADA, e.cuenta(id).estado)
+    }
+
+    @Test
+    fun `al cambiar de cuenta se ve la nueva`() = runTest {
+        abrirI1()
+        val paco = e.abrirBarra("Paco")
+        vm.abrir(paco.id)
+        assertEquals(paco.id, vm.estado.value.cuentaId)
+        assertEquals("Paco", vm.estado.value.titulo)
+        assertTrue(vm.estado.value.cuenta!!.lineas.isEmpty())
+    }
+}

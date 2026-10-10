@@ -1,0 +1,246 @@
+package es.laterraza.tpv.ui.core.sala
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.ui.core.BarraSuperior
+import es.laterraza.tpv.ui.core.Cargando
+import es.laterraza.tpv.ui.core.ColoresSala
+import es.laterraza.tpv.ui.core.MostrarMensaje
+import es.laterraza.tpv.ui.core.ahoraCada
+import es.laterraza.tpv.ui.core.minutosDesde
+
+@Composable
+fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Unit) {
+    val estado by vm.estado.collectAsStateWithLifecycle()
+    val ahora by ahoraCada(reloj)
+    val avisos = remember { SnackbarHostState() }
+    MostrarMensaje(vm, avisos)
+
+    var pestana by rememberSaveable { mutableIntStateOf(0) }
+    var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
+    var pidiendoNombre by rememberSaveable { mutableStateOf(false) }
+
+    Scaffold(topBar = { BarraSuperior("Sala") }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
+        Column(Modifier.padding(relleno).fillMaxSize()) {
+            when {
+                !estado.cargada -> Cargando()
+                estado.zonas.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("No hay zonas ni mesas dadas de alta.")
+                }
+                else -> {
+                    val indice = pestana.coerceIn(0, estado.zonas.lastIndex)
+                    val zona = estado.zonas[indice]
+                    TabRow(selectedTabIndex = indice) {
+                        estado.zonas.forEachIndexed { i, z ->
+                            Tab(selected = i == indice, onClick = { pestana = i }, text = { Text(z.zona.nombre) })
+                        }
+                    }
+                    if (zona.zona.tieneMesas) {
+                        RejillaMesas(zona.mesas, ahora) { m ->
+                            val cuenta = m.cuenta
+                            if (cuenta != null) alAbrirCuenta(cuenta.id) else pidiendoComensales = m.mesa
+                        }
+                    } else {
+                        ListaBarra(zona.cuentas, ahora, alAbrir = alAbrirCuenta, alNueva = { pidiendoNombre = true })
+                    }
+                }
+            }
+        }
+    }
+
+    pidiendoComensales?.let { mesa ->
+        DialogoComensales(
+            mesa = mesa.nombre,
+            alElegir = { n ->
+                pidiendoComensales = null
+                vm.abrirMesa(mesa.id, n, alAbrirCuenta)
+            },
+            alCancelar = { pidiendoComensales = null },
+        )
+    }
+    if (pidiendoNombre) {
+        DialogoNombre(
+            alAceptar = { nombre ->
+                pidiendoNombre = false
+                vm.abrirBarra(nombre, alAbrirCuenta)
+            },
+            alCancelar = { pidiendoNombre = false },
+        )
+    }
+}
+
+@Composable
+private fun RejillaMesas(mesas: List<MesaEnSala>, ahora: Long, alTocar: (MesaEnSala) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(150.dp),
+        contentPadding = PaddingValues(12.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(mesas, key = { it.mesa.id }) { m -> TarjetaMesa(m, ahora) { alTocar(m) } }
+    }
+}
+
+@Composable
+private fun TarjetaMesa(m: MesaEnSala, ahora: Long, alTocar: () -> Unit) {
+    val color = when (m.estado) {
+        EstadoMesa.LIBRE -> ColoresSala.libre
+        EstadoMesa.ABIERTA -> ColoresSala.abierta
+        EstadoMesa.PRECUENTA -> ColoresSala.precuenta
+    }
+    Surface(
+        onClick = alTocar,
+        color = color,
+        contentColor = Color.White,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.padding(6.dp).fillMaxWidth().height(112.dp),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(m.mesa.nombre, style = MaterialTheme.typography.headlineSmall)
+            m.cuenta?.let { c ->
+                Text(c.total().format(), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    listOfNotNull(c.comensales?.let { "$it pers." }, "${minutosDesde(c.abiertaTs, ahora)} min")
+                        .joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListaBarra(cuentas: List<Cuenta>, ahora: Long, alAbrir: (String) -> Unit, alNueva: () -> Unit) {
+    LazyColumn(
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item {
+            Button(onClick = alNueva, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("+ Nueva cuenta") }
+        }
+        items(cuentas, key = { it.id }) { c ->
+            val color = if (c.estado == EstadoCuenta.PRECUENTA) ColoresSala.precuenta else ColoresSala.abierta
+            Surface(
+                onClick = { alAbrir(c.id) },
+                color = color,
+                contentColor = Color.White,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(c.nombre.orEmpty(), style = MaterialTheme.typography.titleLarge)
+                        Text("${minutosDesde(c.abiertaTs, ahora)} min", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(c.total().format(), style = MaterialTheme.typography.titleLarge)
+                }
+            }
+        }
+    }
+}
+
+/** Botones del 1 al 8, «Más» para teclear otro número y «Saltar» (especificación, §5.1). */
+@Composable
+private fun DialogoComensales(mesa: String, alElegir: (Int?) -> Unit, alCancelar: () -> Unit) {
+    var otro by rememberSaveable { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("Mesa $mesa: ¿cuántos comensales?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (fila in listOf(1..4, 5..8)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (n in fila) {
+                            Button(onClick = { alElegir(n) }, modifier = Modifier.weight(1f)) { Text("$n") }
+                        }
+                    }
+                }
+                val texto = otro
+                if (texto == null) {
+                    OutlinedButton(onClick = { otro = "" }, modifier = Modifier.fillMaxWidth()) { Text("Más") }
+                } else {
+                    OutlinedTextField(
+                        value = texto,
+                        onValueChange = { v -> otro = v.filter(Char::isDigit).take(2) },
+                        label = { Text("Comensales") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            val n = otro?.toIntOrNull()?.takeIf { it > 0 }
+            if (n != null) {
+                TextButton(onClick = { alElegir(n) }) { Text("Abrir con $n") }
+            } else {
+                TextButton(onClick = { alElegir(null) }) { Text("Saltar") }
+            }
+        },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun DialogoNombre(alAceptar: (String) -> Unit, alCancelar: () -> Unit) {
+    var nombre by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("Nueva cuenta de barra") },
+        text = {
+            OutlinedTextField(
+                value = nombre,
+                onValueChange = { nombre = it.take(Cuenta.LIMITE_NOMBRE) },
+                label = { Text("Nombre o apodo") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { alAceptar(nombre) }) { Text("Abrir") } },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
+}

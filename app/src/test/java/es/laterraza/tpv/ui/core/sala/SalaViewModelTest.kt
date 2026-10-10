@@ -1,0 +1,97 @@
+package es.laterraza.tpv.ui.core.sala
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class SalaViewModelTest {
+
+    @get:Rule
+    val main = ReglaMain()
+
+    private val e = Escenario()
+    private val vm by lazy { SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra) }
+
+    private fun mesaI1(): MesaEnSala =
+        vm.estado.value.zonas.first { it.zona.id == Ejemplos.INTERIOR.id }.mesas.single()
+
+    @Test
+    fun `una mesa sin cuenta está libre`() {
+        assertTrue(vm.estado.value.cargada)
+        assertEquals(listOf("Interior", "Barra"), vm.estado.value.zonas.map { it.zona.nombre })
+        assertEquals(EstadoMesa.LIBRE, mesaI1().estado)
+    }
+
+    @Test
+    fun `al abrir una mesa pasa a abierta y se navega a su cuenta`() {
+        var abierta: String? = null
+        vm.abrirMesa(Ejemplos.I1.id, comensales = 2) { abierta = it }
+        val mesa = mesaI1()
+        assertEquals(EstadoMesa.ABIERTA, mesa.estado)
+        assertEquals(abierta, mesa.cuenta?.id)
+        assertEquals(2, mesa.cuenta?.comensales)
+    }
+
+    @Test
+    fun `con la precuenta pedida la mesa pasa a precuenta`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        val conCana = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        e.precuenta(conCana.id, conCana.version)
+        assertEquals(EstadoMesa.PRECUENTA, mesaI1().estado)
+    }
+
+    @Test
+    fun `abrir una mesa ocupada deja el aviso y no navega`() = runTest {
+        e.abrirMesa(Ejemplos.I1.id, comensales = null)
+        var navego = false
+        vm.abrirMesa(Ejemplos.I1.id, comensales = 2) { navego = true }
+        assertFalse(navego)
+        assertEquals("La mesa I1 ya tiene una cuenta abierta", vm.mensaje.value)
+        vm.descartarMensaje()
+        assertNull(vm.mensaje.value)
+    }
+
+    @Test
+    fun `una excepción que no es de dominio deja el aviso genérico y no revienta`() = runTest {
+        val roto = SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra)
+        val fallo = SalaViewModel(
+            e.catalogo, e.cuentas,
+            AbrirCuentaMesa(e.tx, e.catalogo, object : OrderRepository by e.cuentas {
+                override suspend fun insertar(cuenta: Cuenta) = throw IllegalStateException("disco lleno")
+            }, e.reloj, e.ids, e.actor),
+            e.abrirBarra,
+        )
+        var navego = false
+        fallo.abrirMesa(Ejemplos.I1.id, comensales = 2) { navego = true }
+        assertFalse(navego)
+        assertEquals(MENSAJE_FALLO_INESPERADO, fallo.mensaje.value)
+        assertNull(roto.mensaje.value)
+    }
+
+    @Test
+    fun `las cuentas de barra salen en la zona sin mesas`() {
+        vm.abrirBarra("Paco") {}
+        val barra = vm.estado.value.zonas.first { it.zona.id == Ejemplos.BARRA.id }
+        assertEquals(listOf("Paco"), barra.cuentas.map { it.nombre })
+        assertTrue(barra.mesas.isEmpty())
+    }
+
+    @Test
+    fun `una cuenta de barra sin nombre no se abre`() {
+        var navego = false
+        vm.abrirBarra("   ") { navego = true }
+        assertFalse(navego)
+        assertEquals("La cuenta de barra necesita un nombre o un apodo", vm.mensaje.value)
+    }
+}

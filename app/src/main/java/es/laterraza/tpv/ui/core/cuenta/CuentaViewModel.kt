@@ -1,0 +1,163 @@
+package es.laterraza.tpv.ui.core.cuenta
+
+import androidx.lifecycle.viewModelScope
+import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.cuenta.AnadirLinea
+import es.laterraza.tpv.application.cuenta.AnotarLinea
+import es.laterraza.tpv.application.cuenta.AnularCuenta
+import es.laterraza.tpv.application.cuenta.AnularLinea
+import es.laterraza.tpv.application.cuenta.EnviarComanda
+import es.laterraza.tpv.application.cuenta.Invitar
+import es.laterraza.tpv.application.cuenta.MarcarServida
+import es.laterraza.tpv.application.cuenta.MarcharPase
+import es.laterraza.tpv.application.cuenta.PedirPrecuenta
+import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.carta.Carta
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.cuenta.TipoCuenta
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.sala.PlanoSala
+import es.laterraza.tpv.ui.core.VistaModeloBase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** Casos de uso de la pantalla de Cuenta. */
+class CasosCuenta(
+    val anadir: AnadirLinea,
+    val anotar: AnotarLinea,
+    val enviar: EnviarComanda,
+    val marchar: MarcharPase,
+    val servir: MarcarServida,
+    val precuenta: PedirPrecuenta,
+    val anularLinea: AnularLinea,
+    val invitar: Invitar,
+    val anularCuenta: AnularCuenta,
+)
+
+data class VistaCuenta(
+    val cuentaId: String? = null,
+    /** null si la cuenta no existe. */
+    val cuenta: Cuenta? = null,
+    val titulo: String = "",
+    val carta: Carta = Carta.VACIA,
+    val motivos: List<MotivoAnulacion> = emptyList(),
+    val pases: Map<String, Pase> = emptyMap(),
+    val cargada: Boolean = false,
+) {
+    val pendientes: Int get() = cuenta?.lineas?.count { it.estado == EstadoLinea.PENDIENTE } ?: 0
+
+    /** Pases con algo en espera, en el orden de la carta, para «Marchar pase». */
+    val pasesEnEspera: List<Pase>
+        get() = cuenta?.pasesEnEspera().orEmpty().mapNotNull { pases[it] }.sortedBy { it.orden }
+
+    fun producto(linea: LineaCuenta): Producto? = carta.productos.firstOrNull { it.id == linea.productoId }
+
+    fun alergenosDe(linea: LineaCuenta): Set<Alergeno> = producto(linea)?.alergenos.orEmpty()
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CuentaViewModel(
+    catalogo: CatalogRepository,
+    cuentas: OrderRepository,
+    private val casos: CasosCuenta,
+) : VistaModeloBase() {
+
+    private val cuentaId = MutableStateFlow<String?>(null)
+
+    /** Motivos y pases no cambian en la fase 1: se leen una vez. */
+    private val referencia = flow { emit(catalogo.motivosAnulacion() to catalogo.pases()) }
+
+    val estado: StateFlow<VistaCuenta> = cuentaId.flatMapLatest { id ->
+        if (id == null) {
+            flowOf(VistaCuenta())
+        } else {
+            combine(
+                cuentas.observarCuenta(id),
+                catalogo.observarCarta(),
+                catalogo.observarSala(),
+                referencia,
+            ) { cuenta, carta, sala, (motivos, pases) ->
+                VistaCuenta(id, cuenta, tituloDe(cuenta, sala), carta, motivos, pases, cargada = true)
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCuenta())
+
+    private val enFila = Mutex()
+
+    /** Lo que devolvió la última operación; puede ir por delante del `Flow` de la base. */
+    private var ultima: Cuenta? = null
+
+    fun abrir(id: String) {
+        if (cuentaId.value != id) ultima = null
+        cuentaId.value = id
+    }
+
+    fun anadir(productoId: String, formatoId: String) =
+        operar { casos.anadir(it.id, it.version, productoId, formatoId) }
+
+    fun anotar(lineaId: String, nota: String?) = operar { casos.anotar(it.id, it.version, lineaId, nota) }
+
+    fun enviar() = operar { casos.enviar(it.id, it.version) }
+
+    fun marchar(paseId: String) = operar { casos.marchar(it.id, it.version, paseId) }
+
+    fun servir(lineaId: String) = operar { casos.servir(it.id, it.version, lineaId) }
+
+    fun anularLinea(lineaId: String, motivoId: String, nota: String?) =
+        operar { casos.anularLinea(it.id, it.version, lineaId, motivoId, nota) }
+
+    fun invitar(lineaId: String, motivo: String) = operar { casos.invitar(it.id, it.version, lineaId, motivo) }
+
+    fun pedirPrecuenta(alPedir: (String) -> Unit) = operar {
+        casos.precuenta(it.id, it.version).cuenta.also { c -> alPedir(c.id) }
+    }
+
+    fun anularCuenta(motivoId: String, nota: String?, alAnular: () -> Unit) = operar {
+        casos.anularCuenta(it.id, it.version, motivoId, nota).also { alAnular() }
+    }
+
+    /** Lo pendiente se envía o se anula antes de cobrar; se avisa sin salir de la cuenta. */
+    fun irACobro(alIr: (String) -> Unit) = operar {
+        val pendientes = it.lineas.count { l -> l.estado == EstadoLinea.PENDIENTE }
+        if (pendientes > 0) throw ErrorCuenta.LineasSinEnviar(pendientes)
+        alIr(it.id)
+        it
+    }
+
+    private fun operar(accion: suspend (Cuenta) -> Cuenta) = lanzar {
+        enFila.withLock {
+            val actual = masReciente() ?: return@withLock
+            ultima = accion(actual)
+        }
+    }
+
+    private fun masReciente(): Cuenta? {
+        val deLaBase = estado.value.cuenta?.takeIf { it.id == cuentaId.value }
+        val propia = ultima?.takeIf { it.id == cuentaId.value }
+        return listOfNotNull(deLaBase, propia).maxByOrNull { it.version }
+    }
+
+    private companion object {
+        fun tituloDe(cuenta: Cuenta?, sala: PlanoSala): String = when {
+            cuenta == null -> "Cuenta"
+            cuenta.tipo == TipoCuenta.MESA ->
+                "Mesa " + (sala.mesas.firstOrNull { it.id == cuenta.mesaId }?.nombre ?: "")
+            else -> cuenta.nombre ?: "Barra"
+        }
+    }
+}

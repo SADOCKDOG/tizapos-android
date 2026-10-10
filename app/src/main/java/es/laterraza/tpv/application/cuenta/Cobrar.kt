@@ -1,0 +1,52 @@
+package es.laterraza.tpv.application.cuenta
+
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.Venta
+import javax.inject.Inject
+
+/** Serie de las facturas simplificadas (tickets). La crea `Inicializador`. */
+const val SERIE_TICKETS = "T"
+
+/**
+ * Resultado de un cobro. [avisoFacturaCompleta] pide a la pantalla que avise
+ * de que, por el importe, conviene emitir factura completa.
+ */
+data class Cobro(val venta: Venta, val avisoFacturaCompleta: Boolean)
+
+class CobrarEnEfectivo @Inject constructor(
+    private val tx: Transaccion,
+    private val cuentas: OrderRepository,
+    private val ventas: SaleRepository,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    /**
+     * Cobra la cuenta entera en efectivo. Número de ticket, venta (con su fila
+     * en la outbox, que escribe el repositorio al registrarla) y cierre de la
+     * cuenta van en una sola transacción: si algo falla, no queda ni una venta
+     * sin cuenta cerrada ni un número gastado.
+     */
+    suspend operator fun invoke(cuentaId: String, version: Long, entregado: Cents): Cobro = tx.ejecutar {
+        val cuenta = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
+        cuenta.exigirVersion(version)
+        val ts = reloj.ahora()
+        val ventaId = ids.nuevo()
+        // Las reglas primero (nada sin enviar, dinero suficiente); el número, al final.
+        val cobrada = cuenta.cobrar(ventaId, ts)
+        val pago = Pago.efectivo(cuenta.total(), entregado)
+        val numero = ventas.siguienteNumero(SERIE_TICKETS)
+        val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
+        ventas.registrar(venta)
+        cuentas.actualizar(cobrada, version)
+        Cobro(venta, venta.superaLimiteSimplificada)
+    }
+}

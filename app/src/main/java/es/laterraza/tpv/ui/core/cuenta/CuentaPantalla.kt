@@ -1,0 +1,346 @@
+package es.laterraza.tpv.ui.core.cuenta
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.ui.core.BarraSuperior
+import es.laterraza.tpv.ui.core.Cargando
+import es.laterraza.tpv.ui.core.MostrarMensaje
+
+@Composable
+fun CuentaPantalla(
+    vm: CuentaViewModel,
+    cuentaId: String,
+    alVolver: () -> Unit,
+    alPrecuenta: (String) -> Unit,
+    alCobrar: (String) -> Unit,
+    alAnulada: () -> Unit,
+) {
+    LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
+    val v by vm.estado.collectAsStateWithLifecycle()
+    val avisos = remember { SnackbarHostState() }
+    MostrarMensaje(vm, avisos)
+
+    var familia by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    var eligiendoFormato by remember { mutableStateOf<Producto?>(null) }
+    var lineaAbierta by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    var anulandoLinea by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    var invitando by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    var anulandoCuenta by rememberSaveable(cuentaId) { mutableStateOf(false) }
+
+    val cuenta = v.cuenta.takeIf { v.cargada && v.cuentaId == cuentaId }
+    Scaffold(
+        topBar = {
+            BarraSuperior(if (cuenta != null) v.titulo else "Cuenta", alVolver = alVolver) {
+                if (cuenta != null && cuenta.estado.viva) {
+                    TextButton(onClick = { anulandoCuenta = true }) {
+                        Text("Anular cuenta", color = MaterialTheme.colorScheme.onPrimary)
+                    }
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(avisos) },
+    ) { relleno ->
+        Box(Modifier.padding(relleno).fillMaxSize()) {
+            when {
+                !v.cargada || v.cuentaId != cuentaId -> Cargando()
+                cuenta == null -> Centrado("Esta cuenta no existe.")
+                !cuenta.estado.viva -> Centrado("Esta cuenta ya está cerrada.")
+                else -> Row(Modifier.fillMaxSize()) {
+                    Carta(
+                        v = v,
+                        familia = familia ?: v.carta.familias.minByOrNull { it.orden }?.id,
+                        alElegirFamilia = { familia = it },
+                        alTocarProducto = { p ->
+                            val unico = p.formatoUnico
+                            if (unico != null) vm.anadir(p.id, unico.id) else eligiendoFormato = p
+                        },
+                        modifier = Modifier.weight(0.55f).fillMaxHeight(),
+                    )
+                    Lineas(
+                        v = v,
+                        alTocarLinea = { lineaAbierta = it.id },
+                        alEnviar = vm::enviar,
+                        alMarchar = vm::marchar,
+                        alPrecuenta = { vm.pedirPrecuenta(alPrecuenta) },
+                        alCobrar = { vm.irACobro(alCobrar) },
+                        modifier = Modifier.weight(0.45f).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
+
+    val c = cuenta ?: return
+    eligiendoFormato?.let { p ->
+        DialogoFormato(
+            producto = p,
+            alElegir = { formatoId ->
+                eligiendoFormato = null
+                vm.anadir(p.id, formatoId)
+            },
+            alCancelar = { eligiendoFormato = null },
+        )
+    }
+    lineaAbierta?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
+        val familiaDeLinea = v.producto(l)?.familiaId
+        DialogoLinea(
+            linea = l,
+            alergenos = v.alergenosDe(l),
+            notasRapidas = familiaDeLinea?.let { v.carta.notasPara(it) }.orEmpty(),
+            alGuardarNota = { nota ->
+                lineaAbierta = null
+                vm.anotar(l.id, nota)
+            },
+            alServir = {
+                lineaAbierta = null
+                vm.servir(l.id)
+            },
+            alInvitar = {
+                lineaAbierta = null
+                invitando = l.id
+            },
+            alAnular = {
+                lineaAbierta = null
+                anulandoLinea = l.id
+            },
+            alCerrar = { lineaAbierta = null },
+        )
+    }
+    anulandoLinea?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
+        DialogoAnular(
+            titulo = "Anular: ${l.nombre}",
+            motivos = v.motivos,
+            alAnular = { motivoId, nota ->
+                anulandoLinea = null
+                vm.anularLinea(l.id, motivoId, nota)
+            },
+            alCancelar = { anulandoLinea = null },
+        )
+    }
+    invitando?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
+        DialogoInvitar(
+            linea = l,
+            alInvitar = { motivo ->
+                invitando = null
+                vm.invitar(l.id, motivo)
+            },
+            alCancelar = { invitando = null },
+        )
+    }
+    if (anulandoCuenta) {
+        DialogoAnular(
+            titulo = "Anular toda la cuenta",
+            motivos = v.motivos,
+            alAnular = { motivoId, nota ->
+                anulandoCuenta = false
+                vm.anularCuenta(motivoId, nota, alAnulada)
+            },
+            alCancelar = { anulandoCuenta = false },
+        )
+    }
+}
+
+@Composable
+private fun Centrado(texto: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(texto) }
+}
+
+/** Izquierda: una fila de familias y la rejilla de productos de la elegida. */
+@Composable
+private fun Carta(
+    v: VistaCuenta,
+    familia: String?,
+    alElegirFamilia: (String) -> Unit,
+    alTocarProducto: (Producto) -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier) {
+        LazyRow(
+            contentPadding = PaddingValues(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(v.carta.familias.sortedBy { it.orden }, key = { it.id }) { f ->
+                if (f.id == familia) {
+                    Button(onClick = { alElegirFamilia(f.id) }) { Text(f.nombre) }
+                } else {
+                    OutlinedButton(onClick = { alElegirFamilia(f.id) }) { Text(f.nombre) }
+                }
+            }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(140.dp),
+            contentPadding = PaddingValues(8.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(familia?.let { v.carta.productosDe(it) }.orEmpty(), key = { it.id }) { p ->
+                Surface(
+                    onClick = { alTocarProducto(p) },
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.padding(4.dp).fillMaxWidth().height(84.dp),
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.nombre, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            if (p.alergenos.isNotEmpty()) IconoAlergenos()
+                        }
+                        Text(
+                            p.formatoUnico?.precio?.format() ?: "${p.formatos.size} formatos",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Derecha: las líneas, el total y los botones de la cuenta. */
+@Composable
+private fun Lineas(
+    v: VistaCuenta,
+    alTocarLinea: (LineaCuenta) -> Unit,
+    alEnviar: () -> Unit,
+    alMarchar: (String) -> Unit,
+    alPrecuenta: () -> Unit,
+    alCobrar: () -> Unit,
+    modifier: Modifier,
+) {
+    val cuenta = v.cuenta ?: return
+    Surface(modifier, color = MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.padding(8.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                items(cuenta.lineas, key = { it.id }) { l ->
+                    FilaLinea(l, conAlergenos = v.alergenosDe(l).isNotEmpty()) { alTocarLinea(l) }
+                    HorizontalDivider()
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Total", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(cuenta.total().format(), style = MaterialTheme.typography.headlineSmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = alEnviar, enabled = v.pendientes > 0, modifier = Modifier.weight(1f).height(56.dp)) {
+                    Text(if (v.pendientes > 0) "Enviar (${v.pendientes})" else "Enviar")
+                }
+                BotonMarchar(v, alMarchar, Modifier.weight(1f).height(56.dp))
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = alPrecuenta, modifier = Modifier.weight(1f).height(56.dp)) { Text("Precuenta") }
+                Button(onClick = alCobrar, modifier = Modifier.weight(1f).height(56.dp)) { Text("Cobrar") }
+            }
+        }
+    }
+}
+
+/** Con un solo pase en espera lo marcha; con varios, pregunta cuál. */
+@Composable
+private fun BotonMarchar(v: VistaCuenta, alMarchar: (String) -> Unit, modifier: Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    val pases = v.pasesEnEspera
+    Box(modifier) {
+        OutlinedButton(
+            onClick = { if (pases.size == 1) alMarchar(pases.single().id) else menu = true },
+            enabled = pases.isNotEmpty(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Text(if (pases.size == 1) "Marchar ${pases.single().nombre.lowercase()}" else "Marchar pase")
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            pases.forEach { p ->
+                DropdownMenuItem(text = { Text(p.nombre) }, onClick = {
+                    menu = false
+                    alMarchar(p.id)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilaLinea(l: LineaCuenta, conAlergenos: Boolean, alTocar: () -> Unit) {
+    Surface(onClick = alTocar, color = MaterialTheme.colorScheme.surfaceVariant) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${l.cantidad} × ${l.nombre}" + if (l.nombreFormato != l.nombre) " (${l.nombreFormato})" else "",
+                        style = MaterialTheme.typography.bodyLarge,
+                        textDecoration = if (l.viva) null else TextDecoration.LineThrough,
+                    )
+                    if (conAlergenos) IconoAlergenos()
+                }
+                val detalle = listOfNotNull(
+                    textoEstado(l.estado),
+                    l.nota,
+                    if (l.esInvitacion) "Invitación: ${l.motivoInvitacion}" else null,
+                )
+                Text(detalle.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            }
+            Text(l.importe.format(), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+@Composable
+private fun IconoAlergenos() {
+    Icon(
+        Icons.Filled.Warning,
+        contentDescription = "Tiene alérgenos",
+        tint = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(start = 4.dp).size(18.dp),
+    )
+}
+
+private fun textoEstado(e: EstadoLinea): String = when (e) {
+    EstadoLinea.PENDIENTE -> "Sin enviar"
+    EstadoLinea.EN_ESPERA -> "En espera"
+    EstadoLinea.MARCHADA -> "Marchada"
+    EstadoLinea.SERVIDA -> "Servida"
+    EstadoLinea.ANULADA -> "Anulada"
+}

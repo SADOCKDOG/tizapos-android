@@ -86,7 +86,8 @@ Tras `cobrar`, el lector virtual muestra el importe y se aprueba con **Pay**.
 > `queryStatus`.
 
 ```bash
-./gradlew :app:testDebugUnitTest    # pruebas del dominio
+./gradlew :app:testDebugUnitTest    # dominio, casos de uso, Room, interfaz y aceptación
+./gradlew :app:testReleaseUnitTest  # comprueba que release arranca con la base vacía
 ./gradlew :app:assembleDebug        # APK
 ./gradlew clean                     # cuando algo raro pasa
 ```
@@ -101,12 +102,17 @@ Casi todo:
 |---|---|
 | `money` — céntimos, IVA, redondeo | Impresoras (fase 2) |
 | `cart` — líneas, descuentos, totales | Comanderas en la red del bar (fase 3) |
-| `data/db` — DAOs con base en memoria | Datáfono DX4000 (fase 6) |
+| `data/db` y repositorios Room — base en memoria con Robolectric | Datáfono DX4000 (fase 6) |
+| `domain/sala`, `cuenta`, `venta` y los casos de uso, con dobles en memoria | |
+| ViewModels del Core y maqueta del ticket | |
+| Recorrido completo de la fase 1 (`AceptacionFase1Test`, en `testDebug`) | |
 | API local Core ↔ comandera, con el servidor en un puerto local | Cámara (opcional) |
 | Cobro con tarjeta contra `FakeCardPayment` | |
 
-Las pruebas de `data/db` usan una base Room en memoria, así que los DAOs se
-verifican sin dispositivo. El cobro con tarjeta se prueba de verdad contra el
+Las pruebas de `data/db` usan una base Room en memoria sobre Robolectric, sin
+SQLCipher, así que los DAOs y los repositorios se verifican sin dispositivo. La
+prueba de aceptación está en `app/src/testDebug/` porque usa `SemillaDebug`, que
+solo existe en debug. El cobro con tarjeta se prueba de verdad contra el
 **sandbox de SumUp** sin datáfono físico.
 
 ## Probar en el dispositivo
@@ -176,17 +182,13 @@ Estos directorios están **declarados pero vacíos**, y es deliberado:
 
 | Falta | Cuándo |
 |---|---|
-| `domain/sala/`, `domain/cuenta/`, `domain/venta/` | Fase 1 |
-| `application/` (puertos y casos de uso) | Fase 1 |
-| `ui/core/` | Fase 1 |
 | `data/impresion/` | Fase 2 |
 | `data/lan/`, `ui/comandera/` | Fase 3 |
 | `domain/turno/` | Fase 4 |
 | `domain/inventario/` | Fase 5 |
 | `data/pago/` | Fase 6 |
 | `data/remoto/` (sincronización) | Fase 7 |
-| Módulos Hilt | Fase 1 |
-| `res/` (tema, icono, cadenas) | Fase 1 |
+| `res/` (icono y cadenas traducibles) | Cuando haga falta un icono propio |
 
 No se crean vacíos para «dejar la estructura lista». Una carpeta vacía sugiere
 que hay algo dentro que revisar y no lo hay.

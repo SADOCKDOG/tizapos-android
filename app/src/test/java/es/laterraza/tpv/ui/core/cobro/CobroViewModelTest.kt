@@ -1,0 +1,144 @@
+package es.laterraza.tpv.ui.core.cobro
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class CobroViewModelTest {
+
+    @get:Rule
+    val main = ReglaMain()
+
+    private val e = Escenario()
+    private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
+
+    /** I1 con dos cañas y un secreto en ración, enviada: 21,00 €. */
+    private suspend fun lista(enviar: Boolean = true): String {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-racion")
+        if (enviar) c = e.enviar(c.id, c.version)
+        vm.abrir(c.id)
+        return c.id
+    }
+
+    @Test
+    fun `al abrir enseña el total y el desglose, todavía sin cambio`() = runTest {
+        lista()
+        val v = vm.estado.value
+        assertTrue(v.cargada)
+        assertEquals(Cents.of(21), v.total)
+        val d = v.desglose.single()
+        assertEquals(VatRate.REDUCED, d.iva)
+        assertEquals(Cents.of(19, 9), d.base)
+        assertEquals(Cents.of(1, 91), d.cuota)
+        assertNull(v.entregado)
+        assertNull(v.cambio)
+        assertFalse(v.puedeCobrar)
+        assertFalse(v.superaLimite)
+    }
+
+    @Test
+    fun `los billetes rápidos se suman y el cambio sale solo`() = runTest {
+        lista()
+        vm.billete(20)
+        vm.billete(5)
+        assertEquals("25", vm.estado.value.texto)
+        assertEquals(Cents.of(4), vm.estado.value.cambio)
+        assertTrue(vm.estado.value.puedeCobrar)
+
+        vm.borrar()
+        assertEquals("", vm.estado.value.texto)
+        assertNull(vm.estado.value.cambio)
+    }
+
+    @Test
+    fun `lo tecleado admite coma y punto, y si no es un importe no se puede cobrar`() = runTest {
+        lista()
+        vm.teclear("21,5")
+        assertEquals(Cents.of(21, 50), vm.estado.value.entregado)
+        assertEquals(Cents.of(0, 50), vm.estado.value.cambio)
+
+        vm.teclear("21.5€")
+        assertEquals("21.5", vm.estado.value.texto)
+        assertEquals(Cents.of(21, 50), vm.estado.value.entregado)
+
+        vm.teclear("1,234")
+        assertNull(vm.estado.value.entregado)
+        assertFalse(vm.estado.value.puedeCobrar)
+    }
+
+    @Test
+    fun `exacto pone el total y el cambio es cero`() = runTest {
+        lista()
+        vm.exacto()
+        assertEquals("21", vm.estado.value.texto)
+        assertEquals(Cents.ZERO, vm.estado.value.cambio)
+    }
+
+    @Test
+    fun `cobrar con 50 euros da el ticket T-000001 y 29 de cambio`() = runTest {
+        val id = lista()
+        vm.billete(50)
+        var ventaId: String? = null
+        vm.cobrar { ventaId = it }
+
+        val venta = e.ventas.ventas.getValue(ventaId!!)
+        assertEquals("T-000001", venta.ticket)
+        assertEquals(Cents.of(29), venta.pago.cambio)
+        assertEquals(EstadoCuenta.COBRADA, e.cuenta(id).estado)
+    }
+
+    @Test
+    fun `si no llega al total avisa y no cobra`() = runTest {
+        val id = lista()
+        vm.teclear("20")
+        var cobrado = false
+        vm.cobrar { cobrado = true }
+        assertFalse(cobrado)
+        assertEquals("Faltan 1,00 €: entregado 20,00 €, total 21,00 €", vm.mensaje.value)
+        assertEquals(EstadoCuenta.ABIERTA, e.cuenta(id).estado)
+        assertFalse(vm.estado.value.cobrando)
+    }
+
+    @Test
+    fun `con líneas sin enviar no cobra`() = runTest {
+        lista(enviar = false)
+        vm.billete(50)
+        var cobrado = false
+        vm.cobrar { cobrado = true }
+        assertFalse(cobrado)
+        assertEquals("Quedan 3 líneas sin enviar: envíalas o anúlalas antes de cobrar", vm.mensaje.value)
+    }
+
+    @Test
+    fun `avisa por encima de 3000 euros`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-racion", cantidad = 167)
+        vm.abrir(c.id)
+        assertEquals(Cents.of(3006), vm.estado.value.total)
+        assertTrue(vm.estado.value.superaLimite)
+    }
+
+    @Test
+    fun `leerImporte entiende euros y céntimos`() {
+        assertEquals(Cents.of(21), leerImporte("21"))
+        assertEquals(Cents.of(21, 50), leerImporte("21,5"))
+        assertEquals(Cents.of(21, 5), leerImporte("21,05"))
+        assertEquals(Cents.of(21), leerImporte("21,"))
+        assertNull(leerImporte(""))
+        assertNull(leerImporte(",5"))
+        assertNull(leerImporte("1,234"))
+    }
+}
