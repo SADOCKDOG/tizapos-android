@@ -75,13 +75,15 @@ app/src/main/java/es/laterraza/tpv/
   data/seed/Inicializador.kt              SemillaInicial, SemillaVacia, Inicializador
   data/sistema/RelojDelSistema.kt         RelojDelSistema, IdsAleatorios
   di/DatabaseModule.kt, RepositoryModule.kt, ClockModule.kt
-  ui/core/Tema.kt, Comun.kt, MainActivity.kt
+  ui/core/CasosCore.kt                    CasosCore y el @EntryPoint DependenciasCore
+  ui/core/Tema.kt, Comun.kt, Navegacion.kt, MainActivity.kt
   ui/core/sala/SalaViewModel.kt, SalaPantalla.kt
-  ui/core/cuenta/CuentaViewModel.kt, CuentaPantalla.kt
+  ui/core/cuenta/CuentaViewModel.kt, CuentaPantalla.kt, DialogosCuenta.kt
   ui/core/cobro/CobroViewModel.kt, CobroPantalla.kt
+  ui/core/ticket/Maqueta.kt               texto del ticket y de la precuenta a 42 columnas
   ui/core/ticket/TicketViewModel.kt, TicketPantalla.kt
 app/src/debug/java/es/laterraza/tpv/
-  data/seed/SemillaDebug.kt               carta reciente y sala de ejemplo
+  data/seed/SemillaDebug.kt               carta genérica y sala de ejemplo
   di/SemillaModule.kt                     enlaza SemillaDebug
 app/src/release/java/es/laterraza/tpv/
   di/SemillaModule.kt                     enlaza SemillaVacia
@@ -96,6 +98,10 @@ app/src/test/java/es/laterraza/tpv/
   data/BaseEnMemoriaTest.kt, data/SinBorradosTest.kt, data/CatalogDaoTest.kt
   data/RepositoriosRoomTest.kt, data/InicializadorTest.kt
   data/sistema/RelojDelSistemaTest.kt
+  ui/core/ReglaMain.kt, ui/core/NavegacionTest.kt
+  ui/core/sala/SalaViewModelTest.kt, ui/core/cuenta/CuentaViewModelTest.kt
+  ui/core/cobro/CobroViewModelTest.kt
+  ui/core/ticket/MaquetaTest.kt, ui/core/ticket/TicketViewModelTest.kt
 app/src/testDebug/java/es/laterraza/tpv/
   SemillaDebugTest.kt, AceptacionFase1Test.kt
 ```
@@ -256,7 +262,7 @@ class BaseEnMemoriaTest {
 Run: `./gradlew :app:testDebugUnitTest --tests "es.laterraza.tpv.data.BaseEnMemoriaTest"`
 Expected: PASS. La primera vez Gradle descarga Robolectric y, al ejecutar, Robolectric descarga el `android-all` del SDK 34 (unos 150 MB, una sola vez).
 
-Si falla al cargar la librería nativa de SQLite en Windows, añadir a la clase `@SQLiteMode(SQLiteMode.Mode.LEGACY)` (import `org.robolectric.annotation.SQLiteMode`) y apuntarlo en el ADR 0001 en la tarea 14.
+Si falla al cargar la librería nativa de SQLite en Windows, añadir a la clase `@SQLiteMode(SQLiteMode.Mode.LEGACY)` (import `org.robolectric.annotation.SQLiteMode`) y apuntarlo en el ADR 0001 en la tarea 15.
 
 - [ ] **Step 8: Ejecutar todas las pruebas**
 
@@ -583,7 +589,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   - `data class MotivoAnulacion(val id: String, val texto: String, val gastado: Gastado, val exigeNota: Boolean, val orden: Int = 0)` con `seGasto(estado: EstadoLinea): Boolean` y `validarNota(nota: String?): String?`.
   - `data class LineaCuenta(...)` (campos en el código) con `val viva`, `val importe: Cents` y `LineaCuenta.nueva(id, producto, formato, cantidad, nota, ts, actor)`.
   - `data class Cuenta(...)` con `lineasVivas`, `total()`, `linea(id)`, `anadirLinea(linea)`, `anotar(lineaId, nota)`, `invitar(lineaId, motivo)`, `pedirPrecuenta(ts)`, `cobrar(ventaId, ts)`, `exigirVersion(esperada)`, `Cuenta.deMesa(id, mesa, comensales, ts, actor)`, `Cuenta.deBarra(id, zonaId, nombre, ts, actor)` y `Cuenta.LIMITE_NOMBRE = 20`.
-  - En pruebas, `object Ejemplos` (paquete `es.laterraza.tpv.domain`), que usan las tareas 4 a 13.
+  - En pruebas, `object Ejemplos` (paquete `es.laterraza.tpv.domain`), que usan las tareas 4 a 14.
 
 - [ ] **Step 1: Escribir los datos de ejemplo de las pruebas**
 
@@ -5174,7 +5180,7 @@ Decisiones que el implementador tiene que respetar:
 
 - Lo que el cobro necesita para funcionar (la serie `T`, los siete motivos de anulación y el empleado «Encargado») está en `main` y se inserta **en cada arranque** con IGNORE. Así una instalación de `release` puede cobrar desde el primer día y un arranque nunca reinicia el contador de la serie ni pisa un motivo que el encargado haya cambiado.
 - La carta y la sala de ejemplo se cargan **solo si no hay ningún producto**. En `release` la semilla es `SemillaVacia`: la carta real se dará de alta el 12 de octubre.
-- Los identificadores de la semilla de debug coinciden con los de `Ejemplos` para la caña, la ensalada y el secreto, y con los pases, puestos y zonas. La prueba de aceptación (tarea 13) se apoya en ello.
+- Los identificadores de la semilla de debug coinciden con los de `Ejemplos` para la caña, la ensalada y el secreto, y con los pases, puestos y zonas. La prueba de aceptación (tarea 14) se apoya en ello.
 - La carta de debug es **genérica**, no la del bar: la carta reciente solo existe en fotos que están en `PRIVATE/` y no va a git. Precios orientativos, IVA del 10 % (hostelería). Sin dirección, teléfono ni NIF del bar.
 
 - [ ] **Step 1: Escribir la prueba del inicializador**
@@ -5709,7 +5715,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 **Interfaces:**
 - Consumes: los casos de uso de la tarea 6 (todos con `@Inject constructor`); los repositorios, `RoomTransaccion`, `RelojDelSistema` e `IdsAleatorios` de la tarea 8; `Inicializador`, `SemillaModule` y `DatosDeReferencia` de la tarea 9; `PosDatabase.obtener(context)`, que ya existe.
 - Produces:
-  - `class CasosCore @Inject constructor(...)` en `es.laterraza.tpv.ui.core`, con estas propiedades públicas, que usan los `ViewModel` de las tareas 11 y 12: `catalogo: CatalogRepository`, `cuentas: OrderRepository`, `ventas: SaleRepository`, `reloj: Clock`, `abrirMesa: AbrirCuentaMesa`, `abrirBarra: AbrirCuentaBarra`, `anadir: AnadirLinea`, `anotar: AnotarLinea`, `enviar: EnviarComanda`, `marchar: MarcharPase`, `servir: MarcarServida`, `precuenta: PedirPrecuenta`, `anularLinea: AnularLinea`, `invitar: Invitar`, `anularCuenta: AnularCuenta`, `cobrar: CobrarEnEfectivo`.
+  - `class CasosCore @Inject constructor(...)` en `es.laterraza.tpv.ui.core`, con estas propiedades públicas, que usan los `ViewModel` de las tareas 11 a 13: `catalogo: CatalogRepository`, `cuentas: OrderRepository`, `ventas: SaleRepository`, `reloj: Clock`, `abrirMesa: AbrirCuentaMesa`, `abrirBarra: AbrirCuentaBarra`, `anadir: AnadirLinea`, `anotar: AnotarLinea`, `enviar: EnviarComanda`, `marchar: MarcharPase`, `servir: MarcarServida`, `precuenta: PedirPrecuenta`, `anularLinea: AnularLinea`, `invitar: Invitar`, `anularCuenta: AnularCuenta`, `cobrar: CobrarEnEfectivo`.
   - `@EntryPoint interface DependenciasCore { fun casos(): CasosCore }` en el mismo fichero. La `MainActivity` de la tarea 11 lo usa con `EntryPointAccessors.fromApplication(...)`.
   - `class LaTerrazaApp : Application()`, `@HiltAndroidApp`, con `val datosListos: Deferred<Unit>`.
 
@@ -8325,7 +8331,7 @@ val BILLETES = listOf(5, 10, 20, 50)
  * punto. Devuelve null si no es un importe.
  */
 fun leerImporte(texto: String): Cents? {
-    val m = Regex("""(\d{1,6})(?:[,.](\d{0,2}))?""").matchEntire(texto.trim()) ?: return null
+    val m = Regex("""(\d{1,6})(?:(?:,|\.)(\d{0,2}))?""").matchEntire(texto.trim()) ?: return null
     val euros = m.groupValues[1].toLong()
     val centimos = m.groupValues[2].padEnd(2, '0').toLong()
     return Cents.of(euros, centimos)
@@ -9166,10 +9172,10 @@ Después:
 ## Esquema de hostelería (implementado en la fase 1)
 ```
 
-En el párrafo siguiente, antes:
+En el párrafo siguiente, después del enlace al ADR 0003, antes:
 
 ```markdown
-([ADR 0003](adr/0003-cobro-con-tarjeta.md)). **Todavía no está en el código.** Como
+**Todavía no está en el código.** Como
 el esquema sigue en `version = 1` y no hay ninguna instalación en producción, se
 incorpora a la v1 sin migración.
 ```
@@ -9177,11 +9183,13 @@ incorpora a la v1 sin migración.
 Después:
 
 ```markdown
-([ADR 0003](adr/0003-cobro-con-tarjeta.md)). **Está en el código desde la fase 1**,
+**Está en el código desde la fase 1**,
 en `version = 1` y sin migración, porque no había ninguna instalación en
 producción. A partir de la primera instalación real, cada cambio sube la versión
 con su `Migration` probada.
 ```
+
+Reajustar después los saltos de línea del párrafo para que no pase de 80 columnas.
 
 En «Cambios en la carta, las ventas y los pagos», antes:
 
@@ -9266,9 +9274,9 @@ En la tabla resumen, antes:
 Después:
 
 ```markdown
-| B4 | Bajo | ~~FALTA DECIDIR~~ | Sin modelo de roles: `operator_id` es `TEXT` libre y no hay autenticación local — **◐ parcialmente resuelto** |
-| B5 | Bajo | FALTA IMPLEMENTAR | `PaymentMethod.OTHER` y `SaleStatus.REFUNDED` sin flujo que los produzca — **◐ parcialmente resuelto** |
-| B6 | Bajo | FALTA IMPLEMENTAR | Sin UI: `docs/ui-ux.md` y `docs/funciones.md` describen 5 pantallas inexistentes — **◐ parcialmente resuelto** |
+| B4 | Bajo | ~~FALTA DECIDIR~~ | Sin modelo de roles: `operator_id` es `TEXT` libre y no hay autenticación local — **parcialmente resuelto** |
+| B5 | Bajo | FALTA IMPLEMENTAR | `PaymentMethod.OTHER` y `SaleStatus.REFUNDED` sin flujo que los produzca — **parcialmente resuelto** |
+| B6 | Bajo | FALTA IMPLEMENTAR | Sin UI: `docs/ui-ux.md` y `docs/funciones.md` describen 5 pantallas inexistentes — **parcialmente resuelto** |
 ```
 
 Debajo de cada encabezado, antes del primer punto, añadir la nota (mismo formato que la de B7):
