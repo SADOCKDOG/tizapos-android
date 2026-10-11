@@ -1,6 +1,7 @@
 package es.laterraza.tpv.data.seed
 
 import es.laterraza.tpv.application.cuenta.SERIE_TICKETS
+import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.data.db.EmployeeEntity
 import es.laterraza.tpv.data.db.InvoiceSeriesEntity
 import es.laterraza.tpv.data.db.PosDatabase
@@ -16,7 +17,7 @@ import es.laterraza.tpv.data.db.VoidReasonEntity
  */
 object DatosDeReferencia {
 
-    const val ENCARGADO_ID = "emp-encargado"
+    const val ENCARGADO_ID = SesionEncargado.ENCARGADO_ID
 
     /** El Core es la tablet de barra. Las comanderas tendrán su propio id en la fase 2. */
     const val DISPOSITIVO_CORE = "core"
@@ -33,7 +34,7 @@ object DatosDeReferencia {
 
     val ENCARGADO = EmployeeEntity(ENCARGADO_ID, "Encargado", role = "ENCARGADO")
 
-    const val CAMARERO_ID = "emp-camarero"
+    const val CAMARERO_ID = SesionEncargado.CAMARERO_ID
 
     val CAMARERO = EmployeeEntity(CAMARERO_ID, "Camarero", role = "CAMARERO")
 

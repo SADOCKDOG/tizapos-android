@@ -40,6 +40,8 @@ class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : Sale
         )
     }
 
+    override suspend fun ultimaVentaTs(): Long? = db.sales().lastSaleTs()
+
     override suspend fun venta(id: String): Venta? = db.withTransaction {
         dao.findById(id)?.aDominio(dao.linesOf(id), dao.paymentsOf(id))
     }

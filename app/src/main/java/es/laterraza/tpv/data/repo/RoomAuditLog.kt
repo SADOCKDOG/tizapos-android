@@ -31,17 +31,19 @@ class RoomAuditLog @Inject constructor(db: PosDatabase) : AuditLog {
     }
 
     override suspend fun eventosDe(tipoEntidad: String, entidadId: String): List<EventoAuditoria> =
-        dao.eventsOf(tipoEntidad, entidadId).map {
-            EventoAuditoria(
-                id = it.id,
-                ts = it.ts,
-                empleadoId = it.employeeId,
-                dispositivoId = it.deviceId,
-                tipo = it.kind,
-                tipoEntidad = it.entityType,
-                entidadId = it.entityId,
-                motivo = it.reason,
-                datos = Json.decodeFromString(datos, it.payloadJson),
-            )
-        }
+        dao.eventsOf(tipoEntidad, entidadId).map { it.aEvento() }
+
+    override suspend fun recientes(limite: Int): List<EventoAuditoria> = dao.recent(limite).map { it.aEvento() }
+
+    private fun AuditEventEntity.aEvento() = EventoAuditoria(
+        id = id,
+        ts = ts,
+        empleadoId = employeeId,
+        dispositivoId = deviceId,
+        tipo = kind,
+        tipoEntidad = entityType,
+        entidadId = entityId,
+        motivo = reason,
+        datos = Json.decodeFromString(datos, payloadJson),
+    )
 }

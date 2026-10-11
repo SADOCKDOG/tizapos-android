@@ -4,13 +4,21 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.application.AgotadosRepository
+import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.data.repo.RoomAgotadosRepository
+import es.laterraza.tpv.data.repo.RoomAjustesRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
+import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
+import es.laterraza.tpv.data.repo.RoomGestionCartaRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
@@ -24,4 +32,8 @@ abstract class RepositoryModule {
     @Binds abstract fun cuentas(impl: RoomOrderRepository): OrderRepository
     @Binds abstract fun ventas(impl: RoomSaleRepository): SaleRepository
     @Binds abstract fun auditoria(impl: RoomAuditLog): AuditLog
+    @Binds abstract fun calendario(impl: RoomCalendarioRepository): CalendarioRepository
+    @Binds abstract fun agotados(impl: RoomAgotadosRepository): AgotadosRepository
+    @Binds abstract fun ajustes(impl: RoomAjustesRepository): AjustesRepository
+    @Binds abstract fun gestionCarta(impl: RoomGestionCartaRepository): GestionCartaRepository
 }
