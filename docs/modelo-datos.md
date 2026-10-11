@@ -237,6 +237,60 @@ Es un resumen impreso para que el cliente revise la cuenta. Lleva la leyenda
 **"NO ES FACTURA"** y no genera registro fiscal. **Pendiente de validar con el
 asesor fiscal** que este tratamiento es correcto bajo Veri*Factu.
 
+## Gestión de la carta (versión 2 de la base)
+
+Añadida el 2026-10-11 ([especificación](superpowers/specs/2026-10-11-gestion-carta-franjas-agotados-design.md)).
+La base pasa a `version = 2` y es la **primera migración real** (1 → 2,
+`MIGRACION_1_2`), probada con datos. Su esquema exportado es `app/schemas/.../2.json`.
+
+```
+service_slots     Franjas del calendario
+  id · name ("Comidas", "Cenas", "Fuera de servicio")
+  days_mask (lunes = bit 0; 127 = todos los días, 0 = ninguno)
+  start_min · end_min (minutos desde las 0:00; 0 como fin = medianoche)
+  has_kitchen (bool) · is_default (bool, solo «Fuera de servicio») · sort_order
+
+slot_unavailable  Platos no disponibles en una franja
+  slot_id · product_id (clave primaria compuesta) · is_active
+
+sold_out          Agotados
+  id · product_id · from_ts · until_ts
+  marked_by · cleared_ts · cleared_by
+
+settings          Ajustes clave-valor
+  key · value
+```
+
+```
+prep_stations     + is_kitchen (bool, por defecto 0): el puesto de cocina
+product_allergens + is_active (bool, por defecto 1)
+```
+
+- **Nada de esto se borra.** Quitar un plato de los no disponibles pone
+  `slot_unavailable.is_active = 0`; desmarcar un agotado rellena `cleared_ts` y
+  `cleared_by`; quitar un alérgeno pone `product_allergens.is_active = 0`. Un
+  plato se «borra» con `products.is_active = 0`. `SinBorradosTest` lo vigila.
+- **`slot_unavailable` y `sold_out` no llevan claves foráneas**, porque nada se
+  borra y así la migración es más simple.
+- **Franja en curso:** sale del calendario y de la hora; la marcada con
+  `is_default` («Fuera de servicio») es la de partida cuando no toca ninguna
+  otra. En una franja sin cocina (`has_kitchen = 0`) no se pueden pedir los
+  platos cuyo puesto tiene `is_kitchen`.
+- **Agotado:** dura hasta las 6:00 siguientes a la marca, en la zona
+  `Europe/Madrid` (`until_ts`). `marked_by` dice quién lo marcó (un empleado
+  ahora; el sistema, cuando llegue el agotado automático por existencias).
+- **Ajustes:** `waiters_can_mark_sold_out` (en el código,
+  `CAMAREROS_MARCAN_AGOTADO`), por defecto `"1"`: los camareros pueden marcar
+  agotado.
+- **Datos de partida de la migración:** las franjas Comidas (todos los días,
+  13:00–16:30, con cocina), Cenas (todos los días, 20:30–0:00, con cocina) y
+  Fuera de servicio (sin días, sin cocina); el puesto `puesto-cocina` con
+  `is_kitchen = 1`; y el ajuste anterior en `"1"`.
+- **Auditoría:** los cambios de la carta, el calendario, los agotados y el PIN
+  quedan en `audit_events`. El borrado del PIN por `adb` firma con el empleado
+  `adb` (ver [runbook](runbook.md#olvido-del-pin-del-encargado)). El PIN no está
+  en la base: se guarda derivado (PBKDF2 con sal) y cifrado con el Keystore.
+
 ## Decisiones estructurales
 
 ### 1. `sale_lines` en vez de un JSON

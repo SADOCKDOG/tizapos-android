@@ -65,6 +65,7 @@ T4, versión 7") y muestra lo que el Core responde.
 | `venta` | Convierte una cuenta (o parte) en venta y produce el registro fiscal | No habla con la impresora ni con el datáfono |
 | `pago` | `CardPaymentPort`, intentos de cobro, efectivo, pagos mixtos | No cierra la cuenta: solo devuelve el resultado |
 | `turno` | Apertura, arqueo, descuadre | No sabe qué es una venta en la nube |
+| `gestion` | Adelantado a la fase 1 (2026-10-11): alta y edición de platos, familias y precios; calendario de franjas y no disponibles; agotados; PIN del encargado; registro de cambios | No cobra ni cuenta nada: solo decide qué se puede pedir ahora. El PIN no se guarda en claro |
 | `inventario` | Movimientos, escandallos, recuentos, mermas | No descuenta por su cuenta: lo hace la marcha |
 | `personal` | Empleados, roles, PIN, dispositivos, emparejamiento | No guarda PIN ni tokens en claro |
 | `impresion` | Cola, comandas por puesto, ticket, precuenta, respaldo | No decide si la venta es válida |
@@ -125,13 +126,14 @@ app/src/main/java/es/laterraza/tpv/
 ├── domain/              Kotlin puro
 │   ├── money/           Cents, VatRate          (implementado)
 │   ├── cart/            Cart, CartLine          (implementado; base de Cuenta)
-│   ├── carta/           Familias, productos, formatos (implementado)
+│   ├── carta/           Familias, productos, formatos, franjas, disponibilidad (implementado)
+│   ├── gestion/         Formato del PIN y espera tras fallos  (implementado)
 │   ├── sala/            Zonas, mesas, pases, puestos (implementado)
 │   ├── cuenta/          Cuenta, líneas, comandas    (implementado)
 │   ├── venta/           Venta, pagos, desglose IVA  (implementado)
 │   ├── turno/           CashShift
 │   └── inventario/      StockItem, Recipe, StockMovement
-├── application/         Casos de uso y puertos      (implementado: cuenta/)
+├── application/         Casos de uso y puertos      (implementado: cuenta/, gestion/)
 ├── di/                  Módulos Hilt                (implementado)
 ├── data/                Adaptadores
 │   ├── db/              Room: entidades, DAOs, PosDatabase   (implementado)
@@ -142,7 +144,7 @@ app/src/main/java/es/laterraza/tpv/
 │   ├── pago/            ComerciaRestAdapter, SumUpCloudAdapter, FakeCardPayment
 │   └── remoto/          Nube, outbox
 └── ui/
-    ├── core/            Sala, cuenta, cobro, ticket (implementado); caja, inventario, gestión
+    ├── core/            Sala, cuenta, cobro, ticket, gestión (implementado); caja, inventario
     └── comandera/       Sala, comanda, marcha
 ```
 
@@ -162,5 +164,20 @@ Se listan aparte porque son los únicos que no se pueden probar en la JVM.
 Todo lo demás se prueba sin hardware, sin red y sin emulador. El cobro con
 tarjeta se prueba siempre primero contra `FakeCardPayment`, que simula también el
 resultado desconocido.
+
+## Impacto de la gestión de la carta en las fases siguientes
+
+- La carta se gestiona desde la fase 1 (adelantado el 2026-10-11), no en la 2.
+- Cuando lleguen comanderas y cocina con dispositivo propio, cocina podrá marcar
+  agotado con el mismo caso `MarcarAgotado`; los empleados con nombre sustituirán
+  al camarero genérico y al PIN único, y la comanda podrá avisar si un plato se
+  agota con líneas pendientes.
+- El agotado automático por existencias (inventario) usará `sold_out` con otro
+  `marked_by`; el escandallo calculará el coste del formato, que hoy se edita a
+  mano en Gestión.
+- El aviso de reloj de Gestión y `ultimaVentaTs` sirven también para el cierre
+  de caja.
+- `domain/` y `application/` de esta funcionalidad no dependen de Android, salvo
+  el almacén del PIN: el core de Windows tendrá su propia implementación.
 
 Ver [Arquitectura](arquitectura.md) y [Diseño técnico](diseno/2026-10-09-terraza-tpv-design.md) §5.
