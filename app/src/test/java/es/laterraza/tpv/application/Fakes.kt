@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application
 
+import es.laterraza.tpv.application.carta.Disponibles
 import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.cuenta.AnadirLinea
@@ -13,6 +14,8 @@ import es.laterraza.tpv.application.cuenta.EnviarComanda
 import es.laterraza.tpv.application.cuenta.Invitar
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.MarcharPase
+import es.laterraza.tpv.application.gestion.MarcarAgotado
+import es.laterraza.tpv.application.gestion.QuitarAgotado
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
 import es.laterraza.tpv.domain.Ejemplos
@@ -243,7 +246,10 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
 
     val abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)
     val abrirBarra = AbrirCuentaBarra(catalogo, cuentas, reloj, ids, actor)
-    val anadir = AnadirLinea(editor, catalogo, auditoria, reloj, ids, actor)
+    val disponibles = Disponibles(catalogo, calendario, agotados, reloj, zona)
+    val marcarAgotado = MarcarAgotado(tx, agotados, ajustes, sesion, auditoria, reloj, ids, zona)
+    val quitarAgotado = QuitarAgotado(tx, agotados, ajustes, sesion, auditoria, reloj, ids)
+    val anadir = AnadirLinea(editor, catalogo, disponibles, auditoria, reloj, ids, actor)
     val anotar = AnotarLinea(editor)
     val cambiarCantidad = CambiarCantidad(editor, auditoria, reloj, ids, actor)
     val enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)

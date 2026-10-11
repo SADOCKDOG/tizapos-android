@@ -3,6 +3,7 @@ package es.laterraza.tpv
 import android.app.Application
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.carta.Disponibles
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.cuenta.AnadirLinea
 import es.laterraza.tpv.application.cuenta.AnularLinea
@@ -13,7 +14,9 @@ import es.laterraza.tpv.application.cuenta.MarcharPase
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
 import es.laterraza.tpv.data.baseEnMemoria
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.repo.RoomAgotadosRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
+import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
@@ -64,7 +67,8 @@ class AceptacionFase1Test {
 
     private lateinit var db: PosDatabase
 
-    private val reloj = RelojDelSistema(RelojDelSistema.ZONA_BAR, Clock.fixed(Instant.ofEpochMilli(Ejemplos.T0), ZoneOffset.UTC))
+    // Las 14:00 en Madrid: dentro de la franja Comidas de la semilla, para poder pedir.
+    private val reloj = RelojDelSistema(RelojDelSistema.ZONA_BAR, Clock.fixed(Instant.parse("2025-10-09T12:00:00Z"), ZoneOffset.UTC))
     private val ids = IdsAleatorios()
     private val actor = Actor(DatosDeReferencia.ENCARGADO_ID, DatosDeReferencia.DISPOSITIVO_CORE)
 
@@ -92,9 +96,10 @@ class AceptacionFase1Test {
         ventas = RoomSaleRepository(db)
         auditoria = RoomAuditLog(db)
         val editor = EditorCuenta(tx, cuentas)
+        val disponibles = Disponibles(catalogo, RoomCalendarioRepository(db), RoomAgotadosRepository(db), reloj, RelojDelSistema.ZONA_BAR)
 
         abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)
-        anadir = AnadirLinea(editor, catalogo, auditoria, reloj, ids, actor)
+        anadir = AnadirLinea(editor, catalogo, disponibles, auditoria, reloj, ids, actor)
         enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)
         marchar = MarcharPase(editor, reloj, ids, actor)
         anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor)
@@ -162,7 +167,7 @@ class AceptacionFase1Test {
         assertEquals(venta, ventas.venta(venta.id))
         val papelTicket = maquetaTicket(ventas.venta(venta.id)!!, EMISOR_EJEMPLO, RelojDelSistema.ZONA_BAR)
         assertTrue(papelTicket.contains(fila("Factura simplificada", "T-000001", ANCHO_PAPEL)))
-        assertTrue(papelTicket.contains("09/10/2025 10:53"))
+        assertTrue(papelTicket.contains("09/10/2025 14:00"))
         assertTrue(papelTicket.contains(fila("Cambio", "29,00 €", ANCHO_PAPEL)))
 
         // La mesa queda libre y la cuenta, cobrada y enlazada con su venta.

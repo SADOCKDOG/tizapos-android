@@ -7,6 +7,7 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.carta.Disponibles
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cambio
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -21,6 +22,7 @@ import javax.inject.Inject
 class AnadirLinea @Inject constructor(
     private val editor: EditorCuenta,
     private val catalogo: CatalogRepository,
+    private val disponibles: Disponibles,
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
@@ -35,6 +37,7 @@ class AnadirLinea @Inject constructor(
         nota: String? = null,
     ): Cuenta {
         val producto = catalogo.producto(productoId) ?: throw ErrorCuenta.NoEncontrado("el producto $productoId")
+        disponibles.comprobar(producto)
         val formato = producto.formatos.firstOrNull { it.id == formatoId }
             ?: throw ErrorCuenta.NoEncontrado("el formato $formatoId de ${producto.nombre}")
         return editor.editar(cuentaId, version) { cuenta ->
