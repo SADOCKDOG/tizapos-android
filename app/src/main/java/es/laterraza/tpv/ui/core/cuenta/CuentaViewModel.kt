@@ -92,6 +92,8 @@ data class VistaCuenta(
     val agotados: Set<String> = emptySet(),
     val cabeceraFranja: String = "",
     val puedeMarcarAgotado: Boolean = false,
+    /** La carta entera, sin filtrar: las líneas ya pedidas buscan aquí su plato, formato y alérgenos. */
+    val cartaCompleta: Carta = Carta.VACIA,
 ) {
     val pendientes: Int get() = cuenta?.lineas?.count { it.estado == EstadoLinea.PENDIENTE } ?: 0
 
@@ -119,7 +121,7 @@ data class VistaCuenta(
                 it.formatoId == formatoId && it.nota == null && !it.esInvitacion
         }
 
-    fun producto(linea: LineaCuenta): Producto? = carta.productos.firstOrNull { it.id == linea.productoId }
+    fun producto(linea: LineaCuenta): Producto? = cartaCompleta.productos.firstOrNull { it.id == linea.productoId }
 
     fun alergenosDe(linea: LineaCuenta): Set<Alergeno> = producto(linea)?.alergenos.orEmpty()
 }
@@ -138,16 +140,16 @@ class CuentaViewModel(
     /** Motivos y pases no cambian en la fase 1: se leen una vez. */
     private val referencia = flow { emit(catalogo.motivosAnulacion() to catalogo.pases()) }
 
+    /** Los puestos (cocina o no) tampoco cambian: se leen una vez. */
     private val puestos = flow { emit(catalogo.puestos()) }
 
     /** Franja en curso, agotados vigentes y permiso, recalculados cada minuto. */
-    private val servicio = tic.flatMapLatest { ahora ->
+    private val servicio = puestos.flatMapLatest { puestos -> tic.flatMapLatest { ahora ->
         combine(
             gestion.calendario.observar(),
             gestion.agotados.observarVigentes(ahora),
             gestion.ajustes.observar(Ajuste.CAMAREROS_MARCAN_AGOTADO),
-            puestos,
-        ) { cal, agotados, permiso, puestos ->
+        ) { cal, agotados, permiso ->
             Servicio(
                 franja = cal.enCurso(ahora, gestion.zona),
                 agotados = agotados.filter { it.vigente(ahora) }.map { it.productoId }.toSet(),
@@ -155,7 +157,7 @@ class CuentaViewModel(
                 puestos = puestos,
             )
         }
-    }
+    } }
 
     private data class Servicio(
         val franja: Franja,
@@ -181,11 +183,17 @@ class CuentaViewModel(
                         Disponibilidad.Disponible
                 }
                 VistaCuenta(
-                    id, cuenta, tituloDe(cuenta, sala), carta.copy(productos = visibles), motivos, pases,
+                    id, cuenta, tituloDe(cuenta, sala), carta.copy(
+                        productos = visibles,
+                        // Una familia sin platos que servir no sale en la rejilla.
+                        familias = carta.familias.filter { f -> visibles.any { it.familiaId == f.id } },
+                    ),
+                    motivos, pases,
                     cargada = true,
                     agotados = s.agotados,
                     cabeceraFranja = s.franja.cabecera(),
                     puedeMarcarAgotado = s.puedeMarcar,
+                    cartaCompleta = carta,
                 )
             }
         }

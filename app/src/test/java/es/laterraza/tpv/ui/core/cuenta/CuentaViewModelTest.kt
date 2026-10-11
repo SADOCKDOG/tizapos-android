@@ -249,4 +249,22 @@ class CuentaViewModelTest {
         tic.value = e.reloj.ts
         assertTrue(antes != vm.estado.value.cabeceraFranja)
     }
+
+    @Test
+    fun `una línea ya pedida conserva alérgenos y formato aunque la franja oculte el plato`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.SECRETO.id, Ejemplos.SECRETO.formatos.first().id)
+        val linea = lineas().single()
+        val alergenosAntes = vm.estado.value.alergenosDe(linea)
+        val formatoAntes = vm.estado.value.producto(linea)?.formatos?.map { it.id }
+
+        val franja = Franja("f", "Comidas", Franja.TODOS_LOS_DIAS, 0, 0, conCocina = true, noDisponibles = setOf(Ejemplos.SECRETO.id))
+        e.calendario.flujo.value = Calendario(listOf(franja, Franja.FUERA_DE_SERVICIO))
+
+        val v = vm.estado.value
+        assertTrue(v.carta.productos.none { it.id == Ejemplos.SECRETO.id })
+        assertEquals(alergenosAntes, v.alergenosDe(linea))
+        assertEquals(formatoAntes, v.producto(linea)?.formatos?.map { it.id })
+        assertTrue(v.producto(linea) != null)
+    }
 }

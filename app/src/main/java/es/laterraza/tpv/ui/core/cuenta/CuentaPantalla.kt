@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -168,7 +169,7 @@ fun CuentaPantalla(
         DialogoLinea(
             linea = l,
             alergenos = v.alergenosDe(l),
-            notasRapidas = familiaDeLinea?.let { v.carta.notasPara(it) }.orEmpty(),
+            notasRapidas = familiaDeLinea?.let { v.cartaCompleta.notasPara(it) }.orEmpty(),
             alGuardarNota = { nota ->
                 lineaAbierta = null
                 vm.anotar(l.id, nota)
@@ -280,6 +281,7 @@ private fun Carta(
                             .padding(4.dp).fillMaxWidth().height(84.dp)
                             .clip(MaterialTheme.shapes.medium)
                             .combinedClickable(
+                                role = Role.Button,
                                 onClick = { if (toqueDeCartaValido(visibleDesde, SystemClock.uptimeMillis())) alTocarProducto(p) },
                                 onLongClick = { if (v.puedeMarcarAgotado) menu = true },
                             ),
