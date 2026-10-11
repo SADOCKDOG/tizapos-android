@@ -58,6 +58,8 @@ data class PrepStationEntity(
     @ColumnInfo(name = "printer_id") val printerId: String? = null,
     @ColumnInfo(name = "backup_printer_id") val backupPrinterId: String? = null,
     @ColumnInfo(name = "notify_bar_orders") val notifyBarOrders: Boolean,
+    /** Sin cocina abierta, lo de este puesto no se puede pedir. */
+    @ColumnInfo(name = "is_kitchen", defaultValue = "0") val isKitchen: Boolean = false,
 )
 
 /** En la fase 1 solo existe «Encargado», sin PIN. El PIN y los roles llegan en la fase 4. */

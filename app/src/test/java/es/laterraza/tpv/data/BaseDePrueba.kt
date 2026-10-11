@@ -47,7 +47,7 @@ suspend fun cargarFixture(db: PosDatabase) {
     )
     c.insertStations(
         listOf(
-            PrepStationEntity("puesto-cocina", "Cocina", notifyBarOrders = true),
+            PrepStationEntity("puesto-cocina", "Cocina", notifyBarOrders = true, isKitchen = true),
             PrepStationEntity("puesto-barra", "Barra", notifyBarOrders = false),
         ),
     )

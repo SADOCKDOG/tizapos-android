@@ -29,7 +29,7 @@ object Ejemplos {
     val SEGUNDOS = Pase("pase-segundos", "Segundos", orden = 3, marchaAlEnviar = false)
     val PASES = listOf(BEBIDAS, PRIMEROS, SEGUNDOS).associateBy { it.id }
 
-    val COCINA = Puesto("puesto-cocina", "Cocina", avisaPedidosBarra = true)
+    val COCINA = Puesto("puesto-cocina", "Cocina", avisaPedidosBarra = true, esCocina = true)
     val PUESTO_BARRA = Puesto("puesto-barra", "Barra", avisaPedidosBarra = false)
     val PUESTOS = listOf(COCINA, PUESTO_BARRA).associateBy { it.id }
 

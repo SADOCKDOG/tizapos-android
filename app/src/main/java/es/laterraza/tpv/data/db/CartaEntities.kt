@@ -54,6 +54,8 @@ data class ProductFormatEntity(
 data class ProductAllergenEntity(
     @ColumnInfo(name = "product_id") val productId: String,
     @ColumnInfo(name = "allergen") val allergen: String,
+    /** Un alérgeno quitado del plato se queda con [isActive] falso: la fila no se borra. */
+    @ColumnInfo(name = "is_active", defaultValue = "1") val isActive: Boolean = true,
 )
 
 /** Nota rápida. Con [familyId] nulo vale para toda la carta. */

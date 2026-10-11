@@ -53,7 +53,7 @@ class InicializadorTest {
 
         assertEquals(1L, db.sales().nextNumber(SERIE_TICKETS))
         assertEquals(7, db.catalog().voidReasons().size)
-        assertEquals(1, filas("employees"))
+        assertEquals(2, filas("employees"))
         assertEquals(1, semilla.veces)
         assertEquals(3, db.catalog().countProducts())
     }
@@ -70,7 +70,7 @@ class InicializadorTest {
         assertEquals(1, semilla.veces)
         assertEquals(2L, db.sales().nextNumber(SERIE_TICKETS))
         assertEquals(7, db.catalog().voidReasons().size)
-        assertEquals(1, filas("employees"))
+        assertEquals(2, filas("employees"))
     }
 
     @Test

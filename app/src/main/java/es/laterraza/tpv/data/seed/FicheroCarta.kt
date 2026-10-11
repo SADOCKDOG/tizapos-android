@@ -49,7 +49,7 @@ fun leerFicheroCarta(texto: String): CargaCarta {
         mesas = fichero.zonas.flatMap { z ->
             z.mesas.mapIndexed { i, m -> Mesa(m.id, z.id, m.nombre, m.plazas, orden = i + 1) }
         },
-        puestos = fichero.puestos.map { Puesto(it.id, it.nombre, it.avisaPedidosBarra) },
+        puestos = fichero.puestos.map { Puesto(it.id, it.nombre, it.avisaPedidosBarra, esCocina = it.cocina) },
         pases = fichero.pases.mapIndexed { i, p -> Pase(p.id, p.nombre, orden = i + 1, p.marchaAlEnviar) },
         familias = fichero.familias.mapIndexed { i, f -> Familia(f.id, f.nombre, orden = i + 1) },
         productos = productos,
@@ -115,7 +115,7 @@ private data class ZonaJson(
 private data class MesaJson(val id: String, val nombre: String, val plazas: Int = 4)
 
 @Serializable
-private data class PuestoJson(val id: String, val nombre: String, val avisaPedidosBarra: Boolean = true)
+private data class PuestoJson(val id: String, val nombre: String, val avisaPedidosBarra: Boolean = true, val cocina: Boolean = false)
 
 @Serializable
 private data class PaseJson(val id: String, val nombre: String, val marchaAlEnviar: Boolean = true)

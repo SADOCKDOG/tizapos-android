@@ -1,0 +1,67 @@
+package es.laterraza.tpv.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Franjas, no disponibles, agotados y ajustes. Nada se borra: los no
+ * disponibles se desactivan y los agotados se cierran con hora y autor.
+ */
+@Dao
+interface GestionDao {
+
+    @Query("SELECT * FROM service_slots ORDER BY sort_order")
+    fun observeSlots(): Flow<List<ServiceSlotEntity>>
+
+    @Query("SELECT * FROM service_slots ORDER BY sort_order")
+    suspend fun slots(): List<ServiceSlotEntity>
+
+    @Query("SELECT * FROM service_slots WHERE id = :id")
+    suspend fun slot(id: String): ServiceSlotEntity?
+
+    @Upsert
+    suspend fun upsertSlot(row: ServiceSlotEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSlotsIgnore(rows: List<ServiceSlotEntity>)
+
+    @Query("SELECT * FROM slot_unavailable WHERE is_active = 1")
+    fun observeUnavailable(): Flow<List<SlotUnavailableEntity>>
+
+    @Query("SELECT * FROM slot_unavailable")
+    suspend fun unavailable(): List<SlotUnavailableEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertUnavailableIgnore(row: SlotUnavailableEntity)
+
+    @Query("UPDATE slot_unavailable SET is_active = :active WHERE slot_id = :slotId AND product_id = :productId")
+    suspend fun setUnavailable(slotId: String, productId: String, active: Boolean)
+
+    @Query("SELECT * FROM sold_out WHERE cleared_ts IS NULL AND until_ts > :since")
+    fun observeSoldOut(since: Long): Flow<List<SoldOutEntity>>
+
+    @Query("SELECT * FROM sold_out WHERE product_id = :productId AND cleared_ts IS NULL AND until_ts > :now ORDER BY from_ts DESC LIMIT 1")
+    suspend fun activeSoldOut(productId: String, now: Long): SoldOutEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSoldOut(row: SoldOutEntity)
+
+    @Query("UPDATE sold_out SET cleared_ts = :ts, cleared_by = :by WHERE id = :id AND cleared_ts IS NULL")
+    suspend fun clearSoldOut(id: String, ts: Long, by: String)
+
+    @Query("SELECT value FROM settings WHERE `key` = :key")
+    fun observeSetting(key: String): Flow<String?>
+
+    @Query("SELECT value FROM settings WHERE `key` = :key")
+    suspend fun setting(key: String): String?
+
+    @Upsert
+    suspend fun upsertSetting(row: SettingEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSettingsIgnore(rows: List<SettingEntity>)
+}

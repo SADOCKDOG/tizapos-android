@@ -21,6 +21,9 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface SaleDao {
 
+    @Query("SELECT MAX(ts) FROM sales")
+    suspend fun lastSaleTs(): Long?
+
     @Query("SELECT * FROM sales WHERE id = :id")
     suspend fun findById(id: String): SaleEntity?
 

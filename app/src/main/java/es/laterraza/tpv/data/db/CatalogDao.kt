@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -13,8 +14,8 @@ import kotlinx.coroutines.flow.Flow
  * Los inserts de la carta van con ABORT: un identificador repetido en la
  * semilla es un error y tiene que verse. Los de los datos de referencia
  * (empleados, motivos) van con IGNORE porque `Inicializador` los vuelve a
- * insertar en cada arranque. No hay `@Update` ni borrados en la fase 1: la
- * carta se edita en la fase 2.
+ * insertar en cada arranque. La carta se edita con `@Update` y las bajas
+ * son `is_active = 0`: aquí no se borra nada.
  */
 @Dao
 interface CatalogDao {
@@ -22,13 +23,16 @@ interface CatalogDao {
     @Query("SELECT * FROM families WHERE is_active = 1 ORDER BY sort_order, name")
     fun observeFamilies(): Flow<List<FamilyEntity>>
 
-    @Query("SELECT * FROM products WHERE is_active = 1 ORDER BY sort_order, name")
+    @Query(
+        "SELECT p.* FROM products p JOIN families f ON f.id = p.family_id " +
+            "WHERE p.is_active = 1 AND f.is_active = 1 ORDER BY p.sort_order, p.name",
+    )
     fun observeProducts(): Flow<List<ProductEntity>>
 
     @Query("SELECT * FROM product_formats WHERE is_active = 1 ORDER BY product_id, sort_order")
     fun observeFormats(): Flow<List<ProductFormatEntity>>
 
-    @Query("SELECT * FROM product_allergens")
+    @Query("SELECT * FROM product_allergens WHERE is_active = 1")
     fun observeAllergens(): Flow<List<ProductAllergenEntity>>
 
     @Query("SELECT * FROM note_presets WHERE is_active = 1 ORDER BY sort_order")
@@ -40,13 +44,13 @@ interface CatalogDao {
     @Query("SELECT * FROM tables WHERE is_active = 1 ORDER BY sort_order, name")
     fun observeTables(): Flow<List<TableEntity>>
 
-    @Query("SELECT * FROM products WHERE id = :id AND is_active = 1")
+    @Query("SELECT p.* FROM products p JOIN families f ON f.id = p.family_id WHERE p.id = :id AND p.is_active = 1 AND f.is_active = 1")
     suspend fun product(id: String): ProductEntity?
 
     @Query("SELECT * FROM product_formats WHERE product_id = :productId AND is_active = 1 ORDER BY sort_order")
     suspend fun formatsOf(productId: String): List<ProductFormatEntity>
 
-    @Query("SELECT * FROM product_allergens WHERE product_id = :productId")
+    @Query("SELECT * FROM product_allergens WHERE product_id = :productId AND is_active = 1")
     suspend fun allergensOf(productId: String): List<ProductAllergenEntity>
 
     @Query("SELECT * FROM tables WHERE id = :id")
@@ -103,4 +107,60 @@ interface CatalogDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertVoidReasons(rows: List<VoidReasonEntity>)
+
+    // Gestión: también lo dado de baja.
+
+    @Query("SELECT * FROM families ORDER BY sort_order, name")
+    fun observeAllFamilies(): Flow<List<FamilyEntity>>
+
+    @Query("SELECT * FROM products ORDER BY sort_order, name")
+    fun observeAllProducts(): Flow<List<ProductEntity>>
+
+    @Query("SELECT * FROM product_formats WHERE is_active = 1 ORDER BY product_id, sort_order")
+    fun observeAllFormats(): Flow<List<ProductFormatEntity>>
+
+    @Query("SELECT * FROM product_allergens WHERE is_active = 1")
+    fun observeActiveAllergens(): Flow<List<ProductAllergenEntity>>
+
+    @Query("SELECT * FROM families ORDER BY sort_order, name")
+    suspend fun allFamilies(): List<FamilyEntity>
+
+    @Query("SELECT * FROM products ORDER BY sort_order, name")
+    suspend fun allProducts(): List<ProductEntity>
+
+    @Query("SELECT * FROM product_formats WHERE is_active = 1 ORDER BY product_id, sort_order")
+    suspend fun allFormats(): List<ProductFormatEntity>
+
+    @Query("SELECT * FROM product_allergens WHERE is_active = 1")
+    suspend fun allAllergens(): List<ProductAllergenEntity>
+
+    @Query("SELECT * FROM families WHERE id = :id")
+    suspend fun familyAny(id: String): FamilyEntity?
+
+    @Query("SELECT * FROM products WHERE id = :id")
+    suspend fun productAny(id: String): ProductEntity?
+
+    @Query("SELECT * FROM product_formats WHERE id = :id")
+    suspend fun formatAny(id: String): ProductFormatEntity?
+
+    @Update
+    suspend fun updateFamily(row: FamilyEntity)
+
+    @Update
+    suspend fun updateProduct(row: ProductEntity)
+
+    @Update
+    suspend fun updateFormat(row: ProductFormatEntity)
+
+    @Query("UPDATE families SET is_active = :active WHERE id = :id")
+    suspend fun setFamilyActive(id: String, active: Boolean)
+
+    @Query("UPDATE products SET is_active = :active WHERE id = :id")
+    suspend fun setProductActive(id: String, active: Boolean)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllergensIgnore(rows: List<ProductAllergenEntity>)
+
+    @Query("UPDATE product_allergens SET is_active = CASE WHEN allergen IN (:codes) THEN 1 ELSE 0 END WHERE product_id = :productId")
+    suspend fun setAllergensActive(productId: String, codes: List<String>)
 }

@@ -13,6 +13,12 @@ import org.junit.Test
 class FicheroCartaTest {
 
     @Test
+    fun `el puesto de cocina se marca en el fichero`() {
+        val carga = leerFicheroCarta(EJEMPLO)
+        assertEquals(setOf("puesto-cocina"), carga.puestos.filter { it.esCocina }.map { it.id }.toSet())
+    }
+
+    @Test
     fun `lee zonas, mesas, familias, productos con formatos y notas`() {
         val c = leerFicheroCarta(EJEMPLO)
 
@@ -104,7 +110,7 @@ class FicheroCartaTest {
                 { "id": "zona-barra", "nombre": "Barra", "barra": true }
               ],
               "puestos": [
-                { "id": "puesto-cocina", "nombre": "Cocina" },
+                { "id": "puesto-cocina", "nombre": "Cocina", "cocina": true },
                 { "id": "puesto-barra", "nombre": "Barra", "avisaPedidosBarra": false }
               ],
               "pases": [
