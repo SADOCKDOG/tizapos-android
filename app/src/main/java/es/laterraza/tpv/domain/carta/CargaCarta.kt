@@ -60,20 +60,7 @@ data class CargaCarta(
         val paseIds = pases.map { it.id }.toSet()
         productos.forEach { p ->
             val quien = "${p.nombre} (${p.id})"
-            if (p.nombre.isBlank()) add("Producto ${p.id}: falta el nombre")
-            if (p.familiaId !in familiaIds) add("$quien: no existe la familia ${p.familiaId}")
-            if (p.puestoId !in puestoIds) add("$quien: no existe el puesto ${p.puestoId}")
-            if (p.paseId !in paseIds) add("$quien: no existe el pase ${p.paseId}")
-            if (p.iva.percent !in IVA_ADMITIDOS) {
-                add("$quien: el IVA ${p.iva.percent} % no es un tipo admitido (${IVA_ADMITIDOS.joinToString()})")
-            }
-            (p.alergenos - Alergeno.TODOS.toSet()).forEach { add("$quien: alérgeno desconocido ${it.codigo}") }
-            p.formatos.forEach { f ->
-                val cual = "$quien, ${f.nombre}"
-                if (f.nombre.isBlank()) add("$quien: un formato no tiene nombre")
-                if (!f.precio.isPositive()) add("$cual: el precio tiene que ser mayor que 0")
-                if (f.coste != null && f.coste.value < 0) add("$cual: el coste no puede ser negativo")
-            }
+            erroresProducto(p, familiaIds, puestoIds, paseIds).forEach { e -> add(textoDeCarga(p, quien, e)) }
         }
 
         notas.forEach { n ->
@@ -118,3 +105,11 @@ fun precioEnEuros(texto: String): Cents? {
 
 private fun String.comoImporte(): BigDecimal? =
     if (matches(Regex("""\d+(\.\d+)?"""))) BigDecimal(this) else null
+
+/** Los textos de siempre del fichero de carta: «Producto X: …», «Nombre (id): …», «Nombre (id), Formato: …». */
+private fun textoDeCarga(p: Producto, quien: String, e: ErrorCampo): String = when {
+    e.campo == "nombre" -> "Producto ${p.id}: ${e.texto}"
+    e.campo.endsWith(".precio") || e.campo.endsWith(".coste") ->
+        "$quien, ${p.formatos[e.campo.split('.')[1].toInt()].nombre}: ${e.texto}"
+    else -> "$quien: ${e.texto}"
+}

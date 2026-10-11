@@ -1,5 +1,6 @@
 package es.laterraza.tpv.domain.cuenta
 
+import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.MotivoNoDisponible
 import es.laterraza.tpv.domain.money.Cents
 
@@ -45,4 +46,6 @@ sealed class ErrorCuenta(mensaje: String) : Exception(mensaje) {
     )
 
     class SinPermiso(que: String) : ErrorCuenta("No tienes permiso para $que")
+
+    class DatosNoValidos(val errores: List<ErrorCampo>) : ErrorCuenta("Revisa los datos marcados")
 }
