@@ -131,7 +131,9 @@ class FakeVentas : SaleRepository {
     }
 
     override suspend fun venta(id: String) = ventas[id]
-    override suspend fun ultimaVentaTs(): Long? = ventas.values.maxOfOrNull { it.ts }
+    /** Si no es nulo, es la hora de la última venta (las pruebas del reloj no necesitan armar una venta entera). */
+    var ultima: Long? = null
+    override suspend fun ultimaVentaTs(): Long? = ultima ?: ventas.values.maxOfOrNull { it.ts }
 }
 
 class FakeAuditoria : AuditLog {

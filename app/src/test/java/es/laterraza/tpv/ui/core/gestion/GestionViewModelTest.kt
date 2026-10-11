@@ -181,4 +181,18 @@ class GestionViewModelTest {
         assertTrue(vm.erroresPin.value.any { it.campo == "pin" })
         assertEquals(0, vm.pinCambiado.value)
     }
+
+    @Test
+    fun `avisa si la hora es anterior a la última venta`() = runTest {
+        e.ventas.ultima = e.reloj.ts + 3_600_000
+        vm.revisarReloj()
+        assertTrue(vm.avisoReloj.value!!.startsWith("La hora de la tablet es anterior a la última venta"))
+    }
+
+    @Test
+    fun `sin venta posterior al reloj no hay aviso`() = runTest {
+        e.ventas.ultima = e.reloj.ts - 1
+        vm.revisarReloj()
+        assertNull(vm.avisoReloj.value)
+    }
 }

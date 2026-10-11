@@ -4,9 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -24,17 +27,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
 import kotlinx.coroutines.delay
 
-/** Las pestañas crecen con cada bloque: Registro (Tarea 13). */
-enum class Pestana(val titulo: String) { CARTA("Carta"), CALENDARIO("Calendario"), PERMISOS("Permisos") }
+/** Las pestañas crecen con cada bloque: Registro es la última. */
+enum class Pestana(val titulo: String) { CARTA("Carta"), CALENDARIO("Calendario"), PERMISOS("Permisos"), REGISTRO("Registro") }
 
 @Composable
-fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, calendario: CalendarioViewModel, alVolver: () -> Unit) {
+fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, alVolver: () -> Unit) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val errores by vm.erroresPin.collectAsStateWithLifecycle()
     val ocupado by vm.verificando.collectAsStateWithLifecycle()
@@ -75,6 +79,12 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, calendar
                 PasoPin.CREAR -> PinPantalla(crear = true, errores, ocupado, vm::crear, vm::entrar)
                 PasoPin.PEDIR -> PinPantalla(crear = false, errores, ocupado, vm::crear, vm::entrar)
                 PasoPin.DENTRO -> Column {
+                    val aviso by vm.avisoReloj.collectAsStateWithLifecycle()
+                    aviso?.let {
+                        Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                            Text(it, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    }
                     TabRow(selectedTabIndex = pestana.ordinal) {
                         Pestana.entries.forEach { p -> Tab(p == pestana, onClick = { pestana = p }, text = { Text(p.titulo) }) }
                     }
@@ -82,6 +92,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, calendar
                         Pestana.CARTA -> CartaGestionPantalla(carta)
                         Pestana.CALENDARIO -> CalendarioPantalla(calendario)
                         Pestana.PERMISOS -> PermisosPantalla(vm)
+                        Pestana.REGISTRO -> RegistroPantalla(registro)
                     }
                 }
             }

@@ -36,4 +36,6 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     cambiarPermisoAgotado = CambiarPermisoAgotado(e.tx, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
     ventas = e.ventas,
     reloj = e.reloj,
+    auditoria = e.auditoria,
+    zona = e.zona,
 )

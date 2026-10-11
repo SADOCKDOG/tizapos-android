@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AlmacenPin
+import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
@@ -24,6 +25,9 @@ import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -54,6 +58,8 @@ class CasosGestion @Inject constructor(
     val cambiarPermisoAgotado: CambiarPermisoAgotado,
     val ventas: SaleRepository,
     val reloj: Clock,
+    val auditoria: AuditLog,
+    val zona: ZoneId,
 )
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }
@@ -71,6 +77,20 @@ class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     /** Hay un PIN en marcha de crear o comprobar: la pantalla deshabilita el botón. */
     val verificando: StateFlow<Boolean> = _verificando.asStateFlow()
+
+    private val _avisoReloj = MutableStateFlow<String?>(null)
+
+    /** Aviso si la hora de la tablet va por detrás de la última venta; null si todo está bien. */
+    val avisoReloj: StateFlow<String?> = _avisoReloj.asStateFlow()
+
+    /** Si la hora de la tablet va por detrás de la última venta, algo pasa con el reloj (especificación, §5). */
+    fun revisarReloj() = lanzar {
+        val ultima = casos.ventas.ultimaVentaTs()
+        _avisoReloj.value = if (ultima != null && casos.reloj.ahora() < ultima) {
+            val cuando = Instant.ofEpochMilli(ultima).atZone(casos.zona).format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
+            "La hora de la tablet es anterior a la última venta ($cuando). Revisa la fecha y la hora."
+        } else null
+    }
 
     init {
         reabrir()
@@ -98,6 +118,7 @@ class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         // Sin sesión viva no se enseña nada de dentro mientras se averigua el paso.
         if (!casos.sesion.activa()) _paso.value = PasoPin.CARGANDO
         lanzar { _paso.value = pasoInicial() }
+        revisarReloj()
     }
 
     /** Una sola verificación a la vez, siempre fuera del hilo principal (el almacén se encarga del hilo de fondo). */
