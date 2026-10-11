@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.gestion
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import es.laterraza.tpv.application.AlmacenPin
 import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.Clock
@@ -38,11 +39,18 @@ class BorrarPinReceiver : BroadcastReceiver() {
             try {
                 almacen.olvidar()
                 sesion.cerrar()
-                val actor = sesion.actor()
-                auditoria.registrar(
-                    EventoAuditoria(ids.nuevo(), reloj.ahora(), actor.empleadoId, actor.dispositivoId,
-                        TipoEvento.PIN_BORRADO, TipoEntidad.PIN, "encargado", "adb", emptyMap()),
-                )
+                // Si la auditoría falla, el PIN ya está borrado: no se tumba la app.
+                try {
+                    val actor = sesion.actor()
+                    auditoria.registrar(
+                        EventoAuditoria(ids.nuevo(), reloj.ahora(), actor.empleadoId, actor.dispositivoId,
+                            TipoEvento.PIN_BORRADO, TipoEntidad.PIN, "encargado", "adb", emptyMap()),
+                    )
+                } catch (e: Exception) {
+                    Log.w("BorrarPinReceiver", "PIN borrado, pero sin rastro en la auditoría: ${e.javaClass.simpleName}")
+                }
+            } catch (e: Exception) {
+                Log.w("BorrarPinReceiver", "No se pudo borrar el PIN: ${e.javaClass.simpleName}")
             } finally {
                 pendiente.finish()
             }

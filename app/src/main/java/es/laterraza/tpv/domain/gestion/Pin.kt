@@ -18,6 +18,13 @@ data class EstadoPin(val fallosSeguidos: Int = 0, val bloqueos: Int = 0, val blo
 
     fun bloqueado(ahora: Long): Boolean = ahora < bloqueadoHasta
 
+    /**
+     * Una espera nunca pasa de [ESPERA_MAXIMA_MIN]. Si queda más (el reloj se
+     * atrasó después de bloquear), se trata como la máxima en vez de dejar días.
+     */
+    fun normalizado(ahora: Long): EstadoPin =
+        if (bloqueadoHasta - ahora > ESPERA_MAXIMA_MIN * 60_000L) copy(bloqueadoHasta = ahora + ESPERA_MAXIMA_MIN * 60_000L) else this
+
     fun fallo(ahora: Long): EstadoPin {
         val fallos = fallosSeguidos + 1
         if (fallos < FALLOS_POR_BLOQUEO) return copy(fallosSeguidos = fallos)

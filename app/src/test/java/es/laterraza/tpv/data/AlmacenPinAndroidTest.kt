@@ -53,4 +53,27 @@ class AlmacenPinAndroidTest {
         assertFalse(almacen.hayPin())
         assertEquals(EstadoPin(), almacen.estado())
     }
+
+    @Test
+    fun `un blob corrupto o una clave perdida cuentan como PIN incorrecto`() = runBlocking<Unit> {
+        val almacen = AlmacenPinAndroid(prefs, falso)
+        almacen.guardar("1234")
+        prefs.edit().putString("hash", "AAAA").commit() // demasiado corto
+        assertFalse(almacen.comprueba("1234"))
+        prefs.edit().putString("hash", "esto no es base64 %%%").commit()
+        assertFalse(almacen.comprueba("1234"))
+        val roto = object : Cifrador {
+            override fun cifrar(datos: ByteArray) = datos
+            override fun descifrar(datos: ByteArray): ByteArray = throw javax.crypto.AEADBadTagException("clave perdida")
+        }
+        AlmacenPinAndroid(prefs, falso).guardar("1234")
+        assertFalse(AlmacenPinAndroid(prefs, roto).comprueba("1234"))
+    }
+
+    @Test
+    fun `el PIN vacío nunca vale`() = runBlocking<Unit> {
+        val almacen = AlmacenPinAndroid(prefs, falso)
+        almacen.guardar("1234")
+        assertFalse(almacen.comprueba(""))
+    }
 }

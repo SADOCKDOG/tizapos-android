@@ -48,4 +48,12 @@ class PinTest {
     fun `un acierto lo pone todo a cero`() {
         assertEquals(EstadoPin(), fallar(EstadoPin(), 7, 0).acierto())
     }
+
+    @Test
+    fun `normalizado recorta la espera a 30 minutos`() {
+        val largo = EstadoPin(0, 4, 10L * 24 * 3_600_000)
+        assertEquals(30 * 60_000L, largo.normalizado(0).bloqueadoHasta)
+        val normal = EstadoPin(0, 1, 60_000)
+        assertEquals(normal, normal.normalizado(0))
+    }
 }

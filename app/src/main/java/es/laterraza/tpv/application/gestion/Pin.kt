@@ -10,6 +10,8 @@ import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import javax.inject.Inject
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private fun validarNuevo(pin: String, repetido: String) {
     ReglasPin.errorDeFormato(pin)?.let { throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("pin", it))) }
@@ -33,11 +35,14 @@ class CrearPin @Inject constructor(
     }
 }
 
+private val cerrojoVerificacion = Mutex()
+
 /**
  * Verifica el PIN contando los fallos. Estando bloqueado se rechaza con
  * [ErrorCuenta.PinBloqueado] sin verificar ni tocar el estado (`fallo` no mira
- * el bloqueo y reiniciaría la espera). Sin transacción a propósito: el fallo
- * tiene que quedar en la auditoría aunque el caso termine con error.
+ * el bloqueo y reiniciaría la espera). Un cerrojo serializa toda
+ * la secuencia (leer estado, derivar, escribir) para que dos intentos a la vez
+ * cuenten los dos. Sin transacción a propósito: el fallo tiene que quedar en la auditoría aunque el caso termine con error.
  */
 private suspend fun verificar(
     pin: String,
@@ -47,21 +52,25 @@ private suspend fun verificar(
     reloj: Clock,
     ids: IdGenerator,
 ) {
-    val ahora = reloj.ahora()
-    val estado = almacen.estado()
-    if (estado.bloqueado(ahora)) throw ErrorCuenta.PinBloqueado(estado.bloqueadoHasta - ahora)
-    if (almacen.comprueba(pin)) {
-        almacen.guardarEstado(estado.acierto())
-        return
+    cerrojoVerificacion.withLock {
+        val ahora = reloj.ahora()
+        val guardado = almacen.estado()
+        val estado = guardado.normalizado(ahora)
+        if (estado != guardado) almacen.guardarEstado(estado)
+        if (estado.bloqueado(ahora)) throw ErrorCuenta.PinBloqueado(estado.bloqueadoHasta - ahora)
+        if (almacen.comprueba(pin)) {
+            almacen.guardarEstado(estado.acierto())
+            return
+        }
+        val nuevo = estado.fallo(ahora)
+        almacen.guardarEstado(nuevo)
+        auditoria.registrar(
+            nuevoEvento(ids, ahora, sesion.actor(), TipoEvento.PIN_FALLIDO, TipoEntidad.PIN, "encargado",
+                mapOf("bloqueos" to nuevo.bloqueos.toString())),
+        )
+        if (nuevo.bloqueado(ahora)) throw ErrorCuenta.PinBloqueado(nuevo.bloqueadoHasta - ahora)
+        throw ErrorCuenta.PinIncorrecto()
     }
-    val nuevo = estado.fallo(ahora)
-    almacen.guardarEstado(nuevo)
-    auditoria.registrar(
-        nuevoEvento(ids, ahora, sesion.actor(), TipoEvento.PIN_FALLIDO, TipoEntidad.PIN, "encargado",
-            mapOf("bloqueos" to nuevo.bloqueos.toString())),
-    )
-    if (nuevo.bloqueado(ahora)) throw ErrorCuenta.PinBloqueado(nuevo.bloqueadoHasta - ahora)
-    throw ErrorCuenta.PinIncorrecto()
 }
 
 /** Comprueba el PIN y abre la sesión. */

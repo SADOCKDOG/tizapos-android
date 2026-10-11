@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.esperaError
+import es.laterraza.tpv.domain.gestion.EstadoPin
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,5 +97,17 @@ class PinCasosTest {
         esperaError<ErrorCuenta.PinBloqueado> { cambiar("1234", "5678", "5678") }
         assertEquals(estado, e.almacenPin.estadoGuardado)
         assertTrue(e.almacenPin.comprueba("1234"))
+    }
+
+    @Test
+    fun `un reloj atrasado no deja más de 30 minutos de espera`() = runTest {
+        crear("1234", "1234")
+        e.sesion.cerrar()
+        e.almacenPin.guardarEstado(EstadoPin(0, 6, e.reloj.ts + 3 * 24 * 3_600_000L))
+        val bloqueo = esperaError<ErrorCuenta.PinBloqueado> { comprobar("1234") }
+        assertEquals(30 * 60_000L, bloqueo.esperaMs)
+        e.reloj.ts += 30 * 60_000L
+        comprobar("1234")
+        assertTrue(e.sesion.activa())
     }
 }
