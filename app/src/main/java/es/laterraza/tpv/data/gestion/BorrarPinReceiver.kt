@@ -1,0 +1,55 @@
+package es.laterraza.tpv.data.gestion
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import es.laterraza.tpv.application.AlmacenPin
+import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.EventoAuditoria
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/**
+ * Olvido del PIN (ver `docs/runbook.md`). Protegido con el permiso DUMP: solo
+ * lo puede lanzar `adb shell`, no otra app. Borra el PIN y lo deja auditado;
+ * la próxima entrada en Gestión pide crear uno nuevo.
+ */
+@AndroidEntryPoint
+class BorrarPinReceiver : BroadcastReceiver() {
+
+    @Inject lateinit var almacen: AlmacenPin
+    @Inject lateinit var auditoria: AuditLog
+    @Inject lateinit var sesion: SesionEncargado
+    @Inject lateinit var reloj: Clock
+    @Inject lateinit var ids: IdGenerator
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACCION) return
+        val pendiente = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                almacen.olvidar()
+                sesion.cerrar()
+                val actor = sesion.actor()
+                auditoria.registrar(
+                    EventoAuditoria(ids.nuevo(), reloj.ahora(), actor.empleadoId, actor.dispositivoId,
+                        TipoEvento.PIN_BORRADO, TipoEntidad.PIN, "encargado", "adb", emptyMap()),
+                )
+            } finally {
+                pendiente.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val ACCION = "es.laterraza.tpv.BORRAR_PIN"
+    }
+}
