@@ -120,4 +120,42 @@ class GestionViewModelTest {
         assertFalse(vmLento.verificando.value)
         assertEquals(PasoPin.DENTRO, vmLento.paso.value)
     }
+
+    @Test
+    fun `tocar con la sesión caducada pide el PIN al momento, sin esperar al tic`() = runTest {
+        e.almacenPin.pin = "1234"
+        vm.entrar("1234")
+        e.reloj.ts += 5 * 60_000
+        vm.tocar()
+        assertEquals(PasoPin.PEDIR, vm.paso.value)
+    }
+
+    @Test
+    fun `si la sesión deja de estar activa estando dentro, el paso vuelve a pedir`() = runTest {
+        e.almacenPin.pin = "1234"
+        vm.entrar("1234")
+        assertEquals(PasoPin.DENTRO, vm.paso.value)
+        e.sesion.cerrar()
+        assertEquals(PasoPin.PEDIR, vm.paso.value)
+    }
+
+    @Test
+    fun `reabrir sin sesión no deja el paso en DENTRO mientras averigua`() = runTest {
+        e.almacenPin.pin = "1234"
+        vm.entrar("1234")
+        val puerta = CompletableDeferred<Unit>()
+        val lento = object : AlmacenPin by e.almacenPin {
+            override suspend fun hayPin(): Boolean {
+                puerta.await()
+                return e.almacenPin.hayPin()
+            }
+        }
+        val vmNuevo = GestionViewModel(casosGestion(e, lento)) // sesión viva: DENTRO
+        assertEquals(PasoPin.DENTRO, vmNuevo.paso.value)
+        e.reloj.ts += 5 * 60_000 // caduca; el ViewModel sigue en DENTRO
+        vmNuevo.reabrir()
+        assertEquals(PasoPin.CARGANDO, vmNuevo.paso.value)
+        puerta.complete(Unit)
+        assertEquals(PasoPin.PEDIR, vmNuevo.paso.value)
+    }
 }

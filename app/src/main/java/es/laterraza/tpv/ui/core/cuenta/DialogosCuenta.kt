@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.carta.nombre
 import es.laterraza.tpv.domain.carta.Formato
 import es.laterraza.tpv.domain.carta.NotaRapida
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
@@ -176,7 +177,7 @@ fun DialogoLinea(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (alergenos.isNotEmpty()) {
                     Text(
-                        "Alérgenos: " + alergenos.joinToString(", ") { it.codigo.lowercase() },
+                        "Alérgenos: " + alergenos.joinToString(", ") { it.nombre },
                         color = MaterialTheme.colorScheme.error,
                     )
                 }

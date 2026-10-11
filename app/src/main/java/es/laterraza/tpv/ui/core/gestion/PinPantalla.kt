@@ -31,8 +31,9 @@ fun PinPantalla(
     alCrear: (String, String) -> Unit,
     alEntrar: (String) -> Unit,
 ) {
-    var pin by remember { mutableStateOf("") }
-    var repetido by remember { mutableStateOf("") }
+    // Al cambiar de paso (crear a pedir) los campos empiezan vacíos; si no, se conservan.
+    var pin by remember(crear) { mutableStateOf("") }
+    var repetido by remember(crear) { mutableStateOf("") }
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -47,9 +48,12 @@ fun PinPantalla(
         Button(
             enabled = !ocupado,
             onClick = {
-                if (crear) alCrear(pin, repetido) else alEntrar(pin)
-                pin = ""
-                repetido = ""
+                if (crear) {
+                    alCrear(pin, repetido) // si la validación falla, se corrige sin reescribir todo
+                } else {
+                    alEntrar(pin)
+                    pin = "" // un PIN incorrecto se vuelve a escribir
+                }
             },
         ) {
             Text(if (ocupado) "Comprobando…" else if (crear) "Crear PIN" else "Entrar")

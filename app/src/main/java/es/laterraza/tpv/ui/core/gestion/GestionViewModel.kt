@@ -60,6 +60,12 @@ class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     init {
         reabrir()
+        // Si la sesión deja de estar activa (salir, caducar) estando dentro, vuelve a pedir el PIN.
+        viewModelScope.launch {
+            casos.sesion.estaActiva.collect { activa ->
+                if (!activa && _paso.value == PasoPin.DENTRO) _paso.value = pasoInicial()
+            }
+        }
     }
 
     /**
@@ -75,6 +81,8 @@ class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     /** Al entrar otra vez en Gestión: el ViewModel vive tanto como la actividad. */
     fun reabrir() {
         _erroresPin.value = emptyList()
+        // Sin sesión viva no se enseña nada de dentro mientras se averigua el paso.
+        if (!casos.sesion.activa()) _paso.value = PasoPin.CARGANDO
         lanzar { _paso.value = pasoInicial() }
     }
 
@@ -114,8 +122,11 @@ class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         _paso.value = PasoPin.DENTRO
     }
 
-    /** Cada toque en Gestión alarga la sesión. */
-    fun tocar() = casos.sesion.tocar()
+    /** Cada toque en Gestión alarga la sesión; si ya había caducado, pide el PIN en ese mismo momento. */
+    fun tocar() {
+        casos.sesion.tocar()
+        comprobarSesion()
+    }
 
     /** La pantalla lo llama cada pocos segundos: si la sesión caducó, vuelve a pedir el PIN. */
     fun comprobarSesion() {

@@ -10,6 +10,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
@@ -39,7 +43,9 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, alVolver
 
     // El ViewModel vive tanto como la actividad: al entrar otra vez se recalcula el paso.
     LaunchedEffect(Unit) { vm.reabrir() }
-    DisposableEffect(Unit) { onDispose { vm.salir() } }
+    val actividad = LocalContext.current.actividad()
+    // Girar la tablet recrea la actividad: eso no es salir de Gestión.
+    DisposableEffect(Unit) { onDispose { if (actividad?.isChangingConfigurations != true) vm.salir() } }
     LaunchedEffect(paso) {
         while (paso == PasoPin.DENTRO) {
             delay(10_000)
@@ -78,4 +84,10 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, alVolver
             }
         }
     }
+}
+
+private tailrec fun Context.actividad(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.actividad()
+    else -> null
 }

@@ -19,6 +19,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +41,7 @@ import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.CargaCarta
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.carta.nombre
 
 @Composable
 fun CartaGestionPantalla(vm: CartaGestionViewModel) {
@@ -159,7 +161,7 @@ private fun FichaPlato(
                 Alergeno.TODOS.forEach { a ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(a in b.alergenos, { si -> vm.cambiarBorrador(b.copy(alergenos = if (si) b.alergenos + a else b.alergenos - a)) })
-                        Text(nombreDelAlergeno(a))
+                        Text(a.nombre)
                     }
                 }
             }
@@ -167,25 +169,6 @@ private fun FichaPlato(
         confirmButton = { TextButton(onClick = vm::guardar) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = vm::cerrarFicha) { Text("Cancelar") } },
     )
-}
-
-/** Los 14 alérgenos de declaración obligatoria, con su nombre y tildes (`Alergeno` solo guarda el código). */
-private fun nombreDelAlergeno(a: Alergeno): String = when (a) {
-    Alergeno.GLUTEN -> "Gluten"
-    Alergeno.CRUSTACEOS -> "Crustáceos"
-    Alergeno.HUEVOS -> "Huevos"
-    Alergeno.PESCADO -> "Pescado"
-    Alergeno.CACAHUETES -> "Cacahuetes"
-    Alergeno.SOJA -> "Soja"
-    Alergeno.LACTEOS -> "Lácteos"
-    Alergeno.FRUTOS_CASCARA -> "Frutos de cáscara"
-    Alergeno.APIO -> "Apio"
-    Alergeno.MOSTAZA -> "Mostaza"
-    Alergeno.SESAMO -> "Sésamo"
-    Alergeno.SULFITOS -> "Dióxido de azufre y sulfitos"
-    Alergeno.ALTRAMUCES -> "Altramuces"
-    Alergeno.MOLUSCOS -> "Moluscos"
-    else -> a.codigo
 }
 
 @Composable
@@ -204,7 +187,7 @@ private fun Elegir(etiqueta: String, opciones: List<Pair<String, String>>, elegi
         OutlinedTextField(
             opciones.firstOrNull { it.first == elegido }?.second.orEmpty(), {}, readOnly = true,
             label = { Text(etiqueta) }, isError = error != null, supportingText = error?.let { { Text(it) } },
-            modifier = Modifier.menuAnchor(),
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(abierto, { abierto = false }) {
             opciones.forEach { (id, nombre) -> DropdownMenuItem(text = { Text(nombre) }, onClick = { alElegir(id); abierto = false }) }
