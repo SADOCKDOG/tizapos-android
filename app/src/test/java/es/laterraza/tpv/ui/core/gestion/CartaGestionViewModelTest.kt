@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.money.Cents
@@ -75,5 +76,19 @@ class CartaGestionViewModelTest {
     fun `editar un plato que ya no está no abre la ficha`() = runTest {
         vm.editar("no-existe")
         assertNull(vm.estado.value.borrador)
+    }
+
+    @Test
+    fun `el encargado marca y quita un agotado desde Gestión aunque los camareros no puedan`() = runTest {
+        e.ajustes.guardar(Ajuste.CAMAREROS_MARCAN_AGOTADO, "0")
+        val plato = Ejemplos.SECRETO
+
+        vm.marcarAgotado(plato.id, plato.nombre)
+        assertTrue(plato.id in vm.estado.value.agotados)
+        assertEquals("emp-encargado", e.agotados.vigente(plato.id, e.reloj.ts)!!.marcadoPor)
+
+        vm.quitarAgotado(plato.id, plato.nombre)
+        assertTrue(plato.id !in vm.estado.value.agotados)
+        assertNull(e.agotados.vigente(plato.id, e.reloj.ts))
     }
 }

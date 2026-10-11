@@ -18,6 +18,9 @@ private fun validarNuevo(pin: String, repetido: String) {
     if (pin != repetido) throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("repetido", "Los dos PIN no coinciden")))
 }
 
+/** Un solo cerrojo para crear y para verificar: «comprobar y guardar» no se parte entre dos llamadas. */
+private val cerrojoVerificacion = Mutex()
+
 /** La primera vez que se entra en Gestión. El PIN nunca va a la auditoría. */
 class CrearPin @Inject constructor(
     private val almacen: AlmacenPin,
@@ -27,15 +30,16 @@ class CrearPin @Inject constructor(
     private val ids: IdGenerator,
 ) {
     suspend operator fun invoke(pin: String, repetido: String) {
-        if (almacen.hayPin()) throw ErrorCuenta.SinPermiso("crear otro PIN: ya hay uno")
-        validarNuevo(pin, repetido)
-        almacen.guardar(pin)
+        // Dos creaciones a la vez no pueden pasar las dos la comprobación de «ya hay PIN».
+        cerrojoVerificacion.withLock {
+            if (almacen.hayPin()) throw ErrorCuenta.SinPermiso("crear otro PIN: ya hay uno")
+            validarNuevo(pin, repetido)
+            almacen.guardar(pin)
+        }
         sesion.abrir()
         auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.PIN_CREADO, TipoEntidad.PIN, "encargado", emptyMap()))
     }
 }
-
-private val cerrojoVerificacion = Mutex()
 
 /**
  * Verifica el PIN contando los fallos. Estando bloqueado se rechaza con

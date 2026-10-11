@@ -131,7 +131,7 @@ se pueden recuperar. Una familia dada de baja oculta todos sus platos.
   cero. El contador sobrevive a reiniciar la app.
 - **Olvido:** no se recupera desde la tablet. El procedimiento técnico (borrar
   solo el PIN con adb, sin tocar ventas ni carta) se documenta en
-  `docs/operacion.md`.
+  `docs/runbook.md`.
 - **Cambiar PIN:** desde Permisos, pidiendo el actual.
 
 Mientras no haya empleados (fase 4), el actor de las acciones es

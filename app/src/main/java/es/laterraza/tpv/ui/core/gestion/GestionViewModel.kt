@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.lifecycle.viewModelScope
+import es.laterraza.tpv.application.AgotadosRepository
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AlmacenPin
@@ -19,6 +20,8 @@ import es.laterraza.tpv.application.gestion.DarDeBajaPlato
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarFranja
 import es.laterraza.tpv.application.gestion.GuardarPlato
+import es.laterraza.tpv.application.gestion.MarcarAgotado
+import es.laterraza.tpv.application.gestion.QuitarAgotado
 import es.laterraza.tpv.application.gestion.RecuperarFamilia
 import es.laterraza.tpv.application.gestion.RecuperarPlato
 import es.laterraza.tpv.application.gestion.SesionEncargado
@@ -56,6 +59,9 @@ class CasosGestion @Inject constructor(
     val guardarFranja: GuardarFranja,
     val cambiarNoDisponibles: CambiarNoDisponibles,
     val cambiarPermisoAgotado: CambiarPermisoAgotado,
+    val agotados: AgotadosRepository,
+    val marcarAgotado: MarcarAgotado,
+    val quitarAgotado: QuitarAgotado,
     val ventas: SaleRepository,
     val reloj: Clock,
     val auditoria: AuditLog,

@@ -28,6 +28,8 @@ class CifradorKeystore @Inject constructor() : Cifrador {
         return c.doFinal(datos, IV, datos.size - IV)
     }
 
+    /** Sincronizada: dos llamadas en el primer arranque no crean dos claves. */
+    @Synchronized
     private fun clave(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }

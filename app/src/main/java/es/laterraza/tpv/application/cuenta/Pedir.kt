@@ -52,9 +52,12 @@ class AnadirLinea @Inject constructor(
 /**
  * Corrige la cantidad de una línea sin enviar. No se borra nada: el antes y el
  * después quedan en la auditoría, como pide el principio 1 de la especificación.
+ * Subir la cantidad comprueba la disponibilidad, como al añadir; bajarla no.
  */
 class CambiarCantidad @Inject constructor(
     private val editor: EditorCuenta,
+    private val catalogo: CatalogRepository,
+    private val disponibles: Disponibles,
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
@@ -63,6 +66,12 @@ class CambiarCantidad @Inject constructor(
     suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, cantidad: Int): Cuenta =
         editor.editar(cuentaId, version) { cuenta ->
             val antes = cuenta.linea(lineaId)
+            // Bajar la cantidad se permite siempre; subirla pide lo mismo que añadir.
+            if (cantidad > antes.cantidad) {
+                val producto = catalogo.producto(antes.productoId)
+                    ?: throw ErrorCuenta.NoEncontrado("el producto ${antes.productoId}")
+                disponibles.comprobar(producto)
+            }
             val cambiada = cuenta.cambiarCantidad(lineaId, cantidad)
             val ts = reloj.ahora()
             registrarSiReabre(cuenta, ts, auditoria, ids, actor)

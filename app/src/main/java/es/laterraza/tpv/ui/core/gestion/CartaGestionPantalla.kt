@@ -88,6 +88,14 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                             color = if (p.activo) Color.Unspecified else MaterialTheme.colorScheme.outline,
                             modifier = Modifier.weight(1f),
                         )
+                        if (p.activo) {
+                            if (p.producto.id in v.agotados) {
+                                Text("Agotado", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                                TextButton(onClick = { vm.quitarAgotado(p.producto.id, p.producto.nombre) }) { Text("Ya hay otra vez") }
+                            } else {
+                                TextButton(onClick = { vm.marcarAgotado(p.producto.id, p.producto.nombre) }) { Text("Marcar agotado") }
+                            }
+                        }
                         if (p.activo) TextButton(onClick = { vm.darDeBaja(p.producto.id) }) { Text("Dar de baja") }
                         else TextButton(onClick = { vm.recuperar(p.producto.id) }) { Text("Recuperar") }
                     }

@@ -18,6 +18,8 @@ data class VistaCartaGestion(
     val familiaId: String? = null,
     val borrador: BorradorPlato? = null,
     val errores: List<ErrorCampo> = emptyList(),
+    /** Platos agotados ahora: se marcan y se quitan desde aquí aunque la sesión no pase por la Cuenta. */
+    val agotados: Set<String> = emptySet(),
 ) {
     /**
      * El plato de la ficha se muestra con todos sus formatos dados de baja: al guardarlo se
@@ -39,8 +41,15 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     private val local = MutableStateFlow(VistaCartaGestion())
 
-    val estado: StateFlow<VistaCartaGestion> = combine(casos.gestionCarta.observar(), local) { carta, l ->
-        l.copy(carta = carta, familiaId = l.familiaId ?: carta.familias.minByOrNull { it.familia.orden }?.familia?.id)
+    /** Los agotados vigentes desde que se abre la pantalla; los que caducan a las 6:00 se filtran por hora. */
+    private val agotados = casos.agotados.observarVigentes(casos.reloj.ahora())
+
+    val estado: StateFlow<VistaCartaGestion> = combine(casos.gestionCarta.observar(), local, agotados) { carta, l, ag ->
+        l.copy(
+            carta = carta,
+            agotados = ag.filter { it.vigente(casos.reloj.ahora()) }.map { it.productoId }.toSet(),
+            familiaId = l.familiaId ?: carta.familias.minByOrNull { it.familia.orden }?.familia?.id,
+        )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCartaGestion())
 
     fun elegirFamilia(id: String) { local.value = local.value.copy(familiaId = id) }
@@ -79,6 +88,8 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     fun darDeBaja(id: String) = lanzar { casos.darDeBajaPlato(id) }
     fun recuperar(id: String) = lanzar { casos.recuperarPlato(id) }
+    fun marcarAgotado(id: String, nombre: String) = lanzar { casos.marcarAgotado(id, nombre) }
+    fun quitarAgotado(id: String, nombre: String) = lanzar { casos.quitarAgotado(id, nombre) }
     fun guardarFamilia(id: String?, nombre: String) = lanzar { casos.guardarFamilia(id, nombre) }
     fun bajaFamilia(id: String) = lanzar { casos.darDeBajaFamilia(id) }
     fun recuperarFamilia(id: String) = lanzar { casos.recuperarFamilia(id) }
