@@ -1,0 +1,31 @@
+package es.laterraza.tpv.ui.core.gestion
+
+import es.laterraza.tpv.application.AlmacenPin
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.gestion.CambiarPin
+import es.laterraza.tpv.application.gestion.ComprobarPin
+import es.laterraza.tpv.application.gestion.CrearPin
+import es.laterraza.tpv.application.gestion.DarDeBajaFamilia
+import es.laterraza.tpv.application.gestion.DarDeBajaPlato
+import es.laterraza.tpv.application.gestion.GuardarFamilia
+import es.laterraza.tpv.application.gestion.GuardarPlato
+import es.laterraza.tpv.application.gestion.RecuperarFamilia
+import es.laterraza.tpv.application.gestion.RecuperarPlato
+
+/** Los casos de Gestión con los fakes del [Escenario]; [almacen] permite meter uno que espere. */
+fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestion(
+    almacen = almacen,
+    sesion = e.sesion,
+    crearPin = CrearPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
+    comprobarPin = ComprobarPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
+    cambiarPin = CambiarPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
+    gestionCarta = e.gestionCarta,
+    guardarPlato = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    darDeBajaPlato = DarDeBajaPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    recuperarPlato = RecuperarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    guardarFamilia = GuardarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    darDeBajaFamilia = DarDeBajaFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    recuperarFamilia = RecuperarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    ventas = e.ventas,
+    reloj = e.reloj,
+)

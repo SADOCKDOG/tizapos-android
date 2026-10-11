@@ -240,6 +240,23 @@ class CuentaViewModelTest {
     }
 
     @Test
+    fun `al salir o caducar la sesión el permiso se pierde al instante, sin esperar al tic`() = runTest {
+        e.ajustes.guardar(Ajuste.CAMAREROS_MARCAN_AGOTADO, "0")
+        abrirI1()
+        assertFalse(vm.estado.value.puedeMarcarAgotado)
+        e.sesion.abrir()
+        assertTrue(vm.estado.value.puedeMarcarAgotado)
+        e.sesion.cerrar()
+        assertFalse(vm.estado.value.puedeMarcarAgotado)
+
+        e.sesion.abrir()
+        assertTrue(vm.estado.value.puedeMarcarAgotado)
+        e.reloj.ts += 5 * 60_000
+        assertFalse(e.sesion.activa()) // quien pregunta por la caducidad la anota
+        assertFalse(vm.estado.value.puedeMarcarAgotado)
+    }
+
+    @Test
     fun `al cambiar de franja la carta se recalcula`() = runTest {
         val comidas = Franja("f", "Comidas", Franja.TODOS_LOS_DIAS, 10 * 60, 11 * 60, conCocina = true, noDisponibles = setOf(Ejemplos.SECRETO.id))
         e.calendario.flujo.value = Calendario(listOf(comidas, Franja.FUERA_DE_SERVICIO))

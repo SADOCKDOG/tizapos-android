@@ -11,6 +11,7 @@ sealed interface Destino {
     data class Cobro(val cuentaId: String) : Destino
     data class Precuenta(val cuentaId: String) : Destino
     data class Ticket(val ventaId: String) : Destino
+    data object Gestion : Destino
 }
 
 /**

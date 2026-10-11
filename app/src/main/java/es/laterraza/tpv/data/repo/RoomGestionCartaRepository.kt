@@ -59,7 +59,7 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
         return CartaGestion(
             familias = familias.map { FamiliaGestion(it.aDominio(), it.isActive) },
             platos = productos.mapNotNull { p ->
-                p.aDominio(formatosDe[p.id].orEmpty(), alergenosDe[p.id].orEmpty())?.let { PlatoGestion(it, p.isActive) }
+                p.aDominio(formatosDe[p.id].orEmpty(), alergenosDe[p.id].orEmpty())?.let { PlatoGestion(it, p.isActive, formatosDeBaja = formatosDe[p.id].orEmpty().none { f -> f.isActive }) }
             },
             puestos = puestos.map { it.aDominio() },
             pases = pases.map { it.aDominio() },

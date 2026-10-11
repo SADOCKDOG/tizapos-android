@@ -1,0 +1,81 @@
+package es.laterraza.tpv.ui.core.gestion
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.ui.core.BarraSuperior
+import es.laterraza.tpv.ui.core.Cargando
+import es.laterraza.tpv.ui.core.MostrarMensaje
+import kotlinx.coroutines.delay
+
+/** Las pestañas crecen con cada bloque: Calendario y Permisos (Tarea 12), Registro (Tarea 13). */
+enum class Pestana(val titulo: String) { CARTA("Carta") }
+
+@Composable
+fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, alVolver: () -> Unit) {
+    val paso by vm.paso.collectAsStateWithLifecycle()
+    val errores by vm.erroresPin.collectAsStateWithLifecycle()
+    val ocupado by vm.verificando.collectAsStateWithLifecycle()
+    var pestana by remember { mutableStateOf(Pestana.CARTA) }
+    val avisos = remember { SnackbarHostState() }
+
+    // El ViewModel vive tanto como la actividad: al entrar otra vez se recalcula el paso.
+    LaunchedEffect(Unit) { vm.reabrir() }
+    DisposableEffect(Unit) { onDispose { vm.salir() } }
+    LaunchedEffect(paso) {
+        while (paso == PasoPin.DENTRO) {
+            delay(10_000)
+            vm.comprobarSesion()
+        }
+    }
+    MostrarMensaje(vm, avisos)
+    MostrarMensaje(carta, avisos)
+
+    Scaffold(
+        topBar = { BarraSuperior("Gestión", alVolver = alVolver) },
+        snackbarHost = { SnackbarHost(avisos) },
+    ) { relleno ->
+        Box(
+            Modifier.padding(relleno).fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        vm.tocar()
+                    }
+                }
+            },
+        ) {
+            when (paso) {
+                PasoPin.CARGANDO -> Cargando()
+                PasoPin.CREAR -> PinPantalla(crear = true, errores, ocupado, vm::crear, vm::entrar)
+                PasoPin.PEDIR -> PinPantalla(crear = false, errores, ocupado, vm::crear, vm::entrar)
+                PasoPin.DENTRO -> Column {
+                    TabRow(selectedTabIndex = pestana.ordinal) {
+                        Pestana.entries.forEach { p -> Tab(p == pestana, onClick = { pestana = p }, text = { Text(p.titulo) }) }
+                    }
+                    when (pestana) {
+                        Pestana.CARTA -> CartaGestionPantalla(carta)
+                    }
+                }
+            }
+        }
+    }
+}

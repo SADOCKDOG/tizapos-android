@@ -149,11 +149,13 @@ class CuentaViewModel(
             gestion.calendario.observar(),
             gestion.agotados.observarVigentes(ahora),
             gestion.ajustes.observar(Ajuste.CAMAREROS_MARCAN_AGOTADO),
-        ) { cal, agotados, permiso ->
+            // Al salir o caducar la sesión del encargado el permiso se pierde al instante.
+            gestion.sesion.estaActiva,
+        ) { cal, agotados, permiso, encargado ->
             Servicio(
                 franja = cal.enCurso(ahora, gestion.zona),
                 agotados = agotados.filter { it.vigente(ahora) }.map { it.productoId }.toSet(),
-                puedeMarcar = gestion.sesion.activa() || permiso == "1",
+                puedeMarcar = encargado || permiso == "1",
                 puestos = puestos,
             )
         }

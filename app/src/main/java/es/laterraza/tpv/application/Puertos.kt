@@ -170,7 +170,11 @@ object Ajuste {
 }
 
 data class FamiliaGestion(val familia: Familia, val activa: Boolean)
-data class PlatoGestion(val producto: Producto, val activo: Boolean)
+/**
+ * [formatosDeBaja]: el plato se muestra con todos sus formatos dados de baja; al guardarlo
+ * se reactivan, y la ficha tiene que avisarlo.
+ */
+data class PlatoGestion(val producto: Producto, val activo: Boolean, val formatosDeBaja: Boolean = false)
 data class CartaGestion(
     val familias: List<FamiliaGestion>,
     val platos: List<PlatoGestion>,

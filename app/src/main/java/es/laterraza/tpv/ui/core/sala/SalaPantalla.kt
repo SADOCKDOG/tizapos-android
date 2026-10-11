@@ -53,7 +53,7 @@ import es.laterraza.tpv.ui.core.ahoraCada
 import es.laterraza.tpv.ui.core.minutosDesde
 
 @Composable
-fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Unit) {
+fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Unit, alGestion: () -> Unit) {
     val estado by vm.estado.collectAsStateWithLifecycle()
     val ahora by ahoraCada(reloj)
     val avisos = remember { SnackbarHostState() }
@@ -63,7 +63,7 @@ fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Uni
     var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
     var pidiendoNombre by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(topBar = { BarraSuperior("Sala") }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
+    Scaffold(topBar = { BarraSuperior("Sala", acciones = { TextButton(onClick = alGestion) { Text("Gestión") } }) }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         Column(Modifier.padding(relleno).fillMaxSize()) {
             when {
                 !estado.cargada -> Cargando()

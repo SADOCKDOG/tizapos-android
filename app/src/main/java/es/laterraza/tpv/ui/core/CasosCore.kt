@@ -21,6 +21,7 @@ import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.MarcharPase
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
 import es.laterraza.tpv.ui.core.cuenta.GestionCuenta
+import es.laterraza.tpv.ui.core.gestion.CasosGestion
 import javax.inject.Inject
 
 /**
@@ -46,6 +47,7 @@ class CasosCore @Inject constructor(
     val anularCuenta: AnularCuenta,
     val cobrar: CobrarEnEfectivo,
     val gestionCuenta: GestionCuenta,
+    val gestion: CasosGestion,
 )
 
 /** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */
