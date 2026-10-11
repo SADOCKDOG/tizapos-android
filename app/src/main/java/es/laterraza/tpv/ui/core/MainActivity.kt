@@ -96,6 +96,8 @@ class MainActivity : ComponentActivity() {
                         casos.precuenta, casos.anularLinea, casos.invitar, casos.anularCuenta,
                         casos.cambiarCantidad,
                     ),
+                    casos.gestionCuenta,
+                    cadaMinuto(casos.reloj),
                 )
             }
         }

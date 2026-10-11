@@ -1,6 +1,8 @@
 package es.laterraza.tpv.ui.core.cuenta
 
 import android.os.SystemClock
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -100,7 +103,10 @@ fun CuentaPantalla(
                         v = v,
                         familia = familia ?: v.carta.familias.minByOrNull { it.orden }?.id,
                         alElegirFamilia = { familia = it },
-                        alTocarProducto = { pidiendo = it },
+                        // Un agotado no abre la ventana: el vm avisa «Agotado hoy» y no añade.
+                        alTocarProducto = { if (it.id in v.agotados) vm.anadir(it.id, it.formatos.first().id) else pidiendo = it },
+                        alMarcarAgotado = vm::marcarAgotado,
+                        alQuitarAgotado = vm::quitarAgotado,
                         modifier = Modifier.weight(0.55f).fillMaxHeight(),
                     )
                     Lineas(
@@ -226,17 +232,25 @@ private fun Centrado(texto: String) {
 }
 
 /** Izquierda: una fila de familias y la rejilla de productos de la elegida. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Carta(
     v: VistaCuenta,
     familia: String?,
     alElegirFamilia: (String) -> Unit,
     alTocarProducto: (Producto) -> Unit,
+    alMarcarAgotado: (Producto) -> Unit,
+    alQuitarAgotado: (Producto) -> Unit,
     modifier: Modifier,
 ) {
     // Se cuenta desde que la carta aparece, no desde que se tocó la mesa.
     val visibleDesde = remember { SystemClock.uptimeMillis() }
     Column(modifier) {
+        Text(
+            v.cabeceraFranja,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
         LazyRow(
             contentPadding = PaddingValues(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -256,22 +270,47 @@ private fun Carta(
         ) {
             val pendientes = v.pendientePorProducto
             items(familia?.let { v.carta.productosDe(it) }.orEmpty(), key = { it.id }) { p ->
-                Surface(
-                    onClick = { if (toqueDeCartaValido(visibleDesde, SystemClock.uptimeMillis())) alTocarProducto(p) },
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.padding(4.dp).fillMaxWidth().height(84.dp),
-                ) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(p.nombre, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            if (p.alergenos.isNotEmpty()) IconoAlergenos()
-                            pendientes[p.id]?.let { MarcaPendiente(it) }
+                val agotado = p.id in v.agotados
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    Surface(
+                        color = if (agotado) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.secondaryContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .padding(4.dp).fillMaxWidth().height(84.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .combinedClickable(
+                                onClick = { if (toqueDeCartaValido(visibleDesde, SystemClock.uptimeMillis())) alTocarProducto(p) },
+                                onLongClick = { if (v.puedeMarcarAgotado) menu = true },
+                            ),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    p.nombre,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    textDecoration = if (agotado) TextDecoration.LineThrough else null,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (p.alergenos.isNotEmpty()) IconoAlergenos()
+                                pendientes[p.id]?.let { MarcaPendiente(it) }
+                            }
+                            if (agotado) {
+                                Text("Agotado", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            } else {
+                                Text(
+                                    p.formatoUnico?.precio?.format() ?: "${p.formatos.size} formatos",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                         }
-                        Text(
-                            p.formatoUnico?.precio?.format() ?: "${p.formatos.size} formatos",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (agotado) {
+                            DropdownMenuItem(text = { Text("Ya hay otra vez") }, onClick = { menu = false; alQuitarAgotado(p) })
+                        } else {
+                            DropdownMenuItem(text = { Text("Marcar agotado") }, onClick = { menu = false; alMarcarAgotado(p) })
+                        }
                     }
                 }
             }
