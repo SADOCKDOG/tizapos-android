@@ -30,11 +30,11 @@ import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
 import kotlinx.coroutines.delay
 
-/** Las pestañas crecen con cada bloque: Calendario y Permisos (Tarea 12), Registro (Tarea 13). */
-enum class Pestana(val titulo: String) { CARTA("Carta") }
+/** Las pestañas crecen con cada bloque: Registro (Tarea 13). */
+enum class Pestana(val titulo: String) { CARTA("Carta"), CALENDARIO("Calendario"), PERMISOS("Permisos") }
 
 @Composable
-fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, alVolver: () -> Unit) {
+fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, calendario: CalendarioViewModel, alVolver: () -> Unit) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val errores by vm.erroresPin.collectAsStateWithLifecycle()
     val ocupado by vm.verificando.collectAsStateWithLifecycle()
@@ -54,6 +54,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, alVolver
     }
     MostrarMensaje(vm, avisos)
     MostrarMensaje(carta, avisos)
+    MostrarMensaje(calendario, avisos)
 
     Scaffold(
         topBar = { BarraSuperior("Gestión", alVolver = alVolver) },
@@ -79,6 +80,8 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, alVolver
                     }
                     when (pestana) {
                         Pestana.CARTA -> CartaGestionPantalla(carta)
+                        Pestana.CALENDARIO -> CalendarioPantalla(calendario)
+                        Pestana.PERMISOS -> PermisosPantalla(vm)
                     }
                 }
             }

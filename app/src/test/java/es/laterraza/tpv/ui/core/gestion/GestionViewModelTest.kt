@@ -158,4 +158,27 @@ class GestionViewModelTest {
         puerta.complete(Unit)
         assertEquals(PasoPin.PEDIR, vmNuevo.paso.value)
     }
+
+    @Test
+    fun `permisos y cambiar PIN`() = runTest {
+        vm.crear("1234", "1234")
+        assertTrue(vm.camarerosMarcanAgotado.value)
+        vm.cambiarPermiso(false)
+        assertFalse(vm.camarerosMarcanAgotado.value)
+        vm.cambiarPin("1234", "5678", "5678")
+        assertEquals("5678", e.almacenPin.pin)
+        assertEquals(1, vm.pinCambiado.value)
+    }
+
+    @Test
+    fun `cambiar PIN con el actual mal o el nuevo mal formado no lo cambia`() = runTest {
+        vm.crear("1234", "1234")
+        vm.cambiarPin("0000", "5678", "5678")
+        assertEquals("PIN incorrecto", vm.mensaje.value)
+        assertEquals("1234", e.almacenPin.pin)
+        vm.cambiarPin("1234", "56", "56")
+        assertEquals("1234", e.almacenPin.pin)
+        assertTrue(vm.erroresPin.value.any { it.campo == "pin" })
+        assertEquals(0, vm.pinCambiado.value)
+    }
 }

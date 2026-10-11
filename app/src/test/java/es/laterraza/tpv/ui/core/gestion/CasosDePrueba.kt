@@ -2,12 +2,15 @@ package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.AlmacenPin
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
+import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
 import es.laterraza.tpv.application.gestion.CambiarPin
 import es.laterraza.tpv.application.gestion.ComprobarPin
 import es.laterraza.tpv.application.gestion.CrearPin
 import es.laterraza.tpv.application.gestion.DarDeBajaFamilia
 import es.laterraza.tpv.application.gestion.DarDeBajaPlato
 import es.laterraza.tpv.application.gestion.GuardarFamilia
+import es.laterraza.tpv.application.gestion.GuardarFranja
 import es.laterraza.tpv.application.gestion.GuardarPlato
 import es.laterraza.tpv.application.gestion.RecuperarFamilia
 import es.laterraza.tpv.application.gestion.RecuperarPlato
@@ -26,6 +29,11 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     guardarFamilia = GuardarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     darDeBajaFamilia = DarDeBajaFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     recuperarFamilia = RecuperarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    calendario = e.calendario,
+    ajustes = e.ajustes,
+    guardarFranja = GuardarFranja(e.tx, e.calendario, e.sesion, e.auditoria, e.reloj, e.ids),
+    cambiarNoDisponibles = CambiarNoDisponibles(e.tx, e.calendario, e.sesion, e.auditoria, e.reloj, e.ids),
+    cambiarPermisoAgotado = CambiarPermisoAgotado(e.tx, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
     ventas = e.ventas,
     reloj = e.reloj,
 )

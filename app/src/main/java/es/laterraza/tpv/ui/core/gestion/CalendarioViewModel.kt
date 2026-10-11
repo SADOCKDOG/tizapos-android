@@ -1,0 +1,79 @@
+package es.laterraza.tpv.ui.core.gestion
+
+import androidx.lifecycle.viewModelScope
+import es.laterraza.tpv.application.CartaGestion
+import es.laterraza.tpv.domain.carta.Calendario
+import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.ui.core.VistaModeloBase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+
+data class VistaCalendario(
+    val calendario: Calendario? = null,
+    val carta: CartaGestion? = null,
+    val elegida: String? = null,
+    val ficha: Franja? = null,
+    val errores: List<ErrorCampo> = emptyList(),
+) {
+    val franja: Franja? get() = elegida?.let { calendario?.franja(it) }
+}
+
+class CalendarioViewModel(private val casos: CasosGestion) : VistaModeloBase() {
+
+    private val local = MutableStateFlow(VistaCalendario())
+
+    val estado: StateFlow<VistaCalendario> =
+        combine(casos.calendario.observar(), casos.gestionCarta.observar(), local) { cal, carta, l ->
+            l.copy(calendario = cal, carta = carta, elegida = l.elegida ?: cal.normales.firstOrNull()?.id)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCalendario())
+
+    fun elegir(franjaId: String) { local.value = local.value.copy(elegida = franjaId) }
+
+    fun editar(franjaId: String) {
+        local.value = local.value.copy(elegida = franjaId, ficha = estado.value.calendario?.franja(franjaId), errores = emptyList())
+    }
+
+    fun nueva() {
+        local.value = local.value.copy(
+            ficha = Franja("", "", Franja.TODOS_LOS_DIAS, 13 * 60, 16 * 60, conCocina = true),
+            errores = emptyList(),
+        )
+    }
+
+    fun cambiarFicha(f: Franja) { local.value = local.value.copy(ficha = f) }
+
+    fun cerrarFicha() { local.value = local.value.copy(ficha = null, errores = emptyList()) }
+
+    fun guardarFicha() = lanzar {
+        val f = local.value.ficha ?: return@lanzar
+        try {
+            val guardada = casos.guardarFranja(f)
+            local.value = local.value.copy(ficha = null, errores = emptyList(), elegida = guardada.id)
+        } catch (e: ErrorCuenta.DatosNoValidos) {
+            local.value = local.value.copy(errores = e.errores)
+        }
+    }
+
+    private fun fijar(nuevos: (Set<String>) -> Set<String>) = lanzar {
+        val f = estado.value.franja ?: return@lanzar
+        casos.cambiarNoDisponibles(f.id, nuevos(f.noDisponibles))
+    }
+
+    fun cambiarNoDisponible(productoId: String, noDisponible: Boolean) =
+        fijar { if (noDisponible) it + productoId else it - productoId }
+
+    fun cambiarFamilia(familiaId: String, noDisponible: Boolean) {
+        val platos = estado.value.carta?.platos.orEmpty().filter { it.producto.familiaId == familiaId }.map { it.producto.id }.toSet()
+        fijar { if (noDisponible) it + platos else it - platos }
+    }
+
+    fun copiarDe(origenId: String) {
+        val origen = estado.value.calendario?.franja(origenId)?.noDisponibles ?: return
+        fijar { origen }
+    }
+}

@@ -26,6 +26,7 @@ import es.laterraza.tpv.ui.core.cobro.CobroViewModel
 import es.laterraza.tpv.ui.core.cuenta.CasosCuenta
 import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+import es.laterraza.tpv.ui.core.gestion.CalendarioViewModel
 import es.laterraza.tpv.ui.core.gestion.CartaGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.GestionPantalla
 import es.laterraza.tpv.ui.core.gestion.GestionViewModel
@@ -108,6 +109,7 @@ class MainActivity : ComponentActivity() {
         val ticket = remember { vistaModelo { TicketViewModel(casos.ventas) } }
         val gestion = remember { vistaModelo { GestionViewModel(casos.gestion) } }
         val cartaGestion = remember { vistaModelo { CartaGestionViewModel(casos.gestion) } }
+        val calendarioGestion = remember { vistaModelo { CalendarioViewModel(casos.gestion) } }
         val zona = RelojDelSistema.ZONA_BAR
 
         val destino by navegacion.actual.collectAsStateWithLifecycle()
@@ -119,7 +121,7 @@ class MainActivity : ComponentActivity() {
                 alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) },
                 alGestion = { navegacion.ir(Destino.Gestion) },
             )
-            Destino.Gestion -> GestionPantalla(gestion, cartaGestion, alVolver = navegacion::volver)
+            Destino.Gestion -> GestionPantalla(gestion, cartaGestion, calendarioGestion, alVolver = navegacion::volver)
             is Destino.Cuenta -> CuentaPantalla(
                 vm = cuenta,
                 cuentaId = d.cuentaId,

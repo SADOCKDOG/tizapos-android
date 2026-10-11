@@ -1,16 +1,22 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.lifecycle.viewModelScope
+import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AlmacenPin
+import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
+import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
 import es.laterraza.tpv.application.gestion.CambiarPin
 import es.laterraza.tpv.application.gestion.ComprobarPin
 import es.laterraza.tpv.application.gestion.CrearPin
 import es.laterraza.tpv.application.gestion.DarDeBajaFamilia
 import es.laterraza.tpv.application.gestion.DarDeBajaPlato
 import es.laterraza.tpv.application.gestion.GuardarFamilia
+import es.laterraza.tpv.application.gestion.GuardarFranja
 import es.laterraza.tpv.application.gestion.GuardarPlato
 import es.laterraza.tpv.application.gestion.RecuperarFamilia
 import es.laterraza.tpv.application.gestion.RecuperarPlato
@@ -20,8 +26,11 @@ import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Todo lo que necesita Gestión. Hilt lo construye; las pruebas, a mano. */
@@ -38,6 +47,11 @@ class CasosGestion @Inject constructor(
     val guardarFamilia: GuardarFamilia,
     val darDeBajaFamilia: DarDeBajaFamilia,
     val recuperarFamilia: RecuperarFamilia,
+    val calendario: CalendarioRepository,
+    val ajustes: AjustesRepository,
+    val guardarFranja: GuardarFranja,
+    val cambiarNoDisponibles: CambiarNoDisponibles,
+    val cambiarPermisoAgotado: CambiarPermisoAgotado,
     val ventas: SaleRepository,
     val reloj: Clock,
 )
@@ -133,6 +147,32 @@ class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         if (_paso.value != PasoPin.DENTRO || casos.sesion.activa()) return
         viewModelScope.launch { _paso.value = pasoInicial() }
     }
+
+    /** «Los camareros pueden marcar agotado»; el ajuste de partida es sí; sin valor cuenta como no, igual que al marcar. */
+    val camarerosMarcanAgotado: StateFlow<Boolean> = casos.ajustes.observar(Ajuste.CAMAREROS_MARCAN_AGOTADO)
+        .map { it == "1" }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun cambiarPermiso(permitido: Boolean) = lanzar { casos.cambiarPermisoAgotado(permitido) }
+
+    private val _pinCambiado = MutableStateFlow(0)
+
+    /** Sube en uno cada vez que el PIN se cambia bien: la ficha de «Cambiar PIN» se cierra con ello. */
+    val pinCambiado: StateFlow<Int> = _pinCambiado.asStateFlow()
+
+    /** Los errores de formato salen en los campos; PIN incorrecto o bloqueo, por el mensaje de siempre. */
+    fun cambiarPin(actual: String, nuevo: String, repetido: String) = conBotonOcupado {
+        try {
+            casos.cambiarPin(actual, nuevo, repetido)
+            _erroresPin.value = emptyList()
+            _pinCambiado.value += 1
+        } catch (e: ErrorCuenta.DatosNoValidos) {
+            _erroresPin.value = e.errores
+        }
+    }
+
+    /** Al abrir o cerrar la ficha de «Cambiar PIN» no quedan errores de la vez anterior. */
+    fun limpiarErroresPin() { _erroresPin.value = emptyList() }
 
     fun salir() = casos.sesion.cerrar()
 }
