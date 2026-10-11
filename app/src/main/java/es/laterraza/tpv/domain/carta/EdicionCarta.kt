@@ -8,6 +8,9 @@ import es.laterraza.tpv.domain.money.VatRate
  * edición en Gestión. Los textos son cortos porque van junto al campo;
  * `CargaCarta` les pone delante de quién son.
  */
+/** Tope de negocio de un precio o un coste: 9.999,99 €. */
+const val IMPORTE_MAXIMO_CENTIMOS = 999_999L
+
 fun erroresProducto(
     p: Producto,
     familiaIds: Set<String>,
@@ -25,7 +28,9 @@ fun erroresProducto(
     p.formatos.forEachIndexed { i, f ->
         if (f.nombre.isBlank()) add(ErrorCampo("formato.$i.nombre", "un formato no tiene nombre"))
         if (!f.precio.isPositive()) add(ErrorCampo("formato.$i.precio", "el precio tiene que ser mayor que 0"))
+        else if (f.precio.value > IMPORTE_MAXIMO_CENTIMOS) add(ErrorCampo("formato.$i.precio", "el precio es demasiado alto"))
         if (f.coste != null && f.coste.value < 0) add(ErrorCampo("formato.$i.coste", "el coste no puede ser negativo"))
+        else if (f.coste != null && f.coste.value > IMPORTE_MAXIMO_CENTIMOS) add(ErrorCampo("formato.$i.coste", "el coste es demasiado alto"))
     }
 }
 

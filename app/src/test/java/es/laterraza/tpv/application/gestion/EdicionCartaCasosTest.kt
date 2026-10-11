@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
+import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.esperaError
@@ -84,6 +85,25 @@ class EdicionCartaCasosTest {
         assertEquals("formato.${b.formatos.size}", err.errores.single().campo)
         assertEquals(0, e.auditoria.eventos.size)
         assertEquals(otro.formatos.map { it.id }, e.gestionCarta.carta().platos.first { it.producto.id == otro.id }.producto.formatos.map { it.id })
+    }
+
+    @Test
+    fun `un plato con id que no está en la carta no se da de alta`() = runTest {
+        e.sesion.abrir()
+        esperaError<ErrorCuenta.NoEncontrado> { guardar(BorradorPlato.desde(plato).copy(id = "no-existe")) }
+        assertEquals(0, e.auditoria.eventos.size)
+    }
+
+    @Test
+    fun `el precio y el coste tienen tope de 9999,99 euros`() = runTest {
+        e.sesion.abrir()
+        val b = BorradorPlato.desde(plato)
+        fun con(precio: String, coste: String = "") = b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(precio = precio, coste = coste) else f })
+        assertEquals(Cents(999_999), guardar(con("9999,99", "9999,99")).formatos.first().precio)
+        val p = esperaError<ErrorCuenta.DatosNoValidos> { guardar(con("10000,00")) }
+        assertEquals(ErrorCampo("formato.0.precio", "el precio es demasiado alto"), p.errores.single())
+        val c = esperaError<ErrorCuenta.DatosNoValidos> { guardar(con("5", "10000")) }
+        assertEquals(ErrorCampo("formato.0.coste", "el coste es demasiado alto"), c.errores.single())
     }
 
     @Test

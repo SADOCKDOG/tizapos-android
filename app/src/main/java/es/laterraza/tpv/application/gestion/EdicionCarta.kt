@@ -33,6 +33,8 @@ class GuardarPlato @Inject constructor(
         exigirEncargado(sesion, "cambiar la carta")
         val carta = gestion.carta()
         val antes = b.id?.let { id -> carta.platos.firstOrNull { it.producto.id == id }?.producto }
+        // Un id que no está en la carta no es un alta: el alta legítima llega con id = null.
+        if (b.id != null && antes == null) throw ErrorCuenta.NoEncontrado("el plato ${b.id}")
         val orden = antes?.orden
             ?: ((carta.platos.filter { it.producto.familiaId == b.familiaId }.maxOfOrNull { it.producto.orden } ?: 0) + 1)
         // Un formato con el id de otro plato no se reasigna; y un id no puede repetirse en el formulario.

@@ -67,7 +67,8 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
     }
 
     override suspend fun guardarPlato(p: Producto) {
-        // Un formato con el id de otro plato no se reasigna: se rechaza antes de escribir nada.
+        // Segunda línea de defensa (el caso de uso ya valida): un formato con el id de otro plato
+        // no se reasigna, ni siquiera dado de baja; se rechaza antes de escribir nada.
         val ajenos = p.formatos.mapIndexedNotNull { i, f ->
             val previo = dao.formatAny(f.id)
             if (previo != null && previo.productId != p.id) ErrorCampo("formato.$i", "el formato ${f.id} es de otro plato") else null
