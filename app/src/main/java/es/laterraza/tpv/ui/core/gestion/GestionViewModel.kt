@@ -62,6 +62,9 @@ class CasosGestion @Inject constructor(
     val zona: ZoneId,
 )
 
+/** Un desfase pequeño entre la tablet y la última venta es normal; solo se avisa por encima de esto. */
+private const val MARGEN_RELOJ_MS = 2 * 60_000L
+
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }
 
 /** La puerta de Gestión: crear o pedir el PIN, y vigilar la sesión de 5 minutos. */
@@ -86,9 +89,12 @@ class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     /** Si la hora de la tablet va por detrás de la última venta, algo pasa con el reloj (especificación, §5). */
     fun revisarReloj() = lanzar {
         val ultima = casos.ventas.ultimaVentaTs()
-        _avisoReloj.value = if (ultima != null && casos.reloj.ahora() < ultima) {
-            val cuando = Instant.ofEpochMilli(ultima).atZone(casos.zona).format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
-            "La hora de la tablet es anterior a la última venta ($cuando). Revisa la fecha y la hora."
+        val ahora = casos.reloj.ahora()
+        _avisoReloj.value = if (ultima != null && ahora < ultima - MARGEN_RELOJ_MS) {
+            val formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+            val cuando = Instant.ofEpochMilli(ultima).atZone(casos.zona).format(formato)
+            val hoy = Instant.ofEpochMilli(ahora).atZone(casos.zona).format(formato)
+            "La hora de la tablet es anterior a la última venta ($cuando); la tablet marca $hoy. Revisa la fecha y la hora."
         } else null
     }
 

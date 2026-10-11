@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -10,7 +12,16 @@ import kotlinx.coroutines.flow.StateFlow
 
 data class LineaRegistro(val cuando: String, val quien: String, val que: String, val sobre: String?, val antes: String?, val despues: String?)
 
+/** Quien firma el evento del receptor de adb (el mismo texto que usa `BorrarPinReceiver`). */
+private const val EMPLEADO_ADB = "adb"
+
+/** El texto legible de cada tipo de evento; uno desconocido se enseña tal cual. */
 fun queEs(tipo: String): String = when (tipo) {
+    TipoEvento.LINEA_ANULADA -> "Línea anulada"
+    TipoEvento.CUENTA_ANULADA -> "Cuenta anulada"
+    TipoEvento.INVITACION -> "Invitación"
+    TipoEvento.PRECUENTA_REABIERTA -> "Precuenta reabierta"
+    TipoEvento.CANTIDAD_CAMBIADA -> "Cantidad cambiada"
     TipoEvento.PRODUCTO_CREADO -> "Plato nuevo"
     TipoEvento.PRODUCTO_CAMBIADO -> "Plato cambiado"
     TipoEvento.PRODUCTO_BAJA -> "Plato dado de baja"
@@ -31,28 +42,61 @@ fun queEs(tipo: String): String = when (tipo) {
     else -> tipo
 }
 
+private fun nombreDeAjuste(clave: String): String = when (clave) {
+    Ajuste.CAMAREROS_MARCAN_AGOTADO -> "Camareros marcan agotados"
+    else -> clave
+}
+
+private fun siNo(valor: String?): String? = when (valor) {
+    null -> null
+    "1" -> "Sí"
+    "0" -> "No"
+    else -> valor
+}
+
 /** El registro de Gestión: los últimos 200 eventos, del más reciente al más antiguo. */
 class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     private val _lineas = MutableStateFlow<List<LineaRegistro>>(emptyList())
     val lineas: StateFlow<List<LineaRegistro>> = _lineas
 
-    private val formato = DateTimeFormatter.ofPattern("dd/MM HH:mm")
+    private val formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+
+    private fun hora(ms: Long): String = Instant.ofEpochMilli(ms).atZone(casos.zona).format(formato)
 
     fun recargar() = lanzar {
-        _lineas.value = casos.auditoria.recientes(200).map { ev ->
-            LineaRegistro(
-                cuando = Instant.ofEpochMilli(ev.ts).atZone(casos.zona).format(formato),
-                quien = when (ev.empleadoId) {
-                    SesionEncargado.ENCARGADO_ID -> "Encargado"
-                    SesionEncargado.CAMARERO_ID -> "Camarero"
-                    else -> ev.empleadoId
-                },
-                que = queEs(ev.tipo),
-                sobre = ev.datos["producto"] ?: ev.datos["nombre"],
-                antes = ev.datos["antes"],
-                despues = ev.datos["despues"],
-            )
+        val franjas = casos.calendario.calendario().franjas.associate { it.id to it.nombre }
+        val platos = casos.gestionCarta.carta().platos.associate { it.producto.id to it.producto.nombre }
+        _lineas.value = casos.auditoria.recientes(200).map { ev -> linea(ev, franjas, platos) }
+    }
+
+    private fun linea(ev: EventoAuditoria, franjas: Map<String, String>, platos: Map<String, String>): LineaRegistro {
+        val quien = when (ev.empleadoId) {
+            SesionEncargado.ENCARGADO_ID -> "Encargado"
+            SesionEncargado.CAMARERO_ID -> "Camarero"
+            EMPLEADO_ADB -> "Técnico (adb)"
+            else -> ev.empleadoId
         }
+        val d = ev.datos
+        var sobre = d["producto"] ?: d["nombre"]
+        var antes = d["antes"]
+        var despues = d["despues"]
+        when (ev.tipo) {
+            TipoEvento.NO_DISPONIBLES_CAMBIADOS -> {
+                sobre = franjas[ev.entidadId] ?: ev.entidadId
+                val nombres = { lista: String? -> lista?.split(",")?.filter { it.isNotEmpty() }?.joinToString(", ") { platos[it] ?: it } }
+                antes = nombres(antes)
+                despues = nombres(despues)
+            }
+            TipoEvento.AJUSTE_CAMBIADO -> {
+                sobre = nombreDeAjuste(ev.entidadId)
+                antes = siNo(antes)
+                despues = siNo(despues)
+            }
+            TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO -> {
+                d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }
+            }
+        }
+        return LineaRegistro(hora(ev.ts), quien, queEs(ev.tipo), sobre, antes, despues)
     }
 }

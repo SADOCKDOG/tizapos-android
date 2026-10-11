@@ -41,9 +41,9 @@ class BorrarPinReceiver : BroadcastReceiver() {
                 sesion.cerrar()
                 // Si la auditoría falla, el PIN ya está borrado: no se tumba la app.
                 try {
-                    val actor = sesion.actor()
+                    val dispositivo = sesion.actor().dispositivoId
                     auditoria.registrar(
-                        EventoAuditoria(ids.nuevo(), reloj.ahora(), actor.empleadoId, actor.dispositivoId,
+                        EventoAuditoria(ids.nuevo(), reloj.ahora(), EMPLEADO_ADB, dispositivo,
                             TipoEvento.PIN_BORRADO, TipoEntidad.PIN, "encargado", "adb", emptyMap()),
                     )
                 } catch (e: Exception) {
@@ -59,5 +59,8 @@ class BorrarPinReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACCION = "es.laterraza.tpv.BORRAR_PIN"
+
+        /** Quien firma el evento: no es el encargado ni el camarero, es quien tiene la tablet por USB. */
+        const val EMPLEADO_ADB = "adb"
     }
 }

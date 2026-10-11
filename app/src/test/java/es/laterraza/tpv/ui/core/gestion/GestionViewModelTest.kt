@@ -195,4 +195,11 @@ class GestionViewModelTest {
         vm.revisarReloj()
         assertNull(vm.avisoReloj.value)
     }
+
+    @Test
+    fun `un desfase de un minuto con la última venta no avisa`() = runTest {
+        e.ventas.ultima = e.reloj.ts + 60_000
+        vm.revisarReloj()
+        assertNull(vm.avisoReloj.value)
+    }
 }

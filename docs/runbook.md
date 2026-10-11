@@ -230,10 +230,14 @@ Keystore de la tablet. Si se olvida, se borra y la próxima entrada en Gestión
 pide crear uno nuevo. Hace falta la tablet conectada por USB con la depuración
 activada.
 
-    adb shell am broadcast -a es.laterraza.tpv.BORRAR_PIN -n es.laterraza.tpv/.data.gestion.BorrarPinReceiver
+    adb shell am broadcast -n es.laterraza.tpv/es.laterraza.tpv.data.gestion.BorrarPinReceiver -a es.laterraza.tpv.BORRAR_PIN
 
-En la versión de depuración el paquete es `es.laterraza.tpv.debug`. El receptor
-está protegido con el permiso `DUMP`: ninguna otra app puede lanzarlo. Queda el
+En la versión de depuración el paquete es `es.laterraza.tpv.debug`, pero la
+clase del receptor sigue siendo la misma, así que hay que escribirla entera:
+
+    adb shell am broadcast -n es.laterraza.tpv.debug/es.laterraza.tpv.data.gestion.BorrarPinReceiver -a es.laterraza.tpv.BORRAR_PIN
+
+El receptor está protegido con el permiso `DUMP`: ninguna otra app puede lanzarlo. Queda el
 evento «PIN borrado por adb» (`PIN_RESET`) en el registro. Los fallos y la
 espera también se ponen a cero.
 
