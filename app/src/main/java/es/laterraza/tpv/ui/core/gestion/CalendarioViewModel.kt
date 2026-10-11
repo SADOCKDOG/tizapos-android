@@ -45,7 +45,7 @@ class CalendarioViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         )
     }
 
-    fun cambiarFicha(f: Franja) { local.value = local.value.copy(ficha = f) }
+    fun cambiarFicha(f: Franja) { local.value = local.value.copy(ficha = f, errores = emptyList()) }
 
     fun cerrarFicha() { local.value = local.value.copy(ficha = null, errores = emptyList()) }
 
@@ -56,24 +56,33 @@ class CalendarioViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             local.value = local.value.copy(ficha = null, errores = emptyList(), elegida = guardada.id)
         } catch (e: ErrorCuenta.DatosNoValidos) {
             local.value = local.value.copy(errores = e.errores)
+        } catch (e: ErrorCuenta.FranjasSePisan) {
+            local.value = local.value.copy(errores = emptyList()) // el choque sale por el mensaje; no quedan errores viejos
+            throw e
         }
     }
 
-    private fun fijar(nuevos: (Set<String>) -> Set<String>) = lanzar {
+    /** Solo las diferencias: la franja se lee de nuevo al guardar, así dos toques rápidos no se pisan. */
+    private fun fijar(anadir: Set<String>, quitar: Set<String>) = lanzar {
         val f = estado.value.franja ?: return@lanzar
-        casos.cambiarNoDisponibles(f.id, nuevos(f.noDisponibles))
+        casos.cambiarNoDisponibles(f.id, anadir, quitar)
     }
 
     fun cambiarNoDisponible(productoId: String, noDisponible: Boolean) =
-        fijar { if (noDisponible) it + productoId else it - productoId }
+        if (noDisponible) fijar(setOf(productoId), emptySet()) else fijar(emptySet(), setOf(productoId))
+
+    private fun platosActivos(familiaId: String): Set<String> =
+        estado.value.carta?.platos.orEmpty().filter { it.activo && it.producto.familiaId == familiaId }.map { it.producto.id }.toSet()
 
     fun cambiarFamilia(familiaId: String, noDisponible: Boolean) {
-        val platos = estado.value.carta?.platos.orEmpty().filter { it.producto.familiaId == familiaId }.map { it.producto.id }.toSet()
-        fijar { if (noDisponible) it + platos else it - platos }
+        val platos = platosActivos(familiaId)
+        if (noDisponible) fijar(platos, emptySet()) else fijar(emptySet(), platos)
     }
 
     fun copiarDe(origenId: String) {
         val origen = estado.value.calendario?.franja(origenId)?.noDisponibles ?: return
-        fijar { origen }
+        val actual = estado.value.franja?.noDisponibles ?: return
+        val activos = estado.value.carta?.platos.orEmpty().filter { it.activo }.map { it.producto.id }.toSet()
+        fijar((origen - actual).filter { it in activos }.toSet(), actual - origen)
     }
 }

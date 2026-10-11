@@ -32,7 +32,7 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     calendario = e.calendario,
     ajustes = e.ajustes,
     guardarFranja = GuardarFranja(e.tx, e.calendario, e.sesion, e.auditoria, e.reloj, e.ids),
-    cambiarNoDisponibles = CambiarNoDisponibles(e.tx, e.calendario, e.sesion, e.auditoria, e.reloj, e.ids),
+    cambiarNoDisponibles = CambiarNoDisponibles(e.tx, e.calendario, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     cambiarPermisoAgotado = CambiarPermisoAgotado(e.tx, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
     ventas = e.ventas,
     reloj = e.reloj,

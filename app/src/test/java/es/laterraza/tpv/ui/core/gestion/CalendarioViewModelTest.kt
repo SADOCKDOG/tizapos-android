@@ -46,4 +46,12 @@ class CalendarioViewModelTest {
         assertTrue(vm.mensaje.value!!.startsWith("Desayunos choca con Todo el día"))
         assertTrue(vm.estado.value.ficha != null)
     }
+
+    @Test
+    fun `una familia solo afecta a sus platos activos`() = runTest {
+        e.gestionCarta.activarPlato(Ejemplos.SECRETO.id, false)
+        vm.elegir(TODO_EL_DIA.id)
+        vm.cambiarFamilia(Ejemplos.SECRETO.familiaId, true)
+        assertTrue(e.calendario.calendario().franja(TODO_EL_DIA.id)!!.noDisponibles.none { it == Ejemplos.SECRETO.id })
+    }
 }

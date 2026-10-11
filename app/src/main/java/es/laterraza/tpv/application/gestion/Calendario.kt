@@ -5,10 +5,12 @@ import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.Franja
 import es.laterraza.tpv.domain.carta.erroresFranja
 import es.laterraza.tpv.domain.carta.horaMinuto
@@ -30,7 +32,7 @@ class GuardarFranja @Inject constructor(
     suspend operator fun invoke(f: Franja): Franja = tx.ejecutar {
         exigirEncargado(sesion, "cambiar el calendario")
         val cal = calendario.calendario()
-        val antes = f.id.takeIf { it.isNotEmpty() }?.let { cal.franja(it) }
+        val antes = f.id.takeIf { it.isNotEmpty() }?.let { cal.franja(it) ?: throw ErrorCuenta.NoEncontrado("la franja $it") }
         val nueva = if (antes != null) {
             // Fuera de servicio solo cambia de nombre: siempre sin días ni cocina.
             if (antes.fueraDeServicio) antes.copy(nombre = f.nombre.trim()) else f.copy(nombre = f.nombre.trim(), fueraDeServicio = false)
@@ -49,18 +51,27 @@ class GuardarFranja @Inject constructor(
     }
 }
 
-/** Fija la lista de no disponibles de una franja de una vez: un interruptor, una familia o «Copiar de…». */
+/**
+ * Cambia los no disponibles de una franja por diferencias: lee la franja dentro de la transacción,
+ * así dos cambios seguidos no se pisan. Lo que se añade tiene que ser un plato activo de la carta.
+ */
 class CambiarNoDisponibles @Inject constructor(
     private val tx: Transaccion,
     private val calendario: CalendarioRepository,
+    private val gestion: GestionCartaRepository,
     private val sesion: SesionEncargado,
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(franjaId: String, nuevos: Set<String>): Unit = tx.ejecutar {
+    suspend operator fun invoke(franjaId: String, anadir: Set<String>, quitar: Set<String>): Unit = tx.ejecutar {
         exigirEncargado(sesion, "cambiar el calendario")
         val antes = calendario.calendario().franja(franjaId)?.noDisponibles ?: throw ErrorCuenta.NoEncontrado("la franja $franjaId")
+        val activos = gestion.carta().platos.filter { it.activo }.map { it.producto.id }.toSet()
+        if (!activos.containsAll(anadir)) {
+            throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("noDisponibles", "Hay platos que no existen o están dados de baja")))
+        }
+        val nuevos = (antes + anadir) - quitar
         if (antes == nuevos) return@ejecutar
         (nuevos - antes).forEach { calendario.cambiarNoDisponible(franjaId, it, true) }
         (antes - nuevos).forEach { calendario.cambiarNoDisponible(franjaId, it, false) }

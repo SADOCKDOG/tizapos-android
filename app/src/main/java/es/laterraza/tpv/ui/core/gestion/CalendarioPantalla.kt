@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,7 +33,7 @@ fun CalendarioPantalla(vm: CalendarioViewModel) {
             }
             Row(Modifier.weight(1f)) {
                 DayOfWeek.entries.forEachIndexed { i, dia ->
-                    Column(Modifier.weight(1f).padding(2.dp)) {
+                    Column(Modifier.weight(1f).padding(2.dp).verticalScroll(rememberScrollState())) {
                         Text(DIAS[i], style = MaterialTheme.typography.labelMedium)
                         cal.normales.filter { dia in it.dias }.forEach { f ->
                             BloqueFranja(f, elegida = f.id == v.elegida) { vm.elegir(f.id) }
@@ -128,6 +130,9 @@ private fun FichaFranja(f: Franja, errores: Map<String, String>, vm: CalendarioV
                         OutlinedTextField(fin, { fin = it; minutosDe(it)?.let { m -> vm.cambiarFicha(f.copy(finMin = m)) } },
                             label = { Text("Hasta") }, singleLine = true, modifier = Modifier.width(120.dp), isError = minutosDe(fin) == null)
                     }
+                    if (minutosDe(inicio) == null || minutosDe(fin) == null) {
+                        Text("Escribe las horas como 13:00", color = MaterialTheme.colorScheme.error)
+                    }
                     errores["horas"]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(f.conCocina, { vm.cambiarFicha(f.copy(conCocina = it)) })
@@ -136,7 +141,11 @@ private fun FichaFranja(f: Franja, errores: Map<String, String>, vm: CalendarioV
                 }
             }
         },
-        confirmButton = { TextButton(onClick = vm::guardarFicha) { Text("Guardar") } },
+        confirmButton = {
+            // Una hora que no se lee no se guarda en silencio como la anterior.
+            val horasBien = f.fueraDeServicio || (minutosDe(inicio) != null && minutosDe(fin) != null)
+            TextButton(onClick = vm::guardarFicha, enabled = horasBien) { Text("Guardar") }
+        },
         dismissButton = { TextButton(onClick = vm::cerrarFicha) { Text("Cancelar") } },
     )
 }
