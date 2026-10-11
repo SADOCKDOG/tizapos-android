@@ -48,4 +48,11 @@ sealed class ErrorCuenta(mensaje: String) : Exception(mensaje) {
     class SinPermiso(que: String) : ErrorCuenta("No tienes permiso para $que")
 
     class DatosNoValidos(val errores: List<ErrorCampo>) : ErrorCuenta("Revisa los datos marcados")
+
+    class PinIncorrecto : ErrorCuenta("PIN incorrecto")
+
+    class PinBloqueado(val esperaMs: Long) :
+        ErrorCuenta("Demasiados intentos. Espera ${(esperaMs + 59_999) / 60_000} min")
+
+    class FranjasSePisan(val choques: List<String>) : ErrorCuenta(choques.joinToString("\n"))
 }
