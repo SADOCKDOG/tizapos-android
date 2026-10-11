@@ -14,9 +14,9 @@ data class Pase(val id: String, val nombre: String, val orden: Int, val marchaAl
 /**
  * Puesto de preparación. [avisaPedidosBarra] falso significa que, en una cuenta
  * de barra, lo de este puesto lo sirve el barman en el momento y no genera
- * comanda.
+ * comanda. Sin cocina abierta, lo de un puesto con [esCocina] no se puede pedir.
  */
-data class Puesto(val id: String, val nombre: String, val avisaPedidosBarra: Boolean)
+data class Puesto(val id: String, val nombre: String, val avisaPedidosBarra: Boolean, val esCocina: Boolean = false)
 
 data class PlanoSala(val zonas: List<Zona>, val mesas: List<Mesa>) {
 

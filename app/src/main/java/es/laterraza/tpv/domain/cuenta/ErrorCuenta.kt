@@ -1,5 +1,6 @@
 package es.laterraza.tpv.domain.cuenta
 
+import es.laterraza.tpv.domain.carta.MotivoNoDisponible
 import es.laterraza.tpv.domain.money.Cents
 
 /**
@@ -33,4 +34,15 @@ sealed class ErrorCuenta(mensaje: String) : Exception(mensaje) {
     class NombreObligatorio : ErrorCuenta("La cuenta de barra necesita un nombre o un apodo")
 
     class NoEncontrado(que: String) : ErrorCuenta("No existe $que")
+
+    class NoDisponible(val nombre: String, val motivo: MotivoNoDisponible) : ErrorCuenta(
+        when (motivo) {
+            MotivoNoDisponible.AGOTADO -> "Agotado hoy: $nombre"
+            MotivoNoDisponible.SIN_COCINA -> "$nombre: ahora no hay cocina"
+            MotivoNoDisponible.NO_DISPONIBLE_EN_FRANJA -> "$nombre no está disponible en esta franja"
+            MotivoNoDisponible.DADO_DE_BAJA -> "$nombre está dado de baja"
+        },
+    )
+
+    class SinPermiso(que: String) : ErrorCuenta("No tienes permiso para $que")
 }
