@@ -178,5 +178,7 @@ class CargaCartaTest {
         assertNull(precioEnEuros("ocho"))
         assertNull(precioEnEuros("-2"))
         assertNull(precioEnEuros(""))
+        assertNull(precioEnEuros("9".repeat(25)))
+        assertNull(precioEnEuros("92233720368547759")) // 17 cifras: al pasar a céntimos se desborda
     }
 }

@@ -12,6 +12,7 @@ import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.seed.DatosDeReferencia
 import es.laterraza.tpv.domain.carta.Agotado
 import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import java.time.DayOfWeek
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -97,6 +98,35 @@ class RepositoriosGestionTest {
         gestion.activarPlato(plato.id, false)
         assertNull(RoomCatalogRepository(db).producto(plato.id))
         assertFalse(gestion.carta().platos.first { it.producto.id == plato.id }.activo)
+    }
+
+    @Test
+    fun `un plato sin formatos activos sigue a la vista y se puede recuperar`() = runBlocking<Unit> {
+        val gestion = RoomGestionCartaRepository(db)
+        val plato = gestion.carta().platos.first().producto
+        db.openHelper.writableDatabase.execSQL("UPDATE product_formats SET is_active = 0 WHERE product_id = ?", arrayOf(plato.id))
+        assertNull(RoomCatalogRepository(db).producto(plato.id)) // el camarero no lo ve
+        val visto = gestion.carta().platos.first { it.producto.id == plato.id }.producto
+        assertEquals(plato.formatos.map { it.id }, visto.formatos.map { it.id })
+        assertEquals(plato.id, gestion.observar().first().platos.first { it.producto.id == plato.id }.producto.id)
+        gestion.guardarPlato(visto) // al guardar, sus formatos vuelven a estar activos
+        assertEquals(plato.formatos.map { it.id }, RoomCatalogRepository(db).producto(plato.id)!!.formatos.map { it.id })
+    }
+
+    @Test
+    fun `un formato de otro plato no se reasigna ni siquiera dado de baja`() = runBlocking<Unit> {
+        val gestion = RoomGestionCartaRepository(db)
+        val (a, b) = gestion.carta().platos.map { it.producto }.take(2)
+        val ajeno = b.formatos.first()
+        db.openHelper.writableDatabase.execSQL("UPDATE product_formats SET is_active = 0 WHERE id = ?", arrayOf(ajeno.id))
+        val error = try {
+            gestion.guardarPlato(a.copy(formatos = a.formatos + ajeno.copy(productoId = a.id)))
+            null
+        } catch (x: ErrorCuenta.DatosNoValidos) { x }
+        assertEquals("formato.${a.formatos.size}", error!!.errores.single().campo)
+        val dueno = db.openHelper.readableDatabase.query("SELECT product_id FROM product_formats WHERE id = ?", arrayOf(ajeno.id))
+            .use { it.moveToFirst(); it.getString(0) }
+        assertEquals(b.id, dueno)
     }
 
     @Test

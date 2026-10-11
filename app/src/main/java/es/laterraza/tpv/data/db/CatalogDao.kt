@@ -116,7 +116,8 @@ interface CatalogDao {
     @Query("SELECT * FROM products ORDER BY sort_order, name")
     fun observeAllProducts(): Flow<List<ProductEntity>>
 
-    @Query("SELECT * FROM product_formats WHERE is_active = 1 ORDER BY product_id, sort_order")
+    // Todos los formatos, también los dados de baja: la gestión decide cuáles enseña.
+    @Query("SELECT * FROM product_formats ORDER BY product_id, sort_order")
     fun observeAllFormats(): Flow<List<ProductFormatEntity>>
 
     @Query("SELECT * FROM product_allergens WHERE is_active = 1")
@@ -128,7 +129,8 @@ interface CatalogDao {
     @Query("SELECT * FROM products ORDER BY sort_order, name")
     suspend fun allProducts(): List<ProductEntity>
 
-    @Query("SELECT * FROM product_formats WHERE is_active = 1 ORDER BY product_id, sort_order")
+    // Todos los formatos, también los dados de baja.
+    @Query("SELECT * FROM product_formats ORDER BY product_id, sort_order")
     suspend fun allFormats(): List<ProductFormatEntity>
 
     @Query("SELECT * FROM product_allergens WHERE is_active = 1")

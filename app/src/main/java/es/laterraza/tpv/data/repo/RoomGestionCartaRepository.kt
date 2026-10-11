@@ -11,8 +11,10 @@ import es.laterraza.tpv.data.db.PrepStationEntity
 import es.laterraza.tpv.data.db.ProductAllergenEntity
 import es.laterraza.tpv.data.db.ProductEntity
 import es.laterraza.tpv.data.db.ProductFormatEntity
+import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -48,7 +50,11 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
         puestos: List<PrepStationEntity>,
         pases: List<CourseEntity>,
     ): CartaGestion {
-        val formatosDe = formatos.groupBy { it.productId }
+        val formatosDe = formatos.groupBy { it.productId }.mapValues { (_, todos) ->
+            // Un plato sin ningún formato activo sigue a la vista con los suyos dados de baja,
+            // para que el encargado pueda editarlo y recuperarlos al guardar.
+            todos.filter { it.isActive }.ifEmpty { todos }
+        }
         val alergenosDe = alergenos.groupBy { it.productId }
         return CartaGestion(
             familias = familias.map { FamiliaGestion(it.aDominio(), it.isActive) },
@@ -61,6 +67,12 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
     }
 
     override suspend fun guardarPlato(p: Producto) {
+        // Un formato con el id de otro plato no se reasigna: se rechaza antes de escribir nada.
+        val ajenos = p.formatos.mapIndexedNotNull { i, f ->
+            val previo = dao.formatAny(f.id)
+            if (previo != null && previo.productId != p.id) ErrorCampo("formato.$i", "el formato ${f.id} es de otro plato") else null
+        }
+        if (ajenos.isNotEmpty()) throw ErrorCuenta.DatosNoValidos(ajenos)
         val antes = dao.productAny(p.id)
         val fila = ProductEntity(
             id = p.id, familyId = p.familiaId, name = p.nombre, vatRate = p.iva.percent,

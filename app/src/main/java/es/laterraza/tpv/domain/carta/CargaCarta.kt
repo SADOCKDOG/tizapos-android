@@ -100,7 +100,8 @@ class CartaNoValida(val errores: List<String>) :
 fun precioEnEuros(texto: String): Cents? {
     val numero = texto.trim().replace(',', '.').comoImporte() ?: return null
     if (numero.stripTrailingZeros().scale() > 2) return null
-    return Cents(numero.movePointRight(2).longValueExact())
+    // Más de 18 cifras no caben en un Long: es un precio no válido, no una excepción.
+    return try { Cents(numero.movePointRight(2).longValueExact()) } catch (_: ArithmeticException) { null }
 }
 
 private fun String.comoImporte(): BigDecimal? =
