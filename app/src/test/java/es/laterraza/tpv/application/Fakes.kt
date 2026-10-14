@@ -80,6 +80,7 @@ class FakeCatalogo(
     override fun observarSala(): Flow<PlanoSala> = MutableStateFlow(PlanoSala(zonas, mesas))
     override suspend fun mesa(id: String) = mesas.firstOrNull { it.id == id }
     override suspend fun producto(id: String) = carta.value.productos.firstOrNull { it.id == id }
+    override suspend fun familia(id: String) = carta.value.familias.firstOrNull { it.id == id }
     override suspend fun pases() = pases
     override suspend fun puestos() = puestos
     override suspend fun motivoAnulacion(id: String) = motivos.firstOrNull { it.id == id }

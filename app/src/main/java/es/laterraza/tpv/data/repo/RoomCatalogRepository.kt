@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.repo
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.domain.carta.Carta
+import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.sala.Mesa
@@ -46,6 +47,8 @@ class RoomCatalogRepository @Inject constructor(db: PosDatabase) : CatalogReposi
 
     override suspend fun producto(id: String): Producto? =
         dao.product(id)?.aDominio(dao.formatsOf(id), dao.allergensOf(id))
+
+    override suspend fun familia(id: String): Familia? = dao.familyAny(id)?.aDominio()
 
     override suspend fun pases(): Map<String, Pase> = dao.courses().map { it.aDominio() }.associateBy { it.id }
 

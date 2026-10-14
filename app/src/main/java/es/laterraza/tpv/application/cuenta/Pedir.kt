@@ -40,10 +40,11 @@ class AnadirLinea @Inject constructor(
         disponibles.comprobar(producto)
         val formato = producto.formatos.firstOrNull { it.id == formatoId }
             ?: throw ErrorCuenta.NoEncontrado("el formato $formatoId de ${producto.nombre}")
+        val familia = catalogo.familia(producto.familiaId)
         return editor.editar(cuentaId, version) { cuenta ->
             val ts = reloj.ahora()
             registrarSiReabre(cuenta, ts, auditoria, ids, actor)
-            val linea = LineaCuenta.nueva(ids.nuevo(), producto, formato, cantidad, nota, ts, actor)
+            val linea = LineaCuenta.nueva(ids.nuevo(), producto, formato, cantidad, nota, ts, actor, familia)
             Cambio(cuenta.anadirLinea(linea))
         }
     }

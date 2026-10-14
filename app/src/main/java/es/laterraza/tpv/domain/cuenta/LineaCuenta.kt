@@ -1,5 +1,6 @@
 package es.laterraza.tpv.domain.cuenta
 
+import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.Formato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.money.Cents
@@ -32,6 +33,10 @@ data class LineaCuenta(
     val enviadaTs: Long? = null,
     val marchadaTs: Long? = null,
     val anulacion: Anulacion? = null,
+    /** Familia y maestro del formato en el momento de pedir; null en líneas anteriores a la versión 3. */
+    val familiaId: String? = null,
+    val nombreFamilia: String? = null,
+    val nombreFormatoId: String? = null,
 ) {
     init {
         require(cantidad > 0) { "La cantidad tiene que ser positiva: $cantidad" }
@@ -51,6 +56,7 @@ data class LineaCuenta(
             nota: String?,
             ts: Long,
             actor: Actor,
+            familia: Familia? = null,
         ) = LineaCuenta(
             id = id,
             productoId = producto.id,
@@ -66,6 +72,9 @@ data class LineaCuenta(
             puestoId = producto.puestoId,
             creadaTs = ts,
             creadaPor = actor,
+            familiaId = producto.familiaId,
+            nombreFamilia = familia?.nombre,
+            nombreFormatoId = formato.nombreId.ifEmpty { null },
         )
     }
 }

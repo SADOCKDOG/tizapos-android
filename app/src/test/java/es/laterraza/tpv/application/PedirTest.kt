@@ -26,6 +26,17 @@ class PedirTest {
     }
 
     @Test
+    fun `la línea nueva guarda la familia y el maestro del formato`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val s = Ejemplos.SECRETO
+        val despues = e.anadir(c.id, c.version, s.id, s.formatos[0].id)
+        val l = despues.lineas.single()
+        assertEquals(s.familiaId, l.familiaId)
+        assertEquals(s.familiaId, l.nombreFamilia) // el FakeCatalogo nombra la familia con su id
+        assertEquals("fn-plato", l.nombreFormatoId)
+    }
+
+    @Test
     fun `una mesa que no existe no se abre`() = runTest {
         esperaError<ErrorCuenta.NoEncontrado> { e.abrirMesa("mesa-x", null) }
     }

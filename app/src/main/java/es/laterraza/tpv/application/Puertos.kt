@@ -48,6 +48,7 @@ interface CatalogRepository {
     fun observarSala(): Flow<PlanoSala>
     suspend fun mesa(id: String): Mesa?
     suspend fun producto(id: String): Producto?
+    suspend fun familia(id: String): Familia?
     suspend fun pases(): Map<String, Pase>
     suspend fun puestos(): Map<String, Puesto>
     suspend fun motivoAnulacion(id: String): MotivoAnulacion?
