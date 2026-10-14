@@ -26,6 +26,8 @@ fun erroresProducto(
     }
     (p.alergenos - Alergeno.TODOS.toSet()).forEach { add(ErrorCampo("alergenos", "alérgeno desconocido ${it.codigo}")) }
     p.formatos.forEachIndexed { i, f ->
+        // Desde la edición no salta nunca (el nombre se copia del maestro); sí en el fichero de carta.
+        if (f.nombre.isBlank()) add(ErrorCampo("formato.$i.nombre", "un formato no tiene nombre"))
         if (!f.precio.isPositive()) add(ErrorCampo("formato.$i.precio", "el precio tiene que ser mayor que 0"))
         else if (f.precio.value > IMPORTE_MAXIMO_CENTIMOS) add(ErrorCampo("formato.$i.precio", "el precio es demasiado alto"))
         if (f.coste != null && f.coste.value < 0) add(ErrorCampo("formato.$i.coste", "el coste no puede ser negativo"))

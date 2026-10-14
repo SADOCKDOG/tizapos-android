@@ -4,8 +4,8 @@ import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.CartaGestion
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
-import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import kotlinx.coroutines.flow.MutableStateFlow

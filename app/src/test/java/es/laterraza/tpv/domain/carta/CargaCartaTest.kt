@@ -155,6 +155,16 @@ class CargaCartaTest {
     }
 
     @Test
+    fun `un formato sin nombre en el fichero se rechaza`() {
+        val vacio = Formato("f-1", "prod-tosta", " ", Cents(800), coste = null, orden = 1)
+        val c = valida().copy(productos = listOf(producto(formatos = listOf(vacio))))
+
+        val errores = c.errores()
+        assertEquals(1, errores.size)
+        assertTrue(errores.single().contains("un formato no tiene nombre"))
+    }
+
+    @Test
     fun `validar lanza CartaNoValida con todos los errores`() {
         val c = valida().copy(productos = listOf(producto(familia = "fam-x", iva = 7)))
 
