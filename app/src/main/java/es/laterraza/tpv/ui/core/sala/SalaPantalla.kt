@@ -54,7 +54,14 @@ import es.laterraza.tpv.ui.core.ahoraCada
 import es.laterraza.tpv.ui.core.minutosDesde
 
 @Composable
-fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Unit, alTickets: () -> Unit, alGestion: () -> Unit) {
+fun SalaPantalla(
+    vm: SalaViewModel,
+    reloj: Clock,
+    alAbrirCuenta: (String) -> Unit,
+    alTickets: () -> Unit,
+    alGestion: () -> Unit,
+    alSalir: () -> Unit,
+) {
     val estado by vm.estado.collectAsStateWithLifecycle()
     val ahora by ahoraCada(reloj)
     val avisos = remember { SnackbarHostState() }
@@ -63,10 +70,12 @@ fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Uni
     var pestana by rememberSaveable { mutableIntStateOf(0) }
     var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
     var pidiendoNombre by rememberSaveable { mutableStateOf(false) }
+    var confirmandoSalir by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(topBar = { BarraSuperior("Sala", acciones = {
             AccionBarra("Tickets", onClick = alTickets)
             AccionBarra("Gestión", onClick = alGestion)
+            AccionBarra("Salir", onClick = { confirmandoSalir = true })
         }) }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         Column(Modifier.padding(relleno).fillMaxSize()) {
             when {
@@ -103,6 +112,20 @@ fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Uni
                 vm.abrirMesa(mesa.id, n, alAbrirCuenta)
             },
             alCancelar = { pidiendoComensales = null },
+        )
+    }
+    if (confirmandoSalir) {
+        AlertDialog(
+            onDismissRequest = { confirmandoSalir = false },
+            title = { Text("¿Cerrar el TPV?") },
+            text = { Text("Las cuentas abiertas quedan guardadas y siguen ahí al volver a abrirlo.") },
+            confirmButton = {
+                Button(onClick = {
+                    confirmandoSalir = false
+                    alSalir()
+                }) { Text("Cerrar") }
+            },
+            dismissButton = { TextButton(onClick = { confirmandoSalir = false }) { Text("Seguir") } },
         )
     }
     if (pidiendoNombre) {

@@ -129,6 +129,8 @@ class MainActivity : ComponentActivity() {
                     navegacion.ir(Destino.Tickets)
                 },
                 alGestion = { navegacion.ir(Destino.Gestion) },
+                // Todo está ya en la base: cerrar es como salir con «Atrás», sin forzar la detención.
+                alSalir = ::finishAndRemoveTask,
             )
             Destino.Tickets -> TicketsPantalla(
                 tickets,

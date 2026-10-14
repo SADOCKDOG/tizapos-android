@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,14 +13,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,29 +56,63 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     var familiaEditada by remember { mutableStateOf<Pair<String?, String>?>(null) }
 
     Row(Modifier.fillMaxSize()) {
+        // Izquierda, solo para elegir familia; lo que se hace con ella va a la derecha, junto a sus platos.
         Column(Modifier.width(260.dp).fillMaxHeight().padding(8.dp)) {
-            TextButton(onClick = { familiaEditada = null to "" }) { Text("Nueva familia") }
-            LazyColumn {
+            Text("Familias", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp))
+            LazyColumn(Modifier.weight(1f)) {
                 items(carta.familias.sortedBy { it.familia.orden }, key = { it.familia.id }) { f ->
-                    // El nombre va en su propia línea: al lado de los botones no cabía y se partía («Bebi-das»).
-                    Column(Modifier.fillMaxWidth().clickable { vm.elegirFamilia(f.familia.id) }.padding(8.dp)) {
-                        Text(
-                            f.familia.nombre,
-                            color = if (f.activa) Color.Unspecified else MaterialTheme.colorScheme.outline,
-                            fontWeight = if (f.familia.id == v.familiaId) FontWeight.Bold else null,
-                        )
-                        Row {
-                            TextButton(onClick = { familiaEditada = f.familia.id to f.familia.nombre }) { Text("Nombre") }
-                            if (f.activa) TextButton(onClick = { vm.bajaFamilia(f.familia.id) }) { Text("Baja") }
-                            else TextButton(onClick = { vm.recuperarFamilia(f.familia.id) }) { Text("Recuperar") }
-                        }
-                    }
+                    val elegida = f.familia.id == v.familiaId
+                    Text(
+                        if (f.activa) f.familia.nombre else "${f.familia.nombre} (de baja)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (elegida) FontWeight.Bold else null,
+                        color = when {
+                            elegida -> MaterialTheme.colorScheme.onSecondaryContainer
+                            !f.activa -> MaterialTheme.colorScheme.outline
+                            else -> Color.Unspecified
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (elegida) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                            .clickable { vm.elegirFamilia(f.familia.id) }
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                    )
                 }
             }
+            OutlinedButton(
+                onClick = { familiaEditada = null to "" },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) { Text("+ Nueva familia") }
         }
         VerticalDivider()
         Column(Modifier.weight(1f).fillMaxHeight().padding(8.dp)) {
-            TextButton(onClick = { vm.editar(null) }, enabled = v.familiaId != null) { Text("Nuevo plato") }
+            val familia = carta.familias.firstOrNull { it.familia.id == v.familiaId }
+            if (familia == null) {
+                Text("Elige una familia a la izquierda.", modifier = Modifier.padding(16.dp))
+                return@Column
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    if (familia.activa) familia.familia.nombre else "${familia.familia.nombre} (de baja)",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (familia.activa) Color.Unspecified else MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(onClick = { familiaEditada = familia.familia.id to familia.familia.nombre }) { Text("Cambiar nombre") }
+                if (familia.activa) {
+                    OutlinedButton(onClick = { vm.bajaFamilia(familia.familia.id) }) { Text("Dar de baja la familia") }
+                } else {
+                    OutlinedButton(onClick = { vm.recuperarFamilia(familia.familia.id) }) { Text("Recuperar la familia") }
+                }
+            }
+            HorizontalDivider()
+            Button(onClick = { vm.editar(null) }, modifier = Modifier.padding(8.dp)) { Text("+ Nuevo plato") }
             LazyColumn {
                 items(
                     carta.platos.filter { it.producto.familiaId == v.familiaId }.sortedBy { it.producto.orden },
