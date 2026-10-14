@@ -14,6 +14,25 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface GestionDao {
 
+    @Query("SELECT * FROM format_names ORDER BY sort_order")
+    fun observeFormatNames(): Flow<List<FormatNameEntity>>
+
+    @Query("SELECT * FROM format_names ORDER BY sort_order")
+    suspend fun formatNames(): List<FormatNameEntity>
+
+    @Upsert
+    suspend fun upsertFormatName(row: FormatNameEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFormatNamesIgnore(rows: List<FormatNameEntity>)
+
+    @Query("UPDATE format_names SET is_active = :active WHERE id = :id")
+    suspend fun setFormatNameActive(id: String, active: Boolean)
+
+    /** Mantiene la copia `name` de los formatos al renombrar el maestro. */
+    @Query("UPDATE product_formats SET name = :name WHERE format_name_id = :id")
+    suspend fun renameFormatsOf(id: String, name: String)
+
     @Query("SELECT * FROM service_slots ORDER BY sort_order")
     fun observeSlots(): Flow<List<ServiceSlotEntity>>
 

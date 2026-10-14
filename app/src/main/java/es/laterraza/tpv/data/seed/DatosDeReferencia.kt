@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.seed
 import es.laterraza.tpv.application.cuenta.SERIE_TICKETS
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.data.db.EmployeeEntity
+import es.laterraza.tpv.data.db.FormatNameEntity
 import es.laterraza.tpv.data.db.InvoiceSeriesEntity
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.ServiceSlotEntity
@@ -47,6 +48,13 @@ object DatosDeReferencia {
 
     val AJUSTES = listOf(SettingEntity("waiters_can_mark_sold_out", "1"))
 
+    /** Maestros fijos; el resto los crea la semilla o el encargado. */
+    val NOMBRES_FORMATO_FIJOS = listOf(
+        FormatNameEntity("fn-tapa", "Tapa", 1),
+        FormatNameEntity("fn-media-racion", "Media Ración", 2),
+        FormatNameEntity("fn-plato", "Plato", 3),
+    )
+
     val SERIE = InvoiceSeriesEntity(SERIE_TICKETS, "Facturas simplificadas", nextNumber = 1, isRectifying = false)
 
     suspend fun cargar(db: PosDatabase) {
@@ -54,6 +62,7 @@ object DatosDeReferencia {
         db.catalog().insertEmployees(listOf(ENCARGADO, CAMARERO))
         db.gestion().insertSlotsIgnore(FRANJAS)
         db.gestion().insertSettingsIgnore(AJUSTES)
+        db.gestion().insertFormatNamesIgnore(NOMBRES_FORMATO_FIJOS)
         db.sales().insertSeries(SERIE)
     }
 }

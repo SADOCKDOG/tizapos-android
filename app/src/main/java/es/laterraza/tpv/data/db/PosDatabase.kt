@@ -63,10 +63,12 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         SlotUnavailableEntity::class,
         SoldOutEntity::class,
         SettingEntity::class,
+        // Nombres de formato maestros (versión 3)
+        FormatNameEntity::class,
     ],
-    // Versión 2: gestión de la carta (ver `MIGRACION_1_2`). Toda subida de
-    // versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 2,
+    // Versión 3: nombres de formato maestros y familia y maestro en las líneas (ver `MIGRACION_2_3`).
+    // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
+    version = 3,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -116,7 +118,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // motivo del comentario de esta clase. La diferencia es que
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
-                    .addMigrations(MIGRACION_1_2)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3)
                     .build()
                     .also { instancia = it }
             }

@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.repo
 import es.laterraza.tpv.data.db.CourseEntity
 import es.laterraza.tpv.data.db.DiningAreaEntity
 import es.laterraza.tpv.data.db.FamilyEntity
+import es.laterraza.tpv.data.db.FormatNameEntity
 import es.laterraza.tpv.data.db.NotePresetEntity
 import es.laterraza.tpv.data.db.OrderEntity
 import es.laterraza.tpv.data.db.OrderLineEntity
@@ -20,6 +21,7 @@ import es.laterraza.tpv.data.db.VoidReasonEntity
 import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.Formato
+import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.carta.NotaRapida
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Actor
@@ -50,7 +52,10 @@ import es.laterraza.tpv.domain.venta.Venta
 internal fun FamilyEntity.aDominio() = Familia(id, name, sortOrder)
 
 internal fun ProductFormatEntity.aDominio() =
-    Formato(id, productId, name, Cents(priceCents), costCents?.let(::Cents), sortOrder)
+    Formato(id, productId, name, Cents(priceCents), costCents?.let(::Cents), sortOrder, nombreId = formatNameId)
+
+internal fun FormatNameEntity.aDominio() = NombreFormato(id, name, sortOrder, isActive)
+internal fun NombreFormato.aEntidad() = FormatNameEntity(id, nombre, orden, activo)
 
 /** Null si el producto no tiene ningún formato activo: no se puede vender. */
 internal fun ProductEntity.aDominio(
@@ -160,9 +165,15 @@ internal fun LineaCuenta.aEntidad(cuentaId: String) = OrderLineEntity(
     voidReasonId = anulacion?.motivoId,
     voidNote = anulacion?.nota,
     voidedByEmployeeId = anulacion?.empleadoId,
+    familyId = familiaId,
+    familyNameSnapshot = nombreFamilia,
+    formatNameId = nombreFormatoId,
 )
 
 internal fun OrderLineEntity.aDominio() = LineaCuenta(
+    familiaId = familyId,
+    nombreFamilia = familyNameSnapshot,
+    nombreFormatoId = formatNameId,
     id = id,
     productoId = productId,
     formatoId = formatId,
@@ -227,6 +238,9 @@ internal fun LineaVenta.aEntidad(ventaId: String) = SaleLineEntity(
     vatRate = iva.percent,
     lineTotalCents = importe.value,
     isInvitation = esInvitacion,
+    familyId = familiaId,
+    familyNameSnapshot = nombreFamilia,
+    formatNameId = nombreFormatoId,
 )
 
 /** En la fase 1 una venta tiene un solo pago; los pagos mixtos llegan con la tarjeta. */
@@ -250,6 +264,9 @@ internal fun SaleLineEntity.aDominio() = LineaVenta(
     costeUnitario = unitCostCents?.let(::Cents),
     iva = VatRate(vatRate),
     esInvitacion = isInvitation,
+    familiaId = familyId,
+    nombreFamilia = familyNameSnapshot,
+    nombreFormatoId = formatNameId,
 )
 
 internal fun SalePaymentEntity.aDominio() = Pago(

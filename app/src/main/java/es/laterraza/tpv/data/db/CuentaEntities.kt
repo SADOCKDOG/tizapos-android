@@ -108,6 +108,9 @@ data class OrderLineEntity(
     @ColumnInfo(name = "void_reason_id") val voidReasonId: String?,
     @ColumnInfo(name = "void_note") val voidNote: String?,
     @ColumnInfo(name = "voided_by_employee_id") val voidedByEmployeeId: String?,
+    @ColumnInfo(name = "family_id") val familyId: String? = null,
+    @ColumnInfo(name = "family_name_snapshot") val familyNameSnapshot: String? = null,
+    @ColumnInfo(name = "format_name_id") val formatNameId: String? = null,
 )
 
 /**

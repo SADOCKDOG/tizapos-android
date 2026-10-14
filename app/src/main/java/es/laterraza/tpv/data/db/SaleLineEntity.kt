@@ -93,4 +93,14 @@ data class SaleLineEntity(
     /** Línea invitada: precio 0. El precio original está en `audit_events`. */
     @ColumnInfo(name = "is_invitation")
     val isInvitation: Boolean,
+
+    /** Familia y maestro del formato al vender; null en ventas anteriores a la versión 3. */
+    @ColumnInfo(name = "family_id")
+    val familyId: String? = null,
+
+    @ColumnInfo(name = "family_name_snapshot")
+    val familyNameSnapshot: String? = null,
+
+    @ColumnInfo(name = "format_name_id")
+    val formatNameId: String? = null,
 )

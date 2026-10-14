@@ -41,6 +41,17 @@ data class ProductFormatEntity(
     @ColumnInfo(name = "stock_ratio_milli") val stockRatioMilli: Int? = null,
     @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
     @ColumnInfo(name = "is_active") val isActive: Boolean = true,
+    /** Id del maestro en `format_names`; `name` es copia, sincronizada al guardar el plato o renombrar el maestro. */
+    @ColumnInfo(name = "format_name_id", defaultValue = "''") val formatNameId: String = "",
+)
+
+/** Nombre de formato maestro (Tapa, Media Ración, Plato…). Nunca se borra: `is_active = 0`. */
+@Entity(tableName = "format_names")
+data class FormatNameEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int,
+    @ColumnInfo(name = "is_active") val isActive: Boolean = true,
 )
 
 /** Uno de los 14 alérgenos del anexo II del Reglamento (UE) 1169/2011. */

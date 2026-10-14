@@ -90,6 +90,7 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
             val nueva = ProductFormatEntity(
                 f.id, p.id, f.nombre, f.precio.value, f.coste?.value,
                 stockRatioMilli = previo?.stockRatioMilli, sortOrder = f.orden, isActive = true,
+                formatNameId = f.nombreId,
             )
             if (previo == null) dao.insertFormats(listOf(nueva)) else dao.updateFormat(nueva)
         }
