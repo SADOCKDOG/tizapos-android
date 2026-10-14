@@ -32,6 +32,16 @@ sealed class ErrorCuenta(mensaje: String) : Exception(mensaje) {
             else "Quedan $cuantas líneas sin enviar: envíalas o anúlalas antes de cobrar",
         )
 
+    /** Algo activo depende de lo que se quiere dar de baja (o de lo que falta para recuperar). */
+    class EnUso(
+        val que: String,
+        val vinculos: List<String>,
+        val queHacer: String,
+        val accion: String = "dar de baja",
+    ) : ErrorCuenta("No se puede $accion «$que»: ${vinculos.joinToString("; ")}. $queHacer") {
+        val titulo: String get() = "No se puede $accion «$que»"
+    }
+
     class NombreObligatorio : ErrorCuenta("La cuenta de barra necesita un nombre o un apodo")
 
     class NoEncontrado(que: String) : ErrorCuenta("No existe $que")
