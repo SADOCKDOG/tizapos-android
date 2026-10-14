@@ -1,6 +1,7 @@
 package es.laterraza.tpv.domain
 
 import es.laterraza.tpv.domain.carta.Formato
+import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -14,6 +15,12 @@ import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.Puesto
 import es.laterraza.tpv.domain.sala.Zona
 import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * El producto sin el id de maestro de sus formatos. Provisional: la base aún no guarda
+ * `nombreId` (tarea 5); hasta entonces las pruebas que comparan con la base lo ignoran.
+ */
+fun Producto.sinNombreId() = copy(formatos = formatos.map { it.copy(nombreId = "") })
 
 /** Datos de prueba compartidos. Los identificadores coinciden con el fixture de Room. */
 object Ejemplos {
@@ -33,24 +40,33 @@ object Ejemplos {
     val PUESTO_BARRA = Puesto("puesto-barra", "Barra", avisaPedidosBarra = false)
     val PUESTOS = listOf(COCINA, PUESTO_BARRA).associateBy { it.id }
 
+    val NOMBRES_FORMATO = listOf(
+        NombreFormato("fn-tapa", "Tapa", 1),
+        NombreFormato("fn-media-racion", "Media Ración", 2),
+        NombreFormato("fn-plato", "Plato", 3),
+        NombreFormato("fn-cana", "Caña", 4),
+        NombreFormato("fn-racion", "Ración", 5),
+        NombreFormato("fn-unidad", "Unidad", 6),
+    )
+
     val CANA = Producto(
         id = "prod-cana", familiaId = "fam-bebidas", nombre = "Caña", iva = VatRate.REDUCED,
         puestoId = PUESTO_BARRA.id, paseId = BEBIDAS.id,
-        formatos = listOf(Formato("fmt-cana", "prod-cana", "Caña", Cents.of(1, 50), coste = null, orden = 1)),
+        formatos = listOf(Formato("fmt-cana", "prod-cana", "Caña", Cents.of(1, 50), coste = null, orden = 1, nombreId = "fn-cana")),
         orden = 1,
     )
     val ENSALADA = Producto(
         id = "prod-ensalada", familiaId = "fam-varios", nombre = "Ensalada mixta", iva = VatRate.REDUCED,
         puestoId = COCINA.id, paseId = PRIMEROS.id,
-        formatos = listOf(Formato("fmt-ensalada", "prod-ensalada", "Unidad", Cents.of(8), coste = Cents.of(2, 40), orden = 1)),
+        formatos = listOf(Formato("fmt-ensalada", "prod-ensalada", "Unidad", Cents.of(8), coste = Cents.of(2, 40), orden = 1, nombreId = "fn-unidad")),
         orden = 1,
     )
     val SECRETO = Producto(
         id = "prod-secreto", familiaId = "fam-carnes", nombre = "Secreto ibérico", iva = VatRate.REDUCED,
         puestoId = COCINA.id, paseId = SEGUNDOS.id,
         formatos = listOf(
-            Formato("fmt-secreto-plato", "prod-secreto", "Plato", Cents.of(9), coste = null, orden = 1),
-            Formato("fmt-secreto-racion", "prod-secreto", "Ración", Cents.of(18), coste = null, orden = 2),
+            Formato("fmt-secreto-plato", "prod-secreto", "Plato", Cents.of(9), coste = null, orden = 1, nombreId = "fn-plato"),
+            Formato("fmt-secreto-racion", "prod-secreto", "Ración", Cents.of(18), coste = null, orden = 2, nombreId = "fn-racion"),
         ),
         orden = 1,
     )

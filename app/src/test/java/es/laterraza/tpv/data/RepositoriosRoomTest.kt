@@ -16,6 +16,7 @@ import es.laterraza.tpv.data.repo.RoomTransaccion
 import es.laterraza.tpv.data.sistema.IdsAleatorios
 import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.sinNombreId
 import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.LineaComanda
@@ -254,10 +255,10 @@ class RepositoriosRoomTest {
 
     @Test
     fun `la carta, la sala y los motivos de la base son los de los ejemplos`() = runBlocking<Unit> {
-        assertEquals(Ejemplos.SECRETO, catalogo.producto(Ejemplos.SECRETO.id))
+        assertEquals(Ejemplos.SECRETO.sinNombreId(), catalogo.producto(Ejemplos.SECRETO.id))
         assertNull(catalogo.producto("no-existe"))
         val carta = catalogo.observarCarta().first()
-        assertEquals(listOf(Ejemplos.CANA), carta.productosDe("fam-bebidas"))
+        assertEquals(listOf(Ejemplos.CANA.sinNombreId()), carta.productosDe("fam-bebidas"))
         assertEquals(listOf("fam-bebidas", "fam-varios", "fam-carnes"), carta.familias.map { it.id })
 
         val sala = catalogo.observarSala().first()

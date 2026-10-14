@@ -55,6 +55,7 @@ class GuardarPlato @Inject constructor(
             carta.familias.map { it.familia.id }.toSet(),
             carta.puestos.map { it.id }.toSet(),
             carta.pases.map { it.id }.toSet(),
+            carta.nombresFormato,
         )
         val p = when (r) {
             is ResultadoBorrador.Valido -> r.producto
@@ -118,8 +119,10 @@ class GuardarFamilia @Inject constructor(
 ) {
     suspend operator fun invoke(id: String?, nombre: String, orden: Int? = null): Familia = tx.ejecutar {
         exigirEncargado(sesion, "cambiar la carta")
-        erroresFamilia(nombre).takeIf { it.isNotEmpty() }?.let { throw ErrorCuenta.DatosNoValidos(it) }
-        val familias = gestion.carta().familias.map { it.familia }
+        val carta = gestion.carta()
+        val otras = carta.familias.filter { it.activa && it.familia.id != id }.map { it.familia.nombre }
+        erroresFamilia(nombre, otras).takeIf { it.isNotEmpty() }?.let { throw ErrorCuenta.DatosNoValidos(it) }
+        val familias = carta.familias.map { it.familia }
         val antes = id?.let { i -> familias.firstOrNull { it.id == i } }
         val f = Familia(
             id = antes?.id ?: ids.nuevo(),

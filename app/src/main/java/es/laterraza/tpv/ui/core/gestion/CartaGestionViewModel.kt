@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.CartaGestion
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
+import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -62,11 +63,14 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             BorradorPlato.desde((carta.platos.firstOrNull { it.producto.id == platoId } ?: return).producto)
         } else {
             val vecino = carta.platos.firstOrNull { it.producto.familiaId == v.familiaId }?.producto
+            val maestro = carta.nombresFormato.filter { it.activo }.let { activos ->
+                activos.firstOrNull { normalizar(it.nombre) == "plato" } ?: activos.minByOrNull { it.orden }
+            }
             BorradorPlato(
                 null, "", v.familiaId.orEmpty(),
                 vecino?.puestoId ?: carta.puestos.firstOrNull()?.id.orEmpty(),
                 vecino?.paseId ?: carta.pases.firstOrNull()?.id.orEmpty(),
-                10, listOf(BorradorFormato(null, "Plato", "")), emptySet(),
+                10, listOf(BorradorFormato(null, maestro?.id.orEmpty(), "")), emptySet(),
             )
         }
         local.value = local.value.copy(borrador = b, errores = emptyList())

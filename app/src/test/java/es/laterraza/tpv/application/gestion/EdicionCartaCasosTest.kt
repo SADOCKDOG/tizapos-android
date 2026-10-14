@@ -57,7 +57,7 @@ class EdicionCartaCasosTest {
     @Test
     fun `un alta nueva va al final de su familia`() = runTest {
         e.sesion.abrir()
-        val p = guardar(BorradorPlato(null, "Presa", plato.familiaId, plato.puestoId, plato.paseId, 10, listOf(BorradorFormato(null, "Plato", "9")), emptySet()))
+        val p = guardar(BorradorPlato(null, "Presa", plato.familiaId, plato.puestoId, plato.paseId, 10, listOf(BorradorFormato(null, "fn-plato", "9")), emptySet()))
         assertEquals(TipoEvento.PRODUCTO_CREADO, e.auditoria.eventos.single().tipo)
         val hermanos = e.gestionCarta.carta().platos.map { it.producto }.filter { it.familiaId == plato.familiaId }
         assertEquals(hermanos.maxOf { it.orden }, p.orden)
@@ -80,7 +80,7 @@ class EdicionCartaCasosTest {
         val otro = e.gestionCarta.carta().platos.map { it.producto }.first { it.id != plato.id }
         val b = BorradorPlato.desde(plato)
         val err = esperaError<ErrorCuenta.DatosNoValidos> {
-            guardar(b.copy(formatos = b.formatos + BorradorFormato(otro.formatos.first().id, "Robado", "5")))
+            guardar(b.copy(formatos = b.formatos + BorradorFormato(otro.formatos.first().id, "fn-tapa", "5")))
         }
         assertEquals("formato.${b.formatos.size}", err.errores.single().campo)
         assertEquals(0, e.auditoria.eventos.size)

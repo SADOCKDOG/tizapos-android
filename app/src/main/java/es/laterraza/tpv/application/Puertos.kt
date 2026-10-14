@@ -5,6 +5,7 @@ import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -183,6 +184,7 @@ data class CartaGestion(
     val platos: List<PlatoGestion>,
     val puestos: List<Puesto>,
     val pases: List<Pase>,
+    val nombresFormato: List<NombreFormato> = emptyList(),
 )
 
 /** La carta tal como la ve el encargado: también lo dado de baja. */

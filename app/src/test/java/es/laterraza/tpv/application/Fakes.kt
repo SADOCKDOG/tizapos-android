@@ -196,6 +196,7 @@ class FakeGestionCarta(catalogo: FakeCatalogo) : GestionCartaRepository {
             platos = catalogo.carta.value.productos.map { PlatoGestion(it, true) },
             puestos = catalogo.puestosLista,
             pases = catalogo.pasesLista,
+            nombresFormato = Ejemplos.NOMBRES_FORMATO,
         ),
     )
     override fun observar(): Flow<CartaGestion> = flujo

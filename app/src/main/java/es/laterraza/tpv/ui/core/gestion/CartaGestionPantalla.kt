@@ -193,7 +193,15 @@ private fun FichaPlato(
                     fun cambiar(nuevo: BorradorFormato) =
                         vm.cambiarBorrador(b.copy(formatos = b.formatos.toMutableList().also { it[i] = nuevo }))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Campo("Nombre", f.nombre, error("formato.$i.nombre"), Modifier.weight(1f)) { cambiar(f.copy(nombre = it)) }
+                        Elegir(
+                            "Formato",
+                            carta.nombresFormato.filter { it.activo || it.id == f.nombreId }
+                                .sortedBy { it.orden }
+                                .map { it.id to if (it.activo) it.nombre else "${it.nombre} (de baja)" },
+                            f.nombreId,
+                            error("formato.$i.nombre"),
+                            Modifier.weight(1f),
+                        ) { id -> cambiar(f.copy(nombreId = id)) }
                         Campo("Precio (€)", f.precio, error("formato.$i.precio"), Modifier.weight(1f)) { cambiar(f.copy(precio = it)) }
                         Campo("Coste (€)", f.coste, error("formato.$i.coste"), Modifier.weight(1f)) { cambiar(f.copy(coste = it)) }
                         TextButton(onClick = {
@@ -203,7 +211,11 @@ private fun FichaPlato(
                     }
                     error("formato.$i")?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
-                TextButton(onClick = { vm.cambiarBorrador(b.copy(formatos = b.formatos + BorradorFormato(null, "", ""))) }) { Text("Añadir formato") }
+                TextButton(onClick = {
+                    val usados = b.formatos.map { it.nombreId }.toSet()
+                    val libre = carta.nombresFormato.filter { it.activo && it.id !in usados }.minByOrNull { it.orden }
+                    vm.cambiarBorrador(b.copy(formatos = b.formatos + BorradorFormato(null, libre?.id.orEmpty(), "")))
+                }) { Text("Añadir formato") }
                 Text("Alérgenos", style = MaterialTheme.typography.titleSmall)
                 Alergeno.TODOS.forEach { a ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,9 +240,9 @@ private fun Campo(etiqueta: String, valor: String, error: String?, modifier: Mod
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Elegir(etiqueta: String, opciones: List<Pair<String, String>>, elegido: String, error: String?, alElegir: (String) -> Unit) {
+private fun Elegir(etiqueta: String, opciones: List<Pair<String, String>>, elegido: String, error: String?, modifier: Modifier = Modifier, alElegir: (String) -> Unit) {
     var abierto by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(abierto, { abierto = it }) {
+    ExposedDropdownMenuBox(abierto, { abierto = it }, modifier = modifier) {
         OutlinedTextField(
             opciones.firstOrNull { it.first == elegido }?.second.orEmpty(), {}, readOnly = true,
             label = { Text(etiqueta) }, isError = error != null, supportingText = error?.let { { Text(it) } },
