@@ -45,6 +45,7 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.ui.core.AccionBarra
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.ColoresSala
@@ -63,7 +64,7 @@ fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Uni
     var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
     var pidiendoNombre by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(topBar = { BarraSuperior("Sala", acciones = { TextButton(onClick = alGestion) { Text("Gestión") } }) }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
+    Scaffold(topBar = { BarraSuperior("Sala", acciones = { AccionBarra("Gestión", onClick = alGestion) }) }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         Column(Modifier.padding(relleno).fillMaxSize()) {
             when {
                 !estado.cargada -> Cargando()

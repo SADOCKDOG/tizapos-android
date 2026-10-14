@@ -13,13 +13,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -142,6 +145,14 @@ fun BarraSuperior(
             Text(titulo, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             acciones()
         }
+    }
+}
+
+/** Botón de texto para [BarraSuperior]: TextButton pinta con `primary`, el mismo color que el fondo de la barra. */
+@Composable
+fun AccionBarra(texto: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
+        Text(texto)
     }
 }
 
