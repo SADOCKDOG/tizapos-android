@@ -54,19 +54,18 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
             TextButton(onClick = { familiaEditada = null to "" }) { Text("Nueva familia") }
             LazyColumn {
                 items(carta.familias.sortedBy { it.familia.orden }, key = { it.familia.id }) { f ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { vm.elegirFamilia(f.familia.id) }.padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    // El nombre va en su propia línea: al lado de los botones no cabía y se partía («Bebi-das»).
+                    Column(Modifier.fillMaxWidth().clickable { vm.elegirFamilia(f.familia.id) }.padding(8.dp)) {
                         Text(
                             f.familia.nombre,
                             color = if (f.activa) Color.Unspecified else MaterialTheme.colorScheme.outline,
                             fontWeight = if (f.familia.id == v.familiaId) FontWeight.Bold else null,
-                            modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { familiaEditada = f.familia.id to f.familia.nombre }) { Text("Nombre") }
-                        if (f.activa) TextButton(onClick = { vm.bajaFamilia(f.familia.id) }) { Text("Baja") }
-                        else TextButton(onClick = { vm.recuperarFamilia(f.familia.id) }) { Text("Recuperar") }
+                        Row {
+                            TextButton(onClick = { familiaEditada = f.familia.id to f.familia.nombre }) { Text("Nombre") }
+                            if (f.activa) TextButton(onClick = { vm.bajaFamilia(f.familia.id) }) { Text("Baja") }
+                            else TextButton(onClick = { vm.recuperarFamilia(f.familia.id) }) { Text("Recuperar") }
+                        }
                     }
                 }
             }
