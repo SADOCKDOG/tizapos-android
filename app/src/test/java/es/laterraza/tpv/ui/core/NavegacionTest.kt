@@ -34,4 +34,14 @@ class NavegacionTest {
         nav.volver()
         assertEquals(Destino.Sala, nav.actual.value)
     }
+
+    @Test
+    fun `un ticket abierto desde la lista vuelve a la lista`() {
+        nav.ir(Destino.Tickets)
+        nav.ir(Destino.Ticket("v-1", deLaLista = true))
+        nav.volver()
+        assertEquals(Destino.Tickets, nav.actual.value)
+        nav.volver()
+        assertEquals(Destino.Sala, nav.actual.value)
+    }
 }

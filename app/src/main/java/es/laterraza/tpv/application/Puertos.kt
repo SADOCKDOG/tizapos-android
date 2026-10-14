@@ -86,6 +86,9 @@ interface SaleRepository {
 
     /** Hora de la última venta registrada, si hay alguna. */
     suspend fun ultimaVentaTs(): Long?
+
+    /** Las ventas con `desde <= ts < hasta`, de la más reciente a la más antigua. */
+    suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta>
 }
 
 interface AuditLog {

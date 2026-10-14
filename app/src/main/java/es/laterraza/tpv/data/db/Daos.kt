@@ -27,6 +27,9 @@ interface SaleDao {
     @Query("SELECT * FROM sales WHERE id = :id")
     suspend fun findById(id: String): SaleEntity?
 
+    @Query("SELECT * FROM sales WHERE ts >= :from AND ts < :to ORDER BY ts DESC")
+    suspend fun salesBetween(from: Long, to: Long): List<SaleEntity>
+
     @Query("SELECT * FROM sales ORDER BY ts DESC LIMIT :limit")
     fun observeRecent(limit: Int = 50): Flow<List<SaleEntity>>
 

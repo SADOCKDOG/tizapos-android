@@ -62,7 +62,13 @@ private fun EnPapel(lineas: List<String>, relleno: androidx.compose.foundation.l
 }
 
 @Composable
-fun TicketPantalla(vm: TicketViewModel, ventaId: String, zona: ZoneId, alTerminar: () -> Unit) {
+fun TicketPantalla(
+    vm: TicketViewModel,
+    ventaId: String,
+    zona: ZoneId,
+    alTerminar: () -> Unit,
+    textoTerminar: String = "Volver a la sala",
+) {
     LaunchedEffect(ventaId) { vm.abrir(ventaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
@@ -86,7 +92,7 @@ fun TicketPantalla(vm: TicketViewModel, ventaId: String, zona: ZoneId, alTermina
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                Button(onClick = alTerminar, modifier = Modifier.height(56.dp)) { Text("Volver a la sala") }
+                Button(onClick = alTerminar, modifier = Modifier.height(56.dp)) { Text(textoTerminar) }
             }
         }
     }

@@ -46,6 +46,10 @@ class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : Sale
         dao.findById(id)?.aDominio(dao.linesOf(id), dao.paymentsOf(id))
     }
 
+    override suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta> = db.withTransaction {
+        dao.salesBetween(desde, hasta).map { it.aDominio(dao.linesOf(it.id), dao.paymentsOf(it.id)) }
+    }
+
     /**
      * Lo que se subirá al servidor cuando lo haya (fase 3). Lleva lo mismo que
      * el ticket impreso; nunca el nombre de barra, que no está en la venta.

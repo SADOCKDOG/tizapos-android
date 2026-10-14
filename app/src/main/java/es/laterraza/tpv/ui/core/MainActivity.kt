@@ -36,6 +36,8 @@ import es.laterraza.tpv.ui.core.sala.SalaViewModel
 import es.laterraza.tpv.ui.core.ticket.PrecuentaPantalla
 import es.laterraza.tpv.ui.core.ticket.TicketPantalla
 import es.laterraza.tpv.ui.core.ticket.TicketViewModel
+import es.laterraza.tpv.ui.core.tickets.TicketsPantalla
+import es.laterraza.tpv.ui.core.tickets.TicketsViewModel
 import kotlinx.coroutines.CancellationException
 
 /** Lo que la actividad sabe de la base: todavía abriéndose, lista o fallida. */
@@ -108,6 +110,7 @@ class MainActivity : ComponentActivity() {
         }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
         val ticket = remember { vistaModelo { TicketViewModel(casos.ventas) } }
+        val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR) } }
         val gestion = remember { vistaModelo { GestionViewModel(casos.gestion) } }
         val cartaGestion = remember { vistaModelo { CartaGestionViewModel(casos.gestion) } }
         val calendarioGestion = remember { vistaModelo { CalendarioViewModel(casos.gestion) } }
@@ -121,7 +124,16 @@ class MainActivity : ComponentActivity() {
             Destino.Sala -> SalaPantalla(
                 sala, casos.reloj,
                 alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) },
+                alTickets = {
+                    tickets.entrar()
+                    navegacion.ir(Destino.Tickets)
+                },
                 alGestion = { navegacion.ir(Destino.Gestion) },
+            )
+            Destino.Tickets -> TicketsPantalla(
+                tickets,
+                alVolver = navegacion::volver,
+                alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
             )
             Destino.Gestion -> GestionPantalla(gestion, cartaGestion, calendarioGestion, registroGestion, alVolver = navegacion::volver)
             is Destino.Cuenta -> CuentaPantalla(
@@ -149,7 +161,8 @@ class MainActivity : ComponentActivity() {
                 vm = ticket,
                 ventaId = d.ventaId,
                 zona = zona,
-                alTerminar = navegacion::aLaSala,
+                alTerminar = if (d.deLaLista) navegacion::volver else navegacion::aLaSala,
+                textoTerminar = if (d.deLaLista) "Volver a los tickets" else "Volver a la sala",
             )
         }
     }
