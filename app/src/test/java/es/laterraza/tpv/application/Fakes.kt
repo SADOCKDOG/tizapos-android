@@ -66,6 +66,7 @@ class FakeCatalogo(
     productos: List<Producto> = listOf(Ejemplos.CANA, Ejemplos.ENSALADA, Ejemplos.SECRETO),
     private val zonas: List<Zona> = listOf(Ejemplos.INTERIOR, Ejemplos.BARRA),
     private val mesas: List<Mesa> = listOf(Ejemplos.I1),
+    private val mesasDeBaja: List<Mesa> = emptyList(),
     private val pases: Map<String, Pase> = Ejemplos.PASES,
     private val puestos: Map<String, Puesto> = Ejemplos.PUESTOS,
     private val motivos: List<MotivoAnulacion> = Ejemplos.MOTIVOS,
@@ -82,7 +83,7 @@ class FakeCatalogo(
 
     override fun observarCarta(): Flow<Carta> = carta
     override fun observarSala(): Flow<PlanoSala> = MutableStateFlow(PlanoSala(zonas, mesas))
-    override suspend fun mesa(id: String) = mesas.firstOrNull { it.id == id }
+    override suspend fun mesa(id: String) = (mesas + mesasDeBaja).firstOrNull { it.id == id }
     override suspend fun producto(id: String) = carta.value.productos.firstOrNull { it.id == id }
     override suspend fun familia(id: String) = carta.value.familias.firstOrNull { it.id == id }
     override suspend fun pases() = pases

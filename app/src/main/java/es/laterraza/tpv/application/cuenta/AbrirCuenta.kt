@@ -8,6 +8,7 @@ import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 class AbrirCuentaMesa @Inject constructor(
@@ -25,6 +26,9 @@ class AbrirCuentaMesa @Inject constructor(
      */
     suspend operator fun invoke(mesaId: String, comensales: Int?): Cuenta = tx.ejecutar {
         val mesa = catalogo.mesa(mesaId) ?: throw ErrorCuenta.NoEncontrado("la mesa $mesaId")
+        if (catalogo.observarSala().first().mesas.none { it.id == mesaId }) {
+            throw ErrorCuenta.TransicionInvalida("Esta mesa ya no está en la sala.")
+        }
         if (cuentas.abiertaDeMesa(mesaId) != null) throw ErrorCuenta.MesaOcupada(mesa.nombre)
         Cuenta.deMesa(ids.nuevo(), mesa, comensales, reloj.ahora(), actor).also { cuentas.insertar(it) }
     }
