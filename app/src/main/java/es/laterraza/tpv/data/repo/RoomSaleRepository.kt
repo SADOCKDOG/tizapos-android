@@ -63,6 +63,7 @@ class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : Sale
         put("ts", venta.ts)
         put("empleadoId", venta.empleadoId)
         put("dispositivoId", venta.dispositivoId)
+        put("emisorId", venta.emisorId)
         put("totalCents", venta.total.value)
         put("baseCents", venta.base.value)
         put("cuotaCents", venta.cuota.value)

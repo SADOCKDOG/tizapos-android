@@ -347,7 +347,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val invitar = Invitar(editor, auditoria, reloj, ids, actor)
     val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor)
     val emisores = FakeEmisores()
-    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, reloj, ids, actor)
+    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, reloj, ids, actor)
 
     suspend fun cuenta(id: String): Cuenta = cuentas.cuenta(id)!!
 }

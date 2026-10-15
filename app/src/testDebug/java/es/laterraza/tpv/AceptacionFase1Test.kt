@@ -18,6 +18,7 @@ import es.laterraza.tpv.data.repo.RoomAgotadosRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
+import es.laterraza.tpv.data.repo.RoomEmisorRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
@@ -104,7 +105,7 @@ class AceptacionFase1Test {
         marchar = MarcharPase(editor, reloj, ids, actor)
         anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor)
         precuenta = PedirPrecuenta(editor, reloj)
-        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, reloj, ids, actor)
+        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), reloj, ids, actor)
     }
 
     @After
