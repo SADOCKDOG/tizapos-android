@@ -155,7 +155,7 @@ la cuenta abierta de la mesa I1. Cóbrala o anula esas líneas antes».
 | Dar de baja un **maestro de formato** | lo usa algún formato activo de un plato activo |
 | **Crear un plato**, o pasar un plato activo a otra familia | la familia de destino está de baja |
 | **Recuperar un plato** | su familia está de baja, o el maestro de algún formato activo está de baja |
-| Recuperar una familia o un maestro | nunca |
+| Recuperar una familia o un maestro | solo si otro activo ya tiene el mismo nombre |
 
 Cambiar el precio, el nombre o la familia de un plato que está en una cuenta
 abierta **sí se permite**: las líneas ya llevan su copia.

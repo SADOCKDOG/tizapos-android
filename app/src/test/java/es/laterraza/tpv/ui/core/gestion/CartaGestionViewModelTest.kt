@@ -155,6 +155,19 @@ class CartaGestionViewModelTest {
     }
 
     @Test
+    fun `recuperar un maestro cuyo nombre ya usa otro activo abre No se puede`() = runTest {
+        vm.pedirBaja(TipoBaja.FORMATO, "fn-tapa")
+        vm.confirmarBaja()
+        vm.editarNombre(TipoBaja.FORMATO, null)
+        vm.cambiarNombre("Tapa")
+        vm.guardarNombre()
+        vm.recuperarFormato("fn-tapa")
+        val d = vm.estado.value.dialogo as DialogoCarta.NoSePuede
+        assertEquals("No se puede recuperar «Tapa»", d.titulo)
+        assertEquals(listOf("ya hay otro activo con ese nombre"), d.vinculos)
+    }
+
+    @Test
     fun `guardar con coste alto avisa pero guarda`() = runTest {
         vm.editar(Ejemplos.SECRETO.id)
         val b = vm.estado.value.borrador!!

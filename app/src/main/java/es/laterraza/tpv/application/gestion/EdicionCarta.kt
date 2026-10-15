@@ -22,6 +22,7 @@ import es.laterraza.tpv.domain.carta.bloqueoFamiliaDestino
 import es.laterraza.tpv.domain.carta.bloqueoQuitarFormatos
 import es.laterraza.tpv.domain.carta.bloqueoRecuperarPlato
 import es.laterraza.tpv.domain.carta.enUso
+import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.carta.resumen
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -230,6 +231,13 @@ class RecuperarFamilia @Inject constructor(
 ) {
     suspend operator fun invoke(id: String): Unit = tx.ejecutar {
         exigirEncargado(sesion, "cambiar la carta")
+        val carta = gestion.carta()
+        val fam = carta.familias.firstOrNull { it.familia.id == id } ?: throw ErrorCuenta.NoEncontrado("la familia $id")
+        if (!fam.activa) {
+            // La misma comparación que GuardarFamilia (erroresFamilia): normalizar contra las otras activas.
+            val otras = carta.familias.filter { it.activa && it.familia.id != id }.map { it.familia.nombre }
+            if (otras.any { normalizar(it) == normalizar(fam.familia.nombre) }) throw nombreRepetidoAlRecuperar(fam.familia.nombre)
+        }
         activarFamiliaDentro(gestion, auditoria, reloj, ids, sesion, id, true)
     }
 }

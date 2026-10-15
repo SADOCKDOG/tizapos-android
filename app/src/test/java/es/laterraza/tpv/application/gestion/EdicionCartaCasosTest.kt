@@ -217,6 +217,19 @@ class EdicionCartaCasosTest {
     }
 
     @Test
+    fun `no se recupera una familia si otra activa ya tiene su nombre`() = runTest {
+        e.sesion.abrir()
+        val vieja = familia(null, "Postres")
+        bajaFamilia(vieja.id)
+        familia(null, "  POSTRES ")
+        val err = esperaError<ErrorCuenta.EnUso> { recuperarFamilia(vieja.id) }
+        assertEquals("No se puede recuperar «Postres»", err.titulo)
+        assertEquals(listOf("ya hay otro activo con ese nombre"), err.vinculos)
+        assertEquals("Cámbiale el nombre antes de recuperarlo.", err.queHacer)
+        assertFalse(e.gestionCarta.carta().familias.first { it.familia.id == vieja.id }.activa)
+    }
+
+    @Test
     fun `coste mayor que el precio se guarda con aviso en la auditoría`() = runTest {
         e.sesion.abrir()
         val b = BorradorPlato.desde(Ejemplos.SECRETO).let { it.copy(formatos = it.formatos.mapIndexed { i, f -> if (i == 0) f.copy(coste = "99") else f }) }

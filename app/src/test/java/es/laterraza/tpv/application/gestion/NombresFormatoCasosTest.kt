@@ -73,6 +73,24 @@ class NombresFormatoCasosTest {
     }
 
     @Test
+    fun `no se recupera un maestro si otro activo ya tiene su nombre`() = runTest {
+        baja("fn-tapa")
+        guardar(null, "TAPA ")
+        val err = esperaError<ErrorCuenta.EnUso> { recuperar("fn-tapa") }
+        assertEquals("No se puede recuperar «Tapa»", err.titulo)
+        assertEquals(listOf("ya hay otro activo con ese nombre"), err.vinculos)
+        assertEquals("Cámbiale el nombre antes de recuperarlo.", err.queHacer)
+        assertFalse(e.gestionCarta.nombresFormato().first { it.id == "fn-tapa" }.activo)
+    }
+
+    @Test
+    fun `renombrar un maestro de baja al nombre de uno activo da nombre repetido`() = runTest {
+        baja("fn-tapa")
+        val err = esperaError<ErrorCuenta.DatosNoValidos> { guardar("fn-tapa", "plato") }
+        assertEquals("ya hay un formato con ese nombre", err.errores.single().texto)
+    }
+
+    @Test
     fun `sin sesión de encargado no se toca`() = runTest {
         e.sesion.cerrar()
         esperaError<ErrorCuenta> { guardar(null, "Copa") }

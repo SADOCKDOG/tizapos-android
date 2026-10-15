@@ -196,8 +196,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     fun recuperarFormato(id: String) = lanzar {
         val nombre = nombreDe(TipoBaja.FORMATO, id).orEmpty()
-        casos.recuperarNombreFormato(id)
-        avisar("$nombre recuperado")
+        try { casos.recuperarNombreFormato(id); avisar("$nombre recuperado") } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
     }
     fun moverFormato(id: String, arriba: Boolean) = lanzar { casos.moverNombreFormato(id, arriba) }
     fun abrirFormatos() = fijar { it.copy(verFormatos = true) }

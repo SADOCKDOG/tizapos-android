@@ -13,8 +13,13 @@ import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.carta.bloqueoBajaNombreFormato
 import es.laterraza.tpv.domain.carta.enUso
 import es.laterraza.tpv.domain.carta.erroresNombreFormato
+import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import javax.inject.Inject
+
+/** Recuperar choca con otro elemento activo del mismo tipo y el mismo nombre normalizado. */
+internal fun nombreRepetidoAlRecuperar(nombre: String) =
+    ErrorCuenta.EnUso(nombre, listOf("ya hay otro activo con ese nombre"), "Cámbiale el nombre antes de recuperarlo.", "recuperar")
 
 /** Platos activos que tienen algún formato con el maestro [id]. */
 fun platosQueUsan(carta: CartaGestion, id: String): List<Producto> =
@@ -103,7 +108,7 @@ class DarDeBajaNombreFormato @Inject constructor(
     }
 }
 
-/** Recuperar un maestro nunca se rechaza. */
+/** Recuperar un maestro solo se rechaza si otro activo ya tiene el mismo nombre. */
 class RecuperarNombreFormato @Inject constructor(
     private val tx: Transaccion,
     private val gestion: GestionCartaRepository,
@@ -114,8 +119,10 @@ class RecuperarNombreFormato @Inject constructor(
 ) {
     suspend operator fun invoke(id: String) = tx.ejecutar {
         exigirEncargado(sesion, "cambiar los formatos")
-        val n = gestion.nombresFormato().firstOrNull { it.id == id } ?: throw ErrorCuenta.NoEncontrado("el formato $id")
+        val todos = gestion.nombresFormato()
+        val n = todos.firstOrNull { it.id == id } ?: throw ErrorCuenta.NoEncontrado("el formato $id")
         if (n.activo) return@ejecutar
+        if (todos.any { it.activo && it.id != id && normalizar(it.nombre) == normalizar(n.nombre) }) throw nombreRepetidoAlRecuperar(n.nombre)
         gestion.activarNombreFormato(id, true)
         auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.NOMBRE_FORMATO_RECUPERADO, TipoEntidad.NOMBRE_FORMATO, id, mapOf("nombre" to n.nombre)))
     }
