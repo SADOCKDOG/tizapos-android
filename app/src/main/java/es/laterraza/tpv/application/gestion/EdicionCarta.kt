@@ -3,7 +3,9 @@ package es.laterraza.tpv.application.gestion
 import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
+import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
@@ -14,12 +16,29 @@ import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.carta.ResultadoBorrador
 import es.laterraza.tpv.domain.carta.aProducto
 import es.laterraza.tpv.domain.carta.erroresFamilia
+import es.laterraza.tpv.domain.carta.bloqueoBajaFamilia
+import es.laterraza.tpv.domain.carta.bloqueoBajaPlato
+import es.laterraza.tpv.domain.carta.bloqueoFamiliaDestino
+import es.laterraza.tpv.domain.carta.bloqueoQuitarFormatos
+import es.laterraza.tpv.domain.carta.bloqueoRecuperarPlato
+import es.laterraza.tpv.domain.carta.enUso
 import es.laterraza.tpv.domain.carta.resumen
+import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import javax.inject.Inject
 
 // La carta la cambia solo el encargado (especificación, §2 y §3.4). Cada caso
 // comprueba la sesión, guarda y audita en la misma transacción.
+
+/** «la mesa I1», «la barra «Paco»» o «la barra», para los textos de bloqueo. */
+internal suspend fun dondeEstan(abiertas: List<Cuenta>, catalogo: CatalogRepository): (Cuenta) -> String {
+    val nombres = abiertas.associate { c ->
+        c.id to (c.mesaId?.let { catalogo.mesa(it)?.nombre }?.let { "la mesa $it" }
+            ?: c.nombre?.let { "la barra «$it»" }
+            ?: "la barra")
+    }
+    return { c -> nombres.getValue(c.id) }
+}
 
 class GuardarPlato @Inject constructor(
     private val tx: Transaccion,
@@ -28,6 +47,8 @@ class GuardarPlato @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
+    private val cuentas: OrderRepository,
+    private val catalogo: CatalogRepository,
 ) {
     suspend operator fun invoke(b: BorradorPlato): Producto = tx.ejecutar {
         exigirEncargado(sesion, "cambiar la carta")
@@ -61,10 +82,29 @@ class GuardarPlato @Inject constructor(
             is ResultadoBorrador.Valido -> r.producto
             is ResultadoBorrador.NoValido -> throw ErrorCuenta.DatosNoValidos(r.errores)
         }
+        // Los vínculos se comprueban antes de escribir, dentro de la misma transacción.
+        val familia = carta.familias.firstOrNull { it.familia.id == p.familiaId }
+        val cambiaDeFamilia = antes == null || antes.familiaId != p.familiaId
+        val platoActivo = b.id?.let { id -> carta.platos.firstOrNull { it.producto.id == id }?.activo } ?: true
+        if (familia != null && cambiaDeFamilia && platoActivo) {
+            bloqueoFamiliaDestino(familia.familia, familia.activa)?.let { throw it.enUso(p.nombre, "guardar") }
+        }
+        val quitados = antes?.formatos.orEmpty().filter { f -> p.formatos.none { it.id == f.id } }.associate { it.id to it.nombre }
+        if (quitados.isNotEmpty()) {
+            val abiertas = cuentas.abiertas()
+            bloqueoQuitarFormatos(quitados, abiertas, dondeEstan(abiertas, catalogo))?.let { throw it.enUso(p.nombre, "guardar") }
+        }
         gestion.guardarPlato(p)
+        val avisos = (r as ResultadoBorrador.Valido).avisos
         val datos = buildMap {
             antes?.let { put("antes", it.resumen()) }
             put("despues", p.resumen())
+            if (avisos.isNotEmpty()) {
+                put("aviso", avisos.joinToString("; ") { a ->
+                    val i = a.campo.split('.')[1].toInt()
+                    "coste>precio formato ${p.formatos[i].nombre}"
+                })
+            }
         }
         val tipo = if (antes == null) TipoEvento.PRODUCTO_CREADO else TipoEvento.PRODUCTO_CAMBIADO
         auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), tipo, TipoEntidad.PRODUCTO, p.id, datos))
@@ -79,8 +119,18 @@ class DarDeBajaPlato @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
+    private val cuentas: OrderRepository,
+    private val catalogo: CatalogRepository,
 ) {
-    suspend operator fun invoke(id: String): Unit = activarPlato(tx, gestion, sesion, auditoria, reloj, ids, id, activo = false)
+    suspend operator fun invoke(id: String): Unit = tx.ejecutar {
+        exigirEncargado(sesion, "cambiar la carta")
+        val plato = gestion.carta().platos.firstOrNull { it.producto.id == id } ?: throw ErrorCuenta.NoEncontrado("el plato $id")
+        if (plato.activo) {
+            val abiertas = cuentas.abiertas()
+            bloqueoBajaPlato(id, abiertas, dondeEstan(abiertas, catalogo))?.let { throw it.enUso(plato.producto.nombre) }
+        }
+        activarPlatoDentro(gestion, auditoria, reloj, ids, sesion, id, false)
+    }
 }
 
 class RecuperarPlato @Inject constructor(
@@ -91,16 +141,26 @@ class RecuperarPlato @Inject constructor(
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(id: String): Unit = activarPlato(tx, gestion, sesion, auditoria, reloj, ids, id, activo = true)
+    suspend operator fun invoke(id: String): Unit = tx.ejecutar {
+        exigirEncargado(sesion, "cambiar la carta")
+        val carta = gestion.carta()
+        val plato = carta.platos.firstOrNull { it.producto.id == id } ?: throw ErrorCuenta.NoEncontrado("el plato $id")
+        if (!plato.activo) {
+            val fam = carta.familias.firstOrNull { it.familia.id == plato.producto.familiaId }
+            bloqueoRecuperarPlato(plato.producto, fam?.familia, fam?.activa ?: true, carta.nombresFormato)
+                ?.let { throw it.enUso(plato.producto.nombre, "recuperar") }
+        }
+        activarPlatoDentro(gestion, auditoria, reloj, ids, sesion, id, true)
+    }
 }
 
-private suspend fun activarPlato(
-    tx: Transaccion, gestion: GestionCartaRepository, sesion: SesionEncargado,
-    auditoria: AuditLog, reloj: Clock, ids: IdGenerator, id: String, activo: Boolean,
-) = tx.ejecutar {
-    exigirEncargado(sesion, "cambiar la carta")
+/** Cuerpo de la baja y la recuperación; el llamador ya está en la transacción y ha comprobado la sesión. */
+private suspend fun activarPlatoDentro(
+    gestion: GestionCartaRepository, auditoria: AuditLog, reloj: Clock, ids: IdGenerator,
+    sesion: SesionEncargado, id: String, activo: Boolean,
+) {
     val plato = gestion.carta().platos.firstOrNull { it.producto.id == id } ?: throw ErrorCuenta.NoEncontrado("el plato $id")
-    if (plato.activo == activo) return@ejecutar
+    if (plato.activo == activo) return
     gestion.activarPlato(id, activo)
     val tipo = if (activo) TipoEvento.PRODUCTO_RECUPERADO else TipoEvento.PRODUCTO_BAJA
     auditoria.registrar(
@@ -148,7 +208,16 @@ class DarDeBajaFamilia @Inject constructor(
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(id: String): Unit = activarFamilia(tx, gestion, sesion, auditoria, reloj, ids, id, activa = false)
+    suspend operator fun invoke(id: String): Unit = tx.ejecutar {
+        exigirEncargado(sesion, "cambiar la carta")
+        val carta = gestion.carta()
+        val fam = carta.familias.firstOrNull { it.familia.id == id } ?: throw ErrorCuenta.NoEncontrado("la familia $id")
+        if (fam.activa) {
+            val activos = carta.platos.filter { it.activo && it.producto.familiaId == id }.map { it.producto }
+            bloqueoBajaFamilia(activos)?.let { throw it.enUso(fam.familia.nombre) }
+        }
+        activarFamiliaDentro(gestion, auditoria, reloj, ids, sesion, id, false)
+    }
 }
 
 class RecuperarFamilia @Inject constructor(
@@ -159,16 +228,19 @@ class RecuperarFamilia @Inject constructor(
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(id: String): Unit = activarFamilia(tx, gestion, sesion, auditoria, reloj, ids, id, activa = true)
+    suspend operator fun invoke(id: String): Unit = tx.ejecutar {
+        exigirEncargado(sesion, "cambiar la carta")
+        activarFamiliaDentro(gestion, auditoria, reloj, ids, sesion, id, true)
+    }
 }
 
-private suspend fun activarFamilia(
-    tx: Transaccion, gestion: GestionCartaRepository, sesion: SesionEncargado,
-    auditoria: AuditLog, reloj: Clock, ids: IdGenerator, id: String, activa: Boolean,
-) = tx.ejecutar {
-    exigirEncargado(sesion, "cambiar la carta")
+/** Cuerpo de la baja y la recuperación; el llamador ya está en la transacción y ha comprobado la sesión. */
+private suspend fun activarFamiliaDentro(
+    gestion: GestionCartaRepository, auditoria: AuditLog, reloj: Clock, ids: IdGenerator,
+    sesion: SesionEncargado, id: String, activa: Boolean,
+) {
     val f = gestion.carta().familias.firstOrNull { it.familia.id == id } ?: throw ErrorCuenta.NoEncontrado("la familia $id")
-    if (f.activa == activa) return@ejecutar
+    if (f.activa == activa) return
     gestion.activarFamilia(id, activa)
     val tipo = if (activa) TipoEvento.FAMILIA_RECUPERADA else TipoEvento.FAMILIA_BAJA
     auditoria.registrar(
