@@ -226,7 +226,7 @@ private fun FichaPlato(
 }
 
 @Composable
-private fun Campo(etiqueta: String, valor: String, error: String?, modifier: Modifier = Modifier, alCambiar: (String) -> Unit) {
+internal fun Campo(etiqueta: String, valor: String, error: String?, modifier: Modifier = Modifier, alCambiar: (String) -> Unit) {
     OutlinedTextField(
         valor, alCambiar, label = { Text(etiqueta) }, singleLine = true, isError = error != null,
         supportingText = error?.let { { Text(it) } }, modifier = modifier,
@@ -235,7 +235,7 @@ private fun Campo(etiqueta: String, valor: String, error: String?, modifier: Mod
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Elegir(etiqueta: String, opciones: List<Pair<String, String>>, elegido: String, error: String?, modifier: Modifier = Modifier, alElegir: (String) -> Unit) {
+internal fun Elegir(etiqueta: String, opciones: List<Pair<String, String>>, elegido: String, error: String?, modifier: Modifier = Modifier, alElegir: (String) -> Unit) {
     var abierto by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(abierto, { abierto = it }, modifier = modifier) {
         OutlinedTextField(

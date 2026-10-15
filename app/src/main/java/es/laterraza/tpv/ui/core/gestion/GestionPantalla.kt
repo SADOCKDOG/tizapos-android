@@ -35,10 +35,10 @@ import es.laterraza.tpv.ui.core.MostrarMensaje
 import kotlinx.coroutines.delay
 
 /** Las pestañas crecen con cada bloque: Registro es la última. */
-enum class Pestana(val titulo: String) { CARTA("Carta"), CALENDARIO("Calendario"), PERMISOS("Permisos"), REGISTRO("Registro") }
+enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), REGISTRO("Registro") }
 
 @Composable
-fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, alVolver: () -> Unit) {
+fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, alVolver: () -> Unit) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val errores by vm.erroresPin.collectAsStateWithLifecycle()
     val ocupado by vm.verificando.collectAsStateWithLifecycle()
@@ -58,6 +58,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, calendar
     }
     MostrarMensaje(vm, avisos)
     MostrarMensaje(carta, avisos)
+    MostrarMensaje(sala, avisos)
     MostrarMensaje(calendario, avisos)
 
     Scaffold(
@@ -90,6 +91,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, calendar
                     }
                     when (pestana) {
                         Pestana.CARTA -> CartaGestionPantalla(carta)
+                        Pestana.SALA -> SalaGestionPantalla(sala)
                         Pestana.CALENDARIO -> CalendarioPantalla(calendario)
                         Pestana.PERMISOS -> PermisosPantalla(vm)
                         Pestana.REGISTRO -> RegistroPantalla(registro)

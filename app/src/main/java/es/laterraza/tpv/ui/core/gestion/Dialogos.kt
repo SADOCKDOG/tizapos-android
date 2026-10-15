@@ -26,7 +26,7 @@ import es.laterraza.tpv.domain.carta.NOMBRE_FORMATO_MAXIMO
  * Los diálogos de confirmación (y la lista de formatos) no se cierran tocando fuera:
  * hay que elegir. Las fichas sí: tocar fuera pasa por pedirCerrarFicha.
  */
-private val SIN_TOQUE_FUERA = DialogProperties(dismissOnClickOutside = false)
+internal val SIN_TOQUE_FUERA = DialogProperties(dismissOnClickOutside = false)
 
 @Composable
 fun DialogoCartaVista(d: DialogoCarta, vm: CartaGestionViewModel) {
