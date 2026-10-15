@@ -166,6 +166,15 @@ class CartaGestionViewModelTest {
     }
 
     @Test
+    fun `pedir la baja de una familia con platos activos abre No se puede sin confirmar`() = runTest {
+        val familia = vm.estado.value.carta!!.familias.first { it.familia.id == Ejemplos.SECRETO.familiaId }.familia
+        vm.pedirBaja(TipoBaja.FAMILIA, familia.id)
+        val d = vm.estado.value.dialogo as DialogoCarta.NoSePuede
+        assertEquals("No se puede dar de baja «${familia.nombre}»", d.titulo)
+        assertTrue(d.vinculos.single().startsWith("tiene "))
+    }
+
+    @Test
     fun `recuperar un maestro cuyo nombre ya usa otro activo abre No se puede`() = runTest {
         vm.pedirBaja(TipoBaja.FORMATO, "fn-tapa")
         vm.confirmarBaja()

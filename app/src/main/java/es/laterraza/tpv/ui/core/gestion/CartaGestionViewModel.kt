@@ -7,6 +7,7 @@ import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.avisos
+import es.laterraza.tpv.domain.carta.bloqueoBajaFamilia
 import es.laterraza.tpv.domain.carta.bloqueoBajaNombreFormato
 import es.laterraza.tpv.domain.carta.enUso
 import es.laterraza.tpv.domain.carta.erroresNombreFormato
@@ -129,10 +130,14 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     fun pedirBaja(tipo: TipoBaja, id: String) = lanzar {
         val nombre = nombreDe(tipo, id) ?: return@lanzar
-        if (tipo == TipoBaja.FORMATO) {
-            val carta = estado.value.carta ?: return@lanzar
-            bloqueoBajaNombreFormato(id, platosQueUsan(carta, id))?.let { noSePuede(it.enUso(nombre)); return@lanzar }
+        // Lo que se sabe con la carta en pantalla se bloquea antes de preguntar; lo demás, al confirmar.
+        val carta = estado.value.carta ?: return@lanzar
+        val bloqueo = when (tipo) {
+            TipoBaja.FORMATO -> bloqueoBajaNombreFormato(id, platosQueUsan(carta, id))
+            TipoBaja.FAMILIA -> bloqueoBajaFamilia(carta.platos.filter { it.activo && it.producto.familiaId == id }.map { it.producto })
+            TipoBaja.PLATO -> null
         }
+        bloqueo?.let { noSePuede(it.enUso(nombre)); return@lanzar }
         val detalle = when (tipo) {
             TipoBaja.PLATO -> casos.calendario.calendario().normales
                 .filter { id !in it.noDisponibles }
