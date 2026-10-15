@@ -131,8 +131,6 @@ demás:
 | 1 | **apiKey de Comercia** para la InStore Payment API, y si el DX4000 portátil la admite | Titular → Comercia | 6 (Comercia) | Pedirla ya: tarda unos 21 días |
 | 2 | ¿El asesor fiscal autoriza software propio? ¿Es válida la precuenta "NO ES FACTURA"? | Asesor | 8 | Antes de la 8 |
 | 10 | **Comprar la TM-U220IIB (142)** para cocina | Titular | 2 (cocina) | Antes de la 2 |
-| 11 | **Red de la cocina:** cable Ethernet o puente Wi-Fi | Titular | 2 (cocina) | Antes de instalar |
-| 12 | **IP fijas** de impresoras, Core y datáfono | Instalador | 2, 3, 6 | Antes de instalar |
 | 13 | **SAI** para router y Core | Titular | — | Antes de abrir con el sistema |
 
 ### Decisiones cerradas
@@ -147,11 +145,13 @@ demás:
 | ¿Qué proveedores de pago? | **Comercia (DX4000) en producción y SumUp como banco de pruebas**, detrás de un mismo puerto | [ADR 0003](adr/0003-cobro-con-tarjeta.md). El SumUp Air no se usa en producción: el dueño no quiere depender de SumUp |
 | ¿Alérgenos en la carta? | **Sí, en el TPV, introducidos a mano** | Tabla `product_allergens` con los 14 del Reglamento (UE) 1169/2011. En la fase 5 se calcularán desde el escandallo |
 | NIF y datos fiscales del titular (antes decisión 3) | **Los escribe el encargado en Gestión, en Datos del bar** | Cada venta guarda el emisor vigente; un cambio no altera los tickets ya emitidos |
+| IP fijas (antes decisión 12) | **Reserva DHCP en el router** para las dos impresoras, el Core y el datáfono | Los aparatos se quedan como vienen de fábrica. Las IP concretas las elige el instalador en el router el día de instalar; en la fase 2 la app pide en Gestión la IP de cada impresora |
+| Red de la cocina (antes decisión 11) | **Cable Ethernet del router a la cocina** | Sin puente Wi-Fi: un aparato menos que pueda fallar. Hay que pasar el cable antes de instalar la impresora, y la impresora necesita IP fija |
 | Roles y permisos (antes decisión 8) | **Anular lo ya enviado a cocina e invitar: el camarero, con el PIN del encargado en el momento. Abrir el cajón sin cobrar: cualquier camarero, con motivo. Cierre de caja: solo el encargado** | Todo queda en el Registro con quién lo pidió y quién lo autorizó. El cajón sin cobro cuenta en el arqueo. Se aplica en la fase 4, con los empleados con nombre |
 | Aviso por tiempo en espera (antes decisión 7) | **Cada pase que no sale al enviar puede llevar «Avisar tras … min»**, de 1 a 180, en Gestión › Carta › Pases; vacío, sin aviso | La mesa o la cuenta de barra con líneas en espera más de ese rato sale en rojo en la Sala, con «Segundos en espera desde hace 25 min». Solo en pantalla: el sonido y la impresión quedan para las fases 2 y 3 |
 | Pases y si salen al enviar (antes decisión 6 y parte de la 7) | **Los gestiona el encargado en Gestión › Carta › Pases** | Alta, nombre, orden, «Sale al enviar», baja y recuperación, con su apunte en el Registro. Ver [especificación](superpowers/specs/2026-10-15-gestion-pases-design.md) |
 | Carta, mesas y zonas (antes decisiones 4 y 5) | **Las da de alta el encargado en Gestión**, desde el papel | No hay nada que importar; la carta y la sala iniciales de release salen de `carta-sala.json` |
-| ¿Impresora de cocina? | **Epson TM-U220IIB (142)**, de impacto | Aguanta el calor de cocina. Necesita Ethernet o un puente Wi-Fi. Ver [hardware](hardware.md) |
+| ¿Impresora de cocina? | **Epson TM-U220IIB (142)**, de impacto | Aguanta el calor de cocina. Va por cable Ethernet. Ver [hardware](hardware.md) |
 
 ## Riesgos
 

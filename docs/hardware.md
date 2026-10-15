@@ -80,13 +80,12 @@ los tickets se vuelven ilegibles. La de impacto aguanta calor, grasa y vapor.
 - La **(141)** es idéntica pero blanca, y en cocina se ensucia enseguida.
 - La **102P0** tiene interfaz paralela y no tiene cortador.
 
-**Red:** ninguna de las variantes de la comparativa tiene Wi-Fi. Hay dos opciones:
+**Red:** ninguna de las variantes de la comparativa tiene Wi-Fi. Se conecta por
+**cable Ethernet** desde el router hasta la cocina (decidido). Se descartó un
+puente Wi-Fi a Ethernet: es más fácil de instalar, pero añade un aparato que puede
+fallar.
 
-1. **Cable Ethernet** desde el router hasta la cocina. Es la opción más fiable.
-2. **Puente Wi-Fi a Ethernet** junto a la impresora. Es más fácil de instalar,
-   pero añade un aparato que puede fallar.
-
-En los dos casos, la impresora necesita **IP fija**.
+La impresora necesita **IP fija**.
 
 **Codificación:** la TM-U220 también habla ESC/POS, así que comparte driver con la
 de barra. Su ancho de línea es menor (33 o 40 caracteres según la fuente, frente a
@@ -159,11 +158,12 @@ latencia y **funciona sin conexión**.
 ## Lo que hay que decidir antes de instalar
 
 - [x] ~~¿En qué red está la impresora de barra?~~ **Por Wi-Fi** (decidido)
-- [ ] **IP fija** de la impresora de barra
+- [x] ~~¿Cómo se fijan las IP?~~ **Reserva DHCP en el router** (decidido)
+- [ ] **Reservar la IP** de la impresora de barra
 - [ ] **Comprar la TM-U220IIB (142)** para cocina
-- [ ] **Red de la cocina:** cable Ethernet o puente Wi-Fi
-- [ ] **IP fija** de la impresora de cocina
-- [ ] **IP fija** del Core y del datáfono
+- [x] ~~Red de la cocina: cable Ethernet o puente Wi-Fi~~ **Cable Ethernet** (decidido)
+- [ ] **Reservar la IP** de la impresora de cocina
+- [ ] **Reservar la IP** del Core y del datáfono
 - [ ] **SAI** para router y Core
 
 Ver [Runbook](runbook.md) para diagnóstico de problemas de impresión.
