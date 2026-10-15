@@ -56,7 +56,7 @@ class GuardarZona @Inject constructor(
         if (antes == null) {
             val z = Zona(ids.nuevo(), limpio, tieneMesas = true, orden = sala.siguienteOrdenZona())
             gestion.insertarZona(z)
-            auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.ZONA_CREADA, TipoEntidad.ZONA, z.id, mapOf("despues" to z.nombre)))
+            auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.ZONA_CREADA, TipoEntidad.ZONA, z.id, mapOf("nombre" to z.nombre, "despues" to z.nombre)))
             z
         } else if (antes.nombre == limpio) {
             antes
@@ -64,7 +64,7 @@ class GuardarZona @Inject constructor(
             val z = antes.copy(nombre = limpio)
             gestion.actualizarZona(z)
             auditoria.registrar(
-                nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.ZONA_CAMBIADA, TipoEntidad.ZONA, z.id, mapOf("antes" to antes.nombre, "despues" to z.nombre)),
+                nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.ZONA_CAMBIADA, TipoEntidad.ZONA, z.id, mapOf("nombre" to z.nombre, "antes" to antes.nombre, "despues" to z.nombre)),
             )
             z
         }
@@ -171,14 +171,14 @@ class GuardarMesa @Inject constructor(
         when {
             antes == null -> {
                 gestion.insertarMesa(m)
-                auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.MESA_CREADA, TipoEntidad.MESA, m.id, mapOf("despues" to describir(m, zona))))
+                auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.MESA_CREADA, TipoEntidad.MESA, m.id, mapOf("nombre" to m.nombre, "despues" to describir(m, zona))))
             }
             antes != m -> {
                 gestion.actualizarMesa(m)
                 auditoria.registrar(
                     nuevoEvento(
                         ids, reloj.ahora(), sesion.actor(), TipoEvento.MESA_CAMBIADA, TipoEntidad.MESA, m.id,
-                        mapOf("antes" to describir(antes, sala.zona(antes.zonaId)), "despues" to describir(m, zona)),
+                        mapOf("nombre" to m.nombre, "antes" to describir(antes, sala.zona(antes.zonaId)), "despues" to describir(m, zona)),
                     ),
                 )
             }
@@ -206,7 +206,7 @@ class CrearSerieMesas @Inject constructor(
         nombresSerie(prefijo, desde!!, hasta!!).mapIndexed { i, n ->
             Mesa(ids.nuevo(), zonaId, n, plazas!!, primero + i).also { m ->
                 gestion.insertarMesa(m)
-                auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.MESA_CREADA, TipoEntidad.MESA, m.id, mapOf("despues" to describir(m, zona))))
+                auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.MESA_CREADA, TipoEntidad.MESA, m.id, mapOf("nombre" to m.nombre, "despues" to describir(m, zona))))
             }
         }
     }

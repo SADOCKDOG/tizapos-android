@@ -47,13 +47,13 @@ class SalaCasosTest {
         val ev = e.auditoria.eventos.last()
         assertEquals(TipoEvento.ZONA_CREADA, ev.tipo)
         assertEquals(TipoEntidad.ZONA, ev.tipoEntidad)
-        assertEquals(mapOf("despues" to "Terraza"), ev.datos)
+        assertEquals(mapOf("nombre" to "Terraza", "despues" to "Terraza"), ev.datos)
     }
 
     @Test
     fun `renombrar la zona guarda antes y después, y con nombre repetido no`() = runTest {
         guardarZona(Ejemplos.BARRA.id, "Barra fuera")
-        assertEquals(mapOf("antes" to "Barra", "despues" to "Barra fuera"), e.auditoria.eventos.last().datos)
+        assertEquals(mapOf("nombre" to "Barra fuera", "antes" to "Barra", "despues" to "Barra fuera"), e.auditoria.eventos.last().datos)
         val err = esperaError<ErrorCuenta.DatosNoValidos> { guardarZona(Ejemplos.BARRA.id, "interior") }
         assertEquals(listOf(ErrorCampo("nombre", "ya hay una zona con ese nombre")), err.errores)
     }
@@ -93,7 +93,7 @@ class SalaCasosTest {
     fun `una mesa nueva va al final de su zona`() = runTest {
         val m = guardarMesa(null, "I2", 6, Ejemplos.INTERIOR.id)
         assertEquals(Ejemplos.I1.orden + 1, m.orden)
-        assertEquals(mapOf("despues" to "I2 · 6 plazas · Interior"), e.auditoria.eventos.last().datos)
+        assertEquals(mapOf("nombre" to "I2", "despues" to "I2 · 6 plazas · Interior"), e.auditoria.eventos.last().datos)
     }
 
     @Test
@@ -110,7 +110,7 @@ class SalaCasosTest {
         assertEquals("I9", e.cuenta(c.id).mesaNombre)
         assertEquals(c.version + 1, e.cuenta(c.id).version)
         assertEquals(
-            mapOf("antes" to "I1 · 4 plazas · Interior", "despues" to "I9 · 4 plazas · Interior"),
+            mapOf("nombre" to "I9", "antes" to "I1 · 4 plazas · Interior", "despues" to "I9 · 4 plazas · Interior"),
             e.auditoria.eventos.last().datos,
         )
     }
