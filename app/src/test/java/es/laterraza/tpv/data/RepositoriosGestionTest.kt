@@ -18,6 +18,11 @@ import es.laterraza.tpv.domain.carta.Agotado
 import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.application.ticket.ConsultarTickets
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Zona
 import java.time.DayOfWeek
@@ -190,5 +195,27 @@ class RepositoriosGestionTest {
         assertEquals(antes + 1, cuentas.cuenta("abierta")!!.version)
         assertEquals("I1", cuentas.cuenta("vieja")!!.mesaNombre)
         assertEquals("I9", db.catalog().table(Ejemplos.I1.id)!!.name)
+    }
+
+    @Test
+    fun `renombrar una mesa no cambia el ticket de una cuenta ya cobrada`() = runBlocking<Unit> {
+        val sala = RoomGestionSalaRepository(db)
+        val t4 = Mesa("m-t4", Ejemplos.INTERIOR.id, "T4", 4, 5)
+        sala.insertarMesa(t4)
+        val cuentas = RoomOrderRepository(db, FakeReloj())
+        val ventas = RoomSaleRepository(db)
+        val abierta = Cuenta.deMesa("cuenta-t4", t4, 2, Ejemplos.T0, Ejemplos.ACTOR)
+            .let { it.copy(lineas = listOf(Ejemplos.linea(Ejemplos.CANA).copy(estado = EstadoLinea.SERVIDA))) }
+        cuentas.insertar(abierta)
+        val cobrada = abierta.cobrar("venta-t4", Ejemplos.T0)
+        ventas.registrar(Venta.deCuenta(cobrada, "venta-t4", "T", 1, Ejemplos.T0, Ejemplos.ACTOR, Pago.efectivo(cobrada.total(), Cents.of(20)), Ejemplos.ids()))
+        cuentas.actualizar(cobrada, abierta.version)
+
+        sala.actualizarMesa(t4.copy(nombre = "T10"))
+
+        val reloj = FakeReloj(Ejemplos.T0)
+        val tickets = ConsultarTickets(ventas, cuentas, RoomCatalogRepository(db), reloj).delDia().tickets
+        assertEquals(listOf("Mesa T4"), tickets.map { it.donde })
+        assertEquals("T10", RoomCatalogRepository(db).mesa("m-t4")!!.nombre)
     }
 }
