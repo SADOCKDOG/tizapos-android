@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-10-15 |
-| **Estado** | Propuesta; pendiente de revisión del documento |
+| **Estado** | Aprobada |
 | **Entregable** | El encargado da de alta, edita, ordena, da de baja y recupera zonas y mesas desde Gestión, sin perder histórico |
 | **Depende de** | Formatos maestros, bajas y trazabilidad (`2026-10-14-formatos-maestros-bajas-trazabilidad-design.md`), rama `feat/gestion-carta` (PR #1) |
 | **Rama** | `feat/gestion-sala`, sacada de `feat/gestion-carta` |
