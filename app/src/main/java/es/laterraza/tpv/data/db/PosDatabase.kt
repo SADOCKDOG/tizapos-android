@@ -65,10 +65,12 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         SettingEntity::class,
         // Nombres de formato maestros (versión 3)
         FormatNameEntity::class,
+        // Datos del bar (versión 5)
+        IssuerVersionEntity::class,
     ],
     // Versión 4: la cuenta guarda el nombre de su mesa (ver `MIGRACION_3_4`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -80,6 +82,7 @@ abstract class PosDatabase : RoomDatabase() {
     abstract fun fiscalRecords(): FiscalRecordDao
     abstract fun outbox(): OutboxDao
     abstract fun gestion(): GestionDao
+    abstract fun issuers(): IssuerDao
 
     companion object {
         private const val NOMBRE_BASE = "terraza.db"
@@ -118,7 +121,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // motivo del comentario de esta clase. La diferencia es que
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5)
                     .build()
                     .also { instancia = it }
             }

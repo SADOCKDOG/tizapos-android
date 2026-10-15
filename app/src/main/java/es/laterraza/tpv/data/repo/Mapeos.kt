@@ -224,6 +224,7 @@ internal fun Venta.aEntidad() = SaleEntity(
     shiftId = null,
     fiscalRecordId = null,
     syncState = SyncState.PENDING.value,
+    issuerId = emisorId,
 )
 
 internal fun LineaVenta.aEntidad(ventaId: String) = SaleLineEntity(
@@ -288,4 +289,5 @@ internal fun SaleEntity.aDominio(lineas: List<SaleLineEntity>, pagos: List<SaleP
     dispositivoId = deviceId,
     lineas = lineas.map { it.aDominio() },
     pago = pagos.first().aDominio(),
+    emisorId = issuerId,
 )

@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import es.laterraza.tpv.data.db.MIGRACION_1_2
 import es.laterraza.tpv.data.db.MIGRACION_2_3
 import es.laterraza.tpv.data.db.MIGRACION_3_4
+import es.laterraza.tpv.data.db.MIGRACION_4_5
 import es.laterraza.tpv.data.db.PosDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -186,6 +187,24 @@ class MigracionTest {
 
         fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
         assertEquals(listOf("de-barra:NULL", "de-mesa:I3"), texto("SELECT id || ':' || COALESCE(table_name, 'NULL') FROM orders ORDER BY id"))
+        db.close()
+    }
+
+    @Test
+    fun `de la 4 a la 5 las ventas quedan sin emisor y la tabla de emisores vacía`() {
+        ayudante.createDatabase(nombre, 4).apply {
+            execSQL(
+                "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, employee_id, device_id, shift_id, fiscal_record_id, sync_state) " +
+                    "VALUES ('venta','T-1',0,'cobrada','serie',1,1636,164,1800,'EMITIDA','e','d',NULL,NULL,'PENDIENTE')",
+            )
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 5, true, MIGRACION_4_5)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(listOf("venta:NULL"), texto("SELECT id || ':' || COALESCE(issuer_id, 'NULL') FROM sales"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM issuer_versions"))
         db.close()
     }
 }

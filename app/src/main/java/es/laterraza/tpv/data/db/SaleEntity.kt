@@ -49,6 +49,7 @@ import androidx.room.PrimaryKey
         // El arqueo lista las ventas de un turno; sin este índice sería un
         // escaneo completo de la tabla en cada cierre.
         Index(value = ["shift_id"]),
+        Index(value = ["issuer_id"]),
     ],
 )
 data class SaleEntity(
@@ -119,4 +120,7 @@ data class SaleEntity(
     /** Estado de la sincronización con el servidor. Ver `SyncState`. */
     @ColumnInfo(name = "sync_state")
     val syncState: String,
+
+    /** Versión del emisor vigente al cobrar (`issuer_versions.id`); NULL en las ventas anteriores a la versión 5. */
+    @ColumnInfo(name = "issuer_id") val issuerId: String? = null,
 )
