@@ -134,4 +134,18 @@ class InicializadorTest {
         assertEquals(1, sinMesas.size)
         assertTrue(sinMesas.single().isActive)
     }
+
+    @Test
+    fun `una sala montada a mano antes de la carta no recarga la semilla`() = runBlocking<Unit> {
+        Inicializador(db, SemillaVacia()).asegurarDatos()
+        db.catalog().insertAreas(
+            listOf(es.laterraza.tpv.data.db.DiningAreaEntity("zona-a-mano", "Patio", hasTables = true, sortOrder = 5)),
+        )
+        val semilla = SemillaContada()
+
+        Inicializador(db, semilla).asegurarDatos()
+
+        assertEquals(0, semilla.veces)
+        assertEquals(0, db.catalog().countProducts())
+    }
 }

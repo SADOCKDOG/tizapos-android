@@ -21,8 +21,11 @@ class Inicializador @Inject constructor(
 ) {
     suspend fun asegurarDatos(): Unit = db.withTransaction {
         DatosDeReferencia.cargar(db)
-        // Solo la primera vez: en cuanto hay un producto, la carta es del bar.
-        if (db.catalog().countProducts() == 0) semilla.cargar(db)
+        // Solo la primera vez: en cuanto hay un producto o una zona con mesas (aunque esté
+        // dada de baja), la carta y la sala son del bar.
+        val catalogo = db.catalog()
+        val salaMontada = catalogo.allAreas().any { it.hasTables }
+        if (catalogo.countProducts() == 0 && !salaMontada) semilla.cargar(db)
         DatosDeReferencia.asegurarBarra(db)
     }
 }
