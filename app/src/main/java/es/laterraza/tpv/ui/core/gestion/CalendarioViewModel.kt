@@ -18,6 +18,9 @@ data class VistaCalendario(
     val carta: CartaGestion? = null,
     val elegida: String? = null,
     val ficha: Franja? = null,
+    /** La ficha tal como se abrió, para saber si hay cambios que descartar. */
+    val original: Franja? = null,
+    val descartar: Boolean = false,
     val errores: List<ErrorCampo> = emptyList(),
 ) {
     val franja: Franja? get() = elegida?.let { calendario?.franja(it) }
@@ -35,25 +38,34 @@ class CalendarioViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     fun elegir(franjaId: String) { local.value = local.value.copy(elegida = franjaId) }
 
     fun editar(franjaId: String) {
-        local.value = local.value.copy(elegida = franjaId, ficha = estado.value.calendario?.franja(franjaId), errores = emptyList())
+        val f = estado.value.calendario?.franja(franjaId)
+        local.value = local.value.copy(elegida = franjaId, ficha = f, original = f, descartar = false, errores = emptyList())
     }
 
     fun nueva() {
-        local.value = local.value.copy(
-            ficha = Franja("", "", Franja.TODOS_LOS_DIAS, 13 * 60, 16 * 60, conCocina = true),
-            errores = emptyList(),
-        )
+        val f = Franja("", "", Franja.TODOS_LOS_DIAS, 13 * 60, 16 * 60, conCocina = true)
+        local.value = local.value.copy(ficha = f, original = f, descartar = false, errores = emptyList())
     }
 
     fun cambiarFicha(f: Franja) { local.value = local.value.copy(ficha = f, errores = emptyList()) }
 
-    fun cerrarFicha() { local.value = local.value.copy(ficha = null, errores = emptyList()) }
+    fun cerrarFicha() { local.value = local.value.copy(ficha = null, original = null, descartar = false, errores = emptyList()) }
+
+    fun pedirCerrarFicha() {
+        val v = local.value
+        if (v.ficha != null && v.ficha != v.original) local.value = v.copy(descartar = true) else cerrarFicha()
+    }
+
+    fun seguirEditando() { local.value = local.value.copy(descartar = false) }
+
+    fun descartarFicha() = cerrarFicha()
 
     fun guardarFicha() = lanzar {
         val f = local.value.ficha ?: return@lanzar
         try {
             val guardada = casos.guardarFranja(f)
-            local.value = local.value.copy(ficha = null, errores = emptyList(), elegida = guardada.id)
+            local.value = local.value.copy(ficha = null, original = null, descartar = false, errores = emptyList(), elegida = guardada.id)
+            avisar("Franja guardada")
         } catch (e: ErrorCuenta.DatosNoValidos) {
             local.value = local.value.copy(errores = e.errores)
         } catch (e: ErrorCuenta.FranjasSePisan) {

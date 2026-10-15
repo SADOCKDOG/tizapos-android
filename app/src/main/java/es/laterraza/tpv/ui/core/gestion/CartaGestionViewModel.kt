@@ -2,9 +2,11 @@ package es.laterraza.tpv.ui.core.gestion
 
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.CartaGestion
+import es.laterraza.tpv.application.gestion.platosQueUsan
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.carta.avisos
 import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -14,6 +16,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
+enum class TipoBaja { PLATO, FAMILIA, FORMATO }
+
+sealed interface DialogoCarta {
+    data class ConfirmarBaja(val tipo: TipoBaja, val id: String, val nombre: String, val detalle: String?) : DialogoCarta
+    data class NoSePuede(val titulo: String, val vinculos: List<String>, val queHacer: String) : DialogoCarta
+    data class Descartar(val nombre: String) : DialogoCarta
+    data class ConfirmarRenombre(val id: String, val antes: String, val despues: String, val platos: Int) : DialogoCarta
+}
+
+/** Ficha de nombre de familia o de maestro de formato. */
+data class EdicionNombre(val tipo: TipoBaja, val id: String?, val original: String, val texto: String)
+
 data class VistaCartaGestion(
     val carta: CartaGestion? = null,
     val familiaId: String? = null,
@@ -21,6 +35,13 @@ data class VistaCartaGestion(
     val errores: List<ErrorCampo> = emptyList(),
     /** Platos agotados ahora: se marcan y se quitan desde aquí aunque la sesión no pase por la Cuenta. */
     val agotados: Set<String> = emptySet(),
+    /** El borrador tal como se abrió la ficha, para saber si hay cambios que descartar. */
+    val original: BorradorPlato? = null,
+    /** Avisos que no impiden guardar (p. ej. coste mayor que el precio). */
+    val avisos: List<ErrorCampo> = emptyList(),
+    val dialogo: DialogoCarta? = null,
+    val edicionNombre: EdicionNombre? = null,
+    val verFormatos: Boolean = false,
 ) {
     /**
      * El plato de la ficha se muestra con todos sus formatos dados de baja: al guardarlo se
@@ -73,28 +94,145 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
                 10, listOf(BorradorFormato(null, maestro?.id.orEmpty(), "")), emptySet(),
             )
         }
-        local.value = local.value.copy(borrador = b, errores = emptyList())
+        local.value = local.value.copy(borrador = b, original = b, avisos = b.avisos(), errores = emptyList())
     }
 
-    fun cerrarFicha() { local.value = local.value.copy(borrador = null, errores = emptyList()) }
+    private fun fijar(cambio: (VistaCartaGestion) -> VistaCartaGestion) { local.value = cambio(local.value) }
 
-    fun cambiarBorrador(b: BorradorPlato) { local.value = local.value.copy(borrador = b) }
+    private fun nombreDe(tipo: TipoBaja, id: String): String? {
+        val c = estado.value.carta ?: return null
+        return when (tipo) {
+            TipoBaja.PLATO -> c.platos.firstOrNull { it.producto.id == id }?.producto?.nombre
+            TipoBaja.FAMILIA -> c.familias.firstOrNull { it.familia.id == id }?.familia?.nombre
+            TipoBaja.FORMATO -> c.nombresFormato.firstOrNull { it.id == id }?.nombre
+        }
+    }
+
+    private fun noSePuede(e: ErrorCuenta.EnUso) =
+        fijar { it.copy(dialogo = DialogoCarta.NoSePuede(e.titulo, e.vinculos, e.queHacer)) }
+
+    fun pedirBaja(tipo: TipoBaja, id: String) = lanzar {
+        val nombre = nombreDe(tipo, id) ?: return@lanzar
+        val detalle = when (tipo) {
+            TipoBaja.PLATO -> casos.calendario.calendario().normales
+                .filter { id !in it.noDisponibles }
+                .map { it.nombre }
+                .takeIf { it.isNotEmpty() }
+                ?.let { "Se ofrece ahora en " + it.dropLast(1).joinToString(", ").let { a -> if (a.isEmpty()) it.last() else "$a y ${it.last()}" } }
+            TipoBaja.FORMATO -> "No lo usa ningún plato activo"
+            TipoBaja.FAMILIA -> null
+        }
+        fijar { it.copy(dialogo = DialogoCarta.ConfirmarBaja(tipo, id, nombre, detalle)) }
+    }
+
+    fun confirmarBaja() = lanzar {
+        val d = local.value.dialogo as? DialogoCarta.ConfirmarBaja ?: return@lanzar
+        fijar { it.copy(dialogo = null) }
+        try {
+            when (d.tipo) {
+                TipoBaja.PLATO -> casos.darDeBajaPlato(d.id)
+                TipoBaja.FAMILIA -> casos.darDeBajaFamilia(d.id)
+                TipoBaja.FORMATO -> casos.darDeBajaNombreFormato(d.id)
+            }
+            avisar(
+                when (d.tipo) {
+                    TipoBaja.PLATO -> "Plato dado de baja"
+                    TipoBaja.FAMILIA -> "Familia dada de baja"
+                    TipoBaja.FORMATO -> "Formato dado de baja"
+                },
+            )
+        } catch (e: ErrorCuenta.EnUso) {
+            noSePuede(e)
+        }
+    }
+
+    fun cerrarDialogo() = fijar { it.copy(dialogo = null) }
+
+    fun cerrarFicha() = fijar { it.copy(borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null) }
+
+    fun pedirCerrarFicha() {
+        val v = local.value
+        val n = v.edicionNombre
+        if (v.borrador != null && v.borrador != v.original) {
+            fijar { it.copy(dialogo = DialogoCarta.Descartar(v.original?.nombre?.ifBlank { null } ?: "el plato nuevo")) }
+        } else if (n != null && n.texto != n.original) {
+            fijar { it.copy(dialogo = DialogoCarta.Descartar(n.original.ifBlank { "el nombre nuevo" })) }
+        } else {
+            descartar()
+        }
+    }
+
+    fun descartar() = fijar {
+        it.copy(borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null, edicionNombre = null)
+    }
+
+    fun cambiarBorrador(b: BorradorPlato) = fijar { it.copy(borrador = b, avisos = b.avisos()) }
 
     fun guardar() = lanzar {
         val b = local.value.borrador ?: return@lanzar
         try {
             casos.guardarPlato(b)
             cerrarFicha()
+            avisar("Plato guardado")
         } catch (e: ErrorCuenta.DatosNoValidos) {
-            local.value = local.value.copy(errores = e.errores.map(::paraLaPantalla))
+            fijar { it.copy(errores = e.errores.map(::paraLaPantalla)) }
+        } catch (e: ErrorCuenta.EnUso) {
+            noSePuede(e)
         }
     }
 
-    fun darDeBaja(id: String) = lanzar { casos.darDeBajaPlato(id) }
-    fun recuperar(id: String) = lanzar { casos.recuperarPlato(id) }
+    fun recuperar(id: String) = lanzar {
+        try { casos.recuperarPlato(id); avisar("Plato recuperado") } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
+    }
+
     fun marcarAgotado(id: String, nombre: String) = lanzar { casos.marcarAgotado(id, nombre) }
     fun quitarAgotado(id: String, nombre: String) = lanzar { casos.quitarAgotado(id, nombre) }
-    fun guardarFamilia(id: String?, nombre: String) = lanzar { casos.guardarFamilia(id, nombre) }
-    fun bajaFamilia(id: String) = lanzar { casos.darDeBajaFamilia(id) }
-    fun recuperarFamilia(id: String) = lanzar { casos.recuperarFamilia(id) }
+
+    fun recuperarFamilia(id: String) = lanzar {
+        try { casos.recuperarFamilia(id); avisar("Familia recuperada") } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
+    }
+
+    fun recuperarFormato(id: String) = lanzar { casos.recuperarNombreFormato(id); avisar("Formato recuperado") }
+    fun moverFormato(id: String, arriba: Boolean) = lanzar { casos.moverNombreFormato(id, arriba) }
+    fun abrirFormatos() = fijar { it.copy(verFormatos = true) }
+    fun cerrarFormatos() = fijar { it.copy(verFormatos = false) }
+
+    fun editarNombre(tipo: TipoBaja, id: String?) {
+        val actual = id?.let { nombreDe(tipo, it) }.orEmpty()
+        fijar { it.copy(edicionNombre = EdicionNombre(tipo, id, actual, actual), errores = emptyList()) }
+    }
+
+    fun cambiarNombre(texto: String) = fijar { v -> v.copy(edicionNombre = v.edicionNombre?.copy(texto = texto)) }
+
+    fun guardarNombre() = lanzar {
+        val n = local.value.edicionNombre ?: return@lanzar
+        val carta = estado.value.carta
+        if (n.tipo == TipoBaja.FORMATO && n.id != null && n.texto.trim() != n.original && carta != null) {
+            val usan = platosQueUsan(carta, n.id).size
+            if (usan > 0) {
+                fijar { it.copy(dialogo = DialogoCarta.ConfirmarRenombre(n.id, n.original, n.texto.trim(), usan)) }
+                return@lanzar
+            }
+        }
+        escribirNombre(n)
+    }
+
+    fun confirmarRenombre() = lanzar {
+        val n = local.value.edicionNombre ?: return@lanzar
+        fijar { it.copy(dialogo = null) }
+        escribirNombre(n)
+    }
+
+    private suspend fun escribirNombre(n: EdicionNombre) {
+        try {
+            when (n.tipo) {
+                TipoBaja.FAMILIA -> { casos.guardarFamilia(n.id, n.texto); avisar("Familia guardada") }
+                TipoBaja.FORMATO -> { casos.guardarNombreFormato(n.id, n.texto); avisar("Formato guardado") }
+                TipoBaja.PLATO -> Unit
+            }
+            fijar { it.copy(edicionNombre = null, errores = emptyList()) }
+        } catch (e: ErrorCuenta.DatosNoValidos) {
+            fijar { it.copy(errores = e.errores) }
+        }
+    }
 }

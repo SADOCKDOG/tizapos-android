@@ -3,6 +3,8 @@ package es.laterraza.tpv.ui.core.gestion
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.AVISO_COSTE
+import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.test.runTest
@@ -90,5 +92,68 @@ class CartaGestionViewModelTest {
         vm.quitarAgotado(plato.id, plato.nombre)
         assertTrue(plato.id !in vm.estado.value.agotados)
         assertNull(e.agotados.vigente(plato.id, e.reloj.ts))
+    }
+
+    @Test
+    fun `pedir la baja de un plato abre la confirmación con las franjas`() = runTest {
+        vm.pedirBaja(TipoBaja.PLATO, Ejemplos.SECRETO.id)
+        val d = vm.estado.value.dialogo as DialogoCarta.ConfirmarBaja
+        assertEquals("Secreto ibérico", d.nombre)
+        assertTrue(d.detalle!!.startsWith("Se ofrece ahora en "))
+    }
+
+    @Test
+    fun `confirmar la baja bloqueada abre No se puede`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        e.anadir(c.id, c.version, Ejemplos.SECRETO.id, Ejemplos.SECRETO.formatos[0].id)
+        vm.pedirBaja(TipoBaja.PLATO, Ejemplos.SECRETO.id)
+        vm.confirmarBaja()
+        val d = vm.estado.value.dialogo as DialogoCarta.NoSePuede
+        assertEquals("No se puede dar de baja «Secreto ibérico»", d.titulo)
+        assertEquals(listOf("está en la cuenta abierta de la mesa I1 (1 línea)"), d.vinculos)
+    }
+
+    @Test
+    fun `la baja confirmada avisa en breve`() = runTest {
+        vm.pedirBaja(TipoBaja.PLATO, Ejemplos.SECRETO.id)
+        vm.confirmarBaja()
+        assertNull(vm.estado.value.dialogo)
+        assertEquals("Plato dado de baja", vm.mensaje.value)
+    }
+
+    @Test
+    fun `cerrar la ficha sin cambios no pregunta y con cambios pide descartar`() = runTest {
+        vm.editar(Ejemplos.SECRETO.id)
+        vm.pedirCerrarFicha()
+        assertNull(vm.estado.value.borrador)
+        vm.editar(Ejemplos.SECRETO.id)
+        vm.cambiarBorrador(vm.estado.value.borrador!!.copy(nombre = "Secreto ibérico asado"))
+        vm.pedirCerrarFicha()
+        assertEquals(DialogoCarta.Descartar("Secreto ibérico"), vm.estado.value.dialogo)
+        vm.descartar()
+        assertNull(vm.estado.value.borrador)
+        assertNull(vm.estado.value.dialogo)
+    }
+
+    @Test
+    fun `renombrar un maestro en uso pide confirmación`() = runTest {
+        vm.editarNombre(TipoBaja.FORMATO, "fn-plato")
+        vm.cambiarNombre("Ración grande")
+        vm.guardarNombre()
+        assertEquals(DialogoCarta.ConfirmarRenombre("fn-plato", "Plato", "Ración grande", 1), vm.estado.value.dialogo)
+        vm.confirmarRenombre()
+        assertEquals("Ración grande", vm.estado.value.carta!!.nombresFormato.first { it.id == "fn-plato" }.nombre)
+        assertEquals("Formato guardado", vm.mensaje.value)
+    }
+
+    @Test
+    fun `guardar con coste alto avisa pero guarda`() = runTest {
+        vm.editar(Ejemplos.SECRETO.id)
+        val b = vm.estado.value.borrador!!
+        vm.cambiarBorrador(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(coste = "99") else f }))
+        assertEquals(listOf(ErrorCampo("formato.0.coste", AVISO_COSTE)), vm.estado.value.avisos)
+        vm.guardar()
+        assertNull(vm.estado.value.borrador)
+        assertEquals("Plato guardado", vm.mensaje.value)
     }
 }

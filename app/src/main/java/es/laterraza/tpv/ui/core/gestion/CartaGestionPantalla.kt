@@ -106,7 +106,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                 )
                 OutlinedButton(onClick = { familiaEditada = familia.familia.id to familia.familia.nombre }) { Text("Cambiar nombre") }
                 if (familia.activa) {
-                    OutlinedButton(onClick = { vm.bajaFamilia(familia.familia.id) }) { Text("Dar de baja la familia") }
+                    OutlinedButton(onClick = { vm.pedirBaja(TipoBaja.FAMILIA, familia.familia.id) }) { Text("Dar de baja la familia") }
                 } else {
                     OutlinedButton(onClick = { vm.recuperarFamilia(familia.familia.id) }) { Text("Recuperar la familia") }
                 }
@@ -135,7 +135,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                                 TextButton(onClick = { vm.marcarAgotado(p.producto.id, p.producto.nombre) }) { Text("Marcar agotado") }
                             }
                         }
-                        if (p.activo) TextButton(onClick = { vm.darDeBaja(p.producto.id) }) { Text("Dar de baja") }
+                        if (p.activo) TextButton(onClick = { vm.pedirBaja(TipoBaja.PLATO, p.producto.id) }) { Text("Dar de baja") }
                         else TextButton(onClick = { vm.recuperar(p.producto.id) }) { Text("Recuperar") }
                     }
                 }
@@ -153,7 +153,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
             confirmButton = {
                 TextButton(
                     enabled = texto.isNotBlank(),
-                    onClick = { vm.guardarFamilia(id, texto); familiaEditada = null },
+                    onClick = { vm.editarNombre(TipoBaja.FAMILIA, id); vm.cambiarNombre(texto); vm.guardarNombre(); familiaEditada = null },
                 ) { Text("Guardar") }
             },
             dismissButton = { TextButton(onClick = { familiaEditada = null }) { Text("Cancelar") } },

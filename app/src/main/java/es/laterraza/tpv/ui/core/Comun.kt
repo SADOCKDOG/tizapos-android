@@ -67,6 +67,11 @@ abstract class VistaModeloBase : ViewModel() {
         _mensaje.value = null
     }
 
+    /** Aviso breve tras una acción que ha ido bien («Plato guardado»). */
+    protected fun avisar(texto: String) {
+        _mensaje.value = texto
+    }
+
     /**
      * Ejecuta un caso de uso. Un `ErrorCuenta` acaba en `mensaje`; cualquier
      * otra excepción se registra y se avisa con un texto genérico, para que un

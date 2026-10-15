@@ -6,6 +6,7 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -53,5 +54,18 @@ class CalendarioViewModelTest {
         vm.elegir(TODO_EL_DIA.id)
         vm.cambiarFamilia(Ejemplos.SECRETO.familiaId, true)
         assertTrue(e.calendario.calendario().franja(TODO_EL_DIA.id)!!.noDisponibles.none { it == Ejemplos.SECRETO.id })
+    }
+
+    @Test
+    fun `la ficha de franja pide descartar solo si hay cambios`() = runTest {
+        vm.nueva()
+        vm.pedirCerrarFicha()
+        assertNull(vm.estado.value.ficha)
+        vm.nueva()
+        vm.cambiarFicha(vm.estado.value.ficha!!.copy(nombre = "Tardes"))
+        vm.pedirCerrarFicha()
+        assertTrue(vm.estado.value.descartar)
+        vm.descartarFicha()
+        assertNull(vm.estado.value.ficha)
     }
 }
