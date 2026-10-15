@@ -7,6 +7,8 @@ import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.avisos
+import es.laterraza.tpv.domain.carta.bloqueoBajaNombreFormato
+import es.laterraza.tpv.domain.carta.enUso
 import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -113,6 +115,10 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     fun pedirBaja(tipo: TipoBaja, id: String) = lanzar {
         val nombre = nombreDe(tipo, id) ?: return@lanzar
+        if (tipo == TipoBaja.FORMATO) {
+            val carta = estado.value.carta ?: return@lanzar
+            bloqueoBajaNombreFormato(id, platosQueUsan(carta, id))?.let { noSePuede(it.enUso(nombre)); return@lanzar }
+        }
         val detalle = when (tipo) {
             TipoBaja.PLATO -> casos.calendario.calendario().normales
                 .filter { id !in it.noDisponibles }
@@ -134,13 +140,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
                 TipoBaja.FAMILIA -> casos.darDeBajaFamilia(d.id)
                 TipoBaja.FORMATO -> casos.darDeBajaNombreFormato(d.id)
             }
-            avisar(
-                when (d.tipo) {
-                    TipoBaja.PLATO -> "Plato dado de baja"
-                    TipoBaja.FAMILIA -> "Familia dada de baja"
-                    TipoBaja.FORMATO -> "Formato dado de baja"
-                },
-            )
+            avisar("${d.nombre} dado de baja")
         } catch (e: ErrorCuenta.EnUso) {
             noSePuede(e)
         }
@@ -173,7 +173,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         try {
             casos.guardarPlato(b)
             cerrarFicha()
-            avisar("Plato guardado")
+            avisar("${b.nombre.trim()} guardado")
         } catch (e: ErrorCuenta.DatosNoValidos) {
             fijar { it.copy(errores = e.errores.map(::paraLaPantalla)) }
         } catch (e: ErrorCuenta.EnUso) {
@@ -182,17 +182,23 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     }
 
     fun recuperar(id: String) = lanzar {
-        try { casos.recuperarPlato(id); avisar("Plato recuperado") } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
+        val nombre = nombreDe(TipoBaja.PLATO, id).orEmpty()
+        try { casos.recuperarPlato(id); avisar("$nombre recuperado") } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
     }
 
     fun marcarAgotado(id: String, nombre: String) = lanzar { casos.marcarAgotado(id, nombre) }
     fun quitarAgotado(id: String, nombre: String) = lanzar { casos.quitarAgotado(id, nombre) }
 
     fun recuperarFamilia(id: String) = lanzar {
-        try { casos.recuperarFamilia(id); avisar("Familia recuperada") } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
+        val nombre = nombreDe(TipoBaja.FAMILIA, id).orEmpty()
+        try { casos.recuperarFamilia(id); avisar("$nombre recuperado") } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
     }
 
-    fun recuperarFormato(id: String) = lanzar { casos.recuperarNombreFormato(id); avisar("Formato recuperado") }
+    fun recuperarFormato(id: String) = lanzar {
+        val nombre = nombreDe(TipoBaja.FORMATO, id).orEmpty()
+        casos.recuperarNombreFormato(id)
+        avisar("$nombre recuperado")
+    }
     fun moverFormato(id: String, arriba: Boolean) = lanzar { casos.moverNombreFormato(id, arriba) }
     fun abrirFormatos() = fijar { it.copy(verFormatos = true) }
     fun cerrarFormatos() = fijar { it.copy(verFormatos = false) }
@@ -226,8 +232,8 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     private suspend fun escribirNombre(n: EdicionNombre) {
         try {
             when (n.tipo) {
-                TipoBaja.FAMILIA -> { casos.guardarFamilia(n.id, n.texto); avisar("Familia guardada") }
-                TipoBaja.FORMATO -> { casos.guardarNombreFormato(n.id, n.texto); avisar("Formato guardado") }
+                TipoBaja.FAMILIA -> { casos.guardarFamilia(n.id, n.texto); avisar("${n.texto.trim()} guardado") }
+                TipoBaja.FORMATO -> { casos.guardarNombreFormato(n.id, n.texto); avisar("${n.texto.trim()} guardado") }
                 TipoBaja.PLATO -> Unit
             }
             fijar { it.copy(edicionNombre = null, errores = emptyList()) }

@@ -118,7 +118,7 @@ class CartaGestionViewModelTest {
         vm.pedirBaja(TipoBaja.PLATO, Ejemplos.SECRETO.id)
         vm.confirmarBaja()
         assertNull(vm.estado.value.dialogo)
-        assertEquals("Plato dado de baja", vm.mensaje.value)
+        assertEquals("Secreto ibérico dado de baja", vm.mensaje.value)
     }
 
     @Test
@@ -143,7 +143,15 @@ class CartaGestionViewModelTest {
         assertEquals(DialogoCarta.ConfirmarRenombre("fn-plato", "Plato", "Ración grande", 1), vm.estado.value.dialogo)
         vm.confirmarRenombre()
         assertEquals("Ración grande", vm.estado.value.carta!!.nombresFormato.first { it.id == "fn-plato" }.nombre)
-        assertEquals("Formato guardado", vm.mensaje.value)
+        assertEquals("Ración grande guardado", vm.mensaje.value)
+    }
+
+    @Test
+    fun `pedir la baja de un maestro en uso abre No se puede sin confirmar`() = runTest {
+        vm.pedirBaja(TipoBaja.FORMATO, "fn-plato")
+        val d = vm.estado.value.dialogo as DialogoCarta.NoSePuede
+        assertEquals("No se puede dar de baja «Plato»", d.titulo)
+        assertTrue(d.vinculos.single().startsWith("lo usa"))
     }
 
     @Test
@@ -154,6 +162,6 @@ class CartaGestionViewModelTest {
         assertEquals(listOf(ErrorCampo("formato.0.coste", AVISO_COSTE)), vm.estado.value.avisos)
         vm.guardar()
         assertNull(vm.estado.value.borrador)
-        assertEquals("Plato guardado", vm.mensaje.value)
+        assertEquals("Secreto ibérico guardado", vm.mensaje.value)
     }
 }
