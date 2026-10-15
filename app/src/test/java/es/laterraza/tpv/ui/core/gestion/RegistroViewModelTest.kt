@@ -74,4 +74,12 @@ class RegistroViewModelTest {
         assertEquals(true, tipos.size >= 22)
         tipos.forEach { assertNotEquals(it, queEs(it)) }
     }
+
+    @Test
+    fun `los eventos de formatos se leen en español`() {
+        assertEquals("Formato nuevo", queEs(TipoEvento.NOMBRE_FORMATO_CREADO))
+        assertEquals("Formato cambiado", queEs(TipoEvento.NOMBRE_FORMATO_CAMBIADO))
+        assertEquals("Formato dado de baja", queEs(TipoEvento.NOMBRE_FORMATO_BAJA))
+        assertEquals("Formato recuperado", queEs(TipoEvento.NOMBRE_FORMATO_RECUPERADO))
+    }
 }
