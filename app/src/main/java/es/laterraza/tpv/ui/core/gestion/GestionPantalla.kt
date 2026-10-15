@@ -38,11 +38,11 @@ import kotlinx.coroutines.delay
 enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), REGISTRO("Registro"), DATOS_BAR("Datos del bar") }
 
 @Composable
-fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, alVolver: () -> Unit) {
+fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val errores by vm.erroresPin.collectAsStateWithLifecycle()
     val ocupado by vm.verificando.collectAsStateWithLifecycle()
-    var pestana by remember { mutableStateOf(Pestana.CARTA) }
+    var pestana by remember(pestanaInicial) { mutableStateOf(pestanaInicial) }
     val avisos = remember { SnackbarHostState() }
 
     // El ViewModel vive tanto como la actividad: al entrar otra vez se recalcula el paso.

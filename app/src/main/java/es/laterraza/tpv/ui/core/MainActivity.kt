@@ -31,6 +31,7 @@ import es.laterraza.tpv.ui.core.gestion.CartaGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.EmisorGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.GestionPantalla
 import es.laterraza.tpv.ui.core.gestion.GestionViewModel
+import es.laterraza.tpv.ui.core.gestion.Pestana
 import es.laterraza.tpv.ui.core.gestion.RegistroViewModel
 import es.laterraza.tpv.ui.core.gestion.SalaGestionViewModel
 import es.laterraza.tpv.ui.core.sala.SalaPantalla
@@ -94,7 +95,7 @@ class MainActivity : ComponentActivity() {
     private fun Core(casos: CasosCore) {
         val navegacion = remember { vistaModelo { Navegacion() } }
         val sala = remember {
-            vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra) }
+            vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra, casos.gestion.consultarEmisor) }
         }
         val cuenta = remember {
             vistaModelo {
@@ -132,7 +133,8 @@ class MainActivity : ComponentActivity() {
                     tickets.entrar()
                     navegacion.ir(Destino.Tickets)
                 },
-                alGestion = { navegacion.ir(Destino.Gestion) },
+                alGestion = { navegacion.ir(Destino.Gestion()) },
+                alDatosFiscales = { navegacion.ir(Destino.Gestion(Pestana.DATOS_BAR)) },
                 // Todo está ya en la base: cerrar es como salir con «Atrás», sin forzar la detención.
                 alSalir = ::finishAndRemoveTask,
             )
@@ -141,7 +143,7 @@ class MainActivity : ComponentActivity() {
                 alVolver = navegacion::volver,
                 alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
             )
-            Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, alVolver = navegacion::volver)
+            is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
             is Destino.Cuenta -> CuentaPantalla(
                 vm = cuenta,
                 cuentaId = d.cuentaId,
