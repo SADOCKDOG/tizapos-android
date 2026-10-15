@@ -1,6 +1,8 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,7 +47,11 @@ fun PermisosPantalla(vm: GestionViewModel) {
                             valor, { v -> alCambiar(v.filter { it.isDigit() }.take(6)) }, label = { Text(etiqueta) },
                             singleLine = true, isError = error != null, supportingText = error?.let { { Text(it) } },
                             visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.NumberPassword,
+                                imeAction = if (i == 2) ImeAction.Done else ImeAction.Next,
+                            ),
+                            keyboardActions = KeyboardActions(onDone = { if (!ocupado) vm.cambiarPin(actual, nuevo, repetido) }),
                         )
                     }
                 }

@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,15 +77,20 @@ class MainActivity : ComponentActivity() {
                         Arranque.Fallo(e.message ?: e.javaClass.simpleName)
                     }
                 }
-                when (val a = arranque) {
-                    Arranque.Esperando -> Cargando()
-                    is Arranque.Fallo -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            "No se ha podido arrancar. ${a.motivo}",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
+                // Con edge-to-edge, adjustResize ya no encoge la ventana: el teclado taparía
+                // los campos. Se encoge aquí, para toda la app; los Scaffold de dentro ven el
+                // teclado como consumido y no suman otra vez la barra de navegación.
+                Box(Modifier.fillMaxSize().imePadding()) {
+                    when (val a = arranque) {
+                        Arranque.Esperando -> Cargando()
+                        is Arranque.Fallo -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                "No se ha podido arrancar. ${a.motivo}",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                        is Arranque.Listo -> Core(a.casos)
                     }
-                    is Arranque.Listo -> Core(a.casos)
                 }
             }
         }

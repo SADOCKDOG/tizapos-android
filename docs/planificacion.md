@@ -85,11 +85,16 @@ Especificación: [diseño de la fase 1](superpowers/specs/2026-10-10-fase1-carta
 - [x] Firma de release desde `keystore.properties`, fuera de git. Ver
       [desarrollo](desarrollo.md#firmar-release)
 - [x] 494 pruebas en verde en debug y 482 en release
-- [ ] **Instalar release en la tablet** (`es.laterraza.tpv`, otra app con su
-      base vacía): copiar antes `carta-sala.json` a su carpeta externa, que es
-      de donde salen zonas, mesas, puestos, pases y carta; después, el
-      encargado rellena Datos del bar y crea su PIN, y se repite el recorrido
-      de Sala, Cuenta y Cobro con SQLCipher y R8
+- [x] **Release instalado en la tablet** (`es.laterraza.tpv`) y validado con la
+      primera venta real, T-000001: el encargado rellenó Datos del bar y creó
+      su PIN, y el recorrido de Sala, Cuenta y Cobro funciona con SQLCipher y
+      R8. Desde aquí release **solo se actualiza instalando encima**: nunca se
+      desinstala ni se borran sus datos
+- [x] Teclado en pantalla: la app se encoge para que no tape los campos,
+      «Siguiente» pasa al campo siguiente y Enter en el último guarda. En
+      Cobrar, Anular e Invitar, Enter solo cierra el teclado
+- [x] Carta en Cuenta: nombres de hasta 3 líneas en cada tarjeta y familias
+      en varias filas
 
 Detalles menores que se dejaron para más adelante:
 

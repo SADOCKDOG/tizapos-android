@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,7 +45,7 @@ fun EmisorGestionPantalla(vm: EmisorGestionViewModel) {
             Campo("NIF (DNI o NIE)", b.nif, v.errores.de("nif"), Modifier.fillMaxWidth()) { vm.cambiar(b.copy(nif = it)) }
             Campo("Dirección (línea 1)", b.direccion1, v.errores.de("direccion1"), Modifier.fillMaxWidth()) { vm.cambiar(b.copy(direccion1 = it)) }
             Campo("Dirección (línea 2)", b.direccion2, v.errores.de("direccion2"), Modifier.fillMaxWidth()) { vm.cambiar(b.copy(direccion2 = it)) }
-            Campo("Teléfono", b.telefono, v.errores.de("telefono"), Modifier.fillMaxWidth()) { vm.cambiar(b.copy(telefono = it)) }
+            Campo("Teléfono", b.telefono, v.errores.de("telefono"), Modifier.fillMaxWidth(), KeyboardType.Phone, vm::guardar) { vm.cambiar(b.copy(telefono = it)) }
             Button(onClick = vm::guardar, modifier = Modifier.height(56.dp)) { Text("Guardar") }
         }
         Column(Modifier.width(360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

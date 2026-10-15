@@ -1,6 +1,10 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.CartaGestion
@@ -194,8 +199,8 @@ private fun FichaPlato(
                             error("formato.$i.nombre"),
                             Modifier.weight(1f),
                         ) { id -> cambiar(f.copy(nombreId = id)) }
-                        Campo("Precio (€)", f.precio, error("formato.$i.precio"), Modifier.weight(1f)) { cambiar(f.copy(precio = it)) }
-                        Campo("Coste (€)", f.coste, error("formato.$i.coste"), Modifier.weight(1f)) { cambiar(f.copy(coste = it)) }
+                        Campo("Precio", f.precio, error("formato.$i.precio"), Modifier.weight(1f), KeyboardType.Decimal) { cambiar(f.copy(precio = it)) }
+                        Campo("Coste", f.coste, error("formato.$i.coste"), Modifier.weight(1f), KeyboardType.Decimal, vm::guardar) { cambiar(f.copy(coste = it)) }
                         TextButton(onClick = {
                             if (i > 0) vm.cambiarBorrador(b.copy(formatos = b.formatos.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }))
                         }) { Text("↑") }
@@ -225,11 +230,27 @@ private fun FichaPlato(
     )
 }
 
+/**
+ * Campo de una línea. Sin [alAceptar], Enter pasa al campo siguiente; con él, Enter
+ * hace lo mismo que el botón de guardar: se pone en el último campo de cada ficha.
+ */
 @Composable
-internal fun Campo(etiqueta: String, valor: String, error: String?, modifier: Modifier = Modifier, alCambiar: (String) -> Unit) {
+internal fun Campo(
+    etiqueta: String,
+    valor: String,
+    error: String?,
+    modifier: Modifier = Modifier,
+    teclado: KeyboardType = KeyboardType.Text,
+    alAceptar: (() -> Unit)? = null,
+    alCambiar: (String) -> Unit,
+) {
     OutlinedTextField(
-        valor, alCambiar, label = { Text(etiqueta) }, singleLine = true, isError = error != null,
+        valor, alCambiar, singleLine = true,
+        // Una sola línea: en la fila de formatos el campo es estrecho y la etiqueta se partía.
+        label = { Text(etiqueta, maxLines = 1, overflow = TextOverflow.Ellipsis) }, isError = error != null,
         supportingText = error?.let { { Text(it) } }, modifier = modifier,
+        keyboardOptions = KeyboardOptions(keyboardType = teclado, imeAction = if (alAceptar != null) ImeAction.Done else ImeAction.Next),
+        keyboardActions = KeyboardActions(onDone = alAceptar?.let { { it() } }),
     )
 }
 

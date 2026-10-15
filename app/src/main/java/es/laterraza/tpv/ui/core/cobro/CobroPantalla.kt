@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.cobro
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,7 +92,8 @@ private fun Entregado(v: VistaCobro, vm: CobroViewModel, alCobrado: (String) -> 
             label = { Text("Entregado (€)") },
             singleLine = true,
             isError = v.texto.isNotEmpty() && v.entregado == null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            // Cobrar emite el ticket: Enter solo cierra el teclado, el cobro es con el botón.
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             textStyle = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.fillMaxWidth(),
         )

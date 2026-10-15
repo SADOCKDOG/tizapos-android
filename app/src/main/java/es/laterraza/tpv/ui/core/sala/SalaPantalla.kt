@@ -1,6 +1,8 @@
 package es.laterraza.tpv.ui.core.sala
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -176,7 +179,8 @@ private fun TarjetaMesa(m: MesaEnSala, ahora: Long, alTocar: () -> Unit) {
         color = color,
         contentColor = Color.White,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.padding(6.dp).fillMaxWidth().height(112.dp),
+        // Alto mínimo y no fijo: con letra grande la línea de comensales y minutos quedaba cortada.
+        modifier = Modifier.padding(6.dp).fillMaxWidth().heightIn(min = 112.dp),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Text(m.mesa.nombre, style = MaterialTheme.typography.headlineSmall)
@@ -248,7 +252,8 @@ private fun DialogoComensales(mesa: String, alElegir: (Int?) -> Unit, alCancelar
                         onValueChange = { v -> otro = v.filter(Char::isDigit).take(2) },
                         label = { Text("Comensales") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { texto.toIntOrNull()?.takeIf { it > 0 }?.let(alElegir) }),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -278,6 +283,8 @@ private fun DialogoNombre(alAceptar: (String) -> Unit, alCancelar: () -> Unit) {
                 onValueChange = { nombre = it.take(Cuenta.LIMITE_NOMBRE) },
                 label = { Text("Nombre o apodo") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { alAceptar(nombre) }),
                 modifier = Modifier.fillMaxWidth(),
             )
         },

@@ -1,6 +1,9 @@
 package es.laterraza.tpv.ui.core.cuenta
 
 import android.os.SystemClock
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -186,6 +189,9 @@ fun DialogoLinea(
                         value = nota,
                         onValueChange = { nota = it.take(LIMITE_NOTA) },
                         label = { Text("Nota para cocina o barra") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { alGuardarNota(nota) }),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -249,6 +255,9 @@ fun DialogoAnular(
                     value = nota,
                     onValueChange = { nota = it.take(LIMITE_NOTA) },
                     label = { Text("Nota") },
+                    singleLine = true,
+                    // Anular no se puede deshacer: Enter solo cierra el teclado.
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -274,6 +283,9 @@ fun DialogoInvitar(linea: LineaCuenta, alInvitar: (String) -> Unit, alCancelar: 
                 value = motivo,
                 onValueChange = { motivo = it.take(LIMITE_NOTA) },
                 label = { Text("Motivo") },
+                singleLine = true,
+                // Invitar no se puede deshacer: Enter solo cierra el teclado.
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 modifier = Modifier.fillMaxWidth(),
             )
         },
