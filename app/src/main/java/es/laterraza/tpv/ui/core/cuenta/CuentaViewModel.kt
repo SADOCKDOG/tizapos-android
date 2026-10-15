@@ -275,7 +275,7 @@ class CuentaViewModel(
         fun tituloDe(cuenta: Cuenta?, sala: PlanoSala): String = when {
             cuenta == null -> "Cuenta"
             cuenta.tipo == TipoCuenta.MESA ->
-                "Mesa " + (sala.mesas.firstOrNull { it.id == cuenta.mesaId }?.nombre ?: "")
+                "Mesa " + (cuenta.mesaNombre ?: sala.mesas.firstOrNull { it.id == cuenta.mesaId }?.nombre ?: "")
             else -> cuenta.nombre ?: "Barra"
         }
     }
