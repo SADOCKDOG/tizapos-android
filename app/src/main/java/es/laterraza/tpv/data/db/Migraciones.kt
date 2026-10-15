@@ -142,3 +142,17 @@ val MIGRACION_3_4 = object : Migration(3, 4) {
         )
     }
 }
+
+/** Datos del bar: versiones del emisor y, en cada venta, la que estaba vigente. No toca datos. */
+val MIGRACION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `issuer_versions` (`id` TEXT NOT NULL, `ts` INTEGER NOT NULL, `employee_id` TEXT NOT NULL, " +
+                "`trade_name` TEXT, `holder_name` TEXT NOT NULL, `nif` TEXT NOT NULL, `address_line1` TEXT, `address_line2` TEXT, " +
+                "`phone` TEXT, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_issuer_versions_ts` ON `issuer_versions` (`ts`)")
+        db.execSQL("ALTER TABLE `sales` ADD COLUMN `issuer_id` TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_sales_issuer_id` ON `sales` (`issuer_id`)")
+    }
+}

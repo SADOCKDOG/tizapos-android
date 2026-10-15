@@ -28,8 +28,10 @@ import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import es.laterraza.tpv.ui.core.gestion.CalendarioViewModel
 import es.laterraza.tpv.ui.core.gestion.CartaGestionViewModel
+import es.laterraza.tpv.ui.core.gestion.EmisorGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.GestionPantalla
 import es.laterraza.tpv.ui.core.gestion.GestionViewModel
+import es.laterraza.tpv.ui.core.gestion.Pestana
 import es.laterraza.tpv.ui.core.gestion.RegistroViewModel
 import es.laterraza.tpv.ui.core.gestion.SalaGestionViewModel
 import es.laterraza.tpv.ui.core.sala.SalaPantalla
@@ -93,7 +95,7 @@ class MainActivity : ComponentActivity() {
     private fun Core(casos: CasosCore) {
         val navegacion = remember { vistaModelo { Navegacion() } }
         val sala = remember {
-            vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra) }
+            vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra, casos.gestion.consultarEmisor) }
         }
         val cuenta = remember {
             vistaModelo {
@@ -110,16 +112,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
-        val ticket = remember { vistaModelo { TicketViewModel(casos.ventas) } }
+        val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores) } }
         val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR) } }
         val gestion = remember { vistaModelo { GestionViewModel(casos.gestion) } }
         val cartaGestion = remember { vistaModelo { CartaGestionViewModel(casos.gestion) } }
         val salaGestion = remember { vistaModelo { SalaGestionViewModel(casos.gestion) } }
         val calendarioGestion = remember { vistaModelo { CalendarioViewModel(casos.gestion) } }
         val registroGestion = remember { vistaModelo { RegistroViewModel(casos.gestion) } }
+        val emisorGestion = remember { vistaModelo { EmisorGestionViewModel(casos.gestion) } }
         val zona = RelojDelSistema.ZONA_BAR
 
         val destino by navegacion.actual.collectAsStateWithLifecycle()
+        val emisorVigente by sala.emisor.collectAsStateWithLifecycle()
         BackHandler(enabled = destino != Destino.Sala) { navegacion.volver() }
 
         when (val d = destino) {
@@ -130,7 +134,8 @@ class MainActivity : ComponentActivity() {
                     tickets.entrar()
                     navegacion.ir(Destino.Tickets)
                 },
-                alGestion = { navegacion.ir(Destino.Gestion) },
+                alGestion = { navegacion.ir(Destino.Gestion()) },
+                alDatosFiscales = { navegacion.ir(Destino.Gestion(Pestana.DATOS_BAR)) },
                 // Todo está ya en la base: cerrar es como salir con «Atrás», sin forzar la detención.
                 alSalir = ::finishAndRemoveTask,
             )
@@ -139,7 +144,7 @@ class MainActivity : ComponentActivity() {
                 alVolver = navegacion::volver,
                 alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
             )
-            Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, alVolver = navegacion::volver)
+            is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
             is Destino.Cuenta -> CuentaPantalla(
                 vm = cuenta,
                 cuentaId = d.cuentaId,
@@ -157,6 +162,7 @@ class MainActivity : ComponentActivity() {
             is Destino.Precuenta -> PrecuentaPantalla(
                 vm = cuenta,
                 cuentaId = d.cuentaId,
+                emisor = emisorVigente.emisor,
                 zona = zona,
                 alVolver = navegacion::volver,
                 alCobrar = { navegacion.ir(Destino.Cobro(it)) },

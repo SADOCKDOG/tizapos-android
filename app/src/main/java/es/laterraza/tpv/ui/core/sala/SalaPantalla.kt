@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.sala
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,9 +60,11 @@ fun SalaPantalla(
     alAbrirCuenta: (String) -> Unit,
     alTickets: () -> Unit,
     alGestion: () -> Unit,
+    alDatosFiscales: () -> Unit,
     alSalir: () -> Unit,
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
+    val emisor by vm.emisor.collectAsStateWithLifecycle()
     val ahora by ahoraCada(reloj)
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
@@ -77,6 +80,18 @@ fun SalaPantalla(
             AccionBarra("Salir", onClick = { confirmandoSalir = true })
         }) }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         Column(Modifier.padding(relleno).fillMaxSize()) {
+            if (emisor.cargado && emisor.emisor == null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = alDatosFiscales),
+                ) {
+                    Text(
+                        "Faltan los datos fiscales del bar",
+                        modifier = Modifier.padding(12.dp),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
             when {
                 !estado.cargada -> Cargando()
                 estado.zonas.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

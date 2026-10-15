@@ -5,6 +5,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
@@ -33,6 +34,7 @@ class CasosCore @Inject constructor(
     val catalogo: CatalogRepository,
     val cuentas: OrderRepository,
     val ventas: SaleRepository,
+    val emisores: EmisorRepository,
     val reloj: Clock,
     val abrirMesa: AbrirCuentaMesa,
     val abrirBarra: AbrirCuentaBarra,

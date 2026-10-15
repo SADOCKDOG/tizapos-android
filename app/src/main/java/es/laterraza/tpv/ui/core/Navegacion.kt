@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core
 
 import androidx.lifecycle.ViewModel
+import es.laterraza.tpv.ui.core.gestion.Pestana
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,7 +14,8 @@ sealed interface Destino {
     /** [deLaLista]: se llegó desde Tickets, y «volver» regresa a la lista en vez de a la Sala. */
     data class Ticket(val ventaId: String, val deLaLista: Boolean = false) : Destino
     data object Tickets : Destino
-    data object Gestion : Destino
+    /** [pestana] null abre Gestión en la primera pestaña. */
+    data class Gestion(val pestana: Pestana? = null) : Destino
 }
 
 /**

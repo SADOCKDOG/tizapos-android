@@ -4,6 +4,7 @@ import es.laterraza.tpv.data.db.CourseEntity
 import es.laterraza.tpv.data.db.DiningAreaEntity
 import es.laterraza.tpv.data.db.FamilyEntity
 import es.laterraza.tpv.data.db.FormatNameEntity
+import es.laterraza.tpv.data.db.IssuerVersionEntity
 import es.laterraza.tpv.data.db.NotePresetEntity
 import es.laterraza.tpv.data.db.OrderEntity
 import es.laterraza.tpv.data.db.OrderLineEntity
@@ -33,6 +34,7 @@ import es.laterraza.tpv.domain.cuenta.Gastado
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.cuenta.TipoCuenta
+import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.domain.sala.Mesa
@@ -224,6 +226,7 @@ internal fun Venta.aEntidad() = SaleEntity(
     shiftId = null,
     fiscalRecordId = null,
     syncState = SyncState.PENDING.value,
+    issuerId = emisorId,
 )
 
 internal fun LineaVenta.aEntidad(ventaId: String) = SaleLineEntity(
@@ -288,4 +291,15 @@ internal fun SaleEntity.aDominio(lineas: List<SaleLineEntity>, pagos: List<SaleP
     dispositivoId = deviceId,
     lineas = lineas.map { it.aDominio() },
     pago = pagos.first().aDominio(),
+    emisorId = issuerId,
+)
+
+internal fun Emisor.aEntidad() = IssuerVersionEntity(
+    id = id, ts = ts, employeeId = empleadoId, tradeName = nombreComercial, holderName = titular, nif = nif,
+    addressLine1 = direccion1, addressLine2 = direccion2, phone = telefono,
+)
+
+internal fun IssuerVersionEntity.aDominio() = Emisor(
+    id = id, nombreComercial = tradeName, titular = holderName, nif = nif,
+    direccion1 = addressLine1, direccion2 = addressLine2, telefono = phone, ts = ts, empleadoId = employeeId,
 )

@@ -1,6 +1,7 @@
 package es.laterraza.tpv.application.cuenta
 
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
@@ -25,6 +26,7 @@ class CobrarEnEfectivo @Inject constructor(
     private val tx: Transaccion,
     private val cuentas: OrderRepository,
     private val ventas: SaleRepository,
+    private val emisores: EmisorRepository,
     private val reloj: Clock,
     private val ids: IdGenerator,
     private val actor: Actor,
@@ -44,7 +46,9 @@ class CobrarEnEfectivo @Inject constructor(
         val cobrada = cuenta.cobrar(ventaId, ts)
         val pago = Pago.efectivo(cuenta.total(), entregado)
         val numero = ventas.siguienteNumero(SERIE_TICKETS)
+        // El emisor vigente se lee dentro de la misma transacción: el ticket sale con el de este momento.
         val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
+            .copy(emisorId = emisores.vigente()?.id)
         ventas.registrar(venta)
         cuentas.actualizar(cobrada, version)
         Cobro(venta, venta.superaLimiteSimplificada)

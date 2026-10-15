@@ -15,9 +15,11 @@ import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
 import es.laterraza.tpv.application.gestion.CambiarPin
 import es.laterraza.tpv.application.gestion.ComprobarPin
+import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.application.gestion.CrearPin
 import es.laterraza.tpv.application.gestion.DarDeBajaFamilia
 import es.laterraza.tpv.application.gestion.DarDeBajaPlato
+import es.laterraza.tpv.application.gestion.GuardarEmisor
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarFranja
 import es.laterraza.tpv.application.gestion.GuardarPlato
@@ -94,6 +96,8 @@ class CasosGestion @Inject constructor(
     val reloj: Clock,
     val auditoria: AuditLog,
     val zona: ZoneId,
+    val consultarEmisor: ConsultarEmisor,
+    val guardarEmisor: GuardarEmisor,
 )
 
 /** Un desfase pequeño entre la tablet y la última venta es normal; solo se avisa por encima de esto. */

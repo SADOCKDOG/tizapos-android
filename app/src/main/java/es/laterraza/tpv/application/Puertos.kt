@@ -10,6 +10,7 @@ import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.gestion.EstadoPin
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Pase
@@ -97,6 +98,16 @@ interface SaleRepository {
     suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta>
 }
 
+/** Versiones de los datos fiscales del bar; nunca se cambian ni se borran. */
+interface EmisorRepository {
+    /** El vigente (la versión más reciente) o null si aún no hay datos. */
+    fun observar(): Flow<Emisor?>
+    suspend fun vigente(): Emisor?
+    suspend fun insertar(e: Emisor)
+    /** Cualquier versión, también las antiguas: la usa el ticket de una venta pasada. */
+    suspend fun emisor(id: String): Emisor?
+}
+
 interface AuditLog {
     suspend fun registrar(evento: EventoAuditoria)
     suspend fun eventosDe(tipoEntidad: String, entidadId: String): List<EventoAuditoria>
@@ -155,6 +166,7 @@ object TipoEvento {
     const val MESA_MOVIDA = "TABLE_REORDERED"
     const val MESA_BAJA = "TABLE_DEACTIVATED"
     const val MESA_RECUPERADA = "TABLE_REACTIVATED"
+    const val EMISOR_CAMBIADO = "ISSUER_UPDATED"
 }
 
 object TipoEntidad {
@@ -167,6 +179,7 @@ object TipoEntidad {
     const val PIN = "pin"
     const val ZONA = "dining_area"
     const val MESA = "table"
+    const val EMISOR = "issuer"
 }
 
 interface CalendarioRepository {

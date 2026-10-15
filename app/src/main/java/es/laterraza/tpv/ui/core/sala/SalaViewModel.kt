@@ -5,8 +5,10 @@ import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.PlanoSala
 import es.laterraza.tpv.domain.sala.Zona
@@ -14,6 +16,7 @@ import es.laterraza.tpv.ui.core.VistaModeloBase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 enum class EstadoMesa { LIBRE, ABIERTA, PRECUENTA }
@@ -33,16 +36,24 @@ data class ZonaEnSala(val zona: Zona, val mesas: List<MesaEnSala>, val cuentas: 
 /** `cargada` distingue «todavía no ha llegado nada» de «no hay zonas dadas de alta». */
 data class EstadoSala(val zonas: List<ZonaEnSala> = emptyList(), val cargada: Boolean = false)
 
+/** `cargado` evita que el aviso parpadee antes de leer la base. */
+data class EmisorVigente(val emisor: Emisor? = null, val cargado: Boolean = false)
+
 class SalaViewModel(
     catalogo: CatalogRepository,
     cuentas: OrderRepository,
     private val abrirCuentaMesa: AbrirCuentaMesa,
     private val abrirCuentaBarra: AbrirCuentaBarra,
+    consultarEmisor: ConsultarEmisor,
 ) : VistaModeloBase() {
 
     val estado: StateFlow<EstadoSala> =
         combine(catalogo.observarSala(), cuentas.observarAbiertas(), ::componer)
             .stateIn(viewModelScope, SharingStarted.Eagerly, EstadoSala())
+
+    val emisor: StateFlow<EmisorVigente> = consultarEmisor()
+        .map { EmisorVigente(it, cargado = true) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, EmisorVigente())
 
     /** `comensales` es null si el camarero se salta la pregunta. */
     fun abrirMesa(mesaId: String, comensales: Int?, alAbrir: (String) -> Unit) = lanzar {

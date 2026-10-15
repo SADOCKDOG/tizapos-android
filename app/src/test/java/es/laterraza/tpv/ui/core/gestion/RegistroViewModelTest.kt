@@ -71,7 +71,7 @@ class RegistroViewModelTest {
         val tipos = TipoEvento::class.java.declaredFields
             .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == String::class.java }
             .map { it.get(null) as String }
-        assertEquals(true, tipos.size >= 32)
+        assertEquals(true, tipos.size >= 33)
         tipos.forEach { assertNotEquals(it, queEs(it)) }
     }
 

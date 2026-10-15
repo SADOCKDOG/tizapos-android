@@ -30,6 +30,7 @@ import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.gestion.EstadoPin
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Pase
@@ -145,6 +146,17 @@ class FakeVentas : SaleRepository {
 
     override suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta> =
         ventas.values.filter { it.ts >= desde && it.ts < hasta }.sortedByDescending { it.ts }
+}
+
+class FakeEmisores : EmisorRepository {
+    val flujo = MutableStateFlow<List<Emisor>>(emptyList())
+    override fun observar(): Flow<Emisor?> = flujo.map { it.maxByOrNull { e -> e.ts } }
+    override suspend fun vigente(): Emisor? = flujo.value.maxByOrNull { it.ts }
+    override suspend fun insertar(e: Emisor) {
+        check(flujo.value.none { it.id == e.id }) { "emisor repetido: ${e.id}" }
+        flujo.value = flujo.value + e
+    }
+    override suspend fun emisor(id: String): Emisor? = flujo.value.firstOrNull { it.id == id }
 }
 
 class FakeAuditoria : AuditLog {
@@ -334,7 +346,8 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor)
     val invitar = Invitar(editor, auditoria, reloj, ids, actor)
     val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor)
-    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, reloj, ids, actor)
+    val emisores = FakeEmisores()
+    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, reloj, ids, actor)
 
     suspend fun cuenta(id: String): Cuenta = cuentas.cuenta(id)!!
 }

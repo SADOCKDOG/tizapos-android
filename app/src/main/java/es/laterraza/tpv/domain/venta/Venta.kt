@@ -54,6 +54,8 @@ data class Venta(
     val dispositivoId: String,
     val lineas: List<LineaVenta>,
     val pago: Pago,
+    /** Versión de los datos del bar con que se emitió; null si aún no estaban escritos. */
+    val emisorId: String? = null,
 ) {
     val ticket: String get() = numeroDeTicket(serieId, numero)
     val total: Cents get() = lineas.fold(Cents.ZERO) { acc, l -> acc + l.importe }

@@ -6,9 +6,11 @@ import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
 import es.laterraza.tpv.application.gestion.CambiarPin
 import es.laterraza.tpv.application.gestion.ComprobarPin
+import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.application.gestion.CrearPin
 import es.laterraza.tpv.application.gestion.DarDeBajaFamilia
 import es.laterraza.tpv.application.gestion.DarDeBajaPlato
+import es.laterraza.tpv.application.gestion.GuardarEmisor
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarFranja
 import es.laterraza.tpv.application.gestion.GuardarPlato
@@ -68,4 +70,6 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     reloj = e.reloj,
     auditoria = e.auditoria,
     zona = e.zona,
+    consultarEmisor = ConsultarEmisor(e.emisores),
+    guardarEmisor = GuardarEmisor(e.tx, e.emisores, e.sesion, e.auditoria, e.reloj, e.ids),
 )

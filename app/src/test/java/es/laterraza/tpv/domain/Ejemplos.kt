@@ -8,6 +8,7 @@ import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.Gastado
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.domain.sala.Mesa
@@ -20,6 +21,12 @@ import java.util.concurrent.atomic.AtomicInteger
 object Ejemplos {
     const val T0 = 1_760_000_000_000L
     val ACTOR = Actor("emp-encargado", "core")
+
+    /** Datos inventados: el DNI 12345678Z tiene la letra bien, pero no es de nadie del bar. */
+    val EMISOR = Emisor(
+        "emisor-1", "Bar de Prueba", "Ana Pérez Gómez", "12345678Z",
+        "Calle Mayor 1", "28001 Madrid", "600 000 000", T0, "emp-encargado",
+    )
 
     val INTERIOR = Zona("zona-interior", "Interior", tieneMesas = true, orden = 1)
     val BARRA = Zona("zona-barra", "Barra", tieneMesas = false, orden = 3)

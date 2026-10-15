@@ -1,6 +1,8 @@
 package es.laterraza.tpv.ui.core.ticket
 
 import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.emisor.Emisor
+import es.laterraza.tpv.domain.emisor.cabeceraTicket
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.DesgloseIva
 import es.laterraza.tpv.domain.venta.Venta
@@ -19,19 +21,10 @@ const val ANCHO_PAPEL = 42
 const val AVISO_LIMITE_PANTALLA = "Más de 3.000 €: conviene hacer factura completa."
 const val AVISO_LIMITE_PAPEL = "Más de 3.000 €: conviene factura completa."
 
-data class Emisor(val nombre: String, val nif: String)
-
-/**
- * Datos de ejemplo hasta que el asesor confirme los fiscales (decisión abierta 3
- * de la especificación). Los reales no van en el código: están en PRIVATE/ y
- * llegarán por configuración.
- */
-val EMISOR_EJEMPLO = Emisor("Bar La Terraza", "NIF pendiente")
-
 private val FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
 /** Factura simplificada, tal como saldrá por la impresora en la fase 2. */
-fun maquetaTicket(venta: Venta, emisor: Emisor, zona: ZoneId, ancho: Int = ANCHO_PAPEL): List<String> = buildList {
+fun maquetaTicket(venta: Venta, emisor: Emisor?, zona: ZoneId, ancho: Int = ANCHO_PAPEL): List<String> = buildList {
     cabecera(emisor, ancho)
     add(fila("Factura simplificada", venta.ticket, ancho))
     add(fecha(venta.ts, zona))
@@ -56,7 +49,7 @@ fun maquetaPrecuenta(
     cuenta: Cuenta,
     titulo: String,
     ts: Long,
-    emisor: Emisor,
+    emisor: Emisor?,
     zona: ZoneId,
     ancho: Int = ANCHO_PAPEL,
 ): List<String> = buildList {
@@ -82,9 +75,8 @@ internal fun fila(izq: String, der: String, ancho: Int): String {
 
 private const val NO_ES_FACTURA = "*** NO ES FACTURA ***"
 
-private fun MutableList<String>.cabecera(emisor: Emisor, ancho: Int) {
-    add(centrado(emisor.nombre, ancho))
-    add(centrado(emisor.nif, ancho))
+private fun MutableList<String>.cabecera(emisor: Emisor?, ancho: Int) {
+    addAll(cabeceraTicket(emisor, ancho))
     add(raya(ancho))
 }
 

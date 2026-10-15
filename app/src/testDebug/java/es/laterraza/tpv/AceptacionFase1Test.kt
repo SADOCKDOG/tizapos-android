@@ -18,6 +18,7 @@ import es.laterraza.tpv.data.repo.RoomAgotadosRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
+import es.laterraza.tpv.data.repo.RoomEmisorRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
@@ -37,7 +38,6 @@ import es.laterraza.tpv.domain.cuenta.TipoComanda
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.ui.core.ticket.ANCHO_PAPEL
-import es.laterraza.tpv.ui.core.ticket.EMISOR_EJEMPLO
 import es.laterraza.tpv.ui.core.ticket.fila
 import es.laterraza.tpv.ui.core.ticket.maquetaPrecuenta
 import es.laterraza.tpv.ui.core.ticket.maquetaTicket
@@ -104,7 +104,7 @@ class AceptacionFase1Test {
         marchar = MarcharPase(editor, reloj, ids, actor)
         anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor)
         precuenta = PedirPrecuenta(editor, reloj)
-        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, reloj, ids, actor)
+        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), reloj, ids, actor)
     }
 
     @After
@@ -141,7 +141,7 @@ class AceptacionFase1Test {
         // 6. Precuenta: la mesa pasa a PRECUENTA y el papel no es una factura.
         c = precuenta(c.id, c.version).cuenta
         assertEquals(EstadoCuenta.PRECUENTA, c.estado)
-        val papel = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, EMISOR_EJEMPLO, RelojDelSistema.ZONA_BAR)
+        val papel = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, null, RelojDelSistema.ZONA_BAR)
         assertTrue(papel.any { it.contains("NO ES FACTURA") })
         assertFalse(papel.any { it.contains("Ensalada") })
         assertTrue(papel.contains(fila("TOTAL", "21,00 €", ANCHO_PAPEL)))
@@ -165,7 +165,7 @@ class AceptacionFase1Test {
 
         // Lo guardado en la base es lo mismo que salió del cobro.
         assertEquals(venta, ventas.venta(venta.id))
-        val papelTicket = maquetaTicket(ventas.venta(venta.id)!!, EMISOR_EJEMPLO, RelojDelSistema.ZONA_BAR)
+        val papelTicket = maquetaTicket(ventas.venta(venta.id)!!, null, RelojDelSistema.ZONA_BAR)
         assertTrue(papelTicket.contains(fila("Factura simplificada", "T-000001", ANCHO_PAPEL)))
         assertTrue(papelTicket.contains("09/10/2025 14:00"))
         assertTrue(papelTicket.contains(fila("Cambio", "29,00 €", ANCHO_PAPEL)))
