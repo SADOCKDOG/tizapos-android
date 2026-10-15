@@ -145,6 +145,16 @@ object TipoEvento {
     const val PIN_CAMBIADO = "PIN_CHANGED"
     const val PIN_FALLIDO = "PIN_FAILED"
     const val PIN_BORRADO = "PIN_RESET"
+    const val ZONA_CREADA = "AREA_CREATED"
+    const val ZONA_CAMBIADA = "AREA_UPDATED"
+    const val ZONA_MOVIDA = "AREA_REORDERED"
+    const val ZONA_BAJA = "AREA_DEACTIVATED"
+    const val ZONA_RECUPERADA = "AREA_REACTIVATED"
+    const val MESA_CREADA = "TABLE_CREATED"
+    const val MESA_CAMBIADA = "TABLE_UPDATED"
+    const val MESA_MOVIDA = "TABLE_REORDERED"
+    const val MESA_BAJA = "TABLE_DEACTIVATED"
+    const val MESA_RECUPERADA = "TABLE_REACTIVATED"
 }
 
 object TipoEntidad {
@@ -155,6 +165,8 @@ object TipoEntidad {
     const val FRANJA = "slot"
     const val AJUSTE = "setting"
     const val PIN = "pin"
+    const val ZONA = "dining_area"
+    const val MESA = "table"
 }
 
 interface CalendarioRepository {
