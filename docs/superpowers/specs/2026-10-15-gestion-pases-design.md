@@ -21,7 +21,8 @@ enviar», y se puede renombrar, subir, bajar, dar de baja y recuperar. Abajo,
 
 - Base `version = 6`: `courses` gana `is_active INTEGER NOT NULL DEFAULT 1`
   (`MIGRACION_5_6`, probada en `MigracionTest`). Nada se borra.
-- `hold_warning_minutes` no se toca: es la parte de la decisión 7 que queda.
+- `hold_warning_minutes` no se toca aquí: es la parte de la decisión 7 que quedaba,
+  hecha después como «Avisar tras … min» en este mismo diálogo.
 - `Pase` gana `activo: Boolean = true`.
 - La vista de Gestión observa `courses` con un `Flow`; antes los leía una vez.
 
@@ -56,7 +57,7 @@ Solo el encargado.
 
 ## Fuera de alcance
 
-Editar los puestos y el aviso por tiempo en espera.
+Editar los puestos. El aviso por tiempo en espera se añadió después (decisión 7).
 
 ## Pruebas
 

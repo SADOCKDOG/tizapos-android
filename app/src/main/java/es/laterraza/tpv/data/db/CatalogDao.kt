@@ -63,6 +63,9 @@ interface CatalogDao {
     @Query("SELECT * FROM courses ORDER BY sort_order")
     suspend fun courses(): List<CourseEntity>
 
+    @Query("SELECT * FROM courses ORDER BY sort_order")
+    fun observeCourses(): Flow<List<CourseEntity>>
+
     @Query("SELECT * FROM prep_stations ORDER BY name")
     suspend fun stations(): List<PrepStationEntity>
 

@@ -52,6 +52,8 @@ interface CatalogRepository {
     suspend fun producto(id: String): Producto?
     suspend fun familia(id: String): Familia?
     suspend fun pases(): Map<String, Pase>
+    /** Todos, también los de baja: una línea que espera puede ser de un pase de baja. */
+    fun observarPases(): Flow<Map<String, Pase>>
     suspend fun puestos(): Map<String, Puesto>
     suspend fun motivoAnulacion(id: String): MotivoAnulacion?
     suspend fun motivosAnulacion(): List<MotivoAnulacion>
@@ -243,7 +245,7 @@ interface GestionCartaRepository {
     /** Crea o cambia el maestro; al renombrar, cambia también la copia en los formatos de los platos. */
     suspend fun guardarNombreFormato(n: NombreFormato)
     suspend fun activarNombreFormato(id: String, activo: Boolean)
-    /** Crea o cambia el pase; conserva lo que [Pase] no lleva (el aviso por tiempo en espera). */
+    /** Crea o cambia el pase. */
     suspend fun guardarPase(p: Pase)
     suspend fun activarPase(id: String, activo: Boolean)
 }

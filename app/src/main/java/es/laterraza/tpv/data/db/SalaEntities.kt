@@ -42,7 +42,7 @@ data class CourseEntity(
     @ColumnInfo(name = "name") val name: String,
     @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
     @ColumnInfo(name = "fire_on_send") val fireOnSend: Boolean,
-    /** Minutos en espera a partir de los cuales se avisará (fase 3). */
+    /** Minutos en espera a partir de los cuales la Sala avisa; null, sin aviso. */
     @ColumnInfo(name = "hold_warning_minutes") val holdWarningMinutes: Int? = null,
     /** Nunca se borra: `is_active = 0` (versión 6). */
     @ColumnInfo(name = "is_active", defaultValue = "1") val isActive: Boolean = true,

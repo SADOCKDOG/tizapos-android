@@ -33,12 +33,12 @@ class PasesCasosTest {
     @Test
     fun `sin la sesión del encargado no se cambia nada`() = runTest {
         e.sesion.cerrar()
-        esperaError<ErrorCuenta.SinPermiso> { guardar(null, "Postres", false) }
+        esperaError<ErrorCuenta.SinPermiso> { guardar(null, "Postres", false, null) }
     }
 
     @Test
     fun `un pase nuevo va al final y se audita con sus datos`() = runTest {
-        val p = guardar(null, "  Postres ", false)
+        val p = guardar(null, "  Postres ", false, null)
         assertEquals("Postres", p.nombre)
         assertEquals(4, p.orden)
         assertTrue(p.activo)
@@ -46,18 +46,18 @@ class PasesCasosTest {
         assertEquals(TipoEvento.PASE_CREADO, ev.tipo)
         assertEquals(TipoEntidad.PASE, ev.tipoEntidad)
         assertEquals("Postres", ev.datos["nombre"])
-        assertEquals("Nombre: Postres · Sale al enviar: No", ev.datos["despues"])
+        assertEquals("Nombre: Postres · Sale al enviar: No · Aviso en espera: No", ev.datos["despues"])
     }
 
     @Test
     fun `el nombre no se repite entre los activos`() = runTest {
-        val err = esperaError<ErrorCuenta.DatosNoValidos> { guardar(null, "segundos", false) }
+        val err = esperaError<ErrorCuenta.DatosNoValidos> { guardar(null, "segundos", false, null) }
         assertEquals("ya hay un pase con ese nombre", err.errores.single().texto)
     }
 
     @Test
     fun `cambiar solo «Sale al enviar» audita solo eso`() = runTest {
-        guardar(Ejemplos.SEGUNDOS.id, "Segundos", true)
+        guardar(Ejemplos.SEGUNDOS.id, "Segundos", true, null)
         assertTrue(pase(Ejemplos.SEGUNDOS.id).marchaAlEnviar)
         val ev = e.auditoria.eventos.single()
         assertEquals(TipoEvento.PASE_CAMBIADO, ev.tipo)
@@ -66,8 +66,35 @@ class PasesCasosTest {
     }
 
     @Test
+    fun `poner el aviso en espera audita solo el aviso`() = runTest {
+        guardar(Ejemplos.SEGUNDOS.id, "Segundos", false, 20)
+        assertEquals(20, pase(Ejemplos.SEGUNDOS.id).avisoMinutos)
+        val ev = e.auditoria.eventos.single()
+        assertEquals("Aviso en espera: No", ev.datos["antes"])
+        assertEquals("Aviso en espera: 20 min", ev.datos["despues"])
+    }
+
+    @Test
+    fun `el aviso va de 1 a 180 minutos`() = runTest {
+        for (m in listOf(0, 181)) {
+            val err = esperaError<ErrorCuenta.DatosNoValidos> { guardar(Ejemplos.SEGUNDOS.id, "Segundos", false, m) }
+            assertEquals("aviso", err.errores.single().campo)
+            assertEquals("entre 1 y 180 minutos", err.errores.single().texto)
+        }
+        assertTrue(e.auditoria.eventos.isEmpty())
+    }
+
+    @Test
+    fun `encender «Sale al enviar» conserva el aviso`() = runTest {
+        guardar(Ejemplos.SEGUNDOS.id, "Segundos", false, 20)
+        guardar(Ejemplos.SEGUNDOS.id, "Segundos", true, 20)
+        assertEquals(20, pase(Ejemplos.SEGUNDOS.id).avisoMinutos)
+        assertEquals("Sale al enviar: Sí", e.auditoria.eventos.last().datos["despues"])
+    }
+
+    @Test
     fun `renombrar audita solo el nombre`() = runTest {
-        guardar(Ejemplos.SEGUNDOS.id, "Principales", false)
+        guardar(Ejemplos.SEGUNDOS.id, "Principales", false, null)
         val ev = e.auditoria.eventos.single()
         assertEquals("Nombre: Segundos", ev.datos["antes"])
         assertEquals("Nombre: Principales", ev.datos["despues"])
@@ -75,7 +102,7 @@ class PasesCasosTest {
 
     @Test
     fun `guardar sin cambios no escribe ni audita`() = runTest {
-        guardar(Ejemplos.SEGUNDOS.id, "Segundos", false)
+        guardar(Ejemplos.SEGUNDOS.id, "Segundos", false, null)
         assertTrue(e.auditoria.eventos.isEmpty())
     }
 
@@ -98,7 +125,7 @@ class PasesCasosTest {
 
     @Test
     fun `un pase sin uso se da de baja y se recupera`() = runTest {
-        val p = guardar(null, "Postres", false)
+        val p = guardar(null, "Postres", false, null)
         baja(p.id)
         assertFalse(pase(p.id).activo)
         recuperar(p.id)
@@ -115,7 +142,7 @@ class PasesCasosTest {
         val c = e.abrirMesa(Ejemplos.I1.id, 2)
         e.anadir(c.id, c.version, s.id, s.formatos[0].id)
         // El plato pasa a otro pase; la línea sigue con el suyo.
-        val postres = guardar(null, "Postres", false)
+        val postres = guardar(null, "Postres", false, null)
         guardarPlato(BorradorPlato.desde(s).copy(paseId = postres.id))
         val err = esperaError<ErrorCuenta.EnUso> { baja(Ejemplos.SEGUNDOS.id) }
         assertEquals(listOf("tiene 1 línea sin marchar en la cuenta abierta de la mesa I1"), err.vinculos.map { it.replace("líneas", "línea") })
@@ -124,16 +151,16 @@ class PasesCasosTest {
 
     @Test
     fun `recuperar se bloquea si otro activo tiene ya el nombre`() = runTest {
-        val p = guardar(null, "Postres", false)
+        val p = guardar(null, "Postres", false, null)
         baja(p.id)
-        guardar(null, "postres", true)
+        guardar(null, "postres", true, null)
         esperaError<ErrorCuenta.EnUso> { recuperar(p.id) }
         assertFalse(pase(p.id).activo)
     }
 
     @Test
     fun `un plato no se guarda con un pase de baja`() = runTest {
-        val p = guardar(null, "Postres", false)
+        val p = guardar(null, "Postres", false, null)
         baja(p.id)
         val err = esperaError<ErrorCuenta.DatosNoValidos> { guardarPlato(BorradorPlato.desde(Ejemplos.SECRETO).copy(paseId = p.id)) }
         assertEquals("pase", err.errores.single().campo)

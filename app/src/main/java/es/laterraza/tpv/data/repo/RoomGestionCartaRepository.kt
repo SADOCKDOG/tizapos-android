@@ -136,11 +136,8 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
 
     override suspend fun activarNombreFormato(id: String, activo: Boolean) = gestionDao.setFormatNameActive(id, activo)
 
-    override suspend fun guardarPase(p: Pase) {
-        // El aviso por tiempo en espera aún no se edita aquí: se conserva el que hubiera.
-        val antes = dao.courses().firstOrNull { it.id == p.id }
-        gestionDao.upsertCourse(CourseEntity(p.id, p.nombre, p.orden, p.marchaAlEnviar, antes?.holdWarningMinutes, p.activo))
-    }
+    override suspend fun guardarPase(p: Pase) =
+        gestionDao.upsertCourse(CourseEntity(p.id, p.nombre, p.orden, p.marchaAlEnviar, p.avisoMinutos, p.activo))
 
     override suspend fun activarPase(id: String, activo: Boolean) = gestionDao.setCourseActive(id, activo)
 }

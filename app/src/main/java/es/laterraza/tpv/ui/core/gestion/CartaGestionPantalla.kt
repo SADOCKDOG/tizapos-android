@@ -179,6 +179,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     v.edicionNombre?.let { NombreDialogo(it, v.errores.firstOrNull { e -> e.campo == "nombre" }?.texto, vm) }
     if (v.verFormatos) FormatosDialogo(carta, vm)
     if (v.verPases) PasesDialogo(carta, vm)
+    v.edicionAviso?.let { AvisoDialogo(it, v.errores.firstOrNull { e -> e.campo == "aviso" }?.texto, vm) }
     v.dialogo?.let { DialogoCartaVista(it, vm) }
 }
 

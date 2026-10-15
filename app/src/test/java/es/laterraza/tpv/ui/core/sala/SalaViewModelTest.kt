@@ -35,6 +35,11 @@ class SalaViewModelTest {
     }
 
     @Test
+    fun `la sala lleva los pases para avisar de lo que espera`() {
+        assertEquals(Ejemplos.SEGUNDOS, vm.estado.value.pases[Ejemplos.SEGUNDOS.id])
+    }
+
+    @Test
     fun `al abrir una mesa pasa a abierta y se navega a su cuenta`() {
         var abierta: String? = null
         vm.abrirMesa(Ejemplos.I1.id, comensales = 2) { abierta = it }
