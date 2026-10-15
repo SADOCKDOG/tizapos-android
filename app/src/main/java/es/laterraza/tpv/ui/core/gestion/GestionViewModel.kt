@@ -11,6 +11,7 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.GestionSalaRepository
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.gestion.CambiarCierreGestion
 import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
 import es.laterraza.tpv.application.gestion.CambiarPin
@@ -53,6 +54,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -89,6 +91,7 @@ class CasosGestion @Inject constructor(
     val guardarFranja: GuardarFranja,
     val cambiarNoDisponibles: CambiarNoDisponibles,
     val cambiarPermisoAgotado: CambiarPermisoAgotado,
+    val cambiarCierreGestion: CambiarCierreGestion,
     val agotados: AgotadosRepository,
     val marcarAgotado: MarcarAgotado,
     val quitarAgotado: QuitarAgotado,
@@ -105,7 +108,7 @@ private const val MARGEN_RELOJ_MS = 2 * 60_000L
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }
 
-/** La puerta de Gestión: crear o pedir el PIN, y vigilar la sesión de 5 minutos. */
+/** La puerta de Gestión: crear o pedir el PIN, y vigilar que la sesión no lleve demasiado sin uso. */
 class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     private val _paso = MutableStateFlow(PasoPin.CARGANDO)
@@ -135,6 +138,14 @@ class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             "La hora de la tablet es anterior a la última venta ($cuando); la tablet marca $hoy. Revisa la fecha y la hora."
         } else null
     }
+
+    /** «Cerrar Gestión tras … sin uso», en minutos; la sesión toma el valor guardado en cuanto se lee. */
+    val minutosCierre: StateFlow<Int> = casos.ajustes.observar(Ajuste.CIERRE_GESTION_MIN)
+        .map { SesionEncargado.minutosDe(it) }
+        .onEach(casos.sesion::fijarMinutos)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, casos.sesion.minutos())
+
+    fun cambiarCierre(minutos: Int) = lanzar { casos.cambiarCierreGestion(minutos) }
 
     init {
         reabrir()

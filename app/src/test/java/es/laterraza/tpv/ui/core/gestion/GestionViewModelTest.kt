@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.AlmacenPin
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.gestion.EstadoPin
 import es.laterraza.tpv.ui.core.ReglaMain
@@ -47,6 +48,33 @@ class GestionViewModelTest {
         vm.entrar("1234")
         vm.salir()
         assertFalse(e.sesion.activa())
+    }
+
+    @Test
+    fun `con el cierre guardado a 10 minutos a los 5 sigue dentro y a los 10 pide el PIN`() = runTest {
+        e.ajustes.guardar(Ajuste.CIERRE_GESTION_MIN, "10")
+        e.almacenPin.pin = "1234"
+        vm.entrar("1234")
+        assertEquals(10, vm.minutosCierre.value)
+        e.reloj.ts += 5 * 60_000
+        vm.comprobarSesion()
+        assertEquals(PasoPin.DENTRO, vm.paso.value)
+        e.reloj.ts += 5 * 60_000
+        vm.comprobarSesion()
+        assertEquals(PasoPin.PEDIR, vm.paso.value)
+    }
+
+    @Test
+    fun `cambiar el cierre desde Permisos lo guarda y lo enseña`() = runTest {
+        e.almacenPin.pin = "1234"
+        vm.entrar("1234")
+        assertEquals(5, vm.minutosCierre.value)
+        vm.cambiarCierre(2)
+        assertEquals(2, vm.minutosCierre.value)
+        assertEquals("2", e.ajustes.valor(Ajuste.CIERRE_GESTION_MIN))
+        e.reloj.ts += 2 * 60_000
+        vm.comprobarSesion()
+        assertEquals(PasoPin.PEDIR, vm.paso.value)
     }
 
     @Test

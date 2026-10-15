@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.FakeReloj
 import es.laterraza.tpv.domain.Ejemplos
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -34,6 +35,36 @@ class SesionEncargadoTest {
         assertFalse(sesion.activa())
         sesion.tocar() // tocar no reabre una sesión caducada
         assertFalse(sesion.activa())
+    }
+
+    @Test
+    fun `con el cierre a 2 minutos caduca a los 2 y con 30 aguanta 29`() {
+        sesion.fijarMinutos(2)
+        sesion.abrir()
+        reloj.ts += 2 * 60_000 - 1
+        assertTrue(sesion.activa())
+        reloj.ts += 1
+        assertFalse(sesion.activa())
+        sesion.fijarMinutos(30)
+        sesion.abrir()
+        reloj.ts += 29 * 60_000
+        assertTrue(sesion.activa())
+    }
+
+    @Test
+    fun `solo se aceptan los minutos de la lista`() {
+        assertEquals(listOf(2, 5, 10, 15, 30), SesionEncargado.MINUTOS_POSIBLES)
+        listOf(0, 1, 3, 60, -5).forEach { m ->
+            assertThrows(IllegalArgumentException::class.java) { sesion.fijarMinutos(m) }
+        }
+        assertEquals(5, sesion.minutos())
+    }
+
+    @Test
+    fun `el ajuste guardado se lee como minutos y lo raro cuenta como 5`() {
+        assertEquals(10, SesionEncargado.minutosDe("10"))
+        assertEquals(2, SesionEncargado.minutosDe("2"))
+        listOf(null, "", "abc", "7", "0", "-1").forEach { assertEquals(5, SesionEncargado.minutosDe(it)) }
     }
 
     @Test

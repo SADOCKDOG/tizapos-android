@@ -103,3 +103,28 @@ class CambiarPermisoAgotado @Inject constructor(
         )
     }
 }
+
+/** «Cerrar Gestión tras … sin uso»: se guarda y vale ya para la sesión abierta. */
+class CambiarCierreGestion @Inject constructor(
+    private val tx: Transaccion,
+    private val ajustes: AjustesRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(minutos: Int): Unit = tx.ejecutar {
+        exigirEncargado(sesion, "cambiar los permisos")
+        if (minutos !in SesionEncargado.MINUTOS_POSIBLES) {
+            throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("cierre", "Elige 2, 5, 10, 15 o 30 minutos")))
+        }
+        val antes = SesionEncargado.minutosDe(ajustes.valor(Ajuste.CIERRE_GESTION_MIN))
+        if (antes == minutos) return@ejecutar
+        ajustes.guardar(Ajuste.CIERRE_GESTION_MIN, minutos.toString())
+        auditoria.registrar(
+            nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.AJUSTE_CAMBIADO, TipoEntidad.AJUSTE, Ajuste.CIERRE_GESTION_MIN,
+                mapOf("antes" to antes.toString(), "despues" to minutos.toString())),
+        )
+        sesion.fijarMinutos(minutos)
+    }
+}
