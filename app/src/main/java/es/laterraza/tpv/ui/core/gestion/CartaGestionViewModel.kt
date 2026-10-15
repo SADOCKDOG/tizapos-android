@@ -9,6 +9,7 @@ import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.avisos
 import es.laterraza.tpv.domain.carta.bloqueoBajaFamilia
 import es.laterraza.tpv.domain.carta.bloqueoBajaNombreFormato
+import es.laterraza.tpv.domain.carta.bloqueoBajaPase
 import es.laterraza.tpv.domain.carta.enUso
 import es.laterraza.tpv.domain.carta.erroresNombreFormato
 import es.laterraza.tpv.domain.carta.normalizar
@@ -20,7 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
-enum class TipoBaja { PLATO, FAMILIA, FORMATO }
+enum class TipoBaja { PLATO, FAMILIA, FORMATO, PASE }
 
 sealed interface DialogoCarta {
     data class ConfirmarBaja(val tipo: TipoBaja, val id: String, val nombre: String, val detalle: String?) : DialogoCarta
@@ -29,7 +30,7 @@ sealed interface DialogoCarta {
     data class ConfirmarRenombre(val id: String, val antes: String, val despues: String, val platos: Int) : DialogoCarta
 }
 
-/** Ficha de nombre de familia o de maestro de formato. */
+/** Ficha de nombre de familia, de maestro de formato o de pase. */
 data class EdicionNombre(val tipo: TipoBaja, val id: String?, val original: String, val texto: String)
 
 data class VistaCartaGestion(
@@ -46,6 +47,7 @@ data class VistaCartaGestion(
     val dialogo: DialogoCarta? = null,
     val edicionNombre: EdicionNombre? = null,
     val verFormatos: Boolean = false,
+    val verPases: Boolean = false,
 ) {
     /**
      * El plato de la ficha se muestra con todos sus formatos dados de baja: al guardarlo se
@@ -74,6 +76,7 @@ private fun textoHecho(tipo: TipoBaja, nombre: String, hecho: Hecho) = when (tip
     TipoBaja.PLATO -> "Plato «$nombre» ${hecho.masculino}"
     TipoBaja.FAMILIA -> "Familia «$nombre» ${hecho.femenino}"
     TipoBaja.FORMATO -> "Formato «$nombre» ${hecho.masculino}"
+    TipoBaja.PASE -> "Pase «$nombre» ${hecho.masculino}"
 }
 
 class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
@@ -107,7 +110,8 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             BorradorPlato(
                 null, "", v.familiaId.orEmpty(),
                 vecino?.puestoId ?: carta.puestos.firstOrNull()?.id.orEmpty(),
-                vecino?.paseId ?: carta.pases.firstOrNull()?.id.orEmpty(),
+                vecino?.paseId?.takeIf { id -> carta.pases.any { it.id == id && it.activo } }
+                    ?: carta.pases.filter { it.activo }.minByOrNull { it.orden }?.id.orEmpty(),
                 10, listOf(BorradorFormato(null, maestro?.id.orEmpty(), "")), emptySet(),
             )
         }
@@ -122,6 +126,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             TipoBaja.PLATO -> c.platos.firstOrNull { it.producto.id == id }?.producto?.nombre
             TipoBaja.FAMILIA -> c.familias.firstOrNull { it.familia.id == id }?.familia?.nombre
             TipoBaja.FORMATO -> c.nombresFormato.firstOrNull { it.id == id }?.nombre
+            TipoBaja.PASE -> c.pases.firstOrNull { it.id == id }?.nombre
         }
     }
 
@@ -135,6 +140,10 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         val bloqueo = when (tipo) {
             TipoBaja.FORMATO -> bloqueoBajaNombreFormato(id, platosQueUsan(carta, id))
             TipoBaja.FAMILIA -> bloqueoBajaFamilia(carta.platos.filter { it.activo && it.producto.familiaId == id }.map { it.producto })
+            // Las cuentas abiertas no están en pantalla: esas líneas se comprueban al confirmar.
+            TipoBaja.PASE -> bloqueoBajaPase(
+                id, carta.platos.filter { it.activo }.map { it.producto }, emptyList(), { "" }, carta.pases.count { it.activo },
+            )
             TipoBaja.PLATO -> null
         }
         bloqueo?.let { noSePuede(it.enUso(nombre)); return@lanzar }
@@ -144,7 +153,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
                 .map { it.nombre }
                 .takeIf { it.isNotEmpty() }
                 ?.let { "Se ofrece ahora en " + it.dropLast(1).joinToString(", ").let { a -> if (a.isEmpty()) it.last() else "$a y ${it.last()}" } }
-            TipoBaja.FORMATO -> "No lo usa ningún plato activo"
+            TipoBaja.FORMATO, TipoBaja.PASE -> "No lo usa ningún plato activo"
             TipoBaja.FAMILIA -> null
         }
         fijar { it.copy(dialogo = DialogoCarta.ConfirmarBaja(tipo, id, nombre, detalle)) }
@@ -158,6 +167,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
                 TipoBaja.PLATO -> casos.darDeBajaPlato(d.id)
                 TipoBaja.FAMILIA -> casos.darDeBajaFamilia(d.id)
                 TipoBaja.FORMATO -> casos.darDeBajaNombreFormato(d.id)
+                TipoBaja.PASE -> casos.darDeBajaPase(d.id)
             }
             avisar(textoHecho(d.tipo, d.nombre, Hecho.BAJA))
         } catch (e: ErrorCuenta.EnUso) {
@@ -221,6 +231,19 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     fun abrirFormatos() = fijar { it.copy(verFormatos = true) }
     fun cerrarFormatos() = fijar { it.copy(verFormatos = false) }
 
+    fun recuperarPase(id: String) = lanzar {
+        val nombre = nombreDe(TipoBaja.PASE, id).orEmpty()
+        try { casos.recuperarPase(id); avisar(textoHecho(TipoBaja.PASE, nombre, Hecho.RECUPERADO)) } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
+    }
+    fun moverPase(id: String, arriba: Boolean) = lanzar { casos.moverPase(id, arriba) }
+    /** «Sale al enviar» vale para lo que se envíe desde ahora; lo que ya espera se marcha a mano. */
+    fun cambiarMarchaPase(id: String, marcha: Boolean) = lanzar {
+        val p = estado.value.carta?.pases?.firstOrNull { it.id == id } ?: return@lanzar
+        casos.guardarPase(id, p.nombre, marcha)
+    }
+    fun abrirPases() = fijar { it.copy(verPases = true) }
+    fun cerrarPases() = fijar { it.copy(verPases = false) }
+
     fun editarNombre(tipo: TipoBaja, id: String?) {
         val actual = id?.let { nombreDe(tipo, it) }.orEmpty()
         fijar { it.copy(edicionNombre = EdicionNombre(tipo, id, actual, actual), errores = emptyList()) }
@@ -259,6 +282,11 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             when (n.tipo) {
                 TipoBaja.FAMILIA -> { casos.guardarFamilia(n.id, n.texto); avisar(textoHecho(n.tipo, n.texto.trim(), Hecho.GUARDADO)) }
                 TipoBaja.FORMATO -> { casos.guardarNombreFormato(n.id, n.texto); avisar(textoHecho(n.tipo, n.texto.trim(), Hecho.GUARDADO)) }
+                TipoBaja.PASE -> {
+                    val marcha = n.id?.let { id -> estado.value.carta?.pases?.firstOrNull { it.id == id }?.marchaAlEnviar } ?: false
+                    casos.guardarPase(n.id, n.texto, marcha)
+                    avisar(textoHecho(n.tipo, n.texto.trim(), Hecho.GUARDADO))
+                }
                 TipoBaja.PLATO -> Unit
             }
             fijar { it.copy(edicionNombre = null, errores = emptyList()) }

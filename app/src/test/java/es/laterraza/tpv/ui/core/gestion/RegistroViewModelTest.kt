@@ -115,6 +115,15 @@ class RegistroViewModelTest {
         assertEquals("Mesa recuperada", queEs(TipoEvento.MESA_RECUPERADA))
     }
 
+    @Test
+    fun `los eventos de pases se leen en español`() {
+        assertEquals("Pase nuevo", queEs(TipoEvento.PASE_CREADO))
+        assertEquals("Pase cambiado", queEs(TipoEvento.PASE_CAMBIADO))
+        assertEquals("Pase movido", queEs(TipoEvento.PASE_MOVIDO))
+        assertEquals("Pase dado de baja", queEs(TipoEvento.PASE_BAJA))
+        assertEquals("Pase recuperado", queEs(TipoEvento.PASE_RECUPERADO))
+    }
+
     private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo)
 
     /** En el fake la familia se llama como su id; aquí le damos un nombre de verdad. */

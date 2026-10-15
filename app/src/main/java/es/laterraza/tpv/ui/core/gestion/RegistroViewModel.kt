@@ -55,6 +55,11 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.MESA_BAJA -> "Mesa dada de baja"
     TipoEvento.MESA_RECUPERADA -> "Mesa recuperada"
     TipoEvento.EMISOR_CAMBIADO -> "Datos del bar cambiados"
+    TipoEvento.PASE_CREADO -> "Pase nuevo"
+    TipoEvento.PASE_CAMBIADO -> "Pase cambiado"
+    TipoEvento.PASE_MOVIDO -> "Pase movido"
+    TipoEvento.PASE_BAJA -> "Pase dado de baja"
+    TipoEvento.PASE_RECUPERADO -> "Pase recuperado"
     else -> tipo
 }
 

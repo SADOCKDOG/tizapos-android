@@ -17,6 +17,7 @@ import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.sala.Pase
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -37,8 +38,10 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
     override fun observar(): Flow<CartaGestion> = combine(
         combine(dao.observeAllFamilies(), dao.observeAllProducts(), dao.observeAllFormats(), dao.observeActiveAllergens(), ::Cuatro),
         gestionDao.observeFormatNames(),
-        flow { emit(dao.stations() to dao.courses()) },
-    ) { (familias, productos, formatos, alergenos), nombres, (puestos, pases) ->
+        // Los puestos aún no se editan en Gestión: basta leerlos una vez.
+        flow { emit(dao.stations()) },
+        gestionDao.observeCourses(),
+    ) { (familias, productos, formatos, alergenos), nombres, puestos, pases ->
         montar(familias, productos, formatos, alergenos, puestos, pases, nombres)
     }
 
@@ -132,4 +135,12 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
     }
 
     override suspend fun activarNombreFormato(id: String, activo: Boolean) = gestionDao.setFormatNameActive(id, activo)
+
+    override suspend fun guardarPase(p: Pase) {
+        // El aviso por tiempo en espera aún no se edita aquí: se conserva el que hubiera.
+        val antes = dao.courses().firstOrNull { it.id == p.id }
+        gestionDao.upsertCourse(CourseEntity(p.id, p.nombre, p.orden, p.marchaAlEnviar, antes?.holdWarningMinutes, p.activo))
+    }
+
+    override suspend fun activarPase(id: String, activo: Boolean) = gestionDao.setCourseActive(id, activo)
 }

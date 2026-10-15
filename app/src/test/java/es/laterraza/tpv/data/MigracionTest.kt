@@ -8,6 +8,7 @@ import es.laterraza.tpv.data.db.MIGRACION_1_2
 import es.laterraza.tpv.data.db.MIGRACION_2_3
 import es.laterraza.tpv.data.db.MIGRACION_3_4
 import es.laterraza.tpv.data.db.MIGRACION_4_5
+import es.laterraza.tpv.data.db.MIGRACION_5_6
 import es.laterraza.tpv.data.db.PosDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -205,6 +206,20 @@ class MigracionTest {
         fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
         assertEquals(listOf("venta:NULL"), texto("SELECT id || ':' || COALESCE(issuer_id, 'NULL') FROM sales"))
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM issuer_versions"))
+        db.close()
+    }
+
+    @Test
+    fun `de la 5 a la 6 los pases que había quedan activos`() {
+        ayudante.createDatabase(nombre, 5).apply {
+            execSQL("INSERT INTO courses (id, name, sort_order, fire_on_send, hold_warning_minutes) VALUES ('pase','Segundos',1,0,NULL)")
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 6, true, MIGRACION_5_6)
+
+        val activo = db.query("SELECT is_active FROM courses WHERE id = 'pase'").use { c -> c.moveToFirst(); c.getInt(0) }
+        assertEquals(1, activo)
         db.close()
     }
 }

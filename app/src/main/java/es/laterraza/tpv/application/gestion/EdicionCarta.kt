@@ -72,11 +72,16 @@ class GuardarPlato @Inject constructor(
             }
         }
         if (malos.isNotEmpty()) throw ErrorCuenta.DatosNoValidos(malos)
+        // Solo los pases activos; el suyo de baja se conserva para poder editar un plato de baja.
+        val pases = carta.pases.filter { it.activo || it.id == antes?.paseId }.map { it.id }.toSet()
+        carta.pases.firstOrNull { it.id == b.paseId && it.id !in pases }?.let {
+            throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("pase", "el pase «${it.nombre}» está de baja")))
+        }
         val r = b.aProducto(
             ids::nuevo, orden,
             carta.familias.map { it.familia.id }.toSet(),
             carta.puestos.map { it.id }.toSet(),
-            carta.pases.map { it.id }.toSet(),
+            pases,
             carta.nombresFormato,
         )
         val p = when (r) {
@@ -154,7 +159,10 @@ class RecuperarPlato @Inject constructor(
             val fam = carta.familias.firstOrNull { it.familia.id == plato.producto.familiaId }
             // Si el plato no tiene ningún formato activo, la carta lo trae con los de baja: no cuentan.
             val activos = if (plato.formatosDeBaja) emptyList() else plato.producto.formatos
-            bloqueoRecuperarPlato(plato.producto, fam?.familia, fam?.activa ?: true, carta.nombresFormato, activos)
+            bloqueoRecuperarPlato(
+                plato.producto, fam?.familia, fam?.activa ?: true, carta.nombresFormato, activos,
+                pase = carta.pases.firstOrNull { it.id == plato.producto.paseId },
+            )
                 ?.let { throw it.enUso(plato.producto.nombre, "recuperar") }
         }
         activarPlatoDentro(gestion, auditoria, reloj, ids, sesion, id, true)

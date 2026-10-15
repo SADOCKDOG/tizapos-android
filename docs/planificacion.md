@@ -84,7 +84,7 @@ Especificación: [diseño de la fase 1](superpowers/specs/2026-10-10-fase1-carta
       depuración
 - [x] Firma de release desde `keystore.properties`, fuera de git. Ver
       [desarrollo](desarrollo.md#firmar-release)
-- [x] 494 pruebas en verde en debug y 482 en release
+- [x] 529 pruebas en verde en debug y 516 en release
 - [x] **Release instalado en la tablet** (`es.laterraza.tpv`) y validado con la
       primera venta real, T-000001: el encargado rellenó Datos del bar y creó
       su PIN, y el recorrido de Sala, Cuenta y Cobro funciona con SQLCipher y
@@ -130,8 +130,7 @@ demás:
 |---|---|---|---|---|
 | 1 | **apiKey de Comercia** para la InStore Payment API, y si el DX4000 portátil la admite | Titular → Comercia | 6 (Comercia) | Pedirla ya: tarda unos 21 días |
 | 2 | ¿El asesor fiscal autoriza software propio? ¿Es válida la precuenta "NO ES FACTURA"? | Asesor | 8 | Antes de la 8 |
-| 6 | **Pases por defecto** (¿primeros, segundos, postres?). Gestión no los edita: salen de `carta-sala.json` | Gerente y cocina | 1 | Antes de instalar release |
-| 7 | **Política de marcha:** qué pases salen al enviar y cuáles espera el camarero; si hay aviso por tiempo | Gerente, cocina y camareros | 3 | Antes de la 3 |
+| 7 | **Aviso por tiempo en espera:** si un pase que espera al camarero avisa pasados unos minutos, y cuántos. Qué pases salen al enviar ya se elige en Gestión | Gerente, cocina y camareros | 3 | Antes de la 3 |
 | 8 | **Roles y permisos:** quién anula, quién invita, quién abre el cajón, quién cierra caja | Gerente | 4 | Antes de la 4 |
 | 10 | **Comprar la TM-U220IIB (142)** para cocina | Titular | 2 (cocina) | Antes de la 2 |
 | 11 | **Red de la cocina:** cable Ethernet o puente Wi-Fi | Titular | 2 (cocina) | Antes de instalar |
@@ -150,6 +149,7 @@ demás:
 | ¿Qué proveedores de pago? | **Comercia (DX4000) en producción y SumUp como banco de pruebas**, detrás de un mismo puerto | [ADR 0003](adr/0003-cobro-con-tarjeta.md). El SumUp Air no se usa en producción: el dueño no quiere depender de SumUp |
 | ¿Alérgenos en la carta? | **Sí, en el TPV, introducidos a mano** | Tabla `product_allergens` con los 14 del Reglamento (UE) 1169/2011. En la fase 5 se calcularán desde el escandallo |
 | NIF y datos fiscales del titular (antes decisión 3) | **Los escribe el encargado en Gestión, en Datos del bar** | Cada venta guarda el emisor vigente; un cambio no altera los tickets ya emitidos |
+| Pases y si salen al enviar (antes decisión 6 y parte de la 7) | **Los gestiona el encargado en Gestión › Carta › Pases** | Alta, nombre, orden, «Sale al enviar», baja y recuperación, con su apunte en el Registro. Ver [especificación](superpowers/specs/2026-10-15-gestion-pases-design.md) |
 | Carta, mesas y zonas (antes decisiones 4 y 5) | **Las da de alta el encargado en Gestión**, desde el papel | No hay nada que importar; la carta y la sala iniciales de release salen de `carta-sala.json` |
 | ¿Impresora de cocina? | **Epson TM-U220IIB (142)**, de impacto | Aguanta el calor de cocina. Necesita Ethernet o un puente Wi-Fi. Ver [hardware](hardware.md) |
 

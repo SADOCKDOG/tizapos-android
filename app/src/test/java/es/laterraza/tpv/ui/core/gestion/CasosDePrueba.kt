@@ -20,6 +20,10 @@ import es.laterraza.tpv.application.gestion.GuardarNombreFormato
 import es.laterraza.tpv.application.gestion.MoverNombreFormato
 import es.laterraza.tpv.application.gestion.DarDeBajaNombreFormato
 import es.laterraza.tpv.application.gestion.RecuperarNombreFormato
+import es.laterraza.tpv.application.gestion.GuardarPase
+import es.laterraza.tpv.application.gestion.MoverPase
+import es.laterraza.tpv.application.gestion.DarDeBajaPase
+import es.laterraza.tpv.application.gestion.RecuperarPase
 import es.laterraza.tpv.application.gestion.RecuperarPlato
 import es.laterraza.tpv.application.gestion.BajaMesa
 import es.laterraza.tpv.application.gestion.BajaZona
@@ -49,6 +53,10 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     moverNombreFormato = MoverNombreFormato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     darDeBajaNombreFormato = DarDeBajaNombreFormato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     recuperarNombreFormato = RecuperarNombreFormato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    guardarPase = GuardarPase(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    moverPase = MoverPase(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    darDeBajaPase = DarDeBajaPase(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo),
+    recuperarPase = RecuperarPase(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     gestionSala = e.gestionSala,
     guardarZona = GuardarZona(e.tx, e.gestionSala, e.sesion, e.auditoria, e.reloj, e.ids),
     ordenarZona = OrdenarZona(e.tx, e.gestionSala, e.sesion, e.auditoria, e.reloj, e.ids),
