@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.EventoAuditoria
+import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -82,11 +83,17 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     fun recargar() = lanzar {
         val franjas = casos.calendario.calendario().franjas.associate { it.id to it.nombre }
-        val platos = casos.gestionCarta.carta().platos.associate { it.producto.id to it.producto.nombre }
-        _lineas.value = casos.auditoria.recientes(200).map { ev -> linea(ev, franjas, platos) }
+        val carta = casos.gestionCarta.carta()
+        val platos = carta.platos.associate { it.producto.id to it.producto.nombre }
+        val nombres = NombresCarta(
+            familias = carta.familias.associate { it.familia.id to it.familia.nombre },
+            puestos = carta.puestos.associate { it.id to it.nombre },
+            pases = carta.pases.associate { it.id to it.nombre },
+        )
+        _lineas.value = casos.auditoria.recientes(200).map { ev -> linea(ev, franjas, platos, nombres) }
     }
 
-    private fun linea(ev: EventoAuditoria, franjas: Map<String, String>, platos: Map<String, String>): LineaRegistro {
+    private fun linea(ev: EventoAuditoria, franjas: Map<String, String>, platos: Map<String, String>, nombres: NombresCarta): LineaRegistro {
         val quien = when (ev.empleadoId) {
             SesionEncargado.ENCARGADO_ID -> "Encargado"
             SesionEncargado.CAMARERO_ID -> "Camarero"
@@ -103,6 +110,13 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 val nombres = { lista: String? -> lista?.split(",")?.filter { it.isNotEmpty() }?.joinToString(", ") { platos[it] ?: it } }
                 antes = nombres(antes)
                 despues = nombres(despues)
+            }
+            TipoEvento.PRODUCTO_CREADO, TipoEvento.PRODUCTO_CAMBIADO, TipoEvento.FAMILIA_CREADA, TipoEvento.FAMILIA_CAMBIADA -> {
+                val actual = if (ev.tipoEntidad == TipoEntidad.PRODUCTO) platos[ev.entidadId] else nombres.familias[ev.entidadId]
+                sobre = actual ?: despues?.let { camposDe(it, nombres)["Nombre"] }
+                val (a, b) = antesYDespues(antes, despues, d["formatosReactivados"] == "1", nombres)
+                antes = a
+                despues = b
             }
             TipoEvento.AJUSTE_CAMBIADO -> {
                 sobre = nombreDeAjuste(ev.entidadId)
