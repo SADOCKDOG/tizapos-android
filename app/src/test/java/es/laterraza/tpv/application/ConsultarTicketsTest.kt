@@ -34,6 +34,14 @@ class ConsultarTicketsTest {
     }
 
     @Test
+    fun `renombrar la mesa no cambia los tickets ya cobrados`() = runTest {
+        cobrarMesa()
+        val renombrada = FakeCatalogo(mesas = listOf(Ejemplos.I1.copy(nombre = "I9")))
+        val tickets = ConsultarTickets(e.ventas, e.cuentas, renombrada, e.reloj).delDia().tickets
+        assertEquals(listOf("Mesa I1"), tickets.map { it.donde })
+    }
+
+    @Test
     fun `hoy lista lo cobrado del más reciente al más antiguo, con dónde y cómo se pagó, sin el nombre de barra`() = runTest {
         val mesa = cobrarMesa()
         e.reloj.ts += 60_000

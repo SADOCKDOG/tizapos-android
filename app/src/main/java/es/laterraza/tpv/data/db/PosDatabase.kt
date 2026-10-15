@@ -66,9 +66,9 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         // Nombres de formato maestros (versión 3)
         FormatNameEntity::class,
     ],
-    // Versión 3: nombres de formato maestros y familia y maestro en las líneas (ver `MIGRACION_2_3`).
+    // Versión 4: la cuenta guarda el nombre de su mesa (ver `MIGRACION_3_4`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -118,7 +118,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // motivo del comentario de esta clase. La diferencia es que
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4)
                     .build()
                     .also { instancia = it }
             }

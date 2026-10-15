@@ -6,6 +6,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.platform.app.InstrumentationRegistry
 import es.laterraza.tpv.data.db.MIGRACION_1_2
 import es.laterraza.tpv.data.db.MIGRACION_2_3
+import es.laterraza.tpv.data.db.MIGRACION_3_4
 import es.laterraza.tpv.data.db.PosDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -166,6 +167,25 @@ class MigracionTest {
         val racion = texto("SELECT format_name_id FROM product_formats WHERE id = 'f1'").single()
         assertEquals(listOf("fam-carnes|Carnes|$racion"), texto("SELECT family_id || '|' || family_name_snapshot || '|' || format_name_id FROM order_lines WHERE id = 'l-precuenta'"))
         assertEquals(listOf("NULL|NULL|NULL"), texto("SELECT ifnull(family_id, 'NULL') || '|' || ifnull(family_name_snapshot, 'NULL') || '|' || ifnull(format_name_id, 'NULL') FROM sale_lines"))
+        db.close()
+    }
+
+    @Test
+    fun `de la 3 a la 4 guarda en cada cuenta de mesa el nombre que tiene hoy su mesa`() {
+        ayudante.createDatabase(nombre, 3).apply {
+            execSQL("INSERT INTO dining_areas (id, name, has_tables, sort_order, is_active) VALUES ('zona-int', 'Interior', 1, 1, 1), ('zona-barra', 'Barra', 0, 2, 1)")
+            execSQL("INSERT INTO tables (id, area_id, name, seats, sort_order, is_active) VALUES ('mesa-i3', 'zona-int', 'I3', 4, 1, 1)")
+            execSQL(
+                "INSERT INTO orders (id, kind, table_id, area_id, status, version, opened_ts, opened_by_employee_id, opened_by_device_id) VALUES " +
+                    "('de-mesa', 'MESA', 'mesa-i3', 'zona-int', 'COBRADA', 1, 0, 'e', 'd'), ('de-barra', 'BARRA', NULL, 'zona-barra', 'ABIERTA', 1, 0, 'e', 'd')",
+            )
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 4, true, MIGRACION_3_4)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(listOf("de-barra:NULL", "de-mesa:I3"), texto("SELECT id || ':' || COALESCE(table_name, 'NULL') FROM orders ORDER BY id"))
         db.close()
     }
 }

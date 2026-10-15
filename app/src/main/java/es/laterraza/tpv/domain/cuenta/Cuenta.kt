@@ -30,6 +30,8 @@ data class Cuenta(
     val ventaId: String? = null,
     val anulacion: Anulacion? = null,
     val lineas: List<LineaCuenta> = emptyList(),
+    /** Nombre de la mesa: el de la apertura, o el nuevo si se renombró con la cuenta abierta. Nulo en barra. */
+    val mesaNombre: String? = null,
 ) {
     val lineasVivas: List<LineaCuenta> get() = lineas.filter { it.viva }
 
@@ -258,7 +260,7 @@ data class Cuenta(
             return Cuenta(
                 id = id, tipo = TipoCuenta.MESA, mesaId = mesa.id, zonaId = mesa.zonaId,
                 nombre = null, comensales = comensales, estado = EstadoCuenta.ABIERTA,
-                version = 0, abiertaTs = ts, abiertaPor = actor,
+                version = 0, abiertaTs = ts, abiertaPor = actor, mesaNombre = mesa.nombre,
             )
         }
 

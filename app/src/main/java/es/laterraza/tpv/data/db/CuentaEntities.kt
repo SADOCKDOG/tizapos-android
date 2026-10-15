@@ -64,6 +64,8 @@ data class OrderEntity(
     @ColumnInfo(name = "void_reason_id") val voidReasonId: String?,
     @ColumnInfo(name = "void_note") val voidNote: String?,
     @ColumnInfo(name = "voided_by_employee_id") val voidedByEmployeeId: String?,
+    /** Nombre de la mesa al abrir; se actualiza solo mientras la cuenta está abierta. Nulo en barra. */
+    @ColumnInfo(name = "table_name") val tableName: String? = null,
 )
 
 /**
