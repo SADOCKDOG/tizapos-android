@@ -63,18 +63,33 @@ Especificación: [diseño de la fase 1](superpowers/specs/2026-10-10-fase1-carta
       anular, invitar, precuenta y cobro en efectivo
 - [x] Pantallas del Core: Sala, Cuenta, Cobro, Precuenta y Ticket
 - [x] Prueba de aceptación: de abrir I1 a la mesa libre, con el ticket `T-000001`
-- [x] 172 pruebas en verde en debug y 165 en release
 - [x] **Adelantado el 2026-10-11:** la gestión de la carta (alta y edición de
       platos, familias y precios; calendario de franjas; no disponibles;
       agotados; PIN del encargado; registro de cambios) se hizo dentro de la
       fase 1, en la base `version = 2`. Ver
       [especificación](superpowers/specs/2026-10-11-gestion-carta-franjas-agotados-design.md)
       y el [impacto en las fases siguientes](#impacto-de-la-gestión-de-la-carta-en-las-fases-siguientes)
-- [ ] **Comprobar en la tablet:** el arranque, SQLCipher con R8 en release y los
-      pasos manuales de Sala, Cuenta y Cobro
-- [ ] **Antes de usar release en el bar:** el ticket lleva un emisor de ejemplo
-      («NIF pendiente», decisión 3) y release arranca sin carta ni mesas
-      (decisiones 4 y 5); hay que cargar los datos reales
+- [x] Nombres de formato de una lista maestra, bajas que respetan los vínculos y
+      familia y maestro guardados en cada línea vendida. Ver
+      [especificación](superpowers/specs/2026-10-14-formatos-maestros-bajas-trazabilidad-design.md)
+- [x] **Sala en Gestión** (PR #2, base `version = 4`): alta, edición, orden, baja
+      y recuperación de zonas y mesas, con la Barra fija. Ver
+      [especificación](superpowers/specs/2026-10-15-gestion-sala-zonas-mesas-design.md)
+- [x] **Datos del bar en Gestión** (PR #3, base `version = 5`): el ticket y la
+      precuenta imprimen el emisor real y cada venta guarda el de su momento.
+      Los tickets anteriores siguen con «Datos fiscales pendientes», a
+      propósito. Ver
+      [especificación](superpowers/specs/2026-10-15-emisor-ticket-design.md)
+- [x] Carta, Sala y Datos del bar probados en la tablet, en la versión de
+      depuración
+- [x] Firma de release desde `keystore.properties`, fuera de git. Ver
+      [desarrollo](desarrollo.md#firmar-release)
+- [x] 494 pruebas en verde en debug y 482 en release
+- [ ] **Instalar release en la tablet** (`es.laterraza.tpv`, otra app con su
+      base vacía): copiar antes `carta-sala.json` a su carpeta externa, que es
+      de donde salen zonas, mesas, puestos, pases y carta; después, el
+      encargado rellena Datos del bar y crea su PIN, y se repite el recorrido
+      de Sala, Cuenta y Cobro con SQLCipher y R8
 
 Detalles menores que se dejaron para más adelante:
 
@@ -83,6 +98,13 @@ Detalles menores que se dejaron para más adelante:
 - Abrir una cuenta de barra no va en una transacción.
 - Invitar o anular con la precuenta pedida no deja un evento propio de precuenta.
 - Una cuenta vacía no se puede cerrar limpiamente: hay que anularla.
+- `AbrirCuentaMesa` lee la sala con `observarSala().first()` en vez de una
+  consulta puntual, sin prueba de Room, y reutiliza
+  `ErrorCuenta.TransicionInvalida`.
+- Falta una prueba de la semilla sobre una base vacía.
+- La franja de datos fiscales pendientes parpadea al arrancar.
+- `FakeEmisores` no desempata por `ts` como la base.
+- La precuenta toma el emisor de `SalaViewModel.emisor`.
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
@@ -103,10 +125,7 @@ demás:
 |---|---|---|---|---|
 | 1 | **apiKey de Comercia** para la InStore Payment API, y si el DX4000 portátil la admite | Titular → Comercia | 6 (Comercia) | Pedirla ya: tarda unos 21 días |
 | 2 | ¿El asesor fiscal autoriza software propio? ¿Es válida la precuenta "NO ES FACTURA"? | Asesor | 8 | Antes de la 8 |
-| 3 | NIF del negocio y datos fiscales del titular | Titular | 1, 8 | Antes de emitir |
-| 4 | Carta de productos y precios, con puesto (cocina o barra) y pase de cada uno | Gerente | 1 | Antes de la 1 |
-| 5 | **Mesas por zona** (interior y terraza) y sus nombres | Gerente | 1 | Antes de la 1 |
-| 6 | **Pases por defecto** (¿primeros, segundos, postres?) | Gerente y cocina | 1 | Antes de la 1 |
+| 6 | **Pases por defecto** (¿primeros, segundos, postres?). Gestión no los edita: salen de `carta-sala.json` | Gerente y cocina | 1 | Antes de instalar release |
 | 7 | **Política de marcha:** qué pases salen al enviar y cuáles espera el camarero; si hay aviso por tiempo | Gerente, cocina y camareros | 3 | Antes de la 3 |
 | 8 | **Roles y permisos:** quién anula, quién invita, quién abre el cajón, quién cierra caja | Gerente | 4 | Antes de la 4 |
 | 10 | **Comprar la TM-U220IIB (142)** para cocina | Titular | 2 (cocina) | Antes de la 2 |
@@ -125,6 +144,8 @@ demás:
 | ¿Mostrador o servicio en mesa? | **Mesas, con comanderas Android y un Core en barra** | [ADR 0002](adr/0002-core-y-comanderas.md). Nuevo modelo de datos y nuevas fases |
 | ¿Qué proveedores de pago? | **Comercia (DX4000) en producción y SumUp como banco de pruebas**, detrás de un mismo puerto | [ADR 0003](adr/0003-cobro-con-tarjeta.md). El SumUp Air no se usa en producción: el dueño no quiere depender de SumUp |
 | ¿Alérgenos en la carta? | **Sí, en el TPV, introducidos a mano** | Tabla `product_allergens` con los 14 del Reglamento (UE) 1169/2011. En la fase 5 se calcularán desde el escandallo |
+| NIF y datos fiscales del titular (antes decisión 3) | **Los escribe el encargado en Gestión, en Datos del bar** | Cada venta guarda el emisor vigente; un cambio no altera los tickets ya emitidos |
+| Carta, mesas y zonas (antes decisiones 4 y 5) | **Las da de alta el encargado en Gestión**, desde el papel | No hay nada que importar; la carta y la sala iniciales de release salen de `carta-sala.json` |
 | ¿Impresora de cocina? | **Epson TM-U220IIB (142)**, de impacto | Aguanta el calor de cocina. Necesita Ethernet o un puente Wi-Fi. Ver [hardware](hardware.md) |
 
 ## Riesgos
