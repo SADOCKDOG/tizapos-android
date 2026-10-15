@@ -2,6 +2,7 @@ package es.laterraza.tpv.data.seed
 
 import es.laterraza.tpv.application.cuenta.SERIE_TICKETS
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.data.db.DiningAreaEntity
 import es.laterraza.tpv.data.db.EmployeeEntity
 import es.laterraza.tpv.data.db.FormatNameEntity
 import es.laterraza.tpv.data.db.InvoiceSeriesEntity
@@ -64,5 +65,21 @@ object DatosDeReferencia {
         db.gestion().insertSettingsIgnore(AJUSTES)
         db.gestion().insertFormatNamesIgnore(NOMBRES_FORMATO_FIJOS)
         db.sales().insertSeries(SERIE)
+    }
+
+    const val ID_BARRA = "barra"
+
+    /**
+     * Siempre hay una zona sin mesas (especificación de Gestión › Sala, §3.1). Si no hay
+     * ninguna activa, recupera la que creó esta función o crea «Barra» al final del orden.
+     */
+    suspend fun asegurarBarra(db: PosDatabase) {
+        val c = db.catalog()
+        if (c.barArea() != null) return
+        if (c.areaAny(ID_BARRA) != null) {
+            c.setAreaActive(ID_BARRA, true)
+        } else {
+            c.insertAreas(listOf(DiningAreaEntity(ID_BARRA, "Barra", hasTables = false, sortOrder = c.maxAreaOrder() + 1)))
+        }
     }
 }

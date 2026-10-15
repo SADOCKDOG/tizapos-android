@@ -23,5 +23,6 @@ class Inicializador @Inject constructor(
         DatosDeReferencia.cargar(db)
         // Solo la primera vez: en cuanto hay un producto, la carta es del bar.
         if (db.catalog().countProducts() == 0) semilla.cargar(db)
+        DatosDeReferencia.asegurarBarra(db)
     }
 }
