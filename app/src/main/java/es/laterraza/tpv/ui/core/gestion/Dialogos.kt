@@ -1,6 +1,9 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -138,6 +141,8 @@ fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) =
             isError = error != null,
             supportingText = error?.let { { Text(it) } },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { vm.guardarNombre() }),
         )
     },
     confirmButton = { Button(onClick = vm::guardarNombre) { Text("Guardar") } },

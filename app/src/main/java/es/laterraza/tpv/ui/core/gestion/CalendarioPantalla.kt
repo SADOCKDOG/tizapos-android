@@ -1,6 +1,9 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.border
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -117,7 +120,9 @@ private fun FichaFranja(f: Franja, errores: Map<String, String>, vm: CalendarioV
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(f.nombre, { vm.cambiarFicha(f.copy(nombre = it)) }, label = { Text("Nombre") },
-                    isError = "nombre" in errores, supportingText = errores["nombre"]?.let { { Text(it) } }, singleLine = true)
+                    isError = "nombre" in errores, supportingText = errores["nombre"]?.let { { Text(it) } }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = if (f.fueraDeServicio) ImeAction.Done else ImeAction.Next),
+                    keyboardActions = KeyboardActions(onDone = { vm.guardarFicha() }))
                 if (!f.fueraDeServicio) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         DayOfWeek.entries.forEachIndexed { i, d ->
@@ -127,9 +132,12 @@ private fun FichaFranja(f: Franja, errores: Map<String, String>, vm: CalendarioV
                     errores["dias"]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(inicio, { inicio = it; minutosDe(it)?.let { m -> vm.cambiarFicha(f.copy(inicioMin = m)) } },
-                            label = { Text("Desde") }, singleLine = true, modifier = Modifier.width(120.dp), isError = minutosDe(inicio) == null)
+                            label = { Text("Desde") }, singleLine = true, modifier = Modifier.width(120.dp), isError = minutosDe(inicio) == null,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
                         OutlinedTextField(fin, { fin = it; minutosDe(it)?.let { m -> vm.cambiarFicha(f.copy(finMin = m)) } },
-                            label = { Text("Hasta") }, singleLine = true, modifier = Modifier.width(120.dp), isError = minutosDe(fin) == null)
+                            label = { Text("Hasta") }, singleLine = true, modifier = Modifier.width(120.dp), isError = minutosDe(fin) == null,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { if (minutosDe(inicio) != null && minutosDe(fin) != null) vm.guardarFicha() }))
                     }
                     if (minutosDe(inicio) == null || minutosDe(fin) == null) {
                         Text("Escribe las horas como 13:00", color = MaterialTheme.colorScheme.error)

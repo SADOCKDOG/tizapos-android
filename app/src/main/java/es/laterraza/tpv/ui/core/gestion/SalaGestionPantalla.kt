@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -131,7 +132,7 @@ private fun FichaZonaVista(f: FichaZona, vm: SalaGestionViewModel) {
         onDismissRequest = vm::pedirCerrarFicha,
         properties = SIN_TOQUE_FUERA,
         title = { Text(if (f.id == null) "Nueva zona" else "Cambiar nombre") },
-        text = { Campo("Nombre", f.nombre, f.errores.de("nombre"), Modifier.fillMaxWidth(), vm::cambiarNombreZona) },
+        text = { Campo("Nombre", f.nombre, f.errores.de("nombre"), Modifier.fillMaxWidth(), alAceptar = vm::guardarZona, alCambiar = vm::cambiarNombreZona) },
         confirmButton = { Button(onClick = vm::guardarZona) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
     )
@@ -147,7 +148,7 @@ private fun FichaMesaVista(f: FichaMesa, v: VistaSalaGestion, vm: SalaGestionVie
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Campo("Nombre", b.nombre, f.errores.de("nombre"), Modifier.fillMaxWidth()) { vm.cambiarMesa(b.copy(nombre = it)) }
-                Campo("Plazas", b.plazas, f.errores.de("plazas"), Modifier.fillMaxWidth()) { vm.cambiarMesa(b.copy(plazas = it)) }
+                Campo("Plazas", b.plazas, f.errores.de("plazas"), Modifier.fillMaxWidth(), KeyboardType.Number, vm::guardarMesa) { vm.cambiarMesa(b.copy(plazas = it)) }
                 Elegir("Zona", v.zonasConMesas.map { it.id to it.nombre }, b.zonaId, f.errores.de("zona"), Modifier.fillMaxWidth()) {
                     vm.cambiarMesa(b.copy(zonaId = it))
                 }
@@ -175,10 +176,10 @@ private fun FichaSerieVista(f: FichaSerie, v: VistaSalaGestion, vm: SalaGestionV
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Campo("Prefijo (p. ej. T)", f.prefijo, f.errores.de("prefijo"), Modifier.fillMaxWidth()) { vm.cambiarSerie(f.copy(prefijo = it)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Campo("Desde", f.desde, f.errores.de("desde"), Modifier.weight(1f)) { vm.cambiarSerie(f.copy(desde = it)) }
-                    Campo("Hasta", f.hasta, f.errores.de("hasta"), Modifier.weight(1f)) { vm.cambiarSerie(f.copy(hasta = it)) }
+                    Campo("Desde", f.desde, f.errores.de("desde"), Modifier.weight(1f), KeyboardType.Number) { vm.cambiarSerie(f.copy(desde = it)) }
+                    Campo("Hasta", f.hasta, f.errores.de("hasta"), Modifier.weight(1f), KeyboardType.Number) { vm.cambiarSerie(f.copy(hasta = it)) }
                 }
-                Campo("Plazas de cada mesa", f.plazas, f.errores.de("plazas"), Modifier.fillMaxWidth()) { vm.cambiarSerie(f.copy(plazas = it)) }
+                Campo("Plazas de cada mesa", f.plazas, f.errores.de("plazas"), Modifier.fillMaxWidth(), KeyboardType.Number, vm::crearSerie) { vm.cambiarSerie(f.copy(plazas = it)) }
                 Elegir("Zona", v.zonasConMesas.map { it.id to it.nombre }, f.zonaId, f.errores.de("zona"), Modifier.fillMaxWidth()) {
                     vm.cambiarSerie(f.copy(zonaId = it))
                 }

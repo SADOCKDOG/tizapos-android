@@ -6,17 +6,19 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -49,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.domain.carta.Formato
@@ -233,7 +236,7 @@ private fun Centrado(texto: String) {
 }
 
 /** Izquierda: una fila de familias y la rejilla de productos de la elegida. */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun Carta(
     v: VistaCuenta,
@@ -252,11 +255,13 @@ private fun Carta(
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
-        LazyRow(
-            contentPadding = PaddingValues(8.dp),
+        // En varias filas y no en una que se desliza: así no queda ninguna familia escondida.
+        FlowRow(
+            modifier = Modifier.padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            items(v.carta.familias.sortedBy { it.orden }, key = { it.id }) { f ->
+            v.carta.familias.sortedBy { it.orden }.forEach { f ->
                 if (f.id == familia) {
                     Button(onClick = { alElegirFamilia(f.id) }) { Text(f.nombre) }
                 } else {
@@ -278,7 +283,7 @@ private fun Carta(
                         color = if (agotado) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.secondaryContainer,
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
-                            .padding(4.dp).fillMaxWidth().height(84.dp)
+                            .padding(4.dp).fillMaxWidth().heightIn(min = ALTO_TARJETA)
                             .clip(MaterialTheme.shapes.medium)
                             .combinedClickable(
                                 role = Role.Button,
@@ -286,24 +291,32 @@ private fun Carta(
                                 onLongClick = { if (v.puedeMarcarAgotado) menu = true },
                             ),
                     ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.padding(10.dp).heightIn(min = ALTO_TARJETA - 20.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                            // El nombre tiene todo el ancho: con los avisos al lado, «PATATAS» se partía a media palabra.
+                            Text(
+                                p.nombre,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                textDecoration = if (agotado) TextDecoration.LineThrough else null,
+                            )
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    p.nombre,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    textDecoration = if (agotado) TextDecoration.LineThrough else null,
-                                    modifier = Modifier.weight(1f),
-                                )
+                                if (agotado) {
+                                    Text(
+                                        "Agotado",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                } else {
+                                    Text(
+                                        p.formatoUnico?.precio?.format() ?: "${p.formatos.size} formatos",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                                 if (p.alergenos.isNotEmpty()) IconoAlergenos()
                                 pendientes[p.id]?.let { MarcaPendiente(it) }
-                            }
-                            if (agotado) {
-                                Text("Agotado", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                            } else {
-                                Text(
-                                    p.formatoUnico?.precio?.format() ?: "${p.formatos.size} formatos",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
                             }
                         }
                     }
@@ -443,3 +456,6 @@ private fun textoEstado(e: EstadoLinea): String = when (e) {
     EstadoLinea.SERVIDA -> "Servida"
     EstadoLinea.ANULADA -> "Anulada"
 }
+
+/** Cabe un nombre de 3 líneas y el precio: «Tosta de guacamole, tomate y anchoas» entero. */
+private val ALTO_TARJETA = 108.dp
