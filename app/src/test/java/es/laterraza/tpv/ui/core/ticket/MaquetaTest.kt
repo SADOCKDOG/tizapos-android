@@ -3,6 +3,7 @@ package es.laterraza.tpv.ui.core.ticket
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.emisor.SIN_DATOS_FISCALES
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.test.runTest
@@ -37,7 +38,7 @@ class MaquetaTest {
 
     @Test
     fun `el ticket lleva número, fecha del bar, líneas, total, desglose y cambio`() = runTest {
-        val t = maquetaTicket(venta(), EMISOR_EJEMPLO, madrid)
+        val t = maquetaTicket(venta(), Ejemplos.EMISOR, madrid)
 
         assertTrue(t.contains(fila("Factura simplificada", "T-000001", ANCHO_PAPEL)))
         // T0 es 2025-10-09T08:53:20Z: en Madrid, en horario de verano, las 10:53.
@@ -48,8 +49,28 @@ class MaquetaTest {
         assertTrue(t.any { it.startsWith("10 %") && it.contains("19,09 €") && it.endsWith("1,91 €") })
         assertTrue(t.contains(fila("Entregado", "50,00 €", ANCHO_PAPEL)))
         assertTrue(t.contains(fila("Cambio", "29,00 €", ANCHO_PAPEL)))
-        assertTrue(t.any { it.contains("NIF pendiente") })
+        assertTrue(t.any { it.trim() == "NIF: 12345678Z" })
         assertCabe(t)
+    }
+
+    @Test
+    fun `el ticket lleva arriba los datos del bar y debajo la raya`() = runTest {
+        val t = maquetaTicket(venta(), Ejemplos.EMISOR, madrid)
+        assertEquals(Ejemplos.EMISOR.lineasCabecera(ANCHO_PAPEL), t.take(6))
+        assertEquals("-".repeat(ANCHO_PAPEL), t[6])
+    }
+
+    @Test
+    fun `sin datos del bar el ticket y la precuenta dicen que faltan`() = runTest {
+        val t = maquetaTicket(venta(), null, madrid)
+        assertEquals(SIN_DATOS_FISCALES, t.first().trim())
+        assertEquals("-".repeat(ANCHO_PAPEL), t[1])
+        assertCabe(t)
+
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        val p = maquetaPrecuenta(c, "Mesa I1", c.abiertaTs, null, madrid)
+        assertEquals(SIN_DATOS_FISCALES, p.first().trim())
     }
 
     @Test
@@ -66,7 +87,7 @@ class MaquetaTest {
         c = e.anularLinea(c.id, c.version, ensalada, Ejemplos.ERROR_AL_PEDIR.id, null)
         c = e.precuenta(c.id, c.version).cuenta
 
-        val p = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, EMISOR_EJEMPLO, madrid)
+        val p = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, Ejemplos.EMISOR, madrid)
 
         assertEquals(2, p.count { it.trim() == "*** NO ES FACTURA ***" })
         assertTrue(p.contains(fila("Precuenta", "Mesa I1", ANCHO_PAPEL)))
@@ -83,7 +104,7 @@ class MaquetaTest {
         c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
         c = e.invitar(c.id, c.version, c.lineas.single().id, "Cliente habitual")
         c = e.enviar(c.id, c.version)
-        val t = maquetaTicket(e.cobrar(c.id, c.version, Cents.ZERO).venta, EMISOR_EJEMPLO, madrid)
+        val t = maquetaTicket(e.cobrar(c.id, c.version, Cents.ZERO).venta, Ejemplos.EMISOR, madrid)
         assertTrue(t.contains(fila("1 x Caña (invitación)", "0,00 €", ANCHO_PAPEL)))
     }
 

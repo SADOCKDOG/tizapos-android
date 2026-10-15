@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
-        val ticket = remember { vistaModelo { TicketViewModel(casos.ventas) } }
+        val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores) } }
         val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR) } }
         val gestion = remember { vistaModelo { GestionViewModel(casos.gestion) } }
         val cartaGestion = remember { vistaModelo { CartaGestionViewModel(casos.gestion) } }
@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
         val zona = RelojDelSistema.ZONA_BAR
 
         val destino by navegacion.actual.collectAsStateWithLifecycle()
+        val emisorVigente by sala.emisor.collectAsStateWithLifecycle()
         BackHandler(enabled = destino != Destino.Sala) { navegacion.volver() }
 
         when (val d = destino) {
@@ -161,6 +162,7 @@ class MainActivity : ComponentActivity() {
             is Destino.Precuenta -> PrecuentaPantalla(
                 vm = cuenta,
                 cuentaId = d.cuentaId,
+                emisor = emisorVigente.emisor,
                 zona = zona,
                 alVolver = navegacion::volver,
                 alCobrar = { navegacion.ir(Destino.Cobro(it)) },
