@@ -24,6 +24,7 @@ import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -115,6 +116,8 @@ class FakeCuentas(private val catalogo: CatalogRepository? = null) : OrderReposi
     override suspend fun insertarComandas(comandas: List<ComandaPuesto>) {
         this.comandas += comandas
     }
+
+    override suspend fun abiertas(): List<Cuenta> = cuentas.value.values.filter { it.estado.viva }
 }
 
 class FakeVentas : SaleRepository {
@@ -219,6 +222,23 @@ class FakeGestionCarta(catalogo: FakeCatalogo) : GestionCartaRepository {
     override suspend fun activarFamilia(id: String, activa: Boolean) {
         val c = flujo.value
         flujo.value = c.copy(familias = c.familias.map { if (it.familia.id == id) it.copy(activa = activa) else it })
+    }
+
+    override suspend fun nombresFormato() = flujo.value.nombresFormato
+
+    override suspend fun guardarNombreFormato(n: NombreFormato) {
+        val c = flujo.value
+        flujo.value = c.copy(
+            nombresFormato = c.nombresFormato.filter { it.id != n.id } + n,
+            platos = c.platos.map { pg ->
+                pg.copy(producto = pg.producto.copy(formatos = pg.producto.formatos.map { if (it.nombreId == n.id) it.copy(nombre = n.nombre) else it }))
+            },
+        )
+    }
+
+    override suspend fun activarNombreFormato(id: String, activo: Boolean) {
+        val c = flujo.value
+        flujo.value = c.copy(nombresFormato = c.nombresFormato.map { if (it.id == id) it.copy(activo = activo) else it })
     }
 }
 

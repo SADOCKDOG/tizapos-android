@@ -60,10 +60,10 @@ suspend fun cargarFixture(db: PosDatabase) {
     )
     c.insertFormats(
         listOf(
-            ProductFormatEntity("fmt-cana", "prod-cana", "Caña", 150, null, sortOrder = 1),
-            ProductFormatEntity("fmt-ensalada", "prod-ensalada", "Unidad", 800, 240, sortOrder = 1),
-            ProductFormatEntity("fmt-secreto-plato", "prod-secreto", "Plato", 900, null, sortOrder = 1),
-            ProductFormatEntity("fmt-secreto-racion", "prod-secreto", "Ración", 1800, null, sortOrder = 2),
+            ProductFormatEntity("fmt-cana", "prod-cana", "Caña", 150, null, sortOrder = 1, formatNameId = "fn-cana"),
+            ProductFormatEntity("fmt-ensalada", "prod-ensalada", "Unidad", 800, 240, sortOrder = 1, formatNameId = "fn-unidad"),
+            ProductFormatEntity("fmt-secreto-plato", "prod-secreto", "Plato", 900, null, sortOrder = 1, formatNameId = "fn-plato"),
+            ProductFormatEntity("fmt-secreto-racion", "prod-secreto", "Ración", 1800, null, sortOrder = 2, formatNameId = "fn-racion"),
         ),
     )
     c.insertAreas(

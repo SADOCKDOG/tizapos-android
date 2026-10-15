@@ -74,6 +74,9 @@ interface OrderRepository {
 
     /** Guarda las comandas; el número del día por puesto lo pone el repositorio. */
     suspend fun insertarComandas(comandas: List<ComandaPuesto>)
+
+    /** Cuentas ABIERTA o PRECUENTA con sus líneas, leídas una vez (para las reglas de baja). */
+    suspend fun abiertas(): List<Cuenta>
 }
 
 interface SaleRepository {
@@ -196,6 +199,10 @@ interface GestionCartaRepository {
     suspend fun guardarFamilia(f: Familia)
     suspend fun activarPlato(id: String, activo: Boolean)
     suspend fun activarFamilia(id: String, activa: Boolean)
+    suspend fun nombresFormato(): List<NombreFormato>
+    /** Crea o cambia el maestro; al renombrar, cambia también la copia en los formatos de los platos. */
+    suspend fun guardarNombreFormato(n: NombreFormato)
+    suspend fun activarNombreFormato(id: String, activo: Boolean)
 }
 
 interface AlmacenPin {

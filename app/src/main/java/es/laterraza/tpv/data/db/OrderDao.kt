@@ -34,6 +34,19 @@ interface OrderDao {
     )
     fun observeOpenLines(): Flow<List<OrderLineEntity>>
 
+    @Query("SELECT * FROM orders WHERE status IN ('ABIERTA', 'PRECUENTA') ORDER BY opened_ts")
+    suspend fun openOrders(): List<OrderEntity>
+
+    @Query(
+        """
+        SELECT order_lines.* FROM order_lines
+        INNER JOIN orders ON orders.id = order_lines.order_id
+        WHERE orders.status IN ('ABIERTA', 'PRECUENTA')
+        ORDER BY order_lines.created_ts, order_lines.rowid
+        """,
+    )
+    suspend fun openLines(): List<OrderLineEntity>
+
     @Query("SELECT * FROM orders WHERE id = :id")
     fun observeOrder(id: String): Flow<OrderEntity?>
 

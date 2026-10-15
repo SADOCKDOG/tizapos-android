@@ -17,8 +17,8 @@ import es.laterraza.tpv.domain.sala.Zona
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * El producto sin el id de maestro de sus formatos. Provisional: la base aún no guarda
- * `nombreId` (tarea 5); hasta entonces las pruebas que comparan con la base lo ignoran.
+ * El producto sin el id de maestro de sus formatos. Solo lo usa `SemillaDebugTest`: la semilla
+ * de depuración aún no enlaza sus formatos con los maestros, así que la base devuelve `nombreId` vacío.
  */
 fun Producto.sinNombreId() = copy(formatos = formatos.map { it.copy(nombreId = "") })
 

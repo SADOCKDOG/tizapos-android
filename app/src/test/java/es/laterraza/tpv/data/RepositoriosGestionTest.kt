@@ -20,6 +20,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -133,5 +134,22 @@ class RepositoriosGestionTest {
     fun `registro reciente y última venta`() = runBlocking<Unit> {
         assertEquals(emptyList<Any>(), RoomAuditLog(db).recientes(5))
         assertNull(RoomSaleRepository(db).ultimaVentaTs())
+    }
+
+    @Test
+    fun `renombrar un maestro cambia la copia en los formatos`() = runBlocking<Unit> {
+        val repo = RoomGestionCartaRepository(db)
+        val plato = repo.carta().nombresFormato.first { it.id == "fn-plato" }
+        repo.guardarNombreFormato(plato.copy(nombre = "Ración grande"))
+        val carta = repo.carta()
+        assertEquals("Ración grande", carta.nombresFormato.first { it.id == "fn-plato" }.nombre)
+        assertTrue(carta.platos.flatMap { it.producto.formatos }.filter { it.nombreId == "fn-plato" }.all { it.nombre == "Ración grande" })
+    }
+
+    @Test
+    fun `dar de baja un maestro lo deja en la lista`() = runBlocking<Unit> {
+        val repo = RoomGestionCartaRepository(db)
+        repo.activarNombreFormato("fn-tapa", false)
+        assertFalse(repo.nombresFormato().first { it.id == "fn-tapa" }.activo)
     }
 }

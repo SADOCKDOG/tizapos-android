@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.PlatoGestion
 import es.laterraza.tpv.data.db.CourseEntity
 import es.laterraza.tpv.data.db.FamilyEntity
+import es.laterraza.tpv.data.db.FormatNameEntity
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.PrepStationEntity
 import es.laterraza.tpv.data.db.ProductAllergenEntity
@@ -13,6 +14,7 @@ import es.laterraza.tpv.data.db.ProductEntity
 import es.laterraza.tpv.data.db.ProductFormatEntity
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.Familia
+import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import javax.inject.Inject
@@ -29,18 +31,28 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
 
     private val dao = db.catalog()
 
+    private val gestionDao = db.gestion()
+
+    // combine admite cinco flujos: los cuatro primeros se agrupan en uno.
     override fun observar(): Flow<CartaGestion> = combine(
-        dao.observeAllFamilies(),
-        dao.observeAllProducts(),
-        dao.observeAllFormats(),
-        dao.observeActiveAllergens(),
+        combine(dao.observeAllFamilies(), dao.observeAllProducts(), dao.observeAllFormats(), dao.observeActiveAllergens(), ::Cuatro),
+        gestionDao.observeFormatNames(),
         flow { emit(dao.stations() to dao.courses()) },
-    ) { familias, productos, formatos, alergenos, (puestos, pases) ->
-        montar(familias, productos, formatos, alergenos, puestos, pases)
+    ) { (familias, productos, formatos, alergenos), nombres, (puestos, pases) ->
+        montar(familias, productos, formatos, alergenos, puestos, pases, nombres)
     }
 
-    override suspend fun carta(): CartaGestion =
-        montar(dao.allFamilies(), dao.allProducts(), dao.allFormats(), dao.allAllergens(), dao.stations(), dao.courses())
+    private data class Cuatro(
+        val familias: List<FamilyEntity>,
+        val productos: List<ProductEntity>,
+        val formatos: List<ProductFormatEntity>,
+        val alergenos: List<ProductAllergenEntity>,
+    )
+
+    override suspend fun carta(): CartaGestion = montar(
+        dao.allFamilies(), dao.allProducts(), dao.allFormats(), dao.allAllergens(),
+        dao.stations(), dao.courses(), gestionDao.formatNames(),
+    )
 
     private fun montar(
         familias: List<FamilyEntity>,
@@ -49,6 +61,7 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
         alergenos: List<ProductAllergenEntity>,
         puestos: List<PrepStationEntity>,
         pases: List<CourseEntity>,
+        nombres: List<FormatNameEntity>,
     ): CartaGestion {
         val formatosDe = formatos.groupBy { it.productId }.mapValues { (_, todos) ->
             // Un plato sin ningún formato activo sigue a la vista con los suyos dados de baja,
@@ -63,6 +76,7 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
             },
             puestos = puestos.map { it.aDominio() },
             pases = pases.map { it.aDominio() },
+            nombresFormato = nombres.map { it.aDominio() },
         )
     }
 
@@ -109,4 +123,13 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
     override suspend fun activarPlato(id: String, activo: Boolean) = dao.setProductActive(id, activo)
 
     override suspend fun activarFamilia(id: String, activa: Boolean) = dao.setFamilyActive(id, activa)
+
+    override suspend fun nombresFormato() = gestionDao.formatNames().map { it.aDominio() }
+
+    override suspend fun guardarNombreFormato(n: NombreFormato) {
+        gestionDao.upsertFormatName(n.aEntidad())
+        gestionDao.renameFormatsOf(n.id, n.nombre)
+    }
+
+    override suspend fun activarNombreFormato(id: String, activo: Boolean) = gestionDao.setFormatNameActive(id, activo)
 }
