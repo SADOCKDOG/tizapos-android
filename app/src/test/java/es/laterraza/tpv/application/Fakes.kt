@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application
 
+import es.laterraza.tpv.application.carta.Disponibles
 import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.cuenta.AnadirLinea
@@ -13,15 +14,23 @@ import es.laterraza.tpv.application.cuenta.EnviarComanda
 import es.laterraza.tpv.application.cuenta.Invitar
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.MarcharPase
+import es.laterraza.tpv.application.gestion.MarcarAgotado
+import es.laterraza.tpv.application.gestion.QuitarAgotado
+import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.Agotado
+import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.domain.carta.Familia
+import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.gestion.EstadoPin
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
@@ -31,6 +40,7 @@ import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import java.time.ZoneId
 
 // Fakes en memoria. No deshacen nada si falla una transacción: eso se prueba
 // contra Room en RepositoriosRoomTest. Aquí se prueban las reglas.
@@ -57,16 +67,21 @@ class FakeCatalogo(
     private val puestos: Map<String, Puesto> = Ejemplos.PUESTOS,
     private val motivos: List<MotivoAnulacion> = Ejemplos.MOTIVOS,
 ) : CatalogRepository {
-    private val carta = Carta(
-        familias = productos.map { it.familiaId }.distinct().mapIndexed { i, f -> Familia(f, f, i) },
-        productos = productos,
-        notas = emptyList(),
+    val carta = MutableStateFlow(
+        Carta(
+            familias = productos.map { it.familiaId }.distinct().mapIndexed { i, f -> Familia(f, f, i) },
+            productos = productos,
+            notas = emptyList(),
+        ),
     )
+    val puestosLista: List<Puesto> get() = puestos.values.toList()
+    val pasesLista: List<Pase> get() = pases.values.toList()
 
-    override fun observarCarta(): Flow<Carta> = MutableStateFlow(carta)
+    override fun observarCarta(): Flow<Carta> = carta
     override fun observarSala(): Flow<PlanoSala> = MutableStateFlow(PlanoSala(zonas, mesas))
     override suspend fun mesa(id: String) = mesas.firstOrNull { it.id == id }
-    override suspend fun producto(id: String) = carta.productos.firstOrNull { it.id == id }
+    override suspend fun producto(id: String) = carta.value.productos.firstOrNull { it.id == id }
+    override suspend fun familia(id: String) = carta.value.familias.firstOrNull { it.id == id }
     override suspend fun pases() = pases
     override suspend fun puestos() = puestos
     override suspend fun motivoAnulacion(id: String) = motivos.firstOrNull { it.id == id }
@@ -101,6 +116,8 @@ class FakeCuentas(private val catalogo: CatalogRepository? = null) : OrderReposi
     override suspend fun insertarComandas(comandas: List<ComandaPuesto>) {
         this.comandas += comandas
     }
+
+    override suspend fun abiertas(): List<Cuenta> = cuentas.value.values.filter { it.estado.viva }
 }
 
 class FakeVentas : SaleRepository {
@@ -118,6 +135,12 @@ class FakeVentas : SaleRepository {
     }
 
     override suspend fun venta(id: String) = ventas[id]
+    /** Si no es nulo, es la hora de la última venta (las pruebas del reloj no necesitan armar una venta entera). */
+    var ultima: Long? = null
+    override suspend fun ultimaVentaTs(): Long? = ultima ?: ventas.values.maxOfOrNull { it.ts }
+
+    override suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta> =
+        ventas.values.filter { it.ts >= desde && it.ts < hasta }.sortedByDescending { it.ts }
 }
 
 class FakeAuditoria : AuditLog {
@@ -128,6 +151,106 @@ class FakeAuditoria : AuditLog {
 
     override suspend fun eventosDe(tipoEntidad: String, entidadId: String) =
         eventos.filter { it.tipoEntidad == tipoEntidad && it.entidadId == entidadId }
+
+    override suspend fun recientes(limite: Int) = eventos.sortedByDescending { it.ts }.take(limite)
+}
+
+/** Por defecto, una franja de 24 horas con cocina todos los días: las pruebas de pedir no cambian. */
+val TODO_EL_DIA = Franja("franja-todo", "Todo el día", Franja.TODOS_LOS_DIAS, 0, 0, conCocina = true, orden = 1)
+
+class FakeCalendario(inicial: Calendario = Calendario(listOf(TODO_EL_DIA, Franja.FUERA_DE_SERVICIO))) : CalendarioRepository {
+    val flujo = MutableStateFlow(inicial)
+    override fun observar(): Flow<Calendario> = flujo
+    override suspend fun calendario(): Calendario = flujo.value
+    override suspend fun guardarFranja(f: Franja) {
+        val viejas = flujo.value.franjas
+        val conservadas = viejas.firstOrNull { it.id == f.id }?.noDisponibles ?: emptySet()
+        flujo.value = Calendario(viejas.filter { it.id != f.id } + f.copy(noDisponibles = conservadas))
+    }
+    override suspend fun cambiarNoDisponible(franjaId: String, productoId: String, noDisponible: Boolean) {
+        flujo.value = Calendario(flujo.value.franjas.map {
+            if (it.id != franjaId) it
+            else it.copy(noDisponibles = if (noDisponible) it.noDisponibles + productoId else it.noDisponibles - productoId)
+        })
+    }
+}
+
+class FakeAgotados : AgotadosRepository {
+    val todos = MutableStateFlow<List<Agotado>>(emptyList())
+    override fun observarVigentes(desde: Long): Flow<List<Agotado>> = todos.map { l -> l.filter { it.vigente(desde) } }
+    override suspend fun vigente(productoId: String, ahora: Long): Agotado? =
+        todos.value.lastOrNull { it.productoId == productoId && it.vigente(ahora) }
+    override suspend fun marcar(a: Agotado) { todos.value = todos.value + a }
+    override suspend fun quitar(id: String, ts: Long, por: String) {
+        todos.value = todos.value.map { if (it.id == id && it.quitadoTs == null) it.copy(quitadoTs = ts, quitadoPor = por) else it }
+    }
+}
+
+class FakeAjustes(valores: Map<String, String> = mapOf(Ajuste.CAMAREROS_MARCAN_AGOTADO to "1")) : AjustesRepository {
+    val flujo = MutableStateFlow(valores)
+    override fun observar(clave: String): Flow<String?> = flujo.map { it[clave] }
+    override suspend fun valor(clave: String): String? = flujo.value[clave]
+    override suspend fun guardar(clave: String, valor: String) { flujo.value = flujo.value + (clave to valor) }
+}
+
+class FakeGestionCarta(catalogo: FakeCatalogo) : GestionCartaRepository {
+    val flujo = MutableStateFlow(
+        CartaGestion(
+            familias = catalogo.carta.value.familias.map { FamiliaGestion(it, true) },
+            platos = catalogo.carta.value.productos.map { PlatoGestion(it, true) },
+            puestos = catalogo.puestosLista,
+            pases = catalogo.pasesLista,
+            nombresFormato = Ejemplos.NOMBRES_FORMATO,
+        ),
+    )
+    override fun observar(): Flow<CartaGestion> = flujo
+    override suspend fun carta(): CartaGestion = flujo.value
+    override suspend fun guardarPlato(p: Producto) {
+        val c = flujo.value
+        val activo = c.platos.firstOrNull { it.producto.id == p.id }?.activo ?: true
+        flujo.value = c.copy(platos = c.platos.filter { it.producto.id != p.id } + PlatoGestion(p, activo))
+    }
+    override suspend fun guardarFamilia(f: Familia) {
+        val c = flujo.value
+        val activa = c.familias.firstOrNull { it.familia.id == f.id }?.activa ?: true
+        flujo.value = c.copy(familias = c.familias.filter { it.familia.id != f.id } + FamiliaGestion(f, activa))
+    }
+    override suspend fun activarPlato(id: String, activo: Boolean) {
+        val c = flujo.value
+        flujo.value = c.copy(platos = c.platos.map { if (it.producto.id == id) it.copy(activo = activo) else it })
+    }
+    override suspend fun activarFamilia(id: String, activa: Boolean) {
+        val c = flujo.value
+        flujo.value = c.copy(familias = c.familias.map { if (it.familia.id == id) it.copy(activa = activa) else it })
+    }
+
+    override suspend fun nombresFormato() = flujo.value.nombresFormato
+
+    override suspend fun guardarNombreFormato(n: NombreFormato) {
+        val c = flujo.value
+        flujo.value = c.copy(
+            nombresFormato = c.nombresFormato.filter { it.id != n.id } + n,
+            platos = c.platos.map { pg ->
+                pg.copy(producto = pg.producto.copy(formatos = pg.producto.formatos.map { if (it.nombreId == n.id) it.copy(nombre = n.nombre) else it }))
+            },
+        )
+    }
+
+    override suspend fun activarNombreFormato(id: String, activo: Boolean) {
+        val c = flujo.value
+        flujo.value = c.copy(nombresFormato = c.nombresFormato.map { if (it.id == id) it.copy(activo = activo) else it })
+    }
+}
+
+class FakeAlmacenPin : AlmacenPin {
+    var pin: String? = null
+    var estadoGuardado = EstadoPin()
+    override suspend fun hayPin() = pin != null
+    override suspend fun guardar(pin: String) { this.pin = pin }
+    override suspend fun comprueba(pin: String) = this.pin == pin
+    override suspend fun estado() = estadoGuardado
+    override suspend fun guardarEstado(e: EstadoPin) { estadoGuardado = e }
+    override suspend fun olvidar() { pin = null; estadoGuardado = EstadoPin() }
 }
 
 /** Todos los casos de uso cableados con los fakes, como lo hará Hilt con Room. */
@@ -139,13 +262,23 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val ventas = FakeVentas()
     val auditoria = FakeAuditoria()
     val actor = Ejemplos.ACTOR
+    val zona: ZoneId = ZoneId.of("Europe/Madrid")
+    val calendario = FakeCalendario()
+    val agotados = FakeAgotados()
+    val ajustes = FakeAjustes()
+    val gestionCarta = FakeGestionCarta(catalogo)
+    val almacenPin = FakeAlmacenPin()
+    val sesion = SesionEncargado(reloj, actor)
     val editor = EditorCuenta(tx, cuentas)
 
     val abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)
     val abrirBarra = AbrirCuentaBarra(catalogo, cuentas, reloj, ids, actor)
-    val anadir = AnadirLinea(editor, catalogo, auditoria, reloj, ids, actor)
+    val disponibles = Disponibles(catalogo, calendario, agotados, reloj, zona)
+    val marcarAgotado = MarcarAgotado(tx, agotados, ajustes, sesion, auditoria, reloj, ids, zona)
+    val quitarAgotado = QuitarAgotado(tx, agotados, ajustes, sesion, auditoria, reloj, ids)
+    val anadir = AnadirLinea(editor, catalogo, disponibles, auditoria, reloj, ids, actor)
     val anotar = AnotarLinea(editor)
-    val cambiarCantidad = CambiarCantidad(editor, auditoria, reloj, ids, actor)
+    val cambiarCantidad = CambiarCantidad(editor, catalogo, disponibles, auditoria, reloj, ids, actor)
     val enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)
     val marchar = MarcharPase(editor, reloj, ids, actor)
     val servir = MarcarServida(editor)

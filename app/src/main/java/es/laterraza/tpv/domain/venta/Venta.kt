@@ -33,6 +33,9 @@ data class LineaVenta(
     val costeUnitario: Cents?,
     val iva: VatRate,
     val esInvitacion: Boolean,
+    val familiaId: String? = null,
+    val nombreFamilia: String? = null,
+    val nombreFormatoId: String? = null,
 ) {
     val importe: Cents get() = precioUnitario * cantidad
 }
@@ -89,6 +92,7 @@ data class Venta(
                     nombre = l.nombre, nombreFormato = l.nombreFormato, cantidad = l.cantidad,
                     precioUnitario = l.precioUnitario, costeUnitario = l.costeUnitario,
                     iva = l.iva, esInvitacion = l.esInvitacion,
+                    familiaId = l.familiaId, nombreFamilia = l.nombreFamilia, nombreFormatoId = l.nombreFormatoId,
                 )
             }
             val venta = Venta(id, serieId, numero, cuenta.id, ts, actor.empleadoId, actor.dispositivoId, lineas, pago)

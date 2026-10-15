@@ -1,7 +1,12 @@
 package es.laterraza.tpv.ui.core.cuenta
 
 import androidx.lifecycle.viewModelScope
+import es.laterraza.tpv.application.AgotadosRepository
+import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.AjustesRepository
+import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.AnadirLinea
 import es.laterraza.tpv.application.cuenta.AnotarLinea
@@ -13,8 +18,15 @@ import es.laterraza.tpv.application.cuenta.Invitar
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.MarcharPase
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
+import es.laterraza.tpv.application.gestion.MarcarAgotado
+import es.laterraza.tpv.application.gestion.QuitarAgotado
+import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.carta.Carta
+import es.laterraza.tpv.domain.carta.Disponibilidad
+import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.carta.MotivoNoDisponible
+import es.laterraza.tpv.domain.carta.disponibilidad
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -24,8 +36,10 @@ import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.cuenta.TipoCuenta
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
+import es.laterraza.tpv.domain.sala.Puesto
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +50,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.ZoneId
+import javax.inject.Inject
 
 /** Casos de uso de la pantalla de Cuenta. */
 class CasosCuenta(
@@ -51,6 +67,18 @@ class CasosCuenta(
     val cambiarCantidad: CambiarCantidad,
 )
 
+/** Lo que la carta del camarero necesita de la gestión: franja, agotados y permiso. */
+class GestionCuenta @Inject constructor(
+    val calendario: CalendarioRepository,
+    val agotados: AgotadosRepository,
+    val ajustes: AjustesRepository,
+    val sesion: SesionEncargado,
+    val reloj: Clock,
+    val zona: ZoneId,
+    val marcarAgotado: MarcarAgotado,
+    val quitarAgotado: QuitarAgotado,
+)
+
 data class VistaCuenta(
     val cuentaId: String? = null,
     /** null si la cuenta no existe. */
@@ -60,6 +88,12 @@ data class VistaCuenta(
     val motivos: List<MotivoAnulacion> = emptyList(),
     val pases: Map<String, Pase> = emptyMap(),
     val cargada: Boolean = false,
+    /** Platos agotados ahora: salen en la carta, tachados. */
+    val agotados: Set<String> = emptySet(),
+    val cabeceraFranja: String = "",
+    val puedeMarcarAgotado: Boolean = false,
+    /** La carta entera, sin filtrar: las líneas ya pedidas buscan aquí su plato, formato y alérgenos. */
+    val cartaCompleta: Carta = Carta.VACIA,
 ) {
     val pendientes: Int get() = cuenta?.lineas?.count { it.estado == EstadoLinea.PENDIENTE } ?: 0
 
@@ -87,7 +121,7 @@ data class VistaCuenta(
                 it.formatoId == formatoId && it.nota == null && !it.esInvitacion
         }
 
-    fun producto(linea: LineaCuenta): Producto? = carta.productos.firstOrNull { it.id == linea.productoId }
+    fun producto(linea: LineaCuenta): Producto? = cartaCompleta.productos.firstOrNull { it.id == linea.productoId }
 
     fun alergenosDe(linea: LineaCuenta): Set<Alergeno> = producto(linea)?.alergenos.orEmpty()
 }
@@ -97,12 +131,42 @@ class CuentaViewModel(
     catalogo: CatalogRepository,
     cuentas: OrderRepository,
     private val casos: CasosCuenta,
+    private val gestion: GestionCuenta,
+    tic: Flow<Long>,
 ) : VistaModeloBase() {
 
     private val cuentaId = MutableStateFlow<String?>(null)
 
     /** Motivos y pases no cambian en la fase 1: se leen una vez. */
     private val referencia = flow { emit(catalogo.motivosAnulacion() to catalogo.pases()) }
+
+    /** Los puestos (cocina o no) tampoco cambian: se leen una vez. */
+    private val puestos = flow { emit(catalogo.puestos()) }
+
+    /** Franja en curso, agotados vigentes y permiso, recalculados cada minuto. */
+    private val servicio = puestos.flatMapLatest { puestos -> tic.flatMapLatest { ahora ->
+        combine(
+            gestion.calendario.observar(),
+            gestion.agotados.observarVigentes(ahora),
+            gestion.ajustes.observar(Ajuste.CAMAREROS_MARCAN_AGOTADO),
+            // Al salir o caducar la sesión del encargado el permiso se pierde al instante.
+            gestion.sesion.estaActiva,
+        ) { cal, agotados, permiso, encargado ->
+            Servicio(
+                franja = cal.enCurso(ahora, gestion.zona),
+                agotados = agotados.filter { it.vigente(ahora) }.map { it.productoId }.toSet(),
+                puedeMarcar = encargado || permiso == "1",
+                puestos = puestos,
+            )
+        }
+    } }
+
+    private data class Servicio(
+        val franja: Franja,
+        val agotados: Set<String>,
+        val puedeMarcar: Boolean,
+        val puestos: Map<String, Puesto>,
+    )
 
     val estado: StateFlow<VistaCuenta> = cuentaId.flatMapLatest { id ->
         if (id == null) {
@@ -113,8 +177,26 @@ class CuentaViewModel(
                 catalogo.observarCarta(),
                 catalogo.observarSala(),
                 referencia,
-            ) { cuenta, carta, sala, (motivos, pases) ->
-                VistaCuenta(id, cuenta, tituloDe(cuenta, sala), carta, motivos, pases, cargada = true)
+                servicio,
+            ) { cuenta, carta, sala, (motivos, pases), s ->
+                // Los motivos 1 a 3 no aparecen; el agotado sí, tachado.
+                val visibles = carta.productos.filter { p ->
+                    disponibilidad(p, activo = true, s.franja, s.puestos, agotados = emptySet()) ==
+                        Disponibilidad.Disponible
+                }
+                VistaCuenta(
+                    id, cuenta, tituloDe(cuenta, sala), carta.copy(
+                        productos = visibles,
+                        // Una familia sin platos que servir no sale en la rejilla.
+                        familias = carta.familias.filter { f -> visibles.any { it.familiaId == f.id } },
+                    ),
+                    motivos, pases,
+                    cargada = true,
+                    agotados = s.agotados,
+                    cabeceraFranja = s.franja.cabecera(),
+                    puedeMarcarAgotado = s.puedeMarcar,
+                    cartaCompleta = carta,
+                )
             }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCuenta())
@@ -129,8 +211,19 @@ class CuentaViewModel(
         cuentaId.value = id
     }
 
-    fun anadir(productoId: String, formatoId: String, cantidad: Int = 1) =
+    fun anadir(productoId: String, formatoId: String, cantidad: Int = 1) {
+        val v = estado.value
+        if (productoId in v.agotados) {
+            val nombre = v.carta.productos.firstOrNull { it.id == productoId }?.nombre ?: productoId
+            lanzar { throw ErrorCuenta.NoDisponible(nombre, MotivoNoDisponible.AGOTADO) }
+            return
+        }
         operar { casos.anadir(it.id, it.version, productoId, formatoId, cantidad) }
+    }
+
+    fun marcarAgotado(p: Producto) = lanzar { gestion.marcarAgotado(p.id, p.nombre) }
+
+    fun quitarAgotado(p: Producto) = lanzar { gestion.quitarAgotado(p.id, p.nombre) }
 
     fun cambiarCantidad(lineaId: String, cantidad: Int) =
         operar { casos.cambiarCantidad(it.id, it.version, lineaId, cantidad) }

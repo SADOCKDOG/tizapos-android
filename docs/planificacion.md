@@ -64,6 +64,12 @@ Especificación: [diseño de la fase 1](superpowers/specs/2026-10-10-fase1-carta
 - [x] Pantallas del Core: Sala, Cuenta, Cobro, Precuenta y Ticket
 - [x] Prueba de aceptación: de abrir I1 a la mesa libre, con el ticket `T-000001`
 - [x] 172 pruebas en verde en debug y 165 en release
+- [x] **Adelantado el 2026-10-11:** la gestión de la carta (alta y edición de
+      platos, familias y precios; calendario de franjas; no disponibles;
+      agotados; PIN del encargado; registro de cambios) se hizo dentro de la
+      fase 1, en la base `version = 2`. Ver
+      [especificación](superpowers/specs/2026-10-11-gestion-carta-franjas-agotados-design.md)
+      y el [impacto en las fases siguientes](#impacto-de-la-gestión-de-la-carta-en-las-fases-siguientes)
 - [ ] **Comprobar en la tablet:** el arranque, SQLCipher con R8 en release y los
       pasos manuales de Sala, Cuenta y Cobro
 - [ ] **Antes de usar release en el bar:** el ticket lleva un emisor de ejemplo
@@ -77,6 +83,19 @@ Detalles menores que se dejaron para más adelante:
 - Abrir una cuenta de barra no va en una transacción.
 - Invitar o anular con la precuenta pedida no deja un evento propio de precuenta.
 - Una cuenta vacía no se puede cerrar limpiamente: hay que anularla.
+
+## Impacto de la gestión de la carta en las fases siguientes
+
+La gestión de la carta no está en ninguna fase posterior: se adelantó a la fase 1
+el 2026-10-11 y la carta ya no se edita «más adelante». Lo que cambia para las
+demás:
+
+| Fase | Qué cambia |
+|---|---|
+| **2. Impresión** y **3. Comanderas** | El agotado lo podrá marcar cocina desde su propio dispositivo con el mismo caso de uso, `MarcarAgotado`. Los empleados con nombre sustituirán al «camarero genérico» y al PIN único: el actor será cada empleado. La comanda puede avisar si un plato se agota con líneas pendientes |
+| **4. Caja y empleados** | El aviso de reloj de Gestión y `ultimaVentaTs` sirven también para el cierre |
+| **5. Inventario** | Los alérgenos en la tarjeta del producto quedan aplazados por decisión del usuario. El agotado automático por existencias usará `sold_out` con otro `marked_by` (el sistema). El coste del formato ya se puede editar a mano en Gestión; el escandallo lo calculará y la ficha lo enseñará como calculado |
+| **Windows (proyecto aparte)** | `domain/` y `application/` de esta funcionalidad no dependen de Android, salvo el almacén del PIN, que tendrá su propia implementación |
 
 ## Decisiones abiertas
 

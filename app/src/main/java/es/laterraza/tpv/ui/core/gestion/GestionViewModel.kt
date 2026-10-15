@@ -1,0 +1,219 @@
+package es.laterraza.tpv.ui.core.gestion
+
+import androidx.lifecycle.viewModelScope
+import es.laterraza.tpv.application.AgotadosRepository
+import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.AjustesRepository
+import es.laterraza.tpv.application.AlmacenPin
+import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.CalendarioRepository
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.GestionCartaRepository
+import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
+import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
+import es.laterraza.tpv.application.gestion.CambiarPin
+import es.laterraza.tpv.application.gestion.ComprobarPin
+import es.laterraza.tpv.application.gestion.CrearPin
+import es.laterraza.tpv.application.gestion.DarDeBajaFamilia
+import es.laterraza.tpv.application.gestion.DarDeBajaPlato
+import es.laterraza.tpv.application.gestion.GuardarFamilia
+import es.laterraza.tpv.application.gestion.GuardarFranja
+import es.laterraza.tpv.application.gestion.GuardarPlato
+import es.laterraza.tpv.application.gestion.MarcarAgotado
+import es.laterraza.tpv.application.gestion.QuitarAgotado
+import es.laterraza.tpv.application.gestion.RecuperarFamilia
+import es.laterraza.tpv.application.gestion.GuardarNombreFormato
+import es.laterraza.tpv.application.gestion.MoverNombreFormato
+import es.laterraza.tpv.application.gestion.DarDeBajaNombreFormato
+import es.laterraza.tpv.application.gestion.RecuperarNombreFormato
+import es.laterraza.tpv.application.gestion.RecuperarPlato
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.ui.core.VistaModeloBase
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** Todo lo que necesita Gestión. Hilt lo construye; las pruebas, a mano. */
+class CasosGestion @Inject constructor(
+    val almacen: AlmacenPin,
+    val sesion: SesionEncargado,
+    val crearPin: CrearPin,
+    val comprobarPin: ComprobarPin,
+    val cambiarPin: CambiarPin,
+    val gestionCarta: GestionCartaRepository,
+    val guardarPlato: GuardarPlato,
+    val darDeBajaPlato: DarDeBajaPlato,
+    val recuperarPlato: RecuperarPlato,
+    val guardarFamilia: GuardarFamilia,
+    val darDeBajaFamilia: DarDeBajaFamilia,
+    val recuperarFamilia: RecuperarFamilia,
+    val guardarNombreFormato: GuardarNombreFormato,
+    val moverNombreFormato: MoverNombreFormato,
+    val darDeBajaNombreFormato: DarDeBajaNombreFormato,
+    val recuperarNombreFormato: RecuperarNombreFormato,
+    val calendario: CalendarioRepository,
+    val ajustes: AjustesRepository,
+    val guardarFranja: GuardarFranja,
+    val cambiarNoDisponibles: CambiarNoDisponibles,
+    val cambiarPermisoAgotado: CambiarPermisoAgotado,
+    val agotados: AgotadosRepository,
+    val marcarAgotado: MarcarAgotado,
+    val quitarAgotado: QuitarAgotado,
+    val ventas: SaleRepository,
+    val reloj: Clock,
+    val auditoria: AuditLog,
+    val zona: ZoneId,
+)
+
+/** Un desfase pequeño entre la tablet y la última venta es normal; solo se avisa por encima de esto. */
+private const val MARGEN_RELOJ_MS = 2 * 60_000L
+
+enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }
+
+/** La puerta de Gestión: crear o pedir el PIN, y vigilar la sesión de 5 minutos. */
+class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
+
+    private val _paso = MutableStateFlow(PasoPin.CARGANDO)
+    val paso: StateFlow<PasoPin> = _paso.asStateFlow()
+
+    private val _erroresPin = MutableStateFlow<List<ErrorCampo>>(emptyList())
+    val erroresPin: StateFlow<List<ErrorCampo>> = _erroresPin.asStateFlow()
+
+    private val _verificando = MutableStateFlow(false)
+
+    /** Hay un PIN en marcha de crear o comprobar: la pantalla deshabilita el botón. */
+    val verificando: StateFlow<Boolean> = _verificando.asStateFlow()
+
+    private val _avisoReloj = MutableStateFlow<String?>(null)
+
+    /** Aviso si la hora de la tablet va por detrás de la última venta; null si todo está bien. */
+    val avisoReloj: StateFlow<String?> = _avisoReloj.asStateFlow()
+
+    /** Si la hora de la tablet va por detrás de la última venta, algo pasa con el reloj (especificación, §5). */
+    fun revisarReloj() = lanzar {
+        val ultima = casos.ventas.ultimaVentaTs()
+        val ahora = casos.reloj.ahora()
+        _avisoReloj.value = if (ultima != null && ahora < ultima - MARGEN_RELOJ_MS) {
+            val formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+            val cuando = Instant.ofEpochMilli(ultima).atZone(casos.zona).format(formato)
+            val hoy = Instant.ofEpochMilli(ahora).atZone(casos.zona).format(formato)
+            "La hora de la tablet es anterior a la última venta ($cuando); la tablet marca $hoy. Revisa la fecha y la hora."
+        } else null
+    }
+
+    init {
+        reabrir()
+        // Si la sesión deja de estar activa (salir, caducar) estando dentro, vuelve a pedir el PIN.
+        viewModelScope.launch {
+            casos.sesion.estaActiva.collect { activa ->
+                if (!activa && _paso.value == PasoPin.DENTRO) _paso.value = pasoInicial()
+            }
+        }
+    }
+
+    /**
+     * Sin PIN creado el paso es siempre CREAR, nunca PEDIR: `ComprobarPin` no mira si hay
+     * uno, así que esta es la barrera.
+     */
+    private suspend fun pasoInicial(): PasoPin = when {
+        casos.sesion.activa() -> PasoPin.DENTRO
+        casos.almacen.hayPin() -> PasoPin.PEDIR
+        else -> PasoPin.CREAR
+    }
+
+    /** Al entrar otra vez en Gestión: el ViewModel vive tanto como la actividad. */
+    fun reabrir() {
+        _erroresPin.value = emptyList()
+        // Sin sesión viva no se enseña nada de dentro mientras se averigua el paso.
+        if (!casos.sesion.activa()) _paso.value = PasoPin.CARGANDO
+        lanzar { _paso.value = pasoInicial() }
+        revisarReloj()
+    }
+
+    /** Una sola verificación a la vez, siempre fuera del hilo principal (el almacén se encarga del hilo de fondo). */
+    private fun conBotonOcupado(bloque: suspend () -> Unit) {
+        if (!_verificando.compareAndSet(expect = false, update = true)) return
+        lanzar {
+            try {
+                bloque()
+            } finally {
+                _verificando.value = false
+            }
+        }
+    }
+
+    fun crear(pin: String, repetido: String) = conBotonOcupado {
+        if (casos.almacen.hayPin()) { // ya lo creó otra pantalla: ahora toca pedirlo
+            _paso.value = PasoPin.PEDIR
+            return@conBotonOcupado
+        }
+        try {
+            casos.crearPin(pin, repetido)
+            _erroresPin.value = emptyList()
+            _paso.value = PasoPin.DENTRO
+        } catch (e: ErrorCuenta.DatosNoValidos) {
+            _erroresPin.value = e.errores
+        }
+    }
+
+    fun entrar(pin: String) = conBotonOcupado {
+        if (!casos.almacen.hayPin()) { // PIN borrado por adb mientras tanto: hay que crear uno
+            _paso.value = PasoPin.CREAR
+            return@conBotonOcupado
+        }
+        casos.comprobarPin(pin)
+        _erroresPin.value = emptyList()
+        _paso.value = PasoPin.DENTRO
+    }
+
+    /** Cada toque en Gestión alarga la sesión; si ya había caducado, pide el PIN en ese mismo momento. */
+    fun tocar() {
+        casos.sesion.tocar()
+        comprobarSesion()
+    }
+
+    /** La pantalla lo llama cada pocos segundos: si la sesión caducó, vuelve a pedir el PIN. */
+    fun comprobarSesion() {
+        if (_paso.value != PasoPin.DENTRO || casos.sesion.activa()) return
+        viewModelScope.launch { _paso.value = pasoInicial() }
+    }
+
+    /** «Los camareros pueden marcar agotado»; el ajuste de partida es sí; sin valor cuenta como no, igual que al marcar. */
+    val camarerosMarcanAgotado: StateFlow<Boolean> = casos.ajustes.observar(Ajuste.CAMAREROS_MARCAN_AGOTADO)
+        .map { it == "1" }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun cambiarPermiso(permitido: Boolean) = lanzar { casos.cambiarPermisoAgotado(permitido) }
+
+    private val _pinCambiado = MutableStateFlow(0)
+
+    /** Sube en uno cada vez que el PIN se cambia bien: la ficha de «Cambiar PIN» se cierra con ello. */
+    val pinCambiado: StateFlow<Int> = _pinCambiado.asStateFlow()
+
+    /** Los errores de formato salen en los campos; PIN incorrecto o bloqueo, por el mensaje de siempre. */
+    fun cambiarPin(actual: String, nuevo: String, repetido: String) = conBotonOcupado {
+        try {
+            casos.cambiarPin(actual, nuevo, repetido)
+            _erroresPin.value = emptyList()
+            _pinCambiado.value += 1
+        } catch (e: ErrorCuenta.DatosNoValidos) {
+            _erroresPin.value = e.errores
+        }
+    }
+
+    /** Al abrir o cerrar la ficha de «Cambiar PIN» no quedan errores de la vez anterior. */
+    fun limpiarErroresPin() { _erroresPin.value = emptyList() }
+
+    fun salir() = casos.sesion.cerrar()
+}

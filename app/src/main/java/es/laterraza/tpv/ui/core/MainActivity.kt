@@ -26,11 +26,18 @@ import es.laterraza.tpv.ui.core.cobro.CobroViewModel
 import es.laterraza.tpv.ui.core.cuenta.CasosCuenta
 import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+import es.laterraza.tpv.ui.core.gestion.CalendarioViewModel
+import es.laterraza.tpv.ui.core.gestion.CartaGestionViewModel
+import es.laterraza.tpv.ui.core.gestion.GestionPantalla
+import es.laterraza.tpv.ui.core.gestion.GestionViewModel
+import es.laterraza.tpv.ui.core.gestion.RegistroViewModel
 import es.laterraza.tpv.ui.core.sala.SalaPantalla
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
 import es.laterraza.tpv.ui.core.ticket.PrecuentaPantalla
 import es.laterraza.tpv.ui.core.ticket.TicketPantalla
 import es.laterraza.tpv.ui.core.ticket.TicketViewModel
+import es.laterraza.tpv.ui.core.tickets.TicketsPantalla
+import es.laterraza.tpv.ui.core.tickets.TicketsViewModel
 import kotlinx.coroutines.CancellationException
 
 /** Lo que la actividad sabe de la base: todavía abriéndose, lista o fallida. */
@@ -70,7 +77,7 @@ class MainActivity : ComponentActivity() {
                     Arranque.Esperando -> Cargando()
                     is Arranque.Fallo -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            "No se ha podido abrir la base de datos: ${a.motivo}",
+                            "No se ha podido arrancar. ${a.motivo}",
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
@@ -96,18 +103,41 @@ class MainActivity : ComponentActivity() {
                         casos.precuenta, casos.anularLinea, casos.invitar, casos.anularCuenta,
                         casos.cambiarCantidad,
                     ),
+                    casos.gestionCuenta,
+                    cadaMinuto(casos.reloj),
                 )
             }
         }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
         val ticket = remember { vistaModelo { TicketViewModel(casos.ventas) } }
+        val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR) } }
+        val gestion = remember { vistaModelo { GestionViewModel(casos.gestion) } }
+        val cartaGestion = remember { vistaModelo { CartaGestionViewModel(casos.gestion) } }
+        val calendarioGestion = remember { vistaModelo { CalendarioViewModel(casos.gestion) } }
+        val registroGestion = remember { vistaModelo { RegistroViewModel(casos.gestion) } }
         val zona = RelojDelSistema.ZONA_BAR
 
         val destino by navegacion.actual.collectAsStateWithLifecycle()
         BackHandler(enabled = destino != Destino.Sala) { navegacion.volver() }
 
         when (val d = destino) {
-            Destino.Sala -> SalaPantalla(sala, casos.reloj, alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) })
+            Destino.Sala -> SalaPantalla(
+                sala, casos.reloj,
+                alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) },
+                alTickets = {
+                    tickets.entrar()
+                    navegacion.ir(Destino.Tickets)
+                },
+                alGestion = { navegacion.ir(Destino.Gestion) },
+                // Todo está ya en la base: cerrar es como salir con «Atrás», sin forzar la detención.
+                alSalir = ::finishAndRemoveTask,
+            )
+            Destino.Tickets -> TicketsPantalla(
+                tickets,
+                alVolver = navegacion::volver,
+                alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
+            )
+            Destino.Gestion -> GestionPantalla(gestion, cartaGestion, calendarioGestion, registroGestion, alVolver = navegacion::volver)
             is Destino.Cuenta -> CuentaPantalla(
                 vm = cuenta,
                 cuentaId = d.cuentaId,
@@ -133,7 +163,8 @@ class MainActivity : ComponentActivity() {
                 vm = ticket,
                 ventaId = d.ventaId,
                 zona = zona,
-                alTerminar = navegacion::aLaSala,
+                alTerminar = if (d.deLaLista) navegacion::volver else navegacion::aLaSala,
+                textoTerminar = if (d.deLaLista) "Volver a los tickets" else "Volver a la sala",
             )
         }
     }

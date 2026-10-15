@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.seed
 import es.laterraza.tpv.data.db.CourseEntity
 import es.laterraza.tpv.data.db.DiningAreaEntity
 import es.laterraza.tpv.data.db.FamilyEntity
+import es.laterraza.tpv.data.db.FormatNameEntity
 import es.laterraza.tpv.data.db.NotePresetEntity
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.PrepStationEntity
@@ -34,7 +35,7 @@ class SemillaDebug @Inject constructor() : SemillaInicial {
         )
         c.insertStations(
             listOf(
-                PrepStationEntity("puesto-cocina", "Cocina", notifyBarOrders = true),
+                PrepStationEntity("puesto-cocina", "Cocina", notifyBarOrders = true, isKitchen = true),
                 PrepStationEntity("puesto-barra", "Barra", notifyBarOrders = false),
             ),
         )
@@ -56,6 +57,15 @@ class SemillaDebug @Inject constructor() : SemillaInicial {
             ),
         )
 
+        // Maestros de los ejemplos con los mismos ids que `Ejemplos.NOMBRES_FORMATO`; el resto se crean por nombre.
+        db.gestion().insertFormatNamesIgnore(
+            listOf(
+                FormatNameEntity("fn-cana", "Caña", 4),
+                FormatNameEntity("fn-racion", "Ración", 5),
+                FormatNameEntity("fn-unidad", "Unidad", 6),
+            ),
+        )
+        val nombres = ResolverNombresFormato(db.gestion().formatNames())
         val productos = mutableListOf<ProductEntity>()
         val formatos = mutableListOf<ProductFormatEntity>()
 
@@ -66,7 +76,7 @@ class SemillaDebug @Inject constructor() : SemillaInicial {
         ) {
             productos += ProductEntity(id, familia, nombre, 10, puesto, pase, sortOrder = orden)
             fmt.forEachIndexed { i, f ->
-                formatos += ProductFormatEntity(f.id, id, f.nombre, f.precio, f.coste, sortOrder = i + 1)
+                formatos += ProductFormatEntity(f.id, id, f.nombre, f.precio, f.coste, sortOrder = i + 1, formatNameId = nombres.id(f.nombre))
             }
         }
 
@@ -108,6 +118,7 @@ class SemillaDebug @Inject constructor() : SemillaInicial {
         producto("prod-flan", "fam-postres", "Flan casero", cocina, "pase-postres", 2, Formato("fmt-flan", "Unidad", 400))
 
         c.insertProducts(productos)
+        db.gestion().insertFormatNamesIgnore(nombres.nuevos)
         c.insertFormats(formatos)
         // Los de los ejemplos van sin alérgenos para que las pruebas los comparen tal cual.
         c.insertAllergens(

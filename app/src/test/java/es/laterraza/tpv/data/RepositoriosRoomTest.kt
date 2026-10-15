@@ -10,12 +10,14 @@ import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.StationTicketLineEntity
 import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
+import es.laterraza.tpv.data.repo.RoomGestionCartaRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
 import es.laterraza.tpv.data.sistema.IdsAleatorios
 import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.LineaComanda
@@ -144,6 +146,38 @@ class RepositoriosRoomTest {
 
         assertEquals(listOf(conLinea), cuentas.observarAbiertas().first())
         assertEquals(barraAnulada, cuentas.observarCuenta(barra.id).first())
+    }
+
+    @Test
+    fun `abiertas devuelve las cuentas sin cerrar con sus líneas`() = runBlocking<Unit> {
+        val abierta = Ejemplos.mesaI1()
+        cuentas.insertar(abierta)
+        val conLinea = abierta.anadirLinea(Ejemplos.linea(Ejemplos.CANA))
+        cuentas.actualizar(conLinea, abierta.version)
+        val barra = Ejemplos.barra()
+        cuentas.insertar(barra)
+        val barraConLinea = barra.anadirLinea(Ejemplos.linea(Ejemplos.CANA))
+        cuentas.actualizar(barraConLinea, barra.version)
+        val anulada = barraConLinea.anular(Ejemplos.OTRO, "se marchan", Ejemplos.T0 + 1, Ejemplos.ACTOR, Ejemplos.ids()).cuenta
+        cuentas.actualizar(anulada, barraConLinea.version)
+
+        val r = cuentas.abiertas()
+
+        assertEquals(listOf(abierta.id), r.map { it.id })
+        assertEquals(1, r.single().lineas.size)
+    }
+
+    @Test
+    fun `renombrar un maestro cambia la Sala pero no un ticket ya emitido`() = runBlocking<Unit> {
+        val cuenta = Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(Ejemplos.SECRETO))
+        val venta = Venta.deCuenta(cuenta, "venta-1", "T", 1, Ejemplos.T0, Ejemplos.ACTOR, Pago.efectivo(cuenta.total(), Cents.of(20)), Ejemplos.ids())
+        ventas.registrar(venta)
+
+        RoomGestionCartaRepository(db).guardarNombreFormato(NombreFormato("fn-plato", "Ración grande", 3))
+
+        assertEquals("Plato", ventas.venta("venta-1")!!.lineas.single().nombreFormato)
+        val sala = catalogo.observarCarta().first().productos.first { it.id == "prod-secreto" }
+        assertEquals("Ración grande", sala.formatos.first { it.id == "fmt-secreto-plato" }.nombre)
     }
 
     // --- Comandas ---

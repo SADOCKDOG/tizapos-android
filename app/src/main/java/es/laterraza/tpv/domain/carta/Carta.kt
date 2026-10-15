@@ -50,6 +50,8 @@ data class Formato(
     val precio: Cents,
     val coste: Cents?,
     val orden: Int,
+    /** Id del [NombreFormato] maestro; vacío solo en datos que aún no se han resuelto (fichero JSON). */
+    val nombreId: String = "",
 )
 
 data class Producto(

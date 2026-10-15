@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.ticket
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +26,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,17 +39,30 @@ import es.laterraza.tpv.ui.core.MostrarMensaje
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import java.time.ZoneId
 
-/** La maqueta sobre fondo blanco y en letra fija, como el papel. */
+/**
+ * La maqueta sobre fondo blanco y en letra fija, como el papel. Si la letra del
+ * sistema está agrandada y la línea más larga no cabe, se reduce lo justo: un
+ * ticket con los importes cortados no sirve.
+ */
 @Composable
 fun Papel(lineas: List<String>, modifier: Modifier = Modifier) {
-    Surface(color = Color.White, contentColor = Color.Black, shadowElevation = 4.dp, modifier = modifier) {
-        Text(
-            lineas.joinToString("\n"),
-            fontFamily = FontFamily.Monospace,
-            fontSize = 15.sp,
-            softWrap = false,
-            modifier = Modifier.padding(16.dp),
-        )
+    BoxWithConstraints(modifier) {
+        val medidor = rememberTextMeasurer()
+        val estilo = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 15.sp)
+        val margen = 16.dp
+        val cabe = constraints.maxWidth - with(LocalDensity.current) { (margen * 2).roundToPx() }
+        val larga = lineas.maxByOrNull { it.length }.orEmpty()
+        val mide = medidor.measure(larga, estilo, softWrap = false).size.width
+        // Un 2 % de holgura por el redondeo de cada carácter.
+        val tamano = if (mide > cabe && mide > 0) estilo.fontSize * (cabe * 0.98f / mide) else estilo.fontSize
+        Surface(color = Color.White, contentColor = Color.Black, shadowElevation = 4.dp) {
+            Text(
+                lineas.joinToString("\n"),
+                style = estilo.copy(fontSize = tamano),
+                softWrap = false,
+                modifier = Modifier.padding(margen),
+            )
+        }
     }
 }
 
@@ -62,7 +79,13 @@ private fun EnPapel(lineas: List<String>, relleno: androidx.compose.foundation.l
 }
 
 @Composable
-fun TicketPantalla(vm: TicketViewModel, ventaId: String, zona: ZoneId, alTerminar: () -> Unit) {
+fun TicketPantalla(
+    vm: TicketViewModel,
+    ventaId: String,
+    zona: ZoneId,
+    alTerminar: () -> Unit,
+    textoTerminar: String = "Volver a la sala",
+) {
     LaunchedEffect(ventaId) { vm.abrir(ventaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
@@ -86,7 +109,7 @@ fun TicketPantalla(vm: TicketViewModel, ventaId: String, zona: ZoneId, alTermina
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                Button(onClick = alTerminar, modifier = Modifier.height(56.dp)) { Text("Volver a la sala") }
+                Button(onClick = alTerminar, modifier = Modifier.height(56.dp)) { Text(textoTerminar) }
             }
         }
     }

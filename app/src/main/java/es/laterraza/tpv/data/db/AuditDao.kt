@@ -12,6 +12,9 @@ interface AuditDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(event: AuditEventEntity)
 
+    @Query("SELECT * FROM audit_events ORDER BY ts DESC, rowid DESC LIMIT :limit")
+    suspend fun recent(limit: Int): List<AuditEventEntity>
+
     @Query("SELECT * FROM audit_events WHERE entity_type = :entityType AND entity_id = :entityId ORDER BY ts, rowid")
     suspend fun eventsOf(entityType: String, entityId: String): List<AuditEventEntity>
 

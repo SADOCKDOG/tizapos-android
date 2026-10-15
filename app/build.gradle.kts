@@ -16,6 +16,13 @@ plugins {
 
 android {
     namespace = "es.laterraza.tpv"
+
+    sourceSets {
+        // Robolectric lee los assets fusionados de la variante, no los de src/test:
+        // MigrationTestHelper necesita aquí los esquemas exportados. Solo en debug,
+        // que no se distribuye; MigracionTest se excluye de las pruebas de release.
+        getByName("debug").assets.srcDir("$projectDir/schemas")
+    }
     compileSdk = 36
 
     defaultConfig {
@@ -62,6 +69,10 @@ android {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    if (name == "testReleaseUnitTest") filter.excludeTestsMatching("*MigracionTest")
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
     arg("room.incremental", "true")
@@ -101,5 +112,6 @@ dependencies {
 
     // Room en la JVM, sin emulador. Ver docs/adr/0001-stack-tecnologico.md.
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.room.testing)
     testImplementation(libs.androidx.test.core)
 }

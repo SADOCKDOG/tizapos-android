@@ -13,13 +13,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -39,9 +42,11 @@ import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
 const val MENSAJE_FALLO_INESPERADO = "No se ha podido guardar. Inténtalo de nuevo."
@@ -60,6 +65,11 @@ abstract class VistaModeloBase : ViewModel() {
 
     fun descartarMensaje() {
         _mensaje.value = null
+    }
+
+    /** Aviso breve tras una acción que ha ido bien («Plato guardado»). */
+    protected fun avisar(texto: String) {
+        _mensaje.value = texto
     }
 
     /**
@@ -89,6 +99,14 @@ inline fun <reified VM : ViewModel> ComponentActivity.vistaModelo(noinline crear
     ViewModelProvider(this, viewModelFactory { initializer { crear() } })[VM::class.java]
 
 fun minutosDesde(desde: Long, ahora: Long): Long = ((ahora - desde) / 60_000L).coerceAtLeast(0)
+
+/** La hora de ahora y luego una vez por minuto, para recalcular la franja y los agotados. */
+fun cadaMinuto(reloj: Clock): Flow<Long> = flow {
+    while (true) {
+        emit(reloj.ahora())
+        delay(60_000L - reloj.ahora() % 60_000L)
+    }
+}
 
 /** La hora, refrescada cada `cadaMs`, para los minutos que lleva abierta una cuenta. */
 @Composable
@@ -132,6 +150,14 @@ fun BarraSuperior(
             Text(titulo, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             acciones()
         }
+    }
+}
+
+/** Botón de texto para [BarraSuperior]: TextButton pinta con `primary`, el mismo color que el fondo de la barra. */
+@Composable
+fun AccionBarra(texto: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
+        Text(texto)
     }
 }
 

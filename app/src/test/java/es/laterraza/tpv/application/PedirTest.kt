@@ -1,6 +1,7 @@
 package es.laterraza.tpv.application
 
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.MotivoNoDisponible
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -22,6 +23,17 @@ class PedirTest {
         assertEquals(c, e.cuentas.abiertaDeMesa(Ejemplos.I1.id))
         val error = esperaError<ErrorCuenta.MesaOcupada> { e.abrirMesa(Ejemplos.I1.id, comensales = 3) }
         assertEquals("I1", error.mesa)
+    }
+
+    @Test
+    fun `la línea nueva guarda la familia y el maestro del formato`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val s = Ejemplos.SECRETO
+        val despues = e.anadir(c.id, c.version, s.id, s.formatos[0].id)
+        val l = despues.lineas.single()
+        assertEquals(s.familiaId, l.familiaId)
+        assertEquals(s.familiaId, l.nombreFamilia) // el FakeCatalogo nombra la familia con su id
+        assertEquals("fn-plato", l.nombreFormatoId)
     }
 
     @Test
@@ -136,5 +148,20 @@ class PedirTest {
             listOf(TipoEvento.PRECUENTA_REABIERTA, TipoEvento.CANTIDAD_CAMBIADA),
             e.auditoria.eventos.map { it.tipo },
         )
+    }
+
+    @Test
+    fun `subir la cantidad de un plato agotado falla y bajarla funciona`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = 2)
+        val linea = c.lineas.single()
+        e.marcarAgotado(Ejemplos.CANA.id, Ejemplos.CANA.nombre)
+
+        val error = esperaError<ErrorCuenta.NoDisponible> { e.cambiarCantidad(c.id, c.version, linea.id, 3) }
+        assertEquals(MotivoNoDisponible.AGOTADO, error.motivo)
+        assertEquals(2, e.cuentas.cuenta(c.id)!!.lineas.single().cantidad)
+
+        c = e.cambiarCantidad(c.id, c.version, linea.id, 1)
+        assertEquals(1, c.lineas.single().cantidad)
     }
 }

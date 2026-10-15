@@ -1,0 +1,250 @@
+package es.laterraza.tpv.ui.core.gestion
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.application.CartaGestion
+import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.carta.BorradorFormato
+import es.laterraza.tpv.domain.carta.BorradorPlato
+import es.laterraza.tpv.domain.carta.CargaCarta
+import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.carta.nombre
+
+@Composable
+fun CartaGestionPantalla(vm: CartaGestionViewModel) {
+    val v by vm.estado.collectAsStateWithLifecycle()
+    val carta = v.carta ?: return
+
+    Row(Modifier.fillMaxSize()) {
+        // Izquierda, solo para elegir familia; lo que se hace con ella va a la derecha, junto a sus platos.
+        Column(Modifier.width(260.dp).fillMaxHeight().padding(8.dp)) {
+            Text("Familias", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp))
+            LazyColumn(Modifier.weight(1f)) {
+                items(carta.familias.sortedBy { it.familia.orden }, key = { it.familia.id }) { f ->
+                    val elegida = f.familia.id == v.familiaId
+                    Text(
+                        if (f.activa) f.familia.nombre else "${f.familia.nombre} (de baja)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (elegida) FontWeight.Bold else null,
+                        color = when {
+                            elegida -> MaterialTheme.colorScheme.onSecondaryContainer
+                            !f.activa -> MaterialTheme.colorScheme.outline
+                            else -> Color.Unspecified
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (elegida) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                            .clickable { vm.elegirFamilia(f.familia.id) }
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = { vm.editarNombre(TipoBaja.FAMILIA, null) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) { Text("+ Nueva familia") }
+            OutlinedButton(
+                onClick = vm::abrirFormatos,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) { Text("Formatos") }
+        }
+        VerticalDivider()
+        Column(Modifier.weight(1f).fillMaxHeight().padding(8.dp)) {
+            val familia = carta.familias.firstOrNull { it.familia.id == v.familiaId }
+            if (familia == null) {
+                Text("Elige una familia a la izquierda.", modifier = Modifier.padding(16.dp))
+                return@Column
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    if (familia.activa) familia.familia.nombre else "${familia.familia.nombre} (de baja)",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (familia.activa) Color.Unspecified else MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(onClick = { vm.editarNombre(TipoBaja.FAMILIA, familia.familia.id) }) { Text("Cambiar nombre") }
+                if (familia.activa) {
+                    OutlinedButton(onClick = { vm.pedirBaja(TipoBaja.FAMILIA, familia.familia.id) }) { Text("Dar de baja la familia") }
+                } else {
+                    OutlinedButton(onClick = { vm.recuperarFamilia(familia.familia.id) }) { Text("Recuperar la familia") }
+                }
+            }
+            HorizontalDivider()
+            if (familia.activa) Button(onClick = { vm.editar(null) }, modifier = Modifier.padding(8.dp)) { Text("+ Nuevo plato") }
+            LazyColumn {
+                items(
+                    carta.platos.filter { it.producto.familiaId == v.familiaId }.sortedBy { it.producto.orden },
+                    key = { it.producto.id },
+                ) { p ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { vm.editar(p.producto.id) }.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            p.producto.nombre,
+                            color = if (p.activo) Color.Unspecified else MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (p.activo) {
+                            if (p.producto.id in v.agotados) {
+                                Text("Agotado", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                                TextButton(onClick = { vm.quitarAgotado(p.producto.id, p.producto.nombre) }) { Text("Ya hay otra vez") }
+                            } else {
+                                TextButton(onClick = { vm.marcarAgotado(p.producto.id, p.producto.nombre) }) { Text("Marcar agotado") }
+                            }
+                        }
+                        if (p.activo) TextButton(onClick = { vm.pedirBaja(TipoBaja.PLATO, p.producto.id) }) { Text("Dar de baja") }
+                        else TextButton(onClick = { vm.recuperar(p.producto.id) }) { Text("Recuperar") }
+                    }
+                }
+            }
+        }
+    }
+
+    v.borrador?.let { b -> FichaPlato(b, v.errores, v.avisos, v.reactivaFormatos, carta, vm) }
+    v.edicionNombre?.let { NombreDialogo(it, v.errores.firstOrNull { e -> e.campo == "nombre" }?.texto, vm) }
+    if (v.verFormatos) FormatosDialogo(carta, vm)
+    v.dialogo?.let { DialogoCartaVista(it, vm) }
+}
+
+@Composable
+private fun FichaPlato(
+    b: BorradorPlato,
+    errores: List<ErrorCampo>,
+    avisos: List<ErrorCampo>,
+    reactivaFormatos: Boolean,
+    carta: CartaGestion,
+    vm: CartaGestionViewModel,
+) {
+    fun error(campo: String) = errores.firstOrNull { it.campo == campo }?.texto
+    AlertDialog(
+        onDismissRequest = vm::pedirCerrarFicha,
+        title = { Text(if (b.id == null) "Nuevo plato" else b.nombre) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (reactivaFormatos) {
+                    Text(
+                        "Este plato tenía todos los formatos dados de baja; al guardar se activarán.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Campo("Nombre", b.nombre, error("nombre")) { vm.cambiarBorrador(b.copy(nombre = it)) }
+                Elegir("Familia", carta.familias.map { it.familia.id to it.familia.nombre }, b.familiaId, error("familia")) { vm.cambiarBorrador(b.copy(familiaId = it)) }
+                Elegir("Puesto", carta.puestos.map { it.id to it.nombre }, b.puestoId, error("puesto")) { vm.cambiarBorrador(b.copy(puestoId = it)) }
+                Elegir("Pase", carta.pases.map { it.id to it.nombre }, b.paseId, error("pase")) { vm.cambiarBorrador(b.copy(paseId = it)) }
+                Elegir("IVA", CargaCarta.IVA_ADMITIDOS.map { it.toString() to "$it %" }, b.iva.toString(), error("iva")) { vm.cambiarBorrador(b.copy(iva = it.toInt())) }
+                Text("Formatos", style = MaterialTheme.typography.titleSmall)
+                error("formatos")?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                b.formatos.forEachIndexed { i, f ->
+                    fun cambiar(nuevo: BorradorFormato) =
+                        vm.cambiarBorrador(b.copy(formatos = b.formatos.toMutableList().also { it[i] = nuevo }))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Elegir(
+                            "Formato",
+                            carta.nombresFormato.filter { it.activo || it.id == f.nombreId }
+                                .sortedBy { it.orden }
+                                .map { it.id to if (it.activo) it.nombre else "${it.nombre} (de baja)" },
+                            f.nombreId,
+                            error("formato.$i.nombre"),
+                            Modifier.weight(1f),
+                        ) { id -> cambiar(f.copy(nombreId = id)) }
+                        Campo("Precio (€)", f.precio, error("formato.$i.precio"), Modifier.weight(1f)) { cambiar(f.copy(precio = it)) }
+                        Campo("Coste (€)", f.coste, error("formato.$i.coste"), Modifier.weight(1f)) { cambiar(f.copy(coste = it)) }
+                        TextButton(onClick = {
+                            if (i > 0) vm.cambiarBorrador(b.copy(formatos = b.formatos.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }))
+                        }) { Text("↑") }
+                        TextButton(onClick = { vm.cambiarBorrador(b.copy(formatos = b.formatos.filterIndexed { j, _ -> j != i })) }) { Text("Quitar") }
+                    }
+                    avisos.firstOrNull { it.campo == "formato.$i.coste" }?.takeIf { error("formato.$i.coste") == null }?.let {
+                        Text(it.texto, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                    }
+                    error("formato.$i")?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+                TextButton(onClick = {
+                    val usados = b.formatos.map { it.nombreId }.toSet()
+                    val libre = carta.nombresFormato.filter { it.activo && it.id !in usados }.minByOrNull { it.orden }
+                    vm.cambiarBorrador(b.copy(formatos = b.formatos + BorradorFormato(null, libre?.id.orEmpty(), "")))
+                }) { Text("Añadir formato") }
+                Text("Alérgenos", style = MaterialTheme.typography.titleSmall)
+                Alergeno.TODOS.forEach { a ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(a in b.alergenos, { si -> vm.cambiarBorrador(b.copy(alergenos = if (si) b.alergenos + a else b.alergenos - a)) })
+                        Text(a.nombre)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = vm::guardar) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun Campo(etiqueta: String, valor: String, error: String?, modifier: Modifier = Modifier, alCambiar: (String) -> Unit) {
+    OutlinedTextField(
+        valor, alCambiar, label = { Text(etiqueta) }, singleLine = true, isError = error != null,
+        supportingText = error?.let { { Text(it) } }, modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Elegir(etiqueta: String, opciones: List<Pair<String, String>>, elegido: String, error: String?, modifier: Modifier = Modifier, alElegir: (String) -> Unit) {
+    var abierto by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(abierto, { abierto = it }, modifier = modifier) {
+        OutlinedTextField(
+            opciones.firstOrNull { it.first == elegido }?.second.orEmpty(), {}, readOnly = true,
+            label = { Text(etiqueta) }, isError = error != null, supportingText = error?.let { { Text(it) } },
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(abierto, { abierto = false }) {
+            opciones.forEach { (id, nombre) -> DropdownMenuItem(text = { Text(nombre) }, onClick = { alElegir(id); abierto = false }) }
+        }
+    }
+}

@@ -1,10 +1,16 @@
 package es.laterraza.tpv.application
 
+import es.laterraza.tpv.domain.carta.Agotado
+import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Carta
+import es.laterraza.tpv.domain.carta.Familia
+import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.gestion.EstadoPin
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
@@ -42,6 +48,7 @@ interface CatalogRepository {
     fun observarSala(): Flow<PlanoSala>
     suspend fun mesa(id: String): Mesa?
     suspend fun producto(id: String): Producto?
+    suspend fun familia(id: String): Familia?
     suspend fun pases(): Map<String, Pase>
     suspend fun puestos(): Map<String, Puesto>
     suspend fun motivoAnulacion(id: String): MotivoAnulacion?
@@ -67,6 +74,9 @@ interface OrderRepository {
 
     /** Guarda las comandas; el número del día por puesto lo pone el repositorio. */
     suspend fun insertarComandas(comandas: List<ComandaPuesto>)
+
+    /** Cuentas ABIERTA o PRECUENTA con sus líneas, leídas una vez (para las reglas de baja). */
+    suspend fun abiertas(): List<Cuenta>
 }
 
 interface SaleRepository {
@@ -78,11 +88,20 @@ interface SaleRepository {
     suspend fun siguienteNumero(serieId: String): Long
     suspend fun registrar(venta: Venta)
     suspend fun venta(id: String): Venta?
+
+    /** Hora de la última venta registrada, si hay alguna. */
+    suspend fun ultimaVentaTs(): Long?
+
+    /** Las ventas con `desde <= ts < hasta`, de la más reciente a la más antigua. */
+    suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta>
 }
 
 interface AuditLog {
     suspend fun registrar(evento: EventoAuditoria)
     suspend fun eventosDe(tipoEntidad: String, entidadId: String): List<EventoAuditoria>
+
+    /** Los últimos [limite] eventos, del más reciente al más antiguo. */
+    suspend fun recientes(limite: Int): List<EventoAuditoria>
 }
 
 /** Evento de auditoría. Solo se añaden; nunca se cambian ni se borran. */
@@ -104,8 +123,98 @@ object TipoEvento {
     const val INVITACION = "INVITACION"
     const val PRECUENTA_REABIERTA = "PRECUENTA_REABIERTA"
     const val CANTIDAD_CAMBIADA = "CANTIDAD_CAMBIADA"
+    const val PRODUCTO_CREADO = "PRODUCT_CREATED"
+    const val PRODUCTO_CAMBIADO = "PRODUCT_UPDATED"
+    const val PRODUCTO_BAJA = "PRODUCT_DEACTIVATED"
+    const val PRODUCTO_RECUPERADO = "PRODUCT_REACTIVATED"
+    const val FAMILIA_CREADA = "FAMILY_CREATED"
+    const val FAMILIA_CAMBIADA = "FAMILY_UPDATED"
+    const val FAMILIA_BAJA = "FAMILY_DEACTIVATED"
+    const val FAMILIA_RECUPERADA = "FAMILY_REACTIVATED"
+    const val NOMBRE_FORMATO_CREADO = "FORMAT_NAME_CREATED"
+    const val NOMBRE_FORMATO_CAMBIADO = "FORMAT_NAME_UPDATED"
+    const val NOMBRE_FORMATO_BAJA = "FORMAT_NAME_DEACTIVATED"
+    const val NOMBRE_FORMATO_RECUPERADO = "FORMAT_NAME_REACTIVATED"
+    const val FRANJA_GUARDADA = "SLOT_SAVED"
+    const val NO_DISPONIBLES_CAMBIADOS = "SLOT_UNAVAILABLE_CHANGED"
+    const val AGOTADO_MARCADO = "SOLD_OUT_MARKED"
+    const val AGOTADO_QUITADO = "SOLD_OUT_CLEARED"
+    const val AJUSTE_CAMBIADO = "SETTING_CHANGED"
+    const val PIN_CREADO = "PIN_CREATED"
+    const val PIN_CAMBIADO = "PIN_CHANGED"
+    const val PIN_FALLIDO = "PIN_FAILED"
+    const val PIN_BORRADO = "PIN_RESET"
 }
 
 object TipoEntidad {
     const val CUENTA = "order"
+    const val PRODUCTO = "product"
+    const val FAMILIA = "family"
+    const val NOMBRE_FORMATO = "format_name"
+    const val FRANJA = "slot"
+    const val AJUSTE = "setting"
+    const val PIN = "pin"
+}
+
+interface CalendarioRepository {
+    fun observar(): Flow<Calendario>
+    suspend fun calendario(): Calendario
+
+    /** Guarda los datos de la franja; sus no disponibles se cambian aparte. */
+    suspend fun guardarFranja(f: Franja)
+    suspend fun cambiarNoDisponible(franjaId: String, productoId: String, noDisponible: Boolean)
+}
+
+interface AgotadosRepository {
+    fun observarVigentes(desde: Long): Flow<List<Agotado>>
+    suspend fun vigente(productoId: String, ahora: Long): Agotado?
+    suspend fun marcar(a: Agotado)
+    suspend fun quitar(id: String, ts: Long, por: String)
+}
+
+interface AjustesRepository {
+    fun observar(clave: String): Flow<String?>
+    suspend fun valor(clave: String): String?
+    suspend fun guardar(clave: String, valor: String)
+}
+
+object Ajuste {
+    const val CAMAREROS_MARCAN_AGOTADO = "waiters_can_mark_sold_out"
+}
+
+data class FamiliaGestion(val familia: Familia, val activa: Boolean)
+/**
+ * [formatosDeBaja]: el plato se muestra con todos sus formatos dados de baja; al guardarlo
+ * se reactivan, y la ficha tiene que avisarlo.
+ */
+data class PlatoGestion(val producto: Producto, val activo: Boolean, val formatosDeBaja: Boolean = false)
+data class CartaGestion(
+    val familias: List<FamiliaGestion>,
+    val platos: List<PlatoGestion>,
+    val puestos: List<Puesto>,
+    val pases: List<Pase>,
+    val nombresFormato: List<NombreFormato> = emptyList(),
+)
+
+/** La carta tal como la ve el encargado: también lo dado de baja. */
+interface GestionCartaRepository {
+    fun observar(): Flow<CartaGestion>
+    suspend fun carta(): CartaGestion
+    suspend fun guardarPlato(p: Producto)
+    suspend fun guardarFamilia(f: Familia)
+    suspend fun activarPlato(id: String, activo: Boolean)
+    suspend fun activarFamilia(id: String, activa: Boolean)
+    suspend fun nombresFormato(): List<NombreFormato>
+    /** Crea o cambia el maestro; al renombrar, cambia también la copia en los formatos de los platos. */
+    suspend fun guardarNombreFormato(n: NombreFormato)
+    suspend fun activarNombreFormato(id: String, activo: Boolean)
+}
+
+interface AlmacenPin {
+    suspend fun hayPin(): Boolean
+    suspend fun guardar(pin: String)
+    suspend fun comprueba(pin: String): Boolean
+    suspend fun estado(): EstadoPin
+    suspend fun guardarEstado(e: EstadoPin)
+    suspend fun olvidar()
 }

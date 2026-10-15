@@ -45,6 +45,7 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.ui.core.AccionBarra
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.ColoresSala
@@ -53,7 +54,14 @@ import es.laterraza.tpv.ui.core.ahoraCada
 import es.laterraza.tpv.ui.core.minutosDesde
 
 @Composable
-fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Unit) {
+fun SalaPantalla(
+    vm: SalaViewModel,
+    reloj: Clock,
+    alAbrirCuenta: (String) -> Unit,
+    alTickets: () -> Unit,
+    alGestion: () -> Unit,
+    alSalir: () -> Unit,
+) {
     val estado by vm.estado.collectAsStateWithLifecycle()
     val ahora by ahoraCada(reloj)
     val avisos = remember { SnackbarHostState() }
@@ -62,8 +70,13 @@ fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Uni
     var pestana by rememberSaveable { mutableIntStateOf(0) }
     var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
     var pidiendoNombre by rememberSaveable { mutableStateOf(false) }
+    var confirmandoSalir by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(topBar = { BarraSuperior("Sala") }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
+    Scaffold(topBar = { BarraSuperior("Sala", acciones = {
+            AccionBarra("Tickets", onClick = alTickets)
+            AccionBarra("Gestión", onClick = alGestion)
+            AccionBarra("Salir", onClick = { confirmandoSalir = true })
+        }) }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         Column(Modifier.padding(relleno).fillMaxSize()) {
             when {
                 !estado.cargada -> Cargando()
@@ -99,6 +112,20 @@ fun SalaPantalla(vm: SalaViewModel, reloj: Clock, alAbrirCuenta: (String) -> Uni
                 vm.abrirMesa(mesa.id, n, alAbrirCuenta)
             },
             alCancelar = { pidiendoComensales = null },
+        )
+    }
+    if (confirmandoSalir) {
+        AlertDialog(
+            onDismissRequest = { confirmandoSalir = false },
+            title = { Text("¿Cerrar el TPV?") },
+            text = { Text("Las cuentas abiertas quedan guardadas y siguen ahí al volver a abrirlo.") },
+            confirmButton = {
+                Button(onClick = {
+                    confirmandoSalir = false
+                    alSalir()
+                }) { Text("Cerrar") }
+            },
+            dismissButton = { TextButton(onClick = { confirmandoSalir = false }) { Text("Seguir") } },
         )
     }
     if (pidiendoNombre) {

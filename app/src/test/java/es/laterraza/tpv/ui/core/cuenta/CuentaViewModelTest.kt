@@ -1,12 +1,16 @@
 package es.laterraza.tpv.ui.core.cuenta
 
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.Calendario
+import es.laterraza.tpv.domain.carta.Franja
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +25,7 @@ class CuentaViewModelTest {
     val main = ReglaMain()
 
     private val e = Escenario()
+    private val tic = MutableStateFlow(e.reloj.ts)
     private val vm by lazy {
         CuentaViewModel(
             e.catalogo, e.cuentas,
@@ -28,6 +33,8 @@ class CuentaViewModelTest {
                 e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
                 e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
             ),
+            GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
+            tic,
         )
     }
 
@@ -190,5 +197,91 @@ class CuentaViewModelTest {
         vm.enviar()
         assertTrue(vm.estado.value.pendientePorProducto.isEmpty())
         assertNull(vm.estado.value.lineaPendiente(Ejemplos.CANA.id, "fmt-cana"))
+    }
+
+    @Test
+    fun `un plato no disponible en la franja no aparece`() = runTest {
+        val franja = Franja("f", "Comidas", Franja.TODOS_LOS_DIAS, 0, 0, conCocina = true, noDisponibles = setOf(Ejemplos.SECRETO.id))
+        e.calendario.flujo.value = Calendario(listOf(franja, Franja.FUERA_DE_SERVICIO))
+        abrirI1()
+        val v = vm.estado.value
+        assertTrue(v.carta.productos.none { it.id == Ejemplos.SECRETO.id })
+        assertEquals("Comidas", v.cabeceraFranja)
+    }
+
+    @Test
+    fun `un plato agotado sale tachado y tocarlo avisa sin añadir`() = runTest {
+        abrirI1()
+        e.marcarAgotado(Ejemplos.SECRETO.id, Ejemplos.SECRETO.nombre)
+        assertTrue(Ejemplos.SECRETO.id in vm.estado.value.agotados)
+        assertTrue(vm.estado.value.carta.productos.any { it.id == Ejemplos.SECRETO.id })
+
+        vm.anadir(Ejemplos.SECRETO.id, Ejemplos.SECRETO.formatos.first().id)
+
+        assertEquals("Agotado hoy: ${Ejemplos.SECRETO.nombre}", vm.mensaje.value)
+        assertTrue(vm.estado.value.cuenta!!.lineas.isEmpty())
+    }
+
+    @Test
+    fun `la pulsación larga marca y desmarca, si hay permiso`() = runTest {
+        abrirI1()
+        assertTrue(vm.estado.value.puedeMarcarAgotado)
+        vm.marcarAgotado(Ejemplos.SECRETO)
+        assertTrue(Ejemplos.SECRETO.id in vm.estado.value.agotados)
+        vm.quitarAgotado(Ejemplos.SECRETO)
+        assertTrue(Ejemplos.SECRETO.id !in vm.estado.value.agotados)
+    }
+
+    @Test
+    fun `sin permiso no se ofrece el menú`() = runTest {
+        e.ajustes.guardar(Ajuste.CAMAREROS_MARCAN_AGOTADO, "0")
+        abrirI1()
+        assertFalse(vm.estado.value.puedeMarcarAgotado)
+    }
+
+    @Test
+    fun `al salir o caducar la sesión el permiso se pierde al instante, sin esperar al tic`() = runTest {
+        e.ajustes.guardar(Ajuste.CAMAREROS_MARCAN_AGOTADO, "0")
+        abrirI1()
+        assertFalse(vm.estado.value.puedeMarcarAgotado)
+        e.sesion.abrir()
+        assertTrue(vm.estado.value.puedeMarcarAgotado)
+        e.sesion.cerrar()
+        assertFalse(vm.estado.value.puedeMarcarAgotado)
+
+        e.sesion.abrir()
+        assertTrue(vm.estado.value.puedeMarcarAgotado)
+        e.reloj.ts += 5 * 60_000
+        assertFalse(e.sesion.activa()) // quien pregunta por la caducidad la anota
+        assertFalse(vm.estado.value.puedeMarcarAgotado)
+    }
+
+    @Test
+    fun `al cambiar de franja la carta se recalcula`() = runTest {
+        val comidas = Franja("f", "Comidas", Franja.TODOS_LOS_DIAS, 10 * 60, 11 * 60, conCocina = true, noDisponibles = setOf(Ejemplos.SECRETO.id))
+        e.calendario.flujo.value = Calendario(listOf(comidas, Franja.FUERA_DE_SERVICIO))
+        abrirI1()
+        val antes = vm.estado.value.cabeceraFranja
+        e.reloj.ts += 12 * 60 * 60_000L
+        tic.value = e.reloj.ts
+        assertTrue(antes != vm.estado.value.cabeceraFranja)
+    }
+
+    @Test
+    fun `una línea ya pedida conserva alérgenos y formato aunque la franja oculte el plato`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.SECRETO.id, Ejemplos.SECRETO.formatos.first().id)
+        val linea = lineas().single()
+        val alergenosAntes = vm.estado.value.alergenosDe(linea)
+        val formatoAntes = vm.estado.value.producto(linea)?.formatos?.map { it.id }
+
+        val franja = Franja("f", "Comidas", Franja.TODOS_LOS_DIAS, 0, 0, conCocina = true, noDisponibles = setOf(Ejemplos.SECRETO.id))
+        e.calendario.flujo.value = Calendario(listOf(franja, Franja.FUERA_DE_SERVICIO))
+
+        val v = vm.estado.value
+        assertTrue(v.carta.productos.none { it.id == Ejemplos.SECRETO.id })
+        assertEquals(alergenosAntes, v.alergenosDe(linea))
+        assertEquals(formatoAntes, v.producto(linea)?.formatos?.map { it.id })
+        assertTrue(v.producto(linea) != null)
     }
 }
