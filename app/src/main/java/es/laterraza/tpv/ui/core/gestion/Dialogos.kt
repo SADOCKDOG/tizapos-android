@@ -6,15 +6,18 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import es.laterraza.tpv.application.CartaGestion
 import es.laterraza.tpv.domain.carta.NOMBRE_FORMATO_MAXIMO
+import es.laterraza.tpv.domain.carta.NOMBRE_PASE_MAXIMO
 
 /**
  * Los diálogos de confirmación (y la lista de formatos) no se cierran tocando fuera:
@@ -119,7 +123,46 @@ fun FormatosDialogo(carta: CartaGestion, vm: CartaGestionViewModel) = AlertDialo
     confirmButton = { Button(onClick = vm::cerrarFormatos) { Text("Cerrar") } },
 )
 
-/** Ficha de nombre para una familia o un formato maestro. */
+/** Pases en el orden en que salen, con los de baja en gris al final. «Sale al enviar»: se marcha solo al enviar. */
+@Composable
+fun PasesDialogo(carta: CartaGestion, vm: CartaGestionViewModel) = AlertDialog(
+    onDismissRequest = vm::cerrarPases,
+    properties = SIN_TOQUE_FUERA,
+    title = { Text("Pases") },
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val activos = carta.pases.filter { it.activo }.sortedBy { it.orden }
+            (activos + carta.pases.filter { !it.activo }.sortedBy { it.orden }).forEach { p ->
+                val i = activos.indexOf(p)
+                // Dos filas: en una sola, el nombre se queda sin sitio en el ancho del diálogo.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (p.activo) p.nombre else "${p.nombre} (de baja)",
+                        Modifier.weight(1f),
+                        color = if (p.activo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                    )
+                    TextButton(onClick = { vm.editarNombre(TipoBaja.PASE, p.id) }) { Text("Cambiar nombre") }
+                    if (p.activo) TextButton(onClick = { vm.pedirBaja(TipoBaja.PASE, p.id) }) { Text("Dar de baja") }
+                    else TextButton(onClick = { vm.recuperarPase(p.id) }) { Text("Recuperar") }
+                }
+                if (p.activo) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Sale al enviar", style = MaterialTheme.typography.bodySmall)
+                        Switch(p.marchaAlEnviar, { vm.cambiarMarchaPase(p.id, it) })
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { vm.moverPase(p.id, arriba = true) }, enabled = i > 0) { Text("↑ Subir") }
+                        TextButton(onClick = { vm.moverPase(p.id, arriba = false) }, enabled = i < activos.lastIndex) { Text("↓ Bajar") }
+                    }
+                }
+                HorizontalDivider()
+            }
+            OutlinedButton(onClick = { vm.editarNombre(TipoBaja.PASE, null) }) { Text("+ Nuevo pase") }
+        }
+    },
+    confirmButton = { Button(onClick = vm::cerrarPases) { Text("Cerrar") } },
+)
+
+/** Ficha de nombre para una familia, un formato maestro o un pase. */
 @Composable
 fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) = AlertDialog(
     onDismissRequest = vm::pedirCerrarFicha,
@@ -128,6 +171,8 @@ fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) =
             when {
                 n.tipo == TipoBaja.FAMILIA && n.id == null -> "Nueva familia"
                 n.tipo == TipoBaja.FAMILIA -> "Cambiar nombre de la familia"
+                n.tipo == TipoBaja.PASE && n.id == null -> "Nuevo pase"
+                n.tipo == TipoBaja.PASE -> "Cambiar nombre del pase"
                 n.id == null -> "Nuevo formato"
                 else -> "Cambiar nombre del formato"
             },
@@ -136,7 +181,14 @@ fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) =
     text = {
         OutlinedTextField(
             value = n.texto,
-            onValueChange = { if (n.tipo != TipoBaja.FORMATO || it.length <= NOMBRE_FORMATO_MAXIMO) vm.cambiarNombre(it) },
+            onValueChange = {
+                val maximo = when (n.tipo) {
+                    TipoBaja.FORMATO -> NOMBRE_FORMATO_MAXIMO
+                    TipoBaja.PASE -> NOMBRE_PASE_MAXIMO
+                    else -> Int.MAX_VALUE
+                }
+                if (it.length <= maximo) vm.cambiarNombre(it)
+            },
             label = { Text("Nombre") },
             isError = error != null,
             supportingText = error?.let { { Text(it) } },

@@ -31,6 +31,10 @@ import es.laterraza.tpv.application.gestion.GuardarNombreFormato
 import es.laterraza.tpv.application.gestion.MoverNombreFormato
 import es.laterraza.tpv.application.gestion.DarDeBajaNombreFormato
 import es.laterraza.tpv.application.gestion.RecuperarNombreFormato
+import es.laterraza.tpv.application.gestion.GuardarPase
+import es.laterraza.tpv.application.gestion.MoverPase
+import es.laterraza.tpv.application.gestion.DarDeBajaPase
+import es.laterraza.tpv.application.gestion.RecuperarPase
 import es.laterraza.tpv.application.gestion.RecuperarPlato
 import es.laterraza.tpv.application.gestion.BajaMesa
 import es.laterraza.tpv.application.gestion.BajaZona
@@ -76,6 +80,10 @@ class CasosGestion @Inject constructor(
     val moverNombreFormato: MoverNombreFormato,
     val darDeBajaNombreFormato: DarDeBajaNombreFormato,
     val recuperarNombreFormato: RecuperarNombreFormato,
+    val guardarPase: GuardarPase,
+    val moverPase: MoverPase,
+    val darDeBajaPase: DarDeBajaPase,
+    val recuperarPase: RecuperarPase,
     val gestionSala: GestionSalaRepository,
     val guardarZona: GuardarZona,
     val ordenarZona: OrdenarZona,

@@ -29,3 +29,12 @@ fun erroresNombreFormato(nombre: String, otrosActivos: List<String>): List<Error
     otrosActivos.any { normalizar(it) == normalizar(nombre) } -> listOf(ErrorCampo("nombre", "ya hay un formato con ese nombre"))
     else -> emptyList()
 }
+
+const val NOMBRE_PASE_MAXIMO = 30
+
+fun erroresNombrePase(nombre: String, otrosActivos: List<String>): List<ErrorCampo> = when {
+    nombre.isBlank() -> listOf(ErrorCampo("nombre", "falta el nombre"))
+    nombre.trim().length > NOMBRE_PASE_MAXIMO -> listOf(ErrorCampo("nombre", "como mucho $NOMBRE_PASE_MAXIMO letras"))
+    otrosActivos.any { normalizar(it) == normalizar(nombre) } -> listOf(ErrorCampo("nombre", "ya hay un pase con ese nombre"))
+    else -> emptyList()
+}

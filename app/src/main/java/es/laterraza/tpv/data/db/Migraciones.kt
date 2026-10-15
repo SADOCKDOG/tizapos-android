@@ -156,3 +156,10 @@ val MIGRACION_4_5 = object : Migration(4, 5) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_sales_issuer_id` ON `sales` (`issuer_id`)")
     }
 }
+
+/** Pases editables en Gestión: se dan de baja, nunca se borran. Todos quedan activos. */
+val MIGRACION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `courses` ADD COLUMN `is_active` INTEGER NOT NULL DEFAULT 1")
+    }
+}

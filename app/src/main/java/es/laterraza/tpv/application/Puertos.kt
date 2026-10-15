@@ -167,6 +167,11 @@ object TipoEvento {
     const val MESA_BAJA = "TABLE_DEACTIVATED"
     const val MESA_RECUPERADA = "TABLE_REACTIVATED"
     const val EMISOR_CAMBIADO = "ISSUER_UPDATED"
+    const val PASE_CREADO = "COURSE_CREATED"
+    const val PASE_CAMBIADO = "COURSE_UPDATED"
+    const val PASE_MOVIDO = "COURSE_REORDERED"
+    const val PASE_BAJA = "COURSE_DEACTIVATED"
+    const val PASE_RECUPERADO = "COURSE_REACTIVATED"
 }
 
 object TipoEntidad {
@@ -180,6 +185,7 @@ object TipoEntidad {
     const val ZONA = "dining_area"
     const val MESA = "table"
     const val EMISOR = "issuer"
+    const val PASE = "course"
 }
 
 interface CalendarioRepository {
@@ -237,6 +243,9 @@ interface GestionCartaRepository {
     /** Crea o cambia el maestro; al renombrar, cambia también la copia en los formatos de los platos. */
     suspend fun guardarNombreFormato(n: NombreFormato)
     suspend fun activarNombreFormato(id: String, activo: Boolean)
+    /** Crea o cambia el pase; conserva lo que [Pase] no lleva (el aviso por tiempo en espera). */
+    suspend fun guardarPase(p: Pase)
+    suspend fun activarPase(id: String, activo: Boolean)
 }
 
 /** Zonas y mesas tal como las ve el encargado: también lo dado de baja. */

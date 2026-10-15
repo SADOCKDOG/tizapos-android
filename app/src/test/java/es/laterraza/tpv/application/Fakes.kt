@@ -256,6 +256,16 @@ class FakeGestionCarta(catalogo: FakeCatalogo) : GestionCartaRepository {
         val c = flujo.value
         flujo.value = c.copy(nombresFormato = c.nombresFormato.map { if (it.id == id) it.copy(activo = activo) else it })
     }
+
+    override suspend fun guardarPase(p: Pase) {
+        val c = flujo.value
+        flujo.value = c.copy(pases = (c.pases.filter { it.id != p.id } + p).sortedBy { it.orden })
+    }
+
+    override suspend fun activarPase(id: String, activo: Boolean) {
+        val c = flujo.value
+        flujo.value = c.copy(pases = c.pases.map { if (it.id == id) it.copy(activo = activo) else it })
+    }
 }
 
 class FakeGestionSala(

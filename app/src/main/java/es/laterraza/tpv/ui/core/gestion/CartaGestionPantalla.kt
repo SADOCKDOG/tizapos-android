@@ -94,6 +94,10 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                 onClick = vm::abrirFormatos,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) { Text("Formatos") }
+            OutlinedButton(
+                onClick = vm::abrirPases,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) { Text("Pases") }
         }
         VerticalDivider()
         Column(Modifier.weight(1f).fillMaxHeight().padding(8.dp)) {
@@ -174,7 +178,15 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     v.borrador?.let { b -> FichaPlato(b, v.errores, v.avisos, v.reactivaFormatos, carta, vm) }
     v.edicionNombre?.let { NombreDialogo(it, v.errores.firstOrNull { e -> e.campo == "nombre" }?.texto, vm) }
     if (v.verFormatos) FormatosDialogo(carta, vm)
+    if (v.verPases) PasesDialogo(carta, vm)
     v.dialogo?.let { DialogoCartaVista(it, vm) }
+}
+
+/** Los pases activos, en orden; más el que el plato tiene guardado si está de baja. */
+private fun pasesDe(carta: CartaGestion, b: BorradorPlato): List<Pair<String, String>> {
+    val suyo = carta.platos.firstOrNull { it.producto.id == b.id }?.producto?.paseId
+    return carta.pases.filter { it.activo || it.id == suyo }.sortedBy { it.orden }
+        .map { it.id to if (it.activo) it.nombre else "${it.nombre} (de baja)" }
 }
 
 @Composable
@@ -202,7 +214,7 @@ private fun FichaPlato(
                 Campo("Nombre", b.nombre, error("nombre")) { vm.cambiarBorrador(b.copy(nombre = it)) }
                 Elegir("Familia", carta.familias.map { it.familia.id to it.familia.nombre }, b.familiaId, error("familia")) { vm.cambiarBorrador(b.copy(familiaId = it)) }
                 Elegir("Puesto", carta.puestos.map { it.id to it.nombre }, b.puestoId, error("puesto")) { vm.cambiarBorrador(b.copy(puestoId = it)) }
-                Elegir("Pase", carta.pases.map { it.id to it.nombre }, b.paseId, error("pase")) { vm.cambiarBorrador(b.copy(paseId = it)) }
+                Elegir("Pase", pasesDe(carta, b), b.paseId, error("pase")) { vm.cambiarBorrador(b.copy(paseId = it)) }
                 Elegir("IVA", CargaCarta.IVA_ADMITIDOS.map { it.toString() to "$it %" }, b.iva.toString(), error("iva")) { vm.cambiarBorrador(b.copy(iva = it.toInt())) }
                 Text("Formatos", style = MaterialTheme.typography.titleSmall)
                 error("formatos")?.let { Text(it, color = MaterialTheme.colorScheme.error) }

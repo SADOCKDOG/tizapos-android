@@ -84,7 +84,7 @@ internal fun DiningAreaEntity.aDominio() = Zona(id, name, hasTables, sortOrder)
 
 internal fun TableEntity.aDominio() = Mesa(id, areaId, name, seats, sortOrder)
 
-internal fun CourseEntity.aDominio() = Pase(id, name, sortOrder, fireOnSend)
+internal fun CourseEntity.aDominio() = Pase(id, name, sortOrder, fireOnSend, isActive)
 
 internal fun PrepStationEntity.aDominio() = Puesto(id, name, notifyBarOrders, isKitchen)
 

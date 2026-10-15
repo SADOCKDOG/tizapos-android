@@ -44,6 +44,8 @@ data class CourseEntity(
     @ColumnInfo(name = "fire_on_send") val fireOnSend: Boolean,
     /** Minutos en espera a partir de los cuales se avisará (fase 3). */
     @ColumnInfo(name = "hold_warning_minutes") val holdWarningMinutes: Int? = null,
+    /** Nunca se borra: `is_active = 0` (versión 6). */
+    @ColumnInfo(name = "is_active", defaultValue = "1") val isActive: Boolean = true,
 )
 
 /**
