@@ -101,4 +101,71 @@ class MigracionTest {
         assertEquals(listOf("NULL"), texto("SELECT family_id FROM order_lines WHERE id = 'l-cobrada'"))
         db.close()
     }
+
+    @Test
+    fun `de la 2 a la 3 junta variantes, recorta, corta los largos y manda los vacíos a Plato`() {
+        val largo = "Copa de vino tinto de la casa reserva"
+        ayudante.createDatabase(nombre, 2).apply {
+            execSQL("INSERT INTO prep_stations (id, name, notify_bar_orders, is_kitchen) VALUES ('puesto-cocina', 'Cocina', 1, 1)")
+            execSQL("INSERT INTO families (id, name, sort_order, is_active) VALUES ('fam-carnes', 'Carnes', 1, 1)")
+            execSQL("INSERT INTO courses (id, name, sort_order, fire_on_send) VALUES ('pase-principales', 'Principales', 1, 0)")
+            execSQL(
+                "INSERT INTO products (id, family_id, name, vat_rate, station_id, default_course_id, sort_order, is_active) " +
+                    "VALUES ('secreto', 'fam-carnes', 'Secreto', 10, 'puesto-cocina', 'pase-principales', 1, 1)",
+            )
+            execSQL(
+                "INSERT INTO product_formats (id, product_id, name, price_cents, cost_cents, sort_order, is_active) VALUES " +
+                    "('f1', 'secreto', 'Racion', 1800, NULL, 1, 1), ('f2', 'secreto', 'Ración', 1800, NULL, 2, 1), " +
+                    "('f3', 'secreto', 'Ración', 1800, NULL, 3, 0), ('f4', 'secreto', '  Copa   ', 300, NULL, 4, 1), " +
+                    "('f5', 'secreto', '   ', 100, NULL, 5, 1), ('f6', 'secreto', '$largo', 500, NULL, 6, 1), " +
+                    "('f7', 'secreto', 'Jamon', 900, NULL, 7, 1), ('f8', 'secreto', 'Jamón', 900, NULL, 8, 1)",
+            )
+            execSQL("INSERT INTO dining_areas (id, name, has_tables, sort_order, is_active) VALUES ('zona-int', 'Interior', 1, 1, 1)")
+            execSQL(
+                "INSERT INTO orders (id, kind, area_id, status, version, opened_ts, opened_by_employee_id, opened_by_device_id) VALUES " +
+                    "('precuenta', 'BARRA', 'zona-int', 'PRECUENTA', 1, 0, 'e', 'd'), ('cobrada', 'BARRA', 'zona-int', 'COBRADA', 1, 0, 'e', 'd')",
+            )
+            execSQL(
+                "INSERT INTO order_lines (id, order_id, product_id, format_id, name_snapshot, format_name_snapshot, qty, " +
+                    "unit_price_cents, vat_rate, course_id, station_id, is_invitation, status, created_ts, created_by_employee_id, created_by_device_id) " +
+                    "VALUES ('l-precuenta', 'precuenta', 'secreto', 'f1', 'Secreto', 'Racion', 1, 1800, 10, 'pase-principales', 'puesto-cocina', 0, 'PENDIENTE', 0, 'e', 'd')",
+            )
+            execSQL(
+                "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, " +
+                    "employee_id, device_id, shift_id, fiscal_record_id, sync_state) " +
+                    "VALUES ('venta', 'T-1', 0, 'cobrada', 'serie', 1, 1636, 164, 1800, 'EMITIDA', 'e', 'd', NULL, NULL, 'PENDIENTE')",
+            )
+            execSQL(
+                "INSERT INTO sale_lines (id, sale_id, product_id, format_id, name_snapshot, format_name_snapshot, qty, unit_price_cents, " +
+                    "unit_cost_cents, discount_pct, vat_rate, line_total_cents, is_invitation) " +
+                    "VALUES ('sl', 'venta', 'secreto', 'f2', 'Secreto', 'Ración', 1, 1800, NULL, 0, 10, 1800, 0)",
+            )
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 3, true, MIGRACION_2_3)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        fun maestroDe(formato: String) =
+            texto("SELECT n.name FROM product_formats f JOIN format_names n ON n.id = f.format_name_id WHERE f.id = '$formato'").single()
+
+        assertEquals(
+            listOf("Tapa", "Media Ración", "Plato", "Copa", "Copa de vino tinto de la casa", "Jamón", "Ración"),
+            texto("SELECT name FROM format_names ORDER BY sort_order"),
+        )
+        // «Racion» y «Ración» (dos veces) acaban en el mismo maestro, que se llama «Ración».
+        assertEquals(listOf("Ración", "Ración", "Ración"), listOf("f1", "f2", "f3").map(::maestroDe))
+        // En el empate gana la forma con tilde.
+        assertEquals(listOf("Jamón", "Jamón"), listOf("f7", "f8").map(::maestroDe))
+        assertEquals("Copa", maestroDe("f4"))
+        assertEquals(listOf("fn-plato"), texto("SELECT format_name_id FROM product_formats WHERE id = 'f5'"))
+        assertEquals("Copa de vino tinto de la casa", maestroDe("f6"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM format_names WHERE trim(name) = '' OR length(name) > 30"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM product_formats WHERE format_name_id = ''"))
+
+        val racion = texto("SELECT format_name_id FROM product_formats WHERE id = 'f1'").single()
+        assertEquals(listOf("fam-carnes|Carnes|$racion"), texto("SELECT family_id || '|' || family_name_snapshot || '|' || format_name_id FROM order_lines WHERE id = 'l-precuenta'"))
+        assertEquals(listOf("NULL|NULL|NULL"), texto("SELECT ifnull(family_id, 'NULL') || '|' || ifnull(family_name_snapshot, 'NULL') || '|' || ifnull(format_name_id, 'NULL') FROM sale_lines"))
+        db.close()
+    }
 }
