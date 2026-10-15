@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -121,6 +122,17 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
             }
             HorizontalDivider()
             if (familia.activa) Button(onClick = { vm.editar(null) }, modifier = Modifier.padding(8.dp)) { Text("+ Nuevo plato") }
+            val puestos = carta.puestos.associate { it.id to it.nombre }
+            val pases = carta.pases.associate { it.id to it.nombre }
+            // Puesto y pase a la vista: el puesto decide si el plato sale en una franja sin cocina.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val titulo = MaterialTheme.typography.labelLarge
+                val color = MaterialTheme.colorScheme.onSurfaceVariant
+                Text("Plato", style = titulo, color = color, modifier = Modifier.weight(1f))
+                Text("Puesto", style = titulo, color = color, modifier = Modifier.width(ANCHO_COLUMNA))
+                Text("Pase", style = titulo, color = color, modifier = Modifier.width(ANCHO_COLUMNA))
+                Spacer(Modifier.width(ANCHO_ACCIONES))
+            }
             LazyColumn {
                 items(
                     carta.platos.filter { it.producto.familiaId == v.familiaId }.sortedBy { it.producto.orden },
@@ -130,11 +142,18 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                         Modifier.fillMaxWidth().clickable { vm.editar(p.producto.id) }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val color = if (p.activo) Color.Unspecified else MaterialTheme.colorScheme.outline
+                        Text(p.producto.nombre, color = color, modifier = Modifier.weight(1f))
                         Text(
-                            p.producto.nombre,
-                            color = if (p.activo) Color.Unspecified else MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.weight(1f),
+                            puestos[p.producto.puestoId] ?: "—", color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(ANCHO_COLUMNA),
                         )
+                        Text(
+                            pases[p.producto.paseId] ?: "—", color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(ANCHO_COLUMNA),
+                        )
+                        // Ancho fijo: con «Agotado» y «Ya hay otra vez» las columnas se movían de una fila a otra.
+                        Row(Modifier.width(ANCHO_ACCIONES), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                         if (p.activo) {
                             if (p.producto.id in v.agotados) {
                                 Text("Agotado", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
@@ -145,6 +164,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                         }
                         if (p.activo) TextButton(onClick = { vm.pedirBaja(TipoBaja.PLATO, p.producto.id) }) { Text("Dar de baja") }
                         else TextButton(onClick = { vm.recuperar(p.producto.id) }) { Text("Recuperar") }
+                        }
                     }
                 }
             }
@@ -269,3 +289,6 @@ internal fun Elegir(etiqueta: String, opciones: List<Pair<String, String>>, eleg
         }
     }
 }
+
+private val ANCHO_COLUMNA = 160.dp
+private val ANCHO_ACCIONES = 380.dp
