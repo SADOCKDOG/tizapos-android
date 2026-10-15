@@ -10,6 +10,7 @@ import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.gestion.EstadoPin
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Pase
@@ -95,6 +96,16 @@ interface SaleRepository {
 
     /** Las ventas con `desde <= ts < hasta`, de la más reciente a la más antigua. */
     suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta>
+}
+
+/** Versiones de los datos fiscales del bar; nunca se cambian ni se borran. */
+interface EmisorRepository {
+    /** El vigente (la versión más reciente) o null si aún no hay datos. */
+    fun observar(): Flow<Emisor?>
+    suspend fun vigente(): Emisor?
+    suspend fun insertar(e: Emisor)
+    /** Cualquier versión, también las antiguas: la usa el ticket de una venta pasada. */
+    suspend fun emisor(id: String): Emisor?
 }
 
 interface AuditLog {
