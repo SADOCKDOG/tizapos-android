@@ -223,6 +223,21 @@ llegado al servidor y toda la cadena fiscal local.
 
 ---
 
+## Se ha perdido la clave de firma
+
+Sin la clave de firma (`PRIVATE/firma/release.jks` y su contraseña), Android
+no deja instalar una versión nueva encima de la que hay: rechaza el APK por
+firma distinta. Lo primero es recuperar el almacén de la copia de seguridad y
+volver a crear `keystore.properties` (ver [desarrollo](desarrollo.md#firmar-release)).
+
+Si no hay copia, la única salida es desinstalar e instalar con una clave nueva,
+y desinstalar borra la base de datos: antes, seguir la lista de
+[Desinstalar y reinstalar](#desinstalar-y-reinstalar). **Nunca desinstalar para
+salir del paso** mientras haya ventas que no estén en el servidor. Hasta la
+fase 7 no hay servidor: todas las ventas viven solo en la tablet.
+
+---
+
 ## Olvido del PIN del encargado
 
 El PIN no se puede recuperar: se guarda derivado con PBKDF2 y cifrado con el
