@@ -35,6 +35,9 @@ import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
 import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.domain.sala.ZonaGestion
+import es.laterraza.tpv.domain.sala.SalaGestion
+import es.laterraza.tpv.domain.sala.MesaGestion
 import es.laterraza.tpv.domain.sala.Zona
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.flow.Flow
@@ -242,6 +245,49 @@ class FakeGestionCarta(catalogo: FakeCatalogo) : GestionCartaRepository {
     }
 }
 
+class FakeGestionSala(
+    private val cuentas: FakeCuentas,
+    zonas: List<Zona> = listOf(Ejemplos.INTERIOR, Ejemplos.BARRA),
+    mesas: List<Mesa> = listOf(Ejemplos.I1),
+) : GestionSalaRepository {
+    val flujo = MutableStateFlow(SalaGestion(zonas.map { ZonaGestion(it, true) }, mesas.map { MesaGestion(it, true) }))
+
+    override fun observar(): Flow<SalaGestion> = flujo
+    override suspend fun sala(): SalaGestion = flujo.value
+
+    override suspend fun insertarZona(z: Zona) {
+        flujo.value = flujo.value.copy(zonas = flujo.value.zonas + ZonaGestion(z, true))
+    }
+
+    override suspend fun actualizarZona(z: Zona) {
+        flujo.value = flujo.value.copy(
+            zonas = flujo.value.zonas.map { if (it.zona.id == z.id) it.copy(zona = it.zona.copy(nombre = z.nombre, orden = z.orden)) else it },
+        )
+    }
+
+    override suspend fun activarZona(id: String, activa: Boolean) {
+        flujo.value = flujo.value.copy(zonas = flujo.value.zonas.map { if (it.zona.id == id) it.copy(activa = activa) else it })
+    }
+
+    override suspend fun insertarMesa(m: Mesa) {
+        flujo.value = flujo.value.copy(mesas = flujo.value.mesas + MesaGestion(m, true))
+    }
+
+    override suspend fun actualizarMesa(m: Mesa) {
+        val antes = flujo.value.mesa(m.id)?.mesa ?: throw ErrorCuenta.NoEncontrado("la mesa ${m.id}")
+        flujo.value = flujo.value.copy(mesas = flujo.value.mesas.map { if (it.mesa.id == m.id) it.copy(mesa = m) else it })
+        if (antes.nombre != m.nombre || antes.zonaId != m.zonaId) {
+            cuentas.cuentas.value = cuentas.cuentas.value.mapValues { (_, c) ->
+                if (c.mesaId == m.id && c.estado.viva) c.copy(mesaNombre = m.nombre, zonaId = m.zonaId, version = c.version + 1) else c
+            }
+        }
+    }
+
+    override suspend fun activarMesa(id: String, activa: Boolean) {
+        flujo.value = flujo.value.copy(mesas = flujo.value.mesas.map { if (it.mesa.id == id) it.copy(activa = activa) else it })
+    }
+}
+
 class FakeAlmacenPin : AlmacenPin {
     var pin: String? = null
     var estadoGuardado = EstadoPin()
@@ -267,6 +313,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val agotados = FakeAgotados()
     val ajustes = FakeAjustes()
     val gestionCarta = FakeGestionCarta(catalogo)
+    val gestionSala = FakeGestionSala(cuentas)
     val almacenPin = FakeAlmacenPin()
     val sesion = SesionEncargado(reloj, actor)
     val editor = EditorCuenta(tx, cuentas)

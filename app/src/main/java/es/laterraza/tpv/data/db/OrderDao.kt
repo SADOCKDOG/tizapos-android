@@ -62,6 +62,13 @@ interface OrderDao {
     @Query("SELECT * FROM orders WHERE table_id = :tableId AND status IN ('ABIERTA', 'PRECUENTA') LIMIT 1")
     suspend fun openOfTable(tableId: String): OrderEntity?
 
+    /** Al renombrar o mover una mesa: solo sus cuentas abiertas; las cobradas y anuladas no se tocan. */
+    @Query(
+        "UPDATE orders SET table_name = :nombre, area_id = :zonaId, version = version + 1 " +
+            "WHERE table_id = :mesaId AND status IN ('ABIERTA', 'PRECUENTA')",
+    )
+    suspend fun updateOpenOfTable(mesaId: String, nombre: String, zonaId: String)
+
     @Query("SELECT version FROM orders WHERE id = :id")
     suspend fun version(id: String): Long?
 

@@ -10,6 +10,7 @@ import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.GestionCartaRepository
+import es.laterraza.tpv.application.GestionSalaRepository
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
@@ -19,6 +20,7 @@ import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
 import es.laterraza.tpv.data.repo.RoomGestionCartaRepository
+import es.laterraza.tpv.data.repo.RoomGestionSalaRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
@@ -36,4 +38,5 @@ abstract class RepositoryModule {
     @Binds abstract fun agotados(impl: RoomAgotadosRepository): AgotadosRepository
     @Binds abstract fun ajustes(impl: RoomAjustesRepository): AjustesRepository
     @Binds abstract fun gestionCarta(impl: RoomGestionCartaRepository): GestionCartaRepository
+    @Binds abstract fun gestionSala(impl: RoomGestionSalaRepository): GestionSalaRepository
 }
