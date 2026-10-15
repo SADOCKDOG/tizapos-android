@@ -43,6 +43,16 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.PIN_CAMBIADO -> "PIN cambiado"
     TipoEvento.PIN_FALLIDO -> "PIN incorrecto"
     TipoEvento.PIN_BORRADO -> "PIN borrado por adb"
+    TipoEvento.ZONA_CREADA -> "Zona nueva"
+    TipoEvento.ZONA_CAMBIADA -> "Zona cambiada"
+    TipoEvento.ZONA_MOVIDA -> "Zona movida"
+    TipoEvento.ZONA_BAJA -> "Zona dada de baja"
+    TipoEvento.ZONA_RECUPERADA -> "Zona recuperada"
+    TipoEvento.MESA_CREADA -> "Mesa nueva"
+    TipoEvento.MESA_CAMBIADA -> "Mesa cambiada"
+    TipoEvento.MESA_MOVIDA -> "Mesa movida"
+    TipoEvento.MESA_BAJA -> "Mesa dada de baja"
+    TipoEvento.MESA_RECUPERADA -> "Mesa recuperada"
     else -> tipo
 }
 

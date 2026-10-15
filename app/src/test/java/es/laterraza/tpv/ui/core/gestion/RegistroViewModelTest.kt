@@ -71,7 +71,7 @@ class RegistroViewModelTest {
         val tipos = TipoEvento::class.java.declaredFields
             .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == String::class.java }
             .map { it.get(null) as String }
-        assertEquals(true, tipos.size >= 22)
+        assertEquals(true, tipos.size >= 32)
         tipos.forEach { assertNotEquals(it, queEs(it)) }
     }
 
@@ -81,5 +81,19 @@ class RegistroViewModelTest {
         assertEquals("Formato cambiado", queEs(TipoEvento.NOMBRE_FORMATO_CAMBIADO))
         assertEquals("Formato dado de baja", queEs(TipoEvento.NOMBRE_FORMATO_BAJA))
         assertEquals("Formato recuperado", queEs(TipoEvento.NOMBRE_FORMATO_RECUPERADO))
+    }
+
+    @Test
+    fun `los eventos de la sala se leen en español`() {
+        assertEquals("Zona nueva", queEs(TipoEvento.ZONA_CREADA))
+        assertEquals("Zona cambiada", queEs(TipoEvento.ZONA_CAMBIADA))
+        assertEquals("Zona movida", queEs(TipoEvento.ZONA_MOVIDA))
+        assertEquals("Zona dada de baja", queEs(TipoEvento.ZONA_BAJA))
+        assertEquals("Zona recuperada", queEs(TipoEvento.ZONA_RECUPERADA))
+        assertEquals("Mesa nueva", queEs(TipoEvento.MESA_CREADA))
+        assertEquals("Mesa cambiada", queEs(TipoEvento.MESA_CAMBIADA))
+        assertEquals("Mesa movida", queEs(TipoEvento.MESA_MOVIDA))
+        assertEquals("Mesa dada de baja", queEs(TipoEvento.MESA_BAJA))
+        assertEquals("Mesa recuperada", queEs(TipoEvento.MESA_RECUPERADA))
     }
 }
