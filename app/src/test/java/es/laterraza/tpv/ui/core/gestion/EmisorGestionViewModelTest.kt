@@ -57,9 +57,11 @@ class EmisorGestionViewModelTest {
         vm.cambiar(ana)
         vm.guardar()
         vm.descartarMensaje()
+        vm.cambiar(ana)
         vm.guardar()
         assertEquals("No hay cambios que guardar", vm.mensaje.value)
         assertEquals(1, e.emisores.flujo.value.size)
+        assertEquals("12345678Z", vm.estado.value.borrador.nif)
     }
 
     @Test

@@ -53,7 +53,8 @@ class EmisorGestionViewModel(private val casos: CasosGestion) : VistaModeloBase(
                     local.value = EdicionEmisor()
                     avisar("Datos del bar guardados")
                 } else {
-                    local.value = local.value.copy(errores = emptyList())
+                    // Lo escrito equivale a lo guardado: se enseña lo guardado, con el NIF normalizado.
+                    local.value = EdicionEmisor()
                     avisar("No hay cambios que guardar")
                 }
             } catch (e: ErrorCuenta.DatosNoValidos) {
