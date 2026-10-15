@@ -47,7 +47,7 @@ class ConsultarTickets @Inject constructor(
             val donde = when {
                 cuenta == null -> "—"
                 cuenta.mesaId != null ->
-                    "Mesa " + (mesas.getOrPut(cuenta.mesaId) { catalogo.mesa(cuenta.mesaId)?.nombre } ?: "")
+                    "Mesa " + (cuenta.mesaNombre ?: mesas.getOrPut(cuenta.mesaId) { catalogo.mesa(cuenta.mesaId)?.nombre } ?: "")
                 else -> "Barra"
             }
             ResumenTicket(v.id, v.ticket, v.ts, donde, v.pago.metodo, v.total)

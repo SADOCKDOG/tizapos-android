@@ -30,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,7 +66,7 @@ fun SalaPantalla(
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
 
-    var pestana by rememberSaveable { mutableIntStateOf(0) }
+    var zonaElegida by rememberSaveable { mutableStateOf<String?>(null) }
     var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
     var pidiendoNombre by rememberSaveable { mutableStateOf(false) }
     var confirmandoSalir by rememberSaveable { mutableStateOf(false) }
@@ -84,11 +83,11 @@ fun SalaPantalla(
                     Text("No hay zonas ni mesas dadas de alta.")
                 }
                 else -> {
-                    val indice = pestana.coerceIn(0, estado.zonas.lastIndex)
+                    val indice = estado.zonas.indexOfFirst { it.zona.id == zonaElegida }.coerceAtLeast(0)
                     val zona = estado.zonas[indice]
                     TabRow(selectedTabIndex = indice) {
                         estado.zonas.forEachIndexed { i, z ->
-                            Tab(selected = i == indice, onClick = { pestana = i }, text = { Text(z.zona.nombre) })
+                            Tab(selected = i == indice, onClick = { zonaElegida = z.zona.id }, text = { Text(z.zona.nombre) })
                         }
                     }
                     if (zona.zona.tieneMesas) {

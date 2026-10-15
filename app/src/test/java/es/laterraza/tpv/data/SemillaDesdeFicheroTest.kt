@@ -7,6 +7,7 @@ import es.laterraza.tpv.data.seed.DatosDeReferencia
 import es.laterraza.tpv.data.seed.Inicializador
 import es.laterraza.tpv.data.seed.ResolverNombresFormato
 import es.laterraza.tpv.data.seed.SemillaDesdeFichero
+import es.laterraza.tpv.data.seed.SemillaVacia
 import es.laterraza.tpv.data.seed.leerFicheroCarta
 import es.laterraza.tpv.domain.carta.CartaNoValida
 import es.laterraza.tpv.domain.carta.normalizar
@@ -122,5 +123,12 @@ class SemillaDesdeFicheroTest {
         inicializador.asegurarDatos()
 
         assertEquals(3, db.catalog().countProducts())
+    }
+
+    @Test
+    fun `si ya hay barra, la del fichero no se añade`() = runBlocking<Unit> {
+        Inicializador(db, SemillaVacia()).asegurarDatos()
+        SemillaDesdeFichero(fichero(FicheroCartaTest.EJEMPLO)).cargar(db)
+        assertEquals(1, db.catalog().allAreas().count { !it.hasTables })
     }
 }

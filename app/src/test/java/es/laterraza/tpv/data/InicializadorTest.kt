@@ -107,4 +107,45 @@ class InicializadorTest {
         assertTrue(motivos.containsAll(Ejemplos.MOTIVOS))
         assertEquals(listOf("vr-otro"), motivos.filter { it.exigeNota }.map { it.id })
     }
+
+    @Test
+    fun `sin semilla crea la Barra, y arrancar otra vez no crea otra`() = runBlocking<Unit> {
+        Inicializador(db, SemillaVacia()).asegurarDatos()
+        Inicializador(db, SemillaVacia()).asegurarDatos()
+        val sinMesas = db.catalog().allAreas().filter { !it.hasTables }
+        assertEquals(listOf(DatosDeReferencia.ID_BARRA), sinMesas.map { it.id })
+        assertEquals("Barra", sinMesas.single().name)
+        assertTrue(sinMesas.single().isActive)
+    }
+
+    @Test
+    fun `si ya hay barra no se crea otra`() = runBlocking<Unit> {
+        cargarFixture(db)
+        Inicializador(db, SemillaVacia()).asegurarDatos()
+        assertEquals(listOf("zona-barra"), db.catalog().allAreas().filter { !it.hasTables }.map { it.id })
+    }
+
+    @Test
+    fun `una barra dada de baja se recupera en lugar de duplicarse`() = runBlocking<Unit> {
+        Inicializador(db, SemillaVacia()).asegurarDatos()
+        db.catalog().setAreaActive(DatosDeReferencia.ID_BARRA, false)
+        Inicializador(db, SemillaVacia()).asegurarDatos()
+        val sinMesas = db.catalog().allAreas().filter { !it.hasTables }
+        assertEquals(1, sinMesas.size)
+        assertTrue(sinMesas.single().isActive)
+    }
+
+    @Test
+    fun `una sala montada a mano antes de la carta no recarga la semilla`() = runBlocking<Unit> {
+        Inicializador(db, SemillaVacia()).asegurarDatos()
+        db.catalog().insertAreas(
+            listOf(es.laterraza.tpv.data.db.DiningAreaEntity("zona-a-mano", "Patio", hasTables = true, sortOrder = 5)),
+        )
+        val semilla = SemillaContada()
+
+        Inicializador(db, semilla).asegurarDatos()
+
+        assertEquals(0, semilla.veces)
+        assertEquals(0, db.catalog().countProducts())
+    }
 }

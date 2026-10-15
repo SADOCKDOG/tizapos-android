@@ -54,6 +54,14 @@ class CuentaViewModelTest {
     }
 
     @Test
+    fun `el título usa el nombre que la cuenta tenía aunque la mesa se haya renombrado`() = runTest {
+        val cuenta = Ejemplos.mesaI1().copy(mesaNombre = "T4")
+        e.cuentas.cuentas.value = mapOf(cuenta.id to cuenta)
+        vm.abrir(cuenta.id)
+        assertEquals("Mesa T4", vm.estado.value.titulo)
+    }
+
+    @Test
     fun `añadir y enviar deja las bebidas marchadas y los segundos en espera`() = runTest {
         abrirI1()
         vm.anadir(Ejemplos.CANA.id, "fmt-cana")

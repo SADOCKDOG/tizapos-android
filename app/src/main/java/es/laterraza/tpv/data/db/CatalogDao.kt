@@ -160,6 +160,36 @@ interface CatalogDao {
     @Query("UPDATE products SET is_active = :active WHERE id = :id")
     suspend fun setProductActive(id: String, active: Boolean)
 
+    @Query("SELECT * FROM dining_areas ORDER BY sort_order, name")
+    fun observeAllAreas(): Flow<List<DiningAreaEntity>>
+
+    @Query("SELECT * FROM dining_areas ORDER BY sort_order, name")
+    suspend fun allAreas(): List<DiningAreaEntity>
+
+    @Query("SELECT * FROM dining_areas WHERE id = :id")
+    suspend fun areaAny(id: String): DiningAreaEntity?
+
+    @Query("SELECT * FROM tables ORDER BY sort_order, name")
+    fun observeAllTables(): Flow<List<TableEntity>>
+
+    @Query("SELECT * FROM tables ORDER BY sort_order, name")
+    suspend fun allTables(): List<TableEntity>
+
+    @Query("SELECT COALESCE(MAX(sort_order), 0) FROM dining_areas")
+    suspend fun maxAreaOrder(): Int
+
+    @Update
+    suspend fun updateArea(row: DiningAreaEntity)
+
+    @Update
+    suspend fun updateTable(row: TableEntity)
+
+    @Query("UPDATE dining_areas SET is_active = :active WHERE id = :id")
+    suspend fun setAreaActive(id: String, active: Boolean)
+
+    @Query("UPDATE tables SET is_active = :active WHERE id = :id")
+    suspend fun setTableActive(id: String, active: Boolean)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAllergensIgnore(rows: List<ProductAllergenEntity>)
 

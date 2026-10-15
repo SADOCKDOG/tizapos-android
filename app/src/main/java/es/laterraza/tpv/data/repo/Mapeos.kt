@@ -110,6 +110,7 @@ internal fun Cuenta.aEntidad() = OrderEntity(
     voidReasonId = anulacion?.motivoId,
     voidNote = anulacion?.nota,
     voidedByEmployeeId = anulacion?.empleadoId,
+    tableName = mesaNombre,
 )
 
 internal fun OrderEntity.aDominio(lineas: List<OrderLineEntity>) = Cuenta(
@@ -137,6 +138,7 @@ internal fun OrderEntity.aDominio(lineas: List<OrderLineEntity>) = Cuenta(
         )
     },
     lineas = lineas.map { it.aDominio() },
+    mesaNombre = tableName,
 )
 
 internal fun LineaCuenta.aEntidad(cuentaId: String) = OrderLineEntity(

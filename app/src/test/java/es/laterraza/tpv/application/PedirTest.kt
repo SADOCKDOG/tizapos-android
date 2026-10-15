@@ -26,6 +26,13 @@ class PedirTest {
     }
 
     @Test
+    fun `una mesa dada de baja no se abre`() = runTest {
+        val e = Escenario(FakeCatalogo(mesasDeBaja = listOf(Ejemplos.I1.copy(id = "mesa-baja", nombre = "I9"))))
+        val error = esperaError<ErrorCuenta.TransicionInvalida> { e.abrirMesa("mesa-baja", 2) }
+        assertEquals("Esta mesa ya no está en la sala.", error.message)
+    }
+
+    @Test
     fun `la línea nueva guarda la familia y el maestro del formato`() = runTest {
         val c = e.abrirMesa(Ejemplos.I1.id, 2)
         val s = Ejemplos.SECRETO

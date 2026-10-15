@@ -27,7 +27,9 @@ class SemillaDesdeFichero(private val fichero: File) : SemillaInicial {
         if (!fichero.isFile) return
         val carta = leerFicheroCarta(fichero.readText())
         val c = db.catalog()
-        c.insertAreas(carta.zonas.map { DiningAreaEntity(it.id, it.nombre, it.tieneMesas, it.orden) })
+        // Barra solo hay una: si ya existe (la creó `asegurarBarra`), la del fichero sobra.
+        val hayBarra = c.barArea() != null
+        c.insertAreas(carta.zonas.filter { it.tieneMesas || !hayBarra }.map { DiningAreaEntity(it.id, it.nombre, it.tieneMesas, it.orden) })
         c.insertTables(carta.mesas.map { TableEntity(it.id, it.zonaId, it.nombre, it.plazas, it.orden) })
         c.insertStations(carta.puestos.map { PrepStationEntity(it.id, it.nombre, notifyBarOrders = it.avisaPedidosBarra, isKitchen = it.esCocina) })
         c.insertCourses(carta.pases.map { CourseEntity(it.id, it.nombre, it.orden, fireOnSend = it.marchaAlEnviar) })

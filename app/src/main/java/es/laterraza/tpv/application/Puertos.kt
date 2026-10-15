@@ -15,6 +15,7 @@ import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
 import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.domain.sala.SalaGestion
 import es.laterraza.tpv.domain.sala.Zona
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.flow.Flow
@@ -144,6 +145,16 @@ object TipoEvento {
     const val PIN_CAMBIADO = "PIN_CHANGED"
     const val PIN_FALLIDO = "PIN_FAILED"
     const val PIN_BORRADO = "PIN_RESET"
+    const val ZONA_CREADA = "AREA_CREATED"
+    const val ZONA_CAMBIADA = "AREA_UPDATED"
+    const val ZONA_MOVIDA = "AREA_REORDERED"
+    const val ZONA_BAJA = "AREA_DEACTIVATED"
+    const val ZONA_RECUPERADA = "AREA_REACTIVATED"
+    const val MESA_CREADA = "TABLE_CREATED"
+    const val MESA_CAMBIADA = "TABLE_UPDATED"
+    const val MESA_MOVIDA = "TABLE_REORDERED"
+    const val MESA_BAJA = "TABLE_DEACTIVATED"
+    const val MESA_RECUPERADA = "TABLE_REACTIVATED"
 }
 
 object TipoEntidad {
@@ -154,6 +165,8 @@ object TipoEntidad {
     const val FRANJA = "slot"
     const val AJUSTE = "setting"
     const val PIN = "pin"
+    const val ZONA = "dining_area"
+    const val MESA = "table"
 }
 
 interface CalendarioRepository {
@@ -208,6 +221,20 @@ interface GestionCartaRepository {
     /** Crea o cambia el maestro; al renombrar, cambia también la copia en los formatos de los platos. */
     suspend fun guardarNombreFormato(n: NombreFormato)
     suspend fun activarNombreFormato(id: String, activo: Boolean)
+}
+
+/** Zonas y mesas tal como las ve el encargado: también lo dado de baja. */
+interface GestionSalaRepository {
+    fun observar(): Flow<SalaGestion>
+    suspend fun sala(): SalaGestion
+    suspend fun insertarZona(z: Zona)
+    /** Cambia nombre y orden; `has_tables` no se toca. */
+    suspend fun actualizarZona(z: Zona)
+    suspend fun activarZona(id: String, activa: Boolean)
+    suspend fun insertarMesa(m: Mesa)
+    /** Si cambian el nombre o la zona, también en sus cuentas abiertas (y sube su versión). */
+    suspend fun actualizarMesa(m: Mesa)
+    suspend fun activarMesa(id: String, activa: Boolean)
 }
 
 interface AlmacenPin {

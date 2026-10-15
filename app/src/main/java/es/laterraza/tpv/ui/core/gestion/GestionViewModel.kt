@@ -9,6 +9,7 @@ import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
+import es.laterraza.tpv.application.GestionSalaRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
@@ -28,6 +29,15 @@ import es.laterraza.tpv.application.gestion.MoverNombreFormato
 import es.laterraza.tpv.application.gestion.DarDeBajaNombreFormato
 import es.laterraza.tpv.application.gestion.RecuperarNombreFormato
 import es.laterraza.tpv.application.gestion.RecuperarPlato
+import es.laterraza.tpv.application.gestion.BajaMesa
+import es.laterraza.tpv.application.gestion.BajaZona
+import es.laterraza.tpv.application.gestion.CrearSerieMesas
+import es.laterraza.tpv.application.gestion.GuardarMesa
+import es.laterraza.tpv.application.gestion.GuardarZona
+import es.laterraza.tpv.application.gestion.OrdenarMesa
+import es.laterraza.tpv.application.gestion.OrdenarZona
+import es.laterraza.tpv.application.gestion.RecuperarMesa
+import es.laterraza.tpv.application.gestion.RecuperarZona
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -62,6 +72,16 @@ class CasosGestion @Inject constructor(
     val moverNombreFormato: MoverNombreFormato,
     val darDeBajaNombreFormato: DarDeBajaNombreFormato,
     val recuperarNombreFormato: RecuperarNombreFormato,
+    val gestionSala: GestionSalaRepository,
+    val guardarZona: GuardarZona,
+    val ordenarZona: OrdenarZona,
+    val bajaZona: BajaZona,
+    val recuperarZona: RecuperarZona,
+    val guardarMesa: GuardarMesa,
+    val crearSerieMesas: CrearSerieMesas,
+    val ordenarMesa: OrdenarMesa,
+    val bajaMesa: BajaMesa,
+    val recuperarMesa: RecuperarMesa,
     val calendario: CalendarioRepository,
     val ajustes: AjustesRepository,
     val guardarFranja: GuardarFranja,

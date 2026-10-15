@@ -1,6 +1,7 @@
 package es.laterraza.tpv.data
 
 import android.app.Application
+import es.laterraza.tpv.application.FakeReloj
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.repo.RoomAgotadosRepository
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
@@ -8,11 +9,22 @@ import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
 import es.laterraza.tpv.data.repo.RoomGestionCartaRepository
+import es.laterraza.tpv.data.repo.RoomGestionSalaRepository
+import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.seed.DatosDeReferencia
+import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Agotado
 import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.application.ticket.ConsultarTickets
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.Venta
+import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.sala.Zona
 import java.time.DayOfWeek
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -151,5 +163,59 @@ class RepositoriosGestionTest {
         val repo = RoomGestionCartaRepository(db)
         repo.activarNombreFormato("fn-tapa", false)
         assertFalse(repo.nombresFormato().first { it.id == "fn-tapa" }.activo)
+    }
+
+    @Test
+    fun `la sala de gestión trae también lo dado de baja`() = runBlocking<Unit> {
+        val repo = RoomGestionSalaRepository(db)
+        repo.insertarZona(Zona("z-ter", "Terraza", tieneMesas = true, orden = 9))
+        repo.insertarMesa(Mesa("m-t1", "z-ter", "T1", 2, 1))
+        repo.activarMesa("m-t1", false)
+        repo.actualizarZona(Zona("z-ter", "Patio", tieneMesas = false, orden = 4))
+        val sala = repo.observar().first()
+        val ter = sala.zona("z-ter")!!
+        assertEquals("Patio", ter.zona.nombre)
+        assertEquals(4, ter.zona.orden)
+        assertTrue("has_tables no cambia", ter.zona.tieneMesas)
+        assertFalse(sala.mesa("m-t1")!!.activa)
+        assertEquals(sala, repo.sala())
+    }
+
+    @Test
+    fun `renombrar una mesa cambia solo sus cuentas abiertas`() = runBlocking<Unit> {
+        val cuentas = RoomOrderRepository(db, FakeReloj())
+        cuentas.insertar(Cuenta.deMesa("vieja", Ejemplos.I1, 2, Ejemplos.T0, Ejemplos.ACTOR))
+        db.openHelper.writableDatabase.execSQL("UPDATE orders SET status = 'COBRADA' WHERE id = 'vieja'")
+        cuentas.insertar(Cuenta.deMesa("abierta", Ejemplos.I1, 2, Ejemplos.T0, Ejemplos.ACTOR))
+        val antes = cuentas.cuenta("abierta")!!.version
+
+        RoomGestionSalaRepository(db).actualizarMesa(Ejemplos.I1.copy(nombre = "I9"))
+
+        assertEquals("I9", cuentas.cuenta("abierta")!!.mesaNombre)
+        assertEquals(antes + 1, cuentas.cuenta("abierta")!!.version)
+        assertEquals("I1", cuentas.cuenta("vieja")!!.mesaNombre)
+        assertEquals("I9", db.catalog().table(Ejemplos.I1.id)!!.name)
+    }
+
+    @Test
+    fun `renombrar una mesa no cambia el ticket de una cuenta ya cobrada`() = runBlocking<Unit> {
+        val sala = RoomGestionSalaRepository(db)
+        val t4 = Mesa("m-t4", Ejemplos.INTERIOR.id, "T4", 4, 5)
+        sala.insertarMesa(t4)
+        val cuentas = RoomOrderRepository(db, FakeReloj())
+        val ventas = RoomSaleRepository(db)
+        val abierta = Cuenta.deMesa("cuenta-t4", t4, 2, Ejemplos.T0, Ejemplos.ACTOR)
+            .let { it.copy(lineas = listOf(Ejemplos.linea(Ejemplos.CANA).copy(estado = EstadoLinea.SERVIDA))) }
+        cuentas.insertar(abierta)
+        val cobrada = abierta.cobrar("venta-t4", Ejemplos.T0)
+        ventas.registrar(Venta.deCuenta(cobrada, "venta-t4", "T", 1, Ejemplos.T0, Ejemplos.ACTOR, Pago.efectivo(cobrada.total(), Cents.of(20)), Ejemplos.ids()))
+        cuentas.actualizar(cobrada, abierta.version)
+
+        sala.actualizarMesa(t4.copy(nombre = "T10"))
+
+        val reloj = FakeReloj(Ejemplos.T0)
+        val tickets = ConsultarTickets(ventas, cuentas, RoomCatalogRepository(db), reloj).delDia().tickets
+        assertEquals(listOf("Mesa T4"), tickets.map { it.donde })
+        assertEquals("T10", RoomCatalogRepository(db).mesa("m-t4")!!.nombre)
     }
 }

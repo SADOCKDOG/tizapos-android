@@ -127,3 +127,18 @@ val MIGRACION_2_3 = object : Migration(2, 3) {
         )
     }
 }
+
+/**
+ * Versión 4: cada cuenta de mesa guarda el nombre de su mesa, para que renombrar
+ * una mesa no cambie los tickets de días anteriores. Hasta hoy ninguna mesa se ha
+ * renombrado: el nombre actual es el que tenían. Barra queda nula.
+ */
+val MIGRACION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `orders` ADD COLUMN `table_name` TEXT")
+        db.execSQL(
+            "UPDATE `orders` SET `table_name` = (SELECT `name` FROM `tables` WHERE `tables`.`id` = `orders`.`table_id`) " +
+                "WHERE `table_id` IS NOT NULL",
+        )
+    }
+}

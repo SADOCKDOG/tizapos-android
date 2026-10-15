@@ -18,6 +18,15 @@ import es.laterraza.tpv.application.gestion.MoverNombreFormato
 import es.laterraza.tpv.application.gestion.DarDeBajaNombreFormato
 import es.laterraza.tpv.application.gestion.RecuperarNombreFormato
 import es.laterraza.tpv.application.gestion.RecuperarPlato
+import es.laterraza.tpv.application.gestion.BajaMesa
+import es.laterraza.tpv.application.gestion.BajaZona
+import es.laterraza.tpv.application.gestion.CrearSerieMesas
+import es.laterraza.tpv.application.gestion.GuardarMesa
+import es.laterraza.tpv.application.gestion.GuardarZona
+import es.laterraza.tpv.application.gestion.OrdenarMesa
+import es.laterraza.tpv.application.gestion.OrdenarZona
+import es.laterraza.tpv.application.gestion.RecuperarMesa
+import es.laterraza.tpv.application.gestion.RecuperarZona
 
 /** Los casos de Gestión con los fakes del [Escenario]; [almacen] permite meter uno que espere. */
 fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestion(
@@ -37,6 +46,16 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     moverNombreFormato = MoverNombreFormato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     darDeBajaNombreFormato = DarDeBajaNombreFormato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     recuperarNombreFormato = RecuperarNombreFormato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    gestionSala = e.gestionSala,
+    guardarZona = GuardarZona(e.tx, e.gestionSala, e.sesion, e.auditoria, e.reloj, e.ids),
+    ordenarZona = OrdenarZona(e.tx, e.gestionSala, e.sesion, e.auditoria, e.reloj, e.ids),
+    bajaZona = BajaZona(e.tx, e.gestionSala, e.sesion, e.auditoria, e.reloj, e.ids),
+    recuperarZona = RecuperarZona(e.tx, e.gestionSala, e.sesion, e.auditoria, e.reloj, e.ids),
+    guardarMesa = GuardarMesa(e.tx, e.gestionSala, e.sesion, e.auditoria, e.reloj, e.ids),
+    crearSerieMesas = CrearSerieMesas(e.tx, e.gestionSala, e.sesion, e.auditoria, e.reloj, e.ids),
+    ordenarMesa = OrdenarMesa(e.tx, e.gestionSala, e.sesion, e.auditoria, e.reloj, e.ids),
+    bajaMesa = BajaMesa(e.tx, e.gestionSala, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas),
+    recuperarMesa = RecuperarMesa(e.tx, e.gestionSala, e.sesion, e.auditoria, e.reloj, e.ids),
     calendario = e.calendario,
     ajustes = e.ajustes,
     guardarFranja = GuardarFranja(e.tx, e.calendario, e.sesion, e.auditoria, e.reloj, e.ids),
