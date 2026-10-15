@@ -83,6 +83,9 @@ class GuardarPlato @Inject constructor(
             is ResultadoBorrador.Valido -> r.producto
             is ResultadoBorrador.NoValido -> throw ErrorCuenta.DatosNoValidos(r.errores)
         }
+        // Sin cambios no se guarda ni se audita; salvo si tenía todos los formatos de baja: guardar los reactiva.
+        val reactiva = carta.platos.firstOrNull { it.producto.id == p.id }?.formatosDeBaja == true
+        if (antes != null && !reactiva && antes.resumen() == p.resumen()) return@ejecutar antes
         // Los vínculos se comprueban antes de escribir, dentro de la misma transacción.
         val familia = carta.familias.firstOrNull { it.familia.id == p.familiaId }
         val cambiaDeFamilia = antes == null || antes.familiaId != p.familiaId
@@ -100,6 +103,7 @@ class GuardarPlato @Inject constructor(
         val datos = buildMap {
             antes?.let { put("antes", it.resumen()) }
             put("despues", p.resumen())
+            if (reactiva) put("formatosReactivados", "1")
             if (avisos.isNotEmpty()) {
                 put("aviso", avisos.joinToString("; ") { a ->
                     val i = a.campo.split('.')[1].toInt()
@@ -192,6 +196,7 @@ class GuardarFamilia @Inject constructor(
             nombre = nombre.trim(),
             orden = orden ?: antes?.orden ?: ((familias.maxOfOrNull { it.orden } ?: 0) + 1),
         )
+        if (antes == f) return@ejecutar f
         gestion.guardarFamilia(f)
         val datos = buildMap {
             antes?.let { put("antes", it.resumen()) }

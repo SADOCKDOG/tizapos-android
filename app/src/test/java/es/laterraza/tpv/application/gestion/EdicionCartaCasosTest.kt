@@ -236,4 +236,31 @@ class EdicionCartaCasosTest {
         guardar(b)
         assertEquals("coste>precio formato Plato", e.auditoria.eventos.last().datos["aviso"])
     }
+
+    @Test
+    fun `guardar un plato sin cambios no lo reescribe ni lo audita`() = runTest {
+        e.sesion.abrir()
+        val p = guardar(BorradorPlato.desde(plato))
+        assertEquals(plato, p)
+        assertEquals(0, e.auditoria.eventos.size)
+    }
+
+    @Test
+    fun `con todos los formatos de baja, guardar sin cambios los reactiva y lo apunta`() = runTest {
+        e.sesion.abrir()
+        val c = e.gestionCarta.carta()
+        e.gestionCarta.flujo.value = c.copy(platos = c.platos.map { if (it.producto.id == plato.id) it.copy(formatosDeBaja = true) else it })
+        guardar(BorradorPlato.desde(plato))
+        val ev = e.auditoria.eventos.single()
+        assertEquals(TipoEvento.PRODUCTO_CAMBIADO, ev.tipo)
+        assertEquals("1", ev.datos["formatosReactivados"])
+    }
+
+    @Test
+    fun `guardar una familia sin cambios no la audita`() = runTest {
+        e.sesion.abrir()
+        val f = familia(null, "Pizzas")
+        familia(f.id, " Pizzas ")
+        assertEquals(listOf(TipoEvento.FAMILIA_CREADA), e.auditoria.eventos.map { it.tipo })
+    }
 }

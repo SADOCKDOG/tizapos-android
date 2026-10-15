@@ -9,6 +9,10 @@ import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.TODO_EL_DIA
 import org.junit.Assert.assertNotEquals
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
+import es.laterraza.tpv.application.gestion.GuardarFamilia
+import es.laterraza.tpv.application.gestion.GuardarPlato
+import es.laterraza.tpv.domain.carta.BorradorPlato
+import es.laterraza.tpv.domain.carta.resumen
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.test.runTest
@@ -109,5 +113,80 @@ class RegistroViewModelTest {
         assertEquals("Mesa movida", queEs(TipoEvento.MESA_MOVIDA))
         assertEquals("Mesa dada de baja", queEs(TipoEvento.MESA_BAJA))
         assertEquals("Mesa recuperada", queEs(TipoEvento.MESA_RECUPERADA))
+    }
+
+    private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo)
+
+    /** En el fake la familia se llama como su id; aquí le damos un nombre de verdad. */
+    private fun nombrarCarnes() {
+        val c = e.gestionCarta.flujo.value
+        e.gestionCarta.flujo.value = c.copy(familias = c.familias.map { if (it.familia.id == "fam-carnes") it.copy(familia = it.familia.copy(nombre = "Carnes")) else it })
+    }
+
+    @Test
+    fun `un plato cambiado enseña solo lo que cambió, con nombres y en euros`() = runTest {
+        e.sesion.abrir()
+        val b = BorradorPlato.desde(Ejemplos.SECRETO)
+        guardarPlato()(b.copy(puestoId = Ejemplos.PUESTO_BARRA.id, formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(precio = "9,50") else f }))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.single()
+        assertEquals("Plato cambiado", l.que)
+        assertEquals("Secreto ibérico", l.sobre)
+        assertEquals("Puesto: Cocina · Precio Plato: 9,00 €", l.antes)
+        assertEquals("Puesto: Barra · Precio Plato: 9,50 €", l.despues)
+    }
+
+    @Test
+    fun `un plato nuevo enseña sus datos con nombres`() = runTest {
+        nombrarCarnes()
+        e.sesion.abrir()
+        val b = BorradorPlato.desde(Ejemplos.SECRETO)
+        guardarPlato()(b.copy(id = null, nombre = "Presa", formatos = b.formatos.take(1).map { it.copy(id = null, coste = "4") }))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.single()
+        assertEquals("Plato nuevo", l.que)
+        assertEquals("Presa", l.sobre)
+        assertEquals(null, l.antes)
+        assertEquals(
+            "Nombre: Presa · Familia: Carnes · Puesto: Cocina · Pase: Segundos · IVA: 10 % · Precio Plato: 9,00 € · Coste Plato: 4,00 € · Alérgenos: ninguno",
+            l.despues,
+        )
+    }
+
+    @Test
+    fun `un apunte antiguo sin cambios sale como sin cambios, y los formatos reactivados se dicen`() = runTest {
+        val r = Ejemplos.SECRETO.resumen()
+        e.auditoria.registrar(
+            EventoAuditoria("a", e.reloj.ts, "emp-encargado", "d", TipoEvento.PRODUCTO_CAMBIADO, TipoEntidad.PRODUCTO, Ejemplos.SECRETO.id, null, mapOf("antes" to r, "despues" to r)),
+        )
+        e.auditoria.registrar(
+            EventoAuditoria("b", e.reloj.ts + 1, "emp-encargado", "d", TipoEvento.PRODUCTO_CAMBIADO, TipoEntidad.PRODUCTO, Ejemplos.SECRETO.id, null,
+                mapOf("antes" to r, "despues" to r, "formatosReactivados" to "1")),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val (reactivados, viejo) = vm.lineas.value
+        assertEquals(null, viejo.antes)
+        assertEquals("Sin cambios", viejo.despues)
+        assertEquals("Formatos: de baja", reactivados.antes)
+        assertEquals("Formatos: activos", reactivados.despues)
+    }
+
+    @Test
+    fun `una familia cambiada enseña su nombre de antes y el de ahora`() = runTest {
+        e.sesion.abrir()
+        val guardar = GuardarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
+        val f = guardar(null, "Pizzas")
+        e.reloj.ts += 60_000
+        guardar(f.id, "Pastas")
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val (cambio, alta) = vm.lineas.value
+        assertEquals("Pastas", cambio.sobre)
+        assertEquals("Nombre: Pizzas", cambio.antes)
+        assertEquals("Nombre: Pastas", cambio.despues)
+        assertEquals("Nombre: Pizzas", alta.despues)
     }
 }
