@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import es.laterraza.tpv.domain.carta.Franja
 import es.laterraza.tpv.domain.carta.horaMinuto
 import java.time.DayOfWeek
@@ -69,6 +70,7 @@ fun CalendarioPantalla(vm: CalendarioViewModel) {
     }
 
     v.ficha?.let { FichaFranja(it, v.errores.associate { e -> e.campo to e.texto }, vm) }
+    if (v.descartar) DescartarCambios(v.original?.nombre?.ifBlank { null } ?: "la franja nueva", alSeguir = vm::seguirEditando, alDescartar = vm::descartarFicha)
 }
 
 @Composable
@@ -111,7 +113,8 @@ private fun FichaFranja(f: Franja, errores: Map<String, String>, vm: CalendarioV
     var inicio by remember(f.id) { mutableStateOf(horaMinuto(f.inicioMin)) }
     var fin by remember(f.id) { mutableStateOf(horaMinuto(f.finMin)) }
     AlertDialog(
-        onDismissRequest = vm::cerrarFicha,
+        onDismissRequest = vm::pedirCerrarFicha,
+        properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(if (f.id.isEmpty()) "Nueva franja" else f.nombre) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,6 +149,6 @@ private fun FichaFranja(f: Franja, errores: Map<String, String>, vm: CalendarioV
             val horasBien = f.fueraDeServicio || (minutosDe(inicio) != null && minutosDe(fin) != null)
             TextButton(onClick = vm::guardarFicha, enabled = horasBien) { Text("Guardar") }
         },
-        dismissButton = { TextButton(onClick = vm::cerrarFicha) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
     )
 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.CartaGestion
 import es.laterraza.tpv.domain.carta.Alergeno
@@ -53,7 +54,6 @@ import es.laterraza.tpv.domain.carta.nombre
 fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     val v by vm.estado.collectAsStateWithLifecycle()
     val carta = v.carta ?: return
-    var familiaEditada by remember { mutableStateOf<Pair<String?, String>?>(null) }
 
     Row(Modifier.fillMaxSize()) {
         // Izquierda, solo para elegir familia; lo que se hace con ella va a la derecha, junto a sus platos.
@@ -82,9 +82,13 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                 }
             }
             OutlinedButton(
-                onClick = { familiaEditada = null to "" },
+                onClick = { vm.editarNombre(TipoBaja.FAMILIA, null) },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) { Text("+ Nueva familia") }
+            OutlinedButton(
+                onClick = vm::abrirFormatos,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) { Text("Formatos") }
         }
         VerticalDivider()
         Column(Modifier.weight(1f).fillMaxHeight().padding(8.dp)) {
@@ -104,7 +108,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                     color = if (familia.activa) Color.Unspecified else MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedButton(onClick = { familiaEditada = familia.familia.id to familia.familia.nombre }) { Text("Cambiar nombre") }
+                OutlinedButton(onClick = { vm.editarNombre(TipoBaja.FAMILIA, familia.familia.id) }) { Text("Cambiar nombre") }
                 if (familia.activa) {
                     OutlinedButton(onClick = { vm.pedirBaja(TipoBaja.FAMILIA, familia.familia.id) }) { Text("Dar de baja la familia") }
                 } else {
@@ -112,7 +116,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                 }
             }
             HorizontalDivider()
-            Button(onClick = { vm.editar(null) }, modifier = Modifier.padding(8.dp)) { Text("+ Nuevo plato") }
+            if (familia.activa) Button(onClick = { vm.editar(null) }, modifier = Modifier.padding(8.dp)) { Text("+ Nuevo plato") }
             LazyColumn {
                 items(
                     carta.platos.filter { it.producto.familiaId == v.familiaId }.sortedBy { it.producto.orden },
@@ -143,35 +147,25 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
         }
     }
 
-    v.borrador?.let { b -> FichaPlato(b, v.errores, v.reactivaFormatos, carta, vm) }
-    familiaEditada?.let { (id, nombre) ->
-        var texto by remember(id) { mutableStateOf(nombre) }
-        AlertDialog(
-            onDismissRequest = { familiaEditada = null },
-            title = { Text(if (id == null) "Nueva familia" else "Nombre de la familia") },
-            text = { OutlinedTextField(texto, { texto = it }, label = { Text("Nombre") }, singleLine = true) },
-            confirmButton = {
-                TextButton(
-                    enabled = texto.isNotBlank(),
-                    onClick = { vm.editarNombre(TipoBaja.FAMILIA, id); vm.cambiarNombre(texto); vm.guardarNombre(); familiaEditada = null },
-                ) { Text("Guardar") }
-            },
-            dismissButton = { TextButton(onClick = { familiaEditada = null }) { Text("Cancelar") } },
-        )
-    }
+    v.borrador?.let { b -> FichaPlato(b, v.errores, v.avisos, v.reactivaFormatos, carta, vm) }
+    v.edicionNombre?.let { NombreDialogo(it, v.errores.firstOrNull { e -> e.campo == "nombre" }?.texto, vm) }
+    if (v.verFormatos) carta?.let { FormatosDialogo(it, vm) }
+    v.dialogo?.let { DialogoCartaVista(it, vm) }
 }
 
 @Composable
 private fun FichaPlato(
     b: BorradorPlato,
     errores: List<ErrorCampo>,
+    avisos: List<ErrorCampo>,
     reactivaFormatos: Boolean,
     carta: CartaGestion,
     vm: CartaGestionViewModel,
 ) {
     fun error(campo: String) = errores.firstOrNull { it.campo == campo }?.texto
     AlertDialog(
-        onDismissRequest = vm::cerrarFicha,
+        onDismissRequest = vm::pedirCerrarFicha,
+        properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(if (b.id == null) "Nuevo plato" else b.nombre) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -209,6 +203,9 @@ private fun FichaPlato(
                         }) { Text("↑") }
                         TextButton(onClick = { vm.cambiarBorrador(b.copy(formatos = b.formatos.filterIndexed { j, _ -> j != i })) }) { Text("Quitar") }
                     }
+                    avisos.firstOrNull { it.campo == "formato.$i.coste" }?.takeIf { error("formato.$i.coste") == null }?.let {
+                        Text(it.texto, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                    }
                     error("formato.$i")?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
                 TextButton(onClick = {
@@ -226,7 +223,7 @@ private fun FichaPlato(
             }
         },
         confirmButton = { TextButton(onClick = vm::guardar) { Text("Guardar") } },
-        dismissButton = { TextButton(onClick = vm::cerrarFicha) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
     )
 }
 
