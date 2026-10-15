@@ -128,6 +128,36 @@ terminal real:
 En una tablet sin acceso a Google Play Services, ML Kit **bundled** funciona;
 la variante que usa Play Services no. Ver [Hardware](hardware.md).
 
+## Firmar release
+
+La versión de release (`es.laterraza.tpv`, la del bar) se firma con una clave
+propia. **Si la clave se pierde, release no se puede actualizar**: la única
+salida es desinstalar, y desinstalar borra la base con las ventas (ver
+[runbook](runbook.md#se-ha-perdido-la-clave-de-firma)).
+
+1. Crear el almacén una sola vez, desde la raíz del repositorio. Las
+   contraseñas las pide `keytool`; con PKCS12 la de la clave es la misma que la
+   del almacén.
+
+       mkdir -p PRIVATE/firma
+       keytool -genkeypair -v -storetype PKCS12 -keystore PRIVATE/firma/release.jks -alias la-terraza -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=La Terraza TPV"
+
+2. Copiar `keystore.properties.example` como `keystore.properties` y escribir
+   la contraseña en `storePassword` y `keyPassword`.
+3. **Hacer la copia de seguridad** del `.jks` y de la contraseña (USB guardado
+   en el bar o gestor de contraseñas). Nunca en git, en el chat ni en servicios
+   de terceros.
+4. Compilar y comprobar la firma:
+
+       ./gradlew :app:assembleRelease
+       apksigner verify app/build/outputs/apk/release/app-release.apk
+
+Sin `keystore.properties`, release se compila sin firmar
+(`app-release-unsigned.apk`) y las pruebas funcionan igual.
+
+> **No usar `git clean -x` en este repositorio.** Borra los ficheros ignorados:
+> `PRIVATE/` entero, con el almacén de firma, y `keystore.properties`.
+
 ## Qué se escribe y en qué orden
 
 Cada caso de uso se escribe con su prueba primero, y la prueba falla antes de
