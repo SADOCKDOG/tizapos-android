@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.AlmacenPin
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.gestion.CambiarCierreGestion
 import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
 import es.laterraza.tpv.application.gestion.CambiarPin
@@ -63,6 +64,7 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     guardarFranja = GuardarFranja(e.tx, e.calendario, e.sesion, e.auditoria, e.reloj, e.ids),
     cambiarNoDisponibles = CambiarNoDisponibles(e.tx, e.calendario, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     cambiarPermisoAgotado = CambiarPermisoAgotado(e.tx, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
+    cambiarCierreGestion = CambiarCierreGestion(e.tx, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
     agotados = e.agotados,
     marcarAgotado = e.marcarAgotado,
     quitarAgotado = e.quitarAgotado,

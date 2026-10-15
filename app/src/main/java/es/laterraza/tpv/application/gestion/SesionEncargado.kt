@@ -8,8 +8,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * La sesión del encargado tras escribir el PIN (especificación, §4). Se
- * cierra a los 5 minutos sin tocar nada o al salir de Gestión. Con ella
- * abierta firma el encargado; sin ella, el camarero genérico.
+ * cierra tras unos minutos sin tocar nada (5 de partida; el encargado lo
+ * cambia en Permisos) o al salir de Gestión. Con ella abierta firma el
+ * encargado; sin ella, el camarero genérico.
  *
  * Una por aplicación: el módulo de Hilt la da como singleton.
  */
@@ -21,6 +22,16 @@ class SesionEncargado(private val reloj: Clock, private val base: Actor) {
     private var ultimoToque: Long? = null
 
     private val _estaActiva = MutableStateFlow(false)
+
+    @Volatile private var duracionMs = MINUTOS_POR_DEFECTO * 60_000L
+
+    /** Los minutos sin uso que aguanta la sesión, también la que ya está abierta. */
+    fun fijarMinutos(minutos: Int) {
+        require(minutos in MINUTOS_POSIBLES) { "Minutos de cierre no válidos: $minutos" }
+        duracionMs = minutos * 60_000L
+    }
+
+    fun minutos(): Int = (duracionMs / 60_000L).toInt()
 
     /**
      * Si hay sesión, para quien deba reaccionar al instante al abrirla o cerrarla. La
@@ -53,7 +64,7 @@ class SesionEncargado(private val reloj: Clock, private val base: Actor) {
     /** Con el cerrojo tomado. Una sesión caducada se da por cerrada. */
     private fun vigente(): Boolean {
         val toque = ultimoToque
-        if (toque != null && reloj.ahora() - toque < DURACION_MS) return true
+        if (toque != null && reloj.ahora() - toque < duracionMs) return true
         ultimoToque = null
         _estaActiva.value = false
         return false
@@ -62,7 +73,12 @@ class SesionEncargado(private val reloj: Clock, private val base: Actor) {
     fun actor(): Actor = base.copy(empleadoId = if (activa()) ENCARGADO_ID else CAMARERO_ID)
 
     companion object {
-        const val DURACION_MS = 5 * 60_000L
+        val MINUTOS_POSIBLES = listOf(2, 5, 10, 15, 30)
+        const val MINUTOS_POR_DEFECTO = 5
+
+        /** El ajuste guardado como minutos; sin valor o con uno fuera de la lista, los de partida. */
+        fun minutosDe(valor: String?): Int = valor?.toIntOrNull()?.takeIf { it in MINUTOS_POSIBLES } ?: MINUTOS_POR_DEFECTO
+
         const val ENCARGADO_ID = "emp-encargado"
         const val CAMARERO_ID = "emp-camarero"
     }

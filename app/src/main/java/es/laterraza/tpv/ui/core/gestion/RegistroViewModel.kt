@@ -38,7 +38,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.NO_DISPONIBLES_CAMBIADOS -> "No disponibles cambiados"
     TipoEvento.AGOTADO_MARCADO -> "Agotado"
     TipoEvento.AGOTADO_QUITADO -> "Ya hay otra vez"
-    TipoEvento.AJUSTE_CAMBIADO -> "Permiso cambiado"
+    TipoEvento.AJUSTE_CAMBIADO -> "Ajuste cambiado"
     TipoEvento.PIN_CREADO -> "PIN creado"
     TipoEvento.PIN_CAMBIADO -> "PIN cambiado"
     TipoEvento.PIN_FALLIDO -> "PIN incorrecto"
@@ -59,6 +59,7 @@ fun queEs(tipo: String): String = when (tipo) {
 
 private fun nombreDeAjuste(clave: String): String = when (clave) {
     Ajuste.CAMAREROS_MARCAN_AGOTADO -> "Camareros marcan agotados"
+    Ajuste.CIERRE_GESTION_MIN -> "Cierre de Gestión sin uso"
     else -> clave
 }
 
@@ -105,8 +106,13 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             }
             TipoEvento.AJUSTE_CAMBIADO -> {
                 sobre = nombreDeAjuste(ev.entidadId)
-                antes = siNo(antes)
-                despues = siNo(despues)
+                if (ev.entidadId == Ajuste.CIERRE_GESTION_MIN) {
+                    antes = antes?.let { "$it min" }
+                    despues = despues?.let { "$it min" }
+                } else {
+                    antes = siNo(antes)
+                    despues = siNo(despues)
+                }
             }
             TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO -> {
                 d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }

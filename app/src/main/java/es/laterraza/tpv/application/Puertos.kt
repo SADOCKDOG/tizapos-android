@@ -206,6 +206,9 @@ interface AjustesRepository {
 
 object Ajuste {
     const val CAMAREROS_MARCAN_AGOTADO = "waiters_can_mark_sold_out"
+
+    /** Minutos sin uso tras los que Gestión vuelve a pedir el PIN; uno de [es.laterraza.tpv.application.gestion.SesionEncargado.MINUTOS_POSIBLES]. */
+    const val CIERRE_GESTION_MIN = "manager_session_minutes"
 }
 
 data class FamiliaGestion(val familia: Familia, val activa: Boolean)

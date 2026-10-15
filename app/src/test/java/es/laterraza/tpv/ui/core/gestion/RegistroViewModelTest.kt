@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.gestion.CambiarCierreGestion
 import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.TODO_EL_DIA
 import org.junit.Assert.assertNotEquals
@@ -30,12 +31,25 @@ class RegistroViewModelTest {
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         val l = vm.lineas.value
-        assertEquals(listOf("Permiso cambiado", "Agotado"), l.map { it.que })
+        assertEquals(listOf("Ajuste cambiado", "Agotado"), l.map { it.que })
         assertEquals("Encargado", l[0].quien)
         assertEquals("Camareros marcan agotados", l[0].sobre)
         assertEquals("Sí", l[0].antes)
         assertEquals("No", l[0].despues)
         assertEquals("Camarero", l[1].quien)
+    }
+
+    @Test
+    fun `el cierre de Gestión sale con su nombre y en minutos`() = runTest {
+        e.sesion.abrir()
+        CambiarCierreGestion(e.tx, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids)(15)
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.single()
+        assertEquals("Ajuste cambiado", l.que)
+        assertEquals("Cierre de Gestión sin uso", l.sobre)
+        assertEquals("5 min", l.antes)
+        assertEquals("15 min", l.despues)
     }
 
     @Test

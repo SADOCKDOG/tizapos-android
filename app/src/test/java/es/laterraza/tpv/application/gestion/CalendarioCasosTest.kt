@@ -23,6 +23,7 @@ class CalendarioCasosTest {
     private val guardar = GuardarFranja(e.tx, e.calendario, e.sesion, e.auditoria, e.reloj, e.ids)
     private val noDisponibles = CambiarNoDisponibles(e.tx, e.calendario, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
     private val permiso = CambiarPermisoAgotado(e.tx, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids)
+    private val cierre = CambiarCierreGestion(e.tx, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids)
     private val finde = Franja("f-fs", "Cenas fin de semana", setOf(FRIDAY, SATURDAY), 20 * 60 + 30, 0, conCocina = true, orden = 1)
 
     @Before
@@ -34,6 +35,7 @@ class CalendarioCasosTest {
     fun `sin sesión no se cambia el calendario`() = runTest {
         esperaError<ErrorCuenta.SinPermiso> { guardar(finde.copy(nombre = "x")) }
         esperaError<ErrorCuenta.SinPermiso> { permiso(false) }
+        esperaError<ErrorCuenta.SinPermiso> { cierre(10) }
         assertEquals(0, e.auditoria.eventos.size)
     }
 
@@ -100,5 +102,31 @@ class CalendarioCasosTest {
         permiso(false)
         assertEquals("0", e.ajustes.valor(Ajuste.CAMAREROS_MARCAN_AGOTADO))
         assertEquals(TipoEvento.AJUSTE_CAMBIADO, e.auditoria.eventos.single().tipo)
+    }
+
+    @Test
+    fun `el cierre de Gestión se guarda, se audita y vale ya para la sesión abierta`() = runTest {
+        e.sesion.abrir()
+        cierre(10)
+        assertEquals("10", e.ajustes.valor(Ajuste.CIERRE_GESTION_MIN))
+        val ev = e.auditoria.eventos.single()
+        assertEquals(TipoEvento.AJUSTE_CAMBIADO, ev.tipo)
+        assertEquals(Ajuste.CIERRE_GESTION_MIN, ev.entidadId)
+        assertEquals(mapOf("antes" to "5", "despues" to "10"), ev.datos)
+        assertEquals(10, e.sesion.minutos())
+        e.reloj.ts += 9 * 60_000
+        assertEquals(true, e.sesion.activa())
+    }
+
+    @Test
+    fun `un cierre fuera de la lista no se guarda y el mismo valor no se audita`() = runTest {
+        e.sesion.abrir()
+        esperaError<ErrorCuenta.DatosNoValidos> { cierre(7) }
+        cierre(5)
+        assertEquals(null, e.ajustes.valor(Ajuste.CIERRE_GESTION_MIN))
+        assertEquals(0, e.auditoria.eventos.size)
+        cierre(15)
+        cierre(15)
+        assertEquals(1, e.auditoria.eventos.size)
     }
 }

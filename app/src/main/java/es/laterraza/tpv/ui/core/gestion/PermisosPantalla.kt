@@ -11,10 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import es.laterraza.tpv.application.gestion.SesionEncargado
 
 @Composable
 fun PermisosPantalla(vm: GestionViewModel) {
     val permitido by vm.camarerosMarcanAgotado.collectAsState()
+    val minutos by vm.minutosCierre.collectAsState()
     val errores by vm.erroresPin.collectAsState()
     val cambiado by vm.pinCambiado.collectAsState()
     var cambiando by remember { mutableStateOf(false) }
@@ -24,6 +26,13 @@ fun PermisosPantalla(vm: GestionViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Los camareros pueden marcar agotado", modifier = Modifier.weight(1f))
             Switch(permitido, vm::cambiarPermiso)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Cerrar Gestión tras")
+            SesionEncargado.MINUTOS_POSIBLES.forEach { m ->
+                FilterChip(selected = m == minutos, onClick = { vm.cambiarCierre(m) }, label = { Text("$m min") })
+            }
+            Text("sin uso")
         }
         Button(onClick = { vm.limpiarErroresPin(); cambiando = true }) { Text("Cambiar PIN") }
     }
