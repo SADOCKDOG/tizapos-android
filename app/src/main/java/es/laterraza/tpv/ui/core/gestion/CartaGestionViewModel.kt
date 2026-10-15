@@ -61,6 +61,19 @@ private val CAMPO_FORMATO = Regex("""formato\.\d+""")
 private fun paraLaPantalla(e: ErrorCampo) =
     if (CAMPO_FORMATO.matches(e.campo)) e.copy(texto = TEXTO_FORMATO_RECHAZADO) else e
 
+private enum class Hecho(val masculino: String, val femenino: String) {
+    GUARDADO("guardado", "guardada"),
+    BAJA("dado de baja", "dada de baja"),
+    RECUPERADO("recuperado", "recuperada"),
+}
+
+/** «Plato «Croquetas» guardado», «Familia «Bebidas» dada de baja», «Formato «Caña» recuperado». */
+private fun textoHecho(tipo: TipoBaja, nombre: String, hecho: Hecho) = when (tipo) {
+    TipoBaja.PLATO -> "Plato «$nombre» ${hecho.masculino}"
+    TipoBaja.FAMILIA -> "Familia «$nombre» ${hecho.femenino}"
+    TipoBaja.FORMATO -> "Formato «$nombre» ${hecho.masculino}"
+}
+
 class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     private val local = MutableStateFlow(VistaCartaGestion())
@@ -140,7 +153,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
                 TipoBaja.FAMILIA -> casos.darDeBajaFamilia(d.id)
                 TipoBaja.FORMATO -> casos.darDeBajaNombreFormato(d.id)
             }
-            avisar("${d.nombre} dado de baja")
+            avisar(textoHecho(d.tipo, d.nombre, Hecho.BAJA))
         } catch (e: ErrorCuenta.EnUso) {
             noSePuede(e)
         }
@@ -173,7 +186,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         try {
             casos.guardarPlato(b)
             cerrarFicha()
-            avisar("${b.nombre.trim()} guardado")
+            avisar(textoHecho(TipoBaja.PLATO, b.nombre.trim(), Hecho.GUARDADO))
         } catch (e: ErrorCuenta.DatosNoValidos) {
             fijar { it.copy(errores = e.errores.map(::paraLaPantalla)) }
         } catch (e: ErrorCuenta.EnUso) {
@@ -183,7 +196,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     fun recuperar(id: String) = lanzar {
         val nombre = nombreDe(TipoBaja.PLATO, id).orEmpty()
-        try { casos.recuperarPlato(id); avisar("$nombre recuperado") } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
+        try { casos.recuperarPlato(id); avisar(textoHecho(TipoBaja.PLATO, nombre, Hecho.RECUPERADO)) } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
     }
 
     fun marcarAgotado(id: String, nombre: String) = lanzar { casos.marcarAgotado(id, nombre) }
@@ -191,12 +204,12 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     fun recuperarFamilia(id: String) = lanzar {
         val nombre = nombreDe(TipoBaja.FAMILIA, id).orEmpty()
-        try { casos.recuperarFamilia(id); avisar("$nombre recuperado") } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
+        try { casos.recuperarFamilia(id); avisar(textoHecho(TipoBaja.FAMILIA, nombre, Hecho.RECUPERADO)) } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
     }
 
     fun recuperarFormato(id: String) = lanzar {
         val nombre = nombreDe(TipoBaja.FORMATO, id).orEmpty()
-        try { casos.recuperarNombreFormato(id); avisar("$nombre recuperado") } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
+        try { casos.recuperarNombreFormato(id); avisar(textoHecho(TipoBaja.FORMATO, nombre, Hecho.RECUPERADO)) } catch (e: ErrorCuenta.EnUso) { noSePuede(e) }
     }
     fun moverFormato(id: String, arriba: Boolean) = lanzar { casos.moverNombreFormato(id, arriba) }
     fun abrirFormatos() = fijar { it.copy(verFormatos = true) }
@@ -231,8 +244,8 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     private suspend fun escribirNombre(n: EdicionNombre) {
         try {
             when (n.tipo) {
-                TipoBaja.FAMILIA -> { casos.guardarFamilia(n.id, n.texto); avisar("${n.texto.trim()} guardado") }
-                TipoBaja.FORMATO -> { casos.guardarNombreFormato(n.id, n.texto); avisar("${n.texto.trim()} guardado") }
+                TipoBaja.FAMILIA -> { casos.guardarFamilia(n.id, n.texto); avisar(textoHecho(n.tipo, n.texto.trim(), Hecho.GUARDADO)) }
+                TipoBaja.FORMATO -> { casos.guardarNombreFormato(n.id, n.texto); avisar(textoHecho(n.tipo, n.texto.trim(), Hecho.GUARDADO)) }
                 TipoBaja.PLATO -> Unit
             }
             fijar { it.copy(edicionNombre = null, errores = emptyList()) }

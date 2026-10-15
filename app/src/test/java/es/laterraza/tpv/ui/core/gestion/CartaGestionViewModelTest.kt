@@ -118,7 +118,7 @@ class CartaGestionViewModelTest {
         vm.pedirBaja(TipoBaja.PLATO, Ejemplos.SECRETO.id)
         vm.confirmarBaja()
         assertNull(vm.estado.value.dialogo)
-        assertEquals("Secreto ibérico dado de baja", vm.mensaje.value)
+        assertEquals("Plato «Secreto ibérico» dado de baja", vm.mensaje.value)
     }
 
     @Test
@@ -143,7 +143,7 @@ class CartaGestionViewModelTest {
         assertEquals(DialogoCarta.ConfirmarRenombre("fn-plato", "Plato", "Ración grande", 1), vm.estado.value.dialogo)
         vm.confirmarRenombre()
         assertEquals("Ración grande", vm.estado.value.carta!!.nombresFormato.first { it.id == "fn-plato" }.nombre)
-        assertEquals("Ración grande guardado", vm.mensaje.value)
+        assertEquals("Formato «Ración grande» guardado", vm.mensaje.value)
     }
 
     @Test
@@ -168,6 +168,25 @@ class CartaGestionViewModelTest {
     }
 
     @Test
+    fun `los avisos de éxito concuerdan con el tipo y llevan el nombre`() = runTest {
+        vm.editarNombre(TipoBaja.FAMILIA, null)
+        vm.cambiarNombre("Bebidas")
+        vm.guardarNombre()
+        assertEquals("Familia «Bebidas» guardada", vm.mensaje.value)
+        val id = vm.estado.value.carta!!.familias.first { it.familia.nombre == "Bebidas" }.familia.id
+        vm.pedirBaja(TipoBaja.FAMILIA, id)
+        vm.confirmarBaja()
+        assertEquals("Familia «Bebidas» dada de baja", vm.mensaje.value)
+        vm.recuperarFamilia(id)
+        assertEquals("Familia «Bebidas» recuperada", vm.mensaje.value)
+        vm.pedirBaja(TipoBaja.FORMATO, "fn-tapa")
+        vm.confirmarBaja()
+        assertEquals("Formato «Tapa» dado de baja", vm.mensaje.value)
+        vm.recuperarFormato("fn-tapa")
+        assertEquals("Formato «Tapa» recuperado", vm.mensaje.value)
+    }
+
+    @Test
     fun `guardar con coste alto avisa pero guarda`() = runTest {
         vm.editar(Ejemplos.SECRETO.id)
         val b = vm.estado.value.borrador!!
@@ -175,6 +194,6 @@ class CartaGestionViewModelTest {
         assertEquals(listOf(ErrorCampo("formato.0.coste", AVISO_COSTE)), vm.estado.value.avisos)
         vm.guardar()
         assertNull(vm.estado.value.borrador)
-        assertEquals("Secreto ibérico guardado", vm.mensaje.value)
+        assertEquals("Plato «Secreto ibérico» guardado", vm.mensaje.value)
     }
 }

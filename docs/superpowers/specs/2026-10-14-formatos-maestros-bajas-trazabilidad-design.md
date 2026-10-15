@@ -220,7 +220,7 @@ cierra **perdiendo los cambios** si se toca fuera del diálogo o se pulsa Atrás
 | Cancelar, Atrás o tocar fuera de una ficha **con cambios sin guardar** (plato, familia, maestro) | **«¿Descartar los cambios?»** Lo que has cambiado en «Croquetas» se perderá | **Seguir editando** · **Descartar** |
 | Lo mismo **sin cambios** | Se cierra sin preguntar | — |
 | Cambiar el nombre de un maestro que usan platos | **«¿Cambiar «Plato» por «Ración»?»** Cambiará en 12 platos de la carta y en la Sala. Los tickets ya emitidos no cambian | **Cancelar** · **Cambiar** |
-| Guardar, dar de baja, recuperar con éxito | Aviso inferior breve: «Croquetas guardado», «Croquetas dado de baja», «Croquetas recuperado» | — |
+| Guardar, dar de baja, recuperar con éxito | Aviso inferior breve: «Plato «Croquetas» guardado», «Familia «Bebidas» dada de baja», «Formato «Caña» recuperado» | — |
 | Recuperar, marcar agotado, «Ya hay otra vez» | Sin confirmación: son reversibles y el agotado se usa en pleno servicio | — |
 | Quitar un formato dentro de la ficha | Sin confirmación: no se aplica hasta «Guardar», y ahí pasa la regla de vínculos | — |
 
