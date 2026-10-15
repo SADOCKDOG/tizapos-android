@@ -88,7 +88,7 @@ La migración, con los datos reales de la tablet:
 2. Por cada nombre distinto de `product_formats.name` (comparado sin
    mayúsculas ni espacios sobrantes) que no sea uno de esos tres, crea un
    maestro con ese nombre tal cual, ordenados alfabéticamente desde el 4.
-   Id: `lower(hex(randomblob(16)))`.
+   Id: un UUID sin guiones.
 3. Rellena `product_formats.format_name_id` de cada formato, activos e
    inactivos, con su maestro. Ningún formato queda con `''`.
 4. No cambia ningún nombre, precio ni coste.

@@ -22,7 +22,10 @@ import androidx.compose.ui.window.DialogProperties
 import es.laterraza.tpv.application.CartaGestion
 import es.laterraza.tpv.domain.carta.NOMBRE_FORMATO_MAXIMO
 
-/** Ningún diálogo de Gestión se cierra tocando fuera: hay que elegir. */
+/**
+ * Los diálogos de confirmación (y la lista de formatos) no se cierran tocando fuera:
+ * hay que elegir. Las fichas sí: tocar fuera pasa por pedirCerrarFicha.
+ */
 private val SIN_TOQUE_FUERA = DialogProperties(dismissOnClickOutside = false)
 
 @Composable
@@ -52,7 +55,7 @@ fun DialogoCartaVista(d: DialogoCarta, vm: CartaGestionViewModel) {
             title = { Text(d.titulo) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    d.vinculos.forEach { Text("• " + it.replaceFirstChar(Char::uppercase) + ".") }
+                    d.vinculos.forEach { Text("• " + it.replaceFirstChar(Char::uppercase).removeSuffix(".") + ".") }
                     Text(d.queHacer, style = MaterialTheme.typography.bodyLarge)
                 }
             },
@@ -117,7 +120,6 @@ fun FormatosDialogo(carta: CartaGestion, vm: CartaGestionViewModel) = AlertDialo
 @Composable
 fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) = AlertDialog(
     onDismissRequest = vm::pedirCerrarFicha,
-    properties = SIN_TOQUE_FUERA,
     title = {
         Text(
             when {

@@ -12,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import es.laterraza.tpv.domain.carta.Franja
 import es.laterraza.tpv.domain.carta.horaMinuto
 import java.time.DayOfWeek
@@ -114,7 +113,6 @@ private fun FichaFranja(f: Franja, errores: Map<String, String>, vm: CalendarioV
     var fin by remember(f.id) { mutableStateOf(horaMinuto(f.finMin)) }
     AlertDialog(
         onDismissRequest = vm::pedirCerrarFicha,
-        properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(if (f.id.isEmpty()) "Nueva franja" else f.nombre) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -49,7 +49,10 @@ fun bloqueoBajaFamilia(platosActivos: List<Producto>): Bloqueo? {
     else Bloqueo(listOf("tiene ${platosActivos.size} platos activos: $nombres"), "Da de baja esos platos antes.")
 }
 
-/** [platosActivos]: los platos activos de la carta; se miran sus formatos activos. */
+/**
+ * [platosActivos]: los platos activos que se quieren comprobar; se mira cada formato que
+ * traigan. [Formato] no sabe si está activo: qué formatos entran lo decide quien monta la lista.
+ */
 fun bloqueoBajaNombreFormato(id: String, platosActivos: List<Producto>): Bloqueo? {
     val usan = platosActivos.filter { p -> p.formatos.any { it.nombreId == id } }
     if (usan.isEmpty()) return null
@@ -61,10 +64,17 @@ fun bloqueoBajaNombreFormato(id: String, platosActivos: List<Producto>): Bloqueo
 fun bloqueoFamiliaDestino(familia: Familia, activa: Boolean): Bloqueo? =
     if (activa) null else Bloqueo(listOf("la familia «${familia.nombre}» está de baja"), "Recupera la familia o elige otra.")
 
-fun bloqueoRecuperarPlato(p: Producto, familia: Familia?, familiaActiva: Boolean, maestros: List<NombreFormato>): Bloqueo? {
+/** [formatosActivos]: los formatos activos del plato; solo sus maestros cuentan (spec §4.1). */
+fun bloqueoRecuperarPlato(
+    p: Producto,
+    familia: Familia?,
+    familiaActiva: Boolean,
+    maestros: List<NombreFormato>,
+    formatosActivos: List<Formato> = p.formatos,
+): Bloqueo? {
     val vinculos = mutableListOf<String>()
     if (familia != null && !familiaActiva) vinculos += "su familia «${familia.nombre}» está de baja"
-    p.formatos.forEach { f ->
+    formatosActivos.forEach { f ->
         val m = maestros.firstOrNull { it.id == f.nombreId }
         if (m != null && !m.activo) vinculos += "el formato «${m.nombre}» está de baja"
     }

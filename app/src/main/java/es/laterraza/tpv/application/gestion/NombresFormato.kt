@@ -21,7 +21,10 @@ import javax.inject.Inject
 internal fun nombreRepetidoAlRecuperar(nombre: String) =
     ErrorCuenta.EnUso(nombre, listOf("ya hay otro activo con ese nombre"), "Cámbiale el nombre antes de recuperarlo.", "recuperar")
 
-/** Platos activos que tienen algún formato con el maestro [id]. */
+/**
+ * Platos activos que tienen algún formato con el maestro [id]. Mira los formatos que trae la
+ * carta: los activos o, si el plato no tiene ninguno activo, los de baja (`PlatoGestion.formatosDeBaja`).
+ */
 fun platosQueUsan(carta: CartaGestion, id: String): List<Producto> =
     carta.platos.filter { it.activo && it.producto.formatos.any { f -> f.nombreId == id } }.map { it.producto }
 
@@ -61,7 +64,7 @@ class GuardarNombreFormato @Inject constructor(
     }
 }
 
-/** Intercambia el orden con el vecino de arriba o de abajo; en el borde no hace nada. */
+/** Intercambia el orden con el vecino de arriba o de abajo; si el orden no cambia (en el borde), no escribe ni audita. */
 class MoverNombreFormato @Inject constructor(
     private val tx: Transaccion,
     private val gestion: GestionCartaRepository,
@@ -78,6 +81,7 @@ class MoverNombreFormato @Inject constructor(
         if (j !in lista.indices) return@ejecutar
         val a = lista[i]
         val b = lista[j]
+        if (a.orden == b.orden) return@ejecutar
         gestion.guardarNombreFormato(a.copy(orden = b.orden))
         gestion.guardarNombreFormato(b.copy(orden = a.orden))
         auditoria.registrar(

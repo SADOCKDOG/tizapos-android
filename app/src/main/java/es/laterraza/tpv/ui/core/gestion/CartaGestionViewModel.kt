@@ -9,6 +9,7 @@ import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.avisos
 import es.laterraza.tpv.domain.carta.bloqueoBajaNombreFormato
 import es.laterraza.tpv.domain.carta.enUso
+import es.laterraza.tpv.domain.carta.erroresNombreFormato
 import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -228,6 +229,13 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         if (n.tipo == TipoBaja.FORMATO && n.id != null && n.texto.trim() != n.original && carta != null) {
             val usan = platosQueUsan(carta, n.id).size
             if (usan > 0) {
+                // Antes de preguntar, el nombre tiene que valer: si no, el error va al campo.
+                val otros = carta.nombresFormato.filter { it.activo && it.id != n.id }.map { it.nombre }
+                val errores = erroresNombreFormato(n.texto, otros)
+                if (errores.isNotEmpty()) {
+                    fijar { it.copy(errores = errores) }
+                    return@lanzar
+                }
                 fijar { it.copy(dialogo = DialogoCarta.ConfirmarRenombre(n.id, n.original, n.texto.trim(), usan)) }
                 return@lanzar
             }

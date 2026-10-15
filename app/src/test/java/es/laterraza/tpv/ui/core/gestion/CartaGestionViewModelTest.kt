@@ -147,6 +147,17 @@ class CartaGestionViewModelTest {
     }
 
     @Test
+    fun `renombrar un maestro en uso a un nombre repetido deja el error en el campo sin preguntar`() = runTest {
+        vm.editarNombre(TipoBaja.FORMATO, "fn-plato")
+        vm.cambiarNombre("tapa")
+        vm.guardarNombre()
+        assertNull(vm.estado.value.dialogo)
+        assertEquals(listOf(ErrorCampo("nombre", "ya hay un formato con ese nombre")), vm.estado.value.errores)
+        assertEquals("tapa", vm.estado.value.edicionNombre!!.texto)
+        assertEquals("Plato", vm.estado.value.carta!!.nombresFormato.first { it.id == "fn-plato" }.nombre)
+    }
+
+    @Test
     fun `pedir la baja de un maestro en uso abre No se puede sin confirmar`() = runTest {
         vm.pedirBaja(TipoBaja.FORMATO, "fn-plato")
         val d = vm.estado.value.dialogo as DialogoCarta.NoSePuede

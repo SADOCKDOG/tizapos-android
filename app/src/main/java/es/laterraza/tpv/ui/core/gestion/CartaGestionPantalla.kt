@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.CartaGestion
 import es.laterraza.tpv.domain.carta.Alergeno
@@ -149,7 +148,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
 
     v.borrador?.let { b -> FichaPlato(b, v.errores, v.avisos, v.reactivaFormatos, carta, vm) }
     v.edicionNombre?.let { NombreDialogo(it, v.errores.firstOrNull { e -> e.campo == "nombre" }?.texto, vm) }
-    if (v.verFormatos) carta?.let { FormatosDialogo(it, vm) }
+    if (v.verFormatos) FormatosDialogo(carta, vm)
     v.dialogo?.let { DialogoCartaVista(it, vm) }
 }
 
@@ -165,7 +164,6 @@ private fun FichaPlato(
     fun error(campo: String) = errores.firstOrNull { it.campo == campo }?.texto
     AlertDialog(
         onDismissRequest = vm::pedirCerrarFicha,
-        properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(if (b.id == null) "Nuevo plato" else b.nombre) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

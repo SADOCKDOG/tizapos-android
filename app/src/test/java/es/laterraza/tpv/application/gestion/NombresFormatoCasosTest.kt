@@ -56,6 +56,14 @@ class NombresFormatoCasosTest {
     }
 
     @Test
+    fun `en el borde mover no escribe ni audita`() = runTest {
+        val antes = e.gestionCarta.nombresFormato()
+        mover("fn-tapa", arriba = true)
+        assertEquals(antes, e.gestionCarta.nombresFormato())
+        assertTrue(e.auditoria.eventos.isEmpty())
+    }
+
+    @Test
     fun `un maestro usado por un plato activo no se da de baja`() = runTest {
         val err = esperaError<ErrorCuenta.EnUso> { baja("fn-plato") }
         assertEquals(listOf("lo usa 1 plato activo: Secreto ibérico"), err.vinculos)

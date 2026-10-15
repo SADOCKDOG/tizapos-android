@@ -84,6 +84,13 @@ class VinculosTest {
     }
 
     @Test
+    fun `al recuperar un plato solo cuentan los maestros de sus formatos activos`() {
+        val s = Ejemplos.SECRETO
+        val maestros = Ejemplos.NOMBRES_FORMATO.map { if (it.id == "fn-racion") it.copy(activo = false) else it }
+        assertNull(bloqueoRecuperarPlato(s, Familia(s.familiaId, "Carnes", 1), true, maestros, formatosActivos = emptyList()))
+    }
+
+    @Test
     fun `EnUso es un ErrorCuenta`() {
         val e: ErrorCuenta = ErrorCuenta.EnUso("Tapa", listOf("x"), "y")
         assertEquals("No se puede dar de baja «Tapa»: x. y", e.message)

@@ -148,7 +148,9 @@ class RecuperarPlato @Inject constructor(
         val plato = carta.platos.firstOrNull { it.producto.id == id } ?: throw ErrorCuenta.NoEncontrado("el plato $id")
         if (!plato.activo) {
             val fam = carta.familias.firstOrNull { it.familia.id == plato.producto.familiaId }
-            bloqueoRecuperarPlato(plato.producto, fam?.familia, fam?.activa ?: true, carta.nombresFormato)
+            // Si el plato no tiene ningún formato activo, la carta lo trae con los de baja: no cuentan.
+            val activos = if (plato.formatosDeBaja) emptyList() else plato.producto.formatos
+            bloqueoRecuperarPlato(plato.producto, fam?.familia, fam?.activa ?: true, carta.nombresFormato, activos)
                 ?.let { throw it.enUso(plato.producto.nombre, "recuperar") }
         }
         activarPlatoDentro(gestion, auditoria, reloj, ids, sesion, id, true)
