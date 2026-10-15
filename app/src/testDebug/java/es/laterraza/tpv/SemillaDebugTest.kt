@@ -7,7 +7,6 @@ import es.laterraza.tpv.data.repo.RoomCatalogRepository
 import es.laterraza.tpv.data.seed.Inicializador
 import es.laterraza.tpv.data.seed.SemillaDebug
 import es.laterraza.tpv.domain.Ejemplos
-import es.laterraza.tpv.domain.sinNombreId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -51,9 +50,9 @@ class SemillaDebugTest {
 
     @Test
     fun `los productos de los ejemplos están tal cual`() = runBlocking<Unit> {
-        assertEquals(Ejemplos.CANA.sinNombreId(), catalogo.producto(Ejemplos.CANA.id))
-        assertEquals(Ejemplos.ENSALADA.sinNombreId(), catalogo.producto(Ejemplos.ENSALADA.id))
-        assertEquals(Ejemplos.SECRETO.sinNombreId(), catalogo.producto(Ejemplos.SECRETO.id))
+        assertEquals(Ejemplos.CANA, catalogo.producto(Ejemplos.CANA.id))
+        assertEquals(Ejemplos.ENSALADA, catalogo.producto(Ejemplos.ENSALADA.id))
+        assertEquals(Ejemplos.SECRETO, catalogo.producto(Ejemplos.SECRETO.id))
         assertEquals(Ejemplos.COCINA, catalogo.puestos()[Ejemplos.COCINA.id])
         assertEquals(Ejemplos.SEGUNDOS, catalogo.pases()[Ejemplos.SEGUNDOS.id])
     }

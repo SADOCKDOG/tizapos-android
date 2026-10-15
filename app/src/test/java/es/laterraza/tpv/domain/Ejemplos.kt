@@ -16,12 +16,6 @@ import es.laterraza.tpv.domain.sala.Puesto
 import es.laterraza.tpv.domain.sala.Zona
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * El producto sin el id de maestro de sus formatos. Solo lo usa `SemillaDebugTest`: la semilla
- * de depuración aún no enlaza sus formatos con los maestros, así que la base devuelve `nombreId` vacío.
- */
-fun Producto.sinNombreId() = copy(formatos = formatos.map { it.copy(nombreId = "") })
-
 /** Datos de prueba compartidos. Los identificadores coinciden con el fixture de Room. */
 object Ejemplos {
     const val T0 = 1_760_000_000_000L

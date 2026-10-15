@@ -35,11 +35,14 @@ class SemillaDesdeFichero(private val fichero: File) : SemillaInicial {
         c.insertProducts(
             carta.productos.map { ProductEntity(it.id, it.familiaId, it.nombre, it.iva.percent, it.puestoId, it.paseId, sortOrder = it.orden) },
         )
-        c.insertFormats(
-            carta.productos.flatMap { p ->
-                p.formatos.map { ProductFormatEntity(it.id, p.id, it.nombre, it.precio.value, it.coste?.value, sortOrder = it.orden) }
-            },
-        )
+        val nombres = ResolverNombresFormato(db.gestion().formatNames())
+        val filas = carta.productos.flatMap { p ->
+            p.formatos.map {
+                ProductFormatEntity(it.id, p.id, it.nombre, it.precio.value, it.coste?.value, sortOrder = it.orden, formatNameId = nombres.id(it.nombre))
+            }
+        }
+        db.gestion().insertFormatNamesIgnore(nombres.nuevos)
+        c.insertFormats(filas)
         c.insertAllergens(carta.productos.flatMap { p -> p.alergenos.map { ProductAllergenEntity(p.id, it.codigo) } })
         c.insertNotes(carta.notas.map { NotePresetEntity(it.id, it.familiaId, it.texto, it.orden) })
     }
