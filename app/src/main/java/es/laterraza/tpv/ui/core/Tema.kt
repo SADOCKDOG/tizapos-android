@@ -10,6 +10,8 @@ object ColoresSala {
     val libre = Color(0xFF8A8F98)
     val abierta = Color(0xFF1E6FD9)
     val precuenta = Color(0xFFE07B00)
+    /** Algo lleva en espera más de lo que marca su pase. */
+    val espera = Color(0xFFC62828)
 }
 
 private val esquema = lightColorScheme(

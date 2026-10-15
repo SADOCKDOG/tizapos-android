@@ -216,4 +216,38 @@ class CartaGestionViewModelTest {
         assertNull(vm.estado.value.borrador)
         assertEquals("Plato «Secreto ibérico» guardado", vm.mensaje.value)
     }
+
+    private fun segundos() = vm.estado.value.carta!!.pases.first { it.id == Ejemplos.SEGUNDOS.id }
+
+    @Test
+    fun `el aviso en espera se pone, se queda al renombrar y se quita`() = runTest {
+        vm.abrirAviso(Ejemplos.SEGUNDOS.id)
+        vm.cambiarAviso("2x")
+        assertEquals("", vm.estado.value.edicionAviso!!.texto)
+        vm.cambiarAviso("20")
+        vm.guardarAviso()
+        assertNull(vm.estado.value.edicionAviso)
+        assertEquals(20, segundos().avisoMinutos)
+
+        vm.editarNombre(TipoBaja.PASE, Ejemplos.SEGUNDOS.id)
+        vm.cambiarNombre("Principales")
+        vm.guardarNombre()
+        vm.cambiarMarchaPase(Ejemplos.SEGUNDOS.id, true)
+        assertEquals(20, segundos().avisoMinutos)
+
+        vm.abrirAviso(Ejemplos.SEGUNDOS.id)
+        assertEquals("20", vm.estado.value.edicionAviso!!.texto)
+        vm.quitarAviso()
+        assertNull(segundos().avisoMinutos)
+    }
+
+    @Test
+    fun `un aviso fuera de rango deja el error en el campo`() = runTest {
+        vm.abrirAviso(Ejemplos.SEGUNDOS.id)
+        vm.cambiarAviso("0")
+        vm.guardarAviso()
+        assertEquals(listOf(ErrorCampo("aviso", "entre 1 y 180 minutos")), vm.estado.value.errores)
+        assertTrue(vm.estado.value.edicionAviso != null)
+        assertNull(segundos().avisoMinutos)
+    }
 }

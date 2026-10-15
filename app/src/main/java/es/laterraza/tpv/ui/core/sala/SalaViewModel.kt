@@ -10,6 +10,7 @@ import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
 import es.laterraza.tpv.domain.sala.Zona
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -33,8 +34,15 @@ data class MesaEnSala(val mesa: Mesa, val cuenta: Cuenta?) {
 /** Una pestaña: sus mesas o, si es la barra, sus cuentas con nombre. */
 data class ZonaEnSala(val zona: Zona, val mesas: List<MesaEnSala>, val cuentas: List<Cuenta>)
 
-/** `cargada` distingue «todavía no ha llegado nada» de «no hay zonas dadas de alta». */
-data class EstadoSala(val zonas: List<ZonaEnSala> = emptyList(), val cargada: Boolean = false)
+/**
+ * `cargada` distingue «todavía no ha llegado nada» de «no hay zonas dadas de alta».
+ * Los [pases] sirven para el aviso por tiempo en espera, que se calcula con la hora de la pantalla.
+ */
+data class EstadoSala(
+    val zonas: List<ZonaEnSala> = emptyList(),
+    val cargada: Boolean = false,
+    val pases: Map<String, Pase> = emptyMap(),
+)
 
 /** `cargado` evita que el aviso parpadee antes de leer la base. */
 data class EmisorVigente(val emisor: Emisor? = null, val cargado: Boolean = false)
@@ -48,7 +56,7 @@ class SalaViewModel(
 ) : VistaModeloBase() {
 
     val estado: StateFlow<EstadoSala> =
-        combine(catalogo.observarSala(), cuentas.observarAbiertas(), ::componer)
+        combine(catalogo.observarSala(), cuentas.observarAbiertas(), catalogo.observarPases(), ::componer)
             .stateIn(viewModelScope, SharingStarted.Eagerly, EstadoSala())
 
     val emisor: StateFlow<EmisorVigente> = consultarEmisor()
@@ -65,7 +73,7 @@ class SalaViewModel(
     }
 
     private companion object {
-        fun componer(plano: PlanoSala, abiertas: List<Cuenta>): EstadoSala {
+        fun componer(plano: PlanoSala, abiertas: List<Cuenta>, pases: Map<String, Pase>): EstadoSala {
             val porMesa = abiertas.filter { it.mesaId != null }.associateBy { it.mesaId }
             val zonas = plano.zonas.sortedBy { it.orden }.map { zona ->
                 ZonaEnSala(
@@ -78,7 +86,7 @@ class SalaViewModel(
                     },
                 )
             }
-            return EstadoSala(zonas, cargada = true)
+            return EstadoSala(zonas, cargada = true, pases = pases)
         }
     }
 }

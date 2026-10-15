@@ -7,9 +7,17 @@ data class Mesa(val id: String, val zonaId: String, val nombre: String, val plaz
 
 /**
  * Pase de la comanda. Si [marchaAlEnviar] es falso, lo enviado queda EN_ESPERA
- * hasta que el camarero lo marcha. Nunca se borra: se da de baja.
+ * hasta que el camarero lo marcha; con [avisoMinutos], la Sala avisa si algo
+ * lleva ese rato esperando. Nunca se borra: se da de baja.
  */
-data class Pase(val id: String, val nombre: String, val orden: Int, val marchaAlEnviar: Boolean, val activo: Boolean = true)
+data class Pase(
+    val id: String,
+    val nombre: String,
+    val orden: Int,
+    val marchaAlEnviar: Boolean,
+    val activo: Boolean = true,
+    val avisoMinutos: Int? = null,
+)
 
 /**
  * Puesto de preparación. [avisaPedidosBarra] falso significa que, en una cuenta

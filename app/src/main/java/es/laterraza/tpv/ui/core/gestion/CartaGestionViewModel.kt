@@ -33,6 +33,9 @@ sealed interface DialogoCarta {
 /** Ficha de nombre de familia, de maestro de formato o de pase. */
 data class EdicionNombre(val tipo: TipoBaja, val id: String?, val original: String, val texto: String)
 
+/** Aviso por tiempo en espera de un pase, en minutos; el texto vacío quita el aviso. */
+data class EdicionAviso(val id: String, val nombre: String, val texto: String)
+
 data class VistaCartaGestion(
     val carta: CartaGestion? = null,
     val familiaId: String? = null,
@@ -48,6 +51,7 @@ data class VistaCartaGestion(
     val edicionNombre: EdicionNombre? = null,
     val verFormatos: Boolean = false,
     val verPases: Boolean = false,
+    val edicionAviso: EdicionAviso? = null,
 ) {
     /**
      * El plato de la ficha se muestra con todos sus formatos dados de baja: al guardarlo se
@@ -239,7 +243,28 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     /** «Sale al enviar» vale para lo que se envíe desde ahora; lo que ya espera se marcha a mano. */
     fun cambiarMarchaPase(id: String, marcha: Boolean) = lanzar {
         val p = estado.value.carta?.pases?.firstOrNull { it.id == id } ?: return@lanzar
-        casos.guardarPase(id, p.nombre, marcha)
+        casos.guardarPase(id, p.nombre, marcha, p.avisoMinutos)
+    }
+    fun abrirAviso(id: String) {
+        val p = estado.value.carta?.pases?.firstOrNull { it.id == id } ?: return
+        fijar { it.copy(edicionAviso = EdicionAviso(id, p.nombre, p.avisoMinutos?.toString().orEmpty()), errores = emptyList()) }
+    }
+    fun cambiarAviso(texto: String) {
+        if (texto.length <= 3 && texto.all { it.isDigit() }) fijar { v -> v.copy(edicionAviso = v.edicionAviso?.copy(texto = texto)) }
+    }
+    fun cerrarAviso() = fijar { it.copy(edicionAviso = null, errores = emptyList()) }
+    fun quitarAviso() = escribirAviso(null)
+    fun guardarAviso() = escribirAviso(local.value.edicionAviso?.texto?.toIntOrNull())
+
+    private fun escribirAviso(minutos: Int?) = lanzar {
+        val a = local.value.edicionAviso ?: return@lanzar
+        val p = estado.value.carta?.pases?.firstOrNull { it.id == a.id } ?: return@lanzar
+        try {
+            casos.guardarPase(p.id, p.nombre, p.marchaAlEnviar, minutos)
+            cerrarAviso()
+        } catch (e: ErrorCuenta.DatosNoValidos) {
+            fijar { it.copy(errores = e.errores) }
+        }
     }
     fun abrirPases() = fijar { it.copy(verPases = true) }
     fun cerrarPases() = fijar { it.copy(verPases = false) }
@@ -283,8 +308,8 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
                 TipoBaja.FAMILIA -> { casos.guardarFamilia(n.id, n.texto); avisar(textoHecho(n.tipo, n.texto.trim(), Hecho.GUARDADO)) }
                 TipoBaja.FORMATO -> { casos.guardarNombreFormato(n.id, n.texto); avisar(textoHecho(n.tipo, n.texto.trim(), Hecho.GUARDADO)) }
                 TipoBaja.PASE -> {
-                    val marcha = n.id?.let { id -> estado.value.carta?.pases?.firstOrNull { it.id == id }?.marchaAlEnviar } ?: false
-                    casos.guardarPase(n.id, n.texto, marcha)
+                    val p = n.id?.let { id -> estado.value.carta?.pases?.firstOrNull { it.id == id } }
+                    casos.guardarPase(n.id, n.texto, p?.marchaAlEnviar ?: false, p?.avisoMinutos)
                     avisar(textoHecho(n.tipo, n.texto.trim(), Hecho.GUARDADO))
                 }
                 TipoBaja.PLATO -> Unit

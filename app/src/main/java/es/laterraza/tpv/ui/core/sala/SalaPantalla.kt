@@ -45,9 +45,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.domain.cuenta.AvisoEspera
 import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.avisoEspera
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.ui.core.AccionBarra
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
@@ -109,12 +112,12 @@ fun SalaPantalla(
                         }
                     }
                     if (zona.zona.tieneMesas) {
-                        RejillaMesas(zona.mesas, ahora) { m ->
+                        RejillaMesas(zona.mesas, estado.pases, ahora) { m ->
                             val cuenta = m.cuenta
                             if (cuenta != null) alAbrirCuenta(cuenta.id) else pidiendoComensales = m.mesa
                         }
                     } else {
-                        ListaBarra(zona.cuentas, ahora, alAbrir = alAbrirCuenta, alNueva = { pidiendoNombre = true })
+                        ListaBarra(zona.cuentas, estado.pases, ahora, alAbrir = alAbrirCuenta, alNueva = { pidiendoNombre = true })
                     }
                 }
             }
@@ -157,22 +160,24 @@ fun SalaPantalla(
 }
 
 @Composable
-private fun RejillaMesas(mesas: List<MesaEnSala>, ahora: Long, alTocar: (MesaEnSala) -> Unit) {
+private fun RejillaMesas(mesas: List<MesaEnSala>, pases: Map<String, Pase>, ahora: Long, alTocar: (MesaEnSala) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(150.dp),
         contentPadding = PaddingValues(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(mesas, key = { it.mesa.id }) { m -> TarjetaMesa(m, ahora) { alTocar(m) } }
+        items(mesas, key = { it.mesa.id }) { m -> TarjetaMesa(m, m.cuenta?.avisoEspera(pases, ahora), ahora) { alTocar(m) } }
     }
 }
 
 @Composable
-private fun TarjetaMesa(m: MesaEnSala, ahora: Long, alTocar: () -> Unit) {
-    val color = when (m.estado) {
-        EstadoMesa.LIBRE -> ColoresSala.libre
-        EstadoMesa.ABIERTA -> ColoresSala.abierta
-        EstadoMesa.PRECUENTA -> ColoresSala.precuenta
+private fun TarjetaMesa(m: MesaEnSala, aviso: AvisoEspera?, ahora: Long, alTocar: () -> Unit) {
+    // El aviso manda sobre la precuenta: hay algo esperando a que se marche.
+    val color = when {
+        aviso != null -> ColoresSala.espera
+        m.estado == EstadoMesa.LIBRE -> ColoresSala.libre
+        m.estado == EstadoMesa.ABIERTA -> ColoresSala.abierta
+        else -> ColoresSala.precuenta
     }
     Surface(
         onClick = alTocar,
@@ -192,12 +197,13 @@ private fun TarjetaMesa(m: MesaEnSala, ahora: Long, alTocar: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            aviso?.let { Text(it.texto, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
 
 @Composable
-private fun ListaBarra(cuentas: List<Cuenta>, ahora: Long, alAbrir: (String) -> Unit, alNueva: () -> Unit) {
+private fun ListaBarra(cuentas: List<Cuenta>, pases: Map<String, Pase>, ahora: Long, alAbrir: (String) -> Unit, alNueva: () -> Unit) {
     LazyColumn(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -207,7 +213,12 @@ private fun ListaBarra(cuentas: List<Cuenta>, ahora: Long, alAbrir: (String) -> 
             Button(onClick = alNueva, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("+ Nueva cuenta") }
         }
         items(cuentas, key = { it.id }) { c ->
-            val color = if (c.estado == EstadoCuenta.PRECUENTA) ColoresSala.precuenta else ColoresSala.abierta
+            val aviso = c.avisoEspera(pases, ahora)
+            val color = when {
+                aviso != null -> ColoresSala.espera
+                c.estado == EstadoCuenta.PRECUENTA -> ColoresSala.precuenta
+                else -> ColoresSala.abierta
+            }
             Surface(
                 onClick = { alAbrir(c.id) },
                 color = color,
@@ -219,6 +230,7 @@ private fun ListaBarra(cuentas: List<Cuenta>, ahora: Long, alAbrir: (String) -> 
                     Column(Modifier.weight(1f)) {
                         Text(c.nombre.orEmpty(), style = MaterialTheme.typography.titleLarge)
                         Text("${minutosDesde(c.abiertaTs, ahora)} min", style = MaterialTheme.typography.bodyMedium)
+                        aviso?.let { Text(it.texto, style = MaterialTheme.typography.bodyMedium) }
                     }
                     Text(c.total().format(), style = MaterialTheme.typography.titleLarge)
                 }

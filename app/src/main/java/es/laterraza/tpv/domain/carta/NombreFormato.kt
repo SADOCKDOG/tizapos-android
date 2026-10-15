@@ -38,3 +38,9 @@ fun erroresNombrePase(nombre: String, otrosActivos: List<String>): List<ErrorCam
     otrosActivos.any { normalizar(it) == normalizar(nombre) } -> listOf(ErrorCampo("nombre", "ya hay un pase con ese nombre"))
     else -> emptyList()
 }
+
+const val AVISO_PASE_MAXIMO = 180
+
+/** Sin aviso (null) vale; si hay, entre 1 y [AVISO_PASE_MAXIMO] minutos. */
+fun erroresAvisoPase(minutos: Int?): List<ErrorCampo> =
+    if (minutos != null && minutos !in 1..AVISO_PASE_MAXIMO) listOf(ErrorCampo("aviso", "entre 1 y $AVISO_PASE_MAXIMO minutos")) else emptyList()

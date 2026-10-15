@@ -14,6 +14,7 @@ import es.laterraza.tpv.domain.sala.Zona
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 
 class RoomCatalogRepository @Inject constructor(db: PosDatabase) : CatalogRepository {
 
@@ -51,6 +52,9 @@ class RoomCatalogRepository @Inject constructor(db: PosDatabase) : CatalogReposi
     override suspend fun familia(id: String): Familia? = dao.familyAny(id)?.aDominio()
 
     override suspend fun pases(): Map<String, Pase> = dao.courses().map { it.aDominio() }.associateBy { it.id }
+
+    override fun observarPases(): Flow<Map<String, Pase>> =
+        dao.observeCourses().map { l -> l.map { it.aDominio() }.associateBy { it.id } }
 
     override suspend fun puestos(): Map<String, Puesto> = dao.stations().map { it.aDominio() }.associateBy { it.id }
 

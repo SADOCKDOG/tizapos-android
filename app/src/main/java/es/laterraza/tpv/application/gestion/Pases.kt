@@ -11,6 +11,7 @@ import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.domain.carta.bloqueoBajaPase
 import es.laterraza.tpv.domain.carta.enUso
+import es.laterraza.tpv.domain.carta.erroresAvisoPase
 import es.laterraza.tpv.domain.carta.erroresNombrePase
 import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -24,10 +25,13 @@ private const val QUE = "cambiar los pases"
 
 private fun siNo(b: Boolean) = if (b) "Sí" else "No"
 
-/** «Nombre: Postres · Sale al enviar: No», solo con los campos que se piden. */
-private fun Pase.describir(conNombre: Boolean = true, conMarcha: Boolean = true) = listOfNotNull(
+private fun aviso(minutos: Int?) = minutos?.let { "$it min" } ?: "No"
+
+/** «Nombre: Postres · Sale al enviar: No · Aviso en espera: 20 min», solo con los campos que se piden. */
+private fun Pase.describir(conNombre: Boolean = true, conMarcha: Boolean = true, conAviso: Boolean = true) = listOfNotNull(
     "Nombre: $nombre".takeIf { conNombre },
     "Sale al enviar: ${siNo(marchaAlEnviar)}".takeIf { conMarcha },
+    "Aviso en espera: ${aviso(avisoMinutos)}".takeIf { conAviso },
 ).joinToString(" · ")
 
 private fun List<Pase>.paseO(id: String) = firstOrNull { it.id == id } ?: throw ErrorCuenta.NoEncontrado("el pase $id")
@@ -40,15 +44,18 @@ class GuardarPase @Inject constructor(
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    /** Con [id] nulo, un pase nuevo al final. «Sale al enviar» solo cuenta para lo que se envíe desde ahora. */
-    suspend operator fun invoke(id: String?, nombre: String, marchaAlEnviar: Boolean): Pase = tx.ejecutar {
+    /**
+     * Con [id] nulo, un pase nuevo al final. «Sale al enviar» solo cuenta para lo que se envíe desde ahora.
+     * [avisoMinutos] nulo: sin aviso. Se guarda aunque el pase salga al enviar, por si se vuelve a apagar.
+     */
+    suspend operator fun invoke(id: String?, nombre: String, marchaAlEnviar: Boolean, avisoMinutos: Int?): Pase = tx.ejecutar {
         exigirEncargado(sesion, QUE)
         val pases = gestion.carta().pases
         val antes = id?.let { pases.paseO(it) }
-        val errores = erroresNombrePase(nombre, pases.filter { it.activo && it.id != id }.map { it.nombre })
+        val errores = erroresNombrePase(nombre, pases.filter { it.activo && it.id != id }.map { it.nombre }) + erroresAvisoPase(avisoMinutos)
         if (errores.isNotEmpty()) throw ErrorCuenta.DatosNoValidos(errores)
-        val p = antes?.copy(nombre = nombre.trim(), marchaAlEnviar = marchaAlEnviar)
-            ?: Pase(ids.nuevo(), nombre.trim(), (pases.maxOfOrNull { it.orden } ?: 0) + 1, marchaAlEnviar)
+        val p = antes?.copy(nombre = nombre.trim(), marchaAlEnviar = marchaAlEnviar, avisoMinutos = avisoMinutos)
+            ?: Pase(ids.nuevo(), nombre.trim(), (pases.maxOfOrNull { it.orden } ?: 0) + 1, marchaAlEnviar, avisoMinutos = avisoMinutos)
         if (antes != null && p == antes) return@ejecutar antes
         gestion.guardarPase(p)
         val datos = if (antes == null) {
@@ -56,10 +63,11 @@ class GuardarPase @Inject constructor(
         } else {
             val cambiaNombre = antes.nombre != p.nombre
             val cambiaMarcha = antes.marchaAlEnviar != p.marchaAlEnviar
+            val cambiaAviso = antes.avisoMinutos != p.avisoMinutos
             mapOf(
                 "nombre" to p.nombre,
-                "antes" to antes.describir(cambiaNombre, cambiaMarcha),
-                "despues" to p.describir(cambiaNombre, cambiaMarcha),
+                "antes" to antes.describir(cambiaNombre, cambiaMarcha, cambiaAviso),
+                "despues" to p.describir(cambiaNombre, cambiaMarcha, cambiaAviso),
             )
         }
         val tipo = if (antes == null) TipoEvento.PASE_CREADO else TipoEvento.PASE_CAMBIADO

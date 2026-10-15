@@ -2,9 +2,11 @@ package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +36,9 @@ import es.laterraza.tpv.domain.carta.NOMBRE_PASE_MAXIMO
  * hay que elegir. Las fichas sí: tocar fuera pasa por pedirCerrarFicha.
  */
 internal val SIN_TOQUE_FUERA = DialogProperties(dismissOnClickOutside = false)
+
+/** Para que la fila de un pase quepa en el ancho del diálogo con el aviso puesto. */
+private val BOTON_ESTRECHO = PaddingValues(horizontal = 6.dp)
 
 @Composable
 fun DialogoCartaVista(d: DialogoCarta, vm: CartaGestionViewModel) {
@@ -149,9 +154,15 @@ fun PasesDialogo(carta: CartaGestion, vm: CartaGestionViewModel) = AlertDialog(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Sale al enviar", style = MaterialTheme.typography.bodySmall)
                         Switch(p.marchaAlEnviar, { vm.cambiarMarchaPase(p.id, it) })
+                        // Lo que sale al enviar nunca espera: el aviso se guarda, pero no se enseña.
+                        if (!p.marchaAlEnviar) {
+                            TextButton(onClick = { vm.abrirAviso(p.id) }, contentPadding = BOTON_ESTRECHO) {
+                                Text(p.avisoMinutos?.let { "Aviso: $it min" } ?: "Sin aviso", maxLines = 1)
+                            }
+                        }
                         Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { vm.moverPase(p.id, arriba = true) }, enabled = i > 0) { Text("↑ Subir") }
-                        TextButton(onClick = { vm.moverPase(p.id, arriba = false) }, enabled = i < activos.lastIndex) { Text("↓ Bajar") }
+                        TextButton(onClick = { vm.moverPase(p.id, arriba = true) }, enabled = i > 0, contentPadding = BOTON_ESTRECHO) { Text("↑ Subir", maxLines = 1) }
+                        TextButton(onClick = { vm.moverPase(p.id, arriba = false) }, enabled = i < activos.lastIndex, contentPadding = BOTON_ESTRECHO) { Text("↓ Bajar", maxLines = 1) }
                     }
                 }
                 HorizontalDivider()
@@ -160,6 +171,32 @@ fun PasesDialogo(carta: CartaGestion, vm: CartaGestionViewModel) = AlertDialog(
         }
     },
     confirmButton = { Button(onClick = vm::cerrarPases) { Text("Cerrar") } },
+)
+
+/** Minutos en espera a partir de los cuales la Sala avisa de ese pase. */
+@Composable
+fun AvisoDialogo(a: EdicionAviso, error: String?, vm: CartaGestionViewModel) = AlertDialog(
+    onDismissRequest = vm::cerrarAviso,
+    title = { Text("Aviso en espera: ${a.nombre}") },
+    text = {
+        OutlinedTextField(
+            value = a.texto,
+            onValueChange = vm::cambiarAviso,
+            label = { Text("Avisar tras (min)") },
+            isError = error != null,
+            supportingText = { Text(error ?: "Vacío: sin aviso") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { vm.guardarAviso() }),
+        )
+    },
+    confirmButton = { Button(onClick = vm::guardarAviso) { Text("Guardar") } },
+    dismissButton = {
+        Row {
+            TextButton(onClick = vm::quitarAviso) { Text("Quitar aviso") }
+            TextButton(onClick = vm::cerrarAviso) { Text("Cancelar") }
+        }
+    },
 )
 
 /** Ficha de nombre para una familia, un formato maestro o un pase. */
