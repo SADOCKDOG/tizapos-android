@@ -166,6 +166,7 @@ object TipoEvento {
     const val MESA_MOVIDA = "TABLE_REORDERED"
     const val MESA_BAJA = "TABLE_DEACTIVATED"
     const val MESA_RECUPERADA = "TABLE_REACTIVATED"
+    const val EMISOR_CAMBIADO = "ISSUER_UPDATED"
 }
 
 object TipoEntidad {
@@ -178,6 +179,7 @@ object TipoEntidad {
     const val PIN = "pin"
     const val ZONA = "dining_area"
     const val MESA = "table"
+    const val EMISOR = "issuer"
 }
 
 interface CalendarioRepository {
