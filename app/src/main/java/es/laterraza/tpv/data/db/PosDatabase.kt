@@ -69,6 +69,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         IssuerVersionEntity::class,
     ],
     // Versión 4: la cuenta guarda el nombre de su mesa (ver `MIGRACION_3_4`).
+    // Versión 5: datos del bar en `issuer_versions` y emisor de cada venta (ver `MIGRACION_4_5`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
     version = 5,
     exportSchema = true,
