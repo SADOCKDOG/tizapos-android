@@ -23,6 +23,10 @@ import es.laterraza.tpv.application.gestion.GuardarPlato
 import es.laterraza.tpv.application.gestion.MarcarAgotado
 import es.laterraza.tpv.application.gestion.QuitarAgotado
 import es.laterraza.tpv.application.gestion.RecuperarFamilia
+import es.laterraza.tpv.application.gestion.GuardarNombreFormato
+import es.laterraza.tpv.application.gestion.MoverNombreFormato
+import es.laterraza.tpv.application.gestion.DarDeBajaNombreFormato
+import es.laterraza.tpv.application.gestion.RecuperarNombreFormato
 import es.laterraza.tpv.application.gestion.RecuperarPlato
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.domain.carta.ErrorCampo
@@ -54,6 +58,10 @@ class CasosGestion @Inject constructor(
     val guardarFamilia: GuardarFamilia,
     val darDeBajaFamilia: DarDeBajaFamilia,
     val recuperarFamilia: RecuperarFamilia,
+    val guardarNombreFormato: GuardarNombreFormato,
+    val moverNombreFormato: MoverNombreFormato,
+    val darDeBajaNombreFormato: DarDeBajaNombreFormato,
+    val recuperarNombreFormato: RecuperarNombreFormato,
     val calendario: CalendarioRepository,
     val ajustes: AjustesRepository,
     val guardarFranja: GuardarFranja,

@@ -13,6 +13,10 @@ import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarFranja
 import es.laterraza.tpv.application.gestion.GuardarPlato
 import es.laterraza.tpv.application.gestion.RecuperarFamilia
+import es.laterraza.tpv.application.gestion.GuardarNombreFormato
+import es.laterraza.tpv.application.gestion.MoverNombreFormato
+import es.laterraza.tpv.application.gestion.DarDeBajaNombreFormato
+import es.laterraza.tpv.application.gestion.RecuperarNombreFormato
 import es.laterraza.tpv.application.gestion.RecuperarPlato
 
 /** Los casos de Gestión con los fakes del [Escenario]; [almacen] permite meter uno que espere. */
@@ -29,6 +33,10 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     guardarFamilia = GuardarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     darDeBajaFamilia = DarDeBajaFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     recuperarFamilia = RecuperarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    guardarNombreFormato = GuardarNombreFormato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    moverNombreFormato = MoverNombreFormato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    darDeBajaNombreFormato = DarDeBajaNombreFormato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
+    recuperarNombreFormato = RecuperarNombreFormato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     calendario = e.calendario,
     ajustes = e.ajustes,
     guardarFranja = GuardarFranja(e.tx, e.calendario, e.sesion, e.auditoria, e.reloj, e.ids),
