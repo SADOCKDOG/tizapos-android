@@ -46,6 +46,12 @@ import es.laterraza.tpv.application.gestion.OrdenarZona
 import es.laterraza.tpv.application.gestion.RecuperarMesa
 import es.laterraza.tpv.application.gestion.RecuperarZona
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.impresion.BajaImpresora
+import es.laterraza.tpv.application.impresion.ConsultarImpresoras
+import es.laterraza.tpv.application.impresion.ElegirImpresoraCaja
+import es.laterraza.tpv.application.impresion.GuardarImpresora
+import es.laterraza.tpv.application.impresion.ImprimirPrueba
+import es.laterraza.tpv.application.impresion.RecuperarImpresora
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -109,6 +115,12 @@ class CasosGestion @Inject constructor(
     val zona: ZoneId,
     val consultarEmisor: ConsultarEmisor,
     val guardarEmisor: GuardarEmisor,
+    val consultarImpresoras: ConsultarImpresoras,
+    val guardarImpresora: GuardarImpresora,
+    val bajaImpresora: BajaImpresora,
+    val recuperarImpresora: RecuperarImpresora,
+    val elegirImpresoraCaja: ElegirImpresoraCaja,
+    val imprimirPrueba: ImprimirPrueba,
 )
 
 /** Un desfase pequeño entre la tablet y la última venta es normal; solo se avisa por encima de esto. */

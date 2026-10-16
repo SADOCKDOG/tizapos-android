@@ -7,6 +7,12 @@ import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
 import es.laterraza.tpv.application.gestion.CambiarPin
 import es.laterraza.tpv.application.gestion.ComprobarPin
+import es.laterraza.tpv.application.impresion.ConsultarImpresoras
+import es.laterraza.tpv.application.impresion.GuardarImpresora
+import es.laterraza.tpv.application.impresion.BajaImpresora
+import es.laterraza.tpv.application.impresion.RecuperarImpresora
+import es.laterraza.tpv.application.impresion.ElegirImpresoraCaja
+import es.laterraza.tpv.application.impresion.ImprimirPrueba
 import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.application.gestion.CrearPin
 import es.laterraza.tpv.application.gestion.DarDeBajaFamilia
@@ -82,4 +88,10 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     zona = e.zona,
     consultarEmisor = ConsultarEmisor(e.emisores),
     guardarEmisor = GuardarEmisor(e.tx, e.emisores, e.sesion, e.auditoria, e.reloj, e.ids),
+    consultarImpresoras = ConsultarImpresoras(e.impresoras, e.ajustes),
+    guardarImpresora = GuardarImpresora(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
+    bajaImpresora = BajaImpresora(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
+    recuperarImpresora = RecuperarImpresora(e.tx, e.impresoras, e.sesion, e.auditoria, e.reloj, e.ids),
+    elegirImpresoraCaja = ElegirImpresoraCaja(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
+    imprimirPrueba = ImprimirPrueba(e.impresoras, e.impresion, e.codificador, e.reloj, e.zona, e.sesion),
 )
