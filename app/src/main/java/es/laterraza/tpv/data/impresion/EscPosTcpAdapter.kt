@@ -5,6 +5,7 @@ import es.laterraza.tpv.domain.impresion.EstadoImpresora
 import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.impresion.ResultadoEnvio
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,13 +35,16 @@ class EscPosTcpAdapter(private val tiempos: Tiempos) : PrinterPort {
                 socket.connect(InetSocketAddress(impresora.host, impresora.puerto), tiempos.conectarMs)
             } catch (e: IOException) {
                 return@withContext ResultadoEnvio.NO_CONECTA
+            } catch (e: IllegalArgumentException) {
+                return@withContext ResultadoEnvio.NO_CONECTA
             }
             // `write` no tiene tiempo límite: si la impresora deja de leer, se cierra el socket desde fuera.
             val agotado = AtomicBoolean(false)
-            val vigilante = launch {
+            // Fuera de la cancelación del llamador: si no, cancelarlo dejaría el `write` sin límite.
+            val vigilante = launch(NonCancellable) {
                 delay(tiempos.escribirMs)
                 agotado.set(true)
-                socket.close()
+                try { socket.close() } catch (e: IOException) { }
             }
             try {
                 socket.getOutputStream().apply {
@@ -75,6 +79,8 @@ class EscPosTcpAdapter(private val tiempos: Tiempos) : PrinterPort {
                 if (papel < 0) EstadoImpresora.SIN_RESPUESTA else estadoDe(offline, papel)
             }
         } catch (e: IOException) {
+            EstadoImpresora.SIN_RESPUESTA
+        } catch (e: IllegalArgumentException) {
             EstadoImpresora.SIN_RESPUESTA
         }
     }

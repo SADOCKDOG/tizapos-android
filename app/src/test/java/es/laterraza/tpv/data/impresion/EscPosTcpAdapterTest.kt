@@ -3,7 +3,11 @@ package es.laterraza.tpv.data.impresion
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
 import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.impresion.ResultadoEnvio
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -13,7 +17,7 @@ import java.net.ServerSocket
 class EscPosTcpAdapterTest {
 
     private val falsas = mutableListOf<ImpresoraFalsa>()
-    private val rapido = EscPosTcpAdapter(EscPosTcpAdapter.Tiempos(conectarMs = 1000, escribirMs = 5000, leerMs = 300))
+    private val rapido = EscPosTcpAdapter(EscPosTcpAdapter.Tiempos(conectarMs = 1000, escribirMs = 5000, leerMs = 800))
 
     private fun falsa(f: ImpresoraFalsa) = f.also { falsas += it }
     private fun impresora(f: ImpresoraFalsa) = Impresora("imp-${f.puerto}", "Falsa", f.host, f.puerto, 48, tieneCajon = false, creadaTs = 0L)
@@ -68,11 +72,29 @@ class EscPosTcpAdapterTest {
     }
 
     @Test
+    fun `un puerto fuera de rango no lanza`() = runBlocking<Unit> {
+        val i = Impresora("imp-x", "Mala", "127.0.0.1", 70000, 48, tieneCajon = false, creadaTs = 0L)
+        assertEquals(ResultadoEnvio.NO_CONECTA, rapido.enviar(i, byteArrayOf(1)))
+        assertEquals(EstadoImpresora.SIN_RESPUESTA, rapido.estado(i))
+    }
+
+    @Test
+    fun `cancelar el envío no quita el límite de escritura`() = runBlocking<Unit> {
+        val f = falsa(ImpresoraFalsa(sinLeer = true))
+        val lento = EscPosTcpAdapter(EscPosTcpAdapter.Tiempos(conectarMs = 1000, escribirMs = 500, leerMs = 300))
+        val job = launch(Dispatchers.Default) { lento.enviar(impresora(f), ByteArray(32 * 1024 * 1024)) }
+        delay(200)
+        job.cancel()
+        // Sin el vigilante, el `write` bloqueado no acabaría nunca.
+        withTimeout(3000) { job.join() }
+    }
+
+    @Test
     fun `dos impresoras reciben cada una lo suyo`() = runBlocking<Unit> {
         val a = falsa(ImpresoraFalsa())
         val b = falsa(ImpresoraFalsa())
-        rapido.enviar(impresora(a), byteArrayOf(0x41))
-        rapido.enviar(impresora(b), byteArrayOf(0x42))
+        assertEquals(ResultadoEnvio.OK, rapido.enviar(impresora(a), byteArrayOf(0x41)))
+        assertEquals(ResultadoEnvio.OK, rapido.enviar(impresora(b), byteArrayOf(0x42)))
         assertArrayEquals(byteArrayOf(0x41), a.siguiente())
         assertArrayEquals(byteArrayOf(0x42), b.siguiente())
     }
