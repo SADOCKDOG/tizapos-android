@@ -84,7 +84,7 @@ class MaquetaTest {
         c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
         c = e.anadir(c.id, c.version, Ejemplos.ENSALADA.id, "fmt-ensalada")
         val ensalada = c.lineas.last().id
-        c = e.anularLinea(c.id, c.version, ensalada, Ejemplos.ERROR_AL_PEDIR.id, null)
+        c = e.anularLinea(c.id, c.version, ensalada, Ejemplos.ERROR_AL_PEDIR.id, null, pin = null)
         c = e.precuenta(c.id, c.version).cuenta
 
         val p = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, Ejemplos.EMISOR, madrid)
@@ -102,7 +102,8 @@ class MaquetaTest {
     fun `una invitación sale a cero y marcada`() = runTest {
         var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
         c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
-        c = e.invitar(c.id, c.version, c.lineas.single().id, "Cliente habitual")
+        e.almacenPin.pin = "1234"
+        c = e.invitar(c.id, c.version, c.lineas.single().id, "Cliente habitual", pin = "1234")
         c = e.enviar(c.id, c.version)
         val t = maquetaTicket(e.cobrar(c.id, c.version, Cents.ZERO).venta, Ejemplos.EMISOR, madrid)
         assertTrue(t.contains(fila("1 x Caña (invitación)", "0,00 €", ANCHO_PAPEL)))

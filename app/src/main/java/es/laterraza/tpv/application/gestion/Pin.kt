@@ -91,6 +91,25 @@ class ComprobarPin @Inject constructor(
     }
 }
 
+/**
+ * El PIN del encargado para que un camarero anule lo enviado o invite. Cuenta
+ * los fallos como al entrar en Gestión, pero no abre la sesión. Devuelve quién autorizó.
+ */
+class AutorizarEncargado @Inject constructor(
+    private val almacen: AlmacenPin,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(pin: String): String {
+        // Sin PIN creado no hay nada que comprobar: no cuenta como fallo.
+        if (!almacen.hayPin()) throw ErrorCuenta.PinSinCrear()
+        verificar(pin, almacen, sesion, auditoria, reloj, ids)
+        return SesionEncargado.ENCARGADO_ID
+    }
+}
+
 /** Desde Permisos: con la sesión abierta y el PIN actual. */
 class CambiarPin @Inject constructor(
     private val almacen: AlmacenPin,

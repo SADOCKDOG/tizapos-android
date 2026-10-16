@@ -1,6 +1,7 @@
 package es.laterraza.tpv
 
 import android.app.Application
+import es.laterraza.tpv.application.FakeAlmacenPin
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.carta.Disponibles
@@ -12,6 +13,8 @@ import es.laterraza.tpv.application.cuenta.EditorCuenta
 import es.laterraza.tpv.application.cuenta.EnviarComanda
 import es.laterraza.tpv.application.cuenta.MarcharPase
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
+import es.laterraza.tpv.application.gestion.AutorizarEncargado
+import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.data.baseEnMemoria
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.repo.RoomAgotadosRepository
@@ -102,7 +105,9 @@ class AceptacionFase1Test {
         anadir = AnadirLinea(editor, catalogo, disponibles, auditoria, reloj, ids, actor)
         enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)
         marchar = MarcharPase(editor, reloj, ids, actor)
-        anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor)
+        val almacenPin = FakeAlmacenPin().apply { pin = PIN }
+        val autorizar = AutorizarEncargado(almacenPin, SesionEncargado(reloj, actor), auditoria, reloj, ids)
+        anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
         precuenta = PedirPrecuenta(editor, reloj)
         cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), reloj, ids, actor)
     }
@@ -133,8 +138,8 @@ class AceptacionFase1Test {
         c = marchar(c.id, c.version, Ejemplos.SEGUNDOS.id)
         assertEquals(EstadoLinea.MARCHADA, c.linea(secreto).estado)
 
-        // 5. Anular la ensalada con motivo.
-        c = anularLinea(c.id, c.version, ensalada, Ejemplos.ERROR_AL_PEDIR.id, null)
+        // 5. Anular la ensalada ya marchada: motivo y PIN del encargado.
+        c = anularLinea(c.id, c.version, ensalada, Ejemplos.ERROR_AL_PEDIR.id, null, PIN)
         assertEquals(EstadoLinea.ANULADA, c.linea(ensalada).estado)
         assertEquals(Cents.of(21), c.total())
 
@@ -207,5 +212,10 @@ class AceptacionFase1Test {
             assertEquals(Cents.of(0, 50), venta.pago.cambio)
         }
         assertEquals(2, db.outbox().countByType("sale"))
+    }
+
+    private companion object {
+        /** PIN del fake, no el de la tablet. */
+        const val PIN = "1234"
     }
 }

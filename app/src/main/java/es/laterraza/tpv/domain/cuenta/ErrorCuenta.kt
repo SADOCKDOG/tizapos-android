@@ -64,5 +64,10 @@ sealed class ErrorCuenta(mensaje: String) : Exception(mensaje) {
     class PinBloqueado(val esperaMs: Long) :
         ErrorCuenta("Demasiados intentos. Espera ${(esperaMs + 59_999) / 60_000} min")
 
+    /** Anular lo enviado o invitar sin que el encargado haya puesto su PIN. */
+    class PinNecesario : ErrorCuenta("Hace falta el PIN del encargado")
+
+    class PinSinCrear : ErrorCuenta("Crea antes el PIN del encargado en Gestión")
+
     class FranjasSePisan(val choques: List<String>) : ErrorCuenta(choques.joinToString("\n"))
 }

@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -236,18 +237,28 @@ class CuentaViewModel(
 
     fun servir(lineaId: String) = operar { casos.servir(it.id, it.version, lineaId) }
 
-    fun anularLinea(lineaId: String, motivoId: String, nota: String?) =
-        operar { casos.anularLinea(it.id, it.version, lineaId, motivoId, nota) }
+    /** El error del PIN del encargado, bajo su campo: el diálogo sigue abierto. */
+    private val _errorPin = MutableStateFlow<String?>(null)
+    val errorPin: StateFlow<String?> = _errorPin.asStateFlow()
 
-    fun invitar(lineaId: String, motivo: String) = operar { casos.invitar(it.id, it.version, lineaId, motivo) }
+    fun descartarErrorPin() {
+        _errorPin.value = null
+    }
+
+    /** [alCerrar] cierra el diálogo: tras anular o con cualquier error que no sea del PIN. */
+    fun anularLinea(lineaId: String, motivoId: String, nota: String?, pin: String?, alCerrar: () -> Unit) =
+        operarConPin(alCerrar) { casos.anularLinea(it.id, it.version, lineaId, motivoId, nota, pin) }
+
+    fun invitar(lineaId: String, motivo: String, pin: String?, alCerrar: () -> Unit) =
+        operarConPin(alCerrar) { casos.invitar(it.id, it.version, lineaId, motivo, pin) }
 
     fun pedirPrecuenta(alPedir: (String) -> Unit) = operar {
         casos.precuenta(it.id, it.version).cuenta.also { c -> alPedir(c.id) }
     }
 
-    fun anularCuenta(motivoId: String, nota: String?, alAnular: () -> Unit) = operar {
-        casos.anularCuenta(it.id, it.version, motivoId, nota).also { alAnular() }
-    }
+    /** [alAnular] vuelve a la sala tras anular; [alCerrar] cierra el diálogo, como en [anularLinea]. */
+    fun anularCuenta(motivoId: String, nota: String?, pin: String?, alCerrar: () -> Unit, alAnular: () -> Unit) =
+        operarConPin(alCerrar) { casos.anularCuenta(it.id, it.version, motivoId, nota, pin).also { alAnular() } }
 
     /** Lo pendiente se envía o se anula antes de cobrar; se avisa sin salir de la cuenta. */
     fun irACobro(alIr: (String) -> Unit) = operar {
@@ -258,12 +269,31 @@ class CuentaViewModel(
         it
     }
 
-    private fun operar(accion: suspend (Cuenta) -> Cuenta) = lanzar {
-        enFila.withLock {
-            val actual = masReciente() ?: return@withLock
-            ultima = accion(actual)
-        }
+    private fun operar(accion: suspend (Cuenta) -> Cuenta) = lanzar { enCola(accion) }
+
+    private suspend fun enCola(accion: suspend (Cuenta) -> Cuenta) = enFila.withLock {
+        val actual = masReciente() ?: return@withLock
+        ultima = accion(actual)
     }
+
+    /** Un error del PIN se queda en [errorPin] con el diálogo abierto; el resto va a `mensaje`. */
+    private fun operarConPin(alCerrar: () -> Unit, accion: suspend (Cuenta) -> Cuenta) = lanzar {
+        _errorPin.value = null
+        try {
+            enCola(accion)
+        } catch (e: ErrorCuenta) {
+            if (e.esDelPin()) {
+                _errorPin.value = e.message
+                return@lanzar
+            }
+            alCerrar()
+            throw e
+        }
+        alCerrar()
+    }
+
+    private fun ErrorCuenta.esDelPin() = this is ErrorCuenta.PinIncorrecto || this is ErrorCuenta.PinBloqueado ||
+        this is ErrorCuenta.PinSinCrear || this is ErrorCuenta.PinNecesario
 
     private fun masReciente(): Cuenta? {
         val deLaBase = estado.value.cuenta?.takeIf { it.id == cuentaId.value }

@@ -99,13 +99,14 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     }
 
     private fun linea(ev: EventoAuditoria, franjas: Map<String, String>, platos: Map<String, String>, nombres: NombresCarta): LineaRegistro {
-        val quien = when (ev.empleadoId) {
+        val firma = when (ev.empleadoId) {
             SesionEncargado.ENCARGADO_ID -> "Encargado"
             SesionEncargado.CAMARERO_ID -> "Camarero"
             EMPLEADO_ADB -> "Técnico (adb)"
             else -> ev.empleadoId
         }
         val d = ev.datos
+        val quien = if (d["autorizadoPor"] == SesionEncargado.ENCARGADO_ID) "$firma · Autorizó: encargado" else firma
         var sobre = d["producto"] ?: d["nombre"]
         var antes = d["antes"]
         var despues = d["despues"]

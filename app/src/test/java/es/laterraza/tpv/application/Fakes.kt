@@ -14,6 +14,7 @@ import es.laterraza.tpv.application.cuenta.EnviarComanda
 import es.laterraza.tpv.application.cuenta.Invitar
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.MarcharPase
+import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.MarcarAgotado
 import es.laterraza.tpv.application.gestion.QuitarAgotado
 import es.laterraza.tpv.application.gestion.SesionEncargado
@@ -354,9 +355,10 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val marchar = MarcharPase(editor, reloj, ids, actor)
     val servir = MarcarServida(editor)
     val precuenta = PedirPrecuenta(editor, reloj)
-    val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor)
-    val invitar = Invitar(editor, auditoria, reloj, ids, actor)
-    val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor)
+    val autorizar = AutorizarEncargado(almacenPin, sesion, auditoria, reloj, ids)
+    val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
+    val invitar = Invitar(editor, auditoria, reloj, ids, actor, autorizar)
+    val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
     val emisores = FakeEmisores()
     val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, reloj, ids, actor)
 
