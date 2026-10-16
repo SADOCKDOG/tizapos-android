@@ -9,6 +9,7 @@ import es.laterraza.tpv.data.db.NotePresetEntity
 import es.laterraza.tpv.data.db.OrderEntity
 import es.laterraza.tpv.data.db.OrderLineEntity
 import es.laterraza.tpv.data.db.PrepStationEntity
+import es.laterraza.tpv.data.db.PrinterEntity
 import es.laterraza.tpv.data.db.ProductAllergenEntity
 import es.laterraza.tpv.data.db.ProductEntity
 import es.laterraza.tpv.data.db.ProductFormatEntity
@@ -35,6 +36,7 @@ import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.cuenta.TipoCuenta
 import es.laterraza.tpv.domain.emisor.Emisor
+import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.domain.sala.Mesa
@@ -303,3 +305,7 @@ internal fun IssuerVersionEntity.aDominio() = Emisor(
     id = id, nombreComercial = tradeName, titular = holderName, nif = nif,
     direccion1 = addressLine1, direccion2 = addressLine2, telefono = phone, ts = ts, empleadoId = employeeId,
 )
+
+internal fun PrinterEntity.aDominio() = Impresora(id, name, host, port, columns, hasDrawer, isActive, createdTs)
+
+internal fun Impresora.aEntidad() = PrinterEntity(id, nombre, host, puerto, columnas, tieneCajon, activa, creadaTs)

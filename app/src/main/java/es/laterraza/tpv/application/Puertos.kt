@@ -174,6 +174,12 @@ object TipoEvento {
     const val PASE_MOVIDO = "COURSE_REORDERED"
     const val PASE_BAJA = "COURSE_DEACTIVATED"
     const val PASE_RECUPERADO = "COURSE_REACTIVATED"
+    const val IMPRESORA_CREADA = "PRINTER_CREATED"
+    const val IMPRESORA_CAMBIADA = "PRINTER_UPDATED"
+    const val IMPRESORA_BAJA = "PRINTER_DEACTIVATED"
+    const val IMPRESORA_RECUPERADA = "PRINTER_REACTIVATED"
+    const val CAJON_ABIERTO = "DRAWER_OPENED"
+    const val TICKET_REIMPRESO = "TICKET_REPRINTED"
 }
 
 object TipoEntidad {
@@ -188,6 +194,7 @@ object TipoEntidad {
     const val MESA = "table"
     const val EMISOR = "issuer"
     const val PASE = "course"
+    const val IMPRESORA = "printer"
 }
 
 interface CalendarioRepository {
@@ -217,6 +224,9 @@ object Ajuste {
 
     /** Minutos sin uso tras los que Gestión vuelve a pedir el PIN; uno de [es.laterraza.tpv.application.gestion.SesionEncargado.MINUTOS_POSIBLES]. */
     const val CIERRE_GESTION_MIN = "manager_session_minutes"
+
+    /** Id de la impresora de caja: ticket, precuenta y cajón (§4). Null hasta dar de alta la primera. */
+    const val IMPRESORA_CAJA = "receipt_printer_id"
 }
 
 data class FamiliaGestion(val familia: Familia, val activa: Boolean)

@@ -60,6 +60,12 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.PASE_MOVIDO -> "Pase movido"
     TipoEvento.PASE_BAJA -> "Pase dado de baja"
     TipoEvento.PASE_RECUPERADO -> "Pase recuperado"
+    TipoEvento.IMPRESORA_CREADA -> "Impresora nueva"
+    TipoEvento.IMPRESORA_CAMBIADA -> "Impresora cambiada"
+    TipoEvento.IMPRESORA_BAJA -> "Impresora dada de baja"
+    TipoEvento.IMPRESORA_RECUPERADA -> "Impresora recuperada"
+    TipoEvento.CAJON_ABIERTO -> "Cajón abierto"
+    TipoEvento.TICKET_REIMPRESO -> "Ticket reimpreso"
     else -> tipo
 }
 

@@ -1,6 +1,9 @@
 package es.laterraza.tpv.application
 
 import es.laterraza.tpv.application.carta.Disponibles
+import es.laterraza.tpv.application.impresion.CodificadorImpresion
+import es.laterraza.tpv.application.impresion.PrinterPort
+import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.cuenta.AnadirLinea
@@ -33,6 +36,10 @@ import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.gestion.EstadoPin
+import es.laterraza.tpv.domain.impresion.Documento
+import es.laterraza.tpv.domain.impresion.EstadoImpresora
+import es.laterraza.tpv.domain.impresion.Impresora
+import es.laterraza.tpv.domain.impresion.ResultadoEnvio
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
@@ -159,6 +166,54 @@ class FakeEmisores : EmisorRepository {
         flujo.value = flujo.value + e
     }
     override suspend fun emisor(id: String): Emisor? = flujo.value.firstOrNull { it.id == id }
+}
+
+class FakeImpresoras : PrinterRepository {
+    val flujo = MutableStateFlow<List<Impresora>>(emptyList())
+
+    /** Puestos que usan cada impresora, por id. */
+    val puestos = mutableMapOf<String, List<String>>()
+
+    private fun ordenadas(l: List<Impresora>) = l.sortedWith(compareBy<Impresora>({ !it.activa }, { it.nombre }, { it.creadaTs }))
+    override fun observar(): Flow<List<Impresora>> = flujo.map { ordenadas(it) }
+    override suspend fun todas(): List<Impresora> = ordenadas(flujo.value)
+    override suspend fun impresora(id: String): Impresora? = flujo.value.firstOrNull { it.id == id }
+    override suspend fun insertar(i: Impresora) {
+        check(flujo.value.none { it.id == i.id }) { "impresora repetida: ${i.id}" }
+        flujo.value = flujo.value + i
+    }
+    override suspend fun actualizar(i: Impresora) {
+        check(flujo.value.any { it.id == i.id }) { "impresora que no existe: ${i.id}" }
+        flujo.value = flujo.value.map { if (it.id == i.id) i else it }
+    }
+    override suspend fun puestosQueUsan(id: String): List<String> = puestos[id].orEmpty()
+}
+
+class FakePrinterPort : PrinterPort {
+    var estado = EstadoImpresora.LISTA
+    var resultado = ResultadoEnvio.OK
+    var consultas = 0
+    val envios = mutableListOf<Pair<String, ByteArray>>()
+
+    override suspend fun enviar(impresora: Impresora, bytes: ByteArray): ResultadoEnvio {
+        envios += impresora.id to bytes
+        return resultado
+    }
+
+    override suspend fun estado(impresora: Impresora): EstadoImpresora {
+        consultas++
+        return estado
+    }
+}
+
+class FakeCodificador : CodificadorImpresion {
+    var ultimo: Documento? = null
+    var columnas: Int? = null
+    override fun codificar(documento: Documento, columnas: Int): ByteArray {
+        ultimo = documento
+        this.columnas = columnas
+        return byteArrayOf(1, 2, 3)
+    }
 }
 
 class FakeAuditoria : AuditLog {
@@ -361,6 +416,9 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
     val emisores = FakeEmisores()
     val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, reloj, ids, actor)
+    val impresoras = FakeImpresoras()
+    val impresion = FakePrinterPort()
+    val codificador = FakeCodificador()
 
     suspend fun cuenta(id: String): Cuenta = cuentas.cuenta(id)!!
 }
