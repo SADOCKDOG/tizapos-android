@@ -163,3 +163,22 @@ val MIGRACION_5_6 = object : Migration(5, 6) {
         db.execSQL("ALTER TABLE `courses` ADD COLUMN `is_active` INTEGER NOT NULL DEFAULT 1")
     }
 }
+
+/** Impresión: impresoras y cola de trabajos, las dos vacías. Los puestos no cambian. */
+val MIGRACION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `printers` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `host` TEXT NOT NULL, " +
+                "`port` INTEGER NOT NULL, `columns` INTEGER NOT NULL, `has_drawer` INTEGER NOT NULL, `is_active` INTEGER NOT NULL, " +
+                "`created_ts` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `print_jobs` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `source_id` TEXT NOT NULL, " +
+                "`station_id` TEXT, `is_copy` INTEGER NOT NULL, `status` TEXT NOT NULL, `attempts` INTEGER NOT NULL, " +
+                "`next_attempt_ts` INTEGER NOT NULL, `last_error` TEXT, `diverted` INTEGER NOT NULL, `printed_on_printer_id` TEXT, " +
+                "`created_ts` INTEGER NOT NULL, `printed_ts` INTEGER, `created_by_employee_id` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_print_jobs_status_next_attempt_ts` ON `print_jobs` (`status`, `next_attempt_ts`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_print_jobs_source_id` ON `print_jobs` (`source_id`)")
+    }
+}

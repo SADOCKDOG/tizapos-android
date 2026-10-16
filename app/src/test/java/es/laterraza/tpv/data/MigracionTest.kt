@@ -9,6 +9,7 @@ import es.laterraza.tpv.data.db.MIGRACION_2_3
 import es.laterraza.tpv.data.db.MIGRACION_3_4
 import es.laterraza.tpv.data.db.MIGRACION_4_5
 import es.laterraza.tpv.data.db.MIGRACION_5_6
+import es.laterraza.tpv.data.db.MIGRACION_6_7
 import es.laterraza.tpv.data.db.PosDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -220,6 +221,28 @@ class MigracionTest {
 
         val activo = db.query("SELECT is_active FROM courses WHERE id = 'pase'").use { c -> c.moveToFirst(); c.getInt(0) }
         assertEquals(1, activo)
+        db.close()
+    }
+
+    @Test
+    fun `de la 6 a la 7 crea impresoras y trabajos vacíos y deja los puestos como estaban`() {
+        ayudante.createDatabase(nombre, 6).apply {
+            execSQL(
+                "INSERT INTO prep_stations (id, name, printer_id, backup_printer_id, notify_bar_orders, is_kitchen) " +
+                    "VALUES ('puesto-cocina', 'Cocina', NULL, NULL, 1, 1), ('puesto-barra', 'Barra', NULL, NULL, 0, 0)",
+            )
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 7, true, MIGRACION_6_7)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(
+            listOf("puesto-barra:Barra:NULL:0", "puesto-cocina:Cocina:NULL:1"),
+            texto("SELECT id || ':' || name || ':' || COALESCE(printer_id, 'NULL') || ':' || is_kitchen FROM prep_stations ORDER BY id"),
+        )
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM printers"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM print_jobs"))
         db.close()
     }
 }

@@ -67,12 +67,16 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         FormatNameEntity::class,
         // Datos del bar (versión 5)
         IssuerVersionEntity::class,
+        // Impresión (versión 7)
+        PrinterEntity::class,
+        PrintJobEntity::class,
     ],
     // Versión 4: la cuenta guarda el nombre de su mesa (ver `MIGRACION_3_4`).
     // Versión 5: datos del bar en `issuer_versions` y emisor de cada venta (ver `MIGRACION_4_5`).
     // Versión 6: los pases se dan de baja con `courses.is_active` (ver `MIGRACION_5_6`).
+    // Versión 7: impresoras y cola de impresión (ver `MIGRACION_6_7`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -85,6 +89,7 @@ abstract class PosDatabase : RoomDatabase() {
     abstract fun outbox(): OutboxDao
     abstract fun gestion(): GestionDao
     abstract fun issuers(): IssuerDao
+    abstract fun printers(): PrinterDao
 
     companion object {
         private const val NOMBRE_BASE = "terraza.db"
@@ -123,7 +128,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // motivo del comentario de esta clase. La diferencia es que
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7)
                     .build()
                     .also { instancia = it }
             }
