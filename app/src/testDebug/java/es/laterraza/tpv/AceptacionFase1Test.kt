@@ -38,10 +38,10 @@ import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.TipoComanda
+import es.laterraza.tpv.domain.impresion.fila
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.ui.core.ticket.ANCHO_PAPEL
-import es.laterraza.tpv.ui.core.ticket.fila
 import es.laterraza.tpv.ui.core.ticket.maquetaPrecuenta
 import es.laterraza.tpv.ui.core.ticket.maquetaTicket
 import kotlinx.coroutines.flow.first
