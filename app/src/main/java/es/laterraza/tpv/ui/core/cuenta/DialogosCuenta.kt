@@ -2,8 +2,12 @@ package es.laterraza.tpv.ui.core.cuenta
 
 import android.os.SystemClock
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +45,7 @@ import es.laterraza.tpv.domain.carta.NotaRapida
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.gestion.ReglasPin
 
 /**
  * La ventana de cantidad: formato, «− n +» y un botón que dice lo que va a pasar.
@@ -228,21 +234,36 @@ fun DialogoLinea(
 /**
  * Elegir motivo de la lista cerrada y, si hace falta, escribir la nota. La
  * comprobación de la nota la hace el dominio (`MotivoAnulacion.validarNota`).
+ * Con [pidePin], el encargado pone su PIN; si falla, el diálogo sigue abierto
+ * con [errorPin] bajo el campo y conserva el motivo y la nota.
  */
 @Composable
 fun DialogoAnular(
     titulo: String,
     motivos: List<MotivoAnulacion>,
-    alAnular: (motivoId: String, nota: String?) -> Unit,
+    pidePin: Boolean,
+    errorPin: String?,
+    alAnular: (motivoId: String, nota: String?, pin: String?) -> Unit,
     alCancelar: () -> Unit,
 ) {
     var elegido by rememberSaveable { mutableStateOf<String?>(null) }
     var nota by rememberSaveable { mutableStateOf("") }
+    // El PIN no se guarda en el estado de la actividad.
+    var pin by remember { mutableStateOf("") }
+    val scroll = rememberScrollState()
+    LaunchedEffect(errorPin) {
+        if (errorPin != null) {
+            pin = ""
+            // El error queda bajo el campo, al final de la lista: se baja para que se vea.
+            scroll.animateScrollTo(scroll.maxValue)
+        }
+    }
     AlertDialog(
         onDismissRequest = alCancelar,
         title = { Text(titulo) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Con el error del PIN el diálogo no cabe: sin scroll, el campo se aplasta.
+            Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 motivos.sortedBy { it.orden }.forEach { m ->
                     val texto = if (m.exigeNota) "${m.texto} (con nota)" else m.texto
                     if (m.id == elegido) {
@@ -260,11 +281,15 @@ fun DialogoAnular(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (pidePin) CampoPinEncargado(pin, errorPin) { pin = it }
             }
         },
         confirmButton = {
             val motivo = elegido
-            TextButton(onClick = { if (motivo != null) alAnular(motivo, nota) }, enabled = motivo != null) {
+            TextButton(
+                onClick = { if (motivo != null) alAnular(motivo, nota, pin.takeIf { pidePin }) },
+                enabled = motivo != null && (!pidePin || pin.length >= ReglasPin.MINIMO),
+            ) {
                 Text("Anular")
             }
         },
@@ -272,25 +297,49 @@ fun DialogoAnular(
     )
 }
 
+/** Invitar pide siempre el PIN del encargado. */
 @Composable
-fun DialogoInvitar(linea: LineaCuenta, alInvitar: (String) -> Unit, alCancelar: () -> Unit) {
+fun DialogoInvitar(linea: LineaCuenta, errorPin: String?, alInvitar: (motivo: String, pin: String) -> Unit, alCancelar: () -> Unit) {
     var motivo by rememberSaveable { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
     AlertDialog(
         onDismissRequest = alCancelar,
         title = { Text("Invitar: ${linea.nombre}") },
         text = {
-            OutlinedTextField(
-                value = motivo,
-                onValueChange = { motivo = it.take(LIMITE_NOTA) },
-                label = { Text("Motivo") },
-                singleLine = true,
-                // Invitar no se puede deshacer: Enter solo cierra el teclado.
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = motivo,
+                    onValueChange = { motivo = it.take(LIMITE_NOTA) },
+                    label = { Text("Motivo") },
+                    singleLine = true,
+                    // Invitar no se puede deshacer: Enter solo cierra el teclado.
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                CampoPinEncargado(pin, errorPin) { pin = it }
+            }
         },
-        confirmButton = { TextButton(onClick = { alInvitar(motivo) }) { Text("Invitar") } },
+        confirmButton = {
+            TextButton(onClick = { alInvitar(motivo, pin) }, enabled = pin.length >= ReglasPin.MINIMO) { Text("Invitar") }
+        },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
+}
+
+/** Como el de Gestión: solo cifras, 6 como mucho y oculto. Enter no confirma: anular e invitar no se deshacen. */
+@Composable
+private fun CampoPinEncargado(valor: String, error: String?, alCambiar: (String) -> Unit) {
+    OutlinedTextField(
+        value = valor,
+        onValueChange = { v -> alCambiar(v.filter { it.isDigit() }.take(ReglasPin.MAXIMO)) },
+        label = { Text("PIN del encargado") },
+        singleLine = true,
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 

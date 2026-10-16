@@ -54,6 +54,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.application.cuenta.anularPideEncargado
+import es.laterraza.tpv.application.cuenta.pideEncargado
 import es.laterraza.tpv.domain.carta.Formato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
@@ -73,6 +75,7 @@ fun CuentaPantalla(
 ) {
     LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
+    val errorPin by vm.errorPin.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
 
@@ -196,36 +199,45 @@ fun CuentaPantalla(
             alCerrar = { lineaAbierta = null },
         )
     }
+    // Los diálogos de anular e invitar se cierran al terminar o con un error que no sea del PIN.
     anulandoLinea?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
         DialogoAnular(
             titulo = "Anular: ${l.nombre}",
             motivos = v.motivos,
-            alAnular = { motivoId, nota ->
+            // Se recalcula con la línea de ahora: si se envía mientras tanto, sale el campo.
+            pidePin = pideEncargado(l),
+            errorPin = errorPin,
+            alAnular = { motivoId, nota, pin -> vm.anularLinea(l.id, motivoId, nota, pin) { anulandoLinea = null } },
+            alCancelar = {
                 anulandoLinea = null
-                vm.anularLinea(l.id, motivoId, nota)
+                vm.descartarErrorPin()
             },
-            alCancelar = { anulandoLinea = null },
         )
     }
     invitando?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
         DialogoInvitar(
             linea = l,
-            alInvitar = { motivo ->
+            errorPin = errorPin,
+            alInvitar = { motivo, pin -> vm.invitar(l.id, motivo, pin) { invitando = null } },
+            alCancelar = {
                 invitando = null
-                vm.invitar(l.id, motivo)
+                vm.descartarErrorPin()
             },
-            alCancelar = { invitando = null },
         )
     }
     if (anulandoCuenta) {
         DialogoAnular(
             titulo = "Anular toda la cuenta",
             motivos = v.motivos,
-            alAnular = { motivoId, nota ->
-                anulandoCuenta = false
-                vm.anularCuenta(motivoId, nota, alAnulada)
+            pidePin = c.anularPideEncargado(),
+            errorPin = errorPin,
+            alAnular = { motivoId, nota, pin ->
+                vm.anularCuenta(motivoId, nota, pin, alCerrar = { anulandoCuenta = false }, alAnular = alAnulada)
             },
-            alCancelar = { anulandoCuenta = false },
+            alCancelar = {
+                anulandoCuenta = false
+                vm.descartarErrorPin()
+            },
         )
     }
 }

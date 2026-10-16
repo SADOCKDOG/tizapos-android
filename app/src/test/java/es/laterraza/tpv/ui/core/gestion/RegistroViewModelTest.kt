@@ -44,6 +44,16 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `una anulación con el PIN del encargado dice quién la autorizó`() = runTest {
+        e.almacenPin.pin = "1234"
+        val c = e.abrirMesa(Ejemplos.I1.id, 2).let { e.anadir(it.id, it.version, Ejemplos.CANA.id, "fmt-cana") }.let { e.enviar(it.id, it.version) }
+        e.anularLinea(c.id, c.version, c.lineas.single().id, Ejemplos.ERROR_AL_PEDIR.id, null, pin = "1234")
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals("Encargado · Autorizó: encargado", vm.lineas.value.single { it.que == "Línea anulada" }.quien)
+    }
+
+    @Test
     fun `el cierre de Gestión sale con su nombre y en minutos`() = runTest {
         e.sesion.abrir()
         CambiarCierreGestion(e.tx, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids)(15)

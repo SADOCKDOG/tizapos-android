@@ -16,7 +16,7 @@ import org.junit.Test
 
 class AnularYCobrarTest {
 
-    private val e = Escenario()
+    private val e = Escenario().apply { almacenPin.pin = PIN }
 
     /** Mesa I1 con 2 cañas y una ensalada, ya enviadas. */
     private suspend fun mesaEnviada(): Cuenta {
@@ -30,7 +30,7 @@ class AnularYCobrarTest {
     fun `anular una línea enviada avisa a cocina y queda en la auditoría`() = runTest {
         val c0 = mesaEnviada()
         val ensalada = c0.lineas.first { it.productoId == Ejemplos.ENSALADA.id }
-        val c1 = e.anularLinea(c0.id, c0.version, ensalada.id, Ejemplos.ERROR_AL_PEDIR.id, nota = null)
+        val c1 = e.anularLinea(c0.id, c0.version, ensalada.id, Ejemplos.ERROR_AL_PEDIR.id, nota = null, pin = PIN)
 
         assertEquals(Cents.of(3), c1.total())
         val aviso = e.cuentas.comandas.last()
@@ -49,7 +49,7 @@ class AnularYCobrarTest {
     @Test
     fun `un motivo que no existe no anula nada`() = runTest {
         val c = mesaEnviada()
-        esperaError<ErrorCuenta.NoEncontrado> { e.anularLinea(c.id, c.version, c.lineas.first().id, "vr-x", null) }
+        esperaError<ErrorCuenta.NoEncontrado> { e.anularLinea(c.id, c.version, c.lineas.first().id, "vr-x", null, pin = PIN) }
         assertTrue(e.auditoria.eventos.isEmpty())
     }
 
@@ -57,7 +57,7 @@ class AnularYCobrarTest {
     fun `invitar guarda el precio original en la auditoría`() = runTest {
         val c0 = mesaEnviada()
         val ensalada = c0.lineas.first { it.productoId == Ejemplos.ENSALADA.id }
-        val c1 = e.invitar(c0.id, c0.version, ensalada.id, "Cliente habitual")
+        val c1 = e.invitar(c0.id, c0.version, ensalada.id, "Cliente habitual", pin = PIN)
 
         assertEquals(Cents.of(3), c1.total())
         val evento = e.auditoria.eventos.single()
@@ -69,7 +69,7 @@ class AnularYCobrarTest {
     @Test
     fun `anular la cuenta libera la mesa`() = runTest {
         val c0 = mesaEnviada()
-        val c1 = e.anularCuenta(c0.id, c0.version, Ejemplos.OTRO.id, "Se fueron sin pedir más")
+        val c1 = e.anularCuenta(c0.id, c0.version, Ejemplos.OTRO.id, "Se fueron sin pedir más", pin = PIN)
         assertEquals(EstadoCuenta.ANULADA, c1.estado)
         assertNull(e.cuentas.abiertaDeMesa(Ejemplos.I1.id))
         assertEquals(TipoEvento.CUENTA_ANULADA, e.auditoria.eventos.single().tipo)
@@ -132,5 +132,9 @@ class AnularYCobrarTest {
         c = e.enviar(c.id, c.version)
         val cobro = e.cobrar(c.id, c.version, entregado = Cents.of(3100))
         assertTrue(cobro.avisoFacturaCompleta)
+    }
+
+    private companion object {
+        const val PIN = "1234"
     }
 }

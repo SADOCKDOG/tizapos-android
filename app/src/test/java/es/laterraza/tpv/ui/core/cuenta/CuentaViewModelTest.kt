@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -106,7 +107,7 @@ class CuentaViewModelTest {
         vm.descartarMensaje()
         vm.anadir(Ejemplos.CANA.id, "fmt-cana")
         assertTrue(vm.estado.value.hayQueCobrar)
-        vm.anularLinea(lineas().single().id, Ejemplos.ERROR_AL_PEDIR.id, nota = null)
+        vm.anularLinea(lineas().single().id, Ejemplos.ERROR_AL_PEDIR.id, nota = null, pin = null) {}
         assertFalse(vm.estado.value.hayQueCobrar)
     }
 
@@ -116,11 +117,14 @@ class CuentaViewModelTest {
         vm.anadir(Ejemplos.CANA.id, "fmt-cana")
         val linea = lineas().single().id
 
-        vm.anularLinea(linea, Ejemplos.OTRO.id, nota = null)
+        var cerrado = false
+        vm.anularLinea(linea, Ejemplos.OTRO.id, nota = null, pin = null) { cerrado = true }
         assertEquals("El motivo «Otro» exige una nota", vm.mensaje.value)
+        assertTrue("un error que no es del PIN cierra el diálogo", cerrado)
+        assertNull(vm.errorPin.value)
         assertEquals(EstadoLinea.PENDIENTE, lineas().single().estado)
 
-        vm.anularLinea(linea, Ejemplos.OTRO.id, nota = "Se derramó")
+        vm.anularLinea(linea, Ejemplos.OTRO.id, nota = "Se derramó", pin = null) {}
         assertEquals(EstadoLinea.ANULADA, lineas().single().estado)
         assertEquals(Cents.ZERO, vm.estado.value.cuenta!!.total())
     }
@@ -129,9 +133,38 @@ class CuentaViewModelTest {
     fun `invitar deja la línea a cero`() = runTest {
         abrirI1()
         vm.anadir(Ejemplos.CANA.id, "fmt-cana")
-        vm.invitar(lineas().single().id, "Cliente habitual")
+        e.almacenPin.pin = "1234"
+        var cerrado = false
+        vm.invitar(lineas().single().id, "Cliente habitual", pin = "1234") { cerrado = true }
+        assertTrue(cerrado)
         assertTrue(lineas().single().esInvitacion)
         assertEquals(Cents.ZERO, vm.estado.value.cuenta!!.total())
+    }
+
+    @Test
+    fun `con el PIN incorrecto el diálogo sigue abierto y el error sale en el campo`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        e.almacenPin.pin = "1234"
+        var cerrado = false
+        vm.invitar(lineas().single().id, "Cliente habitual", pin = "0000") { cerrado = true }
+        assertFalse(cerrado)
+        assertNotNull(vm.errorPin.value)
+        assertNull(vm.mensaje.value)
+        assertFalse(lineas().single().esInvitacion)
+
+        vm.descartarErrorPin()
+        assertNull(vm.errorPin.value)
+    }
+
+    @Test
+    fun `sin PIN creado el diálogo sigue abierto y pide crearlo`() = runTest {
+        abrirI1()
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        var cerrado = false
+        vm.invitar(lineas().single().id, "Cliente habitual", pin = "1234") { cerrado = true }
+        assertFalse(cerrado)
+        assertEquals("Crea antes el PIN del encargado en Gestión", vm.errorPin.value)
     }
 
     @Test
@@ -162,7 +195,7 @@ class CuentaViewModelTest {
         val id = abrirI1()
         vm.anadir(Ejemplos.CANA.id, "fmt-cana")
         var volvio = false
-        vm.anularCuenta(Ejemplos.ERROR_AL_PEDIR.id, nota = null) { volvio = true }
+        vm.anularCuenta(Ejemplos.ERROR_AL_PEDIR.id, nota = null, pin = null, alCerrar = {}) { volvio = true }
         assertTrue(volvio)
         assertEquals(EstadoCuenta.ANULADA, e.cuenta(id).estado)
     }

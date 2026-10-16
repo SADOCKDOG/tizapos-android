@@ -2,9 +2,12 @@ package es.laterraza.tpv.domain.gestion
 
 /** Formato del PIN del encargado (especificación, §4). */
 object ReglasPin {
+    const val MINIMO = 4
+    const val MAXIMO = 6
+
     fun errorDeFormato(pin: String): String? = when {
         !pin.all { it in '0'..'9' } -> "Solo cifras"
-        pin.length !in 4..6 -> "Entre 4 y 6 cifras"
+        pin.length !in MINIMO..MAXIMO -> "Entre 4 y 6 cifras"
         else -> null
     }
 }
