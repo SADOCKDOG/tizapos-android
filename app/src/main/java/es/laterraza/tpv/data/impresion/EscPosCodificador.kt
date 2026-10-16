@@ -23,7 +23,7 @@ internal val TABLA_PC858_ALTA: String =
         "└┴┬├─┼ãÃ╚╔╩╦╠═╬¤" +
         "ðÐÊËÈ€ÍÎÏ┘┌█▄¦Ì▀" +
         "ÓßÔÒõÕµþÞÚÛÙýÝ¯´" +
-        "­±‗¾¶§÷¸°¨·¹³²■ "
+                "\u00AD±‗¾¶§÷¸°¨·¹³²■\u00A0"
 
 /**
  * ESC/POS para la TM-m30III y la TM-U220IIB (§6.1): `ESC @`, `ESC t 19`,

@@ -68,6 +68,12 @@ class EscPosCodificadorTest {
     }
 
     @Test
+    fun `el último hueco de la tabla es el espacio duro y el guion blando de 0xF0`() {
+        assertEquals(0xFF, byteDe('\u00A0').toInt() and 0xFF)
+        assertEquals(0xF0, byteDe('\u00AD').toInt() and 0xFF)
+    }
+
+    @Test
     fun `lo que no está en PC858 se cambia por un solo carácter`() {
         assertEquals('\'', transliterar('’'))
         assertEquals('\'', transliterar('‘'))
