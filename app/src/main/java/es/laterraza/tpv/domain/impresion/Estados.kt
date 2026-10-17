@@ -1,0 +1,31 @@
+package es.laterraza.tpv.domain.impresion
+
+/** Lo que contesta la impresora a `DLE EOT`. */
+enum class EstadoImpresora(val texto: String) {
+    LISTA("Lista"),
+    SIN_PAPEL("Sin papel"),
+    TAPA_ABIERTA("Tapa abierta"),
+    CON_ERROR("Con error"),
+    SIN_RESPUESTA("Sin respuesta"),
+}
+
+/** Cómo acabó un envío. OK quiere decir que la impresora aceptó los bytes. */
+enum class ResultadoEnvio(val texto: String) {
+    OK("Impreso"),
+    NO_CONECTA("No conecta"),
+    TIEMPO_AGOTADO("No responde a tiempo"),
+    CORTADO("Conexión cortada"),
+    SIN_PAPEL("Sin papel"),
+    TAPA_ABIERTA("Tapa abierta"),
+    CON_ERROR("Con error"),
+}
+
+/** La última prueba de una impresora, para enseñarla en su ficha. */
+data class ResultadoPrueba(val estado: EstadoImpresora, val envio: ResultadoEnvio) {
+    val bien: Boolean get() = envio == ResultadoEnvio.OK
+}
+
+/** Lo que enseña Gestión › Impresoras: todas, y cuál es la de caja. */
+data class ImpresorasGestion(val impresoras: List<Impresora>, val cajaId: String?) {
+    val caja: Impresora? get() = impresoras.firstOrNull { it.id == cajaId }
+}

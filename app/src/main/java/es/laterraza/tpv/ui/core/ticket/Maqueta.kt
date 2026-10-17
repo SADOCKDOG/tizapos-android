@@ -3,6 +3,7 @@ package es.laterraza.tpv.ui.core.ticket
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.emisor.cabeceraTicket
+import es.laterraza.tpv.domain.impresion.fila
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.DesgloseIva
 import es.laterraza.tpv.domain.venta.Venta
@@ -64,13 +65,6 @@ fun maquetaPrecuenta(
     pie(cuenta.total(), cuenta.desgloseIva(), ancho)
     add("")
     add(centrado(NO_ES_FACTURA, ancho))
-}
-
-/** Texto a la izquierda e importe a la derecha; el texto se corta si no cabe. */
-internal fun fila(izq: String, der: String, ancho: Int): String {
-    val hueco = ancho - der.length - 1
-    val texto = if (izq.length > hueco) izq.take(hueco - 1) + "…" else izq
-    return texto.padEnd(ancho - der.length) + der
 }
 
 private const val NO_ES_FACTURA = "*** NO ES FACTURA ***"

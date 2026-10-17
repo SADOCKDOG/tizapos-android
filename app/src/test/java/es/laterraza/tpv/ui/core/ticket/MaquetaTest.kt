@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.emisor.SIN_DATOS_FISCALES
+import es.laterraza.tpv.domain.impresion.fila
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.test.runTest

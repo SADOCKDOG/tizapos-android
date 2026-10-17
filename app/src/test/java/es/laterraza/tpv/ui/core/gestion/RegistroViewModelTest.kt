@@ -11,6 +11,9 @@ import org.junit.Assert.assertNotEquals
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarPlato
+import es.laterraza.tpv.application.impresion.ElegirImpresoraCaja
+import es.laterraza.tpv.application.impresion.GuardarImpresora
+import es.laterraza.tpv.domain.impresion.BorradorImpresora
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.resumen
 import es.laterraza.tpv.domain.Ejemplos
@@ -207,5 +210,25 @@ class RegistroViewModelTest {
         assertEquals("Nombre: Pizzas", cambio.antes)
         assertEquals("Nombre: Pastas", cambio.despues)
         assertEquals("Nombre: Pizzas", alta.despues)
+    }
+
+    @Test
+    fun `la impresora de caja sale con su nombre y los de las impresoras`() = runTest {
+        e.sesion.abrir()
+        val guardar = GuardarImpresora(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids)
+        guardar(null, BorradorImpresora("Barra", "192.168.1.50", "9100", 48))
+        e.reloj.ts += 60_000
+        val cocina = guardar(null, BorradorImpresora("Cocina", "192.168.1.51", "9100", 40))
+        e.reloj.ts += 60_000
+        ElegirImpresoraCaja(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids)(cocina)
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals("Ajuste cambiado", l[0].que)
+        assertEquals("Impresora de caja", l[0].sobre)
+        assertEquals("Barra", l[0].antes)
+        assertEquals("Cocina", l[0].despues)
+        assertEquals("Impresora nueva", l[1].que)
+        assertEquals("Cocina", l[1].sobre)
     }
 }

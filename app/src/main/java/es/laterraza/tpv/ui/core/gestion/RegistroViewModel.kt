@@ -60,12 +60,19 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.PASE_MOVIDO -> "Pase movido"
     TipoEvento.PASE_BAJA -> "Pase dado de baja"
     TipoEvento.PASE_RECUPERADO -> "Pase recuperado"
+    TipoEvento.IMPRESORA_CREADA -> "Impresora nueva"
+    TipoEvento.IMPRESORA_CAMBIADA -> "Impresora cambiada"
+    TipoEvento.IMPRESORA_BAJA -> "Impresora dada de baja"
+    TipoEvento.IMPRESORA_RECUPERADA -> "Impresora recuperada"
+    TipoEvento.CAJON_ABIERTO -> "Cajón abierto"
+    TipoEvento.TICKET_REIMPRESO -> "Ticket reimpreso"
     else -> tipo
 }
 
 private fun nombreDeAjuste(clave: String): String = when (clave) {
     Ajuste.CAMAREROS_MARCAN_AGOTADO -> "Camareros marcan agotados"
     Ajuste.CIERRE_GESTION_MIN -> "Cierre de Gestión sin uso"
+    Ajuste.IMPRESORA_CAJA -> "Impresora de caja"
     else -> clave
 }
 
@@ -126,7 +133,9 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             }
             TipoEvento.AJUSTE_CAMBIADO -> {
                 sobre = nombreDeAjuste(ev.entidadId)
-                if (ev.entidadId == Ajuste.CIERRE_GESTION_MIN) {
+                if (ev.entidadId == Ajuste.IMPRESORA_CAJA) {
+                    // Antes y después ya son nombres de impresora.
+                } else if (ev.entidadId == Ajuste.CIERRE_GESTION_MIN) {
                     antes = antes?.let { "$it min" }
                     despues = despues?.let { "$it min" }
                 } else {
