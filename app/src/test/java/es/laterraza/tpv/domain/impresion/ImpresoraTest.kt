@@ -22,7 +22,7 @@ class ImpresoraTest {
     fun `una IP de red local es 10, 172 de 16 a 31 o 192 168`() {
         listOf("10.0.0.1", "10.255.255.254", "172.16.0.1", "172.31.255.1", "192.168.1.50", "192.168.0.1")
             .forEach { assertTrue(it, esIpPrivada(it)) }
-        listOf("92.168.1.113", "8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.1.1", "11.0.0.1", "127.0.0.1", "0.0.0.0", "192.168.1")
+        listOf("203.0.113.5", "8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.1.1", "11.0.0.1", "127.0.0.1", "0.0.0.0", "192.168.1")
             .forEach { assertFalse(it, esIpPrivada(it)) }
     }
 
@@ -30,7 +30,7 @@ class ImpresoraTest {
     fun `el alta no admite una IP fuera de la red local`() {
         assertEquals(
             "Esa IP no es de la red del bar: empieza por 192.168., 10. o 172.16 a 172.31.",
-            errores(BorradorImpresora("Barra", "92.168.1.113", "9100", 48))["host"],
+            errores(BorradorImpresora("Barra", "203.0.113.5", "9100", 48))["host"],
         )
         assertEquals("Escribe una IP como 192.168.1.50", errores(BorradorImpresora("Barra", "92.168.1", "9100", 48))["host"])
     }
