@@ -9,10 +9,12 @@ import es.laterraza.tpv.application.FakeImpresoras
 import es.laterraza.tpv.application.FakePrinterPort
 import es.laterraza.tpv.application.FakeTrabajos
 import es.laterraza.tpv.application.FakeTransaccion
+import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.TipoComanda
 import es.laterraza.tpv.domain.impresion.Bloque
 import es.laterraza.tpv.domain.impresion.DatosComanda
+import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.Impresora
@@ -23,6 +25,7 @@ import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
@@ -102,14 +105,51 @@ class ColaImpresionTest {
         }
     }
 
-    private fun TestScope.arrancar(p: PrinterPort = puerto, t: PrintJobRepository = trabajos) {
-        val cola = ColaImpresion(
-            FakeTransaccion(), t, impresoras, catalogo, ajustes, codificador, p,
-            RelojVirtual(testScheduler), ZoneId.of("Europe/Madrid"),
-        )
-        backgroundScope.launch { cola.arrancar() }
-        runCurrent()
+    /** Un repositorio cuyas lecturas lanzan tantas veces como se pida. */
+    private inner class TrabajosQueFallan : PrintJobRepository by trabajos {
+        var fallosPendientes = 0
+        var fallosPorId = 0
+        override suspend fun pendientes(): List<TrabajoImpresion> {
+            if (fallosPendientes > 0) {
+                fallosPendientes--
+                throw IllegalStateException("base bloqueada")
+            }
+            return trabajos.pendientes()
+        }
+
+        override suspend fun trabajoPorId(id: String): TrabajoImpresion? {
+            if (fallosPorId > 0) {
+                fallosPorId--
+                throw IllegalStateException("base bloqueada")
+            }
+            return trabajos.trabajoPorId(id)
+        }
     }
+
+    /** Un repositorio cuyo próximo `trabajoPorId()` se queda esperando hasta que se abra su puerta. */
+    private inner class TrabajosQueSeQuedan : PrintJobRepository by trabajos {
+        var puerta: CompletableDeferred<Unit>? = null
+        override suspend fun trabajoPorId(id: String): TrabajoImpresion? {
+            val p = puerta
+            puerta = null
+            p?.await()
+            return trabajos.trabajoPorId(id)
+        }
+    }
+
+    private fun TestScope.cola(p: PrinterPort = puerto, t: PrintJobRepository = trabajos, tx: Transaccion = FakeTransaccion()) = ColaImpresion(
+        tx, t, impresoras, catalogo, ajustes, codificador, p,
+        RelojVirtual(testScheduler), ZoneId.of("Europe/Madrid"),
+    )
+
+    private fun TestScope.lanzar(cola: ColaImpresion): Job {
+        val j = backgroundScope.launch { cola.arrancar() }
+        runCurrent()
+        return j
+    }
+
+    private fun TestScope.arrancar(p: PrinterPort = puerto, t: PrintJobRepository = trabajos, tx: Transaccion = FakeTransaccion()): Job =
+        lanzar(cola(p, t, tx))
 
     @Test
     fun `va a la impresora del puesto y marca la comanda`() = runTest {
@@ -394,5 +434,53 @@ class ColaImpresionTest {
         runCurrent()
         assertEquals(1, puerto.envios.size)
         assertEquals(cocina.id, trabajos.trabajo("pj-1").impresoEnId)
+    }
+
+    @Test
+    fun `si leer los pendientes falla una vez la cola sigue imprimiendo`() = runTest {
+        conImpresoras(caja, cocina)
+        val t = TrabajosQueFallan().apply { fallosPendientes = 1 }
+        arrancar(t = t)
+        encolar("pj-1", "c1")
+        runCurrent()
+        advanceTimeBy(ESPERA_AVERIA_MS); runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        encolar("pj-2", "c2", creado = Ejemplos.T0 + 1, numero = 2)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-2").estado)
+    }
+
+    @Test
+    fun `si releer el trabajo falla una vez el trabajo no queda atascado`() = runTest {
+        conImpresoras(caja, cocina)
+        val t = TrabajosQueFallan().apply { fallosPorId = 1 }
+        arrancar(t = t)
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        advanceTimeBy(ESPERA_AVERIA_MS); runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(1, puerto.envios.size)
+        encolar("pj-2", "c2", creado = Ejemplos.T0 + 1, numero = 2)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-2").estado)
+    }
+
+    @Test
+    fun `al cancelar con un trabajo reclamado y volver a arrancar se imprime`() = runTest {
+        conImpresoras(caja, cocina)
+        val t = TrabajosQueSeQuedan().apply { puerta = CompletableDeferred() }
+        val c = cola(t = t)
+        val primera = lanzar(c)
+        // Cocina reclama pj-1 y se queda releyéndolo.
+        encolar("pj-1", "c1")
+        runCurrent()
+        primera.cancel()
+        runCurrent()
+        assertTrue(puerto.envios.isEmpty())
+        lanzar(c)
+        advanceTimeBy(ESPERA_AVERIA_MS); runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(1, puerto.envios.size)
     }
 }

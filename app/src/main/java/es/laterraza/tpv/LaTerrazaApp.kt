@@ -5,13 +5,17 @@ import android.util.Log
 import dagger.hilt.android.HiltAndroidApp
 import es.laterraza.tpv.application.impresion.ColaImpresion
 import es.laterraza.tpv.data.seed.Inicializador
+import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
 import javax.inject.Inject
 import javax.inject.Provider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
@@ -50,14 +54,22 @@ class LaTerrazaApp : Application() {
                 throw e
             }
         }
-        // La cola necesita la base abierta; si se para, que quede en el log y la caja siga.
+        // La cola necesita la base abierta. Si se para, queda en el log y se vuelve a arrancar: la caja sigue.
         alcance.launch {
             try {
                 datosListos.await()
-                cola.get().arrancar()
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                Log.e("LaTerrazaApp", "La cola de impresión se ha parado", e)
+                if (e is CancellationException) throw e
+                return@launch // Ya está en el registro.
+            }
+            while (isActive) {
+                try {
+                    cola.get().arrancar { e -> Log.w("ColaImpresion", "Error en la cola de impresión; se reintenta", e) }
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.e("LaTerrazaApp", "La cola de impresión se ha parado; se vuelve a arrancar", e)
+                }
+                delay(ESPERA_AVERIA_MS)
             }
         }
     }

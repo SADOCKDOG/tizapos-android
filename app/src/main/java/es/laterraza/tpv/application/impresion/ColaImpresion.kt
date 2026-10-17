@@ -21,6 +21,7 @@ import es.laterraza.tpv.domain.impresion.maquetaComanda
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.ZoneId
@@ -57,36 +58,62 @@ class ColaImpresion @Inject constructor(
 
     private suspend fun contexto() = Contexto(impresoras.todas(), catalogo.puestos(), ajustes.valor(Ajuste.IMPRESORA_CAJA))
 
-    /** No vuelve mientras no se cancele. */
-    suspend fun arrancar(): Unit = coroutineScope {
+    /**
+     * No vuelve mientras no se cancele. Un error de la base no la para: se pasa a [alFallar],
+     * se espera [ESPERA_AVERIA_MS] y se sigue.
+     */
+    suspend fun arrancar(alFallar: (Exception) -> Unit = {}): Unit = coroutineScope {
+        // Lo que quedó reclamado en un arranque cancelado ya no está en ninguna impresora.
+        enCurso.clear()
         val canales = ConcurrentHashMap<String, Channel<Unit>>()
         fun despertar() = canales.values.forEach { it.trySend(Unit) }
 
         launch {
-            impresoras.observar().collect { lista ->
-                for (i in lista) {
-                    if (!i.activa || canales.containsKey(i.id)) continue
-                    val canal = Channel<Unit>(Channel.CONFLATED)
-                    canales[i.id] = canal
-                    launch { atender(i.id, canal) }
+            siempre(alFallar) {
+                impresoras.observar().collect { lista ->
+                    for (i in lista) {
+                        if (!i.activa || canales.containsKey(i.id)) continue
+                        val canal = Channel<Unit>(Channel.CONFLATED)
+                        canales[i.id] = canal
+                        launch { atender(i.id, canal, alFallar) }
+                    }
+                    despertar()
                 }
-                despertar()
             }
         }
         // Cambiar la impresora de caja puede mandar un trabajo a otra impresora.
-        launch { ajustes.observar(Ajuste.IMPRESORA_CAJA).collect { despertar() } }
-        trabajos.observarPendientes().collect { pendientes ->
-            val c = contexto()
-            // §4.4: sin impresora, fallido y sin reintento automático.
-            for (t in pendientes) if (c.destinoDe(t) == null) trabajos.actualizar(t.fallido(SIN_IMPRESORA))
-            despertar()
+        launch { siempre(alFallar) { ajustes.observar(Ajuste.IMPRESORA_CAJA).collect { despertar() } } }
+        siempre(alFallar) {
+            trabajos.observarPendientes().collect { pendientes ->
+                val c = contexto()
+                // §4.4: sin impresora, fallido y sin reintento automático.
+                for (t in pendientes) if (c.destinoDe(t) == null) trabajos.actualizar(t.fallido(SIN_IMPRESORA))
+                despertar()
+            }
+        }
+    }
+
+    /** Repite [bloque] sin fin: si lanza, lo pasa a [alFallar], espera y vuelve a empezar. */
+    private suspend fun siempre(alFallar: (Exception) -> Unit, bloque: suspend () -> Unit) {
+        while (true) aguantando(alFallar, bloque)
+    }
+
+    /** Ejecuta [bloque]; un error que no sea cancelar se pasa a [alFallar] y se espera [ESPERA_AVERIA_MS]. */
+    private suspend fun aguantando(alFallar: (Exception) -> Unit, bloque: suspend () -> Unit) {
+        try {
+            bloque()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            alFallar(e)
+            delay(ESPERA_AVERIA_MS)
         }
     }
 
     /** Atiende una impresora. Si está de baja, espera a que la recuperen. */
-    private suspend fun atender(id: String, canal: Channel<Unit>) {
+    private suspend fun atender(id: String, canal: Channel<Unit>, alFallar: (Exception) -> Unit) {
         var averia: Averia? = null
-        while (true) {
+        while (true) aguantando(alFallar) {
             val impresora = impresoras.impresora(id)?.takeIf { it.activa }
             val siguiente = impresora?.let { reclamarSiguiente(id) }
             when {
@@ -113,8 +140,14 @@ class ColaImpresion @Inject constructor(
         val c = contexto()
         for (candidato in trabajos.pendientes()) {
             if (c.destinoDe(candidato)?.id != id || !enCurso.add(candidato.id)) continue
-            val actual = trabajos.trabajoPorId(candidato.id)
-            if (actual != null && actual.estado == EstadoTrabajo.PENDIENTE && contexto().destinoDe(actual)?.id == id) return actual
+            val vale = try {
+                trabajos.trabajoPorId(candidato.id)
+                    ?.takeIf { it.estado == EstadoTrabajo.PENDIENTE && contexto().destinoDe(it)?.id == id }
+            } catch (e: Throwable) {
+                enCurso -= candidato.id
+                throw e
+            }
+            if (vale != null) return vale
             enCurso -= candidato.id
         }
         return null
