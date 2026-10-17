@@ -144,6 +144,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                     despues = siNo(despues)
                 }
             }
+            TipoEvento.PUESTO_CAMBIADO -> sobre = d["puesto"]
             TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO -> {
                 d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }
             }
