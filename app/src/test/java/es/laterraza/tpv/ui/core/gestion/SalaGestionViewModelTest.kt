@@ -130,7 +130,7 @@ class SalaGestionViewModelTest {
 
         vm.elegirImpresoras(Ejemplos.COCINA.id, idCocina, idCocina)
         advanceUntilIdle()
-        assertEquals("La principal y el respaldo no pueden ser la misma", vm.mensaje.value)
+        assertEquals("La principal y el respaldo no pueden ser la misma impresora", vm.mensaje.value)
         val intacto = vm.estado.value.puestos.single { it.id == Ejemplos.COCINA.id }
         assertEquals(idCocina, intacto.impresoraId)
         assertEquals(idBarra, intacto.respaldoId)

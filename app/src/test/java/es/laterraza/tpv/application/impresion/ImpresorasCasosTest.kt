@@ -262,6 +262,10 @@ class ImpresorasCasosTest {
         assertEquals("Cocina", ev.datos["puesto"])
         assertEquals("Principal: ninguna · Respaldo: ninguna", ev.datos["antes"])
         assertEquals("Principal: Cocina · Respaldo: Barra", ev.datos["despues"])
+        assertEquals("", ev.datos["principalAntesId"])
+        assertEquals("", ev.datos["respaldoAntesId"])
+        assertEquals(idCocina, ev.datos["principalId"])
+        assertEquals(idBarra, ev.datos["respaldoId"])
     }
 
     @Test
@@ -273,13 +277,20 @@ class ImpresorasCasosTest {
         assertEquals(eventos, e.auditoria.eventos.size)
         elegirPuesto(Ejemplos.COCINA.id, null, null)
         assertNull(puesto(Ejemplos.COCINA.id).impresoraId)
+        // Quitada se distingue de no tocada: las cuatro claves van siempre.
+        val ev = e.auditoria.eventos.last()
+        assertEquals(idCocina, ev.datos["principalAntesId"])
+        assertEquals("", ev.datos["respaldoAntesId"])
+        assertEquals("", ev.datos["principalId"])
+        assertEquals("", ev.datos["respaldoId"])
     }
 
     @Test
     fun `no vale una de baja, la misma dos veces ni un puesto que no existe`() = runTest {
         guardar(null, barra)
         val idCocina = guardar(null, cocina)
-        esperaError<ErrorCuenta.TransicionInvalida> { elegirPuesto(Ejemplos.COCINA.id, idCocina, idCocina) }
+        val misma = esperaError<ErrorCuenta.TransicionInvalida> { elegirPuesto(Ejemplos.COCINA.id, idCocina, idCocina) }
+        assertEquals("La principal y el respaldo no pueden ser la misma impresora", misma.message)
         baja(idCocina)
         esperaError<ErrorCuenta.TransicionInvalida> { elegirPuesto(Ejemplos.COCINA.id, idCocina, null) }
         esperaError<ErrorCuenta.NoEncontrado> { elegirPuesto(Ejemplos.COCINA.id, "imp-x", null) }

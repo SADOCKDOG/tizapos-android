@@ -175,7 +175,7 @@ class ElegirImpresorasPuesto @Inject constructor(
             if (!i.activa && id != actual) throw ErrorCuenta.TransicionInvalida("Esa impresora está dada de baja")
         }
         if (principalId != null && principalId == respaldoId) {
-            throw ErrorCuenta.TransicionInvalida("La principal y el respaldo no pueden ser la misma")
+            throw ErrorCuenta.TransicionInvalida("La principal y el respaldo no pueden ser la misma impresora")
         }
         if (puesto.impresoraId == principalId && puesto.respaldoId == respaldoId) return@ejecutar
         val antes = fichaPuesto(puesto.impresoraId, puesto.respaldoId)
@@ -185,8 +185,11 @@ class ElegirImpresorasPuesto @Inject constructor(
             put("puesto", puesto.nombre)
             put("antes", antes)
             put("despues", despues)
-            principalId?.let { put("principalId", it) }
-            respaldoId?.let { put("respaldoId", it) }
+            // Siempre las cuatro, con "" para ninguna: así se distingue «quitada» de «no tocada».
+            put("principalAntesId", puesto.impresoraId.orEmpty())
+            put("respaldoAntesId", puesto.respaldoId.orEmpty())
+            put("principalId", principalId.orEmpty())
+            put("respaldoId", respaldoId.orEmpty())
         }
         auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.PUESTO_CAMBIADO, TipoEntidad.PUESTO, puestoId, datos))
     }
