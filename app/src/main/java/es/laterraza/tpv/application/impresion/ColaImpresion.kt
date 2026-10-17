@@ -124,7 +124,7 @@ class ColaImpresion @Inject constructor(
                     withTimeoutOrNull(siguiente.siguienteIntentoTs - reloj.ahora()) { canal.receive() }
                 }
                 else -> try {
-                    averia = procesar(siguiente, impresora, averia?.takeIf { it.first == siguiente.id })
+                    averia = procesar(siguiente, impresora, averia?.takeIf { it.first == siguiente.id }, alFallar)
                 } finally {
                     enCurso -= siguiente.id
                 }
@@ -154,7 +154,7 @@ class ColaImpresion @Inject constructor(
     }
 
     /** Devuelve la avería que sigue abierta, o null. */
-    private suspend fun procesar(t: TrabajoImpresion, impresora: Impresora, averia: Averia?): Averia? {
+    private suspend fun procesar(t: TrabajoImpresion, impresora: Impresora, averia: Averia?, alFallar: (Exception) -> Unit): Averia? {
         try {
             val documento = documento(t, impresora.columnas) ?: return null
             when (val estado = puerto.estado(impresora)) {
@@ -166,11 +166,7 @@ class ColaImpresion @Inject constructor(
             val r = puerto.enviar(impresora, codificador.codificar(documento, impresora.columnas))
             return when (r) {
                 ResultadoEnvio.OK -> {
-                    val ahora = reloj.ahora()
-                    tx.ejecutar {
-                        trabajos.actualizar(t.impreso(impresora.id, ahora))
-                        trabajos.marcarComandaImpresa(t.origenId, ahora)
-                    }
+                    marcarImpreso(t, impresora.id, reloj.ahora(), alFallar)
                     null
                 }
                 ResultadoEnvio.SIN_PAPEL, ResultadoEnvio.TAPA_ABIERTA, ResultadoEnvio.CON_ERROR -> aplazarPorAveria(t, r.texto, averia)
@@ -185,6 +181,27 @@ class ColaImpresion @Inject constructor(
         } catch (e: Exception) {
             trabajos.actualizar(t.fallido(e.message ?: "Error al imprimir"))
             return null
+        }
+    }
+
+    /**
+     * El papel ya ha salido: si la base falla, se reintenta el marcado sin volver a enviar.
+     * No lanza (salvo al cancelar), así que el trabajo nunca queda FALLIDO por esto.
+     */
+    private suspend fun marcarImpreso(t: TrabajoImpresion, impresoraId: String, ts: Long, alFallar: (Exception) -> Unit) {
+        while (true) {
+            try {
+                tx.ejecutar {
+                    trabajos.actualizar(t.impreso(impresoraId, ts))
+                    trabajos.marcarComandaImpresa(t.origenId, ts)
+                }
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                alFallar(e)
+                delay(ESPERA_AVERIA_MS)
+            }
         }
     }
 

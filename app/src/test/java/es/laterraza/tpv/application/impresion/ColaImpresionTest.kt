@@ -137,6 +137,17 @@ class ColaImpresionTest {
         }
     }
 
+    /** Una transacción que lanza las primeras [fallos] veces, sin ejecutar nada. */
+    private class TransaccionQueFalla(var fallos: Int) : Transaccion {
+        override suspend fun <T> ejecutar(bloque: suspend () -> T): T {
+            if (fallos > 0) {
+                fallos--
+                throw IllegalStateException("base bloqueada")
+            }
+            return bloque()
+        }
+    }
+
     private fun TestScope.cola(p: PrinterPort = puerto, t: PrintJobRepository = trabajos, tx: Transaccion = FakeTransaccion()) = ColaImpresion(
         tx, t, impresoras, catalogo, ajustes, codificador, p,
         RelojVirtual(testScheduler), ZoneId.of("Europe/Madrid"),
@@ -481,6 +492,22 @@ class ColaImpresionTest {
         lanzar(c)
         advanceTimeBy(ESPERA_AVERIA_MS); runCurrent()
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(1, puerto.envios.size)
+    }
+
+    @Test
+    fun `si falla marcarlo impreso tras imprimir no queda fallido ni se reenvía`() = runTest {
+        conImpresoras(caja, cocina)
+        arrancar(tx = TransaccionQueFalla(1))
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        advanceTimeBy(ESPERA_AVERIA_MS); runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.IMPRESO, t.estado)
+        assertEquals(Ejemplos.T0, t.impresoTs)
+        assertEquals(Ejemplos.T0, trabajos.comandasImpresas["c1"])
+        advanceTimeBy(60_000); runCurrent()
         assertEquals(1, puerto.envios.size)
     }
 }
