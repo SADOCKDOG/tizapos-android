@@ -336,6 +336,11 @@ class FakeGestionCarta(catalogo: FakeCatalogo) : GestionCartaRepository {
         val activo = c.platos.firstOrNull { it.producto.id == p.id }?.activo ?: true
         flujo.value = c.copy(platos = c.platos.filter { it.producto.id != p.id } + PlatoGestion(p, activo))
     }
+    override suspend fun cambiarImpresorasPuesto(id: String, principal: String?, respaldo: String?) {
+        val c = flujo.value
+        check(c.puestos.any { it.id == id }) { "puesto que no existe: $id" }
+        flujo.value = c.copy(puestos = c.puestos.map { if (it.id == id) it.copy(impresoraId = principal, respaldoId = respaldo) else it })
+    }
     override suspend fun guardarFamilia(f: Familia) {
         val c = flujo.value
         val activa = c.familias.firstOrNull { it.familia.id == f.id }?.activa ?: true

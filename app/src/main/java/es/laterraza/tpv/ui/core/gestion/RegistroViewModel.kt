@@ -64,6 +64,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.IMPRESORA_CAMBIADA -> "Impresora cambiada"
     TipoEvento.IMPRESORA_BAJA -> "Impresora dada de baja"
     TipoEvento.IMPRESORA_RECUPERADA -> "Impresora recuperada"
+    TipoEvento.PUESTO_CAMBIADO -> "Puesto cambiado"
     TipoEvento.CAJON_ABIERTO -> "Cajón abierto"
     TipoEvento.TICKET_REIMPRESO -> "Ticket reimpreso"
     else -> tipo

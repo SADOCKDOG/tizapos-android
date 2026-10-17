@@ -12,6 +12,7 @@ import es.laterraza.tpv.application.impresion.GuardarImpresora
 import es.laterraza.tpv.application.impresion.BajaImpresora
 import es.laterraza.tpv.application.impresion.RecuperarImpresora
 import es.laterraza.tpv.application.impresion.ElegirImpresoraCaja
+import es.laterraza.tpv.application.impresion.ElegirImpresorasPuesto
 import es.laterraza.tpv.application.impresion.ImprimirPrueba
 import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.application.gestion.CrearPin
@@ -94,4 +95,5 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     recuperarImpresora = RecuperarImpresora(e.tx, e.impresoras, e.sesion, e.auditoria, e.reloj, e.ids),
     elegirImpresoraCaja = ElegirImpresoraCaja(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
     imprimirPrueba = ImprimirPrueba(e.impresoras, e.impresion, e.codificador, e.reloj, e.zona, e.sesion),
+    elegirImpresorasPuesto = ElegirImpresorasPuesto(e.tx, e.gestionCarta, e.impresoras, e.sesion, e.auditoria, e.reloj, e.ids),
 )
