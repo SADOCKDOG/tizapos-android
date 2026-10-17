@@ -1,0 +1,300 @@
+package es.laterraza.tpv.application.impresion
+
+import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.FakeAjustes
+import es.laterraza.tpv.application.FakeCatalogo
+import es.laterraza.tpv.application.FakeCodificador
+import es.laterraza.tpv.application.FakeImpresoras
+import es.laterraza.tpv.application.FakePrinterPort
+import es.laterraza.tpv.application.FakeTrabajos
+import es.laterraza.tpv.application.FakeTransaccion
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.TipoComanda
+import es.laterraza.tpv.domain.impresion.Bloque
+import es.laterraza.tpv.domain.impresion.DatosComanda
+import es.laterraza.tpv.domain.impresion.EstadoImpresora
+import es.laterraza.tpv.domain.impresion.EstadoTrabajo
+import es.laterraza.tpv.domain.impresion.Impresora
+import es.laterraza.tpv.domain.impresion.LineaPapel
+import es.laterraza.tpv.domain.impresion.ResultadoEnvio
+import es.laterraza.tpv.domain.impresion.SIN_IMPRESORA
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.TrabajoImpresion
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneId
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ColaImpresionTest {
+
+    /** El reloj avanza con el tiempo virtual del test. */
+    private class RelojVirtual(private val s: TestCoroutineScheduler) : Clock {
+        override fun ahora(): Long = Ejemplos.T0 + s.currentTime
+        override fun inicioDelDia(ts: Long): Long = ts - ts % 86_400_000L
+    }
+
+    private val caja = Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = true, creadaTs = Ejemplos.T0)
+    private val cocina = Impresora("imp-cocina", "Cocina", "192.168.1.51", columnas = 40, tieneCajon = false, creadaTs = Ejemplos.T0)
+
+    private val trabajos = FakeTrabajos()
+    private val impresoras = FakeImpresoras()
+    private val ajustes = FakeAjustes()
+    private val puerto = FakePrinterPort()
+    private val codificador = FakeCodificador()
+    private val catalogo = FakeCatalogo(
+        puestos = mapOf(
+            Ejemplos.COCINA.id to Ejemplos.COCINA.copy(impresoraId = cocina.id),
+            Ejemplos.PUESTO_BARRA.id to Ejemplos.PUESTO_BARRA,
+        ),
+    )
+
+    private fun conImpresoras(vararg l: Impresora, cajaId: String? = caja.id) {
+        impresoras.flujo.value = l.toList()
+        cajaId?.let { ajustes.flujo.value = ajustes.flujo.value + (Ajuste.IMPRESORA_CAJA to it) }
+    }
+
+    private fun datos(numero: Int) = DatosComanda(
+        TipoComanda.COMANDA, "Cocina", numero, Ejemplos.T0, mesa = "I1",
+        lineas = listOf(LineaPapel("Primeros", 2, "Ensalada mixta", "Unidad", 1, marchadaTs = Ejemplos.T0)),
+    )
+
+    private suspend fun encolar(id: String, origen: String, puestoId: String? = Ejemplos.COCINA.id, tipo: TipoTrabajo = TipoTrabajo.COMANDA, creado: Long = Ejemplos.T0, numero: Int = 1) {
+        trabajos.datos[origen] = datos(numero)
+        trabajos.insertar(
+            listOf(
+                TrabajoImpresion(
+                    id = id, tipo = tipo, origenId = origen, puestoId = puestoId,
+                    siguienteIntentoTs = creado, creadoTs = creado, creadoPor = Ejemplos.ACTOR.empleadoId,
+                ),
+            ),
+        )
+    }
+
+    private fun TestScope.arrancar() {
+        val cola = ColaImpresion(
+            FakeTransaccion(), trabajos, impresoras, catalogo, ajustes, codificador, puerto,
+            RelojVirtual(testScheduler), ZoneId.of("Europe/Madrid"),
+        )
+        backgroundScope.launch { cola.arrancar() }
+        runCurrent()
+    }
+
+    @Test
+    fun `va a la impresora del puesto y marca la comanda`() = runTest {
+        conImpresoras(caja, cocina)
+        arrancar()
+        encolar("pj-1", "c1")
+        runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.IMPRESO, t.estado)
+        assertEquals(cocina.id, t.impresoEnId)
+        assertEquals(Ejemplos.T0, t.impresoTs)
+        assertEquals(cocina.id, puerto.envios.single().first)
+        assertEquals(40, codificador.columnas)
+        assertEquals(Ejemplos.T0, trabajos.comandasImpresas["c1"])
+    }
+
+    @Test
+    fun `puesto sin impresora va a la de caja`() = runTest {
+        conImpresoras(caja, cocina)
+        arrancar()
+        encolar("pj-1", "c1", puestoId = Ejemplos.PUESTO_BARRA.id)
+        runCurrent()
+        assertEquals(caja.id, trabajos.trabajo("pj-1").impresoEnId)
+    }
+
+    @Test
+    fun `sin ninguna impresora queda fallido y no se envía`() = runTest {
+        conImpresoras(cajaId = null)
+        arrancar()
+        encolar("pj-1", "c1", puestoId = Ejemplos.PUESTO_BARRA.id)
+        runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.FALLIDO, t.estado)
+        assertEquals(SIN_IMPRESORA, t.ultimoError)
+        assertTrue(puerto.envios.isEmpty())
+    }
+
+    @Test
+    fun `principal de baja va a la de caja`() = runTest {
+        conImpresoras(caja, cocina.copy(activa = false))
+        arrancar()
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(caja.id, trabajos.trabajo("pj-1").impresoEnId)
+    }
+
+    @Test
+    fun `si no conecta lo intenta a 0, 2 y 5 segundos y queda fallido`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.resultado = ResultadoEnvio.NO_CONECTA
+        arrancar()
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(1, puerto.envios.size)
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(2, puerto.envios.size)
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals(3, puerto.envios.size)
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.FALLIDO, t.estado)
+        assertEquals(3, t.intentos)
+        assertEquals(ResultadoEnvio.NO_CONECTA.texto, t.ultimoError)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(3, puerto.envios.size)
+        assertNull(trabajos.comandasImpresas["c1"])
+    }
+
+    @Test
+    fun `se recupera en el segundo intento`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.siguientes += ResultadoEnvio.TIEMPO_AGOTADO
+        arrancar()
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        advanceTimeBy(2_000); runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.IMPRESO, t.estado)
+        assertEquals(1, t.intentos)
+        assertEquals(Ejemplos.T0 + 2_000, trabajos.comandasImpresas["c1"])
+    }
+
+    @Test
+    fun `sin papel espera sin gastar intentos y a los 2 minutos queda fallido`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.estado = EstadoImpresora.SIN_PAPEL
+        arrancar()
+        encolar("pj-1", "c1")
+        runCurrent()
+        advanceTimeBy(115_000); runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        advanceTimeBy(5_000); runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.FALLIDO, t.estado)
+        assertEquals(0, t.intentos)
+        assertEquals(EstadoImpresora.SIN_PAPEL.texto, t.ultimoError)
+        assertTrue(puerto.envios.isEmpty())
+    }
+
+    @Test
+    fun `cuando se arregla la avería imprime`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.estados += EstadoImpresora.TAPA_ABIERTA
+        arrancar()
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertTrue(puerto.envios.isEmpty())
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(0, trabajos.trabajo("pj-1").intentos)
+    }
+
+    @Test
+    fun `la avería que llega al enviar también espera`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.siguientes += ResultadoEnvio.SIN_PAPEL
+        arrancar()
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(0, trabajos.trabajo("pj-1").intentos)
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+    }
+
+    @Test
+    fun `si no responde al estado se envía igual`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.estado = EstadoImpresora.SIN_RESPUESTA
+        arrancar()
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+    }
+
+    @Test
+    fun `en serie, el segundo espera a que salga el primero`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.siguientes += ResultadoEnvio.NO_CONECTA
+        arrancar()
+        encolar("pj-1", "c1", numero = 1)
+        encolar("pj-2", "c2", creado = Ejemplos.T0 + 1, numero = 2)
+        runCurrent()
+        assertEquals(1, puerto.envios.size)
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-2").estado)
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-2").estado)
+        assertEquals(3, codificador.documentos.size)
+        assertTrue(codificador.documentos.take(2).all { d -> d.bloques.filterIsInstance<Bloque.Texto>().any { it.texto.endsWith("Nº 1") } })
+        assertTrue(codificador.documentos[2].bloques.filterIsInstance<Bloque.Texto>().any { it.texto.endsWith("Nº 2") })
+    }
+
+    @Test
+    fun `las impresoras no se esperan entre sí`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.porImpresora[cocina.id] = EstadoImpresora.SIN_PAPEL
+        arrancar()
+        encolar("pj-1", "c1")
+        encolar("pj-2", "c2", puestoId = Ejemplos.PUESTO_BARRA.id)
+        runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-2").estado)
+        assertEquals(caja.id, trabajos.trabajo("pj-2").impresoEnId)
+    }
+
+    @Test
+    fun `comanda que no se encuentra`() = runTest {
+        conImpresoras(caja, cocina)
+        arrancar()
+        encolar("pj-1", "c1")
+        trabajos.datos.remove("c1")
+        runCurrent()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
+        assertEquals("No se encuentra la comanda", trabajos.trabajo("pj-1").ultimoError)
+        assertTrue(puerto.envios.isEmpty())
+    }
+
+    @Test
+    fun `los tipos que aún no se imprimen quedan fallidos`() = runTest {
+        conImpresoras(caja, cocina)
+        arrancar()
+        encolar("pj-1", cocina.id, puestoId = null, tipo = TipoTrabajo.PRUEBA)
+        runCurrent()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
+        assertEquals("Aún no se imprime", trabajos.trabajo("pj-1").ultimoError)
+    }
+
+    @Test
+    fun `una impresora dada de alta después también se atiende`() = runTest {
+        conImpresoras(caja)
+        arrancar()
+        impresoras.flujo.value = listOf(caja, cocina)
+        runCurrent()
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(cocina.id, trabajos.trabajo("pj-1").impresoEnId)
+    }
+
+    @Test
+    fun `un error inesperado deja el trabajo fallido con su mensaje`() = runTest {
+        conImpresoras(caja, cocina)
+        trabajos.fallo = IllegalStateException("se rompió")
+        arrancar()
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
+        assertEquals("se rompió", trabajos.trabajo("pj-1").ultimoError)
+    }
+}
