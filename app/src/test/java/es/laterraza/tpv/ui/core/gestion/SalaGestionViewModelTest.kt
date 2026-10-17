@@ -3,7 +3,9 @@ package es.laterraza.tpv.ui.core.gestion
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.impresion.BorradorImpresora
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -103,5 +105,33 @@ class SalaGestionViewModelTest {
         assertTrue(vm.estado.value.mesas.isEmpty())
         vm.nuevaMesa()
         assertEquals(Ejemplos.INTERIOR.id, vm.estado.value.fichaMesa!!.borrador.zonaId)
+    }
+
+    @Test
+    fun `el diálogo de puestos elige las impresoras y avisa`() = runTest {
+        val casos = casosGestion(e)
+        val vm = SalaGestionViewModel(casos)
+        val idBarra = casos.guardarImpresora(null, BorradorImpresora("Barra", "192.168.1.50", "9100", 48, tieneCajon = true))
+        val idCocina = casos.guardarImpresora(null, BorradorImpresora("Cocina", "192.168.1.51", "9100", 40))
+        vm.abrirPuestos()
+        advanceUntilIdle()
+        var v = vm.estado.value
+        assertTrue(v.verPuestos)
+        assertEquals(setOf("Cocina", "Barra"), v.puestos.map { it.nombre }.toSet())
+        assertEquals(setOf(idBarra, idCocina), v.impresoras.map { it.id }.toSet())
+        assertEquals(idBarra, v.caja?.id)
+
+        vm.elegirImpresoras(Ejemplos.COCINA.id, idCocina, idBarra)
+        advanceUntilIdle()
+        v = vm.estado.value
+        assertEquals(idCocina, v.puestos.single { it.id == Ejemplos.COCINA.id }.impresoraId)
+        assertEquals("Puesto «Cocina» guardado", vm.mensaje.value)
+
+        vm.elegirImpresoras(Ejemplos.COCINA.id, idCocina, idCocina)
+        advanceUntilIdle()
+        assertEquals("La principal y el respaldo no pueden ser la misma", vm.mensaje.value)
+
+        vm.cerrarPuestos()
+        assertFalse(vm.estado.value.verPuestos)
     }
 }
