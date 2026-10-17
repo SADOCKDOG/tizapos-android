@@ -5,6 +5,7 @@ enum class EstadoImpresora(val texto: String) {
     LISTA("Lista"),
     SIN_PAPEL("Sin papel"),
     TAPA_ABIERTA("Tapa abierta"),
+    CON_ERROR("Con error"),
     SIN_RESPUESTA("Sin respuesta"),
 }
 
@@ -16,6 +17,7 @@ enum class ResultadoEnvio(val texto: String) {
     CORTADO("Conexión cortada"),
     SIN_PAPEL("Sin papel"),
     TAPA_ABIERTA("Tapa abierta"),
+    CON_ERROR("Con error"),
 }
 
 /** La última prueba de una impresora, para enseñarla en su ficha. */

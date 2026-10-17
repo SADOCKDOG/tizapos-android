@@ -51,6 +51,16 @@ class EscPosTcpAdapterTest {
     }
 
     @Test
+    fun `si DLE EOT 2 ya dice el fallo no pide DLE EOT 4`() = runBlocking<Unit> {
+        assertEquals(EstadoImpresora.TAPA_ABIERTA, rapido.estado(impresora(falsa(ImpresoraFalsa(offline = 0x12 or 0x04, papel = null)))))
+        assertEquals(EstadoImpresora.SIN_PAPEL, rapido.estado(impresora(falsa(ImpresoraFalsa(offline = 0x12 or 0x20, papel = null)))))
+        assertEquals(EstadoImpresora.CON_ERROR, rapido.estado(impresora(falsa(ImpresoraFalsa(offline = 0x12 or 0x40, papel = null)))))
+        val f = falsa(ImpresoraFalsa(offline = 0x12 or 0x04))
+        rapido.estado(impresora(f))
+        assertArrayEquals(byteArrayOf(0x10, 0x04, 0x02), f.siguiente())
+    }
+
+    @Test
     fun `sin nadie escuchando no conecta`() = runBlocking<Unit> {
         val libre = ServerSocket(0).use { it.localPort }
         val i = Impresora("imp-x", "Nadie", "127.0.0.1", libre, 48, tieneCajon = false, creadaTs = 0L)
@@ -106,5 +116,8 @@ class EscPosTcpAdapterTest {
         assertEquals(EstadoImpresora.TAPA_ABIERTA, estadoDe(0x12 or 0x04 or 0x20, 0x12 or 0x60))
         assertEquals(EstadoImpresora.SIN_PAPEL, estadoDe(0x12 or 0x20, 0x12))
         assertEquals(EstadoImpresora.SIN_PAPEL, estadoDe(0x12, 0x12 or 0x60))
+        assertEquals(EstadoImpresora.CON_ERROR, estadoDe(0x12 or 0x40, 0x12))
+        assertEquals(EstadoImpresora.TAPA_ABIERTA, estadoDe(0x12 or 0x04 or 0x40, 0x12))
+        assertEquals(EstadoImpresora.SIN_PAPEL, estadoDe(0x12 or 0x20 or 0x40, 0x12))
     }
 }

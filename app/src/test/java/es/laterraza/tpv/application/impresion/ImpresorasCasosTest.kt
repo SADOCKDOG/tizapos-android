@@ -219,12 +219,14 @@ class ImpresorasCasosTest {
     }
 
     @Test
-    fun `sin papel o con la tapa abierta no se envía`() = runTest {
+    fun `sin papel, con la tapa abierta o con error no se envía`() = runTest {
         val id = guardar(null, barra)
         e.impresion.estado = EstadoImpresora.SIN_PAPEL
         assertEquals(ResultadoPrueba(EstadoImpresora.SIN_PAPEL, ResultadoEnvio.SIN_PAPEL), probar(id))
         e.impresion.estado = EstadoImpresora.TAPA_ABIERTA
         assertEquals(ResultadoPrueba(EstadoImpresora.TAPA_ABIERTA, ResultadoEnvio.TAPA_ABIERTA), probar(id))
+        e.impresion.estado = EstadoImpresora.CON_ERROR
+        assertEquals(ResultadoPrueba(EstadoImpresora.CON_ERROR, ResultadoEnvio.CON_ERROR), probar(id))
         assertTrue(e.impresion.envios.isEmpty())
         assertNull(e.codificador.ultimo)
     }

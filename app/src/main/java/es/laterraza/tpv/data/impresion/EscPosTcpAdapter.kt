@@ -73,6 +73,7 @@ class EscPosTcpAdapter(private val tiempos: Tiempos) : PrinterPort {
                 salida.flush()
                 val offline = entrada.read()
                 if (offline < 0) return@use EstadoImpresora.SIN_RESPUESTA
+                fallo(offline)?.let { return@use it }
                 salida.write(byteArrayOf(0x10, 0x04, 0x04))
                 salida.flush()
                 val papel = entrada.read()
@@ -87,11 +88,19 @@ class EscPosTcpAdapter(private val tiempos: Tiempos) : PrinterPort {
 }
 
 /**
- * `DLE EOT 2` (offline): bit 2 tapa abierta, bit 5 parada por fin de papel.
- * `DLE EOT 4` (rollo): bits 5 y 6 fin de papel. Casi sin papel (bits 2 y 3) aún imprime.
+ * `DLE EOT 2` (offline): bit 2 tapa abierta, bit 5 parada por fin de papel, bit 6 error
+ * (cortador u otro). `DLE EOT 4` (rollo): bits 5 y 6 fin de papel. Casi sin papel
+ * (bits 2 y 3) aún imprime.
  */
-internal fun estadoDe(offline: Int, papel: Int): EstadoImpresora = when {
-    offline and 0x04 != 0 -> EstadoImpresora.TAPA_ABIERTA
-    offline and 0x20 != 0 || papel and 0x60 != 0 -> EstadoImpresora.SIN_PAPEL
+internal fun estadoDe(offline: Int, papel: Int): EstadoImpresora = fallo(offline) ?: when {
+    papel and 0x60 != 0 -> EstadoImpresora.SIN_PAPEL
     else -> EstadoImpresora.LISTA
+}
+
+/** El fallo que ya dice `DLE EOT 2`, sin necesitar `DLE EOT 4`. Lo más concreto, primero. */
+private fun fallo(offline: Int): EstadoImpresora? = when {
+    offline and 0x04 != 0 -> EstadoImpresora.TAPA_ABIERTA
+    offline and 0x20 != 0 -> EstadoImpresora.SIN_PAPEL
+    offline and 0x40 != 0 -> EstadoImpresora.CON_ERROR
+    else -> null
 }

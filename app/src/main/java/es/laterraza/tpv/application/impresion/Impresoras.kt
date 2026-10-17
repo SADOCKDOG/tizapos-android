@@ -173,6 +173,7 @@ class ImprimirPrueba @Inject constructor(
         when (estado) {
             EstadoImpresora.SIN_PAPEL -> return ResultadoPrueba(estado, ResultadoEnvio.SIN_PAPEL)
             EstadoImpresora.TAPA_ABIERTA -> return ResultadoPrueba(estado, ResultadoEnvio.TAPA_ABIERTA)
+    EstadoImpresora.CON_ERROR -> return ResultadoPrueba(estado, ResultadoEnvio.CON_ERROR)
             EstadoImpresora.LISTA, EstadoImpresora.SIN_RESPUESTA -> Unit
         }
         val documento = maquetaPrueba(i, estado, impresoras.puestosQueUsan(id), reloj.ahora(), zona)

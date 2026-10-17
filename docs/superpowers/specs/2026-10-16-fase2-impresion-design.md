@@ -83,7 +83,9 @@ interface PrinterPort {
 ```
 
 `ResultadoEnvio` es tipado: `Ok`, `NoConecta`, `TiempoAgotado`, `Cortado`,
-`SinPapel`, `TapaAbierta`. `EstadoImpresora` incluye `SinRespuesta`.
+`SinPapel`, `TapaAbierta`, `ConError`. `EstadoImpresora` incluye `SinRespuesta`.
+`ConError` es el bit 6 de `DLE EOT 2` (error del cortador u otro); si `DLE EOT 2`
+ya dice tapa abierta, sin papel o error, no se pide `DLE EOT 4`.
 
 ### 3.3 Casos de uso que cambian
 
@@ -196,7 +198,7 @@ existentes en la base.
 | Color | Cuándo | Texto |
 |---|---|---|
 | Verde | El último envío o consulta fue bien | «Lista» |
-| Ámbar | Reintentando, sin papel o tapa abierta | «Reintentando», «Sin papel», «Tapa abierta» |
+| Ámbar | Reintentando, sin papel, tapa abierta o con error | «Reintentando», «Sin papel», «Tapa abierta», «Con error» |
 | Rojo | Desviada o con trabajos fallidos | «Sin respuesta», «N sin imprimir» |
 
 El color nunca va solo: siempre lleva texto e icono.
@@ -237,7 +239,7 @@ reimpresiones vuelven a abrirlo.
 | Situación | Tratamiento |
 |---|---|
 | No conecta, o no acepta datos a tiempo | Reintento |
-| Sin papel o tapa abierta | Ámbar; reintenta sin gastar intentos hasta 2 minutos; después desvío o FALLIDO |
+| Sin papel, tapa abierta o con error | Ámbar; reintenta sin gastar intentos hasta 2 minutos; después desvío o FALLIDO |
 | No responde a `DLE EOT` | Se envía igualmente |
 | Conexión cortada a mitad | Se reintenta el trabajo entero |
 
