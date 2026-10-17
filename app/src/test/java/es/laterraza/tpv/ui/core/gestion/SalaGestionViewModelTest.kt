@@ -121,16 +121,17 @@ class SalaGestionViewModelTest {
         assertEquals(setOf(idBarra, idCocina), v.impresoras.map { it.id }.toSet())
         assertEquals(idBarra, v.caja?.id)
 
-        vm.elegirImpresoras(Ejemplos.COCINA.id, idCocina, idBarra)
+        vm.elegirPrincipal(Ejemplos.COCINA.id, idCocina)
+        vm.elegirRespaldo(Ejemplos.COCINA.id, idBarra)
         advanceUntilIdle()
         v = vm.estado.value
         assertEquals(idCocina, v.puestos.single { it.id == Ejemplos.COCINA.id }.impresoraId)
         assertEquals(idBarra, v.puestos.single { it.id == Ejemplos.COCINA.id }.respaldoId)
         assertEquals("Puesto «Cocina» guardado", vm.mensaje.value)
 
-        vm.elegirImpresoras(Ejemplos.COCINA.id, idCocina, idCocina)
+        vm.elegirRespaldo(Ejemplos.COCINA.id, idCocina)
         advanceUntilIdle()
-        assertEquals("La principal y el respaldo no pueden ser la misma impresora", vm.mensaje.value)
+        assertEquals("La principal y el respaldo no pueden ser la misma impresora", vm.estado.value.errorPuestos)
         val intacto = vm.estado.value.puestos.single { it.id == Ejemplos.COCINA.id }
         assertEquals(idCocina, intacto.impresoraId)
         assertEquals(idBarra, intacto.respaldoId)

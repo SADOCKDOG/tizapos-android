@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -8,12 +9,16 @@ import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Puesto
 import es.laterraza.tpv.domain.sala.SalaGestion
 import es.laterraza.tpv.domain.sala.Zona
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.VistaModeloBase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class TipoSala { ZONA, MESA }
 
@@ -48,6 +53,8 @@ data class VistaSalaGestion(
     val fichaSerie: FichaSerie? = null,
     val dialogo: DialogoSala? = null,
     val verPuestos: Boolean = false,
+    /** El error de la última elección: se ve dentro del diálogo, no en el snackbar que queda detrás. */
+    val errorPuestos: String? = null,
     val puestos: List<Puesto> = emptyList(),
     /** Solo las activas: entre ellas se elige. */
     val impresoras: List<Impresora> = emptyList(),
@@ -247,13 +254,39 @@ class SalaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase() 
 
     // Puestos
 
-    fun abrirPuestos() = fijar { it.copy(verPuestos = true) }
+    fun abrirPuestos() = fijar { it.copy(verPuestos = true, errorPuestos = null) }
 
-    fun cerrarPuestos() = fijar { it.copy(verPuestos = false) }
+    fun cerrarPuestos() = fijar { it.copy(verPuestos = false, errorPuestos = null) }
 
-    fun elegirImpresoras(puestoId: String, principal: String?, respaldo: String?) = lanzar {
-        casos.elegirImpresorasPuesto(puestoId, principal, respaldo)
-        val nombre = estado.value.puestos.firstOrNull { it.id == puestoId }?.nombre ?: puestoId
-        avisar("Puesto «$nombre» guardado")
+    fun elegirPrincipal(puestoId: String, principal: String?) = elegirImpresoras(puestoId) { it.copy(impresoraId = principal) }
+
+    fun elegirRespaldo(puestoId: String, respaldo: String?) = elegirImpresoras(puestoId) { it.copy(respaldoId = respaldo) }
+
+    /** Una elección tras otra, en orden. */
+    private val guardandoPuestos = Mutex()
+
+    /**
+     * Cada elección cambia un solo campo; el otro se lee de la base al guardar, no del estado
+     * que veía el diálogo. Así, una elección rápida no deshace la anterior.
+     */
+    private fun elegirImpresoras(puestoId: String, cambio: (Puesto) -> Puesto) = lanzar {
+        guardandoPuestos.withLock {
+            val error = try {
+                val actual = casos.gestionCarta.carta().puestos.firstOrNull { it.id == puestoId }
+                    ?: throw ErrorCuenta.NoEncontrado("ese puesto")
+                val nuevo = cambio(actual)
+                casos.elegirImpresorasPuesto(puestoId, nuevo.impresoraId, nuevo.respaldoId)
+                avisar("Puesto «${actual.nombre}» guardado")
+                null
+            } catch (e: ErrorCuenta) {
+                e.message
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("SalaGestionViewModel", "Fallo inesperado al elegir impresoras", e)
+                MENSAJE_FALLO_INESPERADO
+            }
+            fijar { it.copy(errorPuestos = error) }
+        }
     }
 }
