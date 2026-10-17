@@ -3,6 +3,7 @@ package es.laterraza.tpv
 import android.app.Application
 import android.util.Log
 import dagger.hilt.android.HiltAndroidApp
+import es.laterraza.tpv.application.impresion.ColaImpresion
 import es.laterraza.tpv.data.seed.Inicializador
 import javax.inject.Inject
 import javax.inject.Provider
@@ -11,6 +12,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 
 @HiltAndroidApp
 class LaTerrazaApp : Application() {
@@ -22,6 +24,10 @@ class LaTerrazaApp : Application() {
      */
     @Inject
     lateinit var inicializador: Provider<Inicializador>
+
+    /** Con `Provider`, Hilt no construye la cola (ni abre la base) antes de que los datos estén listos. */
+    @Inject
+    lateinit var cola: Provider<ColaImpresion>
 
     /** Vive lo que vive el proceso: la Application no se destruye antes. */
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -42,6 +48,16 @@ class LaTerrazaApp : Application() {
             } catch (e: Exception) {
                 Log.e("LaTerrazaApp", "No se han podido preparar los datos", e)
                 throw e
+            }
+        }
+        // La cola necesita la base abierta; si se para, que quede en el log y la caja siga.
+        alcance.launch {
+            try {
+                datosListos.await()
+                cola.get().arrancar()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.e("LaTerrazaApp", "La cola de impresión se ha parado", e)
             }
         }
     }
