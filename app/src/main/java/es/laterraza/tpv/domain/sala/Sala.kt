@@ -24,7 +24,16 @@ data class Pase(
  * de barra, lo de este puesto lo sirve el barman en el momento y no genera
  * comanda. Sin cocina abierta, lo de un puesto con [esCocina] no se puede pedir.
  */
-data class Puesto(val id: String, val nombre: String, val avisaPedidosBarra: Boolean, val esCocina: Boolean = false)
+data class Puesto(
+    val id: String,
+    val nombre: String,
+    val avisaPedidosBarra: Boolean,
+    val esCocina: Boolean = false,
+    /** La impresora principal; null = la de caja (§7.4). */
+    val impresoraId: String? = null,
+    /** La de respaldo; se usa a partir de la entrega 4. */
+    val respaldoId: String? = null,
+)
 
 data class PlanoSala(val zonas: List<Zona>, val mesas: List<Mesa>) {
 

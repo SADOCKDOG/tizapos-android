@@ -88,7 +88,7 @@ internal fun TableEntity.aDominio() = Mesa(id, areaId, name, seats, sortOrder)
 
 internal fun CourseEntity.aDominio() = Pase(id, name, sortOrder, fireOnSend, isActive, holdWarningMinutes)
 
-internal fun PrepStationEntity.aDominio() = Puesto(id, name, notifyBarOrders, isKitchen)
+internal fun PrepStationEntity.aDominio() = Puesto(id, name, notifyBarOrders, isKitchen, printerId, backupPrinterId)
 
 internal fun VoidReasonEntity.aDominio() =
     MotivoAnulacion(id, text, Gastado.valueOf(consumed), requiresNote, sortOrder)
