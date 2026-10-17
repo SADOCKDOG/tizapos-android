@@ -288,6 +288,47 @@ class ImpresorasCasosTest {
     }
 
     @Test
+    fun `con la principal de baja se puede cambiar solo el respaldo`() = runTest {
+        val idBarra = guardar(null, barra)
+        val idCocina = guardar(null, cocina)
+        val idTerraza = guardar(null, BorradorImpresora("Terraza", "192.168.1.52", "9100", 40))
+        elegirPuesto(Ejemplos.COCINA.id, idCocina, idBarra)
+        baja(idCocina)
+        val eventos = e.auditoria.eventos.size
+        elegirPuesto(Ejemplos.COCINA.id, idCocina, idTerraza)
+        val p = puesto(Ejemplos.COCINA.id)
+        assertEquals(idCocina, p.impresoraId)
+        assertEquals(idTerraza, p.respaldoId)
+        assertEquals(eventos + 1, e.auditoria.eventos.size)
+        assertEquals(TipoEvento.PUESTO_CAMBIADO, e.auditoria.eventos.last().tipo)
+    }
+
+    @Test
+    fun `con las dos de baja se puede poner la principal a una activa`() = runTest {
+        val idBarra = guardar(null, barra)
+        val idCocina = guardar(null, cocina)
+        val idTerraza = guardar(null, BorradorImpresora("Terraza", "192.168.1.52", "9100", 40))
+        elegirPuesto(Ejemplos.COCINA.id, idCocina, idTerraza)
+        baja(idCocina)
+        baja(idTerraza)
+        elegirPuesto(Ejemplos.COCINA.id, idBarra, idTerraza)
+        val p = puesto(Ejemplos.COCINA.id)
+        assertEquals(idBarra, p.impresoraId)
+        assertEquals(idTerraza, p.respaldoId)
+    }
+
+    @Test
+    fun `elegir como nueva una de baja sigue rechazado`() = runTest {
+        guardar(null, barra)
+        val idCocina = guardar(null, cocina)
+        val idTerraza = guardar(null, BorradorImpresora("Terraza", "192.168.1.52", "9100", 40))
+        elegirPuesto(Ejemplos.COCINA.id, idCocina, null)
+        baja(idTerraza)
+        esperaError<ErrorCuenta.TransicionInvalida> { elegirPuesto(Ejemplos.COCINA.id, idCocina, idTerraza) }
+        assertNull(puesto(Ejemplos.COCINA.id).respaldoId)
+    }
+
+    @Test
     fun `sin el PIN no se eligen las de un puesto`() = runTest {
         val idCocina = guardar(null, cocina)
         e.sesion.cerrar()

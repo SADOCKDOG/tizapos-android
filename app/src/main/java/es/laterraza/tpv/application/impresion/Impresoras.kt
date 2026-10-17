@@ -168,9 +168,11 @@ class ElegirImpresorasPuesto @Inject constructor(
     suspend operator fun invoke(puestoId: String, principalId: String?, respaldoId: String?): Unit = tx.ejecutar {
         exigirEncargado(sesion, QUE)
         val puesto = gestionCarta.carta().puestos.firstOrNull { it.id == puestoId } ?: throw ErrorCuenta.NoEncontrado("ese puesto")
-        for (id in listOfNotNull(principalId, respaldoId)) {
+        // Una de baja solo vale si el puesto ya la tenía en ese mismo campo: así se conserva mientras se cambia la otra.
+        for ((id, actual) in listOf(principalId to puesto.impresoraId, respaldoId to puesto.respaldoId)) {
+            if (id == null) continue
             val i = impresoras.impresora(id) ?: throw ErrorCuenta.NoEncontrado("esa impresora")
-            if (!i.activa) throw ErrorCuenta.TransicionInvalida("Esa impresora está dada de baja")
+            if (!i.activa && id != actual) throw ErrorCuenta.TransicionInvalida("Esa impresora está dada de baja")
         }
         if (principalId != null && principalId == respaldoId) {
             throw ErrorCuenta.TransicionInvalida("La principal y el respaldo no pueden ser la misma")
