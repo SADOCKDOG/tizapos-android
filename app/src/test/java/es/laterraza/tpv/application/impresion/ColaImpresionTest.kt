@@ -21,6 +21,7 @@ import es.laterraza.tpv.domain.impresion.ResultadoEnvio
 import es.laterraza.tpv.domain.impresion.SIN_IMPRESORA
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -80,9 +81,18 @@ class ColaImpresionTest {
         )
     }
 
-    private fun TestScope.arrancar() {
+    /** Un puerto que se queda dentro de `enviar` de una impresora hasta que se abra su puerta. */
+    private inner class PuertoLento : PrinterPort by puerto {
+        val puertas = mutableMapOf<String, CompletableDeferred<Unit>>()
+        override suspend fun enviar(impresora: Impresora, bytes: ByteArray): ResultadoEnvio {
+            puertas[impresora.id]?.await()
+            return puerto.enviar(impresora, bytes)
+        }
+    }
+
+    private fun TestScope.arrancar(p: PrinterPort = puerto) {
         val cola = ColaImpresion(
-            FakeTransaccion(), trabajos, impresoras, catalogo, ajustes, codificador, puerto,
+            FakeTransaccion(), trabajos, impresoras, catalogo, ajustes, codificador, p,
             RelojVirtual(testScheduler), ZoneId.of("Europe/Madrid"),
         )
         backgroundScope.launch { cola.arrancar() }
@@ -296,5 +306,52 @@ class ColaImpresionTest {
         runCurrent()
         assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
         assertEquals("se rompió", trabajos.trabajo("pj-1").ultimoError)
+    }
+
+    @Test
+    fun `un trabajo en curso no lo coge otra impresora aunque cambie la configuración`() = runTest {
+        conImpresoras(caja, cocina)
+        val lento = PuertoLento()
+        val puerta = CompletableDeferred<Unit>()
+        lento.puertas[cocina.id] = puerta
+        arrancar(lento)
+        encolar("pj-1", "c1")
+        runCurrent()
+        impresoras.flujo.value = listOf(caja, cocina.copy(activa = false))
+        runCurrent()
+        assertTrue(puerto.envios.isEmpty())
+        puerta.complete(Unit)
+        runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(1, puerto.envios.size)
+        assertEquals(cocina.id, puerto.envios.single().first)
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+    }
+
+    @Test
+    fun `una impresora lenta no frena a las demás`() = runTest {
+        conImpresoras(caja, cocina)
+        val lento = PuertoLento()
+        lento.puertas[cocina.id] = CompletableDeferred()
+        arrancar(lento)
+        encolar("pj-1", "c1")
+        encolar("pj-2", "c2", puestoId = Ejemplos.PUESTO_BARRA.id)
+        runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-2").estado)
+    }
+
+    @Test
+    fun `si cambia la impresora de caja el trabajo aplazado va a la nueva`() = runTest {
+        val otra = caja.copy(id = "imp-otra", nombre = "Otra", host = "192.168.1.52")
+        conImpresoras(caja, cocina, otra)
+        puerto.porImpresora[caja.id] = EstadoImpresora.SIN_PAPEL
+        arrancar()
+        encolar("pj-1", "c1", puestoId = Ejemplos.PUESTO_BARRA.id)
+        runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        ajustes.flujo.value = ajustes.flujo.value + (Ajuste.IMPRESORA_CAJA to otra.id)
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(otra.id, trabajos.trabajo("pj-1").impresoEnId)
     }
 }

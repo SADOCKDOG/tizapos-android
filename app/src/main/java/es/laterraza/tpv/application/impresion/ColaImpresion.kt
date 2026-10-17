@@ -51,6 +51,9 @@ class ColaImpresion @Inject constructor(
         fun destinoDe(t: TrabajoImpresion) = destino(t, impresoras, puestos, cajaId)
     }
 
+    /** Ids de los trabajos que ahora mismo están dentro de una impresora: ninguna otra los coge. */
+    private val enCurso = ConcurrentHashMap.newKeySet<String>()
+
     private suspend fun contexto() = Contexto(impresoras.todas(), catalogo.puestos(), ajustes.valor(Ajuste.IMPRESORA_CAJA))
 
     /** No vuelve mientras no se cancele. */
@@ -69,6 +72,8 @@ class ColaImpresion @Inject constructor(
                 despertar()
             }
         }
+        // Cambiar la impresora de caja puede mandar un trabajo a otra impresora.
+        launch { ajustes.observar(Ajuste.IMPRESORA_CAJA).collect { despertar() } }
         trabajos.observarPendientes().collect { pendientes ->
             val c = contexto()
             // §4.4: sin impresora, fallido y sin reintento automático.
@@ -84,13 +89,21 @@ class ColaImpresion @Inject constructor(
             val impresora = impresoras.impresora(id)?.takeIf { it.activa }
             val siguiente = impresora?.let {
                 val c = contexto()
-                trabajos.pendientes().firstOrNull { t -> c.destinoDe(t)?.id == id }
+                trabajos.pendientes().firstOrNull { t -> t.id !in enCurso && c.destinoDe(t)?.id == id }
             }
             when {
-                impresora == null || siguiente == null -> canal.receive()
+                // CatalogRepository no avisa si cambia la impresora de un puesto: se mira de nuevo cada cierto tiempo.
+                impresora == null || siguiente == null -> withTimeoutOrNull(ESPERA_AVERIA_MS) { canal.receive() }
                 siguiente.siguienteIntentoTs > reloj.ahora() ->
                     withTimeoutOrNull(siguiente.siguienteIntentoTs - reloj.ahora()) { canal.receive() }
-                else -> averia = procesar(siguiente, impresora, averia?.takeIf { it.first == siguiente.id })
+                else -> {
+                    enCurso += siguiente.id
+                    try {
+                        averia = procesar(siguiente, impresora, averia?.takeIf { it.first == siguiente.id })
+                    } finally {
+                        enCurso -= siguiente.id
+                    }
+                }
             }
         }
     }
