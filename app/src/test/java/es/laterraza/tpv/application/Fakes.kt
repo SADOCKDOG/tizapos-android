@@ -252,6 +252,8 @@ class FakeTrabajos : PrintJobRepository {
 
     override suspend fun pendientes(): List<TrabajoImpresion> = observarPendientes().first()
 
+    override suspend fun trabajoPorId(id: String): TrabajoImpresion? = flujo.value.firstOrNull { it.id == id }
+
     override suspend fun actualizar(t: TrabajoImpresion) {
         check(flujo.value.any { it.id == t.id }) { "trabajo que no existe: ${t.id}" }
         flujo.value = flujo.value.map { if (it.id == t.id) t else it }

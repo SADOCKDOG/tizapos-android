@@ -9,6 +9,7 @@ import es.laterraza.tpv.domain.sala.Puesto
 import es.laterraza.tpv.domain.impresion.Documento
 import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
+import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.impresion.LIMITE_AVERIA_MS
 import es.laterraza.tpv.domain.impresion.ResultadoEnvio
@@ -87,25 +88,36 @@ class ColaImpresion @Inject constructor(
         var averia: Averia? = null
         while (true) {
             val impresora = impresoras.impresora(id)?.takeIf { it.activa }
-            val siguiente = impresora?.let {
-                val c = contexto()
-                trabajos.pendientes().firstOrNull { t -> t.id !in enCurso && c.destinoDe(t)?.id == id }
-            }
+            val siguiente = impresora?.let { reclamarSiguiente(id) }
             when {
                 // CatalogRepository no avisa si cambia la impresora de un puesto: se mira de nuevo cada cierto tiempo.
                 impresora == null || siguiente == null -> withTimeoutOrNull(ESPERA_AVERIA_MS) { canal.receive() }
-                siguiente.siguienteIntentoTs > reloj.ahora() ->
+                siguiente.siguienteIntentoTs > reloj.ahora() -> {
+                    enCurso -= siguiente.id
                     withTimeoutOrNull(siguiente.siguienteIntentoTs - reloj.ahora()) { canal.receive() }
-                else -> {
-                    enCurso += siguiente.id
-                    try {
-                        averia = procesar(siguiente, impresora, averia?.takeIf { it.first == siguiente.id })
-                    } finally {
-                        enCurso -= siguiente.id
-                    }
+                }
+                else -> try {
+                    averia = procesar(siguiente, impresora, averia?.takeIf { it.first == siguiente.id })
+                } finally {
+                    enCurso -= siguiente.id
                 }
             }
         }
+    }
+
+    /**
+     * Reclama (atómicamente) el primer pendiente de esta impresora y lo vuelve a leer de la base:
+     * la lista pudo quedar obsoleta mientras se esperaba a Room. Quien lo recibe debe soltarlo de [enCurso].
+     */
+    private suspend fun reclamarSiguiente(id: String): TrabajoImpresion? {
+        val c = contexto()
+        for (candidato in trabajos.pendientes()) {
+            if (c.destinoDe(candidato)?.id != id || !enCurso.add(candidato.id)) continue
+            val actual = trabajos.trabajoPorId(candidato.id)
+            if (actual != null && actual.estado == EstadoTrabajo.PENDIENTE && contexto().destinoDe(actual)?.id == id) return actual
+            enCurso -= candidato.id
+        }
+        return null
     }
 
     /** Devuelve la avería que sigue abierta, o null. */

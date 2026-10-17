@@ -90,9 +90,21 @@ class ColaImpresionTest {
         }
     }
 
-    private fun TestScope.arrancar(p: PrinterPort = puerto) {
+    /** Un repositorio cuyo próximo `pendientes()` devuelve la lista de ahora, pero tarda en volver. */
+    private inner class TrabajosConDemora : PrintJobRepository by trabajos {
+        var puerta: CompletableDeferred<Unit>? = null
+        override suspend fun pendientes(): List<TrabajoImpresion> {
+            val lista = trabajos.pendientes()
+            val p = puerta
+            puerta = null
+            p?.await()
+            return lista
+        }
+    }
+
+    private fun TestScope.arrancar(p: PrinterPort = puerto, t: PrintJobRepository = trabajos) {
         val cola = ColaImpresion(
-            FakeTransaccion(), trabajos, impresoras, catalogo, ajustes, codificador, p,
+            FakeTransaccion(), t, impresoras, catalogo, ajustes, codificador, p,
             RelojVirtual(testScheduler), ZoneId.of("Europe/Madrid"),
         )
         backgroundScope.launch { cola.arrancar() }
@@ -342,16 +354,45 @@ class ColaImpresionTest {
     }
 
     @Test
-    fun `si cambia la impresora de caja el trabajo aplazado va a la nueva`() = runTest {
+    fun `si cambia la impresora de caja el trabajo que espera va a la nueva`() = runTest {
         val otra = caja.copy(id = "imp-otra", nombre = "Otra", host = "192.168.1.52")
         conImpresoras(caja, cocina, otra)
-        puerto.porImpresora[caja.id] = EstadoImpresora.SIN_PAPEL
-        arrancar()
+        val lento = PuertoLento()
+        lento.puertas[caja.id] = CompletableDeferred()
+        arrancar(lento)
+        // pj-1 espera detrás de pj-0, que tiene ocupada la impresora de caja.
+        encolar("pj-0", "c0", puestoId = Ejemplos.PUESTO_BARRA.id)
         encolar("pj-1", "c1", puestoId = Ejemplos.PUESTO_BARRA.id)
         runCurrent()
         assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
         ajustes.flujo.value = ajustes.flujo.value + (Ajuste.IMPRESORA_CAJA to otra.id)
-        advanceTimeBy(5_000); runCurrent()
+        // Menos que el despertar periódico: solo pasa si el cambio de ajuste despierta a la nueva.
+        advanceTimeBy(1_000); runCurrent()
         assertEquals(otra.id, trabajos.trabajo("pj-1").impresoEnId)
+    }
+
+    @Test
+    fun `una lista obsoleta no reimprime un trabajo que ya salió`() = runTest {
+        conImpresoras(caja, cocina)
+        val lento = PuertoLento()
+        val salida = CompletableDeferred<Unit>()
+        lento.puertas[cocina.id] = salida
+        val demora = TrabajosConDemora()
+        arrancar(lento, demora)
+        encolar("pj-1", "c1")
+        runCurrent()
+        // La de caja se despierta, lee la lista (con pj-1) y se queda esperando a Room.
+        val lectura = CompletableDeferred<Unit>()
+        demora.puerta = lectura
+        impresoras.flujo.value = listOf(caja, cocina.copy(activa = false))
+        runCurrent()
+        // Mientras, cocina termina pj-1.
+        salida.complete(Unit)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        lectura.complete(Unit)
+        runCurrent()
+        assertEquals(1, puerto.envios.size)
+        assertEquals(cocina.id, trabajos.trabajo("pj-1").impresoEnId)
     }
 }

@@ -20,6 +20,8 @@ class RoomPrintJobRepository @Inject constructor(db: PosDatabase) : PrintJobRepo
 
     override suspend fun pendientes(): List<TrabajoImpresion> = dao.pending().map { it.aDominio() }
 
+    override suspend fun trabajoPorId(id: String): TrabajoImpresion? = dao.byId(id)?.aDominio()
+
     override suspend fun actualizar(t: TrabajoImpresion) = dao.update(t.aEntidad())
 
     override suspend fun marcarComandaImpresa(id: String, ts: Long) = dao.markPrinted(id, ts)

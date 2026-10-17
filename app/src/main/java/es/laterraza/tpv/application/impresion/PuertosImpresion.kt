@@ -39,6 +39,9 @@ interface PrintJobRepository {
     /** Los pendientes, por hora de creación y luego por id. */
     fun observarPendientes(): Flow<List<TrabajoImpresion>>
     suspend fun pendientes(): List<TrabajoImpresion>
+
+    /** null si no existe. */
+    suspend fun trabajoPorId(id: String): TrabajoImpresion?
     suspend fun actualizar(t: TrabajoImpresion)
 
     /** Pone `printed_ts` en la comanda si aún no lo tiene. */
