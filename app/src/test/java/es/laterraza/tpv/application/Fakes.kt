@@ -447,7 +447,8 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val gestionSala = FakeGestionSala(cuentas)
     val almacenPin = FakeAlmacenPin()
     val sesion = SesionEncargado(reloj, actor)
-    val editor = EditorCuenta(tx, cuentas)
+    val trabajos = FakeTrabajos()
+    val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
 
     val abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)
     val abrirBarra = AbrirCuentaBarra(catalogo, cuentas, reloj, ids, actor)
