@@ -23,6 +23,9 @@ enum class ResultadoEnvio(val texto: String) {
 /** La última prueba de una impresora, para enseñarla en su ficha. */
 data class ResultadoPrueba(val estado: EstadoImpresora, val envio: ResultadoEnvio) {
     val bien: Boolean get() = envio == ResultadoEnvio.OK
+
+    /** «Tapa abierta», o «Impreso (estado: Lista)» si el estado añade algo. */
+    val texto: String get() = if (envio.texto == estado.texto) envio.texto else "${envio.texto} (estado: ${estado.texto})"
 }
 
 /** Lo que enseña Gestión › Impresoras: todas, y cuál es la de caja. */

@@ -86,7 +86,7 @@ class GuardarImpresora @Inject constructor(
     }
 }
 
-/** La baja no toca los puestos: hasta la entrega 2, el que la use imprime en la de caja. */
+/** La baja no toca los puestos: el que la use imprime en la de caja hasta que se le elija otra. */
 class BajaImpresora @Inject constructor(
     private val tx: Transaccion,
     private val impresoras: PrinterRepository,
@@ -197,8 +197,8 @@ class ElegirImpresorasPuesto @Inject constructor(
 }
 
 /**
- * «Imprimir de prueba» (§7.3). Va directa, sin cola ni evento: en la entrega 2
- * pasará a ser un trabajo de tipo prueba.
+ * «Imprimir de prueba» (§7.3). Va directa, sin cola ni evento: se quiere saber
+ * en el momento si la impresora responde.
  */
 class ImprimirPrueba @Inject constructor(
     private val impresoras: PrinterRepository,
@@ -215,7 +215,7 @@ class ImprimirPrueba @Inject constructor(
         when (estado) {
             EstadoImpresora.SIN_PAPEL -> return ResultadoPrueba(estado, ResultadoEnvio.SIN_PAPEL)
             EstadoImpresora.TAPA_ABIERTA -> return ResultadoPrueba(estado, ResultadoEnvio.TAPA_ABIERTA)
-    EstadoImpresora.CON_ERROR -> return ResultadoPrueba(estado, ResultadoEnvio.CON_ERROR)
+            EstadoImpresora.CON_ERROR -> return ResultadoPrueba(estado, ResultadoEnvio.CON_ERROR)
             EstadoImpresora.LISTA, EstadoImpresora.SIN_RESPUESTA -> Unit
         }
         val documento = maquetaPrueba(i, estado, impresoras.puestosQueUsan(id), reloj.ahora(), zona)

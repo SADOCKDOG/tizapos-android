@@ -48,6 +48,13 @@ fun esIpv4(texto: String): Boolean {
     }
 }
 
+/** Las de red local (RFC 1918): 10.x, 172.16 a 172.31.x y 192.168.x. Las impresoras están en la red del bar. */
+fun esIpPrivada(texto: String): Boolean {
+    if (!esIpv4(texto)) return false
+    val (a, b) = texto.split(".").map { it.toInt() }
+    return a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168)
+}
+
 /** Errores por campo; [otrasActivas] son las demás impresoras activas, para no repetir IP y puerto. */
 fun erroresImpresora(b: BorradorImpresora, otrasActivas: List<Impresora>): List<ErrorCampo> = buildList {
     if (b.nombre.isBlank()) add(ErrorCampo("nombre", "Escribe un nombre"))
@@ -55,6 +62,8 @@ fun erroresImpresora(b: BorradorImpresora, otrasActivas: List<Impresora>): List<
     val puerto = b.puerto.trim().toIntOrNull()?.takeIf { it in 1..65535 }
     if (!esIpv4(host)) {
         add(ErrorCampo("host", "Escribe una IP como 192.168.1.50"))
+    } else if (!esIpPrivada(host)) {
+        add(ErrorCampo("host", "Esa IP no es de la red del bar: empieza por 192.168., 10. o 172.16 a 172.31."))
     } else if (puerto != null && otrasActivas.any { it.host == host && it.puerto == puerto }) {
         add(ErrorCampo("host", "Ya hay otra impresora activa en esa IP y puerto"))
     }
