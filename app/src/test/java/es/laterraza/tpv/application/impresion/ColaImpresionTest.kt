@@ -510,4 +510,25 @@ class ColaImpresionTest {
         advanceTimeBy(60_000); runCurrent()
         assertEquals(1, puerto.envios.size)
     }
+
+    @Test
+    fun `sin impresora no marca fallido un trabajo que se está imprimiendo`() = runTest {
+        conImpresoras(caja, cocina)
+        val lento = PuertoLento()
+        val salida = CompletableDeferred<Unit>()
+        lento.puertas[cocina.id] = salida
+        arrancar(lento)
+        encolar("pj-1", "c1")
+        runCurrent()
+        // Mientras cocina envía pj-1, se quedan sin ninguna impresora y llega otro trabajo.
+        impresoras.flujo.value = listOf(caja.copy(activa = false), cocina.copy(activa = false))
+        encolar("pj-2", "c2", creado = Ejemplos.T0 + 1, numero = 2)
+        runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        assertEquals(SIN_IMPRESORA, trabajos.trabajo("pj-2").ultimoError)
+        salida.complete(Unit)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-2").estado)
+    }
 }

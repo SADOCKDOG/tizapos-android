@@ -86,8 +86,13 @@ class ColaImpresion @Inject constructor(
         siempre(alFallar) {
             trabajos.observarPendientes().collect { pendientes ->
                 val c = contexto()
-                // §4.4: sin impresora, fallido y sin reintento automático.
-                for (t in pendientes) if (c.destinoDe(t) == null) trabajos.actualizar(t.fallido(SIN_IMPRESORA))
+                // §4.4: sin impresora, fallido y sin reintento automático. El que está en una impresora no se toca,
+                // y se relee por si ha cambiado desde la lista.
+                for (t in pendientes) {
+                    if (t.id in enCurso || c.destinoDe(t) != null) continue
+                    val actual = trabajos.trabajoPorId(t.id) ?: continue
+                    if (actual.estado == EstadoTrabajo.PENDIENTE && actual.id !in enCurso) trabajos.actualizar(actual.fallido(SIN_IMPRESORA))
+                }
                 despertar()
             }
         }
