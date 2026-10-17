@@ -1,9 +1,11 @@
 package es.laterraza.tpv.application.impresion
 
+import es.laterraza.tpv.domain.impresion.DatosComanda
 import es.laterraza.tpv.domain.impresion.Documento
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
 import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.impresion.ResultadoEnvio
+import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import kotlinx.coroutines.flow.Flow
 
 /** Pasa un documento a los bytes que entiende la impresora. */
@@ -28,4 +30,20 @@ interface PrinterRepository {
 
     /** Los nombres de los puestos que la tienen como principal o de respaldo. */
     suspend fun puestosQueUsan(id: String): List<String>
+}
+
+/** La cola de trabajos (§5.1). Las transacciones las abre el caso de uso. */
+interface PrintJobRepository {
+    suspend fun insertar(trabajos: List<TrabajoImpresion>)
+
+    /** Los pendientes, por hora de creación y luego por id. */
+    fun observarPendientes(): Flow<List<TrabajoImpresion>>
+    suspend fun pendientes(): List<TrabajoImpresion>
+    suspend fun actualizar(t: TrabajoImpresion)
+
+    /** Pone `printed_ts` en la comanda si aún no lo tiene. */
+    suspend fun marcarComandaImpresa(id: String, ts: Long)
+
+    /** null si la comanda no existe. */
+    suspend fun datosComanda(id: String): DatosComanda?
 }
