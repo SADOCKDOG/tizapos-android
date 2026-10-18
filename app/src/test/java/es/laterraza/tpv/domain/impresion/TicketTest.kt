@@ -32,8 +32,8 @@ class TicketTest {
         return e.cobrar(c.id, c.version, Cents.of(50)).venta
     }
 
-    private fun assertCabe(lineas: List<String>) {
-        lineas.forEach { assertTrue("«$it» pasa de $48 columnas", it.length <= 48) }
+    private fun assertCabe(lineas: List<String>, columnas: Int = 48) {
+        lineas.forEach { assertTrue("«$it» pasa de $columnas columnas", it.length <= columnas) }
     }
 
     @Test
@@ -74,7 +74,7 @@ class TicketTest {
     }
 
     @Test
-    fun `el aviso de los 3000 euros para el papel cabe en las 42 columnas`() {
+    fun `el aviso de los 3000 euros para el papel cabe en las 48 columnas`() {
         assertCabe(listOf(AVISO_LIMITE_PAPEL))
     }
 
@@ -145,7 +145,7 @@ class TicketTest {
     }
 
     @Test
-    fun `lineas centra el doble ancho sobre la mitad y la raya llena la fila`() {
+    fun `lineas centra el doble ancho por el ancho que ocupa y la raya llena la fila`() {
         val d = Documento(listOf(Bloque.Texto("AB", Estilo(dobleAncho = true, centrado = true)), Bloque.Raya, Bloque.Salto, Bloque.Corte, Bloque.Cajon))
         assertEquals(listOf("   AB", "-".repeat(10), ""), d.lineas(10))
     }

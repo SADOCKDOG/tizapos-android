@@ -7,8 +7,8 @@ import es.laterraza.tpv.domain.emisor.BorradorEmisor
 import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.emisor.cabeceraTicket
 import es.laterraza.tpv.domain.emisor.erroresEmisor
-import es.laterraza.tpv.ui.core.VistaModeloBase
 import es.laterraza.tpv.domain.impresion.COLUMNAS_PANTALLA
+import es.laterraza.tpv.ui.core.VistaModeloBase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

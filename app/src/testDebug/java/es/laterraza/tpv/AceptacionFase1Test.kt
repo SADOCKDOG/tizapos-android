@@ -39,13 +39,13 @@ import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.TipoComanda
-import es.laterraza.tpv.domain.impresion.fila
-import es.laterraza.tpv.domain.money.Cents
-import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.domain.impresion.COLUMNAS_PANTALLA
+import es.laterraza.tpv.domain.impresion.fila
 import es.laterraza.tpv.domain.impresion.lineas
 import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
 import es.laterraza.tpv.domain.impresion.maquetaTicket
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
