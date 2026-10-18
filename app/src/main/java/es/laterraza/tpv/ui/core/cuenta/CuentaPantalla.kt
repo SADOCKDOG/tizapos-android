@@ -69,7 +69,6 @@ fun CuentaPantalla(
     vm: CuentaViewModel,
     cuentaId: String,
     alVolver: () -> Unit,
-    alPrecuenta: (String) -> Unit,
     alCobrar: (String) -> Unit,
     alAnulada: () -> Unit,
 ) {
@@ -121,7 +120,7 @@ fun CuentaPantalla(
                         alTocarLinea = { lineaAbierta = it.id },
                         alEnviar = vm::enviar,
                         alMarchar = vm::marchar,
-                        alPrecuenta = { vm.pedirPrecuenta(alPrecuenta) },
+                        alPrecuenta = vm::pedirPrecuenta,
                         alCobrar = { vm.irACobro(alCobrar) },
                         modifier = Modifier.weight(0.45f).fillMaxHeight(),
                     )

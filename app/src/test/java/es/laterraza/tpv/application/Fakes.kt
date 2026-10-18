@@ -459,6 +459,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val sesion = SesionEncargado(reloj, actor)
     val trabajos = FakeTrabajos()
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
+    val impresoras = FakeImpresoras()
 
     val abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)
     val abrirBarra = AbrirCuentaBarra(catalogo, cuentas, reloj, ids, actor)
@@ -471,16 +472,21 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)
     val marchar = MarcharPase(editor, reloj, ids, actor)
     val servir = MarcarServida(editor)
-    val precuenta = PedirPrecuenta(editor, reloj)
+    val precuenta = PedirPrecuenta(editor, impresoras, ajustes, trabajos, reloj, ids, actor)
     val autorizar = AutorizarEncargado(almacenPin, sesion, auditoria, reloj, ids)
     val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
     val invitar = Invitar(editor, auditoria, reloj, ids, actor, autorizar)
     val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
     val emisores = FakeEmisores()
     val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, reloj, ids, actor)
-    val impresoras = FakeImpresoras()
     val impresion = FakePrinterPort()
     val codificador = FakeCodificador()
+
+    /** Da de alta una impresora de caja y la deja configurada, para poder pedir precuentas. */
+    suspend fun configurarCaja(activa: Boolean = true) {
+        impresoras.insertar(Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = true, activa = activa, creadaTs = Ejemplos.T0))
+        ajustes.guardar(Ajuste.IMPRESORA_CAJA, "imp-caja")
+    }
 
     suspend fun cuenta(id: String): Cuenta = cuentas.cuenta(id)!!
 }

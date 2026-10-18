@@ -53,6 +53,7 @@ class SalaViewModelTest {
     fun `con la precuenta pedida la mesa pasa a precuenta`() = runTest {
         val c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
         val conCana = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        e.configurarCaja()
         e.precuenta(conCana.id, conCana.version)
         assertEquals(EstadoMesa.PRECUENTA, mesaI1().estado)
     }

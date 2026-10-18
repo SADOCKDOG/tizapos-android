@@ -181,13 +181,13 @@ class CuentaViewModelTest {
     }
 
     @Test
-    fun `pedir la precuenta la deja pedida y navega a ella`() = runTest {
-        val id = abrirI1()
+    fun `pedir la precuenta la imprime y avisa`() = runTest {
+        e.configurarCaja()
+        abrirI1()
         vm.anadir(Ejemplos.CANA.id, "fmt-cana")
-        var precuenta: String? = null
-        vm.pedirPrecuenta { precuenta = it }
-        assertEquals(id, precuenta)
+        vm.pedirPrecuenta()
         assertEquals(EstadoCuenta.PRECUENTA, vm.estado.value.cuenta!!.estado)
+        assertEquals("Precuenta enviada a la impresora", vm.mensaje.value)
     }
 
     @Test

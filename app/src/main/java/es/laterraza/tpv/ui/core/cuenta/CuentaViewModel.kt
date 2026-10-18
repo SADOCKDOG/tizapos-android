@@ -252,9 +252,7 @@ class CuentaViewModel(
     fun invitar(lineaId: String, motivo: String, pin: String?, alCerrar: () -> Unit) =
         operarConPin(alCerrar) { casos.invitar(it.id, it.version, lineaId, motivo, pin) }
 
-    fun pedirPrecuenta(alPedir: (String) -> Unit) = operar {
-        casos.precuenta(it.id, it.version).cuenta.also { c -> alPedir(c.id) }
-    }
+    fun pedirPrecuenta() = operar { casos.precuenta(it.id, it.version).cuenta.also { avisar("Precuenta enviada a la impresora") } }
 
     /** [alAnular] vuelve a la sala tras anular; [alCerrar] cierra el diálogo, como en [anularLinea]. */
     fun anularCuenta(motivoId: String, nota: String?, pin: String?, alCerrar: () -> Unit, alAnular: () -> Unit) =

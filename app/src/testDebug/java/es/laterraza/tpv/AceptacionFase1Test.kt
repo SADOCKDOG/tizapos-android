@@ -17,7 +17,10 @@ import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.data.baseEnMemoria
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.data.repo.RoomAgotadosRepository
+import es.laterraza.tpv.data.repo.RoomAjustesRepository
+import es.laterraza.tpv.data.repo.RoomPrinterRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
@@ -40,6 +43,7 @@ import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.TipoComanda
 import es.laterraza.tpv.domain.impresion.COLUMNAS_PANTALLA
+import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.impresion.fila
 import es.laterraza.tpv.domain.impresion.lineas
 import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
@@ -110,7 +114,13 @@ class AceptacionFase1Test {
         val almacenPin = FakeAlmacenPin().apply { pin = PIN }
         val autorizar = AutorizarEncargado(almacenPin, SesionEncargado(reloj, actor), auditoria, reloj, ids)
         anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
-        precuenta = PedirPrecuenta(editor, reloj)
+        val impresoras = RoomPrinterRepository(db)
+        val ajustes = RoomAjustesRepository(db)
+        runBlocking {
+            impresoras.insertar(Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = true, creadaTs = reloj.ahora()))
+            ajustes.guardar(Ajuste.IMPRESORA_CAJA, "imp-caja")
+        }
+        precuenta = PedirPrecuenta(editor, impresoras, ajustes, RoomPrintJobRepository(db), reloj, ids, actor)
         cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), reloj, ids, actor)
     }
 

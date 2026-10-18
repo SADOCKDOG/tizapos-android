@@ -85,6 +85,7 @@ class TicketTest {
         c = e.anadir(c.id, c.version, Ejemplos.ENSALADA.id, "fmt-ensalada")
         val ensalada = c.lineas.last().id
         c = e.anularLinea(c.id, c.version, ensalada, Ejemplos.ERROR_AL_PEDIR.id, null, pin = null)
+        e.configurarCaja()
         c = e.precuenta(c.id, c.version).cuenta
 
         val p = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, Ejemplos.EMISOR, madrid, 48).lineas(48)

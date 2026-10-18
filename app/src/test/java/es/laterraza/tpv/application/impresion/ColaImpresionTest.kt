@@ -113,6 +113,7 @@ class ColaImpresionTest {
 
     private suspend fun cuentaConPrecuenta(): Cuenta {
         val c = cuentaEnviada()
+        e.configurarCaja()
         return e.precuenta(c.id, c.version).cuenta
     }
 

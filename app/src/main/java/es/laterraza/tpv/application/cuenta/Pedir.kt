@@ -1,6 +1,7 @@
 package es.laterraza.tpv.application.cuenta
 
 import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.EventoAuditoria
@@ -8,12 +9,18 @@ import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.carta.Disponibles
+import es.laterraza.tpv.application.impresion.PrintJobRepository
+import es.laterraza.tpv.application.impresion.PrinterRepository
+import es.laterraza.tpv.application.impresion.SIN_IMPRESORA_CAJA
+import es.laterraza.tpv.application.impresion.impresoraDeCaja
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cambio
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.DesgloseIva
 import es.laterraza.tpv.domain.venta.desgloseIva
@@ -152,10 +159,24 @@ data class Precuenta(val cuenta: Cuenta) {
     val desglose: List<DesgloseIva> get() = cuenta.desgloseIva()
 }
 
+/** Pide la precuenta y la encola en la impresora de caja; sin ella no se pide. */
 class PedirPrecuenta @Inject constructor(
     private val editor: EditorCuenta,
+    private val impresoras: PrinterRepository,
+    private val ajustes: AjustesRepository,
+    private val trabajos: PrintJobRepository,
     private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
 ) {
-    suspend operator fun invoke(cuentaId: String, version: Long): Precuenta =
-        Precuenta(editor.editar(cuentaId, version) { Cambio(it.pedirPrecuenta(reloj.ahora())) })
+    suspend operator fun invoke(cuentaId: String, version: Long): Precuenta {
+        impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
+        val ts = reloj.ahora()
+        return Precuenta(
+            editor.editar(cuentaId, version) { c ->
+                trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.PRECUENTA, c.id, ts, actor.empleadoId)))
+                Cambio(c.pedirPrecuenta(ts))
+            },
+        )
+    }
 }
