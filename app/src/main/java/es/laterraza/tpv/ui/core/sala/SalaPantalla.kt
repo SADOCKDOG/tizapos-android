@@ -84,6 +84,7 @@ fun SalaPantalla(
     var confirmandoSalir by rememberSaveable { mutableStateOf(false) }
     var pidiendoCajon by rememberSaveable { mutableStateOf(false) }
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
+    val abriendo by vm.abriendo.collectAsStateWithLifecycle()
 
     Scaffold(topBar = { BarraSuperior("Sala", acciones = {
             AccionBarra("Abrir cajón") { pidiendoCajon = true }
@@ -143,6 +144,7 @@ fun SalaPantalla(
     if (pidiendoCajon) {
         DialogoAbrirCajon(
             errorPin = errorPin,
+            abriendo = abriendo,
             alAbrir = { pin -> vm.abrirCajon(pin) { pidiendoCajon = false } },
             alCancelar = {
                 pidiendoCajon = false
@@ -323,7 +325,7 @@ private fun DialogoNombre(alAceptar: (String) -> Unit, alCancelar: () -> Unit) {
 
 /** Abrir el cajón sin venta pide el PIN del encargado; si falla, el diálogo sigue abierto con el error. */
 @Composable
-private fun DialogoAbrirCajon(errorPin: String?, alAbrir: (String) -> Unit, alCancelar: () -> Unit) {
+private fun DialogoAbrirCajon(errorPin: String?, abriendo: Boolean, alAbrir: (String) -> Unit, alCancelar: () -> Unit) {
     // El PIN no se guarda en el estado de la actividad.
     var pin by remember { mutableStateOf("") }
     LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
@@ -332,7 +334,7 @@ private fun DialogoAbrirCajon(errorPin: String?, alAbrir: (String) -> Unit, alCa
         title = { Text("Abrir cajón") },
         text = { CampoPinEncargado(pin, errorPin) { pin = it } },
         confirmButton = {
-            TextButton(onClick = { alAbrir(pin) }, enabled = pin.length >= ReglasPin.MINIMO) { Text("Abrir") }
+            TextButton(onClick = { alAbrir(pin) }, enabled = !abriendo && pin.length >= ReglasPin.MINIMO) { Text("Abrir") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
     )

@@ -3,7 +3,9 @@ package es.laterraza.tpv.ui.core.sala
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.impresion.CAJON_NO_ABIERTO
+import es.laterraza.tpv.application.impresion.CAJON_SIN_IMPRESORA
 import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
@@ -142,4 +144,30 @@ class SalaViewModelTest {
         assertFalse(cerrado)
         assertTrue(e.trabajos.flujo.value.isEmpty())
     }
+
+    @Test
+    fun `dos toques seguidos abren el cajón una sola vez`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.configurarCaja()
+        vm.abrirCajon("1234") {}
+        assertTrue(vm.abriendo.value)
+        vm.abrirCajon("1234") {}
+        assertEquals(1, e.auditoria.eventos.count { it.tipo == TipoEvento.CAJON_ABIERTO })
+        assertEquals(1, e.trabajos.flujo.value.size)
+        // Resuelto el trabajo, se puede volver a abrir.
+        e.trabajos.actualizar(e.trabajos.flujo.value.single().copy(estado = EstadoTrabajo.IMPRESO))
+        assertFalse(vm.abriendo.value)
+    }
+
+    @Test
+    fun `sin impresora de caja se cierra el diálogo y el aviso sale por mensaje`() = runTest {
+        e.almacenPin.pin = "1234"
+        var cerrado = false
+        vm.abrirCajon("1234") { cerrado = true }
+        assertTrue(cerrado)
+        assertEquals(CAJON_SIN_IMPRESORA, vm.mensaje.value)
+        assertNull(vm.errorPin.value)
+        assertFalse(vm.abriendo.value)
+    }
 }
+
