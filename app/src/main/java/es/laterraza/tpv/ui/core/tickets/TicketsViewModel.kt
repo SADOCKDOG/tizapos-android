@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.tickets
 
+import es.laterraza.tpv.application.impresion.Reimprimir
 import es.laterraza.tpv.application.ticket.ConsultarTickets
 import es.laterraza.tpv.application.ticket.TicketsDelDia
 import es.laterraza.tpv.domain.venta.MetodoPago
@@ -32,7 +33,11 @@ fun textoPago(m: MetodoPago): String = when (m) {
 }
 
 /** Los tickets de un día, para consultar. Al entrar desde la Sala se vuelve a hoy. */
-class TicketsViewModel(private val consultar: ConsultarTickets, private val zona: ZoneId) : VistaModeloBase() {
+class TicketsViewModel(
+    private val consultar: ConsultarTickets,
+    private val zona: ZoneId,
+    private val reimprimirCaso: Reimprimir,
+) : VistaModeloBase() {
 
     private val _estado = MutableStateFlow(VistaTickets())
     val estado: StateFlow<VistaTickets> = _estado.asStateFlow()
@@ -60,6 +65,23 @@ class TicketsViewModel(private val consultar: ConsultarTickets, private val zona
     fun siguiente() {
         val d = actual ?: return
         if (!d.esHoy) cargar { consultar.siguiente(d.hasta) }
+    }
+
+    private val _reimprimiendo = MutableStateFlow(false)
+
+    /** Hay una reimpresión en curso: los botones se deshabilitan hasta que existe el trabajo. */
+    val reimprimiendo: StateFlow<Boolean> = _reimprimiendo.asStateFlow()
+
+    fun reimprimir(ventaId: String) {
+        if (!_reimprimiendo.compareAndSet(false, true)) return
+        lanzar {
+            val copia = try {
+                reimprimirCaso(ventaId)
+            } finally {
+                _reimprimiendo.value = false
+            }
+            avisar(if (copia) "Copia enviada a la impresora" else "Ticket enviado a la impresora")
+        }
     }
 
     private fun cargar(leer: suspend () -> TicketsDelDia) {
