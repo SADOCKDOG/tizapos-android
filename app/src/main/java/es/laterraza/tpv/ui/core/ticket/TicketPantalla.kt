@@ -34,6 +34,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.domain.emisor.Emisor
+import es.laterraza.tpv.domain.impresion.AVISO_LIMITE_PANTALLA
+import es.laterraza.tpv.domain.impresion.COLUMNAS_PANTALLA
+import es.laterraza.tpv.domain.impresion.lineas
+import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
+import es.laterraza.tpv.domain.impresion.maquetaTicket
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
@@ -102,7 +107,7 @@ fun TicketPantalla(
             venta == null -> Box(Modifier.padding(relleno).fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("No se encuentra este ticket.")
             }
-            else -> EnPapel(maquetaTicket(venta, v.emisor, zona), relleno) {
+            else -> EnPapel(maquetaTicket(venta, v.emisor, zona, COLUMNAS_PANTALLA).lineas(COLUMNAS_PANTALLA), relleno) {
                 if (venta.superaLimiteSimplificada) {
                     Text(
                         AVISO_LIMITE_PANTALLA,
@@ -142,7 +147,7 @@ fun PrecuentaPantalla(
             }
             else -> {
                 val ts = cuenta.precuentaTs ?: cuenta.abiertaTs
-                EnPapel(maquetaPrecuenta(cuenta, v.titulo, ts, emisor, zona), relleno) {
+                EnPapel(maquetaPrecuenta(cuenta, v.titulo, ts, emisor, zona, COLUMNAS_PANTALLA).lineas(COLUMNAS_PANTALLA), relleno) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         OutlinedButton(onClick = alVolver, modifier = Modifier.height(56.dp)) { Text("Volver a la cuenta") }
                         Button(

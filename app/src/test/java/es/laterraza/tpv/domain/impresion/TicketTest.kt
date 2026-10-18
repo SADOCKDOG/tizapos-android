@@ -1,10 +1,9 @@
-package es.laterraza.tpv.ui.core.ticket
+package es.laterraza.tpv.domain.impresion
 
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.emisor.SIN_DATOS_FISCALES
-import es.laterraza.tpv.domain.impresion.fila
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.test.runTest
@@ -14,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 
-class MaquetaTest {
+class TicketTest {
 
     private val madrid = ZoneId.of("Europe/Madrid")
     private val e = Escenario()
@@ -34,43 +33,43 @@ class MaquetaTest {
     }
 
     private fun assertCabe(lineas: List<String>) {
-        lineas.forEach { assertTrue("«$it» pasa de $ANCHO_PAPEL columnas", it.length <= ANCHO_PAPEL) }
+        lineas.forEach { assertTrue("«$it» pasa de $48 columnas", it.length <= 48) }
     }
 
     @Test
     fun `el ticket lleva número, fecha del bar, líneas, total, desglose y cambio`() = runTest {
-        val t = maquetaTicket(venta(), Ejemplos.EMISOR, madrid)
+        val t = maquetaTicket(venta(), Ejemplos.EMISOR, madrid, 48).lineas(48)
 
-        assertTrue(t.contains(fila("Factura simplificada", "T-000001", ANCHO_PAPEL)))
+        assertTrue(t.contains(fila("Factura simplificada", "T-000001", 48)))
         // T0 es 2025-10-09T08:53:20Z: en Madrid, en horario de verano, las 10:53.
         assertTrue(t.contains("09/10/2025 10:53"))
-        assertEquals(2, t.count { it == fila("1 x Caña", "1,50 €", ANCHO_PAPEL) })
-        assertTrue(t.contains(fila("1 x Secreto ibérico (Ración)", "18,00 €", ANCHO_PAPEL)))
-        assertTrue(t.contains(fila("TOTAL", "21,00 €", ANCHO_PAPEL)))
+        assertEquals(2, t.count { it == fila("1 x Caña", "1,50 €", 48) })
+        assertTrue(t.contains(fila("1 x Secreto ibérico (Ración)", "18,00 €", 48)))
+        assertTrue(t.contains(fila("TOTAL", "21,00 €", 48)))
         assertTrue(t.any { it.startsWith("10 %") && it.contains("19,09 €") && it.endsWith("1,91 €") })
-        assertTrue(t.contains(fila("Entregado", "50,00 €", ANCHO_PAPEL)))
-        assertTrue(t.contains(fila("Cambio", "29,00 €", ANCHO_PAPEL)))
+        assertTrue(t.contains(fila("Entregado", "50,00 €", 48)))
+        assertTrue(t.contains(fila("Cambio", "29,00 €", 48)))
         assertTrue(t.any { it.trim() == "NIF: 12345678Z" })
         assertCabe(t)
     }
 
     @Test
     fun `el ticket lleva arriba los datos del bar y debajo la raya`() = runTest {
-        val t = maquetaTicket(venta(), Ejemplos.EMISOR, madrid)
-        assertEquals(Ejemplos.EMISOR.lineasCabecera(ANCHO_PAPEL), t.take(6))
-        assertEquals("-".repeat(ANCHO_PAPEL), t[6])
+        val t = maquetaTicket(venta(), Ejemplos.EMISOR, madrid, 48).lineas(48)
+        assertEquals(Ejemplos.EMISOR.lineasCabecera(48), t.take(6))
+        assertEquals("-".repeat(48), t[6])
     }
 
     @Test
     fun `sin datos del bar el ticket y la precuenta dicen que faltan`() = runTest {
-        val t = maquetaTicket(venta(), null, madrid)
+        val t = maquetaTicket(venta(), null, madrid, 48).lineas(48)
         assertEquals(SIN_DATOS_FISCALES, t.first().trim())
-        assertEquals("-".repeat(ANCHO_PAPEL), t[1])
+        assertEquals("-".repeat(48), t[1])
         assertCabe(t)
 
         var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
         c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
-        val p = maquetaPrecuenta(c, "Mesa I1", c.abiertaTs, null, madrid)
+        val p = maquetaPrecuenta(c, "Mesa I1", c.abiertaTs, null, madrid, 48).lineas(48)
         assertEquals(SIN_DATOS_FISCALES, p.first().trim())
     }
 
@@ -88,14 +87,14 @@ class MaquetaTest {
         c = e.anularLinea(c.id, c.version, ensalada, Ejemplos.ERROR_AL_PEDIR.id, null, pin = null)
         c = e.precuenta(c.id, c.version).cuenta
 
-        val p = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, Ejemplos.EMISOR, madrid)
+        val p = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, Ejemplos.EMISOR, madrid, 48).lineas(48)
 
         assertEquals(2, p.count { it.trim() == "*** NO ES FACTURA ***" })
-        assertTrue(p.contains(fila("Precuenta", "Mesa I1", ANCHO_PAPEL)))
-        assertTrue(p.contains(fila("1 x Caña", "1,50 €", ANCHO_PAPEL)))
+        assertTrue(p.contains(fila("Precuenta", "Mesa I1", 48)))
+        assertTrue(p.contains(fila("1 x Caña", "1,50 €", 48)))
         assertFalse(p.any { it.contains("Ensalada") })
         assertFalse(p.any { it.contains("T-0") || it.contains("Factura simplificada") })
-        assertTrue(p.contains(fila("TOTAL", "1,50 €", ANCHO_PAPEL)))
+        assertTrue(p.contains(fila("TOTAL", "1,50 €", 48)))
         assertCabe(p)
     }
 
@@ -106,15 +105,53 @@ class MaquetaTest {
         e.almacenPin.pin = "1234"
         c = e.invitar(c.id, c.version, c.lineas.single().id, "Cliente habitual", pin = "1234")
         c = e.enviar(c.id, c.version)
-        val t = maquetaTicket(e.cobrar(c.id, c.version, Cents.ZERO).venta, Ejemplos.EMISOR, madrid)
-        assertTrue(t.contains(fila("1 x Caña (invitación)", "0,00 €", ANCHO_PAPEL)))
+        val t = maquetaTicket(e.cobrar(c.id, c.version, Cents.ZERO).venta, Ejemplos.EMISOR, madrid, 48).lineas(48)
+        assertTrue(t.contains(fila("1 x Caña (invitación)", "0,00 €", 48)))
     }
 
     @Test
     fun `un nombre largo se corta para que quepa el importe`() {
-        val f = fila("x".repeat(60), "1.234,00 €", ANCHO_PAPEL)
-        assertEquals(ANCHO_PAPEL, f.length)
+        val f = fila("x".repeat(60), "1.234,00 €", 48)
+        assertEquals(48, f.length)
         assertTrue(f.endsWith(" 1.234,00 €"))
         assertTrue(f.contains("…"))
+    }
+
+    private val emisor = Ejemplos.EMISOR
+    private val zona = madrid
+
+    private suspend fun cobrarUnaCana(): Venta {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        return e.cobrar(c.id, c.version, Cents.of(5)).venta
+    }
+
+    @Test
+    fun `la copia lleva COPIA arriba y el mismo número`() = runTest {
+        val venta = cobrarUnaCana()
+        val l = maquetaTicket(venta, emisor, zona, 48, copia = true).lineas(48)
+        assertTrue(l.any { it.trim() == "COPIA" })
+        assertEquals(1, l.count { "T-000001" in it })
+    }
+
+    @Test
+    fun `el ticket cabe en 42, 40 y 33 columnas`() = runTest {
+        val venta = cobrarUnaCana()
+        for (c in listOf(42, 40, 33)) {
+            val l = maquetaTicket(venta, emisor, zona, c).lineas(c)
+            assertTrue("$c: ${l.filter { it.length > c }}", l.all { it.length <= c })
+        }
+    }
+
+    @Test
+    fun `lineas centra el doble ancho sobre la mitad y la raya llena la fila`() {
+        val d = Documento(listOf(Bloque.Texto("AB", Estilo(dobleAncho = true, centrado = true)), Bloque.Raya, Bloque.Salto, Bloque.Corte, Bloque.Cajon))
+        assertEquals(listOf("   AB", "-".repeat(10), ""), d.lineas(10))
+    }
+
+    @Test
+    fun `el ticket termina cortando`() = runTest {
+        assertEquals(Bloque.Corte, maquetaTicket(cobrarUnaCana(), emisor, zona, 48).bloques.last())
     }
 }

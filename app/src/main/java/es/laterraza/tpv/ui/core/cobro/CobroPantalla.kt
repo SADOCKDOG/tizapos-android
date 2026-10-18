@@ -31,7 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
-import es.laterraza.tpv.ui.core.ticket.AVISO_LIMITE_PANTALLA
+import es.laterraza.tpv.domain.impresion.AVISO_LIMITE_PANTALLA
 
 @Composable
 fun CobroPantalla(vm: CobroViewModel, cuentaId: String, alVolver: () -> Unit, alCobrado: (String) -> Unit) {
