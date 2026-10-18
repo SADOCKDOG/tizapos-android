@@ -4,6 +4,8 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.impresion.AbrirCajon
 import es.laterraza.tpv.application.impresion.CAJON_NO_ABIERTO
 import es.laterraza.tpv.application.impresion.CAJON_SIN_IMPRESORA
 import es.laterraza.tpv.application.gestion.ConsultarEmisor
@@ -12,6 +14,7 @@ import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -149,13 +152,30 @@ class SalaViewModelTest {
     fun `dos toques seguidos abren el cajón una sola vez`() = runTest {
         e.almacenPin.pin = "1234"
         e.configurarCaja()
-        vm.abrirCajon("1234") {}
-        assertTrue(vm.abriendo.value)
-        vm.abrirCajon("1234") {}
+        // La transacción espera: la primera apertura sigue en curso cuando llega el segundo toque.
+        val puerta = CompletableDeferred<Unit>()
+        val lenta = object : Transaccion {
+            override suspend fun <T> ejecutar(bloque: suspend () -> T): T {
+                puerta.await()
+                return bloque()
+            }
+        }
+        val abrir = AbrirCajon(lenta, e.impresoras, e.ajustes, e.trabajos, e.auditoria, e.autorizar, e.reloj, e.ids, e.actor)
+        val lento = SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra, ConsultarEmisor(e.emisores), abrir, e.trabajos)
+        lento.abrirCajon("1234") {}
+        assertTrue(lento.abriendo.value)
+        lento.abrirCajon("1234") {}
+        puerta.complete(Unit)
         assertEquals(1, e.auditoria.eventos.count { it.tipo == TipoEvento.CAJON_ABIERTO })
         assertEquals(1, e.trabajos.flujo.value.size)
-        // Resuelto el trabajo, se puede volver a abrir.
-        e.trabajos.actualizar(e.trabajos.flujo.value.single().copy(estado = EstadoTrabajo.IMPRESO))
+    }
+
+    @Test
+    fun `abriendo se libera en cuanto existe el trabajo aunque siga pendiente`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.configurarCaja()
+        vm.abrirCajon("1234") {}
+        assertEquals(EstadoTrabajo.PENDIENTE, e.trabajos.flujo.value.single().estado)
         assertFalse(vm.abriendo.value)
     }
 

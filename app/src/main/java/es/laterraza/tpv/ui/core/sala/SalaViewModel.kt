@@ -91,7 +91,7 @@ class SalaViewModel(
         _errorPin.value = null
     }
 
-    /** Hay una apertura en curso, hasta que el trabajo se resuelve: un doble toque no abre el cajón dos veces. */
+    /** Hay una apertura en curso, hasta que existen el evento y el trabajo: un doble toque no abre el cajón dos veces. */
     private val _abriendo = MutableStateFlow(false)
     val abriendo: StateFlow<Boolean> = _abriendo.asStateFlow()
 
@@ -99,25 +99,23 @@ class SalaViewModel(
     fun abrirCajon(pin: String, alCerrar: () -> Unit) {
         if (!_abriendo.compareAndSet(false, true)) return
         lanzar {
-            try {
-                _errorPin.value = null
-                val id = try {
-                    abrirCajon(pin)
-                } catch (e: ErrorCuenta) {
-                    if (e.esDelPin()) {
-                        _errorPin.value = e.message
-                        return@lanzar
-                    }
-                    alCerrar()
-                    throw e
+            _errorPin.value = null
+            val id = try {
+                abrirCajon(pin)
+            } catch (e: ErrorCuenta) {
+                if (e.esDelPin()) {
+                    _errorPin.value = e.message
+                    return@lanzar
                 }
                 alCerrar()
-                // Si la impresora no responde, el trabajo acaba FALLIDO y se avisa de la llave.
-                val resultado = trabajos.observarDe(id).first { l -> l.isNotEmpty() && l.all { it.estado != EstadoTrabajo.PENDIENTE } }
-                if (resultado.any { it.estado == EstadoTrabajo.FALLIDO }) avisar(CAJON_NO_ABIERTO)
+                throw e
             } finally {
                 _abriendo.value = false
             }
+            alCerrar()
+            // Si la impresora no responde, el trabajo acaba FALLIDO y se avisa de la llave.
+            val resultado = trabajos.observarDe(id).first { l -> l.isNotEmpty() && l.all { it.estado != EstadoTrabajo.PENDIENTE } }
+            if (resultado.any { it.estado == EstadoTrabajo.FALLIDO }) avisar(CAJON_NO_ABIERTO)
         }
     }
 
