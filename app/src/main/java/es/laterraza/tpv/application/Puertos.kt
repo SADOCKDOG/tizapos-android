@@ -197,6 +197,8 @@ object TipoEntidad {
     const val PASE = "course"
     const val IMPRESORA = "printer"
     const val PUESTO = "prep_station"
+    const val CAJON = "cash_drawer"
+    const val VENTA = "sale"
 }
 
 interface CalendarioRepository {

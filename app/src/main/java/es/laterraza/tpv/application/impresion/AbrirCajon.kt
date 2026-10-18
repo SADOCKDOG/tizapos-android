@@ -1,0 +1,51 @@
+package es.laterraza.tpv.application.impresion
+
+import es.laterraza.tpv.application.AjustesRepository
+import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.gestion.AutorizarEncargado
+import es.laterraza.tpv.application.gestion.nuevoEvento
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.TrabajoImpresion
+import javax.inject.Inject
+
+const val CAJON_SIN_IMPRESORA = "Sin impresora configurada: abre el cajón con la llave"
+const val CAJON_NO_ABIERTO = "No se ha podido abrir el cajón: usa la llave"
+
+/**
+ * Abrir el cajón sin venta pide el PIN del encargado y deja el evento en la auditoría.
+ * Sin impresora de caja se avisa antes de pedir el PIN, para no gastar un intento.
+ * Devuelve el id del evento, que es el `origenId` del trabajo.
+ */
+class AbrirCajon @Inject constructor(
+    private val tx: Transaccion,
+    private val impresoras: PrinterRepository,
+    private val ajustes: AjustesRepository,
+    private val trabajos: PrintJobRepository,
+    private val auditoria: AuditLog,
+    private val autorizar: AutorizarEncargado,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val actor: Actor,
+) {
+    suspend operator fun invoke(pin: String): String {
+        impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(CAJON_SIN_IMPRESORA)
+        val autorizadoPor = autorizar(pin)
+        return tx.ejecutar {
+            val ts = reloj.ahora()
+            val ev = nuevoEvento(
+                ids, ts, actor, TipoEvento.CAJON_ABIERTO, TipoEntidad.CAJON, "cajon",
+                mapOf("autorizadoPor" to autorizadoPor),
+            )
+            auditoria.registrar(ev)
+            trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.CAJON, ev.id, ts, actor.empleadoId)))
+            ev.id
+        }
+    }
+}

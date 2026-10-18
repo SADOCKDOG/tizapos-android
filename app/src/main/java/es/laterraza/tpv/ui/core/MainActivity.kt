@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
     private fun Core(casos: CasosCore) {
         val navegacion = remember { vistaModelo { Navegacion() } }
         val sala = remember {
-            vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra, casos.gestion.consultarEmisor) }
+            vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra, casos.gestion.consultarEmisor, casos.abrirCajon, casos.trabajos) }
         }
         val cuenta = remember {
             vistaModelo {

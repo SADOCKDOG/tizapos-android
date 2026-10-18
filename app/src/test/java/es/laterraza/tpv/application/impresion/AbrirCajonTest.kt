@@ -1,0 +1,48 @@
+package es.laterraza.tpv.application.impresion
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.esperaError
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AbrirCajonTest {
+
+    private val e = Escenario().also { it.almacenPin.pin = "1234" }
+
+    @Test
+    fun `con el PIN encola el cajón y deja el evento`() = runTest {
+        e.configurarCaja()
+        val id = e.abrirCajon("1234")
+        val trabajo = e.trabajos.flujo.value.single()
+        assertEquals(TipoTrabajo.CAJON, trabajo.tipo)
+        assertEquals(id, trabajo.origenId)
+        val evento = e.auditoria.eventos.single { it.tipo == TipoEvento.CAJON_ABIERTO }
+        assertEquals(id, evento.id)
+        assertEquals(TipoEntidad.CAJON, evento.tipoEntidad)
+        assertEquals(SesionEncargado.ENCARGADO_ID, evento.datos["autorizadoPor"])
+    }
+
+    @Test
+    fun `con un PIN malo no encola nada`() = runTest {
+        e.configurarCaja()
+        esperaError<ErrorCuenta.PinIncorrecto> { e.abrirCajon("9999") }
+        assertTrue(e.trabajos.flujo.value.isEmpty())
+        assertTrue(e.auditoria.eventos.none { it.tipo == TipoEvento.CAJON_ABIERTO })
+    }
+
+    @Test
+    fun `sin impresora de caja avisa de usar la llave`() = runTest {
+        val fallo = esperaError<ErrorCuenta.TransicionInvalida> { e.abrirCajon("9999") }
+        assertEquals(CAJON_SIN_IMPRESORA, fallo.message)
+        // No pidió el PIN: no se gasta intento ni queda un PIN_FALLIDO.
+        assertTrue(e.auditoria.eventos.isEmpty())
+        assertTrue(e.trabajos.flujo.value.isEmpty())
+    }
+}

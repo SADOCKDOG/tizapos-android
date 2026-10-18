@@ -38,6 +38,7 @@ import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
 import es.laterraza.tpv.domain.sala.Puesto
 import es.laterraza.tpv.ui.core.VistaModeloBase
+import es.laterraza.tpv.ui.core.esDelPin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -289,9 +290,6 @@ class CuentaViewModel(
         }
         alCerrar()
     }
-
-    private fun ErrorCuenta.esDelPin() = this is ErrorCuenta.PinIncorrecto || this is ErrorCuenta.PinBloqueado ||
-        this is ErrorCuenta.PinSinCrear || this is ErrorCuenta.PinNecesario
 
     private fun masReciente(): Cuenta? {
         val deLaBase = estado.value.cuenta?.takeIf { it.id == cuentaId.value }

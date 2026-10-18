@@ -3,14 +3,17 @@ package es.laterraza.tpv.ui.core.sala
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
+import es.laterraza.tpv.application.impresion.CAJON_NO_ABIERTO
 import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -22,7 +25,7 @@ class SalaViewModelTest {
     val main = ReglaMain()
 
     private val e = Escenario()
-    private val vm by lazy { SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra, ConsultarEmisor(e.emisores)) }
+    private val vm by lazy { SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra, ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos) }
 
     private fun mesaI1(): MesaEnSala =
         vm.estado.value.zonas.first { it.zona.id == Ejemplos.INTERIOR.id }.mesas.single()
@@ -71,14 +74,14 @@ class SalaViewModelTest {
 
     @Test
     fun `una excepción que no es de dominio deja el aviso genérico y no revienta`() = runTest {
-        val roto = SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra, ConsultarEmisor(e.emisores))
+        val roto = SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra, ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos)
         val fallo = SalaViewModel(
             e.catalogo, e.cuentas,
             AbrirCuentaMesa(e.tx, e.catalogo, object : OrderRepository by e.cuentas {
                 override suspend fun insertar(cuenta: Cuenta) = throw IllegalStateException("disco lleno")
             }, e.reloj, e.ids, e.actor),
             e.abrirBarra,
-            ConsultarEmisor(e.emisores),
+            ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos,
         )
         var navego = false
         fallo.abrirMesa(Ejemplos.I1.id, comensales = 2) { navego = true }
@@ -114,5 +117,29 @@ class SalaViewModelTest {
         assertNull(vm.emisor.value.emisor) // crea el ViewModel antes de guardar
         e.emisores.insertar(Ejemplos.EMISOR)
         assertEquals(Ejemplos.EMISOR, vm.emisor.value.emisor)
+    }
+
+    @Test
+    fun `abrir el cajón cierra el diálogo y avisa si no se abre`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.configurarCaja()
+        var cerrado = false
+        vm.abrirCajon("1234") { cerrado = true }
+        assertTrue(cerrado)
+        assertNull(vm.mensaje.value)
+        val trabajo = e.trabajos.flujo.value.single()
+        e.trabajos.actualizar(trabajo.copy(estado = EstadoTrabajo.FALLIDO))
+        assertEquals(CAJON_NO_ABIERTO, vm.mensaje.value)
+    }
+
+    @Test
+    fun `un PIN malo deja el diálogo abierto con el error`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.configurarCaja()
+        var cerrado = false
+        vm.abrirCajon("9999") { cerrado = true }
+        assertNotNull(vm.errorPin.value)
+        assertFalse(cerrado)
+        assertTrue(e.trabajos.flujo.value.isEmpty())
     }
 }

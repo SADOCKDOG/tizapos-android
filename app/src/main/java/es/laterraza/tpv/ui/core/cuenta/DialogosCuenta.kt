@@ -329,7 +329,7 @@ fun DialogoInvitar(linea: LineaCuenta, errorPin: String?, alInvitar: (motivo: St
 
 /** Como el de Gestión: solo cifras, 6 como mucho y oculto. Enter no confirma: anular e invitar no se deshacen. */
 @Composable
-private fun CampoPinEncargado(valor: String, error: String?, alCambiar: (String) -> Unit) {
+internal fun CampoPinEncargado(valor: String, error: String?, alCambiar: (String) -> Unit) {
     OutlinedTextField(
         value = valor,
         onValueChange = { v -> alCambiar(v.filter { it.isDigit() }.take(ReglasPin.MAXIMO)) },
