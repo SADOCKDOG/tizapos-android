@@ -134,4 +134,16 @@ class TicketsViewModelTest {
         assertFalse(lento.reimprimiendo.value)
         assertEquals("Ticket enviado a la impresora", lento.mensaje.value)
     }
+
+    @Test
+    fun `reimprimir con el original aún pendiente avisa y libera el botón`() = runTest {
+        e.configurarCaja()
+        val venta = cobrarMesa()
+
+        vm.reimprimir(venta.id)
+
+        assertEquals("El ticket aún se está imprimiendo", vm.mensaje.value)
+        assertFalse(vm.reimprimiendo.value)
+        assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.TICKET })
+    }
 }

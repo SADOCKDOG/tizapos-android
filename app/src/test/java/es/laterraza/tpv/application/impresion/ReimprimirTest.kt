@@ -67,6 +67,7 @@ class ReimprimirTest {
     @Test
     fun `no toca la serie ni las ventas`() = runTest {
         val venta = cobrada()
+        marcarTicket(EstadoTrabajo.IMPRESO)
         e.reimprimir(venta.id)
         assertEquals(1, e.ventas.ventas.size)
         assertEquals(2L, e.ventas.siguienteNumero("T"))
@@ -84,5 +85,17 @@ class ReimprimirTest {
         e.configurarCaja()
         esperaError<ErrorCuenta.NoEncontrado> { e.reimprimir("no-existe") }
         assertTrue(e.trabajos.flujo.value.isEmpty())
+    }
+
+    @Test
+    fun `si el ticket original sigue pendiente no encola nada ni deja evento`() = runTest {
+        val venta = cobrada()
+        val antes = e.trabajos.flujo.value.size
+        val fallo = esperaError<ErrorCuenta.TransicionInvalida> { e.reimprimir(venta.id) }
+        assertEquals(TICKET_AUN_IMPRIMIENDO, fallo.message)
+        assertEquals("El ticket aún se está imprimiendo", fallo.message)
+        assertEquals(antes, e.trabajos.flujo.value.size)
+        assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.TICKET })
+        assertTrue(e.auditoria.eventos.none { it.tipo == TipoEvento.TICKET_REIMPRESO })
     }
 }
