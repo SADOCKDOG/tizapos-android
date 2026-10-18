@@ -11,6 +11,9 @@ enum class EstadoTrabajo { PENDIENTE, IMPRESO, FALLIDO }
 /** §4.4: el trabajo queda fallido y no se reintenta solo. */
 const val SIN_IMPRESORA = "Sin impresora configurada"
 
+/** §6.3: un cajón que se abre medio minuto tarde ya no sirve. */
+const val CADUCIDAD_CAJON_MS = 30_000L
+
 /** Un papel que hay que sacar (§5.1). El destino se resuelve al enviarlo, no al crearlo. */
 data class TrabajoImpresion(
     val id: String,
@@ -55,6 +58,13 @@ data class TrabajoImpresion(
             creadoTs = c.ts,
             creadoPor = c.empleadoId,
         )
+
+        /** Ticket, precuenta o cajón: salen siempre por la impresora de caja, sin puesto. */
+        fun deCaja(id: String, tipo: TipoTrabajo, origenId: String, ts: Long, creadoPor: String, esCopia: Boolean = false) =
+            TrabajoImpresion(
+                id = id, tipo = tipo, origenId = origenId, puestoId = null, esCopia = esCopia,
+                siguienteIntentoTs = ts, creadoTs = ts, creadoPor = creadoPor,
+            )
     }
 }
 

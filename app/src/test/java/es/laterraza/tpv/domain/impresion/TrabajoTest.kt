@@ -29,6 +29,21 @@ class TrabajoTest {
     )
 
     @Test
+    fun `de caja sale un trabajo pendiente sin puesto`() {
+        val t = TrabajoImpresion.deCaja("pj-9", TipoTrabajo.TICKET, "venta-1", Ejemplos.T0 + 5, "emp-1", esCopia = true)
+        assertEquals(TipoTrabajo.TICKET, t.tipo)
+        assertEquals("venta-1", t.origenId)
+        assertNull(t.puestoId)
+        assertEquals(true, t.esCopia)
+        assertEquals(EstadoTrabajo.PENDIENTE, t.estado)
+        assertEquals(0, t.intentos)
+        assertEquals(Ejemplos.T0 + 5, t.creadoTs)
+        assertEquals(Ejemplos.T0 + 5, t.siguienteIntentoTs)
+        assertEquals("emp-1", t.creadoPor)
+        assertEquals(false, TrabajoImpresion.deCaja("pj-9", TipoTrabajo.CAJON, "venta-1", Ejemplos.T0, "emp-1").esCopia)
+    }
+
+    @Test
     fun `de una comanda sale un trabajo pendiente`() {
         val t = TrabajoImpresion.deComanda(comanda(TipoComanda.COMANDA), "pj-1")
         assertEquals(TipoTrabajo.COMANDA, t.tipo)
