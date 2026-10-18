@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.cuenta
 
+import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.IdGenerator
@@ -7,6 +8,8 @@ import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.impresion.PrintJobRepository
+import es.laterraza.tpv.application.impresion.PrinterRepository
+import es.laterraza.tpv.application.impresion.impresoraDeCaja
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
@@ -31,6 +34,8 @@ class CobrarEnEfectivo @Inject constructor(
     private val ventas: SaleRepository,
     private val emisores: EmisorRepository,
     private val trabajos: PrintJobRepository,
+    private val impresoras: PrinterRepository,
+    private val ajustes: AjustesRepository,
     private val reloj: Clock,
     private val ids: IdGenerator,
     private val actor: Actor,
@@ -55,11 +60,13 @@ class CobrarEnEfectivo @Inject constructor(
             .copy(emisorId = emisores.vigente()?.id)
         ventas.registrar(venta)
         // Primero el cajón y luego el ticket (la cola respeta el orden de inserción). Solo el cobro
-        // abre el cajón: reintentos y reimpresiones no lo repiten.
-        trabajos.insertar(listOf(
-            TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.CAJON, venta.id, ts, actor.empleadoId),
-            TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId),
-        ))
+        // abre el cajón: reintentos y reimpresiones no lo repiten. Si la caja dice que no tiene cajón, no se pide.
+        val ticket = TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId)
+        val sinCajon = impresoraDeCaja(impresoras, ajustes)?.tieneCajon == false
+        trabajos.insertar(
+            if (sinCajon) listOf(ticket)
+            else listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.CAJON, venta.id, ts, actor.empleadoId), ticket),
+        )
         cuentas.actualizar(cobrada, version)
         Cobro(venta, venta.superaLimiteSimplificada)
     }

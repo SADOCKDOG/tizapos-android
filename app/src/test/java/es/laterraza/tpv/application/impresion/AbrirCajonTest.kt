@@ -45,4 +45,14 @@ class AbrirCajonTest {
         assertTrue(e.auditoria.eventos.isEmpty())
         assertTrue(e.trabajos.flujo.value.isEmpty())
     }
+
+    @Test
+    fun `con la caja sin cajón avisa antes de pedir el PIN y no crea nada`() = runTest {
+        e.configurarCaja(conCajon = false)
+        val fallo = esperaError<ErrorCuenta.TransicionInvalida> { e.abrirCajon("9999") }
+        assertEquals(CAJA_SIN_CAJON, fallo.message)
+        assertEquals("La impresora de caja no tiene cajón", fallo.message)
+        assertTrue(e.auditoria.eventos.isEmpty())
+        assertTrue(e.trabajos.flujo.value.isEmpty())
+    }
 }

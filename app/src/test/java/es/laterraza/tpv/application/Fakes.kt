@@ -480,15 +480,15 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val invitar = Invitar(editor, auditoria, reloj, ids, actor, autorizar)
     val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
     val emisores = FakeEmisores()
-    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, reloj, ids, actor)
+    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, reloj, ids, actor)
     val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, auditoria, autorizar, reloj, ids, actor)
     val reimprimir = Reimprimir(tx, ventas, impresoras, ajustes, trabajos, auditoria, reloj, ids, actor)
     val impresion = FakePrinterPort()
     val codificador = FakeCodificador()
 
     /** Da de alta una impresora de caja y la deja configurada, para poder pedir precuentas. */
-    suspend fun configurarCaja(activa: Boolean = true) {
-        impresoras.insertar(Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = true, activa = activa, creadaTs = Ejemplos.T0))
+    suspend fun configurarCaja(activa: Boolean = true, conCajon: Boolean = true) {
+        impresoras.insertar(Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = conCajon, activa = activa, creadaTs = Ejemplos.T0))
         ajustes.guardar(Ajuste.IMPRESORA_CAJA, "imp-caja")
     }
 

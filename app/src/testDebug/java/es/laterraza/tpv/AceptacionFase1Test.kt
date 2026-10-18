@@ -121,7 +121,7 @@ class AceptacionFase1Test {
             ajustes.guardar(Ajuste.IMPRESORA_CAJA, "imp-caja")
         }
         precuenta = PedirPrecuenta(editor, impresoras, ajustes, RoomPrintJobRepository(db), reloj, ids, actor)
-        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), reloj, ids, actor)
+        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, reloj, ids, actor)
     }
 
     @After

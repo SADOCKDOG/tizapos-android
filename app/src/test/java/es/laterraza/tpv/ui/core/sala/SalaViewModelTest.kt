@@ -189,5 +189,17 @@ class SalaViewModelTest {
         assertNull(vm.errorPin.value)
         assertFalse(vm.abriendo.value)
     }
-}
 
+    @Test
+    fun `con la caja sin cajón se cierra el diálogo y el aviso sale por mensaje`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.configurarCaja(conCajon = false)
+        var cerrado = false
+        vm.abrirCajon("1234") { cerrado = true }
+        assertTrue(cerrado)
+        assertEquals("La impresora de caja no tiene cajón", vm.mensaje.value)
+        assertNull(vm.errorPin.value)
+        assertFalse(vm.abriendo.value)
+        assertTrue(e.trabajos.flujo.value.isEmpty())
+    }
+}

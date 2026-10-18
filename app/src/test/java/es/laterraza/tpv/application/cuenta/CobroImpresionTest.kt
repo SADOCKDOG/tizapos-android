@@ -23,11 +23,21 @@ class CobroImpresionTest {
 
     @Test
     fun `cobrar encola primero el cajón y después el ticket`() = runTest {
+        e.configurarCaja()
         val c = preparada()
         val venta = e.cobrar(c.id, c.version, Cents.of(5)).venta
         val t = e.trabajos.flujo.value.filter { it.origenId == venta.id }
         assertEquals(listOf(TipoTrabajo.CAJON, TipoTrabajo.TICKET), t.map { it.tipo })
         assertTrue(t.all { it.puestoId == null && !it.esCopia && it.creadoTs == venta.ts && it.creadoPor == e.actor.empleadoId })
+    }
+
+    @Test
+    fun `con la caja sin cajón solo se encola el ticket`() = runTest {
+        e.configurarCaja(conCajon = false)
+        val c = preparada()
+        val venta = e.cobrar(c.id, c.version, Cents.of(5)).venta
+        val t = e.trabajos.flujo.value.filter { it.origenId == venta.id }
+        assertEquals(listOf(TipoTrabajo.TICKET), t.map { it.tipo })
     }
 
     @Test
