@@ -41,6 +41,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -422,6 +423,10 @@ class ColaImpresionTest {
     fun `un ticket sale por la caja con la venta y el emisor de la venta`() = runTest {
         conImpresoras(caja, cocina)
         val venta = cobrarUnaCana()
+        // Un emisor más reciente pasa a ser el vigente: el ticket debe seguir llevando el de la venta.
+        val nuevo = Ejemplos.EMISOR.copy(id = "emisor-2", nombreComercial = "Otro Bar", titular = "Luis Gil Ruiz", nif = "87654321X", ts = Ejemplos.T0 + 1)
+        e.emisores.insertar(nuevo)
+        assertEquals(nuevo, e.emisores.vigente())
         arrancar()
         encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id)
         runCurrent()
@@ -429,6 +434,7 @@ class ColaImpresionTest {
         assertEquals(EstadoTrabajo.IMPRESO, t.estado)
         assertEquals(caja.id, t.impresoEnId)
         assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48), codificador.documentos.last())
+        assertNotEquals(maquetaTicket(venta, nuevo, madrid, 48), codificador.documentos.last())
         assertEquals(48, codificador.columnas)
         assertTrue(trabajos.comandasImpresas.isEmpty())
     }

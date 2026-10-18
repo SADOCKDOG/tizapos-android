@@ -8,7 +8,6 @@ import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
-import es.laterraza.tpv.domain.sala.Puesto
 import es.laterraza.tpv.domain.impresion.Bloque
 import es.laterraza.tpv.domain.impresion.CADUCIDAD_CAJON_MS
 import es.laterraza.tpv.domain.impresion.Documento
@@ -26,6 +25,7 @@ import es.laterraza.tpv.domain.impresion.maquetaComanda
 import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
 import es.laterraza.tpv.domain.impresion.maquetaTicket
 import es.laterraza.tpv.domain.impresion.tituloCuenta
+import es.laterraza.tpv.domain.sala.Puesto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope

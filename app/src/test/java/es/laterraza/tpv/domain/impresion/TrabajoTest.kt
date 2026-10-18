@@ -5,7 +5,9 @@ import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.LineaComanda
 import es.laterraza.tpv.domain.cuenta.TipoComanda
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrabajoTest {
@@ -34,13 +36,13 @@ class TrabajoTest {
         assertEquals(TipoTrabajo.TICKET, t.tipo)
         assertEquals("venta-1", t.origenId)
         assertNull(t.puestoId)
-        assertEquals(true, t.esCopia)
+        assertTrue(t.esCopia)
         assertEquals(EstadoTrabajo.PENDIENTE, t.estado)
         assertEquals(0, t.intentos)
         assertEquals(Ejemplos.T0 + 5, t.creadoTs)
         assertEquals(Ejemplos.T0 + 5, t.siguienteIntentoTs)
         assertEquals("emp-1", t.creadoPor)
-        assertEquals(false, TrabajoImpresion.deCaja("pj-9", TipoTrabajo.CAJON, "venta-1", Ejemplos.T0, "emp-1").esCopia)
+        assertFalse(TrabajoImpresion.deCaja("pj-9", TipoTrabajo.CAJON, "venta-1", Ejemplos.T0, "emp-1").esCopia)
     }
 
     @Test
