@@ -248,7 +248,10 @@ class FakeTrabajos : PrintJobRepository {
     }
 
     override fun observarPendientes(): Flow<List<TrabajoImpresion>> =
-        flujo.map { l -> l.filter { it.estado == EstadoTrabajo.PENDIENTE }.sortedWith(compareBy({ it.creadoTs }, { it.id })) }
+        flujo.map { l -> l.filter { it.estado == EstadoTrabajo.PENDIENTE }.sortedBy { it.creadoTs } }
+
+    override fun observarDe(origenId: String): Flow<List<TrabajoImpresion>> =
+        flujo.map { l -> l.filter { it.origenId == origenId }.sortedBy { it.creadoTs } }
 
     override suspend fun pendientes(): List<TrabajoImpresion> = observarPendientes().first()
 

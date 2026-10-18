@@ -36,11 +36,14 @@ interface PrintJobDao {
     @Update
     suspend fun update(row: PrintJobEntity)
 
-    @Query("SELECT * FROM print_jobs WHERE status = 'PENDIENTE' ORDER BY created_ts, id")
+    @Query("SELECT * FROM print_jobs WHERE status = 'PENDIENTE' ORDER BY created_ts, rowid")
     fun observePending(): Flow<List<PrintJobEntity>>
 
-    @Query("SELECT * FROM print_jobs WHERE status = 'PENDIENTE' ORDER BY created_ts, id")
+    @Query("SELECT * FROM print_jobs WHERE status = 'PENDIENTE' ORDER BY created_ts, rowid")
     suspend fun pending(): List<PrintJobEntity>
+
+    @Query("SELECT * FROM print_jobs WHERE source_id = :origenId ORDER BY created_ts, rowid")
+    fun observeBySource(origenId: String): Flow<List<PrintJobEntity>>
 
     @Query("SELECT * FROM print_jobs WHERE id = :id")
     suspend fun byId(id: String): PrintJobEntity?
@@ -51,7 +54,7 @@ interface PrintJobDao {
     @Query(
         """
         SELECT st.kind AS kind, ps.name AS station, st.seq AS seq, st.created_ts AS ts,
-               t.name AS tableName, o.label AS label, o.guests AS guests, e.name AS employee
+               COALESCE(o.table_name, t.name) AS tableName, o.label AS label, o.guests AS guests, e.name AS employee
         FROM station_tickets st
         JOIN prep_stations ps ON ps.id = st.station_id
         JOIN orders o ON o.id = st.order_id

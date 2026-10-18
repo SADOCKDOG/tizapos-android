@@ -18,6 +18,9 @@ class RoomPrintJobRepository @Inject constructor(db: PosDatabase) : PrintJobRepo
 
     override fun observarPendientes(): Flow<List<TrabajoImpresion>> = dao.observePending().map { l -> l.map { it.aDominio() } }
 
+    override fun observarDe(origenId: String): Flow<List<TrabajoImpresion>> =
+        dao.observeBySource(origenId).map { l -> l.map { it.aDominio() } }
+
     override suspend fun pendientes(): List<TrabajoImpresion> = dao.pending().map { it.aDominio() }
 
     override suspend fun trabajoPorId(id: String): TrabajoImpresion? = dao.byId(id)?.aDominio()
