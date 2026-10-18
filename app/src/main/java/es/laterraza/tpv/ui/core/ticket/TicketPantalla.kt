@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -12,11 +13,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.domain.impresion.AVISO_LIMITE_PANTALLA
 import es.laterraza.tpv.domain.impresion.COLUMNAS_PANTALLA
+import es.laterraza.tpv.domain.impresion.EstadoImpresion
 import es.laterraza.tpv.domain.impresion.lineas
 import es.laterraza.tpv.domain.impresion.maquetaTicket
 import es.laterraza.tpv.ui.core.BarraSuperior
@@ -89,6 +93,7 @@ fun TicketPantalla(
 ) {
     LaunchedEffect(ventaId) { vm.abrir(ventaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
+    val impresion by vm.impresion.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
 
@@ -110,7 +115,18 @@ fun TicketPantalla(
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                Button(onClick = alTerminar, modifier = Modifier.height(56.dp)) { Text(textoTerminar) }
+                impresion?.let { estado ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(estado.texto, style = MaterialTheme.typography.titleMedium)
+                        if (estado == EstadoImpresion.NO_IMPRESO) TextButton(onClick = vm::reimprimir) { Text("Reimprimir") }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (impresion == EstadoImpresion.IMPRESO) {
+                        OutlinedButton(onClick = vm::reimprimir, modifier = Modifier.height(56.dp)) { Text("Reimprimir") }
+                    }
+                    Button(onClick = alTerminar, modifier = Modifier.height(56.dp)) { Text(textoTerminar) }
+                }
             }
         }
     }

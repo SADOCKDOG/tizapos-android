@@ -22,6 +22,7 @@ import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.MarcharPase
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
 import es.laterraza.tpv.application.impresion.AbrirCajon
+import es.laterraza.tpv.application.impresion.Reimprimir
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.ticket.ConsultarTickets
 import es.laterraza.tpv.ui.core.cuenta.GestionCuenta
@@ -55,6 +56,7 @@ class CasosCore @Inject constructor(
     val gestionCuenta: GestionCuenta,
     val gestion: CasosGestion,
     val abrirCajon: AbrirCajon,
+    val reimprimir: Reimprimir,
     val trabajos: PrintJobRepository,
 )
 

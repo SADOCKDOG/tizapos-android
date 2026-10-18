@@ -2,6 +2,7 @@ package es.laterraza.tpv.application
 
 import es.laterraza.tpv.application.carta.Disponibles
 import es.laterraza.tpv.application.impresion.AbrirCajon
+import es.laterraza.tpv.application.impresion.Reimprimir
 import es.laterraza.tpv.application.impresion.CodificadorImpresion
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterPort
@@ -481,6 +482,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val emisores = FakeEmisores()
     val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, reloj, ids, actor)
     val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, auditoria, autorizar, reloj, ids, actor)
+    val reimprimir = Reimprimir(tx, ventas, impresoras, ajustes, trabajos, auditoria, reloj, ids, actor)
     val impresion = FakePrinterPort()
     val codificador = FakeCodificador()
 
