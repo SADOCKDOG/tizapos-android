@@ -23,6 +23,7 @@ import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
 import es.laterraza.tpv.data.repo.RoomEmisorRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
+import es.laterraza.tpv.data.repo.RoomPrintJobRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
 import es.laterraza.tpv.data.seed.DatosDeReferencia
@@ -98,7 +99,7 @@ class AceptacionFase1Test {
         cuentas = RoomOrderRepository(db, reloj)
         ventas = RoomSaleRepository(db)
         auditoria = RoomAuditLog(db)
-        val editor = EditorCuenta(tx, cuentas)
+        val editor = EditorCuenta(tx, cuentas, RoomPrintJobRepository(db), IdsAleatorios())
         val disponibles = Disponibles(catalogo, RoomCalendarioRepository(db), RoomAgotadosRepository(db), reloj, RelojDelSistema.ZONA_BAR)
 
         abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)

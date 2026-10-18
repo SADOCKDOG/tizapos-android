@@ -9,6 +9,7 @@ import es.laterraza.tpv.data.db.NotePresetEntity
 import es.laterraza.tpv.data.db.OrderEntity
 import es.laterraza.tpv.data.db.OrderLineEntity
 import es.laterraza.tpv.data.db.PrepStationEntity
+import es.laterraza.tpv.data.db.PrintJobEntity
 import es.laterraza.tpv.data.db.PrinterEntity
 import es.laterraza.tpv.data.db.ProductAllergenEntity
 import es.laterraza.tpv.data.db.ProductEntity
@@ -36,7 +37,10 @@ import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.cuenta.TipoCuenta
 import es.laterraza.tpv.domain.emisor.Emisor
+import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.Impresora
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.domain.sala.Mesa
@@ -88,7 +92,7 @@ internal fun TableEntity.aDominio() = Mesa(id, areaId, name, seats, sortOrder)
 
 internal fun CourseEntity.aDominio() = Pase(id, name, sortOrder, fireOnSend, isActive, holdWarningMinutes)
 
-internal fun PrepStationEntity.aDominio() = Puesto(id, name, notifyBarOrders, isKitchen)
+internal fun PrepStationEntity.aDominio() = Puesto(id, name, notifyBarOrders, isKitchen, printerId, backupPrinterId)
 
 internal fun VoidReasonEntity.aDominio() =
     MotivoAnulacion(id, text, Gastado.valueOf(consumed), requiresNote, sortOrder)
@@ -309,3 +313,39 @@ internal fun IssuerVersionEntity.aDominio() = Emisor(
 internal fun PrinterEntity.aDominio() = Impresora(id, name, host, port, columns, hasDrawer, isActive, createdTs)
 
 internal fun Impresora.aEntidad() = PrinterEntity(id, nombre, host, puerto, columnas, tieneCajon, activa, creadaTs)
+
+// --- Trabajos de impresión ---
+
+internal fun PrintJobEntity.aDominio() = TrabajoImpresion(
+    id = id,
+    tipo = TipoTrabajo.valueOf(kind),
+    origenId = sourceId,
+    puestoId = stationId,
+    esCopia = isCopy,
+    estado = EstadoTrabajo.valueOf(status),
+    intentos = attempts,
+    siguienteIntentoTs = nextAttemptTs,
+    ultimoError = lastError,
+    desviado = diverted,
+    impresoEnId = printedOnPrinterId,
+    creadoTs = createdTs,
+    impresoTs = printedTs,
+    creadoPor = createdByEmployeeId,
+)
+
+internal fun TrabajoImpresion.aEntidad() = PrintJobEntity(
+    id = id,
+    kind = tipo.name,
+    sourceId = origenId,
+    stationId = puestoId,
+    isCopy = esCopia,
+    status = estado.name,
+    attempts = intentos,
+    nextAttemptTs = siguienteIntentoTs,
+    lastError = ultimoError,
+    diverted = desviado,
+    printedOnPrinterId = impresoEnId,
+    createdTs = creadoTs,
+    printedTs = impresoTs,
+    createdByEmployeeId = creadoPor,
+)

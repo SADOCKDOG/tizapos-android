@@ -237,3 +237,40 @@ fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) =
     confirmButton = { Button(onClick = vm::guardarNombre) { Text("Guardar") } },
     dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
 )
+
+private const val NINGUNA = ""
+
+/** §7.4: la principal y el respaldo de cada puesto. Sin principal, imprime en la de caja. */
+@Composable
+fun PuestosDialogo(v: VistaSalaGestion, vm: SalaGestionViewModel) = AlertDialog(
+    onDismissRequest = vm::cerrarPuestos,
+    properties = SIN_TOQUE_FUERA,
+    title = { Text("Impresoras de los puestos") },
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val activas = v.impresoras.map { it.id to it.nombre }
+            val deCaja = "Ninguna (la de caja: ${v.caja?.nombre ?: "sin elegir"})"
+            v.errorPuestos?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+            // Si el puesto apunta a una impresora de baja, se ve qué tiene en vez de un campo vacío.
+            fun opciones(actual: String?, primera: Pair<String, String>) =
+                listOf(primera) + activas + listOfNotNull(
+                    actual?.takeIf { id -> activas.none { it.first == id } }?.let { id ->
+                        id to "${v.nombreDeImpresora(id)} (de baja)"
+                    },
+                )
+            v.puestos.forEach { p ->
+                Text(p.nombre, style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Elegir(
+                        "Principal", opciones(p.impresoraId, NINGUNA to deCaja), p.impresoraId ?: NINGUNA, null, Modifier.weight(1f),
+                    ) { vm.elegirPrincipal(p.id, it.ifEmpty { null }) }
+                    Elegir(
+                        "Respaldo", opciones(p.respaldoId, NINGUNA to "Ninguna"), p.respaldoId ?: NINGUNA, null, Modifier.weight(1f),
+                    ) { vm.elegirRespaldo(p.id, it.ifEmpty { null }) }
+                }
+            }
+        }
+    },
+    confirmButton = { TextButton(onClick = vm::cerrarPuestos) { Text("Cerrar") } },
+)

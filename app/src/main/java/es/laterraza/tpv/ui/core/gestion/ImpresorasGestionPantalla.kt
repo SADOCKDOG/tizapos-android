@@ -71,7 +71,7 @@ private fun TarjetaImpresora(i: Impresora, esCaja: Boolean, prueba: ResultadoPru
             Text(i.resumen(), style = MaterialTheme.typography.bodyMedium)
             prueba?.let {
                 Text(
-                    "Última prueba: ${it.envio.texto} (estado: ${it.estado.texto})",
+                    "Última prueba: ${it.texto}",
                     color = if (it.bien) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )

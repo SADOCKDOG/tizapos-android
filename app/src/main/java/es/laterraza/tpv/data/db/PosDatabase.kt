@@ -90,6 +90,7 @@ abstract class PosDatabase : RoomDatabase() {
     abstract fun gestion(): GestionDao
     abstract fun issuers(): IssuerDao
     abstract fun printers(): PrinterDao
+    abstract fun printJobs(): PrintJobDao
 
     companion object {
         private const val NOMBRE_BASE = "terraza.db"

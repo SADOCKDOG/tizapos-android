@@ -2,6 +2,7 @@ package es.laterraza.tpv.application
 
 import es.laterraza.tpv.application.carta.Disponibles
 import es.laterraza.tpv.application.impresion.CodificadorImpresion
+import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterPort
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
@@ -36,10 +37,13 @@ import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.gestion.EstadoPin
+import es.laterraza.tpv.domain.impresion.DatosComanda
 import es.laterraza.tpv.domain.impresion.Documento
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
+import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.impresion.ResultadoEnvio
+import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
@@ -51,6 +55,7 @@ import es.laterraza.tpv.domain.sala.Zona
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.ZoneId
 
@@ -66,9 +71,9 @@ class FakeReloj(var ts: Long = Ejemplos.T0) : Clock {
     override fun inicioDelDia(ts: Long): Long = ts - ts % 86_400_000L
 }
 
-class FakeIds : IdGenerator {
+class FakeIds(private val prefijo: String = "id") : IdGenerator {
     private var n = 0
-    override fun nuevo(): String = "id-${++n}"
+    override fun nuevo(): String = "$prefijo-${++n}"
 }
 
 class FakeCatalogo(
@@ -195,24 +200,72 @@ class FakePrinterPort : PrinterPort {
     var consultas = 0
     val envios = mutableListOf<Pair<String, ByteArray>>()
 
+    /** Si tienen algo, se gastan antes que [estado] y [resultado]. */
+    val estados = ArrayDeque<EstadoImpresora>()
+    val siguientes = ArrayDeque<ResultadoEnvio>()
+
+    /** El estado de una impresora concreta, por id: manda sobre lo demás. */
+    val porImpresora = mutableMapOf<String, EstadoImpresora>()
+
     override suspend fun enviar(impresora: Impresora, bytes: ByteArray): ResultadoEnvio {
         envios += impresora.id to bytes
-        return resultado
+        return siguientes.removeFirstOrNull() ?: resultado
     }
 
     override suspend fun estado(impresora: Impresora): EstadoImpresora {
         consultas++
-        return estado
+        return porImpresora[impresora.id] ?: estados.removeFirstOrNull() ?: estado
     }
 }
 
 class FakeCodificador : CodificadorImpresion {
     var ultimo: Documento? = null
     var columnas: Int? = null
+    val documentos = mutableListOf<Documento>()
     override fun codificar(documento: Documento, columnas: Int): ByteArray {
         ultimo = documento
+        documentos += documento
         this.columnas = columnas
         return byteArrayOf(1, 2, 3)
+    }
+}
+
+class FakeTrabajos : PrintJobRepository {
+    val flujo = MutableStateFlow<List<TrabajoImpresion>>(emptyList())
+
+    /** Lo que devuelve [datosComanda], por id de comanda. */
+    val datos = mutableMapOf<String, DatosComanda>()
+    val comandasImpresas = mutableMapOf<String, Long>()
+
+    /** Si no es null, [datosComanda] lo lanza. */
+    var fallo: Exception? = null
+
+    fun trabajo(id: String): TrabajoImpresion = flujo.value.single { it.id == id }
+
+    override suspend fun insertar(trabajos: List<TrabajoImpresion>) {
+        check(trabajos.none { t -> flujo.value.any { it.id == t.id } }) { "trabajo repetido" }
+        flujo.value = flujo.value + trabajos
+    }
+
+    override fun observarPendientes(): Flow<List<TrabajoImpresion>> =
+        flujo.map { l -> l.filter { it.estado == EstadoTrabajo.PENDIENTE }.sortedWith(compareBy({ it.creadoTs }, { it.id })) }
+
+    override suspend fun pendientes(): List<TrabajoImpresion> = observarPendientes().first()
+
+    override suspend fun trabajoPorId(id: String): TrabajoImpresion? = flujo.value.firstOrNull { it.id == id }
+
+    override suspend fun actualizar(t: TrabajoImpresion) {
+        check(flujo.value.any { it.id == t.id }) { "trabajo que no existe: ${t.id}" }
+        flujo.value = flujo.value.map { if (it.id == t.id) t else it }
+    }
+
+    override suspend fun marcarComandaImpresa(id: String, ts: Long) {
+        comandasImpresas.putIfAbsent(id, ts)
+    }
+
+    override suspend fun datosComanda(id: String): DatosComanda? {
+        fallo?.let { throw it }
+        return datos[id]
     }
 }
 
@@ -282,6 +335,11 @@ class FakeGestionCarta(catalogo: FakeCatalogo) : GestionCartaRepository {
         val c = flujo.value
         val activo = c.platos.firstOrNull { it.producto.id == p.id }?.activo ?: true
         flujo.value = c.copy(platos = c.platos.filter { it.producto.id != p.id } + PlatoGestion(p, activo))
+    }
+    override suspend fun cambiarImpresorasPuesto(id: String, principal: String?, respaldo: String?) {
+        val c = flujo.value
+        check(c.puestos.any { it.id == id }) { "puesto que no existe: $id" }
+        flujo.value = c.copy(puestos = c.puestos.map { if (it.id == id) it.copy(impresoraId = principal, respaldoId = respaldo) else it })
     }
     override suspend fun guardarFamilia(f: Familia) {
         val c = flujo.value
@@ -396,7 +454,8 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val gestionSala = FakeGestionSala(cuentas)
     val almacenPin = FakeAlmacenPin()
     val sesion = SesionEncargado(reloj, actor)
-    val editor = EditorCuenta(tx, cuentas)
+    val trabajos = FakeTrabajos()
+    val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
 
     val abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)
     val abrirBarra = AbrirCuentaBarra(catalogo, cuentas, reloj, ids, actor)

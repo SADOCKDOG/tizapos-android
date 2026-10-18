@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
@@ -85,7 +86,7 @@ class GuardarImpresora @Inject constructor(
     }
 }
 
-/** La baja no toca los puestos: hasta la entrega 2, el que la use imprime en la de caja. */
+/** La baja no toca los puestos: el que la use imprime en la de caja hasta que se le elija otra. */
 class BajaImpresora @Inject constructor(
     private val tx: Transaccion,
     private val impresoras: PrinterRepository,
@@ -154,9 +155,53 @@ class ElegirImpresoraCaja @Inject constructor(
     }
 }
 
+/** §7.4: cada puesto elige su principal y su respaldo entre las activas; sin principal, imprime en la de caja. */
+class ElegirImpresorasPuesto @Inject constructor(
+    private val tx: Transaccion,
+    private val gestionCarta: GestionCartaRepository,
+    private val impresoras: PrinterRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(puestoId: String, principalId: String?, respaldoId: String?): Unit = tx.ejecutar {
+        exigirEncargado(sesion, QUE)
+        val puesto = gestionCarta.carta().puestos.firstOrNull { it.id == puestoId } ?: throw ErrorCuenta.NoEncontrado("ese puesto")
+        // Una de baja solo vale si el puesto ya la tenía en ese mismo campo: así se conserva mientras se cambia la otra.
+        for ((id, actual) in listOf(principalId to puesto.impresoraId, respaldoId to puesto.respaldoId)) {
+            if (id == null) continue
+            val i = impresoras.impresora(id) ?: throw ErrorCuenta.NoEncontrado("esa impresora")
+            if (!i.activa && id != actual) throw ErrorCuenta.TransicionInvalida("Esa impresora está dada de baja")
+        }
+        if (principalId != null && principalId == respaldoId) {
+            throw ErrorCuenta.TransicionInvalida("La principal y el respaldo no pueden ser la misma impresora")
+        }
+        if (puesto.impresoraId == principalId && puesto.respaldoId == respaldoId) return@ejecutar
+        val antes = fichaPuesto(puesto.impresoraId, puesto.respaldoId)
+        val despues = fichaPuesto(principalId, respaldoId)
+        gestionCarta.cambiarImpresorasPuesto(puestoId, principalId, respaldoId)
+        val datos = buildMap {
+            put("puesto", puesto.nombre)
+            put("antes", antes)
+            put("despues", despues)
+            // Siempre las cuatro, con "" para ninguna: así se distingue «quitada» de «no tocada».
+            put("principalAntesId", puesto.impresoraId.orEmpty())
+            put("respaldoAntesId", puesto.respaldoId.orEmpty())
+            put("principalId", principalId.orEmpty())
+            put("respaldoId", respaldoId.orEmpty())
+        }
+        auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.PUESTO_CAMBIADO, TipoEntidad.PUESTO, puestoId, datos))
+    }
+
+    private suspend fun nombre(id: String?) = id?.let { impresoras.impresora(it)?.nombre ?: it } ?: "ninguna"
+
+    private suspend fun fichaPuesto(principal: String?, respaldo: String?) = "Principal: ${nombre(principal)} · Respaldo: ${nombre(respaldo)}"
+}
+
 /**
- * «Imprimir de prueba» (§7.3). Va directa, sin cola ni evento: en la entrega 2
- * pasará a ser un trabajo de tipo prueba.
+ * «Imprimir de prueba» (§7.3). Va directa, sin cola ni evento: se quiere saber
+ * en el momento si la impresora responde.
  */
 class ImprimirPrueba @Inject constructor(
     private val impresoras: PrinterRepository,
@@ -173,7 +218,7 @@ class ImprimirPrueba @Inject constructor(
         when (estado) {
             EstadoImpresora.SIN_PAPEL -> return ResultadoPrueba(estado, ResultadoEnvio.SIN_PAPEL)
             EstadoImpresora.TAPA_ABIERTA -> return ResultadoPrueba(estado, ResultadoEnvio.TAPA_ABIERTA)
-    EstadoImpresora.CON_ERROR -> return ResultadoPrueba(estado, ResultadoEnvio.CON_ERROR)
+            EstadoImpresora.CON_ERROR -> return ResultadoPrueba(estado, ResultadoEnvio.CON_ERROR)
             EstadoImpresora.LISTA, EstadoImpresora.SIN_RESPUESTA -> Unit
         }
         val documento = maquetaPrueba(i, estado, impresoras.puestosQueUsan(id), reloj.ahora(), zona)

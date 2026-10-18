@@ -178,6 +178,7 @@ object TipoEvento {
     const val IMPRESORA_CAMBIADA = "PRINTER_UPDATED"
     const val IMPRESORA_BAJA = "PRINTER_DEACTIVATED"
     const val IMPRESORA_RECUPERADA = "PRINTER_REACTIVATED"
+    const val PUESTO_CAMBIADO = "STATION_UPDATED"
     const val CAJON_ABIERTO = "DRAWER_OPENED"
     const val TICKET_REIMPRESO = "TICKET_REPRINTED"
 }
@@ -195,6 +196,7 @@ object TipoEntidad {
     const val EMISOR = "issuer"
     const val PASE = "course"
     const val IMPRESORA = "printer"
+    const val PUESTO = "prep_station"
 }
 
 interface CalendarioRepository {
@@ -258,6 +260,8 @@ interface GestionCartaRepository {
     /** Crea o cambia el pase. */
     suspend fun guardarPase(p: Pase)
     suspend fun activarPase(id: String, activo: Boolean)
+    /** La impresora principal y la de respaldo del puesto; null = ninguna. */
+    suspend fun cambiarImpresorasPuesto(id: String, principal: String?, respaldo: String?)
 }
 
 /** Zonas y mesas tal como las ve el encargado: también lo dado de baja. */

@@ -92,4 +92,7 @@ interface GestionDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertSettingsIgnore(rows: List<SettingEntity>)
+
+    @Query("UPDATE prep_stations SET printer_id = :principal, backup_printer_id = :respaldo WHERE id = :id")
+    suspend fun updateStationPrinters(id: String, principal: String?, respaldo: String?): Int
 }

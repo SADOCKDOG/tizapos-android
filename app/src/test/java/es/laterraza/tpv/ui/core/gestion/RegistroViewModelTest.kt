@@ -12,6 +12,7 @@ import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarPlato
 import es.laterraza.tpv.application.impresion.ElegirImpresoraCaja
+import es.laterraza.tpv.application.impresion.ElegirImpresorasPuesto
 import es.laterraza.tpv.application.impresion.GuardarImpresora
 import es.laterraza.tpv.domain.impresion.BorradorImpresora
 import es.laterraza.tpv.domain.carta.BorradorPlato
@@ -230,5 +231,20 @@ class RegistroViewModelTest {
         assertEquals("Cocina", l[0].despues)
         assertEquals("Impresora nueva", l[1].que)
         assertEquals("Cocina", l[1].sobre)
+    }
+
+    @Test
+    fun `un puesto cambiado dice qué puesto es`() = runTest {
+        e.sesion.abrir()
+        val barra = GuardarImpresora(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids)(null, BorradorImpresora("Barra", "192.168.1.50", "9100", 48))
+        e.reloj.ts += 60_000
+        ElegirImpresorasPuesto(e.tx, e.gestionCarta, e.impresoras, e.sesion, e.auditoria, e.reloj, e.ids)(Ejemplos.COCINA.id, barra, null)
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value[0]
+        assertEquals("Puesto cambiado", l.que)
+        assertEquals("Cocina", l.sobre)
+        assertEquals("Principal: ninguna · Respaldo: ninguna", l.antes)
+        assertEquals("Principal: Barra · Respaldo: ninguna", l.despues)
     }
 }

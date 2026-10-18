@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.BorradorImpresora
 import es.laterraza.tpv.domain.impresion.Bloque
@@ -29,6 +30,7 @@ class ImpresorasCasosTest {
     private val baja by lazy { BajaImpresora(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids) }
     private val recuperar by lazy { RecuperarImpresora(e.tx, e.impresoras, e.sesion, e.auditoria, e.reloj, e.ids) }
     private val elegirCaja by lazy { ElegirImpresoraCaja(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids) }
+    private val elegirPuesto by lazy { ElegirImpresorasPuesto(e.tx, e.gestionCarta, e.impresoras, e.sesion, e.auditoria, e.reloj, e.ids) }
     private val probar by lazy { ImprimirPrueba(e.impresoras, e.impresion, e.codificador, e.reloj, e.zona, e.sesion) }
 
     private val barra = BorradorImpresora("Barra", "192.168.1.50", "9100", 48, tieneCajon = true)
@@ -241,5 +243,106 @@ class ImpresorasCasosTest {
         assertFalse(r.bien)
         assertEquals(1, e.impresion.envios.size)
         esperaError<ErrorCuenta.NoEncontrado> { probar("no-existe") }
+    }
+
+    private suspend fun puesto(id: String) = e.gestionCarta.carta().puestos.single { it.id == id }
+
+    @Test
+    fun `elegir la principal y el respaldo de un puesto`() = runTest {
+        val idBarra = guardar(null, barra)
+        val idCocina = guardar(null, cocina)
+        elegirPuesto(Ejemplos.COCINA.id, idCocina, idBarra)
+        val p = puesto(Ejemplos.COCINA.id)
+        assertEquals(idCocina, p.impresoraId)
+        assertEquals(idBarra, p.respaldoId)
+        val ev = e.auditoria.eventos.last()
+        assertEquals(TipoEvento.PUESTO_CAMBIADO, ev.tipo)
+        assertEquals(TipoEntidad.PUESTO, ev.tipoEntidad)
+        assertEquals(Ejemplos.COCINA.id, ev.entidadId)
+        assertEquals("Cocina", ev.datos["puesto"])
+        assertEquals("Principal: ninguna · Respaldo: ninguna", ev.datos["antes"])
+        assertEquals("Principal: Cocina · Respaldo: Barra", ev.datos["despues"])
+        assertEquals("", ev.datos["principalAntesId"])
+        assertEquals("", ev.datos["respaldoAntesId"])
+        assertEquals(idCocina, ev.datos["principalId"])
+        assertEquals(idBarra, ev.datos["respaldoId"])
+    }
+
+    @Test
+    fun `volver a la de caja y no tocar nada si no cambia`() = runTest {
+        val idCocina = guardar(null, cocina)
+        elegirPuesto(Ejemplos.COCINA.id, idCocina, null)
+        val eventos = e.auditoria.eventos.size
+        elegirPuesto(Ejemplos.COCINA.id, idCocina, null)
+        assertEquals(eventos, e.auditoria.eventos.size)
+        elegirPuesto(Ejemplos.COCINA.id, null, null)
+        assertNull(puesto(Ejemplos.COCINA.id).impresoraId)
+        // Quitada se distingue de no tocada: las cuatro claves van siempre.
+        val ev = e.auditoria.eventos.last()
+        assertEquals(idCocina, ev.datos["principalAntesId"])
+        assertEquals("", ev.datos["respaldoAntesId"])
+        assertEquals("", ev.datos["principalId"])
+        assertEquals("", ev.datos["respaldoId"])
+    }
+
+    @Test
+    fun `no vale una de baja, la misma dos veces ni un puesto que no existe`() = runTest {
+        guardar(null, barra)
+        val idCocina = guardar(null, cocina)
+        val misma = esperaError<ErrorCuenta.TransicionInvalida> { elegirPuesto(Ejemplos.COCINA.id, idCocina, idCocina) }
+        assertEquals("La principal y el respaldo no pueden ser la misma impresora", misma.message)
+        baja(idCocina)
+        esperaError<ErrorCuenta.TransicionInvalida> { elegirPuesto(Ejemplos.COCINA.id, idCocina, null) }
+        esperaError<ErrorCuenta.NoEncontrado> { elegirPuesto(Ejemplos.COCINA.id, "imp-x", null) }
+        esperaError<ErrorCuenta.NoEncontrado> { elegirPuesto("puesto-x", null, null) }
+        assertNull(puesto(Ejemplos.COCINA.id).impresoraId)
+    }
+
+    @Test
+    fun `con la principal de baja se puede cambiar solo el respaldo`() = runTest {
+        val idBarra = guardar(null, barra)
+        val idCocina = guardar(null, cocina)
+        val idTerraza = guardar(null, BorradorImpresora("Terraza", "192.168.1.52", "9100", 40))
+        elegirPuesto(Ejemplos.COCINA.id, idCocina, idBarra)
+        baja(idCocina)
+        val eventos = e.auditoria.eventos.size
+        elegirPuesto(Ejemplos.COCINA.id, idCocina, idTerraza)
+        val p = puesto(Ejemplos.COCINA.id)
+        assertEquals(idCocina, p.impresoraId)
+        assertEquals(idTerraza, p.respaldoId)
+        assertEquals(eventos + 1, e.auditoria.eventos.size)
+        assertEquals(TipoEvento.PUESTO_CAMBIADO, e.auditoria.eventos.last().tipo)
+    }
+
+    @Test
+    fun `con las dos de baja se puede poner la principal a una activa`() = runTest {
+        val idBarra = guardar(null, barra)
+        val idCocina = guardar(null, cocina)
+        val idTerraza = guardar(null, BorradorImpresora("Terraza", "192.168.1.52", "9100", 40))
+        elegirPuesto(Ejemplos.COCINA.id, idCocina, idTerraza)
+        baja(idCocina)
+        baja(idTerraza)
+        elegirPuesto(Ejemplos.COCINA.id, idBarra, idTerraza)
+        val p = puesto(Ejemplos.COCINA.id)
+        assertEquals(idBarra, p.impresoraId)
+        assertEquals(idTerraza, p.respaldoId)
+    }
+
+    @Test
+    fun `elegir como nueva una de baja sigue rechazado`() = runTest {
+        guardar(null, barra)
+        val idCocina = guardar(null, cocina)
+        val idTerraza = guardar(null, BorradorImpresora("Terraza", "192.168.1.52", "9100", 40))
+        elegirPuesto(Ejemplos.COCINA.id, idCocina, null)
+        baja(idTerraza)
+        esperaError<ErrorCuenta.TransicionInvalida> { elegirPuesto(Ejemplos.COCINA.id, idCocina, idTerraza) }
+        assertNull(puesto(Ejemplos.COCINA.id).respaldoId)
+    }
+
+    @Test
+    fun `sin el PIN no se eligen las de un puesto`() = runTest {
+        val idCocina = guardar(null, cocina)
+        e.sesion.cerrar()
+        esperaError<ErrorCuenta.SinPermiso> { elegirPuesto(Ejemplos.COCINA.id, idCocina, null) }
     }
 }

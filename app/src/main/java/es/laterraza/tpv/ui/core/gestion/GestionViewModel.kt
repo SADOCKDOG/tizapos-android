@@ -49,6 +49,7 @@ import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.impresion.BajaImpresora
 import es.laterraza.tpv.application.impresion.ConsultarImpresoras
 import es.laterraza.tpv.application.impresion.ElegirImpresoraCaja
+import es.laterraza.tpv.application.impresion.ElegirImpresorasPuesto
 import es.laterraza.tpv.application.impresion.GuardarImpresora
 import es.laterraza.tpv.application.impresion.ImprimirPrueba
 import es.laterraza.tpv.application.impresion.RecuperarImpresora
@@ -121,6 +122,7 @@ class CasosGestion @Inject constructor(
     val recuperarImpresora: RecuperarImpresora,
     val elegirImpresoraCaja: ElegirImpresoraCaja,
     val imprimirPrueba: ImprimirPrueba,
+    val elegirImpresorasPuesto: ElegirImpresorasPuesto,
 )
 
 /** Un desfase pequeño entre la tablet y la última venta es normal; solo se avisa por encima de esto. */

@@ -21,7 +21,6 @@ import es.laterraza.tpv.domain.sala.Pase
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
 
 /**
  * La carta tal como la ve el encargado: también lo dado de baja. Editar no
@@ -38,11 +37,14 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
     override fun observar(): Flow<CartaGestion> = combine(
         combine(dao.observeAllFamilies(), dao.observeAllProducts(), dao.observeAllFormats(), dao.observeActiveAllergens(), ::Cuatro),
         gestionDao.observeFormatNames(),
-        // Los puestos aún no se editan en Gestión: basta leerlos una vez.
-        flow { emit(dao.stations()) },
+        dao.observeStations(),
         gestionDao.observeCourses(),
     ) { (familias, productos, formatos, alergenos), nombres, puestos, pases ->
         montar(familias, productos, formatos, alergenos, puestos, pases, nombres)
+    }
+
+    override suspend fun cambiarImpresorasPuesto(id: String, principal: String?, respaldo: String?) {
+        check(gestionDao.updateStationPrinters(id, principal, respaldo) == 1) { "puesto que no existe: $id" }
     }
 
     private data class Cuatro(

@@ -56,6 +56,7 @@ fun SalaGestionPantalla(vm: SalaGestionViewModel) {
     v.fichaMesa?.let { FichaMesaVista(it, v, vm) }
     v.fichaSerie?.let { FichaSerieVista(it, v, vm) }
     v.dialogo?.let { DialogoSalaVista(it, vm) }
+    if (v.verPuestos) PuestosDialogo(v, vm)
 }
 
 @Composable
@@ -73,6 +74,7 @@ private fun ColumnaZonas(v: VistaSalaGestion, vm: SalaGestionViewModel) {
             )
         }
         OutlinedButton(onClick = vm::nuevaZona, modifier = Modifier.fillMaxWidth()) { Text("Nueva zona") }
+        OutlinedButton(onClick = vm::abrirPuestos, modifier = Modifier.fillMaxWidth()) { Text("Puestos") }
         v.zonaElegida?.let { z ->
             OutlinedButton(onClick = { vm.editarZona(z.id) }, modifier = Modifier.fillMaxWidth()) { Text("Cambiar nombre") }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
