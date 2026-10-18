@@ -41,4 +41,10 @@ class EstadoImpresionTest {
         val l = listOf(t("a", TipoTrabajo.TICKET, EstadoTrabajo.IMPRESO, 1), t("b", TipoTrabajo.TICKET, EstadoTrabajo.PENDIENTE, 2))
         assertEquals(EstadoImpresion.IMPRIMIENDO, estadoImpresion(l))
     }
+
+    @Test
+    fun `con el mismo instante manda el último de la lista`() {
+        val l = listOf(t("a", TipoTrabajo.TICKET, EstadoTrabajo.FALLIDO, 5), t("b", TipoTrabajo.TICKET, EstadoTrabajo.PENDIENTE, 5))
+        assertEquals(EstadoImpresion.IMPRIMIENDO, estadoImpresion(l))
+    }
 }

@@ -28,7 +28,7 @@ class TicketViewModel(
     private val ventas: SaleRepository,
     private val emisores: EmisorRepository,
     private val trabajos: PrintJobRepository,
-    private val reimprimir: Reimprimir,
+    private val reimprimirCaso: Reimprimir,
 ) : VistaModeloBase() {
 
     private val _estado = MutableStateFlow(VistaTicket())
@@ -62,10 +62,20 @@ class TicketViewModel(
         }
     }
 
+    private val _reimprimiendo = MutableStateFlow(false)
+
+    /** Hay una reimpresión en curso: el botón se deshabilita hasta que existe el trabajo. */
+    val reimprimiendo: StateFlow<Boolean> = _reimprimiendo.asStateFlow()
+
     fun reimprimir() {
         val id = _estado.value.ventaId ?: return
+        if (!_reimprimiendo.compareAndSet(false, true)) return
         lanzar {
-            val copia = reimprimir(id)
+            val copia = try {
+                reimprimirCaso(id)
+            } finally {
+                _reimprimiendo.value = false
+            }
             avisar(if (copia) "Copia enviada a la impresora" else "Ticket enviado a la impresora")
         }
     }

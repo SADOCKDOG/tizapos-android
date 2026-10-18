@@ -10,6 +10,9 @@ import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.ReglaMain
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.impresion.Reimprimir
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -117,5 +120,27 @@ class TicketViewModelTest {
         marcarTicket(EstadoTrabajo.FALLIDO)
         vm.reimprimir()
         assertEquals("Ticket enviado a la impresora", vm.mensaje.value)
+    }
+
+    @Test
+    fun `dos toques seguidos en reimprimir encolan un solo ticket`() = runTest {
+        val venta = cobrada()
+        marcarTicket(EstadoTrabajo.FALLIDO)
+        val puerta = CompletableDeferred<Unit>()
+        val lenta = object : Transaccion {
+            override suspend fun <T> ejecutar(bloque: suspend () -> T): T {
+                puerta.await()
+                return bloque()
+            }
+        }
+        val caso = Reimprimir(lenta, e.ventas, e.impresoras, e.ajustes, e.trabajos, e.auditoria, e.reloj, e.ids, e.actor)
+        val lento = TicketViewModel(e.ventas, e.emisores, e.trabajos, caso)
+        lento.abrir(venta.id)
+        lento.reimprimir()
+        assertTrue(lento.reimprimiendo.value)
+        lento.reimprimir()
+        puerta.complete(Unit)
+        assertEquals(2, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.TICKET })
+        assertTrue(!lento.reimprimiendo.value)
     }
 }

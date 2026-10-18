@@ -94,6 +94,7 @@ fun TicketPantalla(
     LaunchedEffect(ventaId) { vm.abrir(ventaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
     val impresion by vm.impresion.collectAsStateWithLifecycle()
+    val reimprimiendo by vm.reimprimiendo.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
 
@@ -118,12 +119,14 @@ fun TicketPantalla(
                 impresion?.let { estado ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(estado.texto, style = MaterialTheme.typography.titleMedium)
-                        if (estado == EstadoImpresion.NO_IMPRESO) TextButton(onClick = vm::reimprimir) { Text("Reimprimir") }
+                        if (estado == EstadoImpresion.NO_IMPRESO) {
+                            TextButton(onClick = vm::reimprimir, enabled = !reimprimiendo, modifier = Modifier.height(56.dp)) { Text("Reimprimir") }
+                        }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (impresion == EstadoImpresion.IMPRESO) {
-                        OutlinedButton(onClick = vm::reimprimir, modifier = Modifier.height(56.dp)) { Text("Reimprimir") }
+                        OutlinedButton(onClick = vm::reimprimir, enabled = !reimprimiendo, modifier = Modifier.height(56.dp)) { Text("Reimprimir") }
                     }
                     Button(onClick = alTerminar, modifier = Modifier.height(56.dp)) { Text(textoTerminar) }
                 }

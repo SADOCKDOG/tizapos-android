@@ -7,9 +7,9 @@ enum class EstadoImpresion(val texto: String) {
     NO_IMPRESO("No se ha impreso"),
 }
 
-/** Mira solo los TICKET (el cajón no cuenta): manda el último creado. Sin ticket en la cola, null. */
+/** Mira solo los TICKET (el cajón no cuenta): manda el último creado; a igual instante, el último de la lista. Sin ticket, null. */
 fun estadoImpresion(trabajos: List<TrabajoImpresion>): EstadoImpresion? =
-    trabajos.filter { it.tipo == TipoTrabajo.TICKET }.maxByOrNull { it.creadoTs }?.let {
+    trabajos.filter { it.tipo == TipoTrabajo.TICKET }.sortedBy { it.creadoTs }.lastOrNull()?.let {
         when (it.estado) {
             EstadoTrabajo.PENDIENTE -> EstadoImpresion.IMPRIMIENDO
             EstadoTrabajo.IMPRESO -> EstadoImpresion.IMPRESO
