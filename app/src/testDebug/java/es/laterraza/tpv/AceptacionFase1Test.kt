@@ -111,7 +111,7 @@ class AceptacionFase1Test {
         val autorizar = AutorizarEncargado(almacenPin, SesionEncargado(reloj, actor), auditoria, reloj, ids)
         anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
         precuenta = PedirPrecuenta(editor, reloj)
-        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), reloj, ids, actor)
+        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), reloj, ids, actor)
     }
 
     @After

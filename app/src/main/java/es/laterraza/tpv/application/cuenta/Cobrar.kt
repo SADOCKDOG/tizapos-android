@@ -6,8 +6,11 @@ import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
@@ -27,13 +30,14 @@ class CobrarEnEfectivo @Inject constructor(
     private val cuentas: OrderRepository,
     private val ventas: SaleRepository,
     private val emisores: EmisorRepository,
+    private val trabajos: PrintJobRepository,
     private val reloj: Clock,
     private val ids: IdGenerator,
     private val actor: Actor,
 ) {
     /**
      * Cobra la cuenta entera en efectivo. Número de ticket, venta (con su fila
-     * en la outbox, que escribe el repositorio al registrarla) y cierre de la
+     * en la outbox, que escribe el repositorio al registrarla), cajón y ticket en la cola de impresión y cierre de la
      * cuenta van en una sola transacción: si algo falla, no queda ni una venta
      * sin cuenta cerrada ni un número gastado.
      */
@@ -50,6 +54,12 @@ class CobrarEnEfectivo @Inject constructor(
         val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
             .copy(emisorId = emisores.vigente()?.id)
         ventas.registrar(venta)
+        // Primero el cajón y luego el ticket (la cola respeta el orden de inserción). Solo el cobro
+        // abre el cajón: reintentos y reimpresiones no lo repiten.
+        trabajos.insertar(listOf(
+            TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.CAJON, venta.id, ts, actor.empleadoId),
+            TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId),
+        ))
         cuentas.actualizar(cobrada, version)
         Cobro(venta, venta.superaLimiteSimplificada)
     }
