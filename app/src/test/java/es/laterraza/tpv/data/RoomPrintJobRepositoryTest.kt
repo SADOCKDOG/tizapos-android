@@ -51,8 +51,8 @@ class RoomPrintJobRepositoryTest {
     @After
     fun cerrar() = db.close()
 
-    private fun trabajo(id: String, creado: Long = Ejemplos.T0) = TrabajoImpresion(
-        id = id, tipo = TipoTrabajo.COMANDA, origenId = "c1", puestoId = Ejemplos.COCINA.id,
+    private fun trabajo(id: String, creado: Long = Ejemplos.T0, origen: String = "c1") = TrabajoImpresion(
+        id = id, tipo = TipoTrabajo.COMANDA, origenId = origen, puestoId = Ejemplos.COCINA.id,
         siguienteIntentoTs = creado, creadoTs = creado, creadoPor = Ejemplos.ACTOR.empleadoId,
     )
 
@@ -64,11 +64,33 @@ class RoomPrintJobRepositoryTest {
         repo.insertar(listOf(a, b, c))
         val fallado = c.trasFallo("No conecta", Ejemplos.T0).copy(desviado = true, esCopia = true)
         repo.actualizar(fallado)
-        assertEquals(listOf(fallado, b, a), repo.pendientes())
+        assertEquals(listOf(fallado, a, b), repo.pendientes())
         repo.actualizar(a.impreso("imp-cocina", Ejemplos.T0 + 9))
         assertEquals(listOf("pj-c", "pj-a"), repo.pendientes().map { it.id })
         assertEquals(listOf("pj-c", "pj-a"), repo.observarPendientes().first().map { it.id })
         assertEquals(EstadoTrabajo.IMPRESO, db.printJobs().byId("pj-b")!!.status.let(EstadoTrabajo::valueOf))
+    }
+
+    @Test
+    fun `a igual hora salen en el orden en que se insertaron`() = runTest {
+        val b = trabajo("pj-b", Ejemplos.T0)
+        val a = trabajo("pj-a", Ejemplos.T0)
+        repo.insertar(listOf(b, a))
+        assertEquals(listOf("pj-b", "pj-a"), repo.pendientes().map { it.id })
+    }
+
+    @Test
+    fun `observarDe da los trabajos de un origen`() = runTest {
+        repo.insertar(
+            listOf(trabajo("pj-1", origen = "venta-1"), trabajo("pj-2", origen = "venta-2"), trabajo("pj-3", origen = "venta-1")),
+        )
+        assertEquals(listOf("pj-1", "pj-3"), repo.observarDe("venta-1").first().map { it.id })
+    }
+
+    @Test
+    fun `la comanda lleva el nombre de la mesa de cuando se abrio la cuenta`() = runTest {
+        db.openHelper.writableDatabase.execSQL("UPDATE tables SET name='I9' WHERE id='mesa-i1'")
+        assertEquals("I1", repo.datosComanda("c1")!!.mesa)
     }
 
     @Test

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +39,7 @@ import es.laterraza.tpv.ui.core.MostrarMensaje
 fun TicketsPantalla(vm: TicketsViewModel, alVolver: () -> Unit, alAbrirTicket: (String) -> Unit) {
     LaunchedEffect(Unit) { vm.recargar() }
     val v by vm.estado.collectAsStateWithLifecycle()
+    val reimprimiendo by vm.reimprimiendo.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
 
@@ -75,6 +78,9 @@ fun TicketsPantalla(vm: TicketsViewModel, alVolver: () -> Unit, alAbrirTicket: (
                         Text(f.donde, modifier = Modifier.weight(1f))
                         Text(f.pago, modifier = Modifier.width(150.dp))
                         Text(f.total, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(110.dp))
+                        TextButton(onClick = { vm.reimprimir(f.ventaId) }, enabled = !reimprimiendo, modifier = Modifier.height(56.dp)) {
+                            Text("Reimprimir")
+                        }
                     }
                     HorizontalDivider()
                 }

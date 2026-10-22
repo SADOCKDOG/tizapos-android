@@ -1,6 +1,8 @@
 package es.laterraza.tpv.application
 
 import es.laterraza.tpv.application.carta.Disponibles
+import es.laterraza.tpv.application.impresion.AbrirCajon
+import es.laterraza.tpv.application.impresion.Reimprimir
 import es.laterraza.tpv.application.impresion.CodificadorImpresion
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterPort
@@ -248,7 +250,10 @@ class FakeTrabajos : PrintJobRepository {
     }
 
     override fun observarPendientes(): Flow<List<TrabajoImpresion>> =
-        flujo.map { l -> l.filter { it.estado == EstadoTrabajo.PENDIENTE }.sortedWith(compareBy({ it.creadoTs }, { it.id })) }
+        flujo.map { l -> l.filter { it.estado == EstadoTrabajo.PENDIENTE }.sortedBy { it.creadoTs } }
+
+    override fun observarDe(origenId: String): Flow<List<TrabajoImpresion>> =
+        flujo.map { l -> l.filter { it.origenId == origenId }.sortedBy { it.creadoTs } }
 
     override suspend fun pendientes(): List<TrabajoImpresion> = observarPendientes().first()
 
@@ -456,6 +461,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val sesion = SesionEncargado(reloj, actor)
     val trabajos = FakeTrabajos()
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
+    val impresoras = FakeImpresoras()
 
     val abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)
     val abrirBarra = AbrirCuentaBarra(catalogo, cuentas, reloj, ids, actor)
@@ -468,16 +474,23 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)
     val marchar = MarcharPase(editor, reloj, ids, actor)
     val servir = MarcarServida(editor)
-    val precuenta = PedirPrecuenta(editor, reloj)
+    val precuenta = PedirPrecuenta(editor, impresoras, ajustes, trabajos, reloj, ids, actor)
     val autorizar = AutorizarEncargado(almacenPin, sesion, auditoria, reloj, ids)
     val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
     val invitar = Invitar(editor, auditoria, reloj, ids, actor, autorizar)
     val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
     val emisores = FakeEmisores()
-    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, reloj, ids, actor)
-    val impresoras = FakeImpresoras()
+    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, reloj, ids, actor)
+    val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, auditoria, autorizar, reloj, ids, actor)
+    val reimprimir = Reimprimir(tx, ventas, impresoras, ajustes, trabajos, auditoria, reloj, ids, actor)
     val impresion = FakePrinterPort()
     val codificador = FakeCodificador()
+
+    /** Da de alta una impresora de caja y la deja configurada, para poder pedir precuentas. */
+    suspend fun configurarCaja(activa: Boolean = true, conCajon: Boolean = true) {
+        impresoras.insertar(Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = conCajon, activa = activa, creadaTs = Ejemplos.T0))
+        ajustes.guardar(Ajuste.IMPRESORA_CAJA, "imp-caja")
+    }
 
     suspend fun cuenta(id: String): Cuenta = cuentas.cuenta(id)!!
 }

@@ -33,6 +33,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.domain.cuenta.AvisoEspera
+import es.laterraza.tpv.domain.gestion.ReglasPin
+import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.avisoEspera
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
@@ -79,8 +82,12 @@ fun SalaPantalla(
     var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
     var pidiendoNombre by rememberSaveable { mutableStateOf(false) }
     var confirmandoSalir by rememberSaveable { mutableStateOf(false) }
+    var pidiendoCajon by rememberSaveable { mutableStateOf(false) }
+    val errorPin by vm.errorPin.collectAsStateWithLifecycle()
+    val abriendo by vm.abriendo.collectAsStateWithLifecycle()
 
     Scaffold(topBar = { BarraSuperior("Sala", acciones = {
+            AccionBarra("Abrir cajón") { pidiendoCajon = true }
             AccionBarra("Tickets", onClick = alTickets)
             AccionBarra("Gestión", onClick = alGestion)
             AccionBarra("Salir", onClick = { confirmandoSalir = true })
@@ -132,6 +139,17 @@ fun SalaPantalla(
                 vm.abrirMesa(mesa.id, n, alAbrirCuenta)
             },
             alCancelar = { pidiendoComensales = null },
+        )
+    }
+    if (pidiendoCajon) {
+        DialogoAbrirCajon(
+            errorPin = errorPin,
+            abriendo = abriendo,
+            alAbrir = { pin -> vm.abrirCajon(pin) { pidiendoCajon = false } },
+            alCancelar = {
+                pidiendoCajon = false
+                vm.descartarErrorPin()
+            },
         )
     }
     if (confirmandoSalir) {
@@ -301,6 +319,23 @@ private fun DialogoNombre(alAceptar: (String) -> Unit, alCancelar: () -> Unit) {
             )
         },
         confirmButton = { TextButton(onClick = { alAceptar(nombre) }) { Text("Abrir") } },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
+}
+
+/** Abrir el cajón sin venta pide el PIN del encargado; si falla, el diálogo sigue abierto con el error. */
+@Composable
+private fun DialogoAbrirCajon(errorPin: String?, abriendo: Boolean, alAbrir: (String) -> Unit, alCancelar: () -> Unit) {
+    // El PIN no se guarda en el estado de la actividad.
+    var pin by remember { mutableStateOf("") }
+    LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("Abrir cajón") },
+        text = { CampoPinEncargado(pin, errorPin) { pin = it } },
+        confirmButton = {
+            TextButton(onClick = { alAbrir(pin) }, enabled = !abriendo && pin.length >= ReglasPin.MINIMO) { Text("Abrir") }
+        },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
     )
 }

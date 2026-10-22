@@ -36,8 +36,11 @@ interface PrinterRepository {
 interface PrintJobRepository {
     suspend fun insertar(trabajos: List<TrabajoImpresion>)
 
-    /** Los pendientes, por hora de creación y luego por id. */
+    /** Los pendientes, por hora de creación y luego por orden de inserción. */
     fun observarPendientes(): Flow<List<TrabajoImpresion>>
+
+    /** Todos los trabajos de un origen, por hora de creación y luego por orden de inserción. */
+    fun observarDe(origenId: String): Flow<List<TrabajoImpresion>>
     suspend fun pendientes(): List<TrabajoImpresion>
 
     /** null si no existe. */

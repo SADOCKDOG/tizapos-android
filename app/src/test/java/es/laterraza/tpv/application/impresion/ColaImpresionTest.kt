@@ -2,6 +2,7 @@ package es.laterraza.tpv.application.impresion
 
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.FakeAjustes
 import es.laterraza.tpv.application.FakeCatalogo
 import es.laterraza.tpv.application.FakeCodificador
@@ -11,9 +12,12 @@ import es.laterraza.tpv.application.FakeTrabajos
 import es.laterraza.tpv.application.FakeTransaccion
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.TipoComanda
 import es.laterraza.tpv.domain.impresion.Bloque
+import es.laterraza.tpv.domain.impresion.CADUCIDAD_CAJON_MS
 import es.laterraza.tpv.domain.impresion.DatosComanda
+import es.laterraza.tpv.domain.impresion.Documento
 import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
@@ -23,6 +27,10 @@ import es.laterraza.tpv.domain.impresion.ResultadoEnvio
 import es.laterraza.tpv.domain.impresion.SIN_IMPRESORA
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
+import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
+import es.laterraza.tpv.domain.impresion.maquetaTicket
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -33,6 +41,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,6 +59,8 @@ class ColaImpresionTest {
     private val caja = Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = true, creadaTs = Ejemplos.T0)
     private val cocina = Impresora("imp-cocina", "Cocina", "192.168.1.51", columnas = 40, tieneCajon = false, creadaTs = Ejemplos.T0)
 
+    private val e = Escenario()
+    private val madrid = ZoneId.of("Europe/Madrid")
     private val trabajos = FakeTrabajos()
     private val impresoras = FakeImpresoras()
     private val ajustes = FakeAjustes()
@@ -82,6 +93,28 @@ class ColaImpresionTest {
                 ),
             ),
         )
+    }
+
+    private suspend fun encolarCaja(id: String, tipo: TipoTrabajo, origen: String, creado: Long = Ejemplos.T0, copia: Boolean = false) =
+        trabajos.insertar(listOf(TrabajoImpresion.deCaja(id, tipo, origen, creado, Ejemplos.ACTOR.empleadoId, copia)))
+
+    /** Una caña enviada en la I1, con el emisor de prueba dado de alta. */
+    private suspend fun cuentaEnviada(): Cuenta {
+        e.emisores.insertar(Ejemplos.EMISOR)
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        return e.enviar(c.id, c.version)
+    }
+
+    private suspend fun cobrarUnaCana(): Venta {
+        val c = cuentaEnviada()
+        return e.cobrar(c.id, c.version, Cents.of(5)).venta
+    }
+
+    private suspend fun cuentaConPrecuenta(): Cuenta {
+        val c = cuentaEnviada()
+        e.configurarCaja()
+        return e.precuenta(c.id, c.version).cuenta
     }
 
     /** Un puerto que se queda dentro de `enviar` de una impresora hasta que se abra su puerta. */
@@ -149,8 +182,8 @@ class ColaImpresionTest {
     }
 
     private fun TestScope.cola(p: PrinterPort = puerto, t: PrintJobRepository = trabajos, tx: Transaccion = FakeTransaccion()) = ColaImpresion(
-        tx, t, impresoras, catalogo, ajustes, codificador, p,
-        RelojVirtual(testScheduler), ZoneId.of("Europe/Madrid"),
+        tx, t, impresoras, catalogo, ajustes, e.cuentas, e.ventas, e.emisores, codificador, p,
+        RelojVirtual(testScheduler), madrid,
     )
 
     private fun TestScope.lanzar(cola: ColaImpresion): Job {
@@ -361,14 +394,195 @@ class ColaImpresionTest {
     }
 
     @Test
-    fun `un error inesperado deja el trabajo fallido con su mensaje`() = runTest {
+    fun `un error de la base no deja el trabajo fallido y se reintenta`() = runTest {
         conImpresoras(caja, cocina)
-        trabajos.fallo = IllegalStateException("se rompió")
-        arrancar()
+        trabajos.fallo = IllegalStateException("disco")
+        val errores = mutableListOf<Exception>()
+        backgroundScope.launch { cola().arrancar { errores += it } }
+        runCurrent()
         encolar("pj-1", "c1")
         runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        assertEquals("disco", errores.first().message)
+        trabajos.fallo = null
+        advanceTimeBy(ESPERA_AVERIA_MS); runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(1, puerto.envios.size)
+    }
+
+    @Test
+    fun `una anulación impresa también marca la comanda`() = runTest {
+        conImpresoras(caja, cocina)
+        arrancar()
+        encolar("pj-1", "c1", tipo = TipoTrabajo.ANULACION)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(Ejemplos.T0, trabajos.comandasImpresas["c1"])
+    }
+
+    @Test
+    fun `un ticket sale por la caja con la venta y el emisor de la venta`() = runTest {
+        conImpresoras(caja, cocina)
+        val venta = cobrarUnaCana()
+        // Un emisor más reciente pasa a ser el vigente: el ticket debe seguir llevando el de la venta.
+        val nuevo = Ejemplos.EMISOR.copy(id = "emisor-2", nombreComercial = "Otro Bar", titular = "Luis Gil Ruiz", nif = "87654321X", ts = Ejemplos.T0 + 1)
+        e.emisores.insertar(nuevo)
+        assertEquals(nuevo, e.emisores.vigente())
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id)
+        runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.IMPRESO, t.estado)
+        assertEquals(caja.id, t.impresoEnId)
+        assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48), codificador.documentos.last())
+        assertNotEquals(maquetaTicket(venta, nuevo, madrid, 48), codificador.documentos.last())
+        assertEquals(48, codificador.columnas)
+        assertTrue(trabajos.comandasImpresas.isEmpty())
+    }
+
+    @Test
+    fun `una copia sale con COPIA`() = runTest {
+        conImpresoras(caja, cocina)
+        val venta = cobrarUnaCana()
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id, copia = true)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48, copia = true), codificador.documentos.last())
+    }
+
+    @Test
+    fun `una precuenta sale con el título y la hora de la precuenta`() = runTest {
+        conImpresoras(caja, cocina)
+        val cuenta = cuentaConPrecuenta()
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.PRECUENTA, cuenta.id)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(
+            maquetaPrecuenta(cuenta, "Mesa I1", cuenta.precuentaTs!!, e.emisores.vigente(), madrid, 48),
+            codificador.documentos.last(),
+        )
+        assertTrue(trabajos.comandasImpresas.isEmpty())
+    }
+
+    @Test
+    fun `el cajón manda solo la orden de abrir`() = runTest {
+        conImpresoras(caja, cocina)
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.CAJON, "venta-1")
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(Documento(listOf(Bloque.Cajon)), codificador.documentos.last())
+        assertEquals(1, puerto.envios.size)
+        assertTrue(trabajos.comandasImpresas.isEmpty())
+    }
+
+    @Test
+    fun `un ticket de una venta que no existe queda fallido`() = runTest {
+        conImpresoras(caja, cocina)
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.TICKET, "venta-que-no-existe")
+        runCurrent()
         assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
-        assertEquals("se rompió", trabajos.trabajo("pj-1").ultimoError)
+        assertEquals("No se encuentra el ticket", trabajos.trabajo("pj-1").ultimoError)
+        assertTrue(puerto.envios.isEmpty())
+    }
+
+    @Test
+    fun `una precuenta de una cuenta que no existe queda fallida`() = runTest {
+        conImpresoras(caja, cocina)
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.PRECUENTA, "cuenta-que-no-existe")
+        runCurrent()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
+        assertEquals("No se encuentra la cuenta", trabajos.trabajo("pj-1").ultimoError)
+        assertTrue(puerto.envios.isEmpty())
+    }
+
+    @Test
+    fun `el cajón no se reintenta si se corta`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.resultado = ResultadoEnvio.CORTADO
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.CAJON, "venta-1")
+        runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
+        assertEquals(ResultadoEnvio.CORTADO.texto, trabajos.trabajo("pj-1").ultimoError)
+        assertEquals(1, puerto.envios.size)
+    }
+
+    @Test
+    fun `el cajón no se reintenta si se agota el tiempo`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.resultado = ResultadoEnvio.TIEMPO_AGOTADO
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.CAJON, "venta-1")
+        runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
+        assertEquals(1, puerto.envios.size)
+    }
+
+    @Test
+    fun `el cajón con la avería que llega al enviar queda fallido`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.siguientes += ResultadoEnvio.SIN_PAPEL
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.CAJON, "venta-1")
+        runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
+        assertEquals(ResultadoEnvio.SIN_PAPEL.texto, trabajos.trabajo("pj-1").ultimoError)
+        assertEquals(1, puerto.envios.size)
+    }
+
+    @Test
+    fun `el cajón con la impresora sin papel queda fallido`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.estado = EstadoImpresora.SIN_PAPEL
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.CAJON, "venta-1")
+        runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
+        assertEquals(EstadoImpresora.SIN_PAPEL.texto, trabajos.trabajo("pj-1").ultimoError)
+        assertTrue(puerto.envios.isEmpty())
+    }
+
+    @Test
+    fun `el cajón se reintenta si no conecta`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.siguientes += ResultadoEnvio.NO_CONECTA
+        puerto.siguientes += ResultadoEnvio.NO_CONECTA
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.CAJON, "venta-1")
+        runCurrent()
+        advanceTimeBy(2_000); runCurrent()
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(3, puerto.envios.size)
+    }
+
+    @Test
+    fun `el cajón caducado no se abre`() = runTest {
+        conImpresoras(caja, cocina)
+        encolarCaja("pj-1", TipoTrabajo.CAJON, "venta-1")
+        advanceTimeBy(CADUCIDAD_CAJON_MS + 1); runCurrent()
+        arrancar()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
+        assertEquals("Caducado", trabajos.trabajo("pj-1").ultimoError)
+        assertTrue(puerto.envios.isEmpty())
+    }
+
+    @Test
+    fun `el cajón justo en el límite todavía se abre`() = runTest {
+        conImpresoras(caja, cocina)
+        encolarCaja("pj-1", TipoTrabajo.CAJON, "venta-1")
+        advanceTimeBy(CADUCIDAD_CAJON_MS); runCurrent()
+        arrancar()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
     }
 
     @Test

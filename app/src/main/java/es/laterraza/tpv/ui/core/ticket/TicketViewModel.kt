@@ -2,13 +2,19 @@ package es.laterraza.tpv.ui.core.ticket
 
 import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.impresion.PrintJobRepository
+import es.laterraza.tpv.application.impresion.Reimprimir
+import es.laterraza.tpv.domain.impresion.EstadoImpresion
+import es.laterraza.tpv.domain.impresion.estadoImpresion
 import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 
 data class VistaTicket(
     val ventaId: String? = null,
@@ -18,14 +24,29 @@ data class VistaTicket(
 )
 
 /** La venta no cambia una vez emitida: se lee una vez, sin observarla, con el emisor de su momento. */
-class TicketViewModel(private val ventas: SaleRepository, private val emisores: EmisorRepository) : VistaModeloBase() {
+class TicketViewModel(
+    private val ventas: SaleRepository,
+    private val emisores: EmisorRepository,
+    private val trabajos: PrintJobRepository,
+    private val reimprimirCaso: Reimprimir,
+) : VistaModeloBase() {
 
     private val _estado = MutableStateFlow(VistaTicket())
     val estado: StateFlow<VistaTicket> = _estado.asStateFlow()
 
+    private val _impresion = MutableStateFlow<EstadoImpresion?>(null)
+
+    /** Cómo va el papel de este ticket, según la cola; null si nunca se ha encolado. */
+    val impresion: StateFlow<EstadoImpresion?> = _impresion.asStateFlow()
+
+    private var observando: Job? = null
+
     fun abrir(ventaId: String) {
         if (_estado.value.ventaId == ventaId) return
         _estado.value = VistaTicket(ventaId)
+        _impresion.value = null
+        observando?.cancel()
+        observando = lanzar { trabajos.observarDe(ventaId).map(::estadoImpresion).collect { _impresion.value = it } }
         lanzar {
             val (venta, emisor) = try {
                 val v = ventas.venta(ventaId)
@@ -38,6 +59,24 @@ class TicketViewModel(private val ventas: SaleRepository, private val emisores: 
                 throw e
             }
             if (_estado.value.ventaId == ventaId) _estado.value = VistaTicket(ventaId, venta, emisor, cargada = true)
+        }
+    }
+
+    private val _reimprimiendo = MutableStateFlow(false)
+
+    /** Hay una reimpresión en curso: el botón se deshabilita hasta que existe el trabajo. */
+    val reimprimiendo: StateFlow<Boolean> = _reimprimiendo.asStateFlow()
+
+    fun reimprimir() {
+        val id = _estado.value.ventaId ?: return
+        if (!_reimprimiendo.compareAndSet(false, true)) return
+        lanzar {
+            val copia = try {
+                reimprimirCaso(id)
+            } finally {
+                _reimprimiendo.value = false
+            }
+            avisar(if (copia) "Copia enviada a la impresora" else "Ticket enviado a la impresora")
         }
     }
 }

@@ -10,7 +10,6 @@ sealed interface Destino {
     data object Sala : Destino
     data class Cuenta(val cuentaId: String) : Destino
     data class Cobro(val cuentaId: String) : Destino
-    data class Precuenta(val cuentaId: String) : Destino
     /** [deLaLista]: se llegó desde Tickets, y «volver» regresa a la lista en vez de a la Sala. */
     data class Ticket(val ventaId: String, val deLaLista: Boolean = false) : Destino
     data object Tickets : Destino

@@ -247,4 +247,16 @@ class RegistroViewModelTest {
         assertEquals("Principal: ninguna · Respaldo: ninguna", l.antes)
         assertEquals("Principal: Barra · Respaldo: ninguna", l.despues)
     }
+
+    @Test
+    fun `una reimpresión dice el número del ticket`() = runTest {
+        e.auditoria.registrar(
+            EventoAuditoria("r", e.reloj.ts, "emp-encargado", "d", TipoEvento.TICKET_REIMPRESO, TipoEntidad.VENTA, "v1", null, mapOf("ticket" to "T-000001", "copia" to "1")),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value[0]
+        assertEquals("Ticket reimpreso", l.que)
+        assertEquals("T-000001", l.sobre)
+    }
 }

@@ -21,6 +21,9 @@ import es.laterraza.tpv.application.cuenta.Invitar
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.MarcharPase
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
+import es.laterraza.tpv.application.impresion.AbrirCajon
+import es.laterraza.tpv.application.impresion.Reimprimir
+import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.ticket.ConsultarTickets
 import es.laterraza.tpv.ui.core.cuenta.GestionCuenta
 import es.laterraza.tpv.ui.core.gestion.CasosGestion
@@ -52,6 +55,9 @@ class CasosCore @Inject constructor(
     val tickets: ConsultarTickets,
     val gestionCuenta: GestionCuenta,
     val gestion: CasosGestion,
+    val abrirCajon: AbrirCajon,
+    val reimprimir: Reimprimir,
+    val trabajos: PrintJobRepository,
 )
 
 /** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */

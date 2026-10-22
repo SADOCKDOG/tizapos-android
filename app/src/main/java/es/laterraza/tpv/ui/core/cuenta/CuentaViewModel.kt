@@ -38,6 +38,7 @@ import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
 import es.laterraza.tpv.domain.sala.Puesto
 import es.laterraza.tpv.ui.core.VistaModeloBase
+import es.laterraza.tpv.ui.core.esDelPin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -252,9 +253,7 @@ class CuentaViewModel(
     fun invitar(lineaId: String, motivo: String, pin: String?, alCerrar: () -> Unit) =
         operarConPin(alCerrar) { casos.invitar(it.id, it.version, lineaId, motivo, pin) }
 
-    fun pedirPrecuenta(alPedir: (String) -> Unit) = operar {
-        casos.precuenta(it.id, it.version).cuenta.also { c -> alPedir(c.id) }
-    }
+    fun pedirPrecuenta() = operar { casos.precuenta(it.id, it.version).cuenta.also { avisar("Precuenta enviada a la impresora") } }
 
     /** [alAnular] vuelve a la sala tras anular; [alCerrar] cierra el diálogo, como en [anularLinea]. */
     fun anularCuenta(motivoId: String, nota: String?, pin: String?, alCerrar: () -> Unit, alAnular: () -> Unit) =
@@ -291,9 +290,6 @@ class CuentaViewModel(
         }
         alCerrar()
     }
-
-    private fun ErrorCuenta.esDelPin() = this is ErrorCuenta.PinIncorrecto || this is ErrorCuenta.PinBloqueado ||
-        this is ErrorCuenta.PinSinCrear || this is ErrorCuenta.PinNecesario
 
     private fun masReciente(): Cuenta? {
         val deLaBase = estado.value.cuenta?.takeIf { it.id == cuentaId.value }

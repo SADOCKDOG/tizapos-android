@@ -1,16 +1,19 @@
 package es.laterraza.tpv.application
 
+import es.laterraza.tpv.application.impresion.SIN_IMPRESORA_CAJA
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.MotivoNoDisponible
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.TipoComanda
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PedirTest {
@@ -115,7 +118,42 @@ class PedirTest {
     }
 
     @Test
+    fun `pedir la precuenta la encola en la caja`() = runTest {
+        e.configurarCaja()
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        val p = e.precuenta(c.id, c.version)
+        assertEquals(EstadoCuenta.PRECUENTA, p.cuenta.estado)
+        val t = e.trabajos.flujo.value.single()
+        assertEquals(TipoTrabajo.PRECUENTA, t.tipo)
+        assertEquals(c.id, t.origenId)
+        assertNull(t.puestoId)
+    }
+
+    @Test
+    fun `sin impresora de caja no se pide ni se encola`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        val error = esperaError<ErrorCuenta.TransicionInvalida> { e.precuenta(c.id, c.version) }
+        assertEquals(SIN_IMPRESORA_CAJA, error.message)
+        assertEquals(EstadoCuenta.ABIERTA, e.cuenta(c.id).estado)
+        assertTrue(e.trabajos.flujo.value.isEmpty())
+    }
+
+    @Test
+    fun `con la caja desactivada tampoco`() = runTest {
+        e.configurarCaja(activa = false)
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        val error = esperaError<ErrorCuenta.TransicionInvalida> { e.precuenta(c.id, c.version) }
+        assertEquals(SIN_IMPRESORA_CAJA, error.message)
+        assertEquals(EstadoCuenta.ABIERTA, e.cuenta(c.id).estado)
+        assertTrue(e.trabajos.flujo.value.isEmpty())
+    }
+
+    @Test
     fun `añadir con la precuenta pedida la reabre y queda registrado`() = runTest {
+        e.configurarCaja()
         var c = e.abrirMesa(Ejemplos.I1.id, 2)
         c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
         val p = e.precuenta(c.id, c.version)
@@ -146,6 +184,7 @@ class PedirTest {
 
     @Test
     fun `cambiar la cantidad con la precuenta pedida la reabre y queda registrado`() = runTest {
+        e.configurarCaja()
         var c = e.abrirMesa(Ejemplos.I1.id, 2)
         c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = 2)
         val p = e.precuenta(c.id, c.version)

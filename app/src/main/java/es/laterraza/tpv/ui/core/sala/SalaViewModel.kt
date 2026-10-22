@@ -6,17 +6,26 @@ import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.gestion.ConsultarEmisor
+import es.laterraza.tpv.application.impresion.AbrirCajon
+import es.laterraza.tpv.application.impresion.CAJON_NO_ABIERTO
+import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.emisor.Emisor
+import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
 import es.laterraza.tpv.domain.sala.Zona
 import es.laterraza.tpv.ui.core.VistaModeloBase
+import es.laterraza.tpv.ui.core.esDelPin
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -53,6 +62,8 @@ class SalaViewModel(
     private val abrirCuentaMesa: AbrirCuentaMesa,
     private val abrirCuentaBarra: AbrirCuentaBarra,
     consultarEmisor: ConsultarEmisor,
+    private val abrirCajon: AbrirCajon,
+    private val trabajos: PrintJobRepository,
 ) : VistaModeloBase() {
 
     val estado: StateFlow<EstadoSala> =
@@ -70,6 +81,42 @@ class SalaViewModel(
 
     fun abrirBarra(nombre: String, alAbrir: (String) -> Unit) = lanzar {
         alAbrir(abrirCuentaBarra(nombre).id)
+    }
+
+    /** El error del PIN del encargado, bajo su campo: el diálogo sigue abierto. */
+    private val _errorPin = MutableStateFlow<String?>(null)
+    val errorPin: StateFlow<String?> = _errorPin.asStateFlow()
+
+    fun descartarErrorPin() {
+        _errorPin.value = null
+    }
+
+    /** Hay una apertura en curso, hasta que existen el evento y el trabajo: un doble toque no abre el cajón dos veces. */
+    private val _abriendo = MutableStateFlow(false)
+    val abriendo: StateFlow<Boolean> = _abriendo.asStateFlow()
+
+    /** [alCerrar] cierra el diálogo: tras abrir o con cualquier error que no sea del PIN. */
+    fun abrirCajon(pin: String, alCerrar: () -> Unit) {
+        if (!_abriendo.compareAndSet(false, true)) return
+        lanzar {
+            _errorPin.value = null
+            val id = try {
+                abrirCajon(pin)
+            } catch (e: ErrorCuenta) {
+                if (e.esDelPin()) {
+                    _errorPin.value = e.message
+                    return@lanzar
+                }
+                alCerrar()
+                throw e
+            } finally {
+                _abriendo.value = false
+            }
+            alCerrar()
+            // Si la impresora no responde, el trabajo acaba FALLIDO y se avisa de la llave.
+            val resultado = trabajos.observarDe(id).first { l -> l.isNotEmpty() && l.all { it.estado != EstadoTrabajo.PENDIENTE } }
+            if (resultado.any { it.estado == EstadoTrabajo.FALLIDO }) avisar(CAJON_NO_ABIERTO)
+        }
     }
 
     private companion object {

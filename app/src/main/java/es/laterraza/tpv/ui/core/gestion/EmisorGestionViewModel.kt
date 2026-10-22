@@ -7,8 +7,8 @@ import es.laterraza.tpv.domain.emisor.BorradorEmisor
 import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.emisor.cabeceraTicket
 import es.laterraza.tpv.domain.emisor.erroresEmisor
+import es.laterraza.tpv.domain.impresion.COLUMNAS_PANTALLA
 import es.laterraza.tpv.ui.core.VistaModeloBase
-import es.laterraza.tpv.ui.core.ticket.ANCHO_PAPEL
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +25,7 @@ data class VistaEmisorGestion(
     val vistaPrevia: List<String>
         get() {
             val valido = erroresEmisor(borrador).none { it.campo == "titular" || it.campo == "nif" }
-            return cabeceraTicket(if (valido) borrador.aEmisor("", 0L, "") else null, ANCHO_PAPEL)
+            return cabeceraTicket(if (valido) borrador.aEmisor("", 0L, "") else null, COLUMNAS_PANTALLA)
         }
 }
 

@@ -4,8 +4,12 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.EmisorRepository
+import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
-import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.domain.impresion.Bloque
+import es.laterraza.tpv.domain.impresion.CADUCIDAD_CAJON_MS
 import es.laterraza.tpv.domain.impresion.Documento
 import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
@@ -18,6 +22,10 @@ import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.destino
 import es.laterraza.tpv.domain.impresion.maquetaComanda
+import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
+import es.laterraza.tpv.domain.impresion.maquetaTicket
+import es.laterraza.tpv.domain.impresion.tituloCuenta
+import es.laterraza.tpv.domain.sala.Puesto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -44,6 +52,9 @@ class ColaImpresion @Inject constructor(
     private val impresoras: PrinterRepository,
     private val catalogo: CatalogRepository,
     private val ajustes: AjustesRepository,
+    private val cuentas: OrderRepository,
+    private val ventas: SaleRepository,
+    private val emisores: EmisorRepository,
     private val codificador: CodificadorImpresion,
     private val puerto: PrinterPort,
     private val reloj: Clock,
@@ -158,35 +169,41 @@ class ColaImpresion @Inject constructor(
         return null
     }
 
-    /** Devuelve la avería que sigue abierta, o null. */
+    /**
+     * Devuelve la avería que sigue abierta, o null. No captura errores de la base: suben a
+     * [aguantando], que avisa y espera; el trabajo sigue PENDIENTE y se vuelve a intentar.
+     * El cajón no se repite si pudo abrirse (corte, tiempo agotado) ni espera averías: un cajón tardío no sirve.
+     */
     private suspend fun procesar(t: TrabajoImpresion, impresora: Impresora, averia: Averia?, alFallar: (Exception) -> Unit): Averia? {
-        try {
-            val documento = documento(t, impresora.columnas) ?: return null
-            when (val estado = puerto.estado(impresora)) {
-                EstadoImpresora.SIN_PAPEL, EstadoImpresora.TAPA_ABIERTA, EstadoImpresora.CON_ERROR ->
-                    return aplazarPorAveria(t, estado.texto, averia)
-                // §6.4: si no responde al estado, se envía igualmente.
-                EstadoImpresora.LISTA, EstadoImpresora.SIN_RESPUESTA -> Unit
-            }
-            val r = puerto.enviar(impresora, codificador.codificar(documento, impresora.columnas))
-            return when (r) {
-                ResultadoEnvio.OK -> {
-                    marcarImpreso(t, impresora.id, reloj.ahora(), alFallar)
-                    null
-                }
-                ResultadoEnvio.SIN_PAPEL, ResultadoEnvio.TAPA_ABIERTA, ResultadoEnvio.CON_ERROR -> aplazarPorAveria(t, r.texto, averia)
-                // Si se corta, se repite el trabajo entero (§6.4).
-                ResultadoEnvio.NO_CONECTA, ResultadoEnvio.TIEMPO_AGOTADO, ResultadoEnvio.CORTADO -> {
-                    trabajos.actualizar(t.trasFallo(r.texto, reloj.ahora()))
-                    null
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            trabajos.actualizar(t.fallido(e.message ?: "Error al imprimir"))
-            return null
+        val cajon = t.tipo == TipoTrabajo.CAJON
+        if (cajon && reloj.ahora() - t.creadoTs > CADUCIDAD_CAJON_MS) return fallar(t, "Caducado")
+        val documento = documento(t, impresora.columnas) ?: return null
+        when (val estado = puerto.estado(impresora)) {
+            EstadoImpresora.SIN_PAPEL, EstadoImpresora.TAPA_ABIERTA, EstadoImpresora.CON_ERROR ->
+                return if (cajon) fallar(t, estado.texto) else aplazarPorAveria(t, estado.texto, averia)
+            // §6.4: si no responde al estado, se envía igualmente.
+            EstadoImpresora.LISTA, EstadoImpresora.SIN_RESPUESTA -> Unit
         }
+        return when (val r = puerto.enviar(impresora, codificador.codificar(documento, impresora.columnas))) {
+            ResultadoEnvio.OK -> {
+                marcarImpreso(t, impresora.id, reloj.ahora(), alFallar)
+                null
+            }
+            ResultadoEnvio.SIN_PAPEL, ResultadoEnvio.TAPA_ABIERTA, ResultadoEnvio.CON_ERROR ->
+                if (cajon) fallar(t, r.texto) else aplazarPorAveria(t, r.texto, averia)
+            // Si se corta, se repite el trabajo entero (§6.4); al cajón no: quizá ya se abrió.
+            ResultadoEnvio.TIEMPO_AGOTADO, ResultadoEnvio.CORTADO ->
+                if (cajon) fallar(t, r.texto) else { trabajos.actualizar(t.trasFallo(r.texto, reloj.ahora())); null }
+            ResultadoEnvio.NO_CONECTA -> {
+                trabajos.actualizar(t.trasFallo(r.texto, reloj.ahora()))
+                null
+            }
+        }
+    }
+
+    private suspend fun fallar(t: TrabajoImpresion, texto: String): Averia? {
+        trabajos.actualizar(t.fallido(texto))
+        return null
     }
 
     /**
@@ -198,7 +215,7 @@ class ColaImpresion @Inject constructor(
             try {
                 tx.ejecutar {
                     trabajos.actualizar(t.impreso(impresoraId, ts))
-                    trabajos.marcarComandaImpresa(t.origenId, ts)
+                    if (t.tipo == TipoTrabajo.COMANDA || t.tipo == TipoTrabajo.ANULACION) trabajos.marcarComandaImpresa(t.origenId, ts)
                 }
                 return
             } catch (e: CancellationException) {
@@ -212,15 +229,22 @@ class ColaImpresion @Inject constructor(
 
     /** null si el trabajo ya ha quedado fallido. */
     private suspend fun documento(t: TrabajoImpresion, columnas: Int): Documento? = when (t.tipo) {
-        TipoTrabajo.COMANDA, TipoTrabajo.ANULACION -> {
-            val d = trabajos.datosComanda(t.origenId)
-            if (d == null) trabajos.actualizar(t.fallido("No se encuentra la comanda"))
-            d?.let { maquetaComanda(it, columnas, zona) }
-        }
-        TipoTrabajo.PRECUENTA, TipoTrabajo.TICKET, TipoTrabajo.PRUEBA, TipoTrabajo.CAJON -> {
-            trabajos.actualizar(t.fallido("Aún no se imprime"))
-            null
-        }
+        TipoTrabajo.COMANDA, TipoTrabajo.ANULACION ->
+            trabajos.datosComanda(t.origenId)?.let { maquetaComanda(it, columnas, zona) }
+                ?: noEncontrado(t, "No se encuentra la comanda")
+        TipoTrabajo.TICKET -> ventas.venta(t.origenId)
+            ?.let { v -> maquetaTicket(v, v.emisorId?.let { emisores.emisor(it) }, zona, columnas, copia = t.esCopia) }
+            ?: noEncontrado(t, "No se encuentra el ticket")
+        TipoTrabajo.PRECUENTA -> cuentas.cuenta(t.origenId)
+            ?.let { c -> maquetaPrecuenta(c, tituloCuenta(c), c.precuentaTs ?: c.abiertaTs, emisores.vigente(), zona, columnas) }
+            ?: noEncontrado(t, "No se encuentra la cuenta")
+        TipoTrabajo.CAJON -> Documento(listOf(Bloque.Cajon))
+        TipoTrabajo.PRUEBA -> noEncontrado(t, "Aún no se imprime")
+    }
+
+    private suspend fun noEncontrado(t: TrabajoImpresion, texto: String): Documento? {
+        trabajos.actualizar(t.fallido(texto))
+        return null
     }
 
     /** §6.4: se espera sin gastar intentos, hasta 2 minutos por trabajo. */

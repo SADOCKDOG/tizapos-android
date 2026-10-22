@@ -38,7 +38,6 @@ import es.laterraza.tpv.ui.core.gestion.RegistroViewModel
 import es.laterraza.tpv.ui.core.gestion.SalaGestionViewModel
 import es.laterraza.tpv.ui.core.sala.SalaPantalla
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
-import es.laterraza.tpv.ui.core.ticket.PrecuentaPantalla
 import es.laterraza.tpv.ui.core.ticket.TicketPantalla
 import es.laterraza.tpv.ui.core.ticket.TicketViewModel
 import es.laterraza.tpv.ui.core.tickets.TicketsPantalla
@@ -102,7 +101,7 @@ class MainActivity : ComponentActivity() {
     private fun Core(casos: CasosCore) {
         val navegacion = remember { vistaModelo { Navegacion() } }
         val sala = remember {
-            vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra, casos.gestion.consultarEmisor) }
+            vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra, casos.gestion.consultarEmisor, casos.abrirCajon, casos.trabajos) }
         }
         val cuenta = remember {
             vistaModelo {
@@ -119,8 +118,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
-        val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores) } }
-        val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR) } }
+        val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores, casos.trabajos, casos.reimprimir) } }
+        val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir) } }
         val gestion = remember { vistaModelo { GestionViewModel(casos.gestion) } }
         val cartaGestion = remember { vistaModelo { CartaGestionViewModel(casos.gestion) } }
         val salaGestion = remember { vistaModelo { SalaGestionViewModel(casos.gestion) } }
@@ -157,7 +156,6 @@ class MainActivity : ComponentActivity() {
                 vm = cuenta,
                 cuentaId = d.cuentaId,
                 alVolver = navegacion::volver,
-                alPrecuenta = { navegacion.ir(Destino.Precuenta(it)) },
                 alCobrar = { navegacion.ir(Destino.Cobro(it)) },
                 alAnulada = navegacion::aLaSala,
             )
@@ -166,14 +164,6 @@ class MainActivity : ComponentActivity() {
                 cuentaId = d.cuentaId,
                 alVolver = navegacion::volver,
                 alCobrado = { navegacion.desdeLaSala(Destino.Ticket(it)) },
-            )
-            is Destino.Precuenta -> PrecuentaPantalla(
-                vm = cuenta,
-                cuentaId = d.cuentaId,
-                emisor = emisorVigente.emisor,
-                zona = zona,
-                alVolver = navegacion::volver,
-                alCobrar = { navegacion.ir(Destino.Cobro(it)) },
             )
             is Destino.Ticket -> TicketPantalla(
                 vm = ticket,

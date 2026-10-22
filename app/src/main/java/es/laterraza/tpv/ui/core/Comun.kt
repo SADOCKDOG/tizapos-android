@@ -165,3 +165,7 @@ fun AccionBarra(texto: String, onClick: () -> Unit) {
 fun Cargando() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
+
+/** Un fallo del PIN se queda bajo su campo con el diálogo abierto; el resto va a `mensaje`. */
+internal fun ErrorCuenta.esDelPin() = this is ErrorCuenta.PinIncorrecto || this is ErrorCuenta.PinBloqueado ||
+    this is ErrorCuenta.PinSinCrear || this is ErrorCuenta.PinNecesario

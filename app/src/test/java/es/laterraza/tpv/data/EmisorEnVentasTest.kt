@@ -5,7 +5,10 @@ import es.laterraza.tpv.application.FakeIds
 import es.laterraza.tpv.application.FakeReloj
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.repo.RoomAjustesRepository
 import es.laterraza.tpv.data.repo.RoomEmisorRepository
+import es.laterraza.tpv.data.repo.RoomPrintJobRepository
+import es.laterraza.tpv.data.repo.RoomPrinterRepository
 import es.laterraza.tpv.data.repo.RoomGestionSalaRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
@@ -49,7 +52,7 @@ class EmisorEnVentasTest {
         val cuentas = RoomOrderRepository(db, reloj)
         val ventas = RoomSaleRepository(db)
         val emisores = RoomEmisorRepository(db)
-        val cobrar = CobrarEnEfectivo(RoomTransaccion(db), cuentas, ventas, emisores, reloj, FakeIds(), Ejemplos.ACTOR)
+        val cobrar = CobrarEnEfectivo(RoomTransaccion(db), cuentas, ventas, emisores, RoomPrintJobRepository(db), RoomPrinterRepository(db), RoomAjustesRepository(db), reloj, FakeIds(), Ejemplos.ACTOR)
         val mesa = Mesa("m-e1", Ejemplos.INTERIOR.id, "E1", 4, 50)
         RoomGestionSalaRepository(db).insertarMesa(mesa)
 

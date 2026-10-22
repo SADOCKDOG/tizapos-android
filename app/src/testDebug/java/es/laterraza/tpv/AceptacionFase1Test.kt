@@ -17,7 +17,10 @@ import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.data.baseEnMemoria
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.data.repo.RoomAgotadosRepository
+import es.laterraza.tpv.data.repo.RoomAjustesRepository
+import es.laterraza.tpv.data.repo.RoomPrinterRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
@@ -39,12 +42,14 @@ import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.TipoComanda
+import es.laterraza.tpv.domain.impresion.COLUMNAS_PANTALLA
+import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.impresion.fila
+import es.laterraza.tpv.domain.impresion.lineas
+import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
+import es.laterraza.tpv.domain.impresion.maquetaTicket
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
-import es.laterraza.tpv.ui.core.ticket.ANCHO_PAPEL
-import es.laterraza.tpv.ui.core.ticket.maquetaPrecuenta
-import es.laterraza.tpv.ui.core.ticket.maquetaTicket
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -109,8 +114,14 @@ class AceptacionFase1Test {
         val almacenPin = FakeAlmacenPin().apply { pin = PIN }
         val autorizar = AutorizarEncargado(almacenPin, SesionEncargado(reloj, actor), auditoria, reloj, ids)
         anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
-        precuenta = PedirPrecuenta(editor, reloj)
-        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), reloj, ids, actor)
+        val impresoras = RoomPrinterRepository(db)
+        val ajustes = RoomAjustesRepository(db)
+        runBlocking {
+            impresoras.insertar(Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = true, creadaTs = reloj.ahora()))
+            ajustes.guardar(Ajuste.IMPRESORA_CAJA, "imp-caja")
+        }
+        precuenta = PedirPrecuenta(editor, impresoras, ajustes, RoomPrintJobRepository(db), reloj, ids, actor)
+        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, reloj, ids, actor)
     }
 
     @After
@@ -147,10 +158,10 @@ class AceptacionFase1Test {
         // 6. Precuenta: la mesa pasa a PRECUENTA y el papel no es una factura.
         c = precuenta(c.id, c.version).cuenta
         assertEquals(EstadoCuenta.PRECUENTA, c.estado)
-        val papel = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, null, RelojDelSistema.ZONA_BAR)
+        val papel = maquetaPrecuenta(c, "Mesa I1", c.precuentaTs!!, null, RelojDelSistema.ZONA_BAR, COLUMNAS_PANTALLA).lineas(COLUMNAS_PANTALLA)
         assertTrue(papel.any { it.contains("NO ES FACTURA") })
         assertFalse(papel.any { it.contains("Ensalada") })
-        assertTrue(papel.contains(fila("TOTAL", "21,00 €", ANCHO_PAPEL)))
+        assertTrue(papel.contains(fila("TOTAL", "21,00 €", COLUMNAS_PANTALLA)))
 
         // 7. Cobrar 50 € en efectivo.
         val cobro = cobrar(c.id, c.version, Cents.of(50))
@@ -171,10 +182,10 @@ class AceptacionFase1Test {
 
         // Lo guardado en la base es lo mismo que salió del cobro.
         assertEquals(venta, ventas.venta(venta.id))
-        val papelTicket = maquetaTicket(ventas.venta(venta.id)!!, null, RelojDelSistema.ZONA_BAR)
-        assertTrue(papelTicket.contains(fila("Factura simplificada", "T-000001", ANCHO_PAPEL)))
+        val papelTicket = maquetaTicket(ventas.venta(venta.id)!!, null, RelojDelSistema.ZONA_BAR, COLUMNAS_PANTALLA).lineas(COLUMNAS_PANTALLA)
+        assertTrue(papelTicket.contains(fila("Factura simplificada", "T-000001", COLUMNAS_PANTALLA)))
         assertTrue(papelTicket.contains("09/10/2025 14:00"))
-        assertTrue(papelTicket.contains(fila("Cambio", "29,00 €", ANCHO_PAPEL)))
+        assertTrue(papelTicket.contains(fila("Cambio", "29,00 €", COLUMNAS_PANTALLA)))
 
         // La mesa queda libre y la cuenta, cobrada y enlazada con su venta.
         assertNull(cuentas.abiertaDeMesa(Ejemplos.I1.id))

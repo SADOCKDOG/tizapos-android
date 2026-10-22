@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,11 +34,14 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import es.laterraza.tpv.domain.emisor.Emisor
+import es.laterraza.tpv.domain.impresion.AVISO_LIMITE_PANTALLA
+import es.laterraza.tpv.domain.impresion.COLUMNAS_PANTALLA
+import es.laterraza.tpv.domain.impresion.EstadoImpresion
+import es.laterraza.tpv.domain.impresion.lineas
+import es.laterraza.tpv.domain.impresion.maquetaTicket
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
-import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import java.time.ZoneId
 
 /**
@@ -89,6 +93,8 @@ fun TicketPantalla(
 ) {
     LaunchedEffect(ventaId) { vm.abrir(ventaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
+    val impresion by vm.impresion.collectAsStateWithLifecycle()
+    val reimprimiendo by vm.reimprimiendo.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
 
@@ -102,7 +108,7 @@ fun TicketPantalla(
             venta == null -> Box(Modifier.padding(relleno).fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("No se encuentra este ticket.")
             }
-            else -> EnPapel(maquetaTicket(venta, v.emisor, zona), relleno) {
+            else -> EnPapel(maquetaTicket(venta, v.emisor, zona, COLUMNAS_PANTALLA).lineas(COLUMNAS_PANTALLA), relleno) {
                 if (venta.superaLimiteSimplificada) {
                     Text(
                         AVISO_LIMITE_PANTALLA,
@@ -110,47 +116,19 @@ fun TicketPantalla(
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                Button(onClick = alTerminar, modifier = Modifier.height(56.dp)) { Text(textoTerminar) }
-            }
-        }
-    }
-}
-
-@Composable
-fun PrecuentaPantalla(
-    vm: CuentaViewModel,
-    cuentaId: String,
-    emisor: Emisor?,
-    zona: ZoneId,
-    alVolver: () -> Unit,
-    alCobrar: (String) -> Unit,
-) {
-    LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
-    val v by vm.estado.collectAsStateWithLifecycle()
-    val avisos = remember { SnackbarHostState() }
-    MostrarMensaje(vm, avisos)
-
-    val cuenta = v.cuenta.takeIf { v.cargada && v.cuentaId == cuentaId }
-    Scaffold(
-        topBar = { BarraSuperior("Precuenta", alVolver = alVolver) },
-        snackbarHost = { SnackbarHost(avisos) },
-    ) { relleno ->
-        when {
-            !v.cargada || v.cuentaId != cuentaId -> Box(Modifier.padding(relleno)) { Cargando() }
-            cuenta == null -> Box(Modifier.padding(relleno).fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Esta cuenta no existe.")
-            }
-            else -> {
-                val ts = cuenta.precuentaTs ?: cuenta.abiertaTs
-                EnPapel(maquetaPrecuenta(cuenta, v.titulo, ts, emisor, zona), relleno) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        OutlinedButton(onClick = alVolver, modifier = Modifier.height(56.dp)) { Text("Volver a la cuenta") }
-                        Button(
-                            onClick = { vm.irACobro(alCobrar) },
-                            enabled = cuenta.estado.viva,
-                            modifier = Modifier.height(56.dp),
-                        ) { Text("Cobrar") }
+                impresion?.let { estado ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(estado.texto, style = MaterialTheme.typography.titleMedium)
+                        if (estado == EstadoImpresion.NO_IMPRESO) {
+                            TextButton(onClick = vm::reimprimir, enabled = !reimprimiendo, modifier = Modifier.height(56.dp)) { Text("Reimprimir") }
+                        }
                     }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (impresion == EstadoImpresion.IMPRESO) {
+                        OutlinedButton(onClick = vm::reimprimir, enabled = !reimprimiendo, modifier = Modifier.height(56.dp)) { Text("Reimprimir") }
+                    }
+                    Button(onClick = alTerminar, modifier = Modifier.height(56.dp)) { Text(textoTerminar) }
                 }
             }
         }
