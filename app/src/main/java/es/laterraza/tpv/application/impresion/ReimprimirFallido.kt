@@ -35,10 +35,16 @@ class ReimprimirFallido @Inject constructor(
         val donde = consultar.impresoraDe(lista, caidas)
         val suyos = lista.filter { donde[it.id] == id }
         if (suyos.isEmpty()) return 0
-        tx.ejecutar {
+        // Se vuelve a mirar dentro de la transacción: entre la lectura y aquí un trabajo pudo salir.
+        return tx.ejecutar {
             val ahora = reloj.ahora()
-            for (t in suyos) trabajos.actualizar(t.reencolar(ahora))
+            var n = 0
+            for (viejo in suyos) {
+                val t = trabajos.trabajoPorId(viejo.id)?.takeIf { it.estado == EstadoTrabajo.FALLIDO } ?: continue
+                trabajos.actualizar(t.reencolar(ahora))
+                n++
+            }
+            n
         }
-        return suyos.size
     }
 }

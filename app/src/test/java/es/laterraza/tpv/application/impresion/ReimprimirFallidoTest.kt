@@ -1,6 +1,7 @@
 package es.laterraza.tpv.application.impresion
 
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
@@ -69,5 +70,21 @@ class ReimprimirFallidoTest {
         assertEquals(EstadoTrabajo.PENDIENTE, estados["pj-3"])
         assertEquals(EstadoTrabajo.FALLIDO, estados["pj-ayer"])
         assertEquals(0, e.reimprimirFallido.deImpresora("imp-cocina", emptySet()))
+    }
+
+    @Test
+    fun `de una impresora no reencola lo que salió entre la lectura y la transacción`() = runTest {
+        e.configurarCaja()
+        e.trabajos.insertar(listOf(t("pj-1", TipoTrabajo.TICKET), t("pj-2", TipoTrabajo.PRECUENTA)))
+        val cambiante = object : Transaccion {
+            override suspend fun <T> ejecutar(bloque: suspend () -> T): T {
+                e.trabajos.actualizar(e.trabajos.trabajo("pj-1").impreso("imp-caja", Ejemplos.T0 + 1))
+                return bloque()
+            }
+        }
+        val caso = ReimprimirFallido(cambiante, e.trabajos, e.sinImprimir, e.reloj)
+        assertEquals(1, caso.deImpresora("imp-caja", emptySet()))
+        assertEquals(EstadoTrabajo.IMPRESO, e.trabajos.trabajo("pj-1").estado)
+        assertEquals(EstadoTrabajo.PENDIENTE, e.trabajos.trabajo("pj-2").estado)
     }
 }
