@@ -64,14 +64,14 @@ class LaTerrazaApp : Application() {
         alcance.launch {
             try {
                 datosListos.await()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 if (e is CancellationException) throw e
                 return@launch // Ya está en el registro.
             }
             launch {
                 try {
                     servidor.get().arrancar { moduloPing() }
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     if (e is CancellationException) throw e
                     Log.e("ServidorLan", "No se ha podido arrancar el servidor de comanderas", e)
                 }

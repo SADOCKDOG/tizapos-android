@@ -14,7 +14,7 @@ se puede escribir contra un contrato que cambia cada semana.
 
 # API local (Core ↔ comanderas)
 
-Servidor **Ktor (CIO)** dentro de la app del Core. Decisión y motivos en el
+Servidor **Ktor (Netty)** dentro de la app del Core. Decisión y motivos en el
 [ADR 0002](adr/0002-core-y-comanderas.md).
 
 ## Descubrimiento y transporte

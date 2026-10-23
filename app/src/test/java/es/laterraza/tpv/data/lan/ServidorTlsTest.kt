@@ -74,4 +74,27 @@ class ServidorTlsTest {
         val otro = CertificadoLan(File(carpeta.root, "core.p12"), ClavesEnMemoria()).obtener().huella
         assertTrue(primero != otro)
     }
+
+    @Test
+    fun `un fallo al arrancar no deja estado y se puede reintentar`() {
+        val ocupado = ServidorLan(certificados)
+        try {
+            ocupado.arrancar(puerto) { moduloPing() } // El puerto ya lo tiene el servidor de @Before.
+            org.junit.Assert.fail("Debía fallar: el puerto está ocupado")
+        } catch (e: Throwable) {
+            if (e is AssertionError) throw e
+        }
+        servidor.detener()
+        // La misma instancia que falló sirve para arrancar de nuevo, ahora con el puerto libre.
+        ocupado.arrancar(puerto) { moduloPing() }
+        try {
+            assertEquals(200, pedir(certificados.obtener().huella).first)
+        } finally {
+            ocupado.detener()
+        }
+        val otro = ServidorLan(certificados)
+        val otroPuerto = ServerSocket(0).use { it.localPort }
+        otro.arrancar(otroPuerto) { moduloPing() }
+        otro.detener()
+    }
 }

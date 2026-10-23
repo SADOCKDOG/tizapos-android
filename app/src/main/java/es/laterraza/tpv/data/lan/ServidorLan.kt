@@ -30,7 +30,7 @@ class ServidorLan(private val certificados: CertificadoLan) {
     fun arrancar(puerto: Int = PUERTO_LAN, modulo: Application.() -> Unit) {
         check(servidor == null) { "El servidor ya está en marcha" }
         val cert = certificados.obtener()
-        servidor = embeddedServer(
+        val nuevo = embeddedServer(
             Netty,
             environment = applicationEnvironment(),
             configure = {
@@ -46,7 +46,16 @@ class ServidorLan(private val certificados: CertificadoLan) {
                 }
             },
             module = modulo,
-        ).also { it.start(wait = false) }
+        )
+        servidor = nuevo
+        try {
+            nuevo.start(wait = false)
+        } catch (e: Throwable) {
+            // Puerto ocupado o fallo de TLS: se libera lo que se hubiera creado y se puede volver a intentar.
+            runCatching { nuevo.stop(gracePeriodMillis = 0, timeoutMillis = 1_000) }
+            servidor = null
+            throw e
+        }
     }
 
     @Synchronized
