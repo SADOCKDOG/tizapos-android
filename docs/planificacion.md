@@ -16,7 +16,7 @@ reordenaron en consecuencia.
 |---|---|---|---|---|
 | **0. Cimientos** | Proyecto en `es.laterraza.tpv`, dominio puro, `Cents`, esquema Room cifrado | — | Pruebas del dominio en verde | ✅ **Hecha** |
 | **1. Carta, mesas y cuentas** | Esquema de hostelería, carta con puestos y pases, zonas y mesas, cuentas abiertas en el Core, cobro en efectivo | 0 | **Se abre una mesa, se pide y se cobra en la tablet, sin hardware** | ✅ **Hecha** |
-| **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | Pendiente |
+| **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | ✅ **Hecha** |
 | **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | Pendiente |
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | Pendiente |
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | Pendiente |

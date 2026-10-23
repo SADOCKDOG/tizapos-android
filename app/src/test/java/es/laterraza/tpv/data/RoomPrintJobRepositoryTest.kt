@@ -113,4 +113,19 @@ class RoomPrintJobRepositoryTest {
         repo.marcarComandaImpresa("c1", Ejemplos.T0 + 9)
         assertEquals(Ejemplos.T0 + 5, db.orders().ticketsOf("cuenta-1").single().printedTs)
     }
+
+    @Test
+    fun `los fallidos de un día y desde una hora, por orden`() = runTest {
+        val dia = 86_400_000L
+        repo.insertar(
+            listOf(
+                trabajo("pj-1").copy(estado = EstadoTrabajo.FALLIDO),
+                trabajo("pj-2", Ejemplos.T0 + 1),
+                trabajo("pj-3", Ejemplos.T0 - 1).copy(estado = EstadoTrabajo.FALLIDO),
+                trabajo("pj-4", Ejemplos.T0 + dia).copy(estado = EstadoTrabajo.FALLIDO),
+            ),
+        )
+        assertEquals(listOf("pj-3", "pj-1"), repo.fallidosEntre(Ejemplos.T0 - 1, Ejemplos.T0 + dia).map { it.id })
+        assertEquals(listOf("pj-1", "pj-4"), repo.observarFallidosDesde(Ejemplos.T0).first().map { it.id })
+    }
 }

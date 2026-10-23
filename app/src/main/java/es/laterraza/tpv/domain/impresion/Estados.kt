@@ -20,6 +20,15 @@ enum class ResultadoEnvio(val texto: String) {
     CON_ERROR("Con error"),
 }
 
+/** Lo que un envío dice del estado de la impresora: si no contesta, «Sin respuesta». */
+fun ResultadoEnvio.comoEstado(): EstadoImpresora = when (this) {
+    ResultadoEnvio.OK -> EstadoImpresora.LISTA
+    ResultadoEnvio.SIN_PAPEL -> EstadoImpresora.SIN_PAPEL
+    ResultadoEnvio.TAPA_ABIERTA -> EstadoImpresora.TAPA_ABIERTA
+    ResultadoEnvio.CON_ERROR -> EstadoImpresora.CON_ERROR
+    ResultadoEnvio.NO_CONECTA, ResultadoEnvio.TIEMPO_AGOTADO, ResultadoEnvio.CORTADO -> EstadoImpresora.SIN_RESPUESTA
+}
+
 /** La última prueba de una impresora, para enseñarla en su ficha. */
 data class ResultadoPrueba(val estado: EstadoImpresora, val envio: ResultadoEnvio) {
     val bien: Boolean get() = envio == ResultadoEnvio.OK

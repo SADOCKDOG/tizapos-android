@@ -3,6 +3,7 @@ package es.laterraza.tpv.ui.core
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.EmisorRepository
@@ -22,8 +23,13 @@ import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.MarcharPase
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
 import es.laterraza.tpv.application.impresion.AbrirCajon
+import es.laterraza.tpv.application.impresion.ColaImpresion
+import es.laterraza.tpv.application.impresion.ConsultarSinImprimir
 import es.laterraza.tpv.application.impresion.Reimprimir
 import es.laterraza.tpv.application.impresion.PrintJobRepository
+import es.laterraza.tpv.application.impresion.PrinterRepository
+import es.laterraza.tpv.application.impresion.ReimprimirFallido
+import es.laterraza.tpv.application.impresion.SaludImpresoras
 import es.laterraza.tpv.application.ticket.ConsultarTickets
 import es.laterraza.tpv.ui.core.cuenta.GestionCuenta
 import es.laterraza.tpv.ui.core.gestion.CasosGestion
@@ -58,6 +64,12 @@ class CasosCore @Inject constructor(
     val abrirCajon: AbrirCajon,
     val reimprimir: Reimprimir,
     val trabajos: PrintJobRepository,
+    val salud: SaludImpresoras,
+    val impresoras: PrinterRepository,
+    val ajustes: AjustesRepository,
+    val cola: ColaImpresion,
+    val sinImprimir: ConsultarSinImprimir,
+    val reimprimirFallido: ReimprimirFallido,
 )
 
 /** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */

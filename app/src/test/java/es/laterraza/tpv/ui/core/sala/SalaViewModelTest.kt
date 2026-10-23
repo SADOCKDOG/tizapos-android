@@ -160,7 +160,7 @@ class SalaViewModelTest {
                 return bloque()
             }
         }
-        val abrir = AbrirCajon(lenta, e.impresoras, e.ajustes, e.trabajos, e.auditoria, e.autorizar, e.reloj, e.ids, e.actor)
+        val abrir = AbrirCajon(lenta, e.impresoras, e.ajustes, e.trabajos, e.salud, e.auditoria, e.autorizar, e.reloj, e.ids, e.actor)
         val lento = SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra, ConsultarEmisor(e.emisores), abrir, e.trabajos)
         lento.abrirCajon("1234") {}
         assertTrue(lento.abriendo.value)

@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.EntryPointAccessors
 import es.laterraza.tpv.LaTerrazaApp
 import es.laterraza.tpv.data.sistema.RelojDelSistema
+import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
 import es.laterraza.tpv.ui.core.cobro.CobroPantalla
 import es.laterraza.tpv.ui.core.cobro.CobroViewModel
 import es.laterraza.tpv.ui.core.cuenta.CasosCuenta
@@ -119,7 +120,15 @@ class MainActivity : ComponentActivity() {
         }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
         val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores, casos.trabajos, casos.reimprimir) } }
-        val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir) } }
+        val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir, casos.sinImprimir, casos.reimprimirFallido) } }
+        val impresion = remember {
+            vistaModelo {
+                AvisosImpresionViewModel(
+                    casos.salud, casos.impresoras, casos.ajustes, casos.catalogo, casos.trabajos, casos.sinImprimir,
+                    casos.cola::reintentarAhora, casos.reimprimirFallido, cadaMinuto(casos.reloj), casos.reloj,
+                )
+            }
+        }
         val gestion = remember { vistaModelo { GestionViewModel(casos.gestion) } }
         val cartaGestion = remember { vistaModelo { CartaGestionViewModel(casos.gestion) } }
         val salaGestion = remember { vistaModelo { SalaGestionViewModel(casos.gestion) } }
@@ -135,7 +144,7 @@ class MainActivity : ComponentActivity() {
 
         when (val d = destino) {
             Destino.Sala -> SalaPantalla(
-                sala, casos.reloj,
+                sala, impresion, casos.reloj,
                 alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) },
                 alTickets = {
                     tickets.entrar()
@@ -154,6 +163,7 @@ class MainActivity : ComponentActivity() {
             is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
             is Destino.Cuenta -> CuentaPantalla(
                 vm = cuenta,
+                impresion = impresion,
                 cuentaId = d.cuentaId,
                 alVolver = navegacion::volver,
                 alCobrar = { navegacion.ir(Destino.Cobro(it)) },

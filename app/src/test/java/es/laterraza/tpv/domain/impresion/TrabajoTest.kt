@@ -14,6 +14,7 @@ class TrabajoTest {
 
     private val caja = Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = true, creadaTs = Ejemplos.T0)
     private val cocina = Impresora("imp-cocina", "Cocina", "192.168.1.51", columnas = 40, tieneCajon = false, creadaTs = Ejemplos.T0)
+    private val barra = Impresora("imp-barra", "Barra", "192.168.1.52", columnas = 48, tieneCajon = false, creadaTs = Ejemplos.T0)
     private val puestos = mapOf(
         Ejemplos.COCINA.id to Ejemplos.COCINA.copy(impresoraId = cocina.id),
         Ejemplos.PUESTO_BARRA.id to Ejemplos.PUESTO_BARRA,
@@ -97,25 +98,109 @@ class TrabajoTest {
         assertEquals(EstadoTrabajo.FALLIDO, a.fallido(SIN_IMPRESORA).estado)
         assertEquals(SIN_IMPRESORA, a.fallido(SIN_IMPRESORA).ultimoError)
     }
+    @Test
+    fun `ruta de cada tipo`() {
+        val todas = listOf(caja, cocina)
+        fun r(t: TrabajoImpresion, l: List<Impresora> = todas, cajaId: String? = caja.id) = ruta(t, l, puestos, cajaId, emptySet())
+        assertEquals(cocina, r(trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id))?.impresora)
+        assertEquals(cocina, r(trabajo(TipoTrabajo.ANULACION, Ejemplos.COCINA.id))?.impresora)
+        // Puesto sin impresora: la de caja.
+        assertEquals(caja, r(trabajo(TipoTrabajo.COMANDA, Ejemplos.PUESTO_BARRA.id))?.impresora)
+        // Principal de baja: la de caja.
+        assertEquals(caja, r(trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id), listOf(caja, cocina.copy(activa = false)))?.impresora)
+        // Puesto que no existe: la de caja.
+        assertEquals(caja, r(trabajo(TipoTrabajo.COMANDA, "puesto-x"))?.impresora)
+        assertEquals(caja, r(trabajo(TipoTrabajo.TICKET))?.impresora)
+        assertEquals(caja, r(trabajo(TipoTrabajo.PRECUENTA))?.impresora)
+        assertEquals(caja, r(trabajo(TipoTrabajo.CAJON))?.impresora)
+        assertEquals(cocina, r(trabajo(TipoTrabajo.PRUEBA, origenId = cocina.id))?.impresora)
+        assertFalse(r(trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id))!!.desviado)
+        assertFalse(r(trabajo(TipoTrabajo.TICKET))!!.desviado)
+        // Sin caja ni impresora del puesto: ninguna.
+        assertNull(r(trabajo(TipoTrabajo.COMANDA, Ejemplos.PUESTO_BARRA.id), cajaId = null))
+        assertNull(r(trabajo(TipoTrabajo.TICKET), listOf(caja.copy(activa = false))))
+        assertNull(r(trabajo(TipoTrabajo.PRUEBA, origenId = cocina.id), listOf(caja, cocina.copy(activa = false))))
+    }
+
+    private val conRespaldo = mapOf(
+        Ejemplos.COCINA.id to Ejemplos.COCINA.copy(impresoraId = cocina.id, respaldoId = barra.id),
+        Ejemplos.PUESTO_BARRA.id to Ejemplos.PUESTO_BARRA,
+    )
 
     @Test
-    fun `destino de cada tipo`() {
-        val todas = listOf(caja, cocina)
-        assertEquals(cocina, destino(trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id), todas, puestos, caja.id))
-        assertEquals(cocina, destino(trabajo(TipoTrabajo.ANULACION, Ejemplos.COCINA.id), todas, puestos, caja.id))
-        // Puesto sin impresora: la de caja.
-        assertEquals(caja, destino(trabajo(TipoTrabajo.COMANDA, Ejemplos.PUESTO_BARRA.id), todas, puestos, caja.id))
-        // Principal de baja: la de caja.
-        assertEquals(caja, destino(trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id), listOf(caja, cocina.copy(activa = false)), puestos, caja.id))
-        // Puesto que no existe: la de caja.
-        assertEquals(caja, destino(trabajo(TipoTrabajo.COMANDA, "puesto-x"), todas, puestos, caja.id))
-        assertEquals(caja, destino(trabajo(TipoTrabajo.TICKET), todas, puestos, caja.id))
-        assertEquals(caja, destino(trabajo(TipoTrabajo.PRECUENTA), todas, puestos, caja.id))
-        assertEquals(caja, destino(trabajo(TipoTrabajo.CAJON), todas, puestos, caja.id))
-        assertEquals(cocina, destino(trabajo(TipoTrabajo.PRUEBA, origenId = cocina.id), todas, puestos, caja.id))
-        // Sin caja ni impresora del puesto: ninguna.
-        assertNull(destino(trabajo(TipoTrabajo.COMANDA, Ejemplos.PUESTO_BARRA.id), todas, puestos, null))
-        assertNull(destino(trabajo(TipoTrabajo.TICKET), listOf(caja.copy(activa = false)), puestos, caja.id))
-        assertNull(destino(trabajo(TipoTrabajo.PRUEBA, origenId = cocina.id), listOf(caja, cocina.copy(activa = false)), puestos, caja.id))
+    fun `con la principal caída la comanda va al respaldo desviada`() {
+        val r = ruta(trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id), listOf(caja, cocina, barra), conRespaldo, caja.id, setOf(cocina.id))
+        assertEquals(Ruta(barra, desviado = true), r)
+    }
+
+    @Test
+    fun `con la principal de baja la comanda va al respaldo desviada`() {
+        val r = ruta(trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id), listOf(caja, cocina.copy(activa = false), barra), conRespaldo, null, emptySet())
+        assertEquals(Ruta(barra, desviado = true), r)
+    }
+
+    @Test
+    fun `un trabajo desviado va siempre al respaldo`() {
+        val t = trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id).copy(desviado = true)
+        assertEquals(Ruta(barra, desviado = true), ruta(t, listOf(caja, cocina, barra), conRespaldo, caja.id, emptySet()))
+    }
+
+    @Test
+    fun `desviado sin respaldo o con el respaldo de baja vuelve a la principal`() {
+        val t = trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id).copy(desviado = true)
+        assertEquals(Ruta(cocina, desviado = false), ruta(t, listOf(caja, cocina, barra), puestos, caja.id, emptySet()))
+        assertEquals(Ruta(cocina, desviado = false), ruta(t, listOf(caja, cocina, barra.copy(activa = false)), conRespaldo, caja.id, emptySet()))
+    }
+
+    @Test
+    fun `desviado con el respaldo igual a la principal vuelve a la principal`() {
+        val mismo = mapOf(Ejemplos.COCINA.id to Ejemplos.COCINA.copy(impresoraId = cocina.id, respaldoId = cocina.id))
+        val t = trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id).copy(desviado = true)
+        assertEquals(Ruta(cocina, desviado = false), ruta(t, listOf(caja, cocina), mismo, caja.id, emptySet()))
+    }
+
+    @Test
+    fun `desviado sin principal ni caja no tiene ruta`() {
+        val sinImpresora = mapOf(Ejemplos.COCINA.id to Ejemplos.COCINA.copy(impresoraId = null, respaldoId = null))
+        val t = trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id).copy(desviado = true)
+        assertNull(ruta(t, listOf(caja, cocina, barra), sinImpresora, null, emptySet()))
+    }
+
+    @Test
+    fun `si el respaldo es la misma impresora no desvía`() {
+        val mismo = mapOf(Ejemplos.COCINA.id to Ejemplos.COCINA.copy(impresoraId = cocina.id, respaldoId = cocina.id))
+        val r = ruta(trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id), listOf(caja, cocina), mismo, caja.id, setOf(cocina.id))
+        assertEquals(Ruta(cocina, desviado = false), r)
+    }
+
+    @Test
+    fun `con la principal caída y sin respaldo se queda en la principal`() {
+        val r = ruta(trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id), listOf(caja, cocina), puestos, caja.id, setOf(cocina.id))
+        assertEquals(Ruta(cocina, desviado = false), r)
+    }
+
+    @Test
+    fun `los de caja no se desvían aunque la caja esté caída`() {
+        val r = ruta(trabajo(TipoTrabajo.TICKET), listOf(caja, cocina, barra), conRespaldo, caja.id, setOf(caja.id))
+        assertEquals(Ruta(caja, desviado = false), r)
+    }
+
+    @Test
+    fun `desviar y reencolar`() {
+        val f = trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id).copy(intentos = 3, estado = EstadoTrabajo.FALLIDO, ultimoError = "No conecta")
+        val d = f.desviar(Ejemplos.T0 + 9)
+        assertEquals(EstadoTrabajo.PENDIENTE, d.estado)
+        assertTrue(d.desviado)
+        assertEquals(0, d.intentos)
+        assertEquals(Ejemplos.T0 + 9, d.siguienteIntentoTs)
+        // El error se guarda: la UI enseña por qué se desvió.
+        assertEquals("No conecta", d.ultimoError)
+
+        val r = d.copy(estado = EstadoTrabajo.FALLIDO, intentos = 3).reencolar(Ejemplos.T0 + 20)
+        assertEquals(EstadoTrabajo.PENDIENTE, r.estado)
+        assertFalse(r.desviado)
+        assertEquals(0, r.intentos)
+        assertNull(r.ultimoError)
+        assertEquals(Ejemplos.T0 + 20, r.siguienteIntentoTs)
     }
 }

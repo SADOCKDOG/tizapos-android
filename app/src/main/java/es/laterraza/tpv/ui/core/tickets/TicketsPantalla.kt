@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -52,6 +53,15 @@ fun TicketsPantalla(vm: TicketsViewModel, alVolver: () -> Unit, alAbrirTicket: (
             return@Scaffold
         }
         Column(Modifier.padding(relleno).fillMaxSize().padding(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                for ((f, texto) in listOf(Filtro.DIA to "Tickets del día", Filtro.SIN_IMPRIMIR to "Sin imprimir")) {
+                    if (v.filtro == f) Button(onClick = {}) { Text(texto) } else OutlinedButton(onClick = { vm.ver(f) }) { Text(texto) }
+                }
+            }
+            if (v.filtro == Filtro.SIN_IMPRIMIR) {
+                SinImprimirLista(v.sinImprimir, alReimprimir = vm::reimprimirTrabajo)
+                return@Column
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedButton(onClick = vm::anterior) { Text("‹ Día anterior") }
                 Text(v.dia, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
@@ -85,6 +95,35 @@ fun TicketsPantalla(vm: TicketsViewModel, alVolver: () -> Unit, alAbrirTicket: (
                     HorizontalDivider()
                 }
             }
+        }
+    }
+}
+
+/** Lo que no salió hoy (§7). Solo el día en curso; el cajón se abre con la llave. */
+@Composable
+private fun SinImprimirLista(filas: List<FilaSinImprimir>, alReimprimir: (String) -> Unit) {
+    HorizontalDivider()
+    if (filas.isEmpty()) {
+        Text("Hoy no hay nada sin imprimir.", modifier = Modifier.padding(vertical = 24.dp))
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(filas, key = { it.trabajoId }) { f ->
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(f.hora, modifier = Modifier.width(64.dp))
+                Text(f.que, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(f.error, modifier = Modifier.width(220.dp))
+                if (f.reimprimible) {
+                    TextButton(onClick = { alReimprimir(f.trabajoId) }, modifier = Modifier.height(56.dp)) { Text("Reimprimir") }
+                } else {
+                    Text("Ábrelo con la llave", modifier = Modifier.width(150.dp))
+                }
+            }
+            HorizontalDivider()
         }
     }
 }

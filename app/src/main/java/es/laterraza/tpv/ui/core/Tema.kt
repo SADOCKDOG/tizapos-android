@@ -12,6 +12,8 @@ object ColoresSala {
     val precuenta = Color(0xFFE07B00)
     /** Algo lleva en espera más de lo que marca su pase. */
     val espera = Color(0xFFC62828)
+    /** Una impresora que responde. */
+    val lista = Color(0xFF2E7D32)
 }
 
 private val esquema = lightColorScheme(

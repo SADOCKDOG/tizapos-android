@@ -2,11 +2,14 @@ package es.laterraza.tpv.application
 
 import es.laterraza.tpv.application.carta.Disponibles
 import es.laterraza.tpv.application.impresion.AbrirCajon
+import es.laterraza.tpv.application.impresion.ConsultarSinImprimir
 import es.laterraza.tpv.application.impresion.Reimprimir
+import es.laterraza.tpv.application.impresion.ReimprimirFallido
 import es.laterraza.tpv.application.impresion.CodificadorImpresion
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterPort
 import es.laterraza.tpv.application.impresion.PrinterRepository
+import es.laterraza.tpv.application.impresion.SaludImpresoras
 import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.cuenta.AnadirLinea
@@ -209,9 +212,12 @@ class FakePrinterPort : PrinterPort {
     /** El estado de una impresora concreta, por id: manda sobre lo demás. */
     val porImpresora = mutableMapOf<String, EstadoImpresora>()
 
+    /** El resultado de enviar a una impresora concreta, por id: manda sobre lo demás. */
+    val resultadoPorImpresora = mutableMapOf<String, ResultadoEnvio>()
+
     override suspend fun enviar(impresora: Impresora, bytes: ByteArray): ResultadoEnvio {
         envios += impresora.id to bytes
-        return siguientes.removeFirstOrNull() ?: resultado
+        return resultadoPorImpresora[impresora.id] ?: siguientes.removeFirstOrNull() ?: resultado
     }
 
     override suspend fun estado(impresora: Impresora): EstadoImpresora {
@@ -272,6 +278,12 @@ class FakeTrabajos : PrintJobRepository {
         fallo?.let { throw it }
         return datos[id]
     }
+
+    override suspend fun fallidosEntre(desde: Long, hasta: Long): List<TrabajoImpresion> =
+        flujo.value.filter { it.estado == EstadoTrabajo.FALLIDO && it.creadoTs >= desde && it.creadoTs < hasta }.sortedBy { it.creadoTs }
+
+    override fun observarFallidosDesde(desde: Long): Flow<List<TrabajoImpresion>> =
+        flujo.map { l -> l.filter { it.estado == EstadoTrabajo.FALLIDO && it.creadoTs >= desde }.sortedBy { it.creadoTs } }
 }
 
 class FakeAuditoria : AuditLog {
@@ -481,8 +493,11 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
     val emisores = FakeEmisores()
     val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, reloj, ids, actor)
-    val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, auditoria, autorizar, reloj, ids, actor)
+    val salud = SaludImpresoras()
+    val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, salud, auditoria, autorizar, reloj, ids, actor)
     val reimprimir = Reimprimir(tx, ventas, impresoras, ajustes, trabajos, auditoria, reloj, ids, actor)
+    val sinImprimir = ConsultarSinImprimir(trabajos, impresoras, catalogo, ajustes, cuentas, ventas, reloj)
+    val reimprimirFallido = ReimprimirFallido(tx, trabajos, sinImprimir, reloj)
     val impresion = FakePrinterPort()
     val codificador = FakeCodificador()
 

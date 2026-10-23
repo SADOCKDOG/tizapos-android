@@ -90,4 +90,24 @@ class ComandaTest {
         assertTrue("    días a la brasa" in t)
         assertFalse(t.any { "…" in it })
     }
+
+    @Test
+    fun `por el respaldo la primera línea dice para quién es`() {
+        val d = maquetaComanda(datos(), 48, zona, respaldo = true)
+        assertEquals("RESPALDO · PARA COCINA", textos(d).first())
+        assertEquals(grande, estilo(d, "RESPALDO · PARA COCINA"))
+        assertEquals("Mesa I1", textos(d)[1])
+    }
+
+    @Test
+    fun `por el respaldo a 33 columnas la cabecera se parte`() {
+        val d = maquetaComanda(datos(tipo = TipoComanda.ANULACION), 33, zona, respaldo = true)
+        assertEquals(listOf("RESPALDO · PARA", "COCINA"), textos(d).take(2))
+    }
+
+    @Test
+    fun `sin respaldo no cambia nada`() {
+        assertEquals(maquetaComanda(datos(), 48, zona), maquetaComanda(datos(), 48, zona, respaldo = false))
+        assertFalse(textos(maquetaComanda(datos(), 48, zona)).any { it.startsWith("RESPALDO") })
+    }
 }

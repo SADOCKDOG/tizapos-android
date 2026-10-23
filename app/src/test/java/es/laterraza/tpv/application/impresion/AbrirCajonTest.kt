@@ -55,4 +55,14 @@ class AbrirCajonTest {
         assertTrue(e.auditoria.eventos.isEmpty())
         assertTrue(e.trabajos.flujo.value.isEmpty())
     }
+
+    @Test
+    fun `con la caja caída avisa de usar la llave y no crea nada`() = runTest {
+        e.configurarCaja()
+        e.salud.caer("imp-caja")
+        val err = esperaError<ErrorCuenta.TransicionInvalida> { e.abrirCajon("1234") }
+        assertEquals(CAJA_NO_RESPONDE, err.message)
+        assertTrue(e.auditoria.eventos.isEmpty())
+        assertTrue(e.trabajos.flujo.value.isEmpty())
+    }
 }

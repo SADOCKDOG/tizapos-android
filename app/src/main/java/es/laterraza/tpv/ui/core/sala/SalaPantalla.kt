@@ -60,11 +60,15 @@ import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.ColoresSala
 import es.laterraza.tpv.ui.core.MostrarMensaje
 import es.laterraza.tpv.ui.core.ahoraCada
+import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
+import es.laterraza.tpv.ui.core.avisos.BandaCaidas
+import es.laterraza.tpv.ui.core.avisos.ChipsImpresoras
 import es.laterraza.tpv.ui.core.minutosDesde
 
 @Composable
 fun SalaPantalla(
     vm: SalaViewModel,
+    impresion: AvisosImpresionViewModel,
     reloj: Clock,
     alAbrirCuenta: (String) -> Unit,
     alTickets: () -> Unit,
@@ -77,6 +81,7 @@ fun SalaPantalla(
     val ahora by ahoraCada(reloj)
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
+    MostrarMensaje(impresion, avisos)
 
     var zonaElegida by rememberSaveable { mutableStateOf<String?>(null) }
     var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
@@ -87,6 +92,7 @@ fun SalaPantalla(
     val abriendo by vm.abriendo.collectAsStateWithLifecycle()
 
     Scaffold(topBar = { BarraSuperior("Sala", acciones = {
+            ChipsImpresoras(impresion)
             AccionBarra("Abrir cajón") { pidiendoCajon = true }
             AccionBarra("Tickets", onClick = alTickets)
             AccionBarra("Gestión", onClick = alGestion)
@@ -105,6 +111,7 @@ fun SalaPantalla(
                     )
                 }
             }
+            BandaCaidas(impresion)
             when {
                 !estado.cargada -> Cargando()
                 estado.zonas.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

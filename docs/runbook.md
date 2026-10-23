@@ -63,11 +63,17 @@ Core, y ya no puede.
 
 ## La impresora de cocina no imprime
 
-1. Mirar la barra de estado del Core: dice qué impresora falla.
-2. Las comandas que no salen **se quedan en la cola** y se reintentan.
-3. Si no vuelve en un minuto, **desviar el puesto de cocina a la impresora de
-   respaldo** (la de barra) y llevar las comandas a mano.
-4. Después, seguir el diagnóstico de la sección siguiente.
+1. Mirar el chip de la impresora en Sala o Cuenta: si pone «Sin respuesta», la
+   impresora está caída. Tocarlo enseña su estado, su IP y el último error.
+2. No hay que desviar nada a mano: el Core manda solo las comandas al respaldo
+   configurado del puesto (la de barra, para cocina) y lo dice en la banda
+   «X no responde: las comandas salen por Y».
+3. Arreglar la impresora (papel, tapa, cable, red) y tocar **Reintentar ahora**
+   en el chip. Si no se toca, el Core la vuelve a mirar cada 30 s y la recupera
+   solo cuando responde.
+4. Lo que no llegó a salir está en Tickets › «Sin imprimir», con **Reimprimir**
+   (el cajón no se reimprime: se abre con la llave).
+5. Después, seguir el diagnóstico de la sección siguiente.
 
 La TM-U220IIB es de impacto: si imprime muy claro, toca **cambiar la cinta**.
 
@@ -99,15 +105,17 @@ La app **no deja lanzar otro cobro** mientras haya un intento sin resolver. Ver
 |---|---|---|
 | No responde el 9100 | Impresora apagada o fuera de red | Comprobar que tiene luz y que está en la misma red |
 | Responde pero sale en blanco | Sin papel, o papel mal puesto | Poner papel, abrir y cerrar la tapa |
-| Sale `Ã±` en vez de `ñ` | Codificación | **Debe ser CP437.** UTF-8 rompe los acentos |
+| Sale `Ã±` en vez de `ñ` | Codificación | **Debe ser PC858** (`ESC t 19`). UTF-8 rompe los acentos |
 | Imprime y se corta a medias | Papel gastado | Cambiar el rollo |
 | Corta pero el cajón no abre | El cajón no está conectado a la impresora | El RJ-11 va del cajón a la impresora, no a la tablet |
 | Va a medias y se para | Conexión intermitente | Verificar IP fija y que no cambie de IP por DHCP |
 
 ### Reintentos
 
-3 intentos: 0 s, 2 s, 5 s. Después la venta se conserva y el ticket queda
-**pendiente de reimpresión**. Se reimprime desde el menú de tickets.
+3 intentos: 0 s, 2 s, 5 s. Después la impresora queda caída: las comandas salen
+por el respaldo del puesto si lo tiene y, si no, el papel queda en Tickets ›
+«Sin imprimir» para reimprimirlo a mano. La venta se conserva siempre. El sondeo
+cada 30 s recupera la impresora sola cuando vuelve a responder.
 
 ---
 
