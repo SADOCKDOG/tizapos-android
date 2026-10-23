@@ -52,4 +52,10 @@ interface PrintJobRepository {
 
     /** null si la comanda no existe. */
     suspend fun datosComanda(id: String): DatosComanda?
+
+    /** Los fallidos creados entre [desde] (incluido) y [hasta] (excluido), por hora de creación. */
+    suspend fun fallidosEntre(desde: Long, hasta: Long): List<TrabajoImpresion>
+
+    /** Los fallidos creados desde [desde], por hora de creación. */
+    fun observarFallidosDesde(desde: Long): Flow<List<TrabajoImpresion>>
 }

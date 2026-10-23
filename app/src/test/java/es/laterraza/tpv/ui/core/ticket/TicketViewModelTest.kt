@@ -140,7 +140,7 @@ class TicketViewModelTest {
         assertTrue(lento.reimprimiendo.value)
         lento.reimprimir()
         puerta.complete(Unit)
-        assertEquals(2, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.TICKET })
+        assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.TICKET })
         assertTrue(!lento.reimprimiendo.value)
     }
 }

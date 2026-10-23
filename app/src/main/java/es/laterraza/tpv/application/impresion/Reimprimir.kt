@@ -21,8 +21,9 @@ const val TICKET_AUN_IMPRIMIENDO = "El ticket aún se está imprimiendo"
 
 /**
  * Vuelve a sacar el ticket de una venta. Nunca abre el cajón ni toca la serie:
- * es el mismo ticket otra vez (§6.2). Devuelve si sale como COPIA, que es lo
- * que pasa cuando el original ya salió; si no llegó a salir, se imprime sin marca.
+ * es el mismo ticket otra vez (§6.2). Si el último ticket no llegó a salir, se
+ * reencola ese mismo (original o copia); si no, se encola uno nuevo, que es COPIA
+ * cuando el original ya salió. Devuelve si sale como COPIA.
  */
 class Reimprimir @Inject constructor(
     private val tx: Transaccion,
@@ -41,11 +42,16 @@ class Reimprimir @Inject constructor(
         val tickets = trabajos.observarDe(ventaId).first().filter { it.tipo == TipoTrabajo.TICKET }
         // Con el original aún en cola no se encola otro: saldría dos veces o una COPIA antes que el original.
         if (tickets.any { it.estado == EstadoTrabajo.PENDIENTE }) throw ErrorCuenta.TransicionInvalida(TICKET_AUN_IMPRIMIENDO)
-        val copia = tickets.any { it.estado == EstadoTrabajo.IMPRESO }
+        val fallido = tickets.lastOrNull()?.takeIf { it.estado == EstadoTrabajo.FALLIDO }
+        val copia = fallido?.esCopia ?: tickets.any { it.estado == EstadoTrabajo.IMPRESO }
         return tx.ejecutar {
             val venta = ventas.venta(ventaId) ?: throw ErrorCuenta.NoEncontrado("el ticket")
             val ts = reloj.ahora()
-            trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId, esCopia = copia)))
+            if (fallido != null) {
+                trabajos.actualizar(fallido.reencolar(ts))
+            } else {
+                trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId, esCopia = copia)))
+            }
             auditoria.registrar(
                 nuevoEvento(
                     ids, ts, actor, TipoEvento.TICKET_REIMPRESO, TipoEntidad.VENTA, venta.id,

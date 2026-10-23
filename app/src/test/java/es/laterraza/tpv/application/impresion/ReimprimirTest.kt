@@ -43,13 +43,30 @@ class ReimprimirTest {
     }
 
     @Test
-    fun `si el ticket no llegó a salir se imprime el original`() = runTest {
+    fun `si el ticket no llegó a salir se reencola el mismo`() = runTest {
         val venta = cobrada()
         marcarTicket(EstadoTrabajo.FALLIDO)
         assertFalse(e.reimprimir(venta.id))
-        val nuevo = e.trabajos.flujo.value.last { it.tipo == TipoTrabajo.TICKET }
-        assertFalse(nuevo.esCopia)
-        assertEquals(EstadoTrabajo.PENDIENTE, nuevo.estado)
+        val ticket = e.trabajos.flujo.value.single { it.tipo == TipoTrabajo.TICKET }
+        assertEquals(EstadoTrabajo.PENDIENTE, ticket.estado)
+        assertEquals(0, ticket.intentos)
+        assertFalse(ticket.esCopia)
+        assertEquals("0", e.auditoria.eventos.single { it.tipo == TipoEvento.TICKET_REIMPRESO }.datos["copia"])
+    }
+
+    @Test
+    fun `si la copia no llegó a salir se reencola la copia`() = runTest {
+        val venta = cobrada()
+        marcarTicket(EstadoTrabajo.IMPRESO)
+        assertTrue(e.reimprimir(venta.id))
+        e.trabajos.flujo.value = e.trabajos.flujo.value.map {
+            if (it.tipo == TipoTrabajo.TICKET && it.esCopia) it.copy(estado = EstadoTrabajo.FALLIDO) else it
+        }
+        assertTrue(e.reimprimir(venta.id))
+        val tickets = e.trabajos.flujo.value.filter { it.tipo == TipoTrabajo.TICKET }
+        assertEquals(listOf(EstadoTrabajo.IMPRESO, EstadoTrabajo.PENDIENTE), tickets.map { it.estado })
+        assertEquals(listOf(false, true), tickets.map { it.esCopia })
+        assertEquals(listOf("1", "1"), e.auditoria.eventos.filter { it.tipo == TipoEvento.TICKET_REIMPRESO }.map { it.datos["copia"] })
     }
 
     @Test

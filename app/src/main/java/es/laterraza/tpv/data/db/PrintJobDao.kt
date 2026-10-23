@@ -48,6 +48,12 @@ interface PrintJobDao {
     @Query("SELECT * FROM print_jobs WHERE id = :id")
     suspend fun byId(id: String): PrintJobEntity?
 
+    @Query("SELECT * FROM print_jobs WHERE status = 'FALLIDO' AND created_ts >= :desde AND created_ts < :hasta ORDER BY created_ts, rowid")
+    suspend fun failedBetween(desde: Long, hasta: Long): List<PrintJobEntity>
+
+    @Query("SELECT * FROM print_jobs WHERE status = 'FALLIDO' AND created_ts >= :desde ORDER BY created_ts, rowid")
+    fun observeFailedSince(desde: Long): Flow<List<PrintJobEntity>>
+
     @Query("UPDATE station_tickets SET printed_ts = :ts WHERE id = :id AND printed_ts IS NULL")
     suspend fun markPrinted(id: String, ts: Long)
 

@@ -37,4 +37,10 @@ class RoomPrintJobRepository @Inject constructor(db: PosDatabase) : PrintJobRepo
             mesa = c.tableName, etiqueta = c.label, comensales = c.guests, camarero = c.employee, lineas = lineas,
         )
     }
+
+    override suspend fun fallidosEntre(desde: Long, hasta: Long): List<TrabajoImpresion> =
+        dao.failedBetween(desde, hasta).map { it.aDominio() }
+
+    override fun observarFallidosDesde(desde: Long): Flow<List<TrabajoImpresion>> =
+        dao.observeFailedSince(desde).map { l -> l.map { it.aDominio() } }
 }
