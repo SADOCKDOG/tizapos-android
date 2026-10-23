@@ -524,7 +524,7 @@ peor que emitir un ticket de más.
    │──print(ticket)────────►│                   │                 │               │
    │                        │─ESC @ ───────────►│                 │               │
    │                        │─ESC a n (align) ──►│── bytes ───────►│               │
-   │                        │─texto CP437 ──────►│                 │  imprime     │
+   │                        │─texto PC858 ──────►│                 │  imprime     │
    │                        │─GS V 66 0 (corte)─►│                 │  CORTA       │
    │                        │─ESC p 0 25 250 ───►│── pulso 24V ──────────────────►│ ABRE
    │◄────── PrintResult ────┤                   │                 │               │
@@ -532,12 +532,14 @@ peor que emitir un ticket de más.
    │  (si falla → reintento con backoff + avisar al camarero)
 ```
 
-**Codificación:** los textos van en **CP437**, el juego de caracteres original de
-las impresoras térmicas. Enviar UTF-8 produce `Ã±` donde debería decir `niño`. Es
-un detalle que no falla en las pruebas hasta que un producto trae una `ñ`.
+**Codificación:** los textos van en **PC858** (`ESC t 19`), que tiene €, ñ y las
+vocales acentuadas. Enviar UTF-8 produce `Ã±` donde debería decir `niño`. Es un
+detalle que no falla en las pruebas hasta que un producto trae una `ñ`.
 
 **Reintentos:** 3 intentos con backoff (0 s, 2 s, 5 s). Tras el tercero, la
-venta se conserva y el ticket queda pendiente de reimpresión manual.
+impresora queda caída: las comandas salen por el respaldo del puesto si lo tiene
+y, si no, el papel queda en «Sin imprimir» para reimprimirlo a mano. La venta se
+conserva siempre.
 
 **Diagnóstico:** un botón de "imprimir de prueba" en Configuración que emite un
 ticket corto con IP, estado de conexión y versión de la impresora. Es la

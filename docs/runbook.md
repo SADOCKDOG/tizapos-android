@@ -99,7 +99,7 @@ La app **no deja lanzar otro cobro** mientras haya un intento sin resolver. Ver
 |---|---|---|
 | No responde el 9100 | Impresora apagada o fuera de red | Comprobar que tiene luz y que está en la misma red |
 | Responde pero sale en blanco | Sin papel, o papel mal puesto | Poner papel, abrir y cerrar la tapa |
-| Sale `Ã±` en vez de `ñ` | Codificación | **Debe ser CP437.** UTF-8 rompe los acentos |
+| Sale `Ã±` en vez de `ñ` | Codificación | **Debe ser PC858** (`ESC t 19`). UTF-8 rompe los acentos |
 | Imprime y se corta a medias | Papel gastado | Cambiar el rollo |
 | Corta pero el cajón no abre | El cajón no está conectado a la impresora | El RJ-11 va del cajón a la impresora, no a la tablet |
 | Va a medias y se para | Conexión intermitente | Verificar IP fija y que no cambie de IP por DHCP |

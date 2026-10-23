@@ -126,9 +126,9 @@ TPV                    Impresora                  Cajón
 
 **Puerto.** 9100, el estándar de ESC/POS sobre TCP, en las dos impresoras.
 
-**Codificación: CP437, no UTF-8.** Es el juego de caracteres original de las
-impresoras de tickets. Enviar UTF-8 produce `Ã±` donde debería decir `niño`. No
-falla en las pruebas hasta que un producto trae una `ñ`.
+**Codificación: PC858 (`ESC t 19`), no UTF-8.** Tiene €, ñ, ¿, ¡ y las vocales
+acentuadas; CP437 no tiene € ni las mayúsculas acentuadas. Enviar UTF-8 produce
+`Ã±` donde debería decir `niño`. Lo que no está en PC858 se translitera.
 
 **Bytes del cajón.** `ESC p 0 25 250` = `0x1B 0x70 0x00 0x19 0xFA`.
 
