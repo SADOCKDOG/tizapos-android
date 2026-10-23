@@ -34,7 +34,7 @@ import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
 import kotlinx.coroutines.delay
 
-/** Las pestañas crecen con cada bloque: Impresoras es la última. */
+/** Las pestañas crecen con cada bloque. */
 enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal") }
 
 @Composable

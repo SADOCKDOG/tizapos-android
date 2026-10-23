@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,8 @@ private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo
 @Composable
 fun PersonalGestionPantalla(vm: PersonalGestionViewModel) {
     val v by vm.estado.collectAsStateWithLifecycle()
+    // Los PIN escritos no sobreviven a salir de la pestaña (el ViewModel vive con la actividad).
+    DisposableEffect(Unit) { onDispose { vm.cerrarFicha() } }
     if (!v.cargada) return Cargando()
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {

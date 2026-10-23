@@ -43,8 +43,12 @@ class PersonalGestionViewModel(private val casos: CasosPersonal) : VistaModeloBa
 
     fun cerrarFicha() = ficha.update { null }
 
+    private var guardando = false
+
     fun guardar() {
         val f = ficha.value ?: return
+        if (guardando) return
+        guardando = true
         lanzar {
             try {
                 if (f.id == null) {
@@ -57,6 +61,8 @@ class PersonalGestionViewModel(private val casos: CasosPersonal) : VistaModeloBa
                 cerrarFicha()
             } catch (e: ErrorCuenta.DatosNoValidos) {
                 ficha.update { it?.copy(errores = e.errores) }
+            } finally {
+                guardando = false
             }
         }
     }

@@ -48,4 +48,14 @@ class PersonalGestionViewModelTest {
         vm.darDeBaja(paco)
         assertFalse(vm.estado.value.empleados.single { it.id == id }.activo)
     }
+
+    @Test
+    fun `cerrar la ficha descarta los PIN escritos`() = runTest {
+        vm.nuevo()
+        vm.cambiar(vm.estado.value.ficha!!.copy(nombre = "Paco", pin = "1234", repetido = "1234"))
+        vm.cerrarFicha()
+        assertNull(vm.estado.value.ficha)
+        vm.nuevo()
+        assertEquals("", vm.estado.value.ficha!!.pin)
+    }
 }
