@@ -1,6 +1,7 @@
 package es.laterraza.tpv.application.impresion
 
 import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.FakeAjustes
@@ -41,6 +42,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -58,6 +60,7 @@ class ColaImpresionTest {
 
     private val caja = Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = true, creadaTs = Ejemplos.T0)
     private val cocina = Impresora("imp-cocina", "Cocina", "192.168.1.51", columnas = 40, tieneCajon = false, creadaTs = Ejemplos.T0)
+    private val barra = Impresora("imp-barra", "Barra", "192.168.1.52", columnas = 48, tieneCajon = false, creadaTs = Ejemplos.T0)
 
     private val e = Escenario()
     private val madrid = ZoneId.of("Europe/Madrid")
@@ -66,12 +69,22 @@ class ColaImpresionTest {
     private val ajustes = FakeAjustes()
     private val puerto = FakePrinterPort()
     private val codificador = FakeCodificador()
+    private val salud = SaludImpresoras()
     private val catalogo = FakeCatalogo(
         puestos = mapOf(
             Ejemplos.COCINA.id to Ejemplos.COCINA.copy(impresoraId = cocina.id),
             Ejemplos.PUESTO_BARRA.id to Ejemplos.PUESTO_BARRA,
         ),
     )
+
+    private val conRespaldo = FakeCatalogo(
+        puestos = mapOf(
+            Ejemplos.COCINA.id to Ejemplos.COCINA.copy(impresoraId = cocina.id, respaldoId = barra.id),
+            Ejemplos.PUESTO_BARRA.id to Ejemplos.PUESTO_BARRA,
+        ),
+    )
+
+    private fun textos(d: Documento) = d.bloques.filterIsInstance<Bloque.Texto>().map { it.texto }
 
     private fun conImpresoras(vararg l: Impresora, cajaId: String? = caja.id) {
         impresoras.flujo.value = l.toList()
@@ -181,8 +194,13 @@ class ColaImpresionTest {
         }
     }
 
-    private fun TestScope.cola(p: PrinterPort = puerto, t: PrintJobRepository = trabajos, tx: Transaccion = FakeTransaccion()) = ColaImpresion(
-        tx, t, impresoras, catalogo, ajustes, e.cuentas, e.ventas, e.emisores, codificador, p,
+    private fun TestScope.cola(
+        p: PrinterPort = puerto,
+        t: PrintJobRepository = trabajos,
+        tx: Transaccion = FakeTransaccion(),
+        cat: CatalogRepository = catalogo,
+    ) = ColaImpresion(
+        tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, e.emisores, codificador, p, salud,
         RelojVirtual(testScheduler), madrid,
     )
 
@@ -192,8 +210,12 @@ class ColaImpresionTest {
         return j
     }
 
-    private fun TestScope.arrancar(p: PrinterPort = puerto, t: PrintJobRepository = trabajos, tx: Transaccion = FakeTransaccion()): Job =
-        lanzar(cola(p, t, tx))
+    private fun TestScope.arrancar(
+        p: PrinterPort = puerto,
+        t: PrintJobRepository = trabajos,
+        tx: Transaccion = FakeTransaccion(),
+        cat: CatalogRepository = catalogo,
+    ): Job = lanzar(cola(p, t, tx, cat))
 
     @Test
     fun `va a la impresora del puesto y marca la comanda`() = runTest {
@@ -744,5 +766,109 @@ class ColaImpresionTest {
         runCurrent()
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
         assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-2").estado)
+    }
+
+    @Test
+    fun `si la principal no conecta al tercer intento sale por el respaldo con la cabecera`() = runTest {
+        conImpresoras(caja, cocina, barra)
+        puerto.resultadoPorImpresora[cocina.id] = ResultadoEnvio.NO_CONECTA
+        arrancar(cat = conRespaldo)
+        encolar("pj-1", "c1")
+        runCurrent()
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        advanceTimeBy(3_000); runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.IMPRESO, t.estado)
+        assertEquals(barra.id, t.impresoEnId)
+        assertTrue(t.desviado)
+        assertEquals(listOf(cocina.id, cocina.id, cocina.id, barra.id), puerto.envios.map { it.first })
+        assertEquals("RESPALDO · PARA COCINA", textos(codificador.documentos.last()).first())
+        assertEquals(setOf(cocina.id), salud.caidas())
+        assertEquals(EstadoImpresora.LISTA, salud.estado.value.estados[barra.id])
+        assertEquals(EstadoImpresora.SIN_RESPUESTA, salud.estado.value.estados[cocina.id])
+    }
+
+    @Test
+    fun `con la principal caída los trabajos nuevos van directos al respaldo`() = runTest {
+        conImpresoras(caja, cocina, barra)
+        salud.caer(cocina.id)
+        arrancar(cat = conRespaldo)
+        encolar("pj-1", "c1")
+        runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(barra.id, t.impresoEnId)
+        assertTrue(t.desviado)
+        assertEquals(listOf(barra.id), puerto.envios.map { it.first })
+    }
+
+    @Test
+    fun `si el respaldo tampoco conecta queda fallido`() = runTest {
+        conImpresoras(caja, cocina, barra)
+        puerto.resultado = ResultadoEnvio.NO_CONECTA
+        arrancar(cat = conRespaldo)
+        encolar("pj-1", "c1")
+        runCurrent()
+        advanceTimeBy(2_000); runCurrent()
+        advanceTimeBy(3_000); runCurrent()
+        advanceTimeBy(2_000); runCurrent()
+        advanceTimeBy(3_000); runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.FALLIDO, t.estado)
+        assertTrue(t.desviado)
+        assertEquals(3, t.intentos)
+        assertEquals(6, puerto.envios.size)
+        assertEquals(setOf(cocina.id, barra.id), salud.caidas())
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals(6, puerto.envios.size)
+    }
+
+    @Test
+    fun `dos minutos sin papel en la principal la desvían al respaldo`() = runTest {
+        conImpresoras(caja, cocina, barra)
+        puerto.porImpresora[cocina.id] = EstadoImpresora.SIN_PAPEL
+        arrancar(cat = conRespaldo)
+        encolar("pj-1", "c1")
+        runCurrent()
+        advanceTimeBy(115_000); runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        assertEquals(EstadoImpresora.SIN_PAPEL, salud.estado.value.estados[cocina.id])
+        advanceTimeBy(5_000); runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.IMPRESO, t.estado)
+        assertEquals(barra.id, t.impresoEnId)
+        assertEquals(setOf(cocina.id), salud.caidas())
+    }
+
+    @Test
+    fun `sin respaldo la principal caída deja el trabajo fallido`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.resultadoPorImpresora[cocina.id] = ResultadoEnvio.NO_CONECTA
+        arrancar()
+        encolar("pj-1", "c1")
+        runCurrent()
+        advanceTimeBy(2_000); runCurrent()
+        advanceTimeBy(3_000); runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.FALLIDO, t.estado)
+        assertFalse(t.desviado)
+        assertEquals(setOf(cocina.id), salud.caidas())
+    }
+
+    @Test
+    fun `si no se puede maquetar queda fallido y la impresora sigue con el siguiente`() = runTest {
+        // El puesto de barra no tiene impresora: su comanda va a la caja, que aquí tiene 1 columna.
+        conImpresoras(caja.copy(columnas = 1), cocina)
+        arrancar()
+        encolar("pj-1", "c1", puestoId = Ejemplos.PUESTO_BARRA.id)
+        encolarCaja("pj-2", TipoTrabajo.CAJON, "ev-1", creado = Ejemplos.T0 + 1)
+        runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.FALLIDO, t.estado)
+        assertEquals(NO_SE_PUEDE_MAQUETAR, t.ultimoError)
+        advanceTimeBy(1); runCurrent()
+        // El cajón no lleva texto: sale por la misma impresora justo después.
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-2").estado)
+        assertEquals(listOf(caja.id), puerto.envios.map { it.first })
     }
 }

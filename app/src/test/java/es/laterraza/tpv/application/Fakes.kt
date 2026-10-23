@@ -209,9 +209,12 @@ class FakePrinterPort : PrinterPort {
     /** El estado de una impresora concreta, por id: manda sobre lo demás. */
     val porImpresora = mutableMapOf<String, EstadoImpresora>()
 
+    /** El resultado de enviar a una impresora concreta, por id: manda sobre lo demás. */
+    val resultadoPorImpresora = mutableMapOf<String, ResultadoEnvio>()
+
     override suspend fun enviar(impresora: Impresora, bytes: ByteArray): ResultadoEnvio {
         envios += impresora.id to bytes
-        return siguientes.removeFirstOrNull() ?: resultado
+        return resultadoPorImpresora[impresora.id] ?: siguientes.removeFirstOrNull() ?: resultado
     }
 
     override suspend fun estado(impresora: Impresora): EstadoImpresora {
