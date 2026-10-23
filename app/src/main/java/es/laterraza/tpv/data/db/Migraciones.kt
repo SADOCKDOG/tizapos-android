@@ -182,3 +182,14 @@ val MIGRACION_6_7 = object : Migration(6, 7) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_print_jobs_source_id` ON `print_jobs` (`source_id`)")
     }
 }
+
+/** Comanderas: la tabla de dispositivos, vacía. Los empleados no cambian. */
+val MIGRACION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `devices` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `default_employee_id` TEXT NOT NULL, " +
+                "`token_hash` TEXT NOT NULL, `created_ts` INTEGER NOT NULL, `last_seen_ts` INTEGER, `revoked_ts` INTEGER, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_devices_token_hash` ON `devices` (`token_hash`)")
+    }
+}

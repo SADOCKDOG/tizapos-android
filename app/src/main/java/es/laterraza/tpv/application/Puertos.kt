@@ -186,6 +186,10 @@ object TipoEvento {
     const val EMPLEADO_BAJA = "EMPLOYEE_DEACTIVATED"
     const val EMPLEADO_RECUPERADO = "EMPLOYEE_REACTIVATED"
     const val EMPLEADO_PIN_FALLIDO = "EMPLOYEE_PIN_FAILED"
+    const val DISPOSITIVO_EMPAREJADO = "DEVICE_PAIRED"
+    const val DISPOSITIVO_CAMBIADO = "DEVICE_UPDATED"
+    const val DISPOSITIVO_REVOCADO = "DEVICE_REVOKED"
+    const val EMPAREJAMIENTO_RECHAZADO = "DEVICE_PAIRING_REJECTED"
 }
 
 object TipoEntidad {
@@ -205,6 +209,7 @@ object TipoEntidad {
     const val CAJON = "cash_drawer"
     const val VENTA = "sale"
     const val EMPLEADO = "employee"
+    const val DISPOSITIVO = "device"
 }
 
 interface CalendarioRepository {

@@ -33,8 +33,10 @@ import es.laterraza.tpv.application.personal.CambiarPinEmpleado
 import es.laterraza.tpv.application.personal.CasosPersonal
 import es.laterraza.tpv.application.personal.CodificadorPin
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
+import es.laterraza.tpv.application.personal.DispositivosRepository
 import es.laterraza.tpv.application.personal.EmpleadosRepository
 import es.laterraza.tpv.application.personal.RecuperarEmpleado
+import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
@@ -496,6 +498,25 @@ class FakeCodificadorPin : CodificadorPin {
     override fun comprueba(pin: String, guardado: String) = guardado == "cod:$pin"
 }
 
+class FakeDispositivos : DispositivosRepository {
+    val flujo = MutableStateFlow<List<Dispositivo>>(emptyList())
+    val hashes = mutableMapOf<String, String>()
+    override fun observar(): Flow<List<Dispositivo>> = flujo.map { l -> l.sortedWith(compareBy<Dispositivo> { !it.activo }.thenBy { it.creadoTs }) }
+    override suspend fun dispositivo(id: String) = flujo.value.firstOrNull { it.id == id }
+    override suspend fun porTokenHash(hash: String) = hashes.entries.firstOrNull { it.value == hash }?.key?.let { dispositivo(it) }
+    override suspend fun insertar(d: Dispositivo, tokenHash: String) {
+        check(flujo.value.none { it.id == d.id }) { "dispositivo repetido" }
+        flujo.value = flujo.value + d
+        hashes[d.id] = tokenHash
+    }
+    override suspend fun actualizar(d: Dispositivo) {
+        flujo.value = flujo.value.map { if (it.id == d.id) d.copy(ultimoContactoTs = it.ultimoContactoTs) else it }
+    }
+    override suspend fun tocar(id: String, ts: Long) {
+        flujo.value = flujo.value.map { if (it.id == id) it.copy(ultimoContactoTs = ts) else it }
+    }
+}
+
 /** Todos los casos de uso cableados con los fakes, como lo hará Hilt con Room. */
 class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val tx = FakeTransaccion()
@@ -515,6 +536,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val sesion = SesionEncargado(reloj, actor)
     val empleados = FakeEmpleados()
     val codificadorPin = FakeCodificadorPin()
+    val dispositivos = FakeDispositivos()
     val trabajos = FakeTrabajos()
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
     val impresoras = FakeImpresoras()

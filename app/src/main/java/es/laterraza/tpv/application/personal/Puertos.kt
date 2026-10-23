@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.personal
 
+import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
 import kotlinx.coroutines.flow.Flow
 
@@ -21,4 +22,17 @@ interface EmpleadosRepository {
 interface CodificadorPin {
     fun codificar(pin: String): String
     fun comprueba(pin: String, guardado: String): Boolean
+}
+
+/** Las comanderas emparejadas, en la tabla `devices`. Nunca se borran: se revocan. */
+interface DispositivosRepository {
+    /** Las activas primero; dentro, por fecha de alta. */
+    fun observar(): Flow<List<Dispositivo>>
+    suspend fun dispositivo(id: String): Dispositivo?
+    suspend fun porTokenHash(hash: String): Dispositivo?
+    suspend fun insertar(d: Dispositivo, tokenHash: String)
+
+    /** Nombre, empleado por defecto y revocación. */
+    suspend fun actualizar(d: Dispositivo)
+    suspend fun tocar(id: String, ts: Long)
 }
