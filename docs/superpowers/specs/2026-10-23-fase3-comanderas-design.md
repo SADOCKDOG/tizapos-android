@@ -49,8 +49,9 @@ La tabla `employees` ya existe (`id`, `name`, `role`, `pin_hash`, `is_active`); 
 crea otra.
 
 - **Roles:** `ENCARGADO` y `CAMARERO`.
-- **PIN:** 4 dígitos, guardado como hash PBKDF2 con sal, con el mismo esquema que el
-  PIN del encargado (`AlmacenPin`). Nunca en claro.
+- **PIN:** las mismas reglas que el del encargado (`ReglasPin`: de 4 a 6 cifras),
+  guardado como hash PBKDF2 con sal, con el mismo esquema que el PIN del encargado
+  (`AlmacenPin`). Nunca en claro.
 - **El encargado** sigue siendo el empleado `emp-encargado`; su PIN es el de
   `AlmacenPin`, sin moverlo. Le sirve para entrar en una comandera y para autorizar.
 - **`emp-camarero`** (genérico) se queda para lo que se hace en la tablet del Core,
@@ -126,7 +127,8 @@ El resultado se apunta en el ADR 0002.
 ### 6.2 Certificado
 
 - Se genera la primera vez que arranca el servidor: clave EC P-256 y certificado
-  autofirmado válido 20 años.
+  autofirmado válido 20 años, construido con BouncyCastle (ya en la caché de Gradle;
+  Android no trae un generador de certificados).
 - Va en un almacén PKCS12 en la carpeta privada de la app; su contraseña es aleatoria
   y se guarda cifrada con el Android Keystore, como la clave de SQLCipher.
 - Su huella SHA-256 viaja en el QR.
