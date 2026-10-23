@@ -19,6 +19,7 @@ import es.laterraza.tpv.domain.impresion.LIMITE_AVERIA_MS
 import es.laterraza.tpv.domain.impresion.ResultadoEnvio
 import es.laterraza.tpv.domain.impresion.Ruta
 import es.laterraza.tpv.domain.impresion.SIN_IMPRESORA
+import es.laterraza.tpv.domain.impresion.SONDEO_CAIDAS_MS
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.comoEstado
@@ -112,6 +113,13 @@ class ColaImpresion @Inject constructor(
         }
         // Cambiar la impresora de caja puede mandar un trabajo a otra impresora.
         launch { siempre(alFallar) { ajustes.observar(Ajuste.IMPRESORA_CAJA).collect { despertar() } } }
+        // §6.4: una impresora caída se vuelve a mirar cada 30 s.
+        launch {
+            siempre(alFallar) {
+                delay(SONDEO_CAIDAS_MS)
+                sondear()
+            }
+        }
         siempre(alFallar) {
             trabajos.observarPendientes().collect { pendientes ->
                 val c = contexto()
@@ -125,6 +133,45 @@ class ColaImpresion @Inject constructor(
                 despertar()
             }
         }
+    }
+
+    /** Al arrancar la app: los chips de la Sala dicen algo desde el principio. */
+    suspend fun consultarEstados() {
+        for (i in impresoras.todas()) if (i.activa) salud.anotar(i.id, puerto.estado(i))
+    }
+
+    /**
+     * «Reintentar ahora» (§7): la impresora deja de estar caída, sus pendientes salen ya
+     * sin esperar al siguiente intento y se vuelve a mirar su estado.
+     */
+    suspend fun reintentarAhora(id: String) {
+        salud.recuperar(id)
+        val ahora = reloj.ahora()
+        val c = contexto()
+        for (t in trabajos.pendientes()) {
+            if (t.id in enCurso || c.rutaDe(t)?.impresora?.id != id) continue
+            val actual = trabajos.trabajoPorId(t.id)?.takeIf { it.estado == EstadoTrabajo.PENDIENTE && it.id !in enCurso } ?: continue
+            if (actual.siguienteIntentoTs > ahora) trabajos.actualizar(actual.copy(siguienteIntentoTs = ahora))
+        }
+        impresoras.impresora(id)?.takeIf { it.activa }?.let { salud.anotar(id, puerto.estado(it)) }
+        despertar()
+    }
+
+    /** Las caídas que responden (o que ya no están activas) dejan de estarlo. */
+    private suspend fun sondear() {
+        val caidas = salud.caidas()
+        if (caidas.isEmpty()) return
+        for (id in caidas) {
+            val i = impresoras.impresora(id)?.takeIf { it.activa }
+            if (i == null) {
+                salud.recuperar(id)
+                continue
+            }
+            val estado = puerto.estado(i)
+            salud.anotar(id, estado)
+            if (estado == EstadoImpresora.LISTA) salud.recuperar(id)
+        }
+        despertar()
     }
 
     /** Repite [bloque] sin fin: si lanza, lo pasa a [alFallar], espera y vuelve a empezar. */

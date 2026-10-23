@@ -871,4 +871,70 @@ class ColaImpresionTest {
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-2").estado)
         assertEquals(listOf(caja.id), puerto.envios.map { it.first })
     }
+
+    @Test
+    fun `una impresora caída se mira cada 30 segundos y se recupera cuando responde`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.resultadoPorImpresora[cocina.id] = ResultadoEnvio.NO_CONECTA
+        arrancar()
+        encolar("pj-1", "c1")
+        runCurrent()
+        advanceTimeBy(2_000); runCurrent()
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals(setOf(cocina.id), salud.caidas())
+        puerto.porImpresora[cocina.id] = EstadoImpresora.SIN_RESPUESTA
+        advanceTimeBy(24_000); runCurrent()
+        assertEquals(setOf(cocina.id), salud.caidas())
+        // A los 30 s se mira: sigue sin responder.
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(setOf(cocina.id), salud.caidas())
+        assertEquals(EstadoImpresora.SIN_RESPUESTA, salud.estado.value.estados[cocina.id])
+        // A los 60 s responde: deja de estar caída.
+        puerto.porImpresora.remove(cocina.id)
+        advanceTimeBy(30_000); runCurrent()
+        assertTrue(salud.caidas().isEmpty())
+        assertEquals(EstadoImpresora.LISTA, salud.estado.value.estados[cocina.id])
+    }
+
+    @Test
+    fun `una impresora caída que se da de baja deja de estar caída`() = runTest {
+        conImpresoras(caja, cocina.copy(activa = false))
+        salud.caer(cocina.id)
+        arrancar()
+        advanceTimeBy(30_000); runCurrent()
+        assertTrue(salud.caidas().isEmpty())
+    }
+
+    @Test
+    fun `reintentar ahora saca el trabajo sin esperar y quita la caída`() = runTest {
+        conImpresoras(caja, cocina)
+        puerto.porImpresora[cocina.id] = EstadoImpresora.SIN_PAPEL
+        val c = cola()
+        lanzar(c)
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(Ejemplos.T0 + ESPERA_AVERIA_MS, trabajos.trabajo("pj-1").siguienteIntentoTs)
+        salud.caer(cocina.id)
+        advanceTimeBy(1_000); runCurrent()
+        puerto.porImpresora.remove(cocina.id)
+        c.reintentarAhora(cocina.id)
+        runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.IMPRESO, t.estado)
+        assertEquals(Ejemplos.T0 + 1_000, t.impresoTs)
+        assertTrue(salud.caidas().isEmpty())
+        assertEquals(EstadoImpresora.LISTA, salud.estado.value.estados[cocina.id])
+    }
+
+    @Test
+    fun `al arrancar se consulta el estado de las impresoras activas`() = runTest {
+        conImpresoras(caja, cocina, barra.copy(activa = false))
+        puerto.porImpresora[cocina.id] = EstadoImpresora.SIN_PAPEL
+        cola().consultarEstados()
+        assertEquals(
+            mapOf(caja.id to EstadoImpresora.LISTA, cocina.id to EstadoImpresora.SIN_PAPEL),
+            salud.estado.value.estados,
+        )
+        assertTrue(salud.caidas().isEmpty())
+    }
 }

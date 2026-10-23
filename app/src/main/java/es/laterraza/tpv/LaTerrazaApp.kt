@@ -62,6 +62,14 @@ class LaTerrazaApp : Application() {
                 if (e is CancellationException) throw e
                 return@launch // Ya está en el registro.
             }
+            launch {
+                try {
+                    cola.get().consultarEstados()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.w("ColaImpresion", "No se ha podido consultar el estado de las impresoras", e)
+                }
+            }
             while (isActive) {
                 try {
                     cola.get().arrancar { e -> Log.w("ColaImpresion", "Error en la cola de impresión; se reintenta", e) }
