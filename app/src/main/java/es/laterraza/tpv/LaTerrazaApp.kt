@@ -55,7 +55,8 @@ class LaTerrazaApp : Application() {
         datosListos = alcance.async {
             try {
                 inicializador.get().asegurarDatos()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
                 Log.e("LaTerrazaApp", "No se han podido preparar los datos", e)
                 throw e
             }
@@ -79,7 +80,7 @@ class LaTerrazaApp : Application() {
             launch {
                 try {
                     cola.get().consultarEstados()
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     if (e is CancellationException) throw e
                     Log.w("ColaImpresion", "No se ha podido consultar el estado de las impresoras", e)
                 }
