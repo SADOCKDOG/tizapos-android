@@ -20,10 +20,10 @@ import es.laterraza.tpv.domain.impresion.ResultadoEnvio
 import es.laterraza.tpv.domain.impresion.SIN_IMPRESORA
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
-import es.laterraza.tpv.domain.impresion.destino
 import es.laterraza.tpv.domain.impresion.maquetaComanda
 import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
 import es.laterraza.tpv.domain.impresion.maquetaTicket
+import es.laterraza.tpv.domain.impresion.ruta
 import es.laterraza.tpv.domain.impresion.tituloCuenta
 import es.laterraza.tpv.domain.sala.Puesto
 import kotlinx.coroutines.CancellationException
@@ -61,7 +61,7 @@ class ColaImpresion @Inject constructor(
     private val zona: ZoneId,
 ) {
     private class Contexto(val impresoras: List<Impresora>, val puestos: Map<String, Puesto>, val cajaId: String?) {
-        fun destinoDe(t: TrabajoImpresion) = destino(t, impresoras, puestos, cajaId)
+        fun destinoDe(t: TrabajoImpresion) = ruta(t, impresoras, puestos, cajaId, emptySet())?.impresora
     }
 
     /** Ids de los trabajos que ahora mismo están dentro de una impresora: ninguna otra los coge. */

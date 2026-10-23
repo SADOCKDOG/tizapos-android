@@ -31,7 +31,7 @@ data class Puesto(
     val esCocina: Boolean = false,
     /** La impresora principal; null = la de caja (§7.4). */
     val impresoraId: String? = null,
-    /** La de respaldo; se usa a partir de la entrega 4. */
+    /** La de respaldo: recibe las comandas si la principal no responde (§6.4). */
     val respaldoId: String? = null,
 )
 

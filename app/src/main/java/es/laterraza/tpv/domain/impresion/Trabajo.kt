@@ -48,6 +48,13 @@ data class TrabajoImpresion(
         }
     }
 
+    /** §6.4: la principal no responde; sale por el respaldo con los intentos a cero. */
+    fun desviar(ahora: Long) = copy(estado = EstadoTrabajo.PENDIENTE, desviado = true, intentos = 0, siguienteIntentoTs = ahora)
+
+    /** Reimprimir un fallido: vuelve a empezar por la principal, como si fuera nuevo. */
+    fun reencolar(ahora: Long) =
+        copy(estado = EstadoTrabajo.PENDIENTE, intentos = 0, desviado = false, ultimoError = null, siguienteIntentoTs = ahora)
+
     companion object {
         fun deComanda(c: ComandaPuesto, id: String) = TrabajoImpresion(
             id = id,
@@ -85,17 +92,33 @@ fun decidirTrasFallo(intentos: Int): TrasFallo =
 const val ESPERA_AVERIA_MS = 5_000L
 const val LIMITE_AVERIA_MS = 120_000L
 
+/** Cada cuánto se mira si una impresora caída vuelve a responder (§6.4). */
+const val SONDEO_CAIDAS_MS = 30_000L
+
+/** Por dónde sale un trabajo y si va desviado al respaldo de su puesto. */
+data class Ruta(val impresora: Impresora, val desviado: Boolean)
+
 /**
  * La impresora a la que va el trabajo, solo entre las activas (§4.4).
- * Comanda y anulación: la principal del puesto o, si no hay, la de caja.
- * El respaldo aún no se usa: llega con la entrega 4.
+ * Comanda y anulación: la principal del puesto o, si no hay, la de caja; si esa está
+ * en [caidas] (o de baja) y el puesto tiene un respaldo activo distinto, el respaldo (§6.4).
+ * Un trabajo ya desviado solo sale por el respaldo. Ticket, precuenta y cajón no se desvían.
  */
-fun destino(t: TrabajoImpresion, impresoras: List<Impresora>, puestos: Map<String, Puesto>, cajaId: String?): Impresora? {
+fun ruta(t: TrabajoImpresion, impresoras: List<Impresora>, puestos: Map<String, Puesto>, cajaId: String?, caidas: Set<String>): Ruta? {
     val activas = impresoras.filter { it.activa }.associateBy { it.id }
     val caja = cajaId?.let { activas[it] }
     return when (t.tipo) {
-        TipoTrabajo.COMANDA, TipoTrabajo.ANULACION -> t.puestoId?.let { puestos[it] }?.impresoraId?.let { activas[it] } ?: caja
-        TipoTrabajo.TICKET, TipoTrabajo.PRECUENTA, TipoTrabajo.CAJON -> caja
-        TipoTrabajo.PRUEBA -> activas[t.origenId]
+        TipoTrabajo.COMANDA, TipoTrabajo.ANULACION -> {
+            val puesto = t.puestoId?.let { puestos[it] }
+            val principal = puesto?.impresoraId?.let { activas[it] } ?: caja
+            val respaldo = puesto?.respaldoId?.let { activas[it] }?.takeIf { it.id != principal?.id }
+            when {
+                t.desviado -> respaldo?.let { Ruta(it, true) }
+                (principal == null || principal.id in caidas) && respaldo != null -> Ruta(respaldo, true)
+                else -> principal?.let { Ruta(it, false) }
+            }
+        }
+        TipoTrabajo.TICKET, TipoTrabajo.PRECUENTA, TipoTrabajo.CAJON -> caja?.let { Ruta(it, false) }
+        TipoTrabajo.PRUEBA -> activas[t.origenId]?.let { Ruta(it, false) }
     }
 }
