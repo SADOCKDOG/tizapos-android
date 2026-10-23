@@ -9,6 +9,7 @@ import es.laterraza.tpv.application.impresion.CodificadorImpresion
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterPort
 import es.laterraza.tpv.application.impresion.PrinterRepository
+import es.laterraza.tpv.application.impresion.SaludImpresoras
 import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.cuenta.AnadirLinea
@@ -492,7 +493,8 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
     val emisores = FakeEmisores()
     val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, reloj, ids, actor)
-    val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, auditoria, autorizar, reloj, ids, actor)
+    val salud = SaludImpresoras()
+    val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, salud, auditoria, autorizar, reloj, ids, actor)
     val reimprimir = Reimprimir(tx, ventas, impresoras, ajustes, trabajos, auditoria, reloj, ids, actor)
     val sinImprimir = ConsultarSinImprimir(trabajos, impresoras, catalogo, ajustes, cuentas, ventas, reloj)
     val reimprimirFallido = ReimprimirFallido(tx, trabajos, sinImprimir, reloj)

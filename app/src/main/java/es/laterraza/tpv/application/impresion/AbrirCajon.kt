@@ -18,6 +18,7 @@ import javax.inject.Inject
 const val CAJON_SIN_IMPRESORA = "Sin impresora configurada: abre el cajón con la llave"
 const val CAJA_SIN_CAJON = "La impresora de caja no tiene cajón"
 const val CAJON_NO_ABIERTO = "No se ha podido abrir el cajón: usa la llave"
+const val CAJA_NO_RESPONDE = "La impresora de caja no responde: abre el cajón con la llave"
 
 /**
  * Abrir el cajón sin venta pide el PIN del encargado y deja el evento en la auditoría.
@@ -29,6 +30,7 @@ class AbrirCajon @Inject constructor(
     private val impresoras: PrinterRepository,
     private val ajustes: AjustesRepository,
     private val trabajos: PrintJobRepository,
+    private val salud: SaludImpresoras,
     private val auditoria: AuditLog,
     private val autorizar: AutorizarEncargado,
     private val reloj: Clock,
@@ -38,6 +40,8 @@ class AbrirCajon @Inject constructor(
     suspend operator fun invoke(pin: String): String {
         val caja = impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(CAJON_SIN_IMPRESORA)
         if (!caja.tieneCajon) throw ErrorCuenta.TransicionInvalida(CAJA_SIN_CAJON)
+        // §6.4: sin respuesta, el cajón no se abriría; mejor la llave ya que esperar y que no se abra.
+        if (caja.id in salud.caidas()) throw ErrorCuenta.TransicionInvalida(CAJA_NO_RESPONDE)
         val autorizadoPor = autorizar(pin)
         return tx.ejecutar {
             val ts = reloj.ahora()
