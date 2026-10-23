@@ -1,8 +1,11 @@
 package es.laterraza.tpv.ui.core.tickets
 
+import es.laterraza.tpv.application.impresion.ConsultarSinImprimir
 import es.laterraza.tpv.application.impresion.Reimprimir
+import es.laterraza.tpv.application.impresion.ReimprimirFallido
 import es.laterraza.tpv.application.ticket.ConsultarTickets
 import es.laterraza.tpv.application.ticket.TicketsDelDia
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import java.time.Instant
@@ -16,6 +19,11 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class FilaTicket(val ventaId: String, val hora: String, val ticket: String, val donde: String, val pago: String, val total: String)
 
+enum class Filtro { DIA, SIN_IMPRIMIR }
+
+/** Un papel que no salió hoy. El cajón no se reimprime: [reimprimible] es false. */
+data class FilaSinImprimir(val trabajoId: String, val hora: String, val que: String, val error: String, val reimprimible: Boolean)
+
 data class VistaTickets(
     val cargada: Boolean = false,
     /** «Miércoles 14/10/2026». */
@@ -23,6 +31,8 @@ data class VistaTickets(
     val esHoy: Boolean = true,
     val filas: List<FilaTicket> = emptyList(),
     val total: String = "",
+    val filtro: Filtro = Filtro.DIA,
+    val sinImprimir: List<FilaSinImprimir> = emptyList(),
 )
 
 fun textoPago(m: MetodoPago): String = when (m) {
@@ -37,6 +47,8 @@ class TicketsViewModel(
     private val consultar: ConsultarTickets,
     private val zona: ZoneId,
     private val reimprimirCaso: Reimprimir,
+    private val sinImprimir: ConsultarSinImprimir,
+    private val reimprimirFallido: ReimprimirFallido,
 ) : VistaModeloBase() {
 
     private val _estado = MutableStateFlow(VistaTickets())
@@ -49,13 +61,45 @@ class TicketsViewModel(
     private val formatoDia = DateTimeFormatter.ofPattern("EEEE dd/MM/yyyy", Locale.forLanguageTag("es-ES"))
     private val formatoHora = DateTimeFormatter.ofPattern("HH:mm")
 
-    /** Desde la Sala: lo siguiente que se cargue es hoy. */
+    /** Desde la Sala: lo siguiente que se cargue es hoy, en «Tickets del día». */
     fun entrar() {
         actual = null
+        _estado.value = _estado.value.copy(filtro = Filtro.DIA)
     }
 
     /** Vuelve a leer el día que se está viendo (hoy si no hay ninguno): al volver de un ticket puede haber más. */
-    fun recargar() = cargar { actual?.let { consultar.delDia(it.desde) } ?: consultar.delDia() }
+    fun recargar() {
+        if (_estado.value.filtro == Filtro.SIN_IMPRIMIR) cargarSinImprimir()
+        cargar { actual?.let { consultar.delDia(it.desde) } ?: consultar.delDia() }
+    }
+
+    fun ver(f: Filtro) {
+        _estado.value = _estado.value.copy(filtro = f)
+        if (f == Filtro.SIN_IMPRIMIR) cargarSinImprimir()
+    }
+
+    fun reimprimirTrabajo(id: String) {
+        lanzar {
+            reimprimirFallido(id)
+            avisar("Enviado a la impresora")
+            cargarSinImprimir()
+        }
+    }
+
+    private fun cargarSinImprimir() {
+        lanzar {
+            val filas = sinImprimir.describir(sinImprimir.delDia()).map { s ->
+                FilaSinImprimir(
+                    s.trabajo.id,
+                    Instant.ofEpochMilli(s.trabajo.creadoTs).atZone(zona).format(formatoHora),
+                    s.que,
+                    s.trabajo.ultimoError ?: "",
+                    s.trabajo.tipo != TipoTrabajo.CAJON,
+                )
+            }
+            _estado.value = _estado.value.copy(sinImprimir = filas)
+        }
+    }
 
     fun anterior() {
         val d = actual ?: return
@@ -91,7 +135,7 @@ class TicketsViewModel(
             try {
                 val d = leer()
                 actual = d
-                _estado.value = vista(d)
+                _estado.value = vista(d).copy(filtro = _estado.value.filtro, sinImprimir = _estado.value.sinImprimir)
             } finally {
                 // Si la base falla, la pantalla deja el spinner y `lanzar` avisa.
                 if (!_estado.value.cargada) _estado.value = _estado.value.copy(cargada = true)

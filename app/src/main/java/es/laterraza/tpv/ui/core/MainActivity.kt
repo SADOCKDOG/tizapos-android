@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
         }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
         val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores, casos.trabajos, casos.reimprimir) } }
-        val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir) } }
+        val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir, casos.sinImprimir, casos.reimprimirFallido) } }
         val impresion = remember {
             vistaModelo {
                 AvisosImpresionViewModel(

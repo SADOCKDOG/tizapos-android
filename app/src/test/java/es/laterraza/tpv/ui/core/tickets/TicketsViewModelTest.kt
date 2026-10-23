@@ -30,7 +30,7 @@ class TicketsViewModelTest {
     private val dia = 86_400_000L
 
     // FakeReloj cuenta los días en UTC: la vista usa la misma zona para que cuadren.
-    private val vm by lazy { TicketsViewModel(ConsultarTickets(e.ventas, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, e.reimprimir) }
+    private val vm by lazy { TicketsViewModel(ConsultarTickets(e.ventas, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, e.reimprimir, e.sinImprimir, e.reimprimirFallido) }
 
     private suspend fun cobrarMesa(): Venta {
         var c = e.abrirMesa(Ejemplos.I1.id, 2)
@@ -88,7 +88,7 @@ class TicketsViewModelTest {
         val rota = object : SaleRepository by e.ventas {
             override suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta> = throw IllegalStateException("base rota")
         }
-        val roto = TicketsViewModel(ConsultarTickets(rota, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, e.reimprimir)
+        val roto = TicketsViewModel(ConsultarTickets(rota, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, e.reimprimir, e.sinImprimir, e.reimprimirFallido)
 
         roto.recargar()
 
@@ -125,7 +125,7 @@ class TicketsViewModelTest {
             }
         }
         val caso = Reimprimir(lenta, e.ventas, e.impresoras, e.ajustes, e.trabajos, e.auditoria, e.reloj, e.ids, e.actor)
-        val lento = TicketsViewModel(ConsultarTickets(e.ventas, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, caso)
+        val lento = TicketsViewModel(ConsultarTickets(e.ventas, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, caso, e.sinImprimir, e.reimprimirFallido)
         lento.reimprimir(venta.id)
         assertTrue(lento.reimprimiendo.value)
         lento.reimprimir(venta.id)
@@ -145,5 +145,44 @@ class TicketsViewModelTest {
         assertEquals("El ticket aún se está imprimiendo", vm.mensaje.value)
         assertFalse(vm.reimprimiendo.value)
         assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.TICKET })
+    }
+
+    @Test
+    fun `sin imprimir enseña lo que no salió hoy y lo reimprime`() = runTest {
+        e.configurarCaja()
+        cobrarMesa()
+        // Solo el ticket y el cajón: la comanda de la caña sí salió.
+        e.trabajos.flujo.value = e.trabajos.flujo.value.map {
+            if (it.tipo == TipoTrabajo.TICKET || it.tipo == TipoTrabajo.CAJON) it.copy(estado = EstadoTrabajo.FALLIDO, ultimoError = "No conecta") else it
+        }
+        vm.entrar()
+        vm.recargar()
+        vm.ver(Filtro.SIN_IMPRIMIR)
+        val v = vm.estado.value
+        assertEquals(Filtro.SIN_IMPRIMIR, v.filtro)
+        assertEquals(mapOf("Ticket T-000001" to true, "Cajón" to false), v.sinImprimir.associate { it.que to it.reimprimible })
+        val fila = v.sinImprimir.single { it.que == "Ticket T-000001" }
+        // FakeReloj está en T0, que son las 08:53:20 UTC.
+        assertEquals("08:53", fila.hora)
+        assertEquals("No conecta", fila.error)
+
+        vm.reimprimirTrabajo(fila.trabajoId)
+        assertEquals(EstadoTrabajo.PENDIENTE, e.trabajos.trabajo(fila.trabajoId).estado)
+        assertEquals("Enviado a la impresora", vm.mensaje.value)
+        assertEquals(listOf("Cajón"), vm.estado.value.sinImprimir.map { it.que })
+    }
+
+    @Test
+    fun `al entrar desde la sala vuelve a los tickets del día`() = runTest {
+        vm.ver(Filtro.SIN_IMPRIMIR)
+        vm.entrar()
+        assertEquals(Filtro.DIA, vm.estado.value.filtro)
+    }
+
+    @Test
+    fun `recargar el día no pierde el filtro`() = runTest {
+        vm.ver(Filtro.SIN_IMPRIMIR)
+        vm.recargar()
+        assertEquals(Filtro.SIN_IMPRIMIR, vm.estado.value.filtro)
     }
 }
