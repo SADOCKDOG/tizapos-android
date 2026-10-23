@@ -67,6 +67,18 @@ android {
         }
     }
 
+    // Netty y BouncyCastle traen ficheros META-INF repetidos que no hacen falta en el APK.
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/INDEX.LIST",
+                "META-INF/io.netty.versions.properties",
+                "META-INF/DEPENDENCIES",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+            )
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -125,6 +137,20 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
+
+    // Comanderas (fase 3): servidor en el Core, cliente en el móvil, certificado y QR.
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.netty)
+    implementation(libs.ktor.server.content.negotiation)
+    implementation(libs.ktor.server.status.pages)
+    implementation(libs.ktor.serialization.kotlinx.json)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.android)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.bouncycastle.bcpkix)
+    implementation(libs.zxing.core)
+    implementation(libs.play.services.code.scanner)
+    testImplementation(libs.ktor.server.test.host)
 
     testImplementation(libs.junit)
     testImplementation(libs.turbine)
