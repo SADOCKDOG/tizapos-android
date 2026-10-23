@@ -63,10 +63,13 @@ import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
+import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
+import es.laterraza.tpv.ui.core.avisos.ChipsImpresoras
 
 @Composable
 fun CuentaPantalla(
     vm: CuentaViewModel,
+    impresion: AvisosImpresionViewModel,
     cuentaId: String,
     alVolver: () -> Unit,
     alCobrar: (String) -> Unit,
@@ -77,6 +80,7 @@ fun CuentaPantalla(
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
+    MostrarMensaje(impresion, avisos)
 
     var familia by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
     var pidiendo by remember { mutableStateOf<Producto?>(null) }
@@ -90,6 +94,7 @@ fun CuentaPantalla(
     Scaffold(
         topBar = {
             BarraSuperior(if (cuenta != null) v.titulo else "Cuenta", alVolver = alVolver) {
+                ChipsImpresoras(impresion)
                 if (cuenta != null && cuenta.estado.viva) {
                     TextButton(onClick = { anulandoCuenta = true }) {
                         Text("Anular cuenta", color = MaterialTheme.colorScheme.onPrimary)
