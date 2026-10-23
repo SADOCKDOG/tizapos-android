@@ -35,14 +35,16 @@ private val HORA = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
  * La comanda de un puesto (§6.2): la mesa y el pase grandes, las líneas a doble alto.
- * Nunca corta un texto: lo parte en varias líneas.
+ * Nunca corta un texto: lo parte en varias líneas. Por el [respaldo], empieza diciendo
+ * para qué puesto es (§6.4).
  */
-fun maquetaComanda(d: DatosComanda, columnas: Int, zona: ZoneId): Documento {
+fun maquetaComanda(d: DatosComanda, columnas: Int, zona: ZoneId, respaldo: Boolean = false): Documento {
     val n = columnas
     val bloques = mutableListOf<Bloque>()
     fun grande(texto: String) = partir(texto, n / 2).forEach { bloques += Bloque.Texto(it, GRANDE) }
     fun normal(texto: String) { bloques += Bloque.Texto(texto, Estilo.NORMAL) }
 
+    if (respaldo) grande("RESPALDO · PARA ${d.puesto.uppercase()}")
     when (d.tipo) {
         TipoComanda.ANULACION -> grande("ANULACIÓN · NO PREPARAR")
         TipoComanda.MARCHA -> grande("MARCHA")
