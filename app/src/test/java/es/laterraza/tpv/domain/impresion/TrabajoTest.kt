@@ -146,10 +146,24 @@ class TrabajoTest {
     }
 
     @Test
-    fun `desviado sin respaldo o con el respaldo de baja no tiene ruta`() {
+    fun `desviado sin respaldo o con el respaldo de baja vuelve a la principal`() {
         val t = trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id).copy(desviado = true)
-        assertNull(ruta(t, listOf(caja, cocina, barra), puestos, caja.id, emptySet()))
-        assertNull(ruta(t, listOf(caja, cocina, barra.copy(activa = false)), conRespaldo, caja.id, emptySet()))
+        assertEquals(Ruta(cocina, desviado = false), ruta(t, listOf(caja, cocina, barra), puestos, caja.id, emptySet()))
+        assertEquals(Ruta(cocina, desviado = false), ruta(t, listOf(caja, cocina, barra.copy(activa = false)), conRespaldo, caja.id, emptySet()))
+    }
+
+    @Test
+    fun `desviado con el respaldo igual a la principal vuelve a la principal`() {
+        val mismo = mapOf(Ejemplos.COCINA.id to Ejemplos.COCINA.copy(impresoraId = cocina.id, respaldoId = cocina.id))
+        val t = trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id).copy(desviado = true)
+        assertEquals(Ruta(cocina, desviado = false), ruta(t, listOf(caja, cocina), mismo, caja.id, emptySet()))
+    }
+
+    @Test
+    fun `desviado sin principal ni caja no tiene ruta`() {
+        val sinImpresora = mapOf(Ejemplos.COCINA.id to Ejemplos.COCINA.copy(impresoraId = null, respaldoId = null))
+        val t = trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id).copy(desviado = true)
+        assertNull(ruta(t, listOf(caja, cocina, barra), sinImpresora, null, emptySet()))
     }
 
     @Test

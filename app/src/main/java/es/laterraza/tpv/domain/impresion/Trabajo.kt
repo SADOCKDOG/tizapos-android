@@ -102,7 +102,7 @@ data class Ruta(val impresora: Impresora, val desviado: Boolean)
  * La impresora a la que va el trabajo, solo entre las activas (§4.4).
  * Comanda y anulación: la principal del puesto o, si no hay, la de caja; si esa está
  * en [caidas] (o de baja) y el puesto tiene un respaldo activo distinto, el respaldo (§6.4).
- * Un trabajo ya desviado solo sale por el respaldo. Ticket, precuenta y cajón no se desvían.
+ * Un trabajo ya desviado sale por el respaldo; si el respaldo ya no sirve, vuelve a la principal. Ticket, precuenta y cajón no se desvían.
  */
 fun ruta(t: TrabajoImpresion, impresoras: List<Impresora>, puestos: Map<String, Puesto>, cajaId: String?, caidas: Set<String>): Ruta? {
     val activas = impresoras.filter { it.activa }.associateBy { it.id }
@@ -113,7 +113,7 @@ fun ruta(t: TrabajoImpresion, impresoras: List<Impresora>, puestos: Map<String, 
             val principal = puesto?.impresoraId?.let { activas[it] } ?: caja
             val respaldo = puesto?.respaldoId?.let { activas[it] }?.takeIf { it.id != principal?.id }
             when {
-                t.desviado -> respaldo?.let { Ruta(it, true) }
+                t.desviado -> respaldo?.let { Ruta(it, true) } ?: principal?.let { Ruta(it, false) }
                 (principal == null || principal.id in caidas) && respaldo != null -> Ruta(respaldo, true)
                 else -> principal?.let { Ruta(it, false) }
             }
