@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.avisos
 
+import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
@@ -66,7 +67,8 @@ class AvisosImpresionViewModel(
             )
         }
         // Si la base falla, los chips se quedan como estaban y se vuelve a intentar.
-        .retryWhen { _, _ ->
+        .retryWhen { causa, _ ->
+            Log.w("AvisosImpresion", "No se ha podido calcular el estado de las impresoras; se reintenta", causa)
             delay(ESPERA_AVERIA_MS)
             true
         }

@@ -58,8 +58,9 @@ impresora principal y una de respaldo:
 | Cocina | Comandas de comida, por pase | TM-U220IIB | TM-m30III (barra) |
 | Barra | Comandas de bebida, precuentas, tickets | TM-m30III | — |
 
-Si la impresora de cocina no responde tras los reintentos, el Core avisa en barra
-y ofrece reimprimir allí la comanda.
+Si la impresora de cocina no responde tras los reintentos, queda caída y el Core
+manda sus comandas a la de barra, con la cabecera «RESPALDO · PARA COCINA».
+Cuando vuelve a responder, el sondeo de cada 30 s la recupera sola.
 
 ## Impresora de cocina: Epson TM-U220IIB (142)
 
@@ -136,9 +137,10 @@ acentuadas; CP437 no tiene € ni las mayúsculas acentuadas. Enviar UTF-8 produ
 
 ## Reintentos de impresión
 
-3 intentos con retroceso: 0 s, 2 s, 5 s. Tras el tercero, el trabajo queda en la
-cola como fallido, la venta **se conserva**, y el ticket o la comanda quedan
-pendientes de reimpresión (en la impresora de respaldo, si es de cocina).
+3 intentos con retroceso: 0 s, 2 s, 5 s. Tras el tercero, la impresora queda
+caída: las comandas salen por el respaldo del puesto si lo tiene y, si no, el
+papel queda en «Sin imprimir» para reimprimirlo a mano. La venta **se conserva**.
+El sondeo cada 30 s recupera la impresora sola cuando vuelve a responder.
 
 **Regla:** si la impresión falla, la venta sigue siendo válida. Perder una venta
 por un fallo de papel es peor que emitir un ticket de más.

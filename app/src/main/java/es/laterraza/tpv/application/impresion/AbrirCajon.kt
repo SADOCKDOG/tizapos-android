@@ -22,7 +22,7 @@ const val CAJA_NO_RESPONDE = "La impresora de caja no responde: abre el cajón c
 
 /**
  * Abrir el cajón sin venta pide el PIN del encargado y deja el evento en la auditoría.
- * Sin impresora de caja, o sin cajón en ella, se avisa antes de pedir el PIN, para no gastar un intento.
+ * Sin impresora de caja, sin cajón en ella o con la caja caída, se avisa antes de pedir el PIN, para no gastar un intento.
  * Devuelve el id del evento, que es el `origenId` del trabajo.
  */
 class AbrirCajon @Inject constructor(
@@ -40,7 +40,7 @@ class AbrirCajon @Inject constructor(
     suspend operator fun invoke(pin: String): String {
         val caja = impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(CAJON_SIN_IMPRESORA)
         if (!caja.tieneCajon) throw ErrorCuenta.TransicionInvalida(CAJA_SIN_CAJON)
-        // §6.4: sin respuesta, el cajón no se abriría; mejor la llave ya que esperar y que no se abra.
+        // §6.4: sin respuesta, el cajón no se abriría; mejor la llave que esperar a un cajón que no se abrirá.
         if (caja.id in salud.caidas()) throw ErrorCuenta.TransicionInvalida(CAJA_NO_RESPONDE)
         val autorizadoPor = autorizar(pin)
         return tx.ejecutar {
