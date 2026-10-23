@@ -13,7 +13,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private fun validarNuevo(pin: String, repetido: String) {
+internal fun validarNuevo(pin: String, repetido: String) {
     ReglasPin.errorDeFormato(pin)?.let { throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("pin", it))) }
     if (pin != repetido) throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("repetido", "Los dos PIN no coinciden")))
 }

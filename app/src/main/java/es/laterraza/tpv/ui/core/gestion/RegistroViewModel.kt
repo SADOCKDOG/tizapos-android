@@ -67,6 +67,11 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.PUESTO_CAMBIADO -> "Puesto cambiado"
     TipoEvento.CAJON_ABIERTO -> "Cajón abierto"
     TipoEvento.TICKET_REIMPRESO -> "Ticket reimpreso"
+    TipoEvento.EMPLEADO_CREADO -> "Empleado nuevo"
+    TipoEvento.EMPLEADO_PIN_CAMBIADO -> "PIN de empleado cambiado"
+    TipoEvento.EMPLEADO_BAJA -> "Empleado dado de baja"
+    TipoEvento.EMPLEADO_RECUPERADO -> "Empleado recuperado"
+    TipoEvento.EMPLEADO_PIN_FALLIDO -> "PIN de empleado fallido"
     else -> tipo
 }
 
@@ -146,6 +151,8 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             }
             TipoEvento.PUESTO_CAMBIADO -> sobre = d["puesto"]
             TipoEvento.TICKET_REIMPRESO -> sobre = d["ticket"]
+            TipoEvento.EMPLEADO_CREADO, TipoEvento.EMPLEADO_PIN_CAMBIADO, TipoEvento.EMPLEADO_BAJA,
+            TipoEvento.EMPLEADO_RECUPERADO, TipoEvento.EMPLEADO_PIN_FALLIDO -> sobre = d["nombre"]
             TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO -> {
                 d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }
             }

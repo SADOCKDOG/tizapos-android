@@ -1,0 +1,52 @@
+package es.laterraza.tpv.data
+
+import android.app.Application
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.repo.RoomEmpleadosRepository
+import es.laterraza.tpv.domain.personal.Empleado
+import es.laterraza.tpv.domain.personal.RolEmpleado
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class RoomEmpleadosRepositoryTest {
+
+    private lateinit var db: PosDatabase
+    private lateinit var repo: RoomEmpleadosRepository
+
+    @Before
+    fun preparar() = runTest {
+        db = baseEnMemoria()
+        cargarFixture(db)
+        repo = RoomEmpleadosRepository(db)
+    }
+
+    @After
+    fun cerrar() = db.close()
+
+    @Test
+    fun `alta, PIN, cambios y lista ordenada`() = runTest {
+        repo.insertar(Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO), "hash-1")
+        val paco = repo.empleado("emp-paco")!!
+        assertTrue(paco.tienePin)
+        assertEquals(RolEmpleado.CAMARERO, paco.rol)
+        assertEquals("hash-1", repo.pinHash("emp-paco"))
+        repo.cambiarPin("emp-paco", "hash-2")
+        assertEquals("hash-2", repo.pinHash("emp-paco"))
+        repo.actualizar(paco.copy(activo = false))
+        assertFalse(repo.empleado("emp-paco")!!.activo)
+        assertEquals("emp-paco", repo.observar().first().last().id)
+        assertNull(repo.empleado("emp-nadie"))
+    }
+}
