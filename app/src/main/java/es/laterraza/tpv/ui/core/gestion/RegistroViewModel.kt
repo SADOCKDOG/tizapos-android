@@ -71,7 +71,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.EMPLEADO_PIN_CAMBIADO -> "PIN de empleado cambiado"
     TipoEvento.EMPLEADO_BAJA -> "Empleado dado de baja"
     TipoEvento.EMPLEADO_RECUPERADO -> "Empleado recuperado"
-    TipoEvento.EMPLEADO_PIN_FALLIDO -> "PIN de empleado fallido"
+    TipoEvento.EMPLEADO_PIN_FALLIDO -> "PIN de empleado incorrecto"
     else -> tipo
 }
 
