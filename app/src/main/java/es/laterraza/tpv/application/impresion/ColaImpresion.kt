@@ -153,6 +153,7 @@ class ColaImpresion @Inject constructor(
             val actual = trabajos.trabajoPorId(t.id)?.takeIf { it.estado == EstadoTrabajo.PENDIENTE && it.id !in enCurso } ?: continue
             if (actual.siguienteIntentoTs > ahora) trabajos.actualizar(actual.copy(siguienteIntentoTs = ahora))
         }
+        despertar()
         impresoras.impresora(id)?.takeIf { it.activa }?.let { salud.anotar(id, puerto.estado(it)) }
         despertar()
     }
@@ -246,7 +247,8 @@ class ColaImpresion @Inject constructor(
      */
     private suspend fun procesar(t0: TrabajoImpresion, ruta: Ruta, impresora: Impresora, averia: Averia?, alFallar: (Exception) -> Unit): Averia? {
         // Se guarda el desvío antes de enviar: si la principal vuelve, este ya no se mueve.
-        val t = if (ruta.desviado && !t0.desviado) t0.copy(desviado = true).also { trabajos.actualizar(it) } else t0
+        // El respaldo siempre empieza con sus 3 intentos.
+        val t = if (ruta.desviado && !t0.desviado) t0.copy(desviado = true, intentos = 0).also { trabajos.actualizar(it) } else t0
         val cajon = t.tipo == TipoTrabajo.CAJON
         if (cajon && reloj.ahora() - t.creadoTs > CADUCIDAD_CAJON_MS) return fallar(t, "Caducado")
         val documento = documento(t, impresora.columnas, respaldo = ruta.desviado) ?: return null

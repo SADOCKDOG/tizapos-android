@@ -824,6 +824,33 @@ class ColaImpresionTest {
     }
 
     @Test
+    fun `desviar por primera vez reinicia los intentos`() = runTest {
+        conImpresoras(caja, cocina, barra)
+        puerto.resultado = ResultadoEnvio.NO_CONECTA
+        salud.caer(cocina.id)
+        arrancar(cat = conRespaldo)
+        trabajos.datos["c1"] = datos(1)
+        trabajos.insertar(
+            listOf(
+                TrabajoImpresion(
+                    id = "pj-1", tipo = TipoTrabajo.COMANDA, origenId = "c1", puestoId = Ejemplos.COCINA.id,
+                    intentos = 2, siguienteIntentoTs = Ejemplos.T0, creadoTs = Ejemplos.T0, creadoPor = Ejemplos.ACTOR.empleadoId,
+                ),
+            ),
+        )
+        runCurrent()
+        assertEquals(1, puerto.envios.size)
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(2, puerto.envios.size)
+        advanceTimeBy(3_000); runCurrent()
+        val t = trabajos.trabajo("pj-1")
+        assertEquals(EstadoTrabajo.FALLIDO, t.estado)
+        assertTrue(t.desviado)
+        assertEquals(3, t.intentos)
+        assertEquals(listOf(barra.id, barra.id, barra.id), puerto.envios.map { it.first })
+    }
+
+    @Test
     fun `dos minutos sin papel en la principal la desvían al respaldo`() = runTest {
         conImpresoras(caja, cocina, barra)
         puerto.porImpresora[cocina.id] = EstadoImpresora.SIN_PAPEL
