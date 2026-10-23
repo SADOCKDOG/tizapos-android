@@ -125,7 +125,7 @@ class TicketViewModelTest {
     @Test
     fun `dos toques seguidos en reimprimir encolan un solo ticket`() = runTest {
         val venta = cobrada()
-        marcarTicket(EstadoTrabajo.FALLIDO)
+        marcarTicket(EstadoTrabajo.IMPRESO)
         val puerta = CompletableDeferred<Unit>()
         val lenta = object : Transaccion {
             override suspend fun <T> ejecutar(bloque: suspend () -> T): T {
@@ -140,7 +140,7 @@ class TicketViewModelTest {
         assertTrue(lento.reimprimiendo.value)
         lento.reimprimir()
         puerta.complete(Unit)
-        assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.TICKET })
+        assertEquals(2, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.TICKET })
         assertTrue(!lento.reimprimiendo.value)
     }
 }
