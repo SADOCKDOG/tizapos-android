@@ -19,6 +19,10 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.personal.Dispositivo
 import java.io.File
 import java.net.ServerSocket
+import io.ktor.http.ContentType
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,6 +40,7 @@ class ClienteLanTest {
     private val puerto = ServerSocket(0).use { it.localPort }
     private lateinit var servidor: ServidorLan
     private lateinit var huella: String
+    private lateinit var certificados: CertificadoLan
 
     @Before
     fun arrancar() {
@@ -44,7 +49,7 @@ class ClienteLanTest {
             override fun leer() = c
             override fun guardar(clave: CharArray) { c = clave }
         }
-        val certificados = CertificadoLan(File(carpeta.root, "core.p12"), claves)
+        certificados = CertificadoLan(File(carpeta.root, "core.p12"), claves)
         huella = certificados.obtener().huella
         val casos = CasosLan(
             PedirEmparejamiento(e.emparejamientos, e.ids, e.reloj),
@@ -120,5 +125,33 @@ class ClienteLanTest {
             es.laterraza.tpv.data.lan.PedirEmparejamientoDto("secreto-codigo", "Xiaomi").toString(),
         )
         textos.forEach { assertEquals(textos.toString(), false, it.contains("secreto")) }
+    }
+
+    @Test
+    fun `un corte durante el handshake es sin conexión y no caja distinta`() = runTest {
+        val tcp = ServerSocket(0)
+        val hilo = Thread { runCatching { while (true) tcp.accept().close() } }.also { it.isDaemon = true; it.start() }
+        try {
+            val err = runCatching { ClienteLan("127.0.0.1", tcp.localPort, huella).empleados("token-1") }.exceptionOrNull() as ErrorComandera
+            assertEquals(TipoErrorComandera.SIN_CONEXION, err.tipo)
+        } finally {
+            tcp.close()
+            hilo.join(1_000)
+        }
+    }
+
+    @Test
+    fun `una respuesta que no encaja llega como ErrorComandera`() = runTest {
+        val otro = ServerSocket(0).use { it.localPort }
+        val raro = ServidorLan(certificados)
+        raro.arrancar(otro) {
+            routing { get("/lan/v1/employees") { call.respondText("{}", ContentType.Application.Json) } }
+        }
+        try {
+            val err = runCatching { ClienteLan("127.0.0.1", otro, huella).empleados("token-1") }.exceptionOrNull() as ErrorComandera
+            assertEquals(TipoErrorComandera.RECHAZO, err.tipo)
+        } finally {
+            raro.detener()
+        }
     }
 }

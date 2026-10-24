@@ -31,6 +31,7 @@ import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import java.io.Closeable
 import java.io.IOException
+import java.security.cert.CertificateException
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
@@ -57,61 +58,75 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
 
     private fun HttpRequestBuilder.dispositivo(token: String) = header(HttpHeaders.Authorization, "Bearer $token")
 
-    private suspend fun llamar(peticion: suspend () -> HttpResponse): HttpResponse {
-        val r = try {
-            peticion()
+    /** Solo el pin de [ConfianzaFijada] (o el TLS al rechazarlo) cuenta como «caja distinta»; un corte de red no. */
+    private fun esCertificadoRechazado(e: Throwable) = generateSequence(e) { it.cause }.any { it is CertificateException }
+
+    /**
+     * Hace la petición y convierte la respuesta dentro del mismo `try`: quien llama solo
+     * ve [ErrorComandera], nunca una excepción de Ktor, de serialización ni de red.
+     */
+    private suspend fun <T> llamar(peticion: suspend () -> HttpResponse, convertir: suspend (HttpResponse) -> T): T {
+        try {
+            val r = peticion()
+            if (r.status.isSuccess()) return convertir(r)
+            val err = runCatching { JSON_LAN.decodeFromString(ErrorDto.serializer(), r.bodyAsText()) }.getOrNull()
+            val tipo = when (err?.error) {
+                "revocado" -> TipoErrorComandera.REVOCADO
+                "sesion" -> TipoErrorComandera.SESION
+                else -> TipoErrorComandera.RECHAZO // incluye 413 y los códigos que no conocemos
+            }
+            throw ErrorComandera(tipo, err?.mensaje ?: "Error en la caja (${r.status.value})")
         } catch (e: CancellationException) {
             throw e
+        } catch (e: ErrorComandera) {
+            throw e
         } catch (e: SSLException) {
-            throw ErrorComandera(TipoErrorComandera.CAJA_DISTINTA, "La caja no es la del QR: no se conecta")
+            if (esCertificadoRechazado(e)) throw ErrorComandera(TipoErrorComandera.CAJA_DISTINTA, "La caja no es la del QR: no se conecta")
+            throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
         } catch (e: IOException) {
             throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+        } catch (e: Exception) {
+            // Respuesta 2xx que no encaja con lo esperado (versiones distintas) u otro fallo del motor.
+            throw ErrorComandera(TipoErrorComandera.RECHAZO, "Respuesta no válida de la caja: inténtalo de nuevo")
         }
-        if (r.status.isSuccess()) return r
-        val err = runCatching { JSON_LAN.decodeFromString(ErrorDto.serializer(), r.bodyAsText()) }.getOrNull()
-        val tipo = when (err?.error) {
-            "revocado" -> TipoErrorComandera.REVOCADO
-            "sesion" -> TipoErrorComandera.SESION
-            else -> TipoErrorComandera.RECHAZO // incluye 413 y los códigos que no conocemos
-        }
-        throw ErrorComandera(tipo, err?.mensaje ?: "Error en la caja (${r.status.value})")
     }
 
-    suspend fun pedirEmparejamiento(codigo: String, modelo: String): String = llamar {
+    suspend fun pedirEmparejamiento(codigo: String, modelo: String): String = llamar({
         http.post(url("/pair")) {
             contentType(ContentType.Application.Json)
             setBody(PedirEmparejamientoDto(codigo, modelo))
         }
-    }.body<SolicitudDto>().solicitudId
+    }) { it.body<SolicitudDto>().solicitudId }
 
     suspend fun estadoEmparejamiento(solicitudId: String, codigo: String): EstadoEmparejamientoDto =
-        llamar { http.get(url("/pair/$solicitudId")) { header(CABECERA_CODIGO, codigo) } }.body()
+        llamar({ http.get(url("/pair/$solicitudId")) { header(CABECERA_CODIGO, codigo) } }) { it.body() }
 
-    suspend fun empleados(token: String): EmpleadosDto = llamar { http.get(url("/employees")) { dispositivo(token) } }.body()
+    suspend fun empleados(token: String): EmpleadosDto =
+        llamar({ http.get(url("/employees")) { dispositivo(token) } }) { it.body() }
 
-    suspend fun abrirSesion(token: String, empleadoId: String, pin: String): SesionDto = llamar {
+    suspend fun abrirSesion(token: String, empleadoId: String, pin: String): SesionDto = llamar({
         http.post(url("/session")) {
             dispositivo(token)
             contentType(ContentType.Application.Json)
             setBody(PedirSesionDto(empleadoId, pin))
         }
-    }.body()
+    }) { it.body() }
 
     suspend fun cerrarSesion(token: String, sesion: String) {
-        llamar {
+        llamar({
             http.delete(url("/session")) {
                 dispositivo(token)
                 header(CABECERA_SESION, sesion)
             }
-        }
+        }) { }
     }
 
-    suspend fun yo(token: String, sesion: String): YoDto = llamar {
+    suspend fun yo(token: String, sesion: String): YoDto = llamar({
         http.get(url("/me")) {
             dispositivo(token)
             header(CABECERA_SESION, sesion)
         }
-    }.body()
+    }) { it.body() }
 
     override fun close() = http.close()
 }

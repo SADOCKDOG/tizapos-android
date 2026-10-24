@@ -4,9 +4,13 @@ import es.laterraza.tpv.data.lan.EmpleadosDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.YoDto
 import es.laterraza.tpv.domain.lan.DatosQr
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Lo que la comandera pide al Core. El ViewModel solo conoce esto. */
 interface ServicioComandera {
+    /** Lee las preferencias y descifra con el Keystore: hace E/S, no llamarla desde el hilo principal. */
     fun emparejada(): Boolean
     suspend fun pedirEmparejamiento(qr: DatosQr, modelo: String): String
 
@@ -17,7 +21,7 @@ interface ServicioComandera {
     suspend fun cerrarSesion(sesion: SesionDto)
     suspend fun comprobar(sesion: SesionDto): YoDto
 
-    /** Revocado: se borra el emparejamiento y hay que volver a escanear. */
+    /** Revocado: se borra el emparejamiento y hay que volver a escanear. Escribe en disco: no llamarla desde el hilo principal. */
     fun olvidar()
 }
 
@@ -42,18 +46,27 @@ class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComa
     override suspend fun estadoEmparejamiento(qr: DatosQr, solicitudId: String): String {
         val e = ClienteLan(qr.host, qr.puerto, qr.huella).use { it.estadoEmparejamiento(solicitudId, qr.codigo) }
         if (e.estado == "aceptado" && e.token != null && e.dispositivoId != null) {
-            almacen.guardar(DatosCore(qr.host, qr.puerto, qr.huella, e.dispositivoId, e.token))
+            // Un fallo del Keystore o del disco no es de red ni de revocación: RECHAZO, para poder reintentar sin olvidar nada.
+            try {
+                withContext(Dispatchers.IO) { almacen.guardar(DatosCore(qr.host, qr.puerto, qr.huella, e.dispositivoId, e.token)) }
+            } catch (x: CancellationException) {
+                throw x
+            } catch (x: Exception) {
+                throw ErrorComandera(TipoErrorComandera.RECHAZO, "No se pudo guardar el emparejamiento: inténtalo de nuevo")
+            }
         }
         return e.estado
     }
 
-    override suspend fun empleados(): EmpleadosDto = datos().let { clienteDe(it).empleados(it.token) }
+    private suspend fun datosIO(): DatosCore = withContext(Dispatchers.IO) { datos() }
 
-    override suspend fun abrirSesion(empleadoId: String, pin: String): SesionDto = datos().let { clienteDe(it).abrirSesion(it.token, empleadoId, pin) }
+    override suspend fun empleados(): EmpleadosDto = datosIO().let { clienteDe(it).empleados(it.token) }
 
-    override suspend fun cerrarSesion(sesion: SesionDto) = datos().let { clienteDe(it).cerrarSesion(it.token, sesion.token) }
+    override suspend fun abrirSesion(empleadoId: String, pin: String): SesionDto = datosIO().let { clienteDe(it).abrirSesion(it.token, empleadoId, pin) }
 
-    override suspend fun comprobar(sesion: SesionDto): YoDto = datos().let { clienteDe(it).yo(it.token, sesion.token) }
+    override suspend fun cerrarSesion(sesion: SesionDto) = datosIO().let { clienteDe(it).cerrarSesion(it.token, sesion.token) }
+
+    override suspend fun comprobar(sesion: SesionDto): YoDto = datosIO().let { clienteDe(it).yo(it.token, sesion.token) }
 
     @Synchronized
     override fun olvidar() {
