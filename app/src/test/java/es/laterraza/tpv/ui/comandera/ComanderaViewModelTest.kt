@@ -51,6 +51,10 @@ class ComanderaViewModelTest {
         }
         override suspend fun estadoEmparejamiento(qr: DatosQr, solicitudId: String): String {
             consultasEstado++
+            if (estados.first() == "error") {
+                estados.removeFirst()
+                throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+            }
             return estados.removeFirst().also { if (it == "aceptado") emparejado = true }
         }
         override suspend fun empleados(): EmpleadosDto {
@@ -90,6 +94,28 @@ class ComanderaViewModelTest {
         val q = vm.paso.value as PasoComandera.QuienEres
         assertEquals("emp-paco", q.elegido)
         assertEquals(listOf("Encargado", "Paco"), q.empleados.map { it.nombre })
+    }
+
+    @Test
+    fun `un corte de red esperando la aceptación no manda a escanear y sigue hasta aceptar`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.estados = ArrayDeque(listOf("error", "aceptado"))
+        vm.leido(qrTexto)
+        advanceTimeBy(2_001); runCurrent()
+        assertTrue((vm.paso.value as PasoComandera.Esperando).reintentando)
+        advanceTimeBy(2_000); runCurrent()
+        assertTrue(vm.paso.value is PasoComandera.QuienEres)
+    }
+
+    @Test
+    fun `sin red pasada la vigencia vuelve a emparejar con un aviso claro`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.estados = ArrayDeque(List(10) { "error" })
+        val corto = ComanderaViewModel(servicio, "Xiaomi", esperaMs = 2_000L, vigenciaMs = 6_000L, io = UnconfinedTestDispatcher(programador))
+        corto.leido(qrTexto)
+        advanceTimeBy(4_001); runCurrent()
+        assertTrue(corto.paso.value is PasoComandera.Esperando)
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(PasoComandera.Emparejar, corto.paso.value)
+        assertEquals("No ha habido conexión con la caja: escanea el QR de nuevo", corto.mensaje.value)
     }
 
     @Test

@@ -8,8 +8,8 @@ val ESPERAS_SERVIDOR_MS = listOf(5_000L, 15_000L, 30_000L)
 const val ESPERA_SERVIDOR_FINAL_MS = 60_000L
 
 /**
- * Llama a [arrancar] hasta que lo consigue (spec §6.3: si no se levanta o se cae,
- * se vuelve a levantar). Cada fallo se comunica a [alFallar] y, tras esperar, se
+ * Llama a [arrancar] hasta que lo consigue (spec §6.3: si no se levanta, se
+ * reintenta; la caída posterior no se vigila todavía). Cada fallo se comunica a [alFallar] y, tras esperar, se
  * reintenta. Solo termina al arrancar o al cancelarse la corrutina.
  */
 suspend fun arrancarConReintentos(

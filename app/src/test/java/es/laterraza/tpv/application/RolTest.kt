@@ -30,4 +30,21 @@ class RolTest {
         assertFalse(arrancaElCore(Rol.COMANDERA))
         assertFalse(arrancaElCore(null))
     }
+
+    @Test
+    fun `si guardar el rol falla, se avisa y no se tumba el arranque`() {
+        var error: Throwable? = null
+        val guardado = guardarRolSiFalta(null, Rol.CORE, { throw IllegalStateException("disco") }, { error = it })
+        assertFalse(guardado)
+        assertEquals("disco", error?.message)
+    }
+
+    @Test
+    fun `guarda el rol deducido solo si no había uno guardado`() {
+        val vistos = mutableListOf<Rol>()
+        assertTrue(guardarRolSiFalta(null, Rol.CORE, { vistos += it }, { }))
+        assertFalse(guardarRolSiFalta(Rol.CORE, Rol.CORE, { vistos += it }, { }))
+        assertFalse(guardarRolSiFalta(null, null, { vistos += it }, { }))
+        assertEquals(listOf(Rol.CORE), vistos)
+    }
 }

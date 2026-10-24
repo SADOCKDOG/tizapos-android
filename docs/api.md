@@ -27,9 +27,12 @@ QR; el NSD llega en la entrega 4.
 - **TLS** con un certificado **autofirmado EC P-256** que genera el Core. La
   comandera lo **fija por huella SHA-256** (la que viene en el QR) durante el
   emparejamiento: solo confía en ese certificado. Nada viaja en claro por el Wi-Fi.
-- Servidor **Ktor sobre Netty**, dentro del servicio del Core. Si no consigue
-  arrancar (puerto ocupado, certificado roto) o se cae, reintenta con espera
-  creciente: 5 s, 15 s, 30 s y después cada 60 s.
+- Servidor **Ktor sobre Netty**, que se arranca desde `LaTerrazaApp` (la app del
+  Core). `ServicioCore` solo mantiene la notificación en primer plano para que el
+  sistema no cierre el proceso. Si el servidor no consigue arrancar (puerto
+  ocupado, certificado roto), reintenta el arranque con espera creciente: 5 s,
+  15 s, 30 s y después cada 60 s. Si se cae más tarde, no se reinicia solo: eso
+  queda para una entrega siguiente.
 - Peticiones HTTP para las órdenes y un **WebSocket** para los eventos en vivo
   (estos dos, en las entregas siguientes).
 
@@ -84,8 +87,8 @@ El `mensaje` es texto para mostrar; la comandera decide por `error`.
 | 401 | `revocado` | Sin token, token desconocido o dispositivo revocado |
 | 401 | `sesion` | Sesión de empleado caducada, cerrada o de otro dispositivo |
 | 403 | `pin` | PIN incorrecto |
-| 404 | `no_encontrado` | Empleado o solicitud que no existe |
-| 409 | `conflicto` | Otro error de negocio |
+| 404 | `no_encontrado` | Empleado que no existe o no puede entrar |
+| 409 | `conflicto` | Otro error de negocio (por ejemplo, PIN del encargado sin crear o empleado sin PIN) |
 | 410 | `caducado` | Código del QR caducado o ya usado |
 | 413 | `peticion` | Cuerpo de más de 4 KiB |
 | 423 | `bloqueado` | Demasiados intentos de PIN |

@@ -79,8 +79,8 @@ móvil: ese móvil necesita internet una vez.
 
 ### Revocar una comandera (móvil perdido o dado de baja)
 
-**Gestión › Dispositivos › Revocar** en la fila del móvil. En menos de 30 segundos
-el móvil muestra «Este móvil se ha dado de baja» y vuelve a emparejar.
+**Gestión › Dispositivos › Revocar** en la fila del móvil. En la pantalla de inicio, en menos de 30 segundos
+(en otra pantalla, en cuanto el móvil vuelva a pedir algo a la caja), el móvil muestra «Este móvil se ha dado de baja» y vuelve a emparejar.
 
 ### La IP de la tablet ha cambiado
 

@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.comandera
 
 import androidx.lifecycle.viewModelScope
+import es.laterraza.tpv.application.lan.VIGENCIA_EMPAREJAMIENTO_MS
 import es.laterraza.tpv.data.lan.EmpleadoDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.cliente.ErrorComandera
@@ -24,8 +25,8 @@ sealed interface PasoComandera {
     data object Emparejar : PasoComandera
 
     /** El QR y la IP de la caja no salen en el texto del estado (registros, depuración). */
-    data class Esperando(val qr: DatosQr, val solicitudId: String) : PasoComandera {
-        override fun toString() = "Esperando(qr=***, solicitudId=$solicitudId)"
+    data class Esperando(val qr: DatosQr, val solicitudId: String, val reintentando: Boolean = false) : PasoComandera {
+        override fun toString() = "Esperando(qr=***, solicitudId=$solicitudId, reintentando=$reintentando)"
     }
 
     /** El PIN no sale en el texto del estado. */
@@ -51,6 +52,7 @@ class ComanderaViewModel(
     private val modelo: String,
     private val esperaMs: Long = 2_000L,
     private val comprobarMs: Long = 30_000L,
+    private val vigenciaMs: Long = VIGENCIA_EMPAREJAMIENTO_MS,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : VistaModeloBase() {
 
@@ -80,9 +82,23 @@ class ComanderaViewModel(
         relanzar {
             val id = servicio.pedirEmparejamiento(qr, modelo)
             _paso.value = PasoComandera.Esperando(qr, id)
+            var esperado = 0L
             while (true) {
                 delay(esperaMs)
-                when (servicio.estadoEmparejamiento(qr, id)) {
+                esperado += esperaMs
+                val estado = try {
+                    servicio.estadoEmparejamiento(qr, id)
+                } catch (e: ErrorComandera) {
+                    // Un corte de red no tira la espera: la solicitud sigue viva en la caja hasta que caduque.
+                    if (e.tipo != TipoErrorComandera.SIN_CONEXION) throw e
+                    if (esperado >= vigenciaMs) {
+                        return@relanzar volverAEmparejar("No ha habido conexión con la caja: escanea el QR de nuevo")
+                    }
+                    _paso.value = PasoComandera.Esperando(qr, id, reintentando = true)
+                    continue
+                }
+                _paso.value = PasoComandera.Esperando(qr, id)
+                when (estado) {
                     "aceptado" -> return@relanzar cargarEmpleadosYa()
                     "rechazado" -> return@relanzar volverAEmparejar("La caja ha rechazado el emparejamiento")
                     "caducado" -> return@relanzar volverAEmparejar("El código ha caducado: genera otro en la caja")

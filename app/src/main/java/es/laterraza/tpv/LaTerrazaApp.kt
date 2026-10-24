@@ -6,6 +6,7 @@ import dagger.hilt.android.HiltAndroidApp
 import es.laterraza.tpv.application.Rol
 import es.laterraza.tpv.application.arrancaElCore
 import es.laterraza.tpv.application.impresion.ColaImpresion
+import es.laterraza.tpv.application.guardarRolSiFalta
 import es.laterraza.tpv.application.rolInicial
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.lan.CasosLan
@@ -79,7 +80,9 @@ class LaTerrazaApp : Application() {
         almacenRol = AlmacenRol(getSharedPreferences(AlmacenRol.PREFERENCIAS, MODE_PRIVATE))
         val guardado = almacenRol.leer()
         val r = rolInicial(guardado, getDatabasePath(PosDatabase.NOMBRE_BASE).exists())
-        if (r != null && guardado == null) almacenRol.guardar(r)
+        guardarRolSiFalta(guardado, r, almacenRol::guardar) { e ->
+            Log.e("LaTerrazaApp", "No se ha podido guardar el rol; se sigue con el deducido", e)
+        }
         _rol.value = r
         if (arrancaElCore(r)) arrancarCore()
     }

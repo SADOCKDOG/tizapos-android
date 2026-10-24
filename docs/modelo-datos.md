@@ -155,7 +155,9 @@ print_jobs        Cola de impresión del Core
 
 ```
 employees         Empleados
-  id · name · role (GERENTE | CAMARERO | COCINA) · pin_hash · is_active
+  id · name · role (ENCARGADO | CAMARERO) · pin_hash · is_active
+
+                  El encargado tiene pin_hash NULL: su PIN va aparte (AlmacenPin).
 
 devices           Comanderas emparejadas (versión 8 de la base)
   id · name ("Móvil Ana") · default_employee_id

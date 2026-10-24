@@ -59,7 +59,9 @@ fun ComanderaRaiz(vm: ComanderaViewModel) {
             when (p) {
                 PasoComandera.Cargando -> CargandoCaja(vm)
                 PasoComandera.Emparejar -> Emparejar(vm)
-                is PasoComandera.Esperando -> Centrado("Esperando a que el encargado acepte en la caja…")
+                is PasoComandera.Esperando -> Centrado(
+                    if (p.reintentando) "Sin conexión con la caja. Reintentando…" else "Esperando a que el encargado acepte en la caja…",
+                )
                 is PasoComandera.QuienEres -> QuienEres(p, vm)
                 is PasoComandera.Inicio -> Inicio(p, vm)
             }
