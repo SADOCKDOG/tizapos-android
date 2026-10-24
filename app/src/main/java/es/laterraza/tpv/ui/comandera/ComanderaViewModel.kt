@@ -125,11 +125,19 @@ class ComanderaViewModel(
         if (q.pin.isNotEmpty()) _paso.value = q.copy(pin = "")
     }
 
+    /** Desde el fallo de conexión: olvida el emparejamiento guardado y vuelve a pedir el QR (spec §7.4). */
+    fun emparejarDeNuevo() {
+        relanzar {
+            withContext(io) { servicio.olvidar() }
+            _paso.value = PasoComandera.Emparejar
+        }
+    }
+
     fun entrar() {
         val q = _paso.value as? PasoComandera.QuienEres ?: return
         val id = q.elegido ?: return
         val pin = q.pin
-        if (q.entrando || pin.isEmpty()) return
+        if (q.entrando || pin.length < ReglasPin.MINIMO) return
         // El PIN sale del estado en cuanto se envía, salga bien o mal.
         _paso.value = q.copy(pin = "", error = null, entrando = true)
         relanzar(

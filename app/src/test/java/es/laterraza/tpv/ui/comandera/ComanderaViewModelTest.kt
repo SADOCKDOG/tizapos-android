@@ -36,23 +36,35 @@ class ComanderaViewModelTest {
         var emparejado = false
         var estados = ArrayDeque(listOf("pendiente", "aceptado"))
         var consultasEstado = 0
+        var consultasComprobar = 0
+        var llamadasSesion = 0
+        var errorEmpleados: ErrorComandera? = null
+        var errorPedir: ErrorComandera? = null
         var errorSesion: ErrorComandera? = null
         var errorComprobar: ErrorComandera? = null
         var olvidado = false
         val empleadosDto = EmpleadosDto(listOf(EmpleadoDto("emp-encargado", "Encargado"), EmpleadoDto("emp-paco", "Paco")), "emp-paco")
         override fun emparejada() = emparejado
-        override suspend fun pedirEmparejamiento(qr: DatosQr, modelo: String) = "sol-1"
+        override suspend fun pedirEmparejamiento(qr: DatosQr, modelo: String): String {
+            errorPedir?.let { throw it }
+            return "sol-1"
+        }
         override suspend fun estadoEmparejamiento(qr: DatosQr, solicitudId: String): String {
             consultasEstado++
             return estados.removeFirst().also { if (it == "aceptado") emparejado = true }
         }
-        override suspend fun empleados() = empleadosDto
+        override suspend fun empleados(): EmpleadosDto {
+            errorEmpleados?.let { throw it }
+            return empleadosDto
+        }
         override suspend fun abrirSesion(empleadoId: String, pin: String): SesionDto {
+            llamadasSesion++
             errorSesion?.let { throw it }
             return SesionDto("ses-1", empleadoId, "Paco", 0L)
         }
         override suspend fun cerrarSesion(sesion: SesionDto) {}
         override suspend fun comprobar(sesion: SesionDto): YoDto {
+            consultasComprobar++
             errorComprobar?.let { throw it }
             return YoDto("dev-1", "Móvil", sesion.empleadoId, "Paco")
         }
@@ -180,6 +192,143 @@ class ComanderaViewModelTest {
         assertTrue(vm.paso.value is PasoComandera.Inicio)
         vm.cerrarSesion()
         assertEquals("", (vm.paso.value as PasoComandera.QuienEres).pin)
+    }
+
+    private fun entrarComoPaco() {
+        servicio.emparejado = true
+        "1234".forEach { vm.teclear(it) }
+        vm.entrar()
+        assertTrue(vm.paso.value is PasoComandera.Inicio)
+    }
+
+    @Test
+    fun `un PIN de menos de 4 cifras no se envía`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.emparejado = true
+        "123".forEach { vm.teclear(it) }
+        vm.entrar()
+        assertEquals(0, servicio.llamadasSesion)
+        assertEquals("123", (vm.paso.value as PasoComandera.QuienEres).pin)
+        vm.teclear('4')
+        vm.entrar()
+        assertEquals(1, servicio.llamadasSesion)
+        vm.cerrarSesion() // para la vigilancia: runTest no acaba con un bucle de delay vivo
+    }
+
+    @Test
+    fun `el PIN no pasa de 6 cifras ni admite letras`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.emparejado = true
+        "12a3456789".forEach { vm.teclear(it) }
+        assertEquals("123456", (vm.paso.value as PasoComandera.QuienEres).pin)
+    }
+
+    @Test
+    fun `emparejar de nuevo olvida y vuelve al QR`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.emparejado = true
+        servicio.errorEmpleados = ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+        vm.reintentar()
+        assertEquals(PasoComandera.Cargando, vm.paso.value)
+        assertEquals("Sin conexión con la caja", vm.mensaje.value)
+        vm.emparejarDeNuevo()
+        assertTrue(servicio.olvidado)
+        assertEquals(PasoComandera.Emparejar, vm.paso.value)
+    }
+
+    @Test
+    fun `un fallo al cargar los empleados se queda en cargando con el aviso`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.emparejado = true
+        servicio.errorEmpleados = ErrorComandera(TipoErrorComandera.CAJA_DISTINTA, "La caja no es la del QR: no se conecta")
+        assertEquals(PasoComandera.Cargando, vm.paso.value)
+        assertEquals("La caja no es la del QR: no se conecta", vm.mensaje.value)
+        servicio.errorEmpleados = null
+        vm.reintentar()
+        assertTrue(vm.paso.value is PasoComandera.QuienEres)
+    }
+
+    @Test
+    fun `sesión caducada al vigilar avisa y recarga la lista`() = runTest(UnconfinedTestDispatcher(programador)) {
+        entrarComoPaco()
+        servicio.errorComprobar = ErrorComandera(TipoErrorComandera.SESION, "La sesión ha caducado")
+        advanceTimeBy(30_001); runCurrent()
+        assertTrue(vm.paso.value is PasoComandera.QuienEres)
+        assertEquals("La sesión ha caducado", vm.mensaje.value)
+        val n = servicio.consultasComprobar
+        advanceTimeBy(90_000); runCurrent()
+        assertEquals(n, servicio.consultasComprobar)
+    }
+
+    @Test
+    fun `caja distinta al vigilar se trata como sin conexión y sigue comprobando`() = runTest(UnconfinedTestDispatcher(programador)) {
+        entrarComoPaco()
+        servicio.errorComprobar = ErrorComandera(TipoErrorComandera.CAJA_DISTINTA, "La caja no es la del QR: no se conecta")
+        advanceTimeBy(30_001); runCurrent()
+        assertEquals(false, (vm.paso.value as PasoComandera.Inicio).conectado)
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(2, servicio.consultasComprobar)
+        vm.cerrarSesion()
+    }
+
+    @Test
+    fun `tras cerrar sesión se deja de comprobar`() = runTest(UnconfinedTestDispatcher(programador)) {
+        entrarComoPaco()
+        advanceTimeBy(30_001); runCurrent()
+        assertEquals(1, servicio.consultasComprobar)
+        vm.cerrarSesion()
+        advanceTimeBy(120_000); runCurrent()
+        assertEquals(1, servicio.consultasComprobar)
+    }
+
+    @Test
+    fun `tras aceptar no se vuelve a preguntar`() = runTest(UnconfinedTestDispatcher(programador)) {
+        vm.leido(qrTexto)
+        advanceTimeBy(4_001); runCurrent()
+        assertTrue(vm.paso.value is PasoComandera.QuienEres)
+        assertEquals(2, servicio.consultasEstado)
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals(2, servicio.consultasEstado)
+    }
+
+    @Test
+    fun `reintentar durante la espera no deja sondeos duplicados`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.estados = ArrayDeque(List(20) { "pendiente" })
+        vm.leido(qrTexto)
+        vm.reintentar()
+        vm.reintentar()
+        advanceTimeBy(6_001); runCurrent()
+        assertEquals(0, servicio.consultasEstado)
+        assertEquals(PasoComandera.Emparejar, vm.paso.value)
+    }
+
+    @Test
+    fun `caducado vuelve a emparejar con su aviso`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.estados = ArrayDeque(listOf("caducado"))
+        vm.leido(qrTexto)
+        advanceTimeBy(2_001); runCurrent()
+        assertEquals(PasoComandera.Emparejar, vm.paso.value)
+        assertEquals("El código ha caducado: genera otro en la caja", vm.mensaje.value)
+    }
+
+    @Test
+    fun `revocado al entrar borra el emparejamiento y vuelve al QR`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.emparejado = true
+        servicio.errorSesion = ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja: hay que emparejarlo otra vez")
+        "1234".forEach { vm.teclear(it) }
+        vm.entrar()
+        assertTrue(servicio.olvidado)
+        assertEquals(PasoComandera.Emparejar, vm.paso.value)
+    }
+
+    @Test
+    fun `sin conexión al pedir el emparejamiento se queda en emparejar con el aviso`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.errorPedir = ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+        vm.leido(qrTexto)
+        assertEquals(PasoComandera.Emparejar, vm.paso.value)
+        assertEquals("Sin conexión con la caja", vm.mensaje.value)
+    }
+
+    @Test
+    fun `el fallo del escáner avisa`() = runTest(UnconfinedTestDispatcher(programador)) {
+        vm.falloEscaner()
+        assertEquals("No se ha podido abrir el escáner", vm.mensaje.value)
     }
 
     @Test

@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -24,6 +26,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.ui.core.MostrarMensaje
 
 @Composable
@@ -51,20 +57,41 @@ fun ComanderaRaiz(vm: ComanderaViewModel) {
     Scaffold(snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         Box(Modifier.padding(relleno).fillMaxSize().padding(16.dp)) {
             when (p) {
-                PasoComandera.Cargando -> Column(
-                    Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    CircularProgressIndicator()
-                    OutlinedButton(onClick = vm::reintentar) { Text("Reintentar") }
-                }
+                PasoComandera.Cargando -> CargandoCaja(vm)
                 PasoComandera.Emparejar -> Emparejar(vm)
                 is PasoComandera.Esperando -> Centrado("Esperando a que el encargado acepte en la caja…")
                 is PasoComandera.QuienEres -> QuienEres(p, vm)
                 is PasoComandera.Inicio -> Inicio(p, vm)
             }
         }
+    }
+}
+
+@Composable
+private fun CargandoCaja(vm: ComanderaViewModel) {
+    var confirmando by rememberSaveable { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator()
+        OutlinedButton(onClick = vm::reintentar) { Text("Reintentar") }
+        TextButton(onClick = { confirmando = true }) { Text("Emparejar de nuevo") }
+    }
+    if (confirmando) {
+        AlertDialog(
+            onDismissRequest = { confirmando = false },
+            title = { Text("¿Emparejar este móvil de nuevo?") },
+            text = { Text("Habrá que leer otra vez el QR en la caja.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmando = false
+                    vm.emparejarDeNuevo()
+                }) { Text("Emparejar de nuevo") }
+            },
+            dismissButton = { TextButton(onClick = { confirmando = false }) { Text("Cancelar") } },
+        )
     }
 }
 
@@ -128,7 +155,7 @@ private fun QuienEres(p: PasoComandera.QuienEres, vm: ComanderaViewModel) {
             OutlinedButton(onClick = { vm.teclear('0') }, modifier = Modifier.weight(1f).height(56.dp)) { Text("0") }
             Button(
                 onClick = vm::entrar,
-                enabled = p.elegido != null && p.pin.isNotEmpty() && !p.entrando,
+                enabled = p.elegido != null && p.pin.length >= ReglasPin.MINIMO && !p.entrando,
                 modifier = Modifier.weight(1f).height(56.dp),
             ) { Text("Entrar") }
         }
