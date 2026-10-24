@@ -133,8 +133,31 @@ class DispositivosGestionViewModelTest {
         vm.aceptar()
         assertEquals("No existe esa solicitud", vm.mensaje.value)
         assertEquals(emptyList<String>(), vm.estado.value.dispositivos.map { it.nombre })
-        vm.descartarMensaje()
+        assertNull(vm.estado.value.solicitud)
+        assertNull(vm.estado.value.qr)
+    }
+
+    @Test
+    fun `rechazar una solicitud caducada también la retira`() = runTest {
+        vm.emparejar()
+        vm.cambiarFormulario(vm.estado.value.formulario!!.copy(nombre = "Móvil"))
+        vm.generarQr()
+        pedir(DatosQr.leer(vm.estado.value.qr!!.texto)!!.codigo, "Xiaomi")
+        e.reloj.ts += 10 * 60_000L
+        e.sesion.abrir()
         vm.rechazar()
         assertEquals("No existe esa solicitud", vm.mensaje.value)
+        assertNull(vm.estado.value.solicitud)
+    }
+
+    @Test
+    fun `el texto del QR no sale en toString`() = runTest {
+        vm.emparejar()
+        vm.cambiarFormulario(vm.estado.value.formulario!!.copy(nombre = "Móvil"))
+        vm.generarQr()
+        val qr = vm.estado.value.qr!!
+        val codigo = DatosQr.leer(qr.texto)!!.codigo
+        assertFalse(qr.toString().contains(codigo))
+        assertFalse(vm.estado.value.toString().contains(codigo))
     }
 }

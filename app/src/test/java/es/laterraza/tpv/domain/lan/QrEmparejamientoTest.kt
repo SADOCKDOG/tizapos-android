@@ -16,6 +16,15 @@ class QrEmparejamientoTest {
     }
 
     @Test
+    fun `los caracteres que lo romperían se codifican`() {
+        val qr = DatosQr("mi tablet&co=1", 8443, huella, "a+b/c=d&é")
+        val texto = qr.texto()
+        assertEquals(1, texto.count { it == '?' })
+        assertEquals(3, texto.count { it == '&' })
+        assertEquals(qr, DatosQr.leer(texto))
+    }
+
+    @Test
     fun `lo que no es un QR de la caja no se lee`() {
         assertNull(DatosQr.leer("https://ejemplo.es"))
         assertNull(DatosQr.leer("terraza:1?h=192.168.1.10&p=0&f=$huella&c=x"))

@@ -46,7 +46,9 @@ data class FormularioEmparejar(val nombre: String = "", val empleadoId: String, 
 
 data class EdicionDispositivo(val dispositivo: Dispositivo, val nombre: String, val empleadoId: String, val errores: List<ErrorCampo> = emptyList())
 
-data class QrMostrado(val texto: String, val expiraTs: Long)
+data class QrMostrado(val texto: String, val expiraTs: Long) {
+    override fun toString() = "QrMostrado(texto=***, expiraTs=$expiraTs)"
+}
 
 data class VistaDispositivos(
     val dispositivos: List<Dispositivo> = emptyList(),
@@ -65,7 +67,9 @@ private data class LocalDispositivos(
     val qrTexto: String? = null,
     val edicion: EdicionDispositivo? = null,
     val revocando: Dispositivo? = null,
-)
+) {
+    override fun toString() = "LocalDispositivos(formulario=$formulario, qrTexto=${if (qrTexto == null) "null" else "***"}, edicion=$edicion, revocando=$revocando)"
+}
 
 class DispositivosGestionViewModel(private val casos: CasosDispositivos) : VistaModeloBase() {
 
@@ -134,18 +138,32 @@ class DispositivosGestionViewModel(private val casos: CasosDispositivos) : Vista
     fun aceptar() {
         val s = estado.value.solicitud ?: return
         una {
-            casos.aceptar(s.id)
-            local.update { it.copy(qrTexto = null) }
-            avisar("«${s.nombre}» emparejada")
+            try {
+                casos.aceptar(s.id)
+                local.update { it.copy(qrTexto = null) }
+                avisar("«${s.nombre}» emparejada")
+            } catch (e: ErrorCuenta.NoEncontrado) {
+                // La solicitud ya no se puede reclamar (caducó o la tiene otra llamada): se retira para no dejar el diálogo.
+                casos.emparejamientos.cancelar()
+                local.update { it.copy(qrTexto = null) }
+                avisar(e.message ?: "Esa solicitud ya no existe")
+            }
         }
     }
 
     fun rechazar() {
         val s = estado.value.solicitud ?: return
         una {
-            casos.rechazar(s.id)
-            local.update { it.copy(qrTexto = null) }
-            avisar("Emparejamiento rechazado")
+            try {
+                casos.rechazar(s.id)
+                local.update { it.copy(qrTexto = null) }
+                avisar("Emparejamiento rechazado")
+            } catch (e: ErrorCuenta.NoEncontrado) {
+                // La solicitud ya no se puede reclamar (caducó o la tiene otra llamada): se retira para no dejar el diálogo.
+                casos.emparejamientos.cancelar()
+                local.update { it.copy(qrTexto = null) }
+                avisar(e.message ?: "Esa solicitud ya no existe")
+            }
         }
     }
 
