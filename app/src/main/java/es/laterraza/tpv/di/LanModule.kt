@@ -6,9 +6,11 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.application.lan.Secretos
 import es.laterraza.tpv.data.gestion.CifradorKeystore
 import es.laterraza.tpv.data.lan.AlmacenClaveAndroid
 import es.laterraza.tpv.data.lan.CertificadoLan
+import es.laterraza.tpv.data.lan.SecretosSeguros
 import es.laterraza.tpv.data.lan.ServidorLan
 import java.io.File
 import javax.inject.Singleton
@@ -27,4 +29,7 @@ object LanModule {
     @Provides
     @Singleton
     fun servidor(certificado: CertificadoLan): ServidorLan = ServidorLan(certificado)
+
+    @Provides
+    fun secretos(): Secretos = SecretosSeguros()
 }

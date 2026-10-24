@@ -27,6 +27,9 @@ import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.MarcarAgotado
 import es.laterraza.tpv.application.gestion.QuitarAgotado
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.lan.Emparejamientos
+import es.laterraza.tpv.application.lan.Secretos
+import es.laterraza.tpv.application.lan.SesionesLan
 import es.laterraza.tpv.application.personal.AltaEmpleado
 import es.laterraza.tpv.application.personal.BajaEmpleado
 import es.laterraza.tpv.application.personal.CambiarPinEmpleado
@@ -517,6 +520,12 @@ class FakeDispositivos : DispositivosRepository {
     }
 }
 
+/** «secreto-1», «secreto-2»…: predecibles para los tests. */
+class FakeSecretos : Secretos {
+    private var n = 0
+    override fun nuevo(bytes: Int) = "secreto-${++n}"
+}
+
 /** Todos los casos de uso cableados con los fakes, como lo hará Hilt con Room. */
 class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val tx = FakeTransaccion()
@@ -537,6 +546,9 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val empleados = FakeEmpleados()
     val codificadorPin = FakeCodificadorPin()
     val dispositivos = FakeDispositivos()
+    val secretos = FakeSecretos()
+    val emparejamientos = Emparejamientos()
+    val sesionesLan = SesionesLan()
     val trabajos = FakeTrabajos()
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
     val impresoras = FakeImpresoras()
