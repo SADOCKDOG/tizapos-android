@@ -4,8 +4,9 @@ import android.app.Application
 import android.util.Log
 import dagger.hilt.android.HiltAndroidApp
 import es.laterraza.tpv.application.impresion.ColaImpresion
+import es.laterraza.tpv.data.lan.CasosLan
 import es.laterraza.tpv.data.lan.ServidorLan
-import es.laterraza.tpv.data.lan.moduloPing
+import es.laterraza.tpv.data.lan.moduloLan
 import es.laterraza.tpv.data.seed.Inicializador
 import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
 import javax.inject.Inject
@@ -39,6 +40,9 @@ class LaTerrazaApp : Application() {
     @Inject
     lateinit var servidor: Provider<ServidorLan>
 
+    @Inject
+    lateinit var casosLan: Provider<CasosLan>
+
     /** Vive lo que vive el proceso: la Application no se destruye antes. */
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -71,7 +75,7 @@ class LaTerrazaApp : Application() {
             }
             launch {
                 try {
-                    servidor.get().arrancar { moduloPing() }
+                    servidor.get().arrancar { moduloLan(casosLan.get()) }
                 } catch (e: Throwable) {
                     if (e is CancellationException) throw e
                     Log.e("ServidorLan", "No se ha podido arrancar el servidor de comanderas", e)

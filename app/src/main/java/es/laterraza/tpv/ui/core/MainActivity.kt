@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import es.laterraza.tpv.ui.core.gestion.GestionViewModel
 import es.laterraza.tpv.ui.core.gestion.Pestana
 import es.laterraza.tpv.ui.core.gestion.RegistroViewModel
 import es.laterraza.tpv.ui.core.gestion.SalaGestionViewModel
+import es.laterraza.tpv.ServicioCore
 import es.laterraza.tpv.ui.core.sala.SalaPantalla
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
 import es.laterraza.tpv.ui.core.ticket.TicketPantalla
@@ -101,6 +103,7 @@ class MainActivity : ComponentActivity() {
     /** Se compone cuando la base ya está abierta; los ViewModel sobreviven a los giros. */
     @Composable
     private fun Core(casos: CasosCore) {
+        LaunchedEffect(Unit) { ServicioCore.arrancar(applicationContext) }
         val navegacion = remember { vistaModelo { Navegacion() } }
         val sala = remember {
             vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra, casos.gestion.consultarEmisor, casos.abrirCajon, casos.trabajos) }
@@ -146,7 +149,7 @@ class MainActivity : ComponentActivity() {
 
         when (val d = destino) {
             Destino.Sala -> SalaPantalla(
-                sala, impresion, casos.reloj,
+                sala, impresion, casos.infoServidor.estado, casos.reloj,
                 alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) },
                 alTickets = {
                     tickets.entrar()
