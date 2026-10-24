@@ -26,7 +26,9 @@ const val DURACION_SESION_MS = 12 * 60 * 60_000L
 /** El último contacto de un móvil se apunta como mucho una vez por minuto. */
 private const val CONTACTO_CADA_MS = 60_000L
 
-data class SesionLan(val token: String, val dispositivoId: String, val empleadoId: String, val expiraTs: Long)
+data class SesionLan(val token: String, val dispositivoId: String, val empleadoId: String, val expiraTs: Long) {
+    override fun toString() = "SesionLan(token=***, dispositivoId=$dispositivoId, empleadoId=$empleadoId, expiraTs=$expiraTs)"
+}
 
 /**
  * Sesiones de empleado abiertas en comanderas y fallos de PIN por empleado.

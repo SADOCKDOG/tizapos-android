@@ -26,14 +26,20 @@ import kotlinx.coroutines.flow.asStateFlow
 const val VIGENCIA_EMPAREJAMIENTO_MS = 5 * 60_000L
 
 /** Lo que muestra el QR del Core, salvo la dirección y la huella, que pone el servidor. */
-data class Invitacion(val codigo: String, val nombre: String, val empleadoId: String, val expiraTs: Long)
+data class Invitacion(val codigo: String, val nombre: String, val empleadoId: String, val expiraTs: Long) {
+    override fun toString() = "Invitacion(codigo=***, nombre=$nombre, empleadoId=$empleadoId, expiraTs=$expiraTs)"
+}
 
 /** Un móvil que ha leído el QR y espera el «Aceptar». */
-data class Solicitud(val id: String, val codigo: String, val nombre: String, val empleadoId: String, val modelo: String, val expiraTs: Long)
+data class Solicitud(val id: String, val codigo: String, val nombre: String, val empleadoId: String, val modelo: String, val expiraTs: Long) {
+    override fun toString() = "Solicitud(id=$id, codigo=***, nombre=$nombre, empleadoId=$empleadoId, modelo=$modelo, expiraTs=$expiraTs)"
+}
 
 sealed interface EstadoEmparejamiento {
     data object Pendiente : EstadoEmparejamiento
-    data class Aceptado(val dispositivoId: String, val token: String) : EstadoEmparejamiento
+    data class Aceptado(val dispositivoId: String, val token: String) : EstadoEmparejamiento {
+        override fun toString() = "Aceptado(dispositivoId=$dispositivoId, token=***)"
+    }
     data object Rechazado : EstadoEmparejamiento
     data object Caducado : EstadoEmparejamiento
 }
@@ -52,8 +58,11 @@ class Emparejamientos @Inject constructor() {
     private val _solicitud = MutableStateFlow<Solicitud?>(null)
     val solicitud: StateFlow<Solicitud?> = _solicitud.asStateFlow()
 
-    /** Resultado de cada solicitud resuelta, con su código; se entrega una vez. */
-    private val resueltas = HashMap<String, Pair<String, EstadoEmparejamiento>>()
+    /** Resultado de cada solicitud resuelta: código, estado y hasta cuándo se guarda; se entrega una vez. */
+    private val resueltas = HashMap<String, Triple<String, EstadoEmparejamiento, Long>>()
+
+    /** Solicitud que un «Aceptar» o «Rechazar» ya ha reclamado y está terminando. */
+    private var reclamada: String? = null
 
     internal fun invitar(i: Invitacion) = synchronized(cerrojo) {
         _invitacion.value = i
@@ -74,27 +83,38 @@ class Emparejamientos @Inject constructor() {
     }
 
     internal fun estado(id: String, codigo: String, ahora: Long): EstadoEmparejamiento = synchronized(cerrojo) {
-        resueltas[id]?.let { (c, e) ->
-            if (!iguales(c, codigo)) throw ErrorLan.CodigoCaducado()
+        val propia = resueltas[id]
+        resueltas.values.removeAll { it.third <= ahora }
+        if (propia != null) {
+            if (!iguales(propia.first, codigo)) throw ErrorLan.CodigoCaducado()
             resueltas.remove(id)
-            return e
+            return if (propia.third <= ahora) EstadoEmparejamiento.Caducado else propia.second
         }
         val s = _solicitud.value?.takeIf { it.id == id && iguales(it.codigo, codigo) } ?: throw ErrorLan.CodigoCaducado()
-        if (ahora >= s.expiraTs) {
+        if (ahora >= s.expiraTs && reclamada != id) {
             _solicitud.value = null
             return EstadoEmparejamiento.Caducado
         }
         EstadoEmparejamiento.Pendiente
     }
 
-    internal fun pendiente(id: String, ahora: Long): Solicitud? = synchronized(cerrojo) {
-        _solicitud.value?.takeIf { it.id == id && ahora < it.expiraTs }
+    /**
+     * Reclama la solicitud para aceptarla o rechazarla: solo una llamada lo consigue.
+     * Devuelve null si ya no existe, ha caducado o ya la tiene otra llamada.
+     */
+    internal fun reclamar(id: String, ahora: Long): Solicitud? = synchronized(cerrojo) {
+        val s = _solicitud.value?.takeIf { it.id == id && ahora < it.expiraTs && reclamada != id } ?: return null
+        reclamada = id
+        s
     }
 
-    internal fun resolver(id: String, estado: EstadoEmparejamiento) = synchronized(cerrojo) {
+    /** Cierra una solicitud reclamada con su resultado. */
+    internal fun resolver(id: String, estado: EstadoEmparejamiento, ahora: Long) = synchronized(cerrojo) {
+        if (reclamada != id) return
         val s = _solicitud.value?.takeIf { it.id == id } ?: return
-        resueltas[id] = s.codigo to estado
+        resueltas[id] = Triple(s.codigo, estado, ahora + VIGENCIA_EMPAREJAMIENTO_MS)
         _solicitud.value = null
+        reclamada = null
     }
 }
 
@@ -145,16 +165,22 @@ class AceptarEmparejamiento @Inject constructor(
     suspend operator fun invoke(solicitudId: String): Dispositivo {
         exigirEncargado(sesion, "emparejar comanderas")
         val ahora = reloj.ahora()
-        val s = emparejamientos.pendiente(solicitudId, ahora) ?: throw ErrorCuenta.NoEncontrado("esa solicitud")
+        val s = emparejamientos.reclamar(solicitudId, ahora) ?: throw ErrorCuenta.NoEncontrado("esa solicitud")
         val token = secretos.nuevo(32)
         val d = Dispositivo(ids.nuevo(), s.nombre, s.empleadoId, ahora)
-        tx.ejecutar {
-            dispositivos.insertar(d, sha256(token))
-            auditoria.registrar(
-                nuevoEvento(ids, ahora, sesion.actor(), TipoEvento.DISPOSITIVO_EMPAREJADO, TipoEntidad.DISPOSITIVO, d.id, mapOf("nombre" to d.nombre, "modelo" to s.modelo)),
-            )
+        try {
+            tx.ejecutar {
+                dispositivos.insertar(d, sha256(token))
+                auditoria.registrar(
+                    nuevoEvento(ids, ahora, sesion.actor(), TipoEvento.DISPOSITIVO_EMPAREJADO, TipoEntidad.DISPOSITIVO, d.id, mapOf("nombre" to d.nombre, "modelo" to s.modelo)),
+                )
+            }
+        } catch (e: Throwable) {
+            // La solicitud ya no se puede aceptar: el móvil debe pedir un código nuevo.
+            emparejamientos.resolver(solicitudId, EstadoEmparejamiento.Caducado, ahora)
+            throw e
         }
-        emparejamientos.resolver(solicitudId, EstadoEmparejamiento.Aceptado(d.id, token))
+        emparejamientos.resolver(solicitudId, EstadoEmparejamiento.Aceptado(d.id, token), ahora)
         return d
     }
 }
@@ -169,10 +195,15 @@ class RechazarEmparejamiento @Inject constructor(
     suspend operator fun invoke(solicitudId: String) {
         exigirEncargado(sesion, "emparejar comanderas")
         val ahora = reloj.ahora()
-        val s = emparejamientos.pendiente(solicitudId, ahora) ?: return
-        emparejamientos.resolver(solicitudId, EstadoEmparejamiento.Rechazado)
-        auditoria.registrar(
-            nuevoEvento(ids, ahora, sesion.actor(), TipoEvento.EMPAREJAMIENTO_RECHAZADO, TipoEntidad.DISPOSITIVO, solicitudId, mapOf("nombre" to s.nombre, "modelo" to s.modelo)),
-        )
+        val s = emparejamientos.reclamar(solicitudId, ahora) ?: throw ErrorCuenta.NoEncontrado("esa solicitud")
+        try {
+            auditoria.registrar(
+                nuevoEvento(ids, ahora, sesion.actor(), TipoEvento.EMPAREJAMIENTO_RECHAZADO, TipoEntidad.DISPOSITIVO, solicitudId, mapOf("nombre" to s.nombre, "modelo" to s.modelo)),
+            )
+        } catch (e: Throwable) {
+            emparejamientos.resolver(solicitudId, EstadoEmparejamiento.Caducado, ahora)
+            throw e
+        }
+        emparejamientos.resolver(solicitudId, EstadoEmparejamiento.Rechazado, ahora)
     }
 }

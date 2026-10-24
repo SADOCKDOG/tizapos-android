@@ -81,4 +81,60 @@ class EmparejamientoTest {
         e.sesion.cerrar()
         esperaError<ErrorCuenta.SinPermiso> { crear("Móvil", "emp-encargado") }
     }
+
+    @Test
+    fun `dos aceptar seguidos crean un solo dispositivo y un solo evento`() = runTest {
+        val inv = crear("Móvil", "emp-encargado")
+        val id = pedir(inv.codigo, "Modelo")
+        aceptar(id)
+        esperaError<ErrorCuenta.NoEncontrado> { aceptar(id) }
+        assertEquals(1, e.dispositivos.flujo.value.size)
+        assertEquals(1, e.auditoria.eventos.count { it.tipo == TipoEvento.DISPOSITIVO_EMPAREJADO })
+    }
+
+    @Test
+    fun `solo una llamada consigue reclamar la solicitud`() = runTest {
+        val inv = crear("Móvil", "emp-encargado")
+        val id = pedir(inv.codigo, "Modelo")
+        assertTrue(e.emparejamientos.reclamar(id, e.reloj.ahora()) != null)
+        assertNull(e.emparejamientos.reclamar(id, e.reloj.ahora()))
+        esperaError<ErrorCuenta.NoEncontrado> { aceptar(id) }
+        assertTrue(e.dispositivos.flujo.value.isEmpty())
+    }
+
+    @Test
+    fun `aceptar después de rechazar falla y no crea dispositivo`() = runTest {
+        val inv = crear("Móvil", "emp-encargado")
+        val id = pedir(inv.codigo, "Modelo")
+        rechazar(id)
+        esperaError<ErrorCuenta.NoEncontrado> { aceptar(id) }
+        assertTrue(e.dispositivos.flujo.value.isEmpty())
+        assertEquals(0, e.auditoria.eventos.count { it.tipo == TipoEvento.DISPOSITIVO_EMPAREJADO })
+        assertEquals(EstadoEmparejamiento.Rechazado, consultar(id, inv.codigo))
+    }
+
+    @Test
+    fun `el resultado que el móvil no recoge caduca y el dispositivo sigue`() = runTest {
+        val inv = crear("Móvil", "emp-encargado")
+        val id = pedir(inv.codigo, "Modelo")
+        val d = aceptar(id)
+        e.reloj.ts = Ejemplos.T0 + VIGENCIA_EMPAREJAMIENTO_MS
+        assertEquals(EstadoEmparejamiento.Caducado, consultar(id, inv.codigo))
+        assertEquals(listOf(d.id), e.dispositivos.flujo.value.map { it.id })
+        assertTrue(e.dispositivos.flujo.value.single().activo)
+    }
+
+    @Test
+    fun `toString no deja ver códigos ni tokens`() = runTest {
+        val inv = crear("Móvil", "emp-encargado")
+        val id = pedir(inv.codigo, "Modelo")
+        val sol = e.emparejamientos.solicitud.value!!
+        aceptar(id)
+        val aceptado = consultar(id, inv.codigo) as EstadoEmparejamiento.Aceptado
+        val sesion = SesionLan("token-sesion-raro", "dev-1", "emp-encargado", 1L)
+        assertTrue(inv.codigo !in inv.toString() && "codigo=***" in inv.toString())
+        assertTrue(inv.codigo !in sol.toString() && "codigo=***" in sol.toString())
+        assertTrue(aceptado.token !in aceptado.toString() && "token=***" in aceptado.toString())
+        assertTrue("token-sesion-raro" !in sesion.toString() && "token=***" in sesion.toString())
+    }
 }
