@@ -90,7 +90,9 @@ class SesionesLanTest {
         val paco = e.personal.alta("Paco", "1234", "1234")
         val s = abrir(d, paco, "1234")
         esperaError<ErrorLan.SesionCaducada> { validar(otro, s.token) }
-        cerrar(s.token)
+        cerrar(otro, s.token)
+        validar(d, s.token) // El otro móvil no la cierra.
+        cerrar(d, s.token)
         esperaError<ErrorLan.SesionCaducada> { validar(d, s.token) }
     }
 }

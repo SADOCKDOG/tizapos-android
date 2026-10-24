@@ -22,18 +22,26 @@ class ServicioCore : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val gestor = getSystemService(NotificationManager::class.java)
-        gestor.createNotificationChannel(NotificationChannel(CANAL, "Servidor de comanderas", NotificationManager.IMPORTANCE_LOW))
-        val aviso = Notification.Builder(this, CANAL)
-            .setContentTitle("La Terraza")
-            .setContentText("Atendiendo comanderas")
-            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setOngoing(true)
-            .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(ID, aviso, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(ID, aviso)
+        // Si Android no deja pasar a primer plano, la caja sigue como estaba: nunca debe caer por este servicio.
+        try {
+            val gestor = getSystemService(NotificationManager::class.java)
+            gestor.createNotificationChannel(NotificationChannel(CANAL, "Servidor de comanderas", NotificationManager.IMPORTANCE_LOW))
+            val aviso = Notification.Builder(this, CANAL)
+                .setContentTitle("La Terraza")
+                .setContentText("Atendiendo comanderas")
+                .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+                .setOngoing(true)
+                .build()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(ID, aviso, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(ID, aviso)
+            }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            Log.w("ServicioCore", "No se ha podido pasar a primer plano", e)
+            stopSelf()
+            return START_NOT_STICKY
         }
         return START_STICKY
     }

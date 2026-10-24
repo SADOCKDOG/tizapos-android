@@ -23,15 +23,17 @@ import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
-import io.ktor.server.request.receive
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
+import io.ktor.utils.io.readRemaining
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.io.readByteArray
 import kotlinx.serialization.SerializationException
 
 /** Lo que las rutas necesitan. Las reglas están en los casos de uso: aquí no hay ninguna. */
@@ -48,6 +50,21 @@ class CasosLan @Inject constructor(
     suspend fun nombreDe(empleadoId: String): String = repoEmpleados.empleado(empleadoId)?.nombre ?: empleadoId
 }
 
+/** Las peticiones de la API local son diminutas; más de esto no es de una comandera. */
+private const val LIMITE_CUERPO = 4 * 1024
+
+private class CuerpoDemasiadoGrande : Exception("La petición es demasiado grande")
+
+/**
+ * Lee el cuerpo con tope antes de deserializar (también si llega troceado, sin
+ * `Content-Length`): `POST /pair` no lleva token y no puede llenar la memoria de la caja.
+ */
+private suspend inline fun <reified T> ApplicationCall.recibir(): T {
+    val bytes = receiveChannel().readRemaining(LIMITE_CUERPO + 1L).readByteArray()
+    if (bytes.size > LIMITE_CUERPO) throw CuerpoDemasiadoGrande()
+    return JSON_LAN.decodeFromString<T>(bytes.decodeToString())
+}
+
 private val BLOQUEADO = HttpStatusCode(423, "Locked")
 
 private fun respuestaDe(e: Throwable): Triple<HttpStatusCode, String, String> = when (e) {
@@ -59,6 +76,7 @@ private fun respuestaDe(e: Throwable): Triple<HttpStatusCode, String, String> = 
     is ErrorCuenta.NoEncontrado -> Triple(HttpStatusCode.NotFound, "no_encontrado", e.message.orEmpty())
     is ErrorCuenta.DatosNoValidos -> Triple(HttpStatusCode.BadRequest, "datos", e.errores.joinToString(". ") { it.texto })
     is ErrorCuenta -> Triple(HttpStatusCode.Conflict, "conflicto", e.message.orEmpty())
+    is CuerpoDemasiadoGrande -> Triple(HttpStatusCode.PayloadTooLarge, "peticion", "Petición demasiado grande")
     is BadRequestException, is ContentTransformationException, is SerializationException ->
         Triple(HttpStatusCode.BadRequest, "peticion", "Petición no válida")
     else -> Triple(HttpStatusCode.InternalServerError, "interno", "Error en la caja: inténtalo de nuevo")
@@ -85,7 +103,7 @@ fun Application.moduloLan(casos: CasosLan) {
             get("/ping") { call.respond(OkDto()) }
 
             post("/pair") {
-                val p = call.receive<PedirEmparejamientoDto>()
+                val p = call.recibir<PedirEmparejamientoDto>()
                 call.respond(SolicitudDto(casos.pedir(p.codigo, p.modelo)))
             }
             get("/pair/{id}") {
@@ -106,13 +124,13 @@ fun Application.moduloLan(casos: CasosLan) {
             }
             post("/session") {
                 val d = call.dispositivo(casos)
-                val p = call.receive<PedirSesionDto>()
+                val p = call.recibir<PedirSesionDto>()
                 val s = casos.abrirSesion(d, p.empleadoId, p.pin)
                 call.respond(SesionDto(s.token, s.empleadoId, casos.nombreDe(s.empleadoId), s.expiraTs))
             }
             delete("/session") {
-                call.dispositivo(casos)
-                casos.cerrarSesion(call.request.headers[CABECERA_SESION])
+                val d = call.dispositivo(casos)
+                casos.cerrarSesion(d, call.request.headers[CABECERA_SESION])
                 call.respond(OkDto())
             }
             get("/me") {

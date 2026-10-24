@@ -21,9 +21,11 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.utils.io.ByteReadChannel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -150,5 +152,52 @@ class RutasLanTest {
         }
         assertEquals(HttpStatusCode.BadRequest, r.status)
         assertEquals("peticion", JSON_LAN.decodeFromString(ErrorDto.serializer(), r.bodyAsText()).error)
+    }
+
+    @Test
+    fun `un cuerpo demasiado grande es 413`() = prueba {
+        val grande = """{"codigo":"${"a".repeat(5_000)}","modelo":"Xiaomi"}"""
+        val r = client.post("/lan/v1/pair") {
+            contentType(ContentType.Application.Json)
+            setBody(grande)
+        }
+        assertEquals(HttpStatusCode.PayloadTooLarge, r.status)
+        assertEquals("peticion", JSON_LAN.decodeFromString(ErrorDto.serializer(), r.bodyAsText()).error)
+    }
+
+    @Test
+    fun `un cuerpo troceado sin longitud también se limita`() = prueba {
+        val bytes = """{"codigo":"${"a".repeat(5_000)}","modelo":"Xiaomi"}""".toByteArray()
+        val r = client.post("/lan/v1/pair") {
+            setBody(object : OutgoingContent.ReadChannelContent() {
+                override val contentType = ContentType.Application.Json
+                override fun readFrom(): ByteReadChannel = ByteReadChannel(bytes)
+            })
+        }
+        assertEquals(HttpStatusCode.PayloadTooLarge, r.status)
+    }
+
+    @Test
+    fun `un dispositivo no cierra la sesión de otro`() = prueba {
+        val token = conMovil()
+        e.dispositivos.insertar(Dispositivo("dev-2", "Otro móvil", "emp-encargado", Ejemplos.T0), sha256("token-2"))
+        val paco = e.personal.alta("Paco", "1234", "1234")
+        val sesion = JSON_LAN.decodeFromString(
+            SesionDto.serializer(),
+            client.post("/lan/v1/session") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody("""{"empleadoId":"$paco","pin":"1234"}""")
+            }.bodyAsText(),
+        )
+        client.delete("/lan/v1/session") {
+            header(HttpHeaders.Authorization, "Bearer token-2")
+            header(CABECERA_SESION, sesion.token)
+        }
+        val sigue = client.get("/lan/v1/me") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            header(CABECERA_SESION, sesion.token)
+        }
+        assertEquals(HttpStatusCode.OK, sigue.status)
     }
 }

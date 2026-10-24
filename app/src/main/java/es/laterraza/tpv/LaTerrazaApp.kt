@@ -6,6 +6,7 @@ import dagger.hilt.android.HiltAndroidApp
 import es.laterraza.tpv.application.impresion.ColaImpresion
 import es.laterraza.tpv.data.lan.CasosLan
 import es.laterraza.tpv.data.lan.ServidorLan
+import es.laterraza.tpv.data.lan.arrancarConReintentos
 import es.laterraza.tpv.data.lan.moduloLan
 import es.laterraza.tpv.data.seed.Inicializador
 import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
@@ -74,12 +75,10 @@ class LaTerrazaApp : Application() {
                 return@launch // Ya está en el registro.
             }
             launch {
-                try {
-                    servidor.get().arrancar { moduloLan(casosLan.get()) }
-                } catch (e: Throwable) {
-                    if (e is CancellationException) throw e
-                    Log.e("ServidorLan", "No se ha podido arrancar el servidor de comanderas", e)
-                }
+                // Spec §6.3: si no se levanta, se reintenta con espera creciente.
+                arrancarConReintentos(
+                    alFallar = { e -> Log.e("ServidorLan", "No se ha podido arrancar el servidor de comanderas; se reintenta", e) },
+                ) { servidor.get().arrancar { moduloLan(casosLan.get()) } }
             }
             launch {
                 try {

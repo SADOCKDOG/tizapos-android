@@ -121,8 +121,10 @@ class ValidarSesion @Inject constructor(
     }
 }
 
+/** Cierra la sesión del token solo si es de este dispositivo. */
 class CerrarSesionEmpleado @Inject constructor(private val sesiones: SesionesLan) {
-    operator fun invoke(token: String?) {
-        token?.let { sesiones.sesiones.remove(it) }
+    operator fun invoke(dispositivo: Dispositivo, token: String?) {
+        val s = token?.let { sesiones.sesiones[it] } ?: return
+        if (s.dispositivoId == dispositivo.id) sesiones.sesiones.remove(s.token, s)
     }
 }
