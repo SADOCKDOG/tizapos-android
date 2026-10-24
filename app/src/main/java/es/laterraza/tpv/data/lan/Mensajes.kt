@@ -17,19 +17,27 @@ const val CABECERA_CODIGO = "X-Codigo"
 
 @Serializable data class ErrorDto(val error: String, val mensaje: String)
 
-@Serializable data class PedirEmparejamientoDto(val codigo: String, val modelo: String)
+@Serializable data class PedirEmparejamientoDto(val codigo: String, val modelo: String) {
+    override fun toString() = "PedirEmparejamientoDto(codigo=***, modelo=$modelo)"
+}
 
 @Serializable data class SolicitudDto(val solicitudId: String)
 
 /** `estado`: «pendiente», «aceptado», «rechazado» o «caducado». */
-@Serializable data class EstadoEmparejamientoDto(val estado: String, val dispositivoId: String? = null, val token: String? = null)
+@Serializable data class EstadoEmparejamientoDto(val estado: String, val dispositivoId: String? = null, val token: String? = null) {
+    override fun toString() = "EstadoEmparejamientoDto(estado=$estado, dispositivoId=$dispositivoId, token=${if (token == null) "null" else "***"})"
+}
 
 @Serializable data class EmpleadoDto(val id: String, val nombre: String)
 
 @Serializable data class EmpleadosDto(val empleados: List<EmpleadoDto>, val porDefectoId: String)
 
-@Serializable data class PedirSesionDto(val empleadoId: String, val pin: String)
+@Serializable data class PedirSesionDto(val empleadoId: String, val pin: String) {
+    override fun toString() = "PedirSesionDto(empleadoId=$empleadoId, pin=***)"
+}
 
-@Serializable data class SesionDto(val token: String, val empleadoId: String, val nombre: String, val expiraTs: Long)
+@Serializable data class SesionDto(val token: String, val empleadoId: String, val nombre: String, val expiraTs: Long) {
+    override fun toString() = "SesionDto(token=***, empleadoId=$empleadoId, nombre=$nombre, expiraTs=$expiraTs)"
+}
 
 @Serializable data class YoDto(val dispositivoId: String, val dispositivo: String, val empleadoId: String, val empleado: String)
