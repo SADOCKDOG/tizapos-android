@@ -19,25 +19,77 @@ Servidor **Ktor (Netty)** dentro de la app del Core. Decisión y motivos en el
 
 ## Descubrimiento y transporte
 
-- El Core se anuncia por **NSD/mDNS**; si no aparece, la comandera usa la **IP fija**
-  configurada.
-- **TLS** con el certificado del Core **fijado** en la comandera durante el
-  emparejamiento. Nada viaja en claro por el Wi-Fi.
-- Peticiones HTTP para las órdenes y un **WebSocket** para los eventos en vivo.
+Puerto **8443**, solo HTTPS. En la entrega 1 la comandera usa la IP que viene en el
+QR; el NSD llega en la entrega 4.
+
+- El Core se anunciará por **NSD/mDNS**; si no aparece, la comandera usará la **IP
+  fija** configurada.
+- **TLS** con un certificado **autofirmado EC P-256** que genera el Core. La
+  comandera lo **fija por huella SHA-256** (la que viene en el QR) durante el
+  emparejamiento: solo confía en ese certificado. Nada viaja en claro por el Wi-Fi.
+- Servidor **Ktor sobre Netty**, dentro del servicio del Core. Si no consigue
+  arrancar (puerto ocupado, certificado roto) o se cae, reintenta con espera
+  creciente: 5 s, 15 s, 30 s y después cada 60 s.
+- Peticiones HTTP para las órdenes y un **WebSocket** para los eventos en vivo
+  (estos dos, en las entregas siguientes).
 
 ## Emparejamiento
 
 ```
-1. El gerente pulsa "Emparejar dispositivo" en el Core → muestra un QR
-   (dirección del Core, huella del certificado, código de un solo uso)
-2. La comandera lee el QR y envía su identificador
-3. El gerente confirma con su PIN en el Core
-4. El Core devuelve un token de dispositivo; la comandera lo guarda cifrado
-   con el Android Keystore
+1. El gerente pulsa "Emparejar comandera" en el Core y elige el empleado por
+   defecto → muestra un QR con la dirección del Core, la huella de su
+   certificado y un código de un solo uso
+2. La comandera lee el QR y envía el código y su modelo (POST /pair)
+3. El Core muestra la solicitud y el gerente pulsa "Aceptar" (o "Rechazar")
+4. La comandera consulta el estado (GET /pair/{id}, con el código en X-Codigo)
+5. Al aceptarse, el Core devuelve una sola vez el id y el token del dispositivo
+6. La comandera guarda el token cifrado con el Android Keystore
 ```
+
+El QR es texto plano, `terraza:1?h=<ip>&p=<puerto>&f=<huella>&c=<código>`, con los
+valores codificados como URL. El código vale **5 minutos** y es de **un solo uso**.
+El Core guarda solo el **SHA-256 del token**, nunca el token.
 
 El token identifica **el dispositivo**; el **PIN** identifica al empleado que lo
 usa. Revocar el dispositivo en el Core invalida el token al instante.
+
+## Rutas de la entrega 1
+
+Todas bajo `/lan/v1`. Las que piden dispositivo llevan `Authorization: Bearer
+<token-del-dispositivo>`; las que piden sesión, además `X-Sesion: <token-de-sesión>`.
+
+| Ruta | Autenticación | Para qué |
+|---|---|---|
+| `GET /ping` | Ninguna | Comprobar que la caja responde: `{"ok":true}` |
+| `POST /pair` | Código del QR en el cuerpo | Pedir el emparejamiento: `{codigo, modelo}` → `{solicitudId}` |
+| `GET /pair/{id}` | Cabecera `X-Codigo` | Estado: `pendiente`, `aceptado` (con `dispositivoId` y `token`), `rechazado` o `caducado` |
+| `GET /employees` | Dispositivo | Empleados activos y el empleado por defecto del dispositivo |
+| `POST /session` | Dispositivo | Abrir sesión con PIN: `{empleadoId, pin}` → `{token, empleadoId, nombre, expiraTs}` |
+| `DELETE /session` | Dispositivo + `X-Sesion` | Cerrar la sesión; solo cierra una sesión del propio dispositivo |
+| `GET /me` | Dispositivo + `X-Sesion` | Dispositivo y empleado de la sesión |
+
+Las **sesiones de empleado** duran **12 horas** y viven solo en la memoria del Core:
+si la app del Core se reinicia, hay que volver a introducir el PIN. Tras **5 fallos
+seguidos** de PIN, ese empleado queda bloqueado un minuto, y la espera se dobla en
+cada bloqueo hasta 30 minutos.
+
+## Errores
+
+Toda respuesta de error lleva la misma forma: `{ "error": "...", "mensaje": "..." }`.
+El `mensaje` es texto para mostrar; la comandera decide por `error`.
+
+| HTTP | `error` | Cuándo |
+|---|---|---|
+| 400 | `peticion`, `datos` | JSON mal formado o datos no válidos |
+| 401 | `revocado` | Sin token, token desconocido o dispositivo revocado |
+| 401 | `sesion` | Sesión de empleado caducada, cerrada o de otro dispositivo |
+| 403 | `pin` | PIN incorrecto |
+| 404 | `no_encontrado` | Empleado o solicitud que no existe |
+| 409 | `conflicto` | Otro error de negocio |
+| 410 | `caducado` | Código del QR caducado o ya usado |
+| 413 | `peticion` | Cuerpo de más de 4 KiB |
+| 423 | `bloqueado` | Demasiados intentos de PIN |
+| 500 | `interno` | Fallo inesperado en el Core |
 
 ## Órdenes
 

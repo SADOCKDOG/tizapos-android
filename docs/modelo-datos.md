@@ -157,13 +157,18 @@ print_jobs        Cola de impresión del Core
 employees         Empleados
   id · name · role (GERENTE | CAMARERO | COCINA) · pin_hash · is_active
 
-devices           Dispositivos emparejados
-  id · name ("Móvil Ana") · role (CORE | COMANDERA)
-  token_hash · cert_fingerprint · default_employee_id
-  paired_ts · last_seen_ts · revoked_ts
+devices           Comanderas emparejadas (versión 8 de la base)
+  id · name ("Móvil Ana") · default_employee_id
+  token_hash · created_ts · last_seen_ts · revoked_ts
+  índice único en token_hash
 ```
 
-El PIN y el token nunca se guardan en claro: solo su hash.
+El PIN y el token nunca se guardan en claro: solo su hash. `pin_hash` guarda
+`pbkdf2$<iteraciones>$<sal>$<hash>` (Base64) desde la fase 3. De `devices` solo
+se guarda el **SHA-256 del token** del dispositivo; el token se entrega una vez, al
+aceptar el emparejamiento. Un dispositivo revocado conserva su fila con
+`revoked_ts`. La huella del certificado no se guarda: es la del Core y la fija la
+comandera. El Core no se registra en `devices`; solo las comanderas.
 
 ### Inventario
 
