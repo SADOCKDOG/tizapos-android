@@ -3,22 +3,31 @@ package es.laterraza.tpv
 import android.app.Application
 import android.util.Log
 import dagger.hilt.android.HiltAndroidApp
+import es.laterraza.tpv.application.Rol
+import es.laterraza.tpv.application.arrancaElCore
 import es.laterraza.tpv.application.impresion.ColaImpresion
+import es.laterraza.tpv.application.rolInicial
+import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.lan.CasosLan
 import es.laterraza.tpv.data.lan.ServidorLan
 import es.laterraza.tpv.data.lan.arrancarConReintentos
 import es.laterraza.tpv.data.lan.moduloLan
 import es.laterraza.tpv.data.seed.Inicializador
+import es.laterraza.tpv.data.sistema.AlmacenRol
 import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Provider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -47,29 +56,59 @@ class LaTerrazaApp : Application() {
     /** Vive lo que vive el proceso: la Application no se destruye antes. */
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private lateinit var almacenRol: AlmacenRol
+    private val _rol = MutableStateFlow<Rol?>(null)
+
+    /** null mientras no se haya elegido (instalación nueva, sin base). */
+    val rol: StateFlow<Rol?> = _rol.asStateFlow()
+
+    private val datos = CompletableDeferred<Unit>()
+
     /**
-     * Serie, motivos, encargado y, en debug, la carta de ejemplo. Al terminar, la
-     * base ya está abierta y el grafo se puede pedir desde el hilo principal sin
-     * tocar el Keystore. Si falla, el error queda en el registro y en el `await`.
+     * Serie, motivos, encargado y, en debug, la carta de ejemplo. Solo en el Core, y solo
+     * se espera desde el Core: en una comandera no se completa nunca, porque no hay base.
+     * Al terminar, la base ya está abierta y el grafo se puede pedir desde el hilo
+     * principal sin tocar el Keystore. Si falla, el error queda en el registro y en el `await`.
      */
-    lateinit var datosListos: Deferred<Unit>
-        private set
+    val datosListos: Deferred<Unit> get() = datos
+
+    private val coreArrancado = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
-        datosListos = alcance.async {
+        almacenRol = AlmacenRol(getSharedPreferences(AlmacenRol.PREFERENCIAS, MODE_PRIVATE))
+        val guardado = almacenRol.leer()
+        val r = rolInicial(guardado, getDatabasePath(PosDatabase.NOMBRE_BASE).exists())
+        if (r != null && guardado == null) almacenRol.guardar(r)
+        _rol.value = r
+        if (arrancaElCore(r)) arrancarCore()
+    }
+
+    /** Desde la pantalla de la primera vez. El rol no se cambia después. */
+    fun elegirRol(r: Rol) {
+        if (_rol.value != null) return
+        almacenRol.guardar(r)
+        _rol.value = r
+        if (arrancaElCore(r)) arrancarCore()
+    }
+
+    /** Datos, servidor y cola de impresión: solo cuando el rol es CORE. */
+    private fun arrancarCore() {
+        if (!coreArrancado.compareAndSet(false, true)) return
+        alcance.launch {
             try {
                 inicializador.get().asegurarDatos()
+                datos.complete(Unit)
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
                 Log.e("LaTerrazaApp", "No se han podido preparar los datos", e)
-                throw e
+                datos.completeExceptionally(e)
             }
         }
         // La cola necesita la base abierta. Si se para, queda en el log y se vuelve a arrancar: la caja sigue.
         alcance.launch {
             try {
-                datosListos.await()
+                datos.await()
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
                 return@launch // Ya está en el registro.
@@ -91,7 +130,7 @@ class LaTerrazaApp : Application() {
             while (isActive) {
                 try {
                     cola.get().arrancar { e -> Log.w("ColaImpresion", "Error en la cola de impresión; se reintenta", e) }
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     if (e is CancellationException) throw e
                     Log.e("LaTerrazaApp", "La cola de impresión se ha parado; se vuelve a arrancar", e)
                 }

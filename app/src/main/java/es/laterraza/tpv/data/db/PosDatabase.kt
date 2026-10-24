@@ -97,7 +97,7 @@ abstract class PosDatabase : RoomDatabase() {
     abstract fun personal(): PersonalDao
 
     companion object {
-        private const val NOMBRE_BASE = "terraza.db"
+        const val NOMBRE_BASE = "terraza.db"
 
         @Volatile
         private var instancia: PosDatabase? = null
