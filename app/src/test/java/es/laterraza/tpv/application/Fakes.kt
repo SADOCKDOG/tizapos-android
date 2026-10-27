@@ -158,6 +158,9 @@ class FakeCuentas(private val catalogo: CatalogRepository? = null) : OrderReposi
     }
 
     override suspend fun abiertas(): List<Cuenta> = cuentas.value.values.filter { it.estado.viva }
+
+    override suspend fun cuentaDeLinea(lineaId: String): String? =
+        cuentas.value.values.firstOrNull { c -> c.lineas.any { it.id == lineaId } }?.id
 }
 
 class FakeVentas : SaleRepository {

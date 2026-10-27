@@ -1,6 +1,8 @@
 package es.laterraza.tpv.application.cuenta
 
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.TODO_EL_DIA
+import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Agotado
 import es.laterraza.tpv.domain.cuenta.Actor
@@ -95,5 +97,122 @@ class EnviarDesdeComanderaTest {
     fun `abrir mesa con el actor del móvil`() = runTest {
         val c = e.abrirMesa(Ejemplos.I1.id, 3, por = paco)
         assertEquals(paco, c.abiertaPor)
+    }
+
+    @Test
+    fun `ids repetidos en el mismo pedido se rechazan sin escribir nada`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        try {
+            e.enviarDesdeComandera(c.id, listOf(cana("l-1"), cana("l-1")), paco)
+            fail()
+        } catch (x: ErrorCuenta.TransicionInvalida) {
+            assertEquals("El pedido trae líneas repetidas", x.message)
+        }
+        assertTrue(e.cuenta(c.id).lineas.isEmpty())
+        assertTrue(e.cuentas.comandas.isEmpty())
+    }
+
+    @Test
+    fun `un id que ya está en otra cuenta abierta se rechaza`() = runTest {
+        val otra = e.abrirMesa(Ejemplos.I1.id, 2)
+        e.enviarDesdeComandera(otra.id, listOf(cana("l-1")), paco)
+        val barra = e.abrirBarra("Barra")
+        assertLineaOtraCuenta(barra.id)
+    }
+
+    @Test
+    fun `un id que ya está en otra cuenta cobrada se rechaza`() = runTest {
+        val otra = e.abrirMesa(Ejemplos.I1.id, 2)
+        e.enviarDesdeComandera(otra.id, listOf(cana("l-1")), paco)
+        e.cuentas.cuentas.value = e.cuentas.cuentas.value + (otra.id to e.cuenta(otra.id).copy(estado = EstadoCuenta.COBRADA))
+        val barra = e.abrirBarra("Barra")
+        assertLineaOtraCuenta(barra.id)
+    }
+
+    private suspend fun assertLineaOtraCuenta(cuentaId: String) {
+        val comandas = e.cuentas.comandas.size
+        try {
+            e.enviarDesdeComandera(cuentaId, listOf(cana("l-1")), paco)
+            fail()
+        } catch (x: ErrorCuenta.LineaNoDisponible) {
+            assertEquals("l-1", x.lineaId)
+        }
+        assertTrue(e.cuenta(cuentaId).lineas.isEmpty())
+        assertEquals(comandas, e.cuentas.comandas.size)
+    }
+
+    @Test
+    fun `reintento con líneas pendientes de la tablet no envía nada`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        e.enviarDesdeComandera(c.id, listOf(cana("l-1")), paco)
+        val comandas = e.cuentas.comandas.size
+        val trabajos = e.trabajos.flujo.value.size
+        e.anadir(c.id, e.cuenta(c.id).version, Ejemplos.CANA.id, "fmt-cana")
+        val r = e.enviarDesdeComandera(c.id, listOf(cana("l-1")), paco)
+        assertEquals(1, r.lineas.count { it.estado == EstadoLinea.PENDIENTE })
+        assertEquals(comandas, e.cuentas.comandas.size)
+        assertEquals(trabajos, e.trabajos.flujo.value.size)
+    }
+
+    @Test
+    fun `añadir con la precuenta pedida la reabre y queda registrado`() = runTest {
+        e.configurarCaja()
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        e.precuenta(c.id, c.version)
+        val r = e.enviarDesdeComandera(c.id, listOf(cana("l-1")), paco)
+        assertEquals(EstadoCuenta.ABIERTA, r.estado)
+        val ev = e.auditoria.eventos.single { it.tipo == TipoEvento.PRECUENTA_REABIERTA }
+        assertEquals(paco.empleadoId, ev.empleadoId)
+    }
+
+    @Test
+    fun `un producto que ya no está en la carta rechaza la línea`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        try {
+            e.enviarDesdeComandera(c.id, listOf(LineaBorrador("l-1", "no-existe", "fmt", 1, null)), paco)
+            fail()
+        } catch (x: ErrorCuenta.LineaNoDisponible) {
+            assertEquals("l-1", x.lineaId)
+        }
+        assertTrue(e.cuenta(c.id).lineas.isEmpty())
+    }
+
+    @Test
+    fun `un formato que ya no existe rechaza la línea`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        try {
+            e.enviarDesdeComandera(c.id, listOf(LineaBorrador("l-1", Ejemplos.CANA.id, "fmt-nada", 1, null)), paco)
+            fail()
+        } catch (x: ErrorCuenta.LineaNoDisponible) {
+            assertEquals("l-1", x.lineaId)
+        }
+        assertTrue(e.cuenta(c.id).lineas.isEmpty())
+    }
+
+    @Test
+    fun `un plato fuera de la franja rechaza la línea`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        e.calendario.cambiarNoDisponible(TODO_EL_DIA.id, Ejemplos.CANA.id, true)
+        try {
+            e.enviarDesdeComandera(c.id, listOf(cana("l-1")), paco)
+            fail()
+        } catch (x: ErrorCuenta.LineaNoDisponible) {
+            assertEquals("l-1", x.lineaId)
+        }
+        assertTrue(e.cuentas.comandas.isEmpty())
+    }
+
+    @Test
+    fun `la nota se recorta y no puede pasar de 140 caracteres`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val ok = e.enviarDesdeComandera(c.id, listOf(LineaBorrador("l-1", Ejemplos.CANA.id, "fmt-cana", 1, "  " + "a".repeat(140) + "  ")), paco)
+        assertEquals(140, ok.lineas.single().nota!!.length)
+        try {
+            e.enviarDesdeComandera(c.id, listOf(LineaBorrador("l-2", Ejemplos.CANA.id, "fmt-cana", 1, "a".repeat(141))), paco)
+            fail()
+        } catch (x: ErrorCuenta.TransicionInvalida) {
+            assertEquals("La nota es demasiado larga", x.message)
+        }
     }
 }
