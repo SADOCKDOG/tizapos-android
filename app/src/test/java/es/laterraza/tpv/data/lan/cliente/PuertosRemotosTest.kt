@@ -1,0 +1,193 @@
+package es.laterraza.tpv.data.lan.cliente
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.pantalla.cartaVigente
+import es.laterraza.tpv.data.gestion.Cifrador
+import es.laterraza.tpv.data.lan.CartaVigenteDto
+import es.laterraza.tpv.data.lan.CuentaDto
+import es.laterraza.tpv.data.lan.EmpleadosDto
+import es.laterraza.tpv.data.lan.LineaBorradorDto
+import es.laterraza.tpv.data.lan.SalaDto
+import es.laterraza.tpv.data.lan.SesionDto
+import es.laterraza.tpv.data.lan.YoDto
+import es.laterraza.tpv.data.lan.aDominio
+import es.laterraza.tpv.data.lan.aDto
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.lan.DatosQr
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PuertosRemotosTest {
+
+    @get:Rule
+    val carpeta = TemporaryFolder()
+
+    private val e = Escenario()
+    private val paco = Actor("emp-paco", "dev-1")
+    private val sesion = SesionDto("tok-s", "emp-paco", "Paco", Long.MAX_VALUE)
+    private var perdida: ErrorComandera? = null
+
+    /** El Core simulado: usa los casos de uso del Escenario y el mismo mapeo que la red. */
+    private inner class CoreFalso : ServicioComandera {
+        var fallo: ErrorComandera? = null
+        val envios = mutableListOf<List<LineaBorradorDto>>()
+        override fun emparejada() = true
+        override fun dispositivoId() = "dev-1"
+        override suspend fun pedirEmparejamiento(qr: DatosQr, modelo: String) = TODO()
+        override suspend fun estadoEmparejamiento(qr: DatosQr, solicitudId: String) = TODO()
+        override suspend fun empleados(): EmpleadosDto = TODO()
+        override suspend fun abrirSesion(empleadoId: String, pin: String): SesionDto = TODO()
+        override suspend fun cerrarSesion(sesion: SesionDto) = Unit
+        override suspend fun comprobar(sesion: SesionDto): YoDto = TODO()
+        override fun olvidar() = Unit
+        override suspend fun sala(s: SesionDto): SalaDto {
+            fallo?.let { throw it }
+            return e.catalogo.observarSala().first().aDto(e.cuentas.abiertas(), e.catalogo.pases())
+        }
+        override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta {
+            val v = cartaVigente(e.catalogo.observarCarta().first(), Franja.FUERA_DE_SERVICIO.copy(conCocina = true), e.catalogo.puestos(), emptySet(), false)
+            return CartaRespuesta("e1", v.aDto())
+        }
+        override suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto = try {
+            e.abrirMesa(mesaId, comensales, por = paco).aDto()
+        } catch (x: ErrorCuenta.MesaOcupada) {
+            throw ErrorComandera(TipoErrorComandera.MESA_OCUPADA, x.message.orEmpty(), e.cuentas.abiertaDeMesa(mesaId)!!.id)
+        }
+        override suspend fun cuenta(s: SesionDto, id: String): CuentaDto {
+            fallo?.let { throw it }
+            return e.cuenta(id).aDto()
+        }
+        override suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto {
+            fallo?.let { throw it }
+            envios += lineas
+            return try {
+                e.enviarDesdeComandera(id, lineas.map { it.aDominio() }, paco).aDto()
+            } catch (x: ErrorCuenta.LineaNoDisponible) {
+                throw ErrorComandera(TipoErrorComandera.NO_DISPONIBLE, x.message.orEmpty(), x.lineaId)
+            }
+        }
+    }
+
+    private val core = CoreFalso()
+    private val cifrador = object : Cifrador {
+        override fun cifrar(datos: ByteArray) = datos
+        override fun descifrar(datos: ByteArray) = datos
+    }
+    private val borradores by lazy { AlmacenBorradores(carpeta.root, cifrador) { e.reloj.ts } }
+    private var n = 0
+
+    private fun kotlinx.coroutines.test.TestScope.puertoCuenta() = PuertoCuentaRemoto(
+        SesionRemota(core, { sesion }) { perdida = it }, borradores, backgroundScope,
+        { e.reloj.ts }, { "b-${++n}" }, UnconfinedTestDispatcher(testScheduler),
+    )
+
+    @Test
+    fun `añadir va al borrador, se ve como sin enviar y se guarda en disco`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val vista = p.observarCuenta(c.id).first { it != null }!!
+        val con = p.anadir(vista, Ejemplos.CANA.id, "fmt-cana", 1)
+        val otra = p.anadir(con, Ejemplos.CANA.id, "fmt-cana", 1)
+        val l = otra.lineas.single()
+        assertEquals(2, l.cantidad)
+        assertEquals(EstadoLinea.PENDIENTE, l.estado)
+        assertEquals(c.version, otra.version)
+        assertEquals(1, borradores.leer(c.id)!!.lineas.size)
+        assertTrue("la caja no sabe nada aún", e.cuenta(c.id).lineas.isEmpty())
+    }
+
+    @Test
+    fun `enviar manda el borrador con sus UUID y lo borra`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val con = p.anadir(p.observarCuenta(c.id).first { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 2)
+        val enviada = p.enviar(con)
+        assertEquals(listOf("b-1"), core.envios.single().map { it.id })
+        assertTrue(enviada.lineas.none { it.estado == EstadoLinea.PENDIENTE })
+        assertEquals(null, borradores.leer(c.id))
+    }
+
+    @Test
+    fun `sin conexión al enviar el borrador se queda`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val con = p.anadir(p.observarCuenta(c.id).first { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 1)
+        core.fallo = ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+        try {
+            p.enviar(con)
+            fail()
+        } catch (x: ErrorCuenta.TransicionInvalida) {
+            assertEquals("No se ha podido enviar: el pedido sigue guardado en el móvil", x.message)
+        }
+        assertEquals(1, borradores.leer(c.id)!!.lineas.size)
+    }
+
+    @Test
+    fun `un plato no disponible queda marcado y no se envía nada`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        e.agotados.marcar(es.laterraza.tpv.domain.carta.Agotado("ag-1", Ejemplos.CANA.id, e.reloj.ts, Long.MAX_VALUE, "emp-encargado"))
+        val p = puertoCuenta()
+        val con = p.anadir(p.observarCuenta(c.id).first { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 1)
+        runCatching { p.enviar(con) }
+        assertEquals(setOf("b-1"), p.observarRechazos().first().keys)
+        assertEquals(1, borradores.leer(c.id)!!.lineas.size)
+    }
+
+    @Test
+    fun `quitar y cambiar cantidad solo valen para el borrador`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val enCaja = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        val p = puertoCuenta()
+        val vista = p.observarCuenta(c.id).first { it != null && it.lineas.isNotEmpty() }!!
+        try {
+            p.quitar(vista, enCaja.lineas.single().id)
+            fail()
+        } catch (x: ErrorCuenta.TransicionInvalida) {
+            assertEquals("Esa línea se pidió en la caja: cámbiala allí", x.message)
+        }
+        val con = p.anadir(vista, Ejemplos.SECRETO.id, "fmt-secreto-racion", 1)
+        val mia = con.lineas.last()
+        val mas = p.cambiarCantidad(con, mia.id, 3)
+        assertEquals(3, mas.lineas.last().cantidad)
+        val sin = p.quitar(mas, mia.id)
+        assertEquals(1, sin.lineas.size)
+    }
+
+    @Test
+    fun `sesión caducada avisa para volver a quién eres`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val con = p.anadir(p.observarCuenta(c.id).first { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 1)
+        core.fallo = ErrorComandera(TipoErrorComandera.SESION, "La sesión ha caducado")
+        runCatching { p.enviar(con) }
+        assertEquals(TipoErrorComandera.SESION, perdida?.tipo)
+        assertEquals("el borrador no se pierde", 1, borradores.leer(c.id)!!.lineas.size)
+    }
+
+    @Test
+    fun `abrir una mesa ya abierta entra en su cuenta`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val sala = PuertoSalaRemoto(SesionRemota(core, { sesion }) { perdida = it }, backgroundScope)
+        assertEquals(c.id, sala.abrirMesa(Ejemplos.I1.id, null).id)
+    }
+
+    @Test
+    fun `la sala trae las cuentas abiertas`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val sala = PuertoSalaRemoto(SesionRemota(core, { sesion }) { perdida = it }, backgroundScope)
+        assertEquals(listOf(c.id), sala.observarAbiertas().first { it.isNotEmpty() }.map { it.id })
+    }
+}
