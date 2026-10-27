@@ -1,0 +1,89 @@
+package es.laterraza.tpv.data.lan
+
+import kotlinx.serialization.Serializable
+
+// Lo que viaja entre el Core y la comandera para la Sala y la Cuenta (spec de la entrega 2, §4).
+// Los importes van en céntimos y el IVA en porcentaje entero, como en el dominio.
+
+@Serializable data class ZonaDto(val id: String, val nombre: String, val tieneMesas: Boolean, val orden: Int)
+
+@Serializable data class MesaDto(val id: String, val zonaId: String, val nombre: String, val plazas: Int, val orden: Int)
+
+@Serializable data class PaseDto(val id: String, val nombre: String, val orden: Int, val marchaAlEnviar: Boolean, val avisoMinutos: Int? = null)
+
+@Serializable data class LineaDto(
+    val id: String,
+    val productoId: String,
+    val formatoId: String,
+    val nombre: String,
+    val nombreFormato: String,
+    val cantidad: Int,
+    val precioCents: Long,
+    val iva: Int,
+    val nota: String? = null,
+    val paseId: String,
+    val puestoId: String,
+    val creadaTs: Long,
+    val empleadoId: String,
+    val dispositivoId: String,
+    val estado: String,
+    val esInvitacion: Boolean = false,
+    val motivoInvitacion: String? = null,
+    val enviadaTs: Long? = null,
+    val marchadaTs: Long? = null,
+    val familiaId: String? = null,
+)
+
+@Serializable data class CuentaDto(
+    val id: String,
+    val tipo: String,
+    val mesaId: String? = null,
+    val zonaId: String,
+    val nombre: String? = null,
+    val comensales: Int? = null,
+    val estado: String,
+    val version: Long,
+    val abiertaTs: Long,
+    val empleadoId: String,
+    val dispositivoId: String,
+    val primerEnvioTs: Long? = null,
+    val precuentaTs: Long? = null,
+    val mesaNombre: String? = null,
+    val lineas: List<LineaDto> = emptyList(),
+)
+
+@Serializable data class SalaDto(val zonas: List<ZonaDto>, val mesas: List<MesaDto>, val abiertas: List<CuentaDto>, val pases: List<PaseDto>)
+
+@Serializable data class FamiliaDto(val id: String, val nombre: String, val orden: Int)
+
+@Serializable data class FormatoDto(val id: String, val nombre: String, val precioCents: Long, val orden: Int, val nombreId: String = "")
+
+@Serializable data class ProductoDto(
+    val id: String,
+    val familiaId: String,
+    val nombre: String,
+    val iva: Int,
+    val puestoId: String,
+    val paseId: String,
+    val formatos: List<FormatoDto>,
+    val alergenos: List<String> = emptyList(),
+    val orden: Int = 0,
+)
+
+@Serializable data class NotaDto(val id: String, val familiaId: String? = null, val texto: String, val orden: Int)
+
+/** [productos] es la carta completa; [visibles], los que se pueden pedir en la franja en curso. */
+@Serializable data class CartaVigenteDto(
+    val familias: List<FamiliaDto>,
+    val productos: List<ProductoDto>,
+    val notas: List<NotaDto>,
+    val visibles: List<String>,
+    val agotados: List<String>,
+    val cabecera: String,
+)
+
+@Serializable data class AbrirMesaDto(val comensales: Int? = null)
+
+@Serializable data class LineaBorradorDto(val id: String, val productoId: String, val formatoId: String, val cantidad: Int, val nota: String? = null)
+
+@Serializable data class EnviarDto(val lineas: List<LineaBorradorDto>)
