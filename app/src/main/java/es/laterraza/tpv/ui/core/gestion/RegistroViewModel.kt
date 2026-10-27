@@ -10,6 +10,7 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 
 data class LineaRegistro(val cuando: String, val quien: String, val que: String, val sobre: String?, val antes: String?, val despues: String?)
 
@@ -112,16 +113,23 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             puestos = carta.puestos.associate { it.id to it.nombre },
             pases = carta.pases.associate { it.id to it.nombre },
         )
-        _lineas.value = casos.auditoria.recientes(200).map { ev -> linea(ev, franjas, platos, nombres) }
+        val nombresEmpleado = casos.empleados.todos().associate { it.id to it.nombre }
+        val nombresDispositivo = casos.dispositivos.observar().first().associate { it.id to it.nombre }
+        _lineas.value = casos.auditoria.recientes(200).map { ev -> linea(ev, franjas, platos, nombres, nombresEmpleado, nombresDispositivo) }
     }
 
-    private fun linea(ev: EventoAuditoria, franjas: Map<String, String>, platos: Map<String, String>, nombres: NombresCarta): LineaRegistro {
-        val firma = when (ev.empleadoId) {
+    private fun linea(ev: EventoAuditoria, franjas: Map<String, String>, platos: Map<String, String>, nombres: NombresCarta,
+        nombresEmpleado: Map<String, String>,
+        nombresDispositivo: Map<String, String>,
+    ): LineaRegistro {
+        val empleado = when (ev.empleadoId) {
             SesionEncargado.ENCARGADO_ID -> "Encargado"
             SesionEncargado.CAMARERO_ID -> "Camarero"
             EMPLEADO_ADB -> "Técnico (adb)"
-            else -> ev.empleadoId
+            else -> nombresEmpleado[ev.empleadoId] ?: ev.empleadoId
         }
+        // Lo hecho desde una comandera lleva también el nombre del móvil.
+        val firma = nombresDispositivo[ev.dispositivoId]?.let { "$empleado · $it" } ?: empleado
         val d = ev.datos
         val quien = if (d["autorizadoPor"] == SesionEncargado.ENCARGADO_ID) "$firma · Autorizó: encargado" else firma
         var sobre = d["producto"] ?: d["nombre"]

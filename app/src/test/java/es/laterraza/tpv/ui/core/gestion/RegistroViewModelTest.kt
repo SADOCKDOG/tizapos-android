@@ -17,7 +17,11 @@ import es.laterraza.tpv.application.impresion.GuardarImpresora
 import es.laterraza.tpv.domain.impresion.BorradorImpresora
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.resumen
+import es.laterraza.tpv.data.seed.DatosDeReferencia
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.personal.Dispositivo
+import es.laterraza.tpv.domain.personal.Empleado
+import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -258,5 +262,27 @@ class RegistroViewModelTest {
         val l = vm.lineas.value[0]
         assertEquals("Ticket reimpreso", l.que)
         assertEquals("T-000001", l.sobre)
+    }
+
+    private fun eventoDe(empleadoId: String, dispositivoId: String) =
+        EventoAuditoria("ev-$dispositivoId", e.reloj.ts, empleadoId, dispositivoId, TipoEvento.CUENTA_ANULADA, TipoEntidad.CUENTA, "c1", null, emptyMap())
+
+    @Test
+    fun `un evento de un empleado sale con su nombre`() = runTest {
+        e.empleados.insertar(Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO), "cod:1234")
+        e.auditoria.registrar(eventoDe("emp-paco", DatosDeReferencia.DISPOSITIVO_CORE))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals("Paco", vm.lineas.value.first().quien)
+    }
+
+    @Test
+    fun `un evento desde una comandera añade el nombre del móvil`() = runTest {
+        e.empleados.insertar(Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO), "cod:1234")
+        e.dispositivos.insertar(Dispositivo("dev-1", "xiaomi", "emp-paco", 0), "hash")
+        e.auditoria.registrar(eventoDe("emp-paco", "dev-1"))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals("Paco · xiaomi", vm.lineas.value.first().quien)
     }
 }

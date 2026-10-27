@@ -96,4 +96,6 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     elegirImpresoraCaja = ElegirImpresoraCaja(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
     imprimirPrueba = ImprimirPrueba(e.impresoras, e.impresion, e.codificador, e.reloj, e.zona, e.sesion),
     elegirImpresorasPuesto = ElegirImpresorasPuesto(e.tx, e.gestionCarta, e.impresoras, e.sesion, e.auditoria, e.reloj, e.ids),
+    empleados = e.empleados,
+    dispositivos = e.dispositivos,
 )
