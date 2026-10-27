@@ -87,7 +87,7 @@ fun SalaPantalla(
     MostrarMensaje(vm, avisos)
     MostrarMensaje(impresion, avisos)
 
-    var zonaElegida by rememberSaveable { mutableStateOf<String?>(null) }
+    val zonaElegida by vm.zonaElegida.collectAsStateWithLifecycle()
     var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
     var pidiendoNombre by rememberSaveable { mutableStateOf(false) }
     var confirmandoSalir by rememberSaveable { mutableStateOf(false) }
@@ -135,7 +135,7 @@ fun SalaPantalla(
                     val zona = estado.zonas[indice]
                     TabRow(selectedTabIndex = indice) {
                         estado.zonas.forEachIndexed { i, z ->
-                            Tab(selected = i == indice, onClick = { zonaElegida = z.zona.id }, text = { Text(z.zona.nombre) })
+                            Tab(selected = i == indice, onClick = { vm.elegirZona(z.zona.id) }, text = { Text(z.zona.nombre) })
                         }
                     }
                     if (zona.zona.tieneMesas) {
@@ -279,7 +279,7 @@ private fun ListaBarra(cuentas: List<Cuenta>, pases: Map<String, Pase>, ahora: L
 
 /** Botones del 1 al 8, «Más» para teclear otro número y «Saltar» (especificación, §5.1). */
 @Composable
-private fun DialogoComensales(mesa: String, alElegir: (Int?) -> Unit, alCancelar: () -> Unit) {
+internal fun DialogoComensales(mesa: String, alElegir: (Int?) -> Unit, alCancelar: () -> Unit) {
     var otro by rememberSaveable { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = alCancelar,

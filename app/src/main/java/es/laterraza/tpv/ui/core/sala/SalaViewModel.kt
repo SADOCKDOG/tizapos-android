@@ -1,14 +1,9 @@
 package es.laterraza.tpv.ui.core.sala
 
 import androidx.lifecycle.viewModelScope
-import es.laterraza.tpv.application.CatalogRepository
-import es.laterraza.tpv.application.OrderRepository
-import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
-import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
-import es.laterraza.tpv.application.gestion.ConsultarEmisor
-import es.laterraza.tpv.application.impresion.AbrirCajon
 import es.laterraza.tpv.application.impresion.CAJON_NO_ABIERTO
-import es.laterraza.tpv.application.impresion.PrintJobRepository
+import es.laterraza.tpv.application.pantalla.ExtrasCaja
+import es.laterraza.tpv.application.pantalla.PuertoSala
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -26,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -57,30 +53,37 @@ data class EstadoSala(
 data class EmisorVigente(val emisor: Emisor? = null, val cargado: Boolean = false)
 
 class SalaViewModel(
-    catalogo: CatalogRepository,
-    cuentas: OrderRepository,
-    private val abrirCuentaMesa: AbrirCuentaMesa,
-    private val abrirCuentaBarra: AbrirCuentaBarra,
-    consultarEmisor: ConsultarEmisor,
-    private val abrirCajon: AbrirCajon,
-    private val trabajos: PrintJobRepository,
+    private val puerto: PuertoSala,
+    /** null en la comandera: no hay emisor, cajón ni cola de impresión. */
+    private val extras: ExtrasCaja?,
 ) : VistaModeloBase() {
 
     val estado: StateFlow<EstadoSala> =
-        combine(catalogo.observarSala(), cuentas.observarAbiertas(), catalogo.observarPases(), ::componer)
+        combine(puerto.observarSala(), puerto.observarAbiertas(), puerto.observarPases(), ::componer)
             .stateIn(viewModelScope, SharingStarted.Eagerly, EstadoSala())
 
-    val emisor: StateFlow<EmisorVigente> = consultarEmisor()
+    val emisor: StateFlow<EmisorVigente> = (extras?.consultarEmisor?.invoke() ?: flowOf(null))
         .map { EmisorVigente(it, cargado = true) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, EmisorVigente())
 
+    /**
+     * La pestaña de zona que se ve. Vive aquí y no en la pantalla para que, al volver de una
+     * cuenta, la Sala abra en la zona de esa cuenta (spec §8). null = la primera.
+     */
+    private val _zonaElegida = MutableStateFlow<String?>(null)
+    val zonaElegida: StateFlow<String?> = _zonaElegida.asStateFlow()
+
+    fun elegirZona(id: String) {
+        _zonaElegida.value = id
+    }
+
     /** `comensales` es null si el camarero se salta la pregunta. */
     fun abrirMesa(mesaId: String, comensales: Int?, alAbrir: (String) -> Unit) = lanzar {
-        alAbrir(abrirCuentaMesa(mesaId, comensales).id)
+        alAbrir(puerto.abrirMesa(mesaId, comensales).id)
     }
 
     fun abrirBarra(nombre: String, alAbrir: (String) -> Unit) = lanzar {
-        alAbrir(abrirCuentaBarra(nombre).id)
+        alAbrir(puerto.abrirBarra(nombre).id)
     }
 
     /** El error del PIN del encargado, bajo su campo: el diálogo sigue abierto. */
@@ -99,9 +102,10 @@ class SalaViewModel(
     fun abrirCajon(pin: String, alCerrar: () -> Unit) {
         if (!_abriendo.compareAndSet(false, true)) return
         lanzar {
+            val ex = extras ?: return@lanzar
             _errorPin.value = null
             val id = try {
-                abrirCajon(pin)
+                ex.abrirCajon(pin)
             } catch (e: ErrorCuenta) {
                 if (e.esDelPin()) {
                     _errorPin.value = e.message
@@ -114,7 +118,7 @@ class SalaViewModel(
             }
             alCerrar()
             // Si la impresora no responde, el trabajo acaba FALLIDO y se avisa de la llave.
-            val resultado = trabajos.observarDe(id).first { l -> l.isNotEmpty() && l.all { it.estado != EstadoTrabajo.PENDIENTE } }
+            val resultado = ex.trabajos.observarDe(id).first { l -> l.isNotEmpty() && l.all { it.estado != EstadoTrabajo.PENDIENTE } }
             if (resultado.any { it.estado == EstadoTrabajo.FALLIDO }) avisar(CAJON_NO_ABIERTO)
         }
     }

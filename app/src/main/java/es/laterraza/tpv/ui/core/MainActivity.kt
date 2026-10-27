@@ -34,6 +34,9 @@ import es.laterraza.tpv.ui.comandera.ComanderaViewModel
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
 import es.laterraza.tpv.ui.core.cobro.CobroPantalla
 import es.laterraza.tpv.ui.core.cobro.CobroViewModel
+import es.laterraza.tpv.application.pantalla.ExtrasCaja
+import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
+import es.laterraza.tpv.application.pantalla.PuertoSalaLocal
 import es.laterraza.tpv.ui.core.cuenta.CasosCuenta
 import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
@@ -142,19 +145,26 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(Unit) { ServicioCore.arrancar(applicationContext) }
         val navegacion = remember { vistaModelo { Navegacion() } }
         val sala = remember {
-            vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra, casos.gestion.consultarEmisor, casos.abrirCajon, casos.trabajos) }
+            vistaModelo {
+                SalaViewModel(
+                    PuertoSalaLocal(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra),
+                    ExtrasCaja(casos.gestion.consultarEmisor, casos.abrirCajon, casos.trabajos),
+                )
+            }
         }
         val cuenta = remember {
             vistaModelo {
                 CuentaViewModel(
-                    casos.catalogo, casos.cuentas,
-                    CasosCuenta(
-                        casos.anadir, casos.anotar, casos.enviar, casos.marchar, casos.servir,
-                        casos.precuenta, casos.anularLinea, casos.invitar, casos.anularCuenta,
-                        casos.cambiarCantidad,
+                    PuertoCuentaLocal(
+                        casos.catalogo, casos.cuentas,
+                        CasosCuenta(
+                            casos.anadir, casos.anotar, casos.enviar, casos.marchar, casos.servir,
+                            casos.precuenta, casos.anularLinea, casos.invitar, casos.anularCuenta,
+                            casos.cambiarCantidad,
+                        ),
+                        casos.gestionCuenta,
+                        cadaMinuto(casos.reloj),
                     ),
-                    casos.gestionCuenta,
-                    cadaMinuto(casos.reloj),
                 )
             }
         }

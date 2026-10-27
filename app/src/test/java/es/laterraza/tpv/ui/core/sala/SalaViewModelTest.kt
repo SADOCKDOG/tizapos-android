@@ -6,6 +6,8 @@ import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.impresion.AbrirCajon
+import es.laterraza.tpv.application.pantalla.ExtrasCaja
+import es.laterraza.tpv.application.pantalla.PuertoSalaLocal
 import es.laterraza.tpv.application.impresion.CAJON_NO_ABIERTO
 import es.laterraza.tpv.application.impresion.CAJON_SIN_IMPRESORA
 import es.laterraza.tpv.application.gestion.ConsultarEmisor
@@ -30,7 +32,7 @@ class SalaViewModelTest {
     val main = ReglaMain()
 
     private val e = Escenario()
-    private val vm by lazy { SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra, ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos) }
+    private val vm by lazy { SalaViewModel(PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra), ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos)) }
 
     private fun mesaI1(): MesaEnSala =
         vm.estado.value.zonas.first { it.zona.id == Ejemplos.INTERIOR.id }.mesas.single()
@@ -79,14 +81,16 @@ class SalaViewModelTest {
 
     @Test
     fun `una excepción que no es de dominio deja el aviso genérico y no revienta`() = runTest {
-        val roto = SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra, ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos)
+        val roto = SalaViewModel(PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra), ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos))
         val fallo = SalaViewModel(
-            e.catalogo, e.cuentas,
-            AbrirCuentaMesa(e.tx, e.catalogo, object : OrderRepository by e.cuentas {
-                override suspend fun insertar(cuenta: Cuenta) = throw IllegalStateException("disco lleno")
-            }, e.reloj, e.ids, e.actor),
-            e.abrirBarra,
-            ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos,
+            PuertoSalaLocal(
+                e.catalogo, e.cuentas,
+                AbrirCuentaMesa(e.tx, e.catalogo, object : OrderRepository by e.cuentas {
+                    override suspend fun insertar(cuenta: Cuenta) = throw IllegalStateException("disco lleno")
+                }, e.reloj, e.ids, e.actor),
+                e.abrirBarra,
+            ),
+            ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos),
         )
         var navego = false
         fallo.abrirMesa(Ejemplos.I1.id, comensales = 2) { navego = true }
@@ -161,7 +165,7 @@ class SalaViewModelTest {
             }
         }
         val abrir = AbrirCajon(lenta, e.impresoras, e.ajustes, e.trabajos, e.salud, e.auditoria, e.autorizar, e.reloj, e.ids, e.actor)
-        val lento = SalaViewModel(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra, ConsultarEmisor(e.emisores), abrir, e.trabajos)
+        val lento = SalaViewModel(PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra), ExtrasCaja(ConsultarEmisor(e.emisores), abrir, e.trabajos))
         lento.abrirCajon("1234") {}
         assertTrue(lento.abriendo.value)
         lento.abrirCajon("1234") {}
@@ -201,5 +205,12 @@ class SalaViewModelTest {
         assertNull(vm.errorPin.value)
         assertFalse(vm.abriendo.value)
         assertTrue(e.trabajos.flujo.value.isEmpty())
+    }
+
+    @Test
+    fun `la zona elegida vive en el ViewModel`() {
+        assertNull(vm.zonaElegida.value)
+        vm.elegirZona("zona-terraza")
+        assertEquals("zona-terraza", vm.zonaElegida.value)
     }
 }

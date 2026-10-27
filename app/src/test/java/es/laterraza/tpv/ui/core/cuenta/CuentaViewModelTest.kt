@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.Ejemplos
@@ -29,13 +30,15 @@ class CuentaViewModelTest {
     private val tic = MutableStateFlow(e.reloj.ts)
     private val vm by lazy {
         CuentaViewModel(
-            e.catalogo, e.cuentas,
-            CasosCuenta(
-                e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
-                e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
+            PuertoCuentaLocal(
+                e.catalogo, e.cuentas,
+                CasosCuenta(
+                    e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
+                    e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
+                ),
+                GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
+                tic,
             ),
-            GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
-            tic,
         )
     }
 
