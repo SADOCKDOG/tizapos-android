@@ -154,7 +154,7 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
                 )
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCuenta())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VistaCuenta())
 
     private val enFila = Mutex()
 
@@ -164,6 +164,12 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
     fun abrir(id: String) {
         if (cuentaId.value != id) ultima = null
         cuentaId.value = id
+    }
+
+    /** Vuelve al estado inicial (por revocaci?n del m?vil). */
+    fun cerrar() {
+        cuentaId.value = null
+        ultima = null
     }
 
     fun anadir(productoId: String, formatoId: String, cantidad: Int = 1) {

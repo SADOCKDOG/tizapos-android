@@ -40,7 +40,7 @@ data class MesaEnSala(val mesa: Mesa, val cuenta: Cuenta?) {
 data class ZonaEnSala(val zona: Zona, val mesas: List<MesaEnSala>, val cuentas: List<Cuenta>)
 
 /**
- * `cargada` distingue «todavía no ha llegado nada» de «no hay zonas dadas de alta».
+ * `cargada` distingue ¿todavía no ha llegado nada? de ¿no hay zonas dadas de alta?.
  * Los [pases] sirven para el aviso por tiempo en espera, que se calcula con la hora de la pantalla.
  */
 data class EstadoSala(
@@ -60,11 +60,11 @@ class SalaViewModel(
 
     val estado: StateFlow<EstadoSala> =
         combine(puerto.observarSala(), puerto.observarAbiertas(), puerto.observarPases(), ::componer)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, EstadoSala())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoSala())
 
     val emisor: StateFlow<EmisorVigente> = (extras?.consultarEmisor?.invoke() ?: flowOf(null))
         .map { EmisorVigente(it, cargado = true) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, EmisorVigente())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EmisorVigente())
 
     /**
      * La pestaña de zona que se ve. Vive aquí y no en la pantalla para que, al volver de una
@@ -75,6 +75,11 @@ class SalaViewModel(
 
     fun elegirZona(id: String) {
         _zonaElegida.value = id
+    }
+
+    /** Vuelve al estado inicial (por revocación del móvil). */
+    fun cerrar() {
+        _zonaElegida.value = null
     }
 
     /** `comensales` es null si el camarero se salta la pregunta. */
