@@ -9,6 +9,7 @@ import es.laterraza.tpv.application.lan.CrearInvitacion
 import es.laterraza.tpv.application.lan.PedirEmparejamiento
 import es.laterraza.tpv.application.lan.ValidarSesion
 import es.laterraza.tpv.application.lan.sha256
+import es.laterraza.tpv.application.pantalla.CartaActual
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.personal.Dispositivo
@@ -41,6 +42,7 @@ class RutasLanTest {
         CerrarSesionEmpleado(e.sesionesLan),
         ConsultarEmpleados(e.empleados),
         e.empleados,
+        CasosComanda(e.catalogo, e.cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona)),
     )
 
     private fun prueba(bloque: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
