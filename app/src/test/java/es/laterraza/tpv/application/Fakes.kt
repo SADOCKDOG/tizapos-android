@@ -27,6 +27,21 @@ import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.MarcarAgotado
 import es.laterraza.tpv.application.gestion.QuitarAgotado
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.lan.Emparejamientos
+import es.laterraza.tpv.application.lan.Secretos
+import es.laterraza.tpv.application.lan.SesionesLan
+import es.laterraza.tpv.application.personal.AltaEmpleado
+import es.laterraza.tpv.application.personal.BajaEmpleado
+import es.laterraza.tpv.application.personal.CambiarPinEmpleado
+import es.laterraza.tpv.application.personal.CasosPersonal
+import es.laterraza.tpv.application.personal.CodificadorPin
+import es.laterraza.tpv.application.personal.ConsultarEmpleados
+import es.laterraza.tpv.application.personal.DispositivosRepository
+import es.laterraza.tpv.application.personal.EmpleadosRepository
+import es.laterraza.tpv.application.personal.RecuperarEmpleado
+import es.laterraza.tpv.domain.personal.Dispositivo
+import es.laterraza.tpv.domain.personal.Empleado
+import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Agotado
@@ -454,6 +469,63 @@ class FakeAlmacenPin : AlmacenPin {
     override suspend fun olvidar() { pin = null; estadoGuardado = EstadoPin() }
 }
 
+class FakeEmpleados : EmpleadosRepository {
+    val flujo = MutableStateFlow(
+        listOf(
+            Empleado(SesionEncargado.ENCARGADO_ID, "Encargado", RolEmpleado.ENCARGADO),
+            Empleado(SesionEncargado.CAMARERO_ID, "Camarero", RolEmpleado.CAMARERO),
+        ),
+    )
+    val hashes = mutableMapOf<String, String>()
+    override fun observar(): Flow<List<Empleado>> = flujo
+    override suspend fun todos(): List<Empleado> = flujo.value
+    override suspend fun empleado(id: String): Empleado? = flujo.value.firstOrNull { it.id == id }
+    override suspend fun insertar(e: Empleado, pinHash: String) {
+        check(flujo.value.none { it.id == e.id }) { "empleado repetido" }
+        flujo.value = flujo.value + e.copy(tienePin = true)
+        hashes[e.id] = pinHash
+    }
+    override suspend fun actualizar(e: Empleado) {
+        flujo.value = flujo.value.map { if (it.id == e.id) e.copy(tienePin = it.tienePin) else it }
+    }
+    override suspend fun cambiarPin(id: String, pinHash: String) {
+        hashes[id] = pinHash
+        flujo.value = flujo.value.map { if (it.id == id) it.copy(tienePin = true) else it }
+    }
+    override suspend fun pinHash(id: String): String? = hashes[id]
+}
+
+/** «cod:<pin>»: basta para comprobar que el caso guarda el hash y no el PIN. */
+class FakeCodificadorPin : CodificadorPin {
+    override fun codificar(pin: String) = "cod:$pin"
+    override fun comprueba(pin: String, guardado: String) = guardado == "cod:$pin"
+}
+
+class FakeDispositivos : DispositivosRepository {
+    val flujo = MutableStateFlow<List<Dispositivo>>(emptyList())
+    val hashes = mutableMapOf<String, String>()
+    override fun observar(): Flow<List<Dispositivo>> = flujo.map { l -> l.sortedWith(compareBy<Dispositivo> { !it.activo }.thenBy { it.creadoTs }) }
+    override suspend fun dispositivo(id: String) = flujo.value.firstOrNull { it.id == id }
+    override suspend fun porTokenHash(hash: String) = hashes.entries.firstOrNull { it.value == hash }?.key?.let { dispositivo(it) }
+    override suspend fun insertar(d: Dispositivo, tokenHash: String) {
+        check(flujo.value.none { it.id == d.id }) { "dispositivo repetido" }
+        flujo.value = flujo.value + d
+        hashes[d.id] = tokenHash
+    }
+    override suspend fun actualizar(d: Dispositivo) {
+        flujo.value = flujo.value.map { if (it.id == d.id) d.copy(ultimoContactoTs = it.ultimoContactoTs) else it }
+    }
+    override suspend fun tocar(id: String, ts: Long) {
+        flujo.value = flujo.value.map { if (it.id == id) it.copy(ultimoContactoTs = ts) else it }
+    }
+}
+
+/** «secreto-1», «secreto-2»…: predecibles para los tests. */
+class FakeSecretos : Secretos {
+    private var n = 0
+    override fun nuevo(bytes: Int) = "secreto-${++n}"
+}
+
 /** Todos los casos de uso cableados con los fakes, como lo hará Hilt con Room. */
 class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val tx = FakeTransaccion()
@@ -471,6 +543,12 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val gestionSala = FakeGestionSala(cuentas)
     val almacenPin = FakeAlmacenPin()
     val sesion = SesionEncargado(reloj, actor)
+    val empleados = FakeEmpleados()
+    val codificadorPin = FakeCodificadorPin()
+    val dispositivos = FakeDispositivos()
+    val secretos = FakeSecretos()
+    val emparejamientos = Emparejamientos()
+    val sesionesLan = SesionesLan()
     val trabajos = FakeTrabajos()
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
     val impresoras = FakeImpresoras()
@@ -500,6 +578,13 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val reimprimirFallido = ReimprimirFallido(tx, trabajos, sinImprimir, reloj)
     val impresion = FakePrinterPort()
     val codificador = FakeCodificador()
+    val personal = CasosPersonal(
+        ConsultarEmpleados(empleados),
+        AltaEmpleado(tx, empleados, codificadorPin, sesion, auditoria, reloj, FakeIds("emp")),
+        CambiarPinEmpleado(tx, empleados, codificadorPin, sesion, auditoria, reloj, ids),
+        BajaEmpleado(tx, empleados, sesion, auditoria, reloj, ids),
+        RecuperarEmpleado(tx, empleados, sesion, auditoria, reloj, ids),
+    )
 
     /** Da de alta una impresora de caja y la deja configurada, para poder pedir precuentas. */
     suspend fun configurarCaja(activa: Boolean = true, conCajon: Boolean = true) {

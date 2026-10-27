@@ -41,6 +41,9 @@ Dos restricciones del proyecto condicionan el stack desde el principio:
 | Pruebas | JUnit 4 + Turbine + coroutines-test | — |
 | Pruebas de Room y de Android | Robolectric + androidx.test:core | 4.14.1 · 1.6.1 |
 | Estado de la interfaz | lifecycle-runtime-compose + lifecycle-viewmodel-ktx | 2.9.1 |
+| Servidor y cliente LAN | Ktor (servidor Netty, cliente Android) | 3.2.3 |
+| Certificado del Core | BouncyCastle (bcpkix-jdk18on) | 1.80.2 |
+| QR | ZXing core · escáner de Google Play Services | 3.5.3 · 16.1.0 |
 
 `minSdk = 26`, `targetSdk = 36`, `compileSdk = 36`, Java 17.
 
@@ -73,6 +76,9 @@ AGP 8.13 + Kotlin 2.2.20 + Hilt 2.56.2 sobre Gradle 9.5.0.
 > Todas las versiones se han elegido por estar **ya presentes en la caché local** de
 > Gradle, de modo que el proyecto compila sin descargas. No es un criterio de
 > calidad: es una restricción del entorno de trabajo.
+
+> **Excepción (2026-10-23, fase 3):** Ktor 3.2.3 y ZXing core 3.5.3 no estaban en la
+> caché y se descargaron de Maven Central con la autorización del usuario.
 
 ## Decisiones que se descartaron
 

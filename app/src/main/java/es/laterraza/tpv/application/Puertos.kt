@@ -181,6 +181,15 @@ object TipoEvento {
     const val PUESTO_CAMBIADO = "STATION_UPDATED"
     const val CAJON_ABIERTO = "DRAWER_OPENED"
     const val TICKET_REIMPRESO = "TICKET_REPRINTED"
+    const val EMPLEADO_CREADO = "EMPLOYEE_CREATED"
+    const val EMPLEADO_PIN_CAMBIADO = "EMPLOYEE_PIN_CHANGED"
+    const val EMPLEADO_BAJA = "EMPLOYEE_DEACTIVATED"
+    const val EMPLEADO_RECUPERADO = "EMPLOYEE_REACTIVATED"
+    const val EMPLEADO_PIN_FALLIDO = "EMPLOYEE_PIN_FAILED"
+    const val DISPOSITIVO_EMPAREJADO = "DEVICE_PAIRED"
+    const val DISPOSITIVO_CAMBIADO = "DEVICE_UPDATED"
+    const val DISPOSITIVO_REVOCADO = "DEVICE_REVOKED"
+    const val EMPAREJAMIENTO_RECHAZADO = "DEVICE_PAIRING_REJECTED"
 }
 
 object TipoEntidad {
@@ -199,6 +208,8 @@ object TipoEntidad {
     const val PUESTO = "prep_station"
     const val CAJON = "cash_drawer"
     const val VENTA = "sale"
+    const val EMPLEADO = "employee"
+    const val DISPOSITIVO = "device"
 }
 
 interface CalendarioRepository {

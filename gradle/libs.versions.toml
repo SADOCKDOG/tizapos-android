@@ -21,6 +21,13 @@ serialization = "1.9.0"
 sqlCipher = "4.6.1"
 androidxSqlite = "2.5.2"
 
+# Fase 3 (comanderas). Ktor y ZXing se descargan: autorizado por el usuario el 2026-10-23.
+# BouncyCastle y el escáner de Google ya estaban en la caché local.
+ktor = "3.2.3"
+zxing = "3.5.3"
+bouncycastle = "1.80.2"
+codeScanner = "16.1.0"
+
 # Pruebas
 junit = "4.13.2"
 turbine = "1.2.0"
@@ -69,6 +76,20 @@ hilt-compiler = { module = "com.google.dagger:hilt-android-compiler", version.re
 # --- Kotlin ---
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+
+# --- Comanderas (fase 3) ---
+ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
+ktor-server-netty = { module = "io.ktor:ktor-server-netty", version.ref = "ktor" }
+ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation", version.ref = "ktor" }
+ktor-server-status-pages = { module = "io.ktor:ktor-server-status-pages", version.ref = "ktor" }
+ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
+ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-android = { module = "io.ktor:ktor-client-android", version.ref = "ktor" }
+ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
+ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor" }
+bouncycastle-bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
 
 # --- Pruebas ---
 junit = { module = "junit:junit", version.ref = "junit" }

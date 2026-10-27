@@ -34,11 +34,11 @@ import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
 import kotlinx.coroutines.delay
 
-/** Las pestañas crecen con cada bloque: Impresoras es la última. */
-enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras") }
+/** Las pestañas crecen con cada bloque. */
+enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal"), DISPOSITIVOS("Dispositivos") }
 
 @Composable
-fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
+fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, personal: PersonalGestionViewModel, dispositivos: DispositivosGestionViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val errores by vm.erroresPin.collectAsStateWithLifecycle()
     val ocupado by vm.verificando.collectAsStateWithLifecycle()
@@ -62,6 +62,8 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
     MostrarMensaje(calendario, avisos)
     MostrarMensaje(emisor, avisos)
     MostrarMensaje(impresoras, avisos)
+    MostrarMensaje(personal, avisos)
+    MostrarMensaje(dispositivos, avisos)
 
     Scaffold(
         topBar = { BarraSuperior("Gestión", alVolver = alVolver) },
@@ -99,6 +101,8 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
                         Pestana.REGISTRO -> RegistroPantalla(registro)
                         Pestana.DATOS_BAR -> EmisorGestionPantalla(emisor)
                         Pestana.IMPRESORAS -> ImpresorasGestionPantalla(impresoras)
+                        Pestana.PERSONAL -> PersonalGestionPantalla(personal)
+                        Pestana.DISPOSITIVOS -> DispositivosGestionPantalla(dispositivos)
                     }
                 }
             }

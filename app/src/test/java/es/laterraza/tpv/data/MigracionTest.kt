@@ -10,6 +10,7 @@ import es.laterraza.tpv.data.db.MIGRACION_3_4
 import es.laterraza.tpv.data.db.MIGRACION_4_5
 import es.laterraza.tpv.data.db.MIGRACION_5_6
 import es.laterraza.tpv.data.db.MIGRACION_6_7
+import es.laterraza.tpv.data.db.MIGRACION_7_8
 import es.laterraza.tpv.data.db.PosDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -243,6 +244,21 @@ class MigracionTest {
         )
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM printers"))
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM print_jobs"))
+        db.close()
+    }
+
+    @Test
+    fun `de la 7 a la 8 crea la tabla de dispositivos vacía y deja los empleados`() {
+        ayudante.createDatabase(nombre, 7).apply {
+            execSQL("INSERT INTO employees (id, name, role, pin_hash, is_active) VALUES ('emp-encargado', 'Encargado', 'ENCARGADO', NULL, 1)")
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 8, true, MIGRACION_7_8)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(listOf("emp-encargado:Encargado"), texto("SELECT id || ':' || name FROM employees"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM devices"))
         db.close()
     }
 }

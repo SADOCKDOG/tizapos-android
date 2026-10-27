@@ -48,3 +48,27 @@
 # sqlcipher-android.
 -keep,includedescriptorclasses class net.zetetic.database.** { *; }
 -keep,includedescriptorclasses interface net.zetetic.database.** { *; }
+
+# Fase 3: servidor Ktor (Netty) y certificado con BouncyCastle.
+-keep class io.netty.** { *; }
+-dontwarn io.netty.**
+-dontwarn org.slf4j.**
+-dontwarn reactor.blockhound.**
+-dontwarn org.eclipse.jetty.**
+-dontwarn com.aayushatharva.brotli4j.**
+-dontwarn com.github.luben.zstd.**
+-dontwarn com.jcraft.jzlib.**
+-dontwarn lzma.sdk.**
+-dontwarn net.jpountz.**
+-dontwarn org.apache.log4j.**
+-dontwarn org.apache.logging.log4j.**
+-dontwarn org.jboss.marshalling.**
+-dontwarn com.google.protobuf.**
+-dontwarn com.ning.compress.**
+-dontwarn com.oracle.svm.core.annotate.**
+-dontwarn org.conscrypt.**
+-dontwarn javax.naming.**
+-keep class org.bouncycastle.** { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn java.lang.management.ManagementFactory
+-dontwarn java.lang.management.RuntimeMXBean

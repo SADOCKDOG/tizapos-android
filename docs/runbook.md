@@ -61,6 +61,54 @@ Core, y ya no puede.
 
 ---
 
+## Comanderas
+
+### Emparejar una comandera
+
+1. En el móvil nuevo, instalar la app y elegir **Comandera** la primera vez (el
+   rol no se cambia después).
+2. En el Core: **Gestión › Dispositivos › Emparejar comandera**. Poner el nombre del
+   móvil (por ejemplo «Móvil Ana»), elegir el empleado por defecto y pulsar
+   «Mostrar QR».
+3. En el móvil, escanear el QR. El código vale 5 minutos y sirve una sola vez.
+4. En el Core aparece «¿Emparejar …?»: pulsar **Aceptar**.
+5. En el móvil, elegir al camarero y poner su PIN.
+
+El **escáner de QR** de Google se descarga la primera vez que se usa en cada
+móvil: ese móvil necesita internet una vez.
+
+### Revocar una comandera (móvil perdido o dado de baja)
+
+**Gestión › Dispositivos › Revocar** en la fila del móvil. En la pantalla de inicio, en menos de 30 segundos
+(en otra pantalla, en cuanto el móvil vuelva a pedir algo a la caja), el móvil muestra «Este móvil se ha dado de baja» y vuelve a emparejar.
+
+### La IP de la tablet ha cambiado
+
+En la entrega 1 la comandera usa la IP que vino en el QR. Si el router le da otra a
+la tablet, el móvil muestra «Sin conexión con la caja» para siempre. Solución:
+en el móvil, **Emparejar de nuevo** y repetir el emparejamiento (el Core puede
+revocar antes la entrada vieja). **Prevención:** reservar la IP de la tablet en el
+router (opción de DHCP, «reserva de dirección»).
+
+### Reinstalar el Core
+
+Cambia el certificado del Core: la huella fijada en las comanderas ya no vale.
+Hay que revocar y **volver a emparejar todas las comanderas**.
+
+### Primera vez en un dispositivo
+
+- En una instalación nueva la app **pregunta el rol**: «Comandera» o «Caja (Core)».
+  Solo hay una caja en el bar.
+- Una instalación **que ya tiene base de datos** sigue siendo Core, sin preguntar.
+- En la **debug**, para cargar la carta y la sala, copiar `carta-sala.json` a
+  `/sdcard/Android/data/es.laterraza.tpv.debug/files/` **antes** de la primera
+  apertura con base nueva. En Git Bash, anteponer `MSYS_NO_PATHCONV=1` a `adb`
+  para que no cambie la ruta.
+- En móviles **MIUI (Xiaomi)**, para instalar por USB hay que activar «Instalar vía
+  USB» y «Depuración USB (ajustes de seguridad)» en las opciones de desarrollador.
+
+---
+
 ## La impresora de cocina no imprime
 
 1. Mirar el chip de la impresora en Sala o Cuenta: si pone «Sin respuesta», la

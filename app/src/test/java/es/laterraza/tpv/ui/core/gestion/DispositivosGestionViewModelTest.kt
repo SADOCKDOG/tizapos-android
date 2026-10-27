@@ -1,0 +1,163 @@
+package es.laterraza.tpv.ui.core.gestion
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.lan.AceptarEmparejamiento
+import es.laterraza.tpv.application.lan.CrearInvitacion
+import es.laterraza.tpv.application.lan.DireccionServidor
+import es.laterraza.tpv.application.lan.EstadoServidor
+import es.laterraza.tpv.application.lan.InfoServidor
+import es.laterraza.tpv.application.lan.PedirEmparejamiento
+import es.laterraza.tpv.application.lan.RechazarEmparejamiento
+import es.laterraza.tpv.application.personal.CambiarEmpleadoDispositivo
+import es.laterraza.tpv.application.personal.ConsultarDispositivos
+import es.laterraza.tpv.application.personal.ConsultarEmpleados
+import es.laterraza.tpv.application.personal.RenombrarDispositivo
+import es.laterraza.tpv.application.personal.RevocarDispositivo
+import es.laterraza.tpv.domain.lan.DatosQr
+import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+
+class DispositivosGestionViewModelTest {
+
+    @get:Rule
+    val main = ReglaMain()
+
+    private val huella = "ab".repeat(32)
+
+    private class Servidor(var direccion: DireccionServidor?) : InfoServidor {
+        override val estado: StateFlow<EstadoServidor> = MutableStateFlow(EstadoServidor.Parado)
+        override fun direccion() = direccion
+    }
+
+    private val e = Escenario().also { it.sesion.abrir() }
+    private val servidor = Servidor(DireccionServidor("192.168.1.10", 8443, huella))
+    private val casos = CasosDispositivos(
+        ConsultarDispositivos(e.dispositivos),
+        ConsultarEmpleados(e.empleados),
+        RenombrarDispositivo(e.tx, e.dispositivos, e.sesion, e.auditoria, e.reloj, e.ids),
+        CambiarEmpleadoDispositivo(e.tx, e.dispositivos, e.empleados, e.sesion, e.auditoria, e.reloj, e.ids),
+        RevocarDispositivo(e.tx, e.dispositivos, e.sesion, e.auditoria, e.reloj, e.ids),
+        CrearInvitacion(e.emparejamientos, e.empleados, e.secretos, e.sesion, e.reloj),
+        AceptarEmparejamiento(e.tx, e.emparejamientos, e.dispositivos, e.secretos, e.sesion, e.auditoria, e.reloj, e.ids),
+        RechazarEmparejamiento(e.emparejamientos, e.sesion, e.auditoria, e.reloj, e.ids),
+        e.emparejamientos,
+        servidor,
+        e.reloj,
+    )
+    private val vm by lazy { DispositivosGestionViewModel(casos) }
+    private val pedir by lazy { PedirEmparejamiento(e.emparejamientos, e.ids, e.reloj) }
+
+    @Test
+    fun `generar el QR, recibir la solicitud y aceptarla`() = runTest {
+        vm.emparejar()
+        assertEquals("emp-encargado", vm.estado.value.formulario!!.empleadoId)
+        vm.cambiarFormulario(vm.estado.value.formulario!!.copy(nombre = "Móvil de Paco"))
+        vm.generarQr()
+        val qr = DatosQr.leer(vm.estado.value.qr!!.texto)!!
+        assertEquals("192.168.1.10", qr.host)
+        assertEquals(huella, qr.huella)
+        assertNull(vm.estado.value.formulario)
+
+        pedir(qr.codigo, "Xiaomi")
+        assertNull(vm.estado.value.qr)
+        assertEquals("Xiaomi", vm.estado.value.solicitud!!.modelo)
+        vm.aceptar()
+        assertEquals("«Móvil de Paco» emparejada", vm.mensaje.value)
+        assertEquals(listOf("Móvil de Paco"), vm.estado.value.dispositivos.map { it.nombre })
+        assertNull(vm.estado.value.solicitud)
+    }
+
+    @Test
+    fun `sin servidor no hay QR`() = runTest {
+        servidor.direccion = null
+        vm.emparejar()
+        vm.cambiarFormulario(vm.estado.value.formulario!!.copy(nombre = "Móvil"))
+        vm.generarQr()
+        assertNull(vm.estado.value.qr)
+        assertEquals("El servidor de comanderas no está en marcha", vm.mensaje.value)
+    }
+
+    @Test
+    fun `los errores del formulario se quedan en él`() = runTest {
+        vm.emparejar()
+        vm.generarQr()
+        assertEquals("Escribe un nombre para el móvil", vm.estado.value.formulario!!.errores.single().texto)
+    }
+
+    @Test
+    fun `renombrar y revocar con confirmación`() = runTest {
+        vm.emparejar()
+        vm.cambiarFormulario(vm.estado.value.formulario!!.copy(nombre = "Móvil"))
+        vm.generarQr()
+        pedir(DatosQr.leer(vm.estado.value.qr!!.texto)!!.codigo, "Xiaomi")
+        vm.aceptar()
+        val d = vm.estado.value.dispositivos.single()
+        vm.editar(d)
+        vm.cambiarEdicion(vm.estado.value.edicion!!.copy(nombre = "Móvil 2"))
+        vm.guardarEdicion()
+        assertEquals("Móvil 2", vm.estado.value.dispositivos.single().nombre)
+        vm.pedirRevocar(vm.estado.value.dispositivos.single())
+        vm.confirmarRevocar()
+        assertFalse(vm.estado.value.dispositivos.single().activo)
+        assertEquals("«Móvil 2» revocada", vm.mensaje.value)
+    }
+
+    @Test
+    fun `rechazar la solicitud avisa`() = runTest {
+        vm.emparejar()
+        vm.cambiarFormulario(vm.estado.value.formulario!!.copy(nombre = "Móvil"))
+        vm.generarQr()
+        pedir(DatosQr.leer(vm.estado.value.qr!!.texto)!!.codigo, "Xiaomi")
+        vm.rechazar()
+        assertEquals("Emparejamiento rechazado", vm.mensaje.value)
+        assertNull(vm.estado.value.solicitud)
+        assertEquals(emptyList<String>(), vm.estado.value.dispositivos.map { it.nombre })
+    }
+
+    @Test
+    fun `una solicitud caducada sale como aviso y no rompe`() = runTest {
+        vm.emparejar()
+        vm.cambiarFormulario(vm.estado.value.formulario!!.copy(nombre = "Móvil"))
+        vm.generarQr()
+        pedir(DatosQr.leer(vm.estado.value.qr!!.texto)!!.codigo, "Xiaomi")
+        // La solicitud sigue en pantalla, pero ya no se puede reclamar.
+        e.reloj.ts += 10 * 60_000L
+        e.sesion.abrir()
+        vm.aceptar()
+        assertEquals("No existe esa solicitud", vm.mensaje.value)
+        assertEquals(emptyList<String>(), vm.estado.value.dispositivos.map { it.nombre })
+        assertNull(vm.estado.value.solicitud)
+        assertNull(vm.estado.value.qr)
+    }
+
+    @Test
+    fun `rechazar una solicitud caducada también la retira`() = runTest {
+        vm.emparejar()
+        vm.cambiarFormulario(vm.estado.value.formulario!!.copy(nombre = "Móvil"))
+        vm.generarQr()
+        pedir(DatosQr.leer(vm.estado.value.qr!!.texto)!!.codigo, "Xiaomi")
+        e.reloj.ts += 10 * 60_000L
+        e.sesion.abrir()
+        vm.rechazar()
+        assertEquals("No existe esa solicitud", vm.mensaje.value)
+        assertNull(vm.estado.value.solicitud)
+    }
+
+    @Test
+    fun `el texto del QR no sale en toString`() = runTest {
+        vm.emparejar()
+        vm.cambiarFormulario(vm.estado.value.formulario!!.copy(nombre = "Móvil"))
+        vm.generarQr()
+        val qr = vm.estado.value.qr!!
+        val codigo = DatosQr.leer(qr.texto)!!.codigo
+        assertFalse(qr.toString().contains(codigo))
+        assertFalse(vm.estado.value.toString().contains(codigo))
+    }
+}

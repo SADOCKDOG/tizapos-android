@@ -75,7 +75,7 @@ lo que más importa es que el camarero y la caja vean exactamente lo mismo.
 
 | Aspecto | Decisión |
 |---|---|
-| Transporte | HTTP/JSON sobre la LAN. Servidor embebido en el Core (Ktor, motor CIO) |
+| Transporte | HTTP/JSON sobre la LAN con TLS. Servidor embebido en el Core (Ktor, motor Netty: CIO no admite HTTPS, falla al arrancar con «CIO Engine does not currently support HTTPS») |
 | Estado en vivo | Canal de eventos (WebSocket) para mesas, líneas y avisos de cocina |
 | Descubrimiento | NSD/mDNS, con **IP fija del Core** como respaldo |
 | Cifrado | TLS con certificado propio del Core, **fijado en el emparejamiento** |

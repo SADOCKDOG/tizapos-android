@@ -1,0 +1,132 @@
+package es.laterraza.tpv.data.lan.cliente
+
+import es.laterraza.tpv.data.lan.CABECERA_CODIGO
+import es.laterraza.tpv.data.lan.CABECERA_SESION
+import es.laterraza.tpv.data.lan.ConfianzaFijada
+import es.laterraza.tpv.data.lan.EmpleadosDto
+import es.laterraza.tpv.data.lan.ErrorDto
+import es.laterraza.tpv.data.lan.EstadoEmparejamientoDto
+import es.laterraza.tpv.data.lan.JSON_LAN
+import es.laterraza.tpv.data.lan.PedirEmparejamientoDto
+import es.laterraza.tpv.data.lan.PedirSesionDto
+import es.laterraza.tpv.data.lan.SesionDto
+import es.laterraza.tpv.data.lan.SolicitudDto
+import es.laterraza.tpv.data.lan.YoDto
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import io.ktor.serialization.kotlinx.json.json
+import java.io.Closeable
+import java.io.IOException
+import java.security.cert.CertificateException
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.SSLException
+import kotlinx.coroutines.CancellationException
+
+/** Habla con el Core por HTTPS fijando la huella del QR (spec §7.2). */
+class ClienteLan(private val host: String, private val puerto: Int, huella: String) : Closeable {
+
+    private val contexto = ConfianzaFijada(huella).contexto()
+
+    private val http = HttpClient(Android) {
+        engine {
+            connectTimeout = 5_000
+            socketTimeout = 10_000
+            sslManager = { conexion ->
+                conexion.sslSocketFactory = contexto.socketFactory
+                conexion.hostnameVerifier = HostnameVerifier { _, _ -> true }
+            }
+        }
+        install(ContentNegotiation) { json(JSON_LAN) }
+        expectSuccess = false
+    }
+
+    private fun url(ruta: String) = "https://$host:$puerto/lan/v1$ruta"
+
+    private fun HttpRequestBuilder.dispositivo(token: String) = header(HttpHeaders.Authorization, "Bearer $token")
+
+    /** Solo el pin de [ConfianzaFijada] (o el TLS al rechazarlo) cuenta como «caja distinta»; un corte de red no. */
+    private fun esCertificadoRechazado(e: Throwable) = generateSequence(e) { it.cause }.any { it is CertificateException }
+
+    /**
+     * Hace la petición y convierte la respuesta dentro del mismo `try`: quien llama solo
+     * ve [ErrorComandera], nunca una excepción de Ktor, de serialización ni de red.
+     */
+    private suspend fun <T> llamar(peticion: suspend () -> HttpResponse, convertir: suspend (HttpResponse) -> T): T {
+        try {
+            val r = peticion()
+            if (r.status.isSuccess()) return convertir(r)
+            val err = runCatching { JSON_LAN.decodeFromString(ErrorDto.serializer(), r.bodyAsText()) }.getOrNull()
+            val tipo = when (err?.error) {
+                "revocado" -> TipoErrorComandera.REVOCADO
+                "sesion" -> TipoErrorComandera.SESION
+                else -> TipoErrorComandera.RECHAZO // incluye 413 y los códigos que no conocemos
+            }
+            throw ErrorComandera(tipo, err?.mensaje ?: "Error en la caja (${r.status.value})")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ErrorComandera) {
+            throw e
+        } catch (e: SSLException) {
+            if (esCertificadoRechazado(e)) throw ErrorComandera(TipoErrorComandera.CAJA_DISTINTA, "La caja no es la del QR: no se conecta")
+            throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+        } catch (e: IOException) {
+            throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+        } catch (e: Exception) {
+            // Respuesta 2xx que no encaja con lo esperado (versiones distintas) u otro fallo del motor.
+            throw ErrorComandera(TipoErrorComandera.RECHAZO, "Respuesta no válida de la caja: inténtalo de nuevo")
+        }
+    }
+
+    suspend fun pedirEmparejamiento(codigo: String, modelo: String): String = llamar({
+        http.post(url("/pair")) {
+            contentType(ContentType.Application.Json)
+            setBody(PedirEmparejamientoDto(codigo, modelo))
+        }
+    }) { it.body<SolicitudDto>().solicitudId }
+
+    suspend fun estadoEmparejamiento(solicitudId: String, codigo: String): EstadoEmparejamientoDto =
+        llamar({ http.get(url("/pair/$solicitudId")) { header(CABECERA_CODIGO, codigo) } }) { it.body() }
+
+    suspend fun empleados(token: String): EmpleadosDto =
+        llamar({ http.get(url("/employees")) { dispositivo(token) } }) { it.body() }
+
+    suspend fun abrirSesion(token: String, empleadoId: String, pin: String): SesionDto = llamar({
+        http.post(url("/session")) {
+            dispositivo(token)
+            contentType(ContentType.Application.Json)
+            setBody(PedirSesionDto(empleadoId, pin))
+        }
+    }) { it.body() }
+
+    suspend fun cerrarSesion(token: String, sesion: String) {
+        llamar({
+            http.delete(url("/session")) {
+                dispositivo(token)
+                header(CABECERA_SESION, sesion)
+            }
+        }) { }
+    }
+
+    suspend fun yo(token: String, sesion: String): YoDto = llamar({
+        http.get(url("/me")) {
+            dispositivo(token)
+            header(CABECERA_SESION, sesion)
+        }
+    }) { it.body() }
+
+    override fun close() = http.close()
+}

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.lan.EstadoServidor
 import es.laterraza.tpv.domain.cuenta.AvisoEspera
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
@@ -64,11 +65,13 @@ import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
 import es.laterraza.tpv.ui.core.avisos.BandaCaidas
 import es.laterraza.tpv.ui.core.avisos.ChipsImpresoras
 import es.laterraza.tpv.ui.core.minutosDesde
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun SalaPantalla(
     vm: SalaViewModel,
     impresion: AvisosImpresionViewModel,
+    servidor: StateFlow<EstadoServidor>,
     reloj: Clock,
     alAbrirCuenta: (String) -> Unit,
     alTickets: () -> Unit,
@@ -78,6 +81,7 @@ fun SalaPantalla(
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
     val emisor by vm.emisor.collectAsStateWithLifecycle()
+    val estadoServidor by servidor.collectAsStateWithLifecycle()
     val ahora by ahoraCada(reloj)
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
@@ -112,6 +116,15 @@ fun SalaPantalla(
                 }
             }
             BandaCaidas(impresion)
+            if (estadoServidor is EstadoServidor.Fallo) {
+                Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Las comanderas no pueden conectarse",
+                        modifier = Modifier.padding(12.dp),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
             when {
                 !estado.cargada -> Cargando()
                 estado.zonas.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

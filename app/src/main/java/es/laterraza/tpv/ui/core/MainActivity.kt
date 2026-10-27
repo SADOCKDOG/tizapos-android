@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core
 
+import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -21,7 +24,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.EntryPointAccessors
 import es.laterraza.tpv.LaTerrazaApp
+import es.laterraza.tpv.application.Rol
+import es.laterraza.tpv.data.gestion.CifradorKeystore
+import es.laterraza.tpv.data.lan.cliente.AlmacenComandera
+import es.laterraza.tpv.data.lan.cliente.ServicioComanderaLan
 import es.laterraza.tpv.data.sistema.RelojDelSistema
+import es.laterraza.tpv.ui.comandera.ComanderaRaiz
+import es.laterraza.tpv.ui.comandera.ComanderaViewModel
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
 import es.laterraza.tpv.ui.core.cobro.CobroPantalla
 import es.laterraza.tpv.ui.core.cobro.CobroViewModel
@@ -30,19 +39,23 @@ import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import es.laterraza.tpv.ui.core.gestion.CalendarioViewModel
 import es.laterraza.tpv.ui.core.gestion.CartaGestionViewModel
+import es.laterraza.tpv.ui.core.gestion.DispositivosGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.EmisorGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.ImpresorasGestionViewModel
+import es.laterraza.tpv.ui.core.gestion.PersonalGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.GestionPantalla
 import es.laterraza.tpv.ui.core.gestion.GestionViewModel
 import es.laterraza.tpv.ui.core.gestion.Pestana
 import es.laterraza.tpv.ui.core.gestion.RegistroViewModel
 import es.laterraza.tpv.ui.core.gestion.SalaGestionViewModel
+import es.laterraza.tpv.ServicioCore
 import es.laterraza.tpv.ui.core.sala.SalaPantalla
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
 import es.laterraza.tpv.ui.core.ticket.TicketPantalla
 import es.laterraza.tpv.ui.core.ticket.TicketViewModel
 import es.laterraza.tpv.ui.core.tickets.TicketsPantalla
 import es.laterraza.tpv.ui.core.tickets.TicketsViewModel
+import es.laterraza.tpv.ui.rol.ElegirRolPantalla
 import kotlinx.coroutines.CancellationException
 
 /** Lo que la actividad sabe de la base: todavía abriéndose, lista o fallida. */
@@ -66,40 +79,67 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             TemaTerraza {
-                val arranque by produceState<Arranque>(Arranque.Esperando) {
-                    value = try {
-                        (application as LaTerrazaApp).datosListos.await()
-                        Arranque.Listo(
-                            EntryPointAccessors.fromApplication(applicationContext, DependenciasCore::class.java).casos(),
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Arranque.Fallo(e.message ?: e.javaClass.simpleName)
-                    }
-                }
+                val app = application as LaTerrazaApp
+                val rol by app.rol.collectAsStateWithLifecycle()
                 // Con edge-to-edge, adjustResize ya no encoge la ventana: el teclado taparía
                 // los campos. Se encoge aquí, para toda la app; los Scaffold de dentro ven el
                 // teclado como consumido y no suman otra vez la barra de navegación.
                 Box(Modifier.fillMaxSize().imePadding()) {
-                    when (val a = arranque) {
-                        Arranque.Esperando -> Cargando()
-                        is Arranque.Fallo -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                "No se ha podido arrancar. ${a.motivo}",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
-                        is Arranque.Listo -> Core(a.casos)
+                    when (rol) {
+                        null -> ElegirRolPantalla(app::elegirRol)
+                        Rol.CORE -> ArranqueCore(app)
+                        Rol.COMANDERA -> Comandera()
                     }
                 }
             }
         }
     }
 
+    @Composable
+    private fun ArranqueCore(app: LaTerrazaApp) {
+        val arranque by produceState<Arranque>(Arranque.Esperando) {
+            value = try {
+                app.datosListos.await()
+                Arranque.Listo(
+                    EntryPointAccessors.fromApplication(applicationContext, DependenciasCore::class.java).casos(),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Arranque.Fallo(e.message ?: e.javaClass.simpleName)
+            }
+        }
+        when (val a = arranque) {
+            Arranque.Esperando -> Cargando()
+            is Arranque.Fallo -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "No se ha podido arrancar. ${a.motivo}",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            is Arranque.Listo -> Core(a.casos)
+        }
+    }
+
+    /** La comandera no abre la base ni usa el grafo del Core: su ViewModel se arma aquí. */
+    @Composable
+    private fun Comandera() {
+        val vm = remember {
+            vistaModelo {
+                val prefs = applicationContext.getSharedPreferences(AlmacenComandera.PREFERENCIAS, Context.MODE_PRIVATE)
+                ComanderaViewModel(
+                    ServicioComanderaLan(AlmacenComandera(prefs, CifradorKeystore())),
+                    "${Build.MANUFACTURER} ${Build.MODEL}",
+                )
+            }
+        }
+        ComanderaRaiz(vm)
+    }
+
     /** Se compone cuando la base ya está abierta; los ViewModel sobreviven a los giros. */
     @Composable
     private fun Core(casos: CasosCore) {
+        LaunchedEffect(Unit) { ServicioCore.arrancar(applicationContext) }
         val navegacion = remember { vistaModelo { Navegacion() } }
         val sala = remember {
             vistaModelo { SalaViewModel(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra, casos.gestion.consultarEmisor, casos.abrirCajon, casos.trabajos) }
@@ -136,6 +176,8 @@ class MainActivity : ComponentActivity() {
         val registroGestion = remember { vistaModelo { RegistroViewModel(casos.gestion) } }
         val emisorGestion = remember { vistaModelo { EmisorGestionViewModel(casos.gestion) } }
         val impresorasGestion = remember { vistaModelo { ImpresorasGestionViewModel(casos.gestion) } }
+        val personalGestion = remember { vistaModelo { PersonalGestionViewModel(casos.personal) } }
+        val dispositivosGestion = remember { vistaModelo { DispositivosGestionViewModel(casos.dispositivos) } }
         val zona = RelojDelSistema.ZONA_BAR
 
         val destino by navegacion.actual.collectAsStateWithLifecycle()
@@ -144,7 +186,7 @@ class MainActivity : ComponentActivity() {
 
         when (val d = destino) {
             Destino.Sala -> SalaPantalla(
-                sala, impresion, casos.reloj,
+                sala, impresion, casos.infoServidor.estado, casos.reloj,
                 alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) },
                 alTickets = {
                     tickets.entrar()
@@ -160,7 +202,7 @@ class MainActivity : ComponentActivity() {
                 alVolver = navegacion::volver,
                 alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
             )
-            is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
+            is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
             is Destino.Cuenta -> CuentaPantalla(
                 vm = cuenta,
                 impresion = impresion,

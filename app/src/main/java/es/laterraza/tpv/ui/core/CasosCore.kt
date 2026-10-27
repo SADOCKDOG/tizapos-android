@@ -30,8 +30,11 @@ import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.impresion.ReimprimirFallido
 import es.laterraza.tpv.application.impresion.SaludImpresoras
+import es.laterraza.tpv.application.lan.InfoServidor
+import es.laterraza.tpv.application.personal.CasosPersonal
 import es.laterraza.tpv.application.ticket.ConsultarTickets
 import es.laterraza.tpv.ui.core.cuenta.GestionCuenta
+import es.laterraza.tpv.ui.core.gestion.CasosDispositivos
 import es.laterraza.tpv.ui.core.gestion.CasosGestion
 import javax.inject.Inject
 
@@ -70,6 +73,9 @@ class CasosCore @Inject constructor(
     val cola: ColaImpresion,
     val sinImprimir: ConsultarSinImprimir,
     val reimprimirFallido: ReimprimirFallido,
+    val personal: CasosPersonal,
+    val infoServidor: InfoServidor,
+    val dispositivos: CasosDispositivos,
 )
 
 /** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */
