@@ -105,7 +105,7 @@ class CambiarCantidad @Inject constructor(
  * Cambiar lo pedido con la precuenta ya entregada la invalida: queda
  * constancia, porque es la forma de cobrar de más sin que se note.
  */
-private suspend fun registrarSiReabre(cuenta: Cuenta, ts: Long, auditoria: AuditLog, ids: IdGenerator, actor: Actor) {
+internal suspend fun registrarSiReabre(cuenta: Cuenta, ts: Long, auditoria: AuditLog, ids: IdGenerator, actor: Actor) {
     if (cuenta.estado != EstadoCuenta.PRECUENTA) return
     auditoria.registrar(
         EventoAuditoria(

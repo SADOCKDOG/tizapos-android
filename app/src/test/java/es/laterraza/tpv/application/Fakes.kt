@@ -20,6 +20,7 @@ import es.laterraza.tpv.application.cuenta.CambiarCantidad
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
 import es.laterraza.tpv.application.cuenta.EditorCuenta
 import es.laterraza.tpv.application.cuenta.EnviarComanda
+import es.laterraza.tpv.application.cuenta.EnviarDesdeComandera
 import es.laterraza.tpv.application.cuenta.Invitar
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.MarcharPase
@@ -562,6 +563,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val anotar = AnotarLinea(editor)
     val cambiarCantidad = CambiarCantidad(editor, catalogo, disponibles, auditoria, reloj, ids, actor)
     val enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)
+    val enviarDesdeComandera = EnviarDesdeComandera(tx, cuentas, catalogo, disponibles, trabajos, auditoria, reloj, ids)
     val marchar = MarcharPase(editor, reloj, ids, actor)
     val servir = MarcarServida(editor)
     val precuenta = PedirPrecuenta(editor, impresoras, ajustes, trabajos, reloj, ids, actor)

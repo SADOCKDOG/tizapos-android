@@ -23,6 +23,12 @@ sealed class ErrorCuenta(mensaje: String) : Exception(mensaje) {
 
     class TransicionInvalida(detalle: String) : ErrorCuenta(detalle)
 
+    /** La comandera envía a una cuenta que ya se cobró o se anuló. */
+    class CuentaCerrada(val estado: EstadoCuenta) : ErrorCuenta("Esta mesa ya se ha cobrado o anulado")
+
+    /** Una línea del borrador del móvil ya no se puede pedir; [lineaId] es su UUID. */
+    class LineaNoDisponible(val lineaId: String, detalle: String) : ErrorCuenta(detalle)
+
     class ImporteInsuficiente(val total: Cents, val entregado: Cents) :
         ErrorCuenta("Faltan ${(total - entregado).format()}: entregado ${entregado.format()}, total ${total.format()}")
 
