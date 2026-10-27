@@ -1,6 +1,9 @@
 package es.laterraza.tpv.data.lan.cliente
 
+import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.EmpleadosDto
+import es.laterraza.tpv.data.lan.LineaBorradorDto
+import es.laterraza.tpv.data.lan.SalaDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.YoDto
 import es.laterraza.tpv.domain.lan.DatosQr
@@ -20,6 +23,14 @@ interface ServicioComandera {
     suspend fun abrirSesion(empleadoId: String, pin: String): SesionDto
     suspend fun cerrarSesion(sesion: SesionDto)
     suspend fun comprobar(sesion: SesionDto): YoDto
+
+    /** El id de este móvil en la caja, o null si no está emparejado. Lee el almacén: E/S. */
+    fun dispositivoId(): String?
+    suspend fun sala(s: SesionDto): SalaDto
+    suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta
+    suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto
+    suspend fun cuenta(s: SesionDto, id: String): CuentaDto
+    suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto
 
     /** Revocado: se borra el emparejamiento y hay que volver a escanear. Escribe en disco: no llamarla desde el hilo principal. */
     fun olvidar()
@@ -67,6 +78,20 @@ class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComa
     override suspend fun cerrarSesion(sesion: SesionDto) = datosIO().let { clienteDe(it).cerrarSesion(it.token, sesion.token) }
 
     override suspend fun comprobar(sesion: SesionDto): YoDto = datosIO().let { clienteDe(it).yo(it.token, sesion.token) }
+
+    override fun dispositivoId(): String? = almacen.leer()?.dispositivoId
+
+    override suspend fun sala(s: SesionDto): SalaDto = datosIO().let { clienteDe(it).sala(it.token, s.token) }
+
+    override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta = datosIO().let { clienteDe(it).carta(it.token, s.token, etag) }
+
+    override suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto =
+        datosIO().let { clienteDe(it).abrirMesa(it.token, s.token, mesaId, comensales) }
+
+    override suspend fun cuenta(s: SesionDto, id: String): CuentaDto = datosIO().let { clienteDe(it).cuenta(it.token, s.token, id) }
+
+    override suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto =
+        datosIO().let { clienteDe(it).enviar(it.token, s.token, id, lineas) }
 
     @Synchronized
     override fun olvidar() {

@@ -1,9 +1,13 @@
 package es.laterraza.tpv.ui.comandera
 
+import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.EmpleadoDto
 import es.laterraza.tpv.data.lan.EmpleadosDto
+import es.laterraza.tpv.data.lan.LineaBorradorDto
+import es.laterraza.tpv.data.lan.SalaDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.YoDto
+import es.laterraza.tpv.data.lan.cliente.CartaRespuesta
 import es.laterraza.tpv.data.lan.cliente.ErrorComandera
 import es.laterraza.tpv.data.lan.cliente.ServicioComandera
 import es.laterraza.tpv.data.lan.cliente.TipoErrorComandera
@@ -72,6 +76,12 @@ class ComanderaViewModelTest {
             errorComprobar?.let { throw it }
             return YoDto("dev-1", "Móvil", sesion.empleadoId, "Paco")
         }
+        override fun dispositivoId(): String? = "dev-1"
+        override suspend fun sala(s: SesionDto): SalaDto = TODO("no se usa en esta prueba")
+        override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta = TODO("no se usa en esta prueba")
+        override suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto = TODO("no se usa en esta prueba")
+        override suspend fun cuenta(s: SesionDto, id: String): CuentaDto = TODO("no se usa en esta prueba")
+        override suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto = TODO("no se usa en esta prueba")
         override fun olvidar() {
             olvidado = true
             emparejado = false
