@@ -15,6 +15,10 @@ const val VIDA_BORRADOR_MS = 12 * 60 * 60_000L
     val cantidad: Int,
     val nota: String? = null,
     val ts: Long,
+    /** Instantánea de la carta al pedir: si el plato desaparece, la línea se sigue viendo y se puede quitar. */
+    val nombre: String = "",
+    val nombreFormato: String = "",
+    val precioCents: Long = 0,
 )
 
 @Serializable data class Borrador(val cuentaId: String, val lineas: List<LineaGuardada>, val actualizadoTs: Long)

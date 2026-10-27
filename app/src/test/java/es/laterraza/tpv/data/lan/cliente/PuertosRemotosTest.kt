@@ -20,6 +20,7 @@ import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.lan.DatosQr
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -43,6 +44,9 @@ class PuertosRemotosTest {
     /** El Core simulado: usa los casos de uso del Escenario y el mismo mapeo que la red. */
     private inner class CoreFalso : ServicioComandera {
         var fallo: ErrorComandera? = null
+        var fallosDeCarta = 0
+        var cartasPedidas = 0
+        var sinProductoId: String? = null
         val envios = mutableListOf<List<LineaBorradorDto>>()
         override fun emparejada() = true
         override fun dispositivoId() = "dev-1"
@@ -59,7 +63,17 @@ class PuertosRemotosTest {
         }
         override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta {
             val v = cartaVigente(e.catalogo.observarCarta().first(), Franja.FUERA_DE_SERVICIO.copy(conCocina = true), e.catalogo.puestos(), emptySet(), false)
-            return CartaRespuesta("e1", v.aDto())
+            cartasPedidas++
+            if (fallosDeCarta > 0) {
+                fallosDeCarta--
+                throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+            }
+            val sin = sinProductoId
+            val servida = if (sin == null) v else v.copy(
+                carta = v.carta.copy(productos = v.carta.productos.filter { it.id != sin }),
+                completa = v.completa.copy(productos = v.completa.productos.filter { it.id != sin }),
+            )
+            return CartaRespuesta("e1", servida.aDto())
         }
         override suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto = try {
             e.abrirMesa(mesaId, comensales, por = paco).aDto()
@@ -90,7 +104,7 @@ class PuertosRemotosTest {
     private var n = 0
 
     private fun kotlinx.coroutines.test.TestScope.puertoCuenta() = PuertoCuentaRemoto(
-        SesionRemota(core, { sesion }) { perdida = it }, borradores, backgroundScope,
+        SesionRemota(core, { sesion }, UnconfinedTestDispatcher(testScheduler)) { perdida = it }, borradores, backgroundScope,
         { e.reloj.ts }, { "b-${++n}" }, UnconfinedTestDispatcher(testScheduler),
     )
 
@@ -189,5 +203,59 @@ class PuertosRemotosTest {
         val c = e.abrirMesa(Ejemplos.I1.id, 2)
         val sala = PuertoSalaRemoto(SesionRemota(core, { sesion }) { perdida = it }, backgroundScope)
         assertEquals(listOf(c.id), sala.observarAbiertas().first { it.isNotEmpty() }.map { it.id })
+    }
+
+    @Test
+    fun `tras enviar la cuenta ya muestra lo enviado sin hueco`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val vistas = mutableListOf<es.laterraza.tpv.domain.cuenta.Cuenta?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.observarCuenta(c.id).collect { vistas += it } }
+        testScheduler.runCurrent()
+        val con = p.anadir(vistas.last { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 1)
+        val desde = vistas.size
+        p.enviar(con)
+        val despues = vistas.drop(desde)
+        assertTrue("ninguna emisión pierde la línea", despues.all { it != null && it.lineas.size == 1 })
+        assertTrue(despues.last()!!.lineas.single().estado != EstadoLinea.PENDIENTE)
+        // Y al volver a entrar, la primera emisión ya la trae.
+        val primera = p.observarCuenta(c.id).first()!!
+        assertEquals(1, primera.lineas.size)
+        assertTrue(primera.lineas.single().estado != EstadoLinea.PENDIENTE)
+    }
+
+    @Test
+    fun `una línea cuyo plato ya no está en la carta se ve y se puede quitar`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        p.anadir(p.observarCuenta(c.id).first { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 1)
+        core.sinProductoId = Ejemplos.CANA.id
+        val vista = p.observarCuenta(c.id).first { it != null }!!
+        val l = vista.lineas.single()
+        assertEquals("Caña", l.nombre)
+        val sin = p.quitar(vista, l.id)
+        assertTrue(sin.lineas.isEmpty())
+        assertEquals(null, borradores.leer(c.id))
+    }
+
+    @Test
+    fun `olvidar los borradores los quita de memoria y de disco`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        p.anadir(p.observarCuenta(c.id).first { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 1)
+        p.olvidarBorradores()
+        assertTrue(p.observarCuenta(c.id).first { it != null }!!.lineas.isEmpty())
+        assertEquals(null, borradores.leer(c.id))
+    }
+
+    @Test
+    fun `si falla la primera carta se reintenta a los 5 s y no a los 60`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        core.fallosDeCarta = 1
+        val p = puertoCuenta()
+        val vista = p.observarCuenta(c.id).first { it != null }
+        assertTrue(vista != null)
+        assertEquals(2, core.cartasPedidas)
+        assertTrue("fue ${testScheduler.currentTime} ms", testScheduler.currentTime in 5_000L until 60_000L)
     }
 }

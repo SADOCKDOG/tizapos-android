@@ -29,12 +29,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
 import kotlinx.coroutines.withContext
 
 private const val NO_EN_MOVIL = "Desde el móvil todavía no se puede: hazlo en la caja"
@@ -74,7 +80,10 @@ class SesionRemota(
 }
 
 /** Repite [pedir] cada [cadaMs] mientras alguien escucha; un fallo de red se salta (la banda la pone la comandera). */
-private fun <T> sondeo(cadaMs: Long, pedir: suspend () -> T): Flow<T> = flow {
+private fun <T> sondeo(cadaMs: Long, pedir: suspend () -> T): Flow<T> = sondeo({ cadaMs }, pedir)
+
+/** Como [sondeo], pero la espera se decide en cada vuelta (reintento corto hasta que algo llega). */
+private fun <T> sondeo(cadaMs: () -> Long, pedir: suspend () -> T): Flow<T> = flow {
     while (true) {
         try {
             emit(pedir())
@@ -83,7 +92,7 @@ private fun <T> sondeo(cadaMs: Long, pedir: suspend () -> T): Flow<T> = flow {
         } catch (e: ErrorCuenta) {
             // Sin sesión todavía: lo mismo.
         }
-        delay(cadaMs)
+        delay(cadaMs())
     }
 }
 
@@ -126,11 +135,12 @@ class PuertoCuentaRemoto(
     cartaCadaMs: Long = 60_000,
 ) : PuertoCuenta {
 
-    private var etag: String? = null
-    private var ultimaCarta: CartaVigente? = null
+    @Volatile private var etag: String? = null
+    @Volatile private var ultimaCarta: CartaVigente? = null
 
-    private val carta: Flow<CartaVigente> = sondeo(cartaCadaMs) {
-        val r = sr.llamar { carta(it, etag) }
+    // Hasta que llega la primera carta se reintenta cada [cadaMs]; después, cada [cartaCadaMs].
+    private val carta: Flow<CartaVigente> = sondeo({ if (ultimaCarta == null) cadaMs else cartaCadaMs }) {
+        val r = sr.llamar { carta(it, if (ultimaCarta == null) null else etag) }
         etag = r.etag
         r.carta?.aDominio()?.also { ultimaCarta = it } ?: ultimaCarta ?: CartaVigente.VACIA
     }.shareIn(alcance, SharingStarted.WhileSubscribed(0), replay = 1)
@@ -138,7 +148,30 @@ class PuertoCuentaRemoto(
     /** El borrador de cada cuenta en memoria; cada cambio se guarda en disco y emite al instante. */
     private val enMemoria = HashMap<String, MutableStateFlow<Borrador>>()
 
+    /** La última cuenta del Core de cada id (sondeo o respuesta de `enviar`); nunca retrocede de versión. */
+    private val delCore = HashMap<String, MutableStateFlow<Cuenta?>>()
+
     private val _rechazos = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    private fun estadoCore(id: String): MutableStateFlow<Cuenta?> =
+        synchronized(delCore) { delCore.getOrPut(id) { MutableStateFlow(null) } }
+
+    private fun publicar(c: Cuenta) {
+        estadoCore(c.id).update { cur -> if (cur == null || c.version >= cur.version) c else cur }
+    }
+
+    /**
+     * Revocación: vacía el borrador de todas las cuentas (memoria y disco) y los rechazos. Es `suspend`
+     * porque toca el disco en [io]; quien la llama (el ViewModel) la lanza en su propio ámbito.
+     * Las pantallas que observan ven al instante la cuenta sin líneas propias.
+     */
+    suspend fun olvidarBorradores() {
+        val flujos = synchronized(enMemoria) { enMemoria.values.toList().also { enMemoria.clear() } }
+        synchronized(delCore) { delCore.clear() }
+        flujos.forEach { it.value = Borrador(it.value.cuentaId, emptyList(), reloj()) }
+        _rechazos.value = emptyMap()
+        withContext(io) { borradores.borrarTodos() }
+    }
 
     private suspend fun borrador(cuentaId: String): MutableStateFlow<Borrador> = synchronized(enMemoria) { enMemoria[cuentaId] }
         ?: withContext(io) { borradores.leer(cuentaId) }.let { leido ->
@@ -157,18 +190,32 @@ class PuertoCuentaRemoto(
         val actor = sr.actor()
         val propias = b.lineas.mapNotNull { g ->
             if (core.lineas.any { it.id == g.id }) return@mapNotNull null
-            val p = v.completa.productos.firstOrNull { it.id == g.productoId } ?: return@mapNotNull null
-            val f = p.formatos.firstOrNull { it.id == g.formatoId } ?: return@mapNotNull null
-            LineaCuenta.nueva(g.id, p, f, g.cantidad, g.nota, g.ts, actor, v.completa.familias.firstOrNull { it.id == p.familiaId })
+            val p = v.completa.productos.firstOrNull { it.id == g.productoId }
+            val f = p?.formatos?.firstOrNull { it.id == g.formatoId }
+            if (p != null && f != null) {
+                LineaCuenta.nueva(g.id, p, f, g.cantidad, g.nota, g.ts, actor, v.completa.familias.firstOrNull { it.id == p.familiaId })
+            } else {
+                // Ya no está en la carta: se ve igualmente (con lo guardado) para que el camarero pueda quitarla.
+                LineaCuenta(
+                    id = g.id, productoId = g.productoId, formatoId = g.formatoId,
+                    nombre = g.nombre.ifEmpty { "Ya no está en la carta" }, nombreFormato = g.nombreFormato,
+                    cantidad = g.cantidad, precioUnitario = Cents(g.precioCents), costeUnitario = null, iva = VatRate(0),
+                    nota = g.nota, paseId = "", puestoId = "", creadaTs = g.ts, creadaPor = actor,
+                )
+            }
         }
         return core.copy(lineas = core.lineas + propias)
     }
 
-    override fun observarCuenta(id: String): Flow<Cuenta?> = flow {
+    override fun observarCuenta(id: String): Flow<Cuenta?> = channelFlow {
         val b = borrador(id)
-        emitAll(
-            combine(sondeo(cadaMs) { sr.llamar { cuenta(it, id) }.aDominio() }, b, carta) { core, bor, v -> mezclar(core, bor, v) },
-        )
+        val core = estadoCore(id)
+        // El sondeo solo alimenta el estado; lo que se emite sale de combinar estado, borrador y carta.
+        val sondeando = launch { sondeo(cadaMs) { sr.llamar { cuenta(it, id) }.aDominio() }.collect { publicar(it) } }
+        // Sin carta cargada no se emite nada: una carta vacía ocultaría las líneas del borrador.
+        combine(core.filterNotNull(), b, carta.filter { it != CartaVigente.VACIA }) { c, bor, v -> mezclar(c, bor, v) }
+            .collect { send(it) }
+        sondeando.cancel()
     }
 
     override fun observarSala(): Flow<PlanoSala> = flowOf(PlanoSala(emptyList(), emptyList()))
@@ -181,7 +228,7 @@ class PuertoCuentaRemoto(
         throw ErrorCuenta.TransicionInvalida(e.message.orEmpty())
     }
 
-    private suspend fun cartaActual(): CartaVigente = ultimaCarta ?: carta.first()
+    private suspend fun cartaActual(): CartaVigente = ultimaCarta ?: carta.first { it != CartaVigente.VACIA }
 
     override suspend fun anadir(c: Cuenta, productoId: String, formatoId: String, cantidad: Int): Cuenta {
         val b = borrador(c.id).value
@@ -189,7 +236,13 @@ class PuertoCuentaRemoto(
         val lineas = if (igual != null) {
             b.lineas.map { if (it.id == igual.id) it.copy(cantidad = (it.cantidad + cantidad).coerceAtMost(99)) else it }
         } else {
-            b.lineas + LineaGuardada(nuevoId(), productoId, formatoId, cantidad, null, reloj())
+            val v = cartaActual()
+            val p = v.completa.productos.firstOrNull { it.id == productoId }
+            val f = p?.formatos?.firstOrNull { it.id == formatoId }
+            b.lineas + LineaGuardada(
+                nuevoId(), productoId, formatoId, cantidad, null, reloj(),
+                nombre = p?.nombre.orEmpty(), nombreFormato = f?.nombre.orEmpty(), precioCents = f?.precio?.value ?: 0,
+            )
         }
         return cambiarBorrador(c, b.copy(lineas = lineas, actualizadoTs = reloj()))
     }
@@ -236,6 +289,8 @@ class PuertoCuentaRemoto(
                 else -> ErrorCuenta.TransicionInvalida(e.message.orEmpty())
             }
         }
+        // Primero la cuenta del Core con lo enviado y después se vacía el borrador: la pantalla no ve hueco.
+        publicar(enviada)
         guardar(Borrador(c.id, emptyList(), reloj()))
         _rechazos.value = emptyMap()
         return enviada
