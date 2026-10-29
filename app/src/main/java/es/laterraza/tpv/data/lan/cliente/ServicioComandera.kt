@@ -17,6 +17,9 @@ interface ServicioComandera {
     fun emparejada(): Boolean
     suspend fun pedirEmparejamiento(qr: DatosQr, modelo: String): String
 
+    /** La huella del certificado que presenta esa dirección, sin fijar nada (emparejar con código). */
+    suspend fun huellaDe(host: String, puerto: Int): String
+
     /** «pendiente», «aceptado», «rechazado» o «caducado». Al aceptarse, guarda el emparejamiento. */
     suspend fun estadoEmparejamiento(qr: DatosQr, solicitudId: String): String
     suspend fun empleados(): EmpleadosDto
@@ -53,6 +56,8 @@ class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComa
 
     override suspend fun pedirEmparejamiento(qr: DatosQr, modelo: String): String =
         ClienteLan(qr.host, qr.puerto, qr.huella).use { it.pedirEmparejamiento(qr.codigo, modelo) }
+
+    override suspend fun huellaDe(host: String, puerto: Int): String = leerHuella(host, puerto)
 
     override suspend fun estadoEmparejamiento(qr: DatosQr, solicitudId: String): String {
         val e = ClienteLan(qr.host, qr.puerto, qr.huella).use { it.estadoEmparejamiento(solicitudId, qr.codigo) }

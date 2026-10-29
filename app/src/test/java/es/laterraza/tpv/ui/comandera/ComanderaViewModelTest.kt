@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.comandera
 
 import es.laterraza.tpv.data.lan.CuentaDto
+import es.laterraza.tpv.data.lan.PUERTO_LAN
 import es.laterraza.tpv.data.lan.EmpleadoDto
 import es.laterraza.tpv.data.lan.EmpleadosDto
 import es.laterraza.tpv.data.lan.LineaBorradorDto
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,7 +52,10 @@ class ComanderaViewModelTest {
         var olvidado = false
         val empleadosDto = EmpleadosDto(listOf(EmpleadoDto("emp-encargado", "Encargado"), EmpleadoDto("emp-paco", "Paco")), "emp-paco")
         override fun emparejada() = emparejado
+        var ultimoQr: DatosQr? = null
+        override suspend fun huellaDe(host: String, puerto: Int): String = "3f9a21c7" + "0".repeat(56)
         override suspend fun pedirEmparejamiento(qr: DatosQr, modelo: String): String {
+            ultimoQr = qr
             errorPedir?.let { throw it }
             return "sol-1"
         }
@@ -468,5 +473,44 @@ class ComanderaViewModelTest {
         servicio.errorComprobar = ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja")
         advanceTimeBy(30_001); runCurrent()
         assertEquals(1, olvidados)
+    }
+
+    @Test
+    fun `con código - dirección y código, se enseña la huella y al confirmar se pide el emparejamiento`() = runTest(UnconfinedTestDispatcher(programador)) {
+        vm.abrirCodigo()
+        vm.comprobarCodigo("192.168.1.20", "k7m4-q2xp")
+        val p = vm.paso.value as PasoComandera.ConfirmarHuella
+        assertEquals("192.168.1.20", p.host)
+        assertEquals(PUERTO_LAN, p.puerto)
+        assertEquals("K7M4Q2XP", p.codigo)
+        vm.confirmarHuella()
+        assertEquals("K7M4Q2XP", servicio.ultimoQr!!.codigo)
+        assertEquals(p.huella, servicio.ultimoQr!!.huella)
+        assertTrue(vm.paso.value is PasoComandera.Esperando)
+        vm.cancelarEspera()
+    }
+
+    @Test
+    fun `si la huella no coincide no se envía nada`() = runTest(UnconfinedTestDispatcher(programador)) {
+        vm.abrirCodigo()
+        vm.comprobarCodigo("192.168.1.20:8443", "K7M4Q2XP")
+        vm.huellaNoCoincide()
+        assertEquals(PasoComandera.Emparejar, vm.paso.value)
+        assertNull(servicio.ultimoQr)
+    }
+
+    @Test
+    fun `dirección o código mal escritos se dicen sin conectar`() = runTest(UnconfinedTestDispatcher(programador)) {
+        vm.abrirCodigo()
+        vm.comprobarCodigo("caja", "K7M4Q2XP")
+        assertEquals("Revisa la dirección: 192.168.1.20 o 192.168.1.20:8443", (vm.paso.value as PasoComandera.Codigo).error)
+        vm.comprobarCodigo("192.168.1.20", "K7M")
+        assertEquals("El código son 8 letras y números", (vm.paso.value as PasoComandera.Codigo).error)
+    }
+
+    @Test
+    fun `el código no sale en el texto del estado`() = runTest(UnconfinedTestDispatcher(programador)) {
+        val p = PasoComandera.ConfirmarHuella("192.168.1.20", 8443, "ab".repeat(32), "K7M4Q2XP")
+        assertFalse(p.toString().contains("K7M4"))
     }
 }

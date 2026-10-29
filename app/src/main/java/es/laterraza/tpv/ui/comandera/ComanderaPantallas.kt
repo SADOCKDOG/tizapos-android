@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -18,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -32,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,6 +43,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import es.laterraza.tpv.domain.gestion.ReglasPin
+import es.laterraza.tpv.domain.lan.huellaCorta
 import es.laterraza.tpv.ui.core.MostrarMensaje
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
@@ -56,6 +61,7 @@ fun ComanderaRaiz(vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaVie
     val p = paso
     BackHandler(enabled = p is PasoComandera.Esperando) { vm.cancelarEspera() }
     BackHandler(enabled = p is PasoComandera.QuienEres && p.pin.isNotEmpty()) { vm.limpiarPin() }
+    BackHandler(enabled = p is PasoComandera.Codigo || p is PasoComandera.ConfirmarHuella) { vm.volverDeCodigo() }
 
     Scaffold(snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         // La Sala y la Cuenta ponen sus propios márgenes (la barra de la Cuenta ocupa el borde de arriba).
@@ -68,6 +74,8 @@ fun ComanderaRaiz(vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaVie
             when (p) {
                 PasoComandera.Cargando -> CargandoCaja(vm)
                 PasoComandera.Emparejar -> Emparejar(vm)
+                is PasoComandera.Codigo -> CodigoPantalla(p, vm)
+                is PasoComandera.ConfirmarHuella -> ConfirmarHuellaPantalla(p, vm)
                 is PasoComandera.Esperando -> Centrado(
                     if (p.reintentando) "Sin conexión con la caja. Reintentando…" else "Esperando a que el encargado acepte en la caja…",
                 )
@@ -129,6 +137,33 @@ private fun Emparejar(vm: ComanderaViewModel) {
             },
             modifier = Modifier.fillMaxWidth().height(64.dp),
         ) { Text("Escanear el QR de la caja") }
+        OutlinedButton(onClick = vm::abrirCodigo, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Emparejar con código") }
+    }
+}
+
+@Composable
+private fun CodigoPantalla(p: PasoComandera.Codigo, vm: ComanderaViewModel) {
+    var direccion by rememberSaveable { mutableStateOf("") }
+    var codigo by rememberSaveable { mutableStateOf("") }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+        Text("Emparejar con código", style = MaterialTheme.typography.headlineSmall)
+        Text("En la tablet, bajo el QR, salen la dirección, el código y la huella.", style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(direccion, { direccion = it.take(21) }, label = { Text("Dirección de la caja") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(codigo, { codigo = it.take(9) }, label = { Text("Código") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth())
+        p.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(onClick = { vm.comprobarCodigo(direccion, codigo) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Seguir") }
+    }
+}
+
+@Composable
+private fun ConfirmarHuellaPantalla(p: PasoComandera.ConfirmarHuella, vm: ComanderaViewModel) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+        Text("Huella de la caja: ${huellaCorta(p.huella)}. ¿Es la misma que se ve en la tablet?", style = MaterialTheme.typography.titleMedium)
+        Button(onClick = vm::confirmarHuella, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Sí, es la misma") }
+        OutlinedButton(onClick = vm::huellaNoCoincide, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("No coincide") }
     }
 }
 

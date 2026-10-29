@@ -56,6 +56,7 @@ class PuertosRemotosTest {
         override fun emparejada() = true
         override fun dispositivoId() = "dev-1"
         override suspend fun pedirEmparejamiento(qr: DatosQr, modelo: String) = TODO()
+        override suspend fun huellaDe(host: String, puerto: Int): String = TODO()
         override suspend fun estadoEmparejamiento(qr: DatosQr, solicitudId: String) = TODO()
         override suspend fun empleados(): EmpleadosDto = TODO()
         override suspend fun abrirSesion(empleadoId: String, pin: String): SesionDto = TODO()
