@@ -40,7 +40,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,9 +76,6 @@ fun CuentaPantalla(
     alAnulada: () -> Unit,
 ) {
     LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
-    DisposableEffect(Unit) {
-        onDispose { vm.cerrar() }
-    }
     val v by vm.estado.collectAsStateWithLifecycle()
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
