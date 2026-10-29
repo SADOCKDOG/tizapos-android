@@ -50,6 +50,10 @@ sealed interface EstadoEmparejamiento {
 
 private fun iguales(a: String, b: String) = MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
 
+/** El código de sondeo vale tal cual o normalizado: así da igual cómo lo reenvíe el móvil. */
+private fun igualesCodigo(guardado: String, recibido: String) =
+    iguales(guardado, recibido) || iguales(guardado, CodigoEmparejamiento.normalizar(recibido))
+
 /**
  * El emparejamiento en curso, solo en memoria (spec §5.2): una invitación y una
  * solicitud a la vez. Si el Core se reinicia, se vuelve a generar el QR.
@@ -86,26 +90,31 @@ class Emparejamientos @Inject constructor() {
     internal fun pedir(codigo: String, modelo: String, id: String, ahora: Long): Solicitud = synchronized(cerrojo) {
         val i = _invitacion.value
         if (i == null || ahora >= i.expiraTs) throw ErrorLan.CodigoCaducado()
-        val vale = iguales(i.codigo, codigo) ||
-            (i.codigoCorto.isNotEmpty() && iguales(i.codigoCorto, CodigoEmparejamiento.normalizar(codigo)))
-        if (!vale) {
+        val normalizado = CodigoEmparejamiento.normalizar(codigo)
+        // La solicitud guarda la forma canónica del código con el que se acertó.
+        val canonico = when {
+            iguales(i.codigo, codigo) -> codigo
+            i.codigoCorto.isNotEmpty() && iguales(i.codigoCorto, normalizado) -> normalizado
+            else -> null
+        }
+        if (canonico == null) {
             // Ocho caracteres se pueden adivinar a fuerza de intentos: a los cinco, otra invitación.
             if (++fallos >= FALLOS_CODIGO) _invitacion.value = null
             throw ErrorLan.CodigoCaducado()
         }
         _invitacion.value = null
-        Solicitud(id, codigo, i.nombre, i.empleadoId, modelo.trim().take(60), ahora + VIGENCIA_EMPAREJAMIENTO_MS).also { _solicitud.value = it }
+        Solicitud(id, canonico, i.nombre, i.empleadoId, modelo.trim().take(60), ahora + VIGENCIA_EMPAREJAMIENTO_MS).also { _solicitud.value = it }
     }
 
     internal fun estado(id: String, codigo: String, ahora: Long): EstadoEmparejamiento = synchronized(cerrojo) {
         val propia = resueltas[id]
         resueltas.values.removeAll { it.third <= ahora }
         if (propia != null) {
-            if (!iguales(propia.first, codigo)) throw ErrorLan.CodigoCaducado()
+            if (!igualesCodigo(propia.first, codigo)) throw ErrorLan.CodigoCaducado()
             resueltas.remove(id)
             return if (propia.third <= ahora) EstadoEmparejamiento.Caducado else propia.second
         }
-        val s = _solicitud.value?.takeIf { it.id == id && iguales(it.codigo, codigo) } ?: throw ErrorLan.CodigoCaducado()
+        val s = _solicitud.value?.takeIf { it.id == id && igualesCodigo(it.codigo, codigo) } ?: throw ErrorLan.CodigoCaducado()
         if (ahora >= s.expiraTs && reclamada != id) {
             _solicitud.value = null
             return EstadoEmparejamiento.Caducado

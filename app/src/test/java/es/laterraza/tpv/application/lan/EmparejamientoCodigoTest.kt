@@ -49,4 +49,40 @@ class EmparejamientoCodigoTest {
         repeat(FALLOS_CODIGO - 1) { runCatching { pedir("AAAAAAAA", "Intruso") } }
         pedir("K7M4Q2XP", "Emulador")
     }
+
+    @Test
+    fun `lo tecleado con espacios y minúsculas se sondea igual crudo que normalizado`() = runTest {
+        crear("Móvil", "emp-encargado")
+        val id = pedir(" k7m4-q2xp ", "Emulador")
+        val consultar = ConsultarEmparejamiento(e.emparejamientos, e.reloj)
+        assertEquals(EstadoEmparejamiento.Pendiente, consultar(id, "K7M4Q2XP"))
+        assertEquals(EstadoEmparejamiento.Pendiente, consultar(id, " k7m4-q2xp "))
+    }
+
+    @Test
+    fun `una invitación nueva reinicia el contador de fallos`() = runTest {
+        crear("Móvil", "emp-encargado")
+        repeat(FALLOS_CODIGO - 1) { runCatching { pedir("AAAAAAAA", "Intruso") } }
+        crear("Móvil", "emp-encargado")
+        repeat(FALLOS_CODIGO - 1) { runCatching { pedir("AAAAAAAA", "Intruso") } }
+        pedir("K7M4Q2XP", "Emulador")
+    }
+
+    @Test
+    fun `un código malo con la longitud del QR también cuenta`() = runTest {
+        crear("Móvil", "emp-encargado")
+        repeat(FALLOS_CODIGO) { runCatching { pedir("x".repeat(22), "Intruso") } }
+        assertNull(e.emparejamientos.invitacion.value)
+    }
+
+    @Test
+    fun `una invitación caducada rechaza el código corto`() = runTest {
+        crear("Móvil", "emp-encargado")
+        e.reloj.ts += VIGENCIA_EMPAREJAMIENTO_MS
+        try {
+            pedir("K7M4Q2XP", "Emulador")
+            throw AssertionError("tenía que fallar")
+        } catch (x: ErrorLan.CodigoCaducado) {
+        }
+    }
 }
