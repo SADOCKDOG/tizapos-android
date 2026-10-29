@@ -15,7 +15,9 @@ import es.laterraza.tpv.application.personal.RenombrarDispositivo
 import es.laterraza.tpv.application.personal.RevocarDispositivo
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.lan.CodigoEmparejamiento
 import es.laterraza.tpv.domain.lan.DatosQr
+import es.laterraza.tpv.domain.lan.huellaCorta
 import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -46,8 +48,9 @@ data class FormularioEmparejar(val nombre: String = "", val empleadoId: String, 
 
 data class EdicionDispositivo(val dispositivo: Dispositivo, val nombre: String, val empleadoId: String, val errores: List<ErrorCampo> = emptyList())
 
-data class QrMostrado(val texto: String, val expiraTs: Long) {
-    override fun toString() = "QrMostrado(texto=***, expiraTs=$expiraTs)"
+/** El QR y, para emparejar sin cámara, la dirección, el código y la huella corta. El código no sale en el texto. */
+data class QrMostrado(val texto: String, val expiraTs: Long, val direccion: String = "", val codigo: String = "", val huella: String = "") {
+    override fun toString() = "QrMostrado(texto=***, expiraTs=$expiraTs, direccion=$direccion, codigo=***, huella=$huella)"
 }
 
 data class VistaDispositivos(
@@ -84,7 +87,17 @@ class DispositivosGestionViewModel(private val casos: CasosDispositivos) : Vista
         casos.emparejamientos.solicitud,
         local,
     ) { d, emp, inv, sol, l ->
-        val qr = if (inv != null && l.qrTexto != null) QrMostrado(l.qrTexto, inv.expiraTs) else null
+        val datos = l.qrTexto?.let { DatosQr.leer(it) }
+        val qr = if (inv != null && l.qrTexto != null && datos != null) {
+            QrMostrado(
+                l.qrTexto, inv.expiraTs,
+                direccion = "${datos.host}:${datos.puerto}",
+                codigo = CodigoEmparejamiento.mostrar(inv.codigoCorto),
+                huella = huellaCorta(datos.huella),
+            )
+        } else {
+            null
+        }
         VistaDispositivos(d, emp, l.formulario, qr, sol, l.edicion, l.revocando, cargada = true)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaDispositivos())
 

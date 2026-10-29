@@ -528,6 +528,7 @@ class FakeDispositivos : DispositivosRepository {
 class FakeSecretos : Secretos {
     private var n = 0
     override fun nuevo(bytes: Int) = "secreto-${++n}"
+    override fun codigoCorto() = "K7M4Q2XP"
 }
 
 /** Todos los casos de uso cableados con los fakes, como lo hará Hilt con Room. */
