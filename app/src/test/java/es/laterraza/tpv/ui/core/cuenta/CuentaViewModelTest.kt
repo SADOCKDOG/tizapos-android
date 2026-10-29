@@ -11,8 +11,13 @@ import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -39,8 +44,14 @@ class CuentaViewModelTest {
                 GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
                 tic,
             ),
-        )
+        ).also { v -> pantalla.launch { v.estado.collect {} } }
     }
+
+    /** El estado solo se calcula con alguien mirando (como la pantalla): este recolector hace de pantalla. */
+    private val pantalla = CoroutineScope(Dispatchers.Unconfined)
+
+    @After
+    fun cerrarPantalla() = pantalla.cancel()
 
     private suspend fun abrirI1(): String = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id.also { vm.abrir(it) }
 

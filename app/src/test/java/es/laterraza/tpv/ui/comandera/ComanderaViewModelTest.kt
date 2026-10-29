@@ -13,6 +13,7 @@ import es.laterraza.tpv.data.lan.cliente.ServicioComandera
 import es.laterraza.tpv.data.lan.cliente.TipoErrorComandera
 import es.laterraza.tpv.domain.lan.DatosQr
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -376,5 +377,96 @@ class ComanderaViewModelTest {
         assertFalse(e.toString().contains("codigo-secreto"))
         assertFalse(e.toString().contains("192.168.1.10"))
         assertFalse(PasoComandera.Inicio(sesionPaco).toString().contains("ses-1"))
+    }
+
+    /** Un ViewModel ya emparejado, con la sesión de Paco abierta, que cuenta lo que se olvida. */
+    private fun enInicio(alOlvidar: suspend () -> Unit): ComanderaViewModel {
+        servicio.emparejado = true
+        val v = ComanderaViewModel(
+            servicio, "Xiaomi", esperaMs = 2_000L, comprobarMs = 30_000L,
+            io = UnconfinedTestDispatcher(programador), alOlvidar = alOlvidar,
+        )
+        "1234".forEach { v.teclear(it) }
+        v.entrar()
+        assertTrue(v.paso.value is PasoComandera.Inicio)
+        return v
+    }
+
+    @Test
+    fun `sesión caducada desde la Sala vuelve a quién eres sin olvidar nada`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        val v = enInicio { olvidados++ }
+        v.sesionPerdida(ErrorComandera(TipoErrorComandera.SESION, "La sesión ha caducado"))
+        assertTrue(v.paso.value is PasoComandera.QuienEres)
+        assertEquals("La sesión ha caducado", v.mensaje.value)
+        assertEquals(0, olvidados)
+        assertFalse(servicio.olvidado)
+        // La vigilancia ya no corre: no hay más comprobaciones.
+        val n = servicio.consultasComprobar
+        advanceTimeBy(90_000); runCurrent()
+        assertEquals(n, servicio.consultasComprobar)
+    }
+
+    @Test
+    fun `revocado desde la Sala olvida el emparejamiento y los borradores`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        val v = enInicio { olvidados++ }
+        v.sesionPerdida(ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja"))
+        assertEquals(PasoComandera.Emparejar, v.paso.value)
+        assertEquals(1, olvidados)
+        assertTrue(servicio.olvidado)
+        assertEquals("Este móvil se ha dado de baja", v.mensaje.value)
+    }
+
+    @Test
+    fun `revocado desde la Sala saca de Inicio al instante aunque olvidar tarde`() = runTest(UnconfinedTestDispatcher(programador)) {
+        val puerta = CompletableDeferred<Unit>()
+        val v = enInicio { puerta.await() }
+        v.sesionPerdida(ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja"))
+        // La Cuenta deja de componerse (y de observar) antes de que acabe de borrarse el disco.
+        assertFalse(v.paso.value is PasoComandera.Inicio)
+        puerta.complete(Unit)
+        runCurrent()
+        assertEquals(PasoComandera.Emparejar, v.paso.value)
+    }
+
+    @Test
+    fun `dos avisos seguidos de sesión perdida olvidan una sola vez`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        val v = enInicio { olvidados++ }
+        val e = ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja")
+        v.sesionPerdida(e)
+        v.sesionPerdida(e)
+        assertEquals(1, olvidados)
+    }
+
+    @Test
+    fun `una sesión perdida fuera de Inicio no hace nada`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        servicio.emparejado = true
+        val v = ComanderaViewModel(servicio, "Xiaomi", io = UnconfinedTestDispatcher(programador), alOlvidar = { olvidados++ })
+        val antes = v.paso.value
+        v.sesionPerdida(ErrorComandera(TipoErrorComandera.REVOCADO, "x"))
+        assertEquals(antes, v.paso.value)
+        assertEquals(0, olvidados)
+    }
+
+    @Test
+    fun `emparejar de nuevo también olvida los borradores`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        servicio.emparejado = true
+        val v = ComanderaViewModel(servicio, "Xiaomi", io = UnconfinedTestDispatcher(programador), alOlvidar = { olvidados++ })
+        v.emparejarDeNuevo()
+        assertEquals(1, olvidados)
+        assertEquals(PasoComandera.Emparejar, v.paso.value)
+    }
+
+    @Test
+    fun `revocado al vigilar olvida los borradores`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        enInicio { olvidados++ }
+        servicio.errorComprobar = ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja")
+        advanceTimeBy(30_001); runCurrent()
+        assertEquals(1, olvidados)
     }
 }

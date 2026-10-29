@@ -54,6 +54,11 @@ class ComanderaViewModel(
     private val comprobarMs: Long = 30_000L,
     private val vigenciaMs: Long = VIGENCIA_EMPAREJAMIENTO_MS,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /**
+     * Borra lo que el móvil guarda de esa caja además del emparejamiento: los borradores.
+     * Se llama en [io], justo después de olvidar el emparejamiento.
+     */
+    private val alOlvidar: suspend () -> Unit = {},
 ) : VistaModeloBase() {
 
     private val _paso = MutableStateFlow<PasoComandera>(PasoComandera.Cargando)
@@ -144,8 +149,33 @@ class ComanderaViewModel(
     /** Desde el fallo de conexión: olvida el emparejamiento guardado y vuelve a pedir el QR (spec §7.4). */
     fun emparejarDeNuevo() {
         relanzar {
-            withContext(io) { servicio.olvidar() }
+            withContext(io) {
+                servicio.olvidar()
+                alOlvidar()
+            }
             _paso.value = PasoComandera.Emparejar
+        }
+    }
+
+    /**
+     * La Sala o la Cuenta remotas han visto la sesión caducada o el móvil revocado. Se sale de
+     * Inicio en el acto (la Cuenta deja de observar) y después se recarga la lista o se olvida
+     * todo. El borrador no se toca salvo si el móvil ya no es de la caja. Si ya se ha salido de
+     * Inicio (el otro sondeo avisó antes), no hace nada.
+     */
+    fun sesionPerdida(e: ErrorComandera) {
+        val actual = _paso.value
+        if (actual !is PasoComandera.Inicio || !_paso.compareAndSet(actual, PasoComandera.Cargando)) return
+        viewModelScope.launch {
+            relanzar {
+                when (e.tipo) {
+                    TipoErrorComandera.REVOCADO -> volverAEmparejar(e.message.orEmpty(), olvidar = true)
+                    else -> {
+                        avisar(e.message.orEmpty())
+                        cargarEmpleadosYa()
+                    }
+                }
+            }
         }
     }
 
@@ -206,7 +236,12 @@ class ComanderaViewModel(
     }
 
     private suspend fun volverAEmparejar(mensaje: String, olvidar: Boolean = false) {
-        if (olvidar) withContext(io) { servicio.olvidar() }
+        if (olvidar) {
+            withContext(io) {
+                servicio.olvidar()
+                alOlvidar()
+            }
+        }
         _paso.value = PasoComandera.Emparejar
         avisar(mensaje)
     }

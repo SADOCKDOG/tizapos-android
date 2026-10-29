@@ -58,9 +58,10 @@ class SalaViewModel(
     private val extras: ExtrasCaja?,
 ) : VistaModeloBase() {
 
+    /** Solo se observa mientras la pantalla lo recoge: la comandera sondea la caja únicamente con la Sala a la vista. */
     val estado: StateFlow<EstadoSala> =
         combine(puerto.observarSala(), puerto.observarAbiertas(), puerto.observarPases(), ::componer)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, EstadoSala())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoSala())
 
     val emisor: StateFlow<EmisorVigente> = (extras?.consultarEmisor?.invoke() ?: flowOf(null))
         .map { EmisorVigente(it, cargado = true) }

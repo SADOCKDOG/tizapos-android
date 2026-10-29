@@ -209,7 +209,7 @@ private fun RejillaMesas(mesas: List<MesaEnSala>, pases: Map<String, Pase>, ahor
 }
 
 @Composable
-private fun TarjetaMesa(m: MesaEnSala, aviso: AvisoEspera?, ahora: Long, alTocar: () -> Unit) {
+internal fun TarjetaMesa(m: MesaEnSala, aviso: AvisoEspera?, ahora: Long, alTocar: () -> Unit) {
     // El aviso manda sobre la precuenta: hay algo esperando a que se marche.
     val color = when {
         aviso != null -> ColoresSala.espera

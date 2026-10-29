@@ -22,15 +22,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.EntryPointAccessors
 import es.laterraza.tpv.LaTerrazaApp
 import es.laterraza.tpv.application.Rol
 import es.laterraza.tpv.data.gestion.CifradorKeystore
+import es.laterraza.tpv.data.lan.cliente.AlmacenBorradores
 import es.laterraza.tpv.data.lan.cliente.AlmacenComandera
+import es.laterraza.tpv.data.lan.cliente.PuertoCuentaRemoto
+import es.laterraza.tpv.data.lan.cliente.PuertoSalaRemoto
+import es.laterraza.tpv.data.lan.cliente.SesionRemota
 import es.laterraza.tpv.data.lan.cliente.ServicioComanderaLan
 import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.ui.comandera.ComanderaRaiz
 import es.laterraza.tpv.ui.comandera.ComanderaViewModel
+import es.laterraza.tpv.ui.comandera.PasoComandera
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
 import es.laterraza.tpv.ui.core.cobro.CobroPantalla
 import es.laterraza.tpv.ui.core.cobro.CobroViewModel
@@ -60,6 +66,9 @@ import es.laterraza.tpv.ui.core.tickets.TicketsPantalla
 import es.laterraza.tpv.ui.core.tickets.TicketsViewModel
 import es.laterraza.tpv.ui.rol.ElegirRolPantalla
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import java.io.File
+import java.util.UUID
 
 /** Lo que la actividad sabe de la base: todavía abriéndose, lista o fallida. */
 private sealed interface Arranque {
@@ -124,19 +133,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** La comandera no abre la base ni usa el grafo del Core: su ViewModel se arma aquí. */
+    /** La comandera no abre la base ni usa el grafo del Core: sus ViewModel se arman aquí. */
     @Composable
     private fun Comandera() {
-        val vm = remember {
-            vistaModelo {
-                val prefs = applicationContext.getSharedPreferences(AlmacenComandera.PREFERENCIAS, Context.MODE_PRIVATE)
+        val (vm, sala, cuenta) = remember {
+            val prefs = applicationContext.getSharedPreferences(AlmacenComandera.PREFERENCIAS, Context.MODE_PRIVATE)
+            val cifrador = CifradorKeystore()
+            val servicio = ServicioComanderaLan(AlmacenComandera(prefs, cifrador))
+            val borradores = AlmacenBorradores(File(filesDir, "borradores"), cifrador) { System.currentTimeMillis() }
+            // El puerto de la cuenta necesita el ámbito del ViewModel de la comandera y este, el puerto
+            // para olvidar los borradores (memoria y disco) al revocar: se cierra el círculo aquí.
+            lateinit var puertoCuenta: PuertoCuentaRemoto
+            val comandera = vistaModelo {
                 ComanderaViewModel(
-                    ServicioComanderaLan(AlmacenComandera(prefs, CifradorKeystore())),
+                    servicio,
                     "${Build.MANUFACTURER} ${Build.MODEL}",
+                    alOlvidar = { puertoCuenta.olvidarBorradores() },
                 )
             }
+            val sesion = SesionRemota(
+                servicio,
+                sesion = { (comandera.paso.value as? PasoComandera.Inicio)?.sesion },
+                alPerder = comandera::sesionPerdida,
+            )
+            puertoCuenta = PuertoCuentaRemoto(
+                sesion, borradores, comandera.viewModelScope,
+                reloj = System::currentTimeMillis, nuevoId = { UUID.randomUUID().toString() }, io = Dispatchers.IO,
+            )
+            val sala = vistaModelo { SalaViewModel(PuertoSalaRemoto(sesion, comandera.viewModelScope), extras = null) }
+            val cuenta = vistaModelo { CuentaViewModel(puertoCuenta) }
+            Triple(comandera, sala, cuenta)
         }
-        ComanderaRaiz(vm)
+        ComanderaRaiz(vm, sala, cuenta)
     }
 
     /** Se compone cuando la base ya está abierta; los ViewModel sobreviven a los giros. */

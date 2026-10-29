@@ -7,7 +7,12 @@ import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.impresion.AbrirCajon
 import es.laterraza.tpv.application.pantalla.ExtrasCaja
+import es.laterraza.tpv.application.pantalla.PuertoSala
 import es.laterraza.tpv.application.pantalla.PuertoSalaLocal
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.sala.PlanoSala
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
 import es.laterraza.tpv.application.impresion.CAJON_NO_ABIERTO
 import es.laterraza.tpv.application.impresion.CAJON_SIN_IMPRESORA
 import es.laterraza.tpv.application.gestion.ConsultarEmisor
@@ -17,7 +22,12 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,7 +42,15 @@ class SalaViewModelTest {
     val main = ReglaMain()
 
     private val e = Escenario()
-    private val vm by lazy { SalaViewModel(PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra), ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos)) }
+    /** El estado solo se calcula con alguien mirando (como la pantalla): este recolector hace de pantalla. */
+    private val pantalla = CoroutineScope(Dispatchers.Unconfined)
+    private val vm by lazy {
+        SalaViewModel(PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra), ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos))
+            .also { v -> pantalla.launch { v.estado.collect {} } }
+    }
+
+    @After
+    fun cerrarPantalla() = pantalla.cancel()
 
     private fun mesaI1(): MesaEnSala =
         vm.estado.value.zonas.first { it.zona.id == Ejemplos.INTERIOR.id }.mesas.single()
@@ -212,5 +230,24 @@ class SalaViewModelTest {
         assertNull(vm.zonaElegida.value)
         vm.elegirZona("zona-terraza")
         assertEquals("zona-terraza", vm.zonaElegida.value)
+    }
+
+    @Test
+    fun `sin pantalla que lo recoja la sala no consulta el puerto`() = runTest {
+        var suscripciones = 0
+        val puerto = object : PuertoSala {
+            private fun <T> contar(valor: T) = flow { suscripciones++; emit(valor); awaitCancellation() }
+            override fun observarSala() = contar(PlanoSala(emptyList(), emptyList()))
+            override fun observarAbiertas() = contar(emptyList<Cuenta>())
+            override fun observarPases() = contar(emptyMap<String, Pase>())
+            override suspend fun abrirMesa(mesaId: String, comensales: Int?): Cuenta = error("no se usa")
+            override suspend fun abrirBarra(nombre: String): Cuenta = error("no se usa")
+        }
+        val v = SalaViewModel(puerto, extras = null)
+        assertEquals(0, suscripciones)
+        val lector = CoroutineScope(Dispatchers.Unconfined).launch { v.estado.collect {} }
+        assertEquals(3, suscripciones)
+        assertTrue(v.estado.value.cargada)
+        lector.cancel()
     }
 }

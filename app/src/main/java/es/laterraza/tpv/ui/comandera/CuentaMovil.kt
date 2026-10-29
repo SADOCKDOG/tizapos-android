@@ -1,0 +1,223 @@
+package es.laterraza.tpv.ui.comandera
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.data.seed.DatosDeReferencia
+import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.ui.core.BarraSuperior
+import es.laterraza.tpv.ui.core.Cargando
+import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+
+/**
+ * Las líneas sin enviar que son de este móvil (su borrador): las que se crearon en la caja
+ * no se envían desde aquí y el Core no manda nada si no llegan líneas nuevas.
+ */
+internal fun Cuenta.lineasSinEnviarDelMovil(): List<LineaCuenta> =
+    lineas.filter { it.esDelBorrador() }
+
+internal fun LineaCuenta.esDelBorrador(): Boolean =
+    estado == EstadoLinea.PENDIENTE && creadaPor.dispositivoId != DatosDeReferencia.DISPOSITIVO_CORE
+
+/**
+ * La Cuenta del camarero (spec de la entrega 2, §6.2): la carta a pantalla completa y una
+ * barra fija con lo pendiente y «Enviar»; al tocarla sube la hoja con la cuenta entera.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit) {
+    LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
+    val v by vm.estado.collectAsStateWithLifecycle()
+    var familia by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    var formatosDe by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    var hoja by rememberSaveable(cuentaId) { mutableStateOf(false) }
+    var notaDe by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+
+    val cuenta = v.cuenta
+    if (!v.cargada || v.cuentaId != cuentaId) {
+        Cargando()
+        return
+    }
+    val sinEnviar = cuenta?.lineasSinEnviarDelMovil().orEmpty().size
+
+    Column(Modifier.fillMaxSize()) {
+        BarraSuperior(v.titulo + (cuenta?.comensales?.let { " · $it pers." }.orEmpty()), alVolver = alPedirVolver)
+        if (cuenta == null) {
+            Text("Esta cuenta ya no existe.", Modifier.padding(16.dp))
+            return@Column
+        }
+        if (v.cabeceraFranja.isNotEmpty()) {
+            Text(v.cabeceraFranja, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
+        }
+        val familias = v.carta.familias.sortedBy { it.orden }
+        val actual = familias.firstOrNull { it.id == familia } ?: familias.firstOrNull()
+        LazyRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(familias, key = { it.id }) { f ->
+                FilterChip(selected = f == actual, onClick = { familia = f.id }, label = { Text(f.nombre) })
+            }
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            items(actual?.let { v.carta.productosDe(it.id) }.orEmpty(), key = { it.id }) { p ->
+                val agotado = p.id in v.agotados
+                FilaPlato(p, agotado = agotado, pendientes = v.pendientePorProducto[p.id] ?: 0) {
+                    val unico = p.formatoUnico
+                    // Un agotado no abre el diálogo: el ViewModel avisa «Agotado hoy» y no añade.
+                    if (unico != null || agotado) vm.anadir(p.id, (unico ?: p.formatos.first()).id) else formatosDe = p.id
+                }
+                HorizontalDivider()
+            }
+        }
+        Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    (if (sinEnviar > 0) "$sinEnviar sin enviar" else "Nada pendiente") + " · ${cuenta.total().format()}",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f).clickable { hoja = true }.padding(vertical = 12.dp),
+                )
+                Button(onClick = vm::enviar, enabled = sinEnviar > 0, modifier = Modifier.height(56.dp)) { Text("Enviar") }
+            }
+        }
+    }
+
+    formatosDe?.let { id ->
+        val p = v.carta.productos.firstOrNull { it.id == id }
+        if (p == null) {
+            formatosDe = null
+        } else {
+            AlertDialog(
+                onDismissRequest = { formatosDe = null },
+                title = { Text("Elige el formato") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        p.formatos.sortedBy { it.orden }.forEach { f ->
+                            OutlinedButton(
+                                onClick = {
+                                    formatosDe = null
+                                    vm.anadir(p.id, f.id)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("${f.nombre} · ${f.precio.format()}") }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { formatosDe = null }) { Text("Cancelar") } },
+            )
+        }
+    }
+
+    if (hoja && cuenta != null) {
+        ModalBottomSheet(onDismissRequest = { hoja = false }) {
+            LazyColumn(Modifier.padding(bottom = 24.dp)) {
+                items(cuenta.lineas, key = { it.id }) { l ->
+                    FilaLineaMovil(
+                        l,
+                        rechazo = v.rechazos[l.id],
+                        alMenos = { if (l.cantidad > 1) vm.cambiarCantidad(l.id, l.cantidad - 1) },
+                        alMas = { vm.cambiarCantidad(l.id, l.cantidad + 1) },
+                        alNota = { notaDe = l.id },
+                        alQuitar = { vm.quitar(l.id) },
+                    )
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+
+    notaDe?.let { id ->
+        val l = cuenta?.lineas?.firstOrNull { it.id == id }
+        var texto by rememberSaveable(id) { mutableStateOf(l?.nota.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { notaDe = null },
+            title = { Text("Nota") },
+            text = { OutlinedTextField(texto, { texto = it.take(80) }, singleLine = true) },
+            confirmButton = {
+                Button(onClick = {
+                    notaDe = null
+                    vm.anotar(id, texto)
+                }) { Text("Guardar") }
+            },
+            dismissButton = { TextButton(onClick = { notaDe = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+@Composable
+private fun FilaPlato(p: Producto, agotado: Boolean, pendientes: Int, alTocar: () -> Unit) {
+    ListItem(
+        headlineContent = {
+            Text(p.nombre, textDecoration = if (agotado) TextDecoration.LineThrough else null)
+        },
+        supportingContent = {
+            Text(if (agotado) "Agotado" else p.formatoUnico?.precio?.format() ?: "${p.formatos.size} formatos")
+        },
+        trailingContent = { if (pendientes > 0) Text("×$pendientes", style = MaterialTheme.typography.titleMedium) },
+        modifier = Modifier.clickable(onClick = alTocar),
+    )
+}
+
+@Composable
+private fun FilaLineaMovil(l: LineaCuenta, rechazo: String?, alMenos: () -> Unit, alMas: () -> Unit, alNota: () -> Unit, alQuitar: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(
+            "${l.cantidad} × ${l.nombre}" + (if (l.nombreFormato != l.nombre) " (${l.nombreFormato})" else ""),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (l.estado == EstadoLinea.PENDIENTE) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        l.nota?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        Text(
+            when (l.estado) {
+                EstadoLinea.PENDIENTE -> "Sin enviar"
+                EstadoLinea.EN_ESPERA -> "En espera"
+                EstadoLinea.MARCHADA -> "Marchado"
+                EstadoLinea.SERVIDA -> "Servido"
+                EstadoLinea.ANULADA -> "Anulado"
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        rechazo?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        // Solo se toca lo del borrador de este móvil: lo pedido en la caja se cambia allí.
+        if (l.esDelBorrador()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = alMenos) { Text("−") }
+                OutlinedButton(onClick = alMas) { Text("+") }
+                TextButton(onClick = alNota) { Text("Nota") }
+                TextButton(onClick = alQuitar) { Text("Quitar") }
+            }
+        }
+    }
+}

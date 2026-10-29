@@ -131,6 +131,7 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
     /** Motivos y pases no cambian durante el servicio: se leen una vez. */
     private val referencia = flow { emit(puerto.referencia()) }
 
+    /** Solo se observa mientras la pantalla lo recoge (la comandera sondea la caja con la Cuenta a la vista). */
     val estado: StateFlow<VistaCuenta> = cuentaId.flatMapLatest { id ->
         if (id == null) {
             flowOf(VistaCuenta())
@@ -154,7 +155,7 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
                 )
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCuenta())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VistaCuenta())
 
     private val enFila = Mutex()
 

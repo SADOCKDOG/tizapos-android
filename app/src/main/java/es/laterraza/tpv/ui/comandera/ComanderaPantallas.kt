@@ -22,7 +22,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,12 +40,16 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.ui.core.MostrarMensaje
+import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+import es.laterraza.tpv.ui.core.sala.SalaViewModel
 
 @Composable
-fun ComanderaRaiz(vm: ComanderaViewModel) {
+fun ComanderaRaiz(vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaViewModel) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
+    MostrarMensaje(sala, avisos)
+    MostrarMensaje(cuenta, avisos)
 
     // Atrás: en la espera la cancela; con el PIN a medias lo borra; en el resto, lo normal del sistema
     // (en Inicio no cierra la sesión: un cierre sin querer es peor que salir de la app).
@@ -55,7 +58,13 @@ fun ComanderaRaiz(vm: ComanderaViewModel) {
     BackHandler(enabled = p is PasoComandera.QuienEres && p.pin.isNotEmpty()) { vm.limpiarPin() }
 
     Scaffold(snackbarHost = { SnackbarHost(avisos) }) { relleno ->
-        Box(Modifier.padding(relleno).fillMaxSize().padding(16.dp)) {
+        // La Sala y la Cuenta ponen sus propios márgenes (la barra de la Cuenta ocupa el borde de arriba).
+        val caja = if (p is PasoComandera.Inicio) {
+            Modifier.fillMaxSize().padding(bottom = relleno.calculateBottomPadding())
+        } else {
+            Modifier.padding(relleno).fillMaxSize().padding(16.dp)
+        }
+        Box(caja) {
             when (p) {
                 PasoComandera.Cargando -> CargandoCaja(vm)
                 PasoComandera.Emparejar -> Emparejar(vm)
@@ -63,7 +72,7 @@ fun ComanderaRaiz(vm: ComanderaViewModel) {
                     if (p.reintentando) "Sin conexión con la caja. Reintentando…" else "Esperando a que el encargado acepte en la caja…",
                 )
                 is PasoComandera.QuienEres -> QuienEres(p, vm)
-                is PasoComandera.Inicio -> Inicio(p, vm)
+                is PasoComandera.Inicio -> Servicio(p, vm, sala, cuenta)
             }
         }
     }
@@ -164,16 +173,33 @@ private fun QuienEres(p: PasoComandera.QuienEres, vm: ComanderaViewModel) {
     }
 }
 
+/** Ya identificado: la Sala y, al tocar una mesa, su Cuenta (spec de la entrega 2, §6). */
 @Composable
-private fun Inicio(p: PasoComandera.Inicio, vm: ComanderaViewModel) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (!p.conectado) {
-            Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                Text("Sin conexión con la caja", modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
-            }
-        }
-        Text("Hola, ${p.sesion.nombre}", style = MaterialTheme.typography.headlineSmall)
-        Text(if (p.conectado) "Conectado a la caja" else "Reintentando…", style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = vm::cerrarSesion, modifier = Modifier.height(56.dp)) { Text("Cerrar sesión") }
+private fun Servicio(p: PasoComandera.Inicio, vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaViewModel) {
+    var abierta by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmando by rememberSaveable { mutableStateOf(false) }
+    val id = abierta
+    if (id == null) {
+        SalaMovil(sala, p.sesion.nombre, p.conectado, alAbrirCuenta = { abierta = it }, alCerrarSesion = vm::cerrarSesion)
+        return
+    }
+    BackHandler { confirmando = true }
+    CuentaMovil(cuenta, id, alPedirVolver = { confirmando = true })
+    if (confirmando) {
+        val v by cuenta.estado.collectAsStateWithLifecycle()
+        val sinEnviar = v.cuenta?.lineasSinEnviarDelMovil().orEmpty().size
+        AlertDialog(
+            onDismissRequest = { confirmando = false },
+            title = { Text("¿Volver a la sala?") },
+            text = { if (sinEnviar > 0) Text("Hay $sinEnviar líneas sin enviar: se quedan guardadas en el móvil.") },
+            confirmButton = {
+                Button(onClick = {
+                    confirmando = false
+                    v.cuenta?.let { sala.elegirZona(it.zonaId) }
+                    abierta = null
+                }) { Text("Volver") }
+            },
+            dismissButton = { TextButton(onClick = { confirmando = false }) { Text("Seguir aquí") } },
+        )
     }
 }
