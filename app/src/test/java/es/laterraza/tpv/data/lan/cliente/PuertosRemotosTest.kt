@@ -19,11 +19,16 @@ import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.lan.DatosQr
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -257,5 +262,34 @@ class PuertosRemotosTest {
         assertTrue(vista != null)
         assertEquals(2, core.cartasPedidas)
         assertTrue("fue ${testScheduler.currentTime} ms", testScheduler.currentTime in 5_000L until 60_000L)
+    }
+
+    @Test
+    fun `la referencia reintenta tras un corte de red y llega cuando vuelve la caja`() = runTest {
+        core.fallo = ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+        val p = puertoCuenta()
+        val pedida = async { p.referencia() }
+        runCurrent()
+        assertFalse("no debe fallar ni acabar sin red", pedida.isCompleted)
+        advanceTimeBy(5_001); runCurrent()
+        assertFalse(pedida.isCompleted)
+        core.fallo = null
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue(pedida.isCompleted)
+        assertTrue(pedida.await().pases.isNotEmpty())
+    }
+
+    @Test
+    fun `la referencia sin sesión no lanza y se puede cancelar`() = runTest {
+        val sin = PuertoCuentaRemoto(
+            SesionRemota(core, { null }, UnconfinedTestDispatcher(testScheduler)) { perdida = it }, borradores, backgroundScope,
+            { e.reloj.ts }, { "b-${++n}" }, UnconfinedTestDispatcher(testScheduler),
+        )
+        val pedida = async { sin.referencia() }
+        advanceTimeBy(12_000); runCurrent()
+        assertFalse(pedida.isCompleted)
+        pedida.cancel()
+        runCurrent()
+        assertTrue(pedida.isCancelled)
     }
 }

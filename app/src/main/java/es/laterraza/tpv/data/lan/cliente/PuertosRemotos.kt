@@ -222,10 +222,21 @@ class PuertoCuentaRemoto(
     override fun observarCarta(): Flow<CartaVigente> = carta
     override fun observarRechazos(): Flow<Map<String, String>> = _rechazos.asStateFlow()
 
-    override suspend fun referencia(): Referencia = try {
-        Referencia(emptyList(), sr.llamar { sala(it) }.pasesPorId())
-    } catch (e: ErrorComandera) {
-        throw ErrorCuenta.TransicionInvalida(e.message.orEmpty())
+    /**
+     * Los pases salen de la sala de la caja. Nunca lanza: sin red o sin sesión reintenta cada [cadaMs]
+     * hasta que llega (una sesión perdida ya se avisa por `sr.llamar`/`alPerder`) y se puede cancelar.
+     */
+    override suspend fun referencia(): Referencia {
+        while (true) {
+            try {
+                return Referencia(emptyList(), sr.llamar { sala(it) }.pasesPorId())
+            } catch (e: ErrorComandera) {
+                // Se reintenta en el siguiente ciclo.
+            } catch (e: ErrorCuenta) {
+                // Sin sesión todavía: lo mismo.
+            }
+            delay(cadaMs)
+        }
     }
 
     private suspend fun cartaActual(): CartaVigente = ultimaCarta ?: carta.first { it != CartaVigente.VACIA }

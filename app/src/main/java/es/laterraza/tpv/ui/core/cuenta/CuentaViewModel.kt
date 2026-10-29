@@ -19,6 +19,7 @@ import es.laterraza.tpv.application.gestion.MarcarAgotado
 import es.laterraza.tpv.application.gestion.QuitarAgotado
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.pantalla.PuertoCuenta
+import es.laterraza.tpv.application.pantalla.Referencia
 import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.domain.carta.MotivoNoDisponible
@@ -33,11 +34,13 @@ import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import es.laterraza.tpv.ui.core.esDelPin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -128,8 +131,15 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
 
     private val cuentaId = MutableStateFlow<String?>(null)
 
-    /** Motivos y pases no cambian durante el servicio: se leen una vez. */
+    /**
+     * Motivos y pases no cambian durante el servicio: se leen una vez. Si el puerto falla, la
+     * cuenta se carga igualmente sin ellos: un fallo de una fuente no puede cerrar la app.
+     */
     private val referencia = flow { emit(puerto.referencia()) }
+        .catch { e ->
+            if (e is CancellationException) throw e
+            emit(Referencia(emptyList(), emptyMap()))
+        }
 
     /** Solo se observa mientras la pantalla lo recoge (la comandera sondea la caja con la Cuenta a la vista). */
     val estado: StateFlow<VistaCuenta> = cuentaId.flatMapLatest { id ->

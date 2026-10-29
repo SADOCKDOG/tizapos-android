@@ -1,11 +1,14 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.application.pantalla.PuertoCuenta
 import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
+import es.laterraza.tpv.application.pantalla.Referencia
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
@@ -33,18 +36,19 @@ class CuentaViewModelTest {
 
     private val e = Escenario()
     private val tic = MutableStateFlow(e.reloj.ts)
-    private val vm by lazy {
-        CuentaViewModel(
-            PuertoCuentaLocal(
-                e.catalogo, e.cuentas,
-                CasosCuenta(
-                    e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
-                    e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
-                ),
-                GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
-                tic,
+    private val puertoLocal by lazy {
+        PuertoCuentaLocal(
+            e.catalogo, e.cuentas,
+            CasosCuenta(
+                e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
+                e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
             ),
-        ).also { v -> pantalla.launch { v.estado.collect {} } }
+            GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
+            tic,
+        )
+    }
+    private val vm by lazy {
+        CuentaViewModel(puertoLocal).also { v -> pantalla.launch { v.estado.collect {} } }
     }
 
     /** El estado solo se calcula con alguien mirando (como la pantalla): este recolector hace de pantalla. */
@@ -338,5 +342,22 @@ class CuentaViewModelTest {
         assertEquals(alergenosAntes, v.alergenosDe(linea))
         assertEquals(formatoAntes, v.producto(linea)?.formatos?.map { it.id })
         assertTrue(v.producto(linea) != null)
+    }
+
+    @Test
+    fun `si la referencia falla la cuenta carga igualmente y no se cae`() = runTest {
+        val id = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id
+        val sinReferencia = object : PuertoCuenta by puertoLocal {
+            override suspend fun referencia(): Referencia = throw ErrorCuenta.TransicionInvalida("Sin conexión con la caja")
+        }
+        val otro = CuentaViewModel(sinReferencia)
+        pantalla.launch { otro.estado.collect {} }
+        otro.abrir(id)
+        val v = otro.estado.value
+        assertTrue(v.cargada)
+        assertEquals(id, v.cuentaId)
+        assertEquals("Mesa I1", v.titulo)
+        assertTrue(v.pases.isEmpty())
+        assertTrue(v.motivos.isEmpty())
     }
 }
