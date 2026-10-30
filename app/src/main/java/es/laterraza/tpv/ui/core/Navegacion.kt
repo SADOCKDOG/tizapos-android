@@ -37,6 +37,9 @@ class Navegacion : ViewModel() {
     /** Tras cobrar, la cuenta está cerrada: «atrás» desde el ticket lleva a la Sala. */
     fun desdeLaSala(destino: Destino) = cambiar(listOf(Destino.Sala, destino))
 
+    /** Atrás dentro de una cuenta pide confirmación (spec de la entrega 2, §8). */
+    val enCuenta: Boolean get() = _actual.value is Destino.Cuenta
+
     fun aLaSala() = cambiar(listOf(Destino.Sala))
 
     private fun cambiar(nueva: List<Destino>) {

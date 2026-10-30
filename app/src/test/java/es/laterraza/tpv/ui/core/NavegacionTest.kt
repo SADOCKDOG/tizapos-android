@@ -1,6 +1,8 @@
 package es.laterraza.tpv.ui.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NavegacionTest {
@@ -43,5 +45,14 @@ class NavegacionTest {
         assertEquals(Destino.Tickets, nav.actual.value)
         nav.volver()
         assertEquals(Destino.Sala, nav.actual.value)
+    }
+
+    @Test
+    fun `sabe si se está dentro de una cuenta`() {
+        assertFalse(nav.enCuenta)
+        nav.ir(Destino.Cuenta("c-1"))
+        assertTrue(nav.enCuenta)
+        nav.ir(Destino.Cobro("c-1"))
+        assertFalse(nav.enCuenta)
     }
 }

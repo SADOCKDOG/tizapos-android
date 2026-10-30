@@ -11,13 +11,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -220,7 +226,31 @@ class MainActivity : ComponentActivity() {
 
         val destino by navegacion.actual.collectAsStateWithLifecycle()
         val emisorVigente by sala.emisor.collectAsStateWithLifecycle()
-        BackHandler(enabled = destino != Destino.Sala) { navegacion.volver() }
+        var confirmandoVolver by rememberSaveable { mutableStateOf(false) }
+        // En la Sala atrás no hace nada: la caja no se cierra por un toque sin querer (para salir, «Salir»).
+        BackHandler {
+            when {
+                destino == Destino.Sala -> Unit
+                navegacion.enCuenta -> confirmandoVolver = true
+                else -> navegacion.volver()
+            }
+        }
+        if (confirmandoVolver) {
+            val v by cuenta.estado.collectAsStateWithLifecycle()
+            AlertDialog(
+                onDismissRequest = { confirmandoVolver = false },
+                title = { Text("¿Volver a la sala?") },
+                text = { if (v.pendientes > 0) Text("Hay ${v.pendientes} líneas sin enviar: se quedan guardadas en la cuenta.") },
+                confirmButton = {
+                    Button(onClick = {
+                        confirmandoVolver = false
+                        v.cuenta?.let { sala.elegirZona(it.zonaId) }
+                        navegacion.volver()
+                    }) { Text("Volver") }
+                },
+                dismissButton = { TextButton(onClick = { confirmandoVolver = false }) { Text("Seguir aquí") } },
+            )
+        }
 
         when (val d = destino) {
             Destino.Sala -> SalaPantalla(
@@ -245,9 +275,12 @@ class MainActivity : ComponentActivity() {
                 vm = cuenta,
                 impresion = impresion,
                 cuentaId = d.cuentaId,
-                alVolver = navegacion::volver,
+                alVolver = { confirmandoVolver = true },
                 alCobrar = { navegacion.ir(Destino.Cobro(it)) },
-                alAnulada = navegacion::aLaSala,
+                alAnulada = {
+                    cuenta.estado.value.cuenta?.let { sala.elegirZona(it.zonaId) }
+                    navegacion.aLaSala()
+                },
             )
             is Destino.Cobro -> CobroPantalla(
                 vm = cobro,
