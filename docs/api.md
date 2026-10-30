@@ -53,6 +53,25 @@ El QR es texto plano, `terraza:1?h=<ip>&p=<puerto>&f=<huella>&c=<código>`, con 
 valores codificados como URL. El código vale **5 minutos** y es de **un solo uso**.
 El Core guarda solo el **SHA-256 del token**, nunca el token.
 
+### Emparejar con código (sin cámara)
+
+Para un móvil sin cámara o un emulador, el Core enseña también, bajo el QR, la
+dirección, un **código corto** y la **huella corta**. El móvil escribe dirección y
+código y usa las mismas rutas `POST /pair` y `GET /pair/{id}`: el código corto vale
+en lugar del del QR.
+
+- **Código corto:** 8 caracteres del alfabeto Base32 de Crockford
+  (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`, sin I, L, O ni U), mostrado `XXXX-XXXX`.
+  Al teclearlo se admiten minúsculas, guiones y espacios, y la O cuenta como 0 y la
+  I y la L como 1. El Core lo guarda ya **normalizado**.
+- **Un solo uso y 5 minutos**, como el del QR. Tras **5 códigos malos** seguidos la
+  invitación se anula y hay que generar otra en el Core.
+- **Huella corta:** los **16 primeros hexadecimales** (64 bits) del SHA-256 del
+  certificado, en mayúsculas, mostrados `XXXX-XXXX-XXXX-XXXX`. Sin QR, el móvil no
+  conoce la huella: se conecta una vez solo para leer el certificado (sin enviar
+  ningún dato), enseña la huella corta y el camarero la **compara con la de la
+  tablet**. Solo si coinciden se envía el código, ya con el certificado fijado.
+
 El token identifica **el dispositivo**; el **PIN** identifica al empleado que lo
 usa. Revocar el dispositivo en el Core invalida el token al instante.
 
@@ -76,9 +95,51 @@ si la app del Core se reinicia, hay que volver a introducir el PIN. Tras **5 fal
 seguidos** de PIN, ese empleado queda bloqueado un minuto, y la espera se dobla en
 cada bloqueo hasta 30 minutos.
 
+## Rutas de la entrega 2 (sala, carta y comanda)
+
+Todas piden dispositivo **y** sesión: `Authorization: Bearer <token-del-dispositivo>`
+y `X-Sesion: <token-de-sesión>`. El actor de lo que se haga es el empleado de la
+sesión en ese móvil.
+
+| Ruta | Para qué |
+|---|---|
+| `GET /sala` | Zonas, mesas, pases y cuentas abiertas con sus líneas |
+| `GET /carta` | Carta vigente: familias, productos con formatos, notas rápidas, visibles y agotados |
+| `POST /mesas/{id}/abrir` | Abrir la mesa: `{comensales?}` → la cuenta |
+| `GET /cuentas/{id}` | Una cuenta con sus líneas |
+| `POST /cuentas/{id}/enviar` | Añadir las líneas del borrador y enviar la comanda: `{lineas:[{id, productoId, formatoId, cantidad, nota}]}` → la cuenta |
+
+- **`GET /carta`** lleva `ETag`. Si la petición trae `If-None-Match` con el mismo
+  valor, responde **304** sin cuerpo. El contenido se ordena antes de calcular el
+  `ETag`, así que el mismo contenido da siempre el mismo valor.
+- **`POST /mesas/{id}/abrir`**: si la mesa ya tiene cuenta abierta responde **409
+  `mesa_ocupada`** con el `cuentaId` de la que existe, para que el móvil entre en ella.
+- **`POST /cuentas/{id}/enviar`** es **idempotente por `id` de línea**: el `id` es un
+  UUID que pone el móvil, y repetir el envío tras un corte no duplica nada.
+  - Solo añade: no hay versión que acertar. Las líneas cuyo `id` ya está en la cuenta
+    se saltan; si **no queda ninguna línea nueva**, no se envía nada y se devuelve la
+    cuenta tal como está (reintento de un envío que ya entró).
+  - Cada plato se comprueba con la regla de la tablet (existe, está en la carta,
+    no agotado, en franja, el formato existe). Si uno falla, **no se añade ni se
+    envía nada**: **409 `no_disponible`** con el `lineaId` de la que falla.
+  - También es 409 `no_disponible` una línea cuyo `id` ya pertenece a **otra cuenta**.
+  - Dos líneas con el mismo `id` en la misma petición se rechazan (409 `conflicto`).
+  - Cantidad de 1 a 99. La nota, si la hay, se recorta y no puede pasar de **140
+    caracteres** (409 `conflicto`).
+  - Si la cuenta ya no está viva (cobrada, anulada…): **409 `cuenta_cerrada`**.
+  - El tope del cuerpo es **32 KiB** (el resto de rutas, 4 KiB): una mesa grande ronda
+    las 30 líneas.
+  - Solo se envían las líneas del móvil junto con lo que la cuenta tenga pendiente;
+    las comandas salen en cocina (o en la impresora de respaldo) como las de la tablet.
+
+La comandera consulta `GET /sala` y `GET /cuentas/{id}` **cada 5 s mientras la
+pantalla está a la vista** (no sondea con la app en segundo plano) y `GET /carta`
+cada 60 s con `If-None-Match`.
+
 ## Errores
 
-Toda respuesta de error lleva la misma forma: `{ "error": "...", "mensaje": "..." }`.
+Toda respuesta de error lleva la misma forma: `{ "error": "...", "mensaje": "..." }`
+(más `cuentaId` o `lineaId` en `mesa_ocupada` y `no_disponible`).
 El `mensaje` es texto para mostrar; la comandera decide por `error`.
 
 | HTTP | `error` | Cuándo |
@@ -88,9 +149,12 @@ El `mensaje` es texto para mostrar; la comandera decide por `error`.
 | 401 | `sesion` | Sesión de empleado caducada, cerrada o de otro dispositivo |
 | 403 | `pin` | PIN incorrecto |
 | 404 | `no_encontrado` | Empleado que no existe o no puede entrar |
-| 409 | `conflicto` | Otro error de negocio (por ejemplo, PIN del encargado sin crear o empleado sin PIN) |
+| 409 | `conflicto` | Otro error de negocio (por ejemplo, PIN del encargado sin crear o empleado sin PIN, líneas repetidas o nota de más de 140 caracteres en «enviar») |
+| 409 | `mesa_ocupada` | La mesa ya tiene cuenta abierta; el cuerpo lleva `cuentaId` |
+| 409 | `cuenta_cerrada` | La cuenta ya no admite líneas (cobrada, anulada…) |
+| 409 | `no_disponible` | Un plato del pedido ya no se puede pedir, o su línea ya está en otra cuenta; el cuerpo lleva `lineaId` |
 | 410 | `caducado` | Código del QR caducado o ya usado |
-| 413 | `peticion` | Cuerpo de más de 4 KiB |
+| 413 | `peticion` | Cuerpo de más de 4 KiB (32 KiB en `POST /cuentas/{id}/enviar`) |
 | 423 | `bloqueado` | Demasiados intentos de PIN |
 | 500 | `interno` | Fallo inesperado en el Core |
 
