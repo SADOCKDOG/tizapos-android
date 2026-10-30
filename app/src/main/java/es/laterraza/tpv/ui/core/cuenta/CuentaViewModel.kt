@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.AgotadosRepository
 import es.laterraza.tpv.application.AjustesRepository
@@ -34,6 +35,7 @@ import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.cuenta.TipoCuenta
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import es.laterraza.tpv.ui.core.esDelPin
 import kotlinx.coroutines.CancellationException
@@ -48,10 +50,19 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.ZoneId
 import javax.inject.Inject
+
+/** Lo que enseña la ventana de progreso al enviar desde el móvil. */
+sealed interface EstadoEnvio {
+    data object Nada : EstadoEnvio
+    data object Enviando : EstadoEnvio
+    data object Enviada : EstadoEnvio
+    data class Fallo(val mensaje: String) : EstadoEnvio
+}
 
 data class VistaCuenta(
     val cuentaId: String? = null,
@@ -175,6 +186,35 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
     fun quitar(lineaId: String) = operar { puerto.quitar(it, lineaId) }
 
     fun enviar() = operar { puerto.enviar(it) }
+
+    private val _envio = MutableStateFlow<EstadoEnvio>(EstadoEnvio.Nada)
+    val envio: StateFlow<EstadoEnvio> = _envio.asStateFlow()
+
+    /**
+     * Envía dejando el progreso en [envio]: el fallo se queda ahí (no va además a `mensaje`).
+     * Mientras se envía, otra llamada se ignora.
+     */
+    fun enviarConEstado() {
+        if (_envio.value == EstadoEnvio.Enviando) return
+        _envio.value = EstadoEnvio.Enviando
+        viewModelScope.launch {
+            _envio.value = try {
+                enCola { puerto.enviar(it) }
+                EstadoEnvio.Enviada
+            } catch (e: ErrorCuenta) {
+                EstadoEnvio.Fallo(e.message ?: MENSAJE_FALLO_INESPERADO)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("CuentaViewModel", "Fallo inesperado al enviar", e)
+                EstadoEnvio.Fallo(MENSAJE_FALLO_INESPERADO)
+            }
+        }
+    }
+
+    fun cerrarEnvio() {
+        if (_envio.value != EstadoEnvio.Enviando) _envio.value = EstadoEnvio.Nada
+    }
 
     fun marchar(paseId: String) = operar { puerto.marchar(it, paseId) }
 

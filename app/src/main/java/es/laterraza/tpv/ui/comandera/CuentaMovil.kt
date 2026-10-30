@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -49,7 +50,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import es.laterraza.tpv.data.seed.DatosDeReferencia
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -59,6 +62,7 @@ import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import es.laterraza.tpv.ui.core.cuenta.DialogoCantidad
+import es.laterraza.tpv.ui.core.cuenta.EstadoEnvio
 import es.laterraza.tpv.ui.core.cuenta.toqueDeCartaValido
 
 /**
@@ -86,6 +90,7 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
     var hoja by rememberSaveable(cuentaId) { mutableStateOf(false) }
     var notaDe by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
 
+    val envio by vm.envio.collectAsStateWithLifecycle()
     val cuenta = v.cuenta
     if (!v.cargada || v.cuentaId != cuentaId) {
         Cargando()
@@ -133,10 +138,12 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
                         )
                     }
                 }
-                Button(onClick = vm::enviar, enabled = sinEnviar > 0, modifier = Modifier.height(56.dp)) { Text("Enviar") }
+                Button(onClick = vm::enviarConEstado, enabled = sinEnviar > 0 && envio != EstadoEnvio.Enviando, modifier = Modifier.height(56.dp)) { Text("Enviar") }
             }
         }
     }
+
+    VentanaEnvio(envio, alCerrar = vm::cerrarEnvio)
 
     pidiendo?.let { id ->
         val p = v.carta.productos.firstOrNull { it.id == id }
@@ -196,6 +203,42 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
                 }) { Text("Guardar") }
             },
             dismissButton = { TextButton(onClick = { notaDe = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+/** La ventana de progreso del envío: no se cancela; «Enviada ✓» se cierra sola y el fallo pide «Aceptar». */
+@Composable
+private fun VentanaEnvio(envio: EstadoEnvio, alCerrar: () -> Unit) {
+    when (envio) {
+        EstadoEnvio.Nada -> Unit
+        EstadoEnvio.Enviando -> AlertDialog(
+            onDismissRequest = {},
+            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+            confirmButton = {},
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    CircularProgressIndicator()
+                    Text("Enviando…", style = MaterialTheme.typography.titleMedium)
+                }
+            },
+        )
+        EstadoEnvio.Enviada -> {
+            LaunchedEffect(Unit) {
+                delay(800)
+                alCerrar()
+            }
+            AlertDialog(
+                onDismissRequest = alCerrar,
+                confirmButton = {},
+                text = { Text("Enviada ✓", style = MaterialTheme.typography.titleMedium) },
+            )
+        }
+        is EstadoEnvio.Fallo -> AlertDialog(
+            onDismissRequest = alCerrar,
+            title = { Text("No se ha podido enviar") },
+            text = { Text(envio.mensaje) },
+            confirmButton = { TextButton(onClick = alCerrar) { Text("Aceptar") } },
         )
     }
 }

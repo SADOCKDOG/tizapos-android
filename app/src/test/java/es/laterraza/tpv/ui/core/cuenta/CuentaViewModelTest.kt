@@ -10,12 +10,15 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -361,5 +364,96 @@ class CuentaViewModelTest {
         assertEquals("Mesa I1", v.titulo)
         assertTrue(v.pases.isEmpty())
         assertTrue(v.motivos.isEmpty())
+    }
+
+    // El estado del envío desde el móvil (ventana «Enviando…»).
+
+    private fun vmCon(puerto: PuertoCuenta) =
+        CuentaViewModel(puerto).also { v -> pantalla.launch { v.estado.collect {} } }
+
+    @Test
+    fun `enviarConEstado pasa de Nada a Enviando y a Enviada`() = runTest {
+        val puerta = CompletableDeferred<Unit>()
+        val lento = object : PuertoCuenta by puertoLocal {
+            override suspend fun enviar(c: Cuenta): Cuenta {
+                puerta.await()
+                return puertoLocal.enviar(c)
+            }
+        }
+        val v = vmCon(lento)
+        val id = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id
+        v.abrir(id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+        assertEquals(EstadoEnvio.Nada, v.envio.value)
+
+        v.enviarConEstado()
+        assertEquals(EstadoEnvio.Enviando, v.envio.value)
+        puerta.complete(Unit)
+        assertEquals(EstadoEnvio.Enviada, v.envio.value)
+        assertEquals(EstadoLinea.MARCHADA, v.estado.value.cuenta!!.lineas.single().estado)
+        assertNull(v.mensaje.value)
+    }
+
+    @Test
+    fun `si el envío falla queda Fallo con el mensaje y sin aviso duplicado`() = runTest {
+        val falla = object : PuertoCuenta by puertoLocal {
+            override suspend fun enviar(c: Cuenta): Cuenta = throw ErrorCuenta.TransicionInvalida("Sin conexión con la caja")
+        }
+        val v = vmCon(falla)
+        v.abrir(e.abrirMesa(Ejemplos.I1.id, comensales = 2).id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+
+        v.enviarConEstado()
+        assertEquals(EstadoEnvio.Fallo("Sin conexión con la caja"), v.envio.value)
+        assertNull(v.mensaje.value)
+    }
+
+    @Test
+    fun `un fallo inesperado del envío usa el mensaje genérico`() = runTest {
+        val falla = object : PuertoCuenta by puertoLocal {
+            override suspend fun enviar(c: Cuenta): Cuenta = throw IllegalStateException("boom")
+        }
+        val v = vmCon(falla)
+        v.abrir(e.abrirMesa(Ejemplos.I1.id, comensales = 2).id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+
+        v.enviarConEstado()
+        assertEquals(EstadoEnvio.Fallo(MENSAJE_FALLO_INESPERADO), v.envio.value)
+        assertNull(v.mensaje.value)
+    }
+
+    @Test
+    fun `una segunda llamada durante Enviando se ignora`() = runTest {
+        val puerta = CompletableDeferred<Unit>()
+        var llamadas = 0
+        val lento = object : PuertoCuenta by puertoLocal {
+            override suspend fun enviar(c: Cuenta): Cuenta {
+                llamadas++
+                puerta.await()
+                return puertoLocal.enviar(c)
+            }
+        }
+        val v = vmCon(lento)
+        v.abrir(e.abrirMesa(Ejemplos.I1.id, comensales = 2).id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+
+        v.enviarConEstado()
+        v.enviarConEstado()
+        puerta.complete(Unit)
+        assertEquals(1, llamadas)
+        assertEquals(EstadoEnvio.Enviada, v.envio.value)
+    }
+
+    @Test
+    fun `cerrarEnvio vuelve a Nada`() = runTest {
+        val falla = object : PuertoCuenta by puertoLocal {
+            override suspend fun enviar(c: Cuenta): Cuenta = throw ErrorCuenta.TransicionInvalida("x")
+        }
+        val v = vmCon(falla)
+        v.abrir(e.abrirMesa(Ejemplos.I1.id, comensales = 2).id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+        v.enviarConEstado()
+        v.cerrarEnvio()
+        assertEquals(EstadoEnvio.Nada, v.envio.value)
     }
 }
