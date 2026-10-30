@@ -117,6 +117,18 @@ en el móvil, **Emparejar de nuevo** y repetir el emparejamiento (el Core puede
 revocar antes la entrada vieja). **Prevención:** reservar la IP de la tablet en el
 router (opción de DHCP, «reserva de dirección»).
 
+### Cambios de carta y calendario en las comanderas
+
+Lo que se cambia en la tablet (franjas del **Calendario**, no disponibles, agotados,
+platos) llega solo a los móviles, **sin salir de la mesa** en la que esté el
+camarero: la comandera vuelve a pedir la carta a la caja cada minuto como mucho
+(solo la descarga si ha cambiado). Probado el 31/10/2026: al ampliar «Cenas» en
+Gestión › Calendario, el móvil pasó a «Cenas · hasta las 3:00» y mostró la carta de
+cocina dentro de la mesa I2. Las capturas están en `PRIVATE/evidencias/`, fuera de
+git.
+
+La sala y la cuenta abierta se refrescan cada 5 segundos mientras están a la vista.
+
 ### El botón Atrás de la tablet
 
 - En la **Sala** no hace nada (para no cerrar la caja sin querer).
