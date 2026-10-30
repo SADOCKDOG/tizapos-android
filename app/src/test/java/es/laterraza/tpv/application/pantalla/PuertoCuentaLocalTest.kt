@@ -3,8 +3,6 @@ package es.laterraza.tpv.application.pantalla
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
-import es.laterraza.tpv.ui.core.cuenta.CasosCuenta
-import es.laterraza.tpv.ui.core.cuenta.GestionCuenta
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest

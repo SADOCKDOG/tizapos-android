@@ -49,7 +49,7 @@ import es.laterraza.tpv.ui.core.cobro.CobroViewModel
 import es.laterraza.tpv.application.pantalla.ExtrasCaja
 import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
 import es.laterraza.tpv.application.pantalla.PuertoSalaLocal
-import es.laterraza.tpv.ui.core.cuenta.CasosCuenta
+import es.laterraza.tpv.application.pantalla.CasosCuenta
 import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import es.laterraza.tpv.ui.core.gestion.CalendarioViewModel

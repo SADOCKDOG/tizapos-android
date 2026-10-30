@@ -5,7 +5,7 @@ import es.laterraza.tpv.application.pantalla.PuertoCuenta
 import es.laterraza.tpv.application.pantalla.PuertoSala
 import es.laterraza.tpv.application.pantalla.Referencia
 import es.laterraza.tpv.data.lan.LineaBorradorDto
-import es.laterraza.tpv.data.lan.SalaDto
+import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.aDominio
 import es.laterraza.tpv.data.lan.cuentas
@@ -19,6 +19,7 @@ import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,7 @@ import kotlinx.coroutines.withContext
 
 private const val NO_EN_MOVIL = "Desde el móvil todavía no se puede: hazlo en la caja"
 private const val DE_LA_CAJA = "Esa línea se pidió en la caja: cámbiala allí"
+private const val RESPUESTA_RARA = "Respuesta no válida de la caja: inténtalo de nuevo"
 private const val SIN_ENVIAR = "No se ha podido enviar: el pedido sigue guardado en el móvil"
 
 /**
@@ -87,31 +89,46 @@ private fun <T> sondeo(cadaMs: () -> Long, pedir: suspend () -> T): Flow<T> = fl
     while (true) {
         try {
             emit(pedir())
-        } catch (e: ErrorComandera) {
-            // Nada: se reintenta en el siguiente ciclo.
-        } catch (e: ErrorCuenta) {
-            // Sin sesión todavía: lo mismo.
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Red, sin sesión o una respuesta que no se entiende (un valor que esta versión no conoce):
+            // nada, la última buena se queda y se reintenta en el siguiente ciclo.
         }
         delay(cadaMs())
     }
 }
 
+/** La sala ya traducida: el mapeo va dentro del sondeo para que una respuesta rara se salte como un fallo de red. */
+private class SalaLeida(val plano: PlanoSala, val abiertas: List<Cuenta>, val pases: Map<String, Pase>)
+
+/** Traduce la cuenta de la caja; si trae algo que esta versión no conoce, es un error de cuenta y no un cierre de la app. */
+private fun CuentaDto.dominioSeguro(): Cuenta = try {
+    aDominio()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    throw ErrorCuenta.TransicionInvalida(RESPUESTA_RARA)
+}
+
 class PuertoSalaRemoto(private val sr: SesionRemota, alcance: CoroutineScope, cadaMs: Long = 5_000) : PuertoSala {
 
-    private val sala: Flow<SalaDto> = sondeo(cadaMs) { sr.llamar { sala(it) } }
-        .shareIn(alcance, SharingStarted.WhileSubscribed(0), replay = 1)
+    private val sala: Flow<SalaLeida> = sondeo(cadaMs) {
+        val d = sr.llamar { sala(it) }
+        SalaLeida(d.plano(), d.cuentas(), d.pasesPorId())
+    }.shareIn(alcance, SharingStarted.WhileSubscribed(0), replay = 1)
 
-    override fun observarSala(): Flow<PlanoSala> = sala.map { it.plano() }
-    override fun observarAbiertas(): Flow<List<Cuenta>> = sala.map { it.cuentas() }
-    override fun observarPases(): Flow<Map<String, Pase>> = sala.map { it.pasesPorId() }
+    override fun observarSala(): Flow<PlanoSala> = sala.map { it.plano }
+    override fun observarAbiertas(): Flow<List<Cuenta>> = sala.map { it.abiertas }
+    override fun observarPases(): Flow<Map<String, Pase>> = sala.map { it.pases }
 
     override suspend fun abrirMesa(mesaId: String, comensales: Int?): Cuenta = try {
-        sr.llamar { abrirMesa(it, mesaId, comensales) }.aDominio()
+        sr.llamar { abrirMesa(it, mesaId, comensales) }.dominioSeguro()
     } catch (e: ErrorComandera) {
         val otra = e.ref
         if (e.tipo == TipoErrorComandera.MESA_OCUPADA && otra != null) {
             try {
-                sr.llamar { cuenta(it, otra) }.aDominio()
+                sr.llamar { cuenta(it, otra) }.dominioSeguro()
             } catch (x: ErrorComandera) {
                 throw ErrorCuenta.TransicionInvalida(x.message.orEmpty())
             }
@@ -156,8 +173,20 @@ class PuertoCuentaRemoto(
     private fun estadoCore(id: String): MutableStateFlow<Cuenta?> =
         synchronized(delCore) { delCore.getOrPut(id) { MutableStateFlow(null) } }
 
-    private fun publicar(c: Cuenta) {
+    /**
+     * Publica la cuenta del Core y concilia el borrador con ella: toda línea del borrador que la caja ya tiene
+     * (un envío cuya respuesta se perdió) se quita de él, en memoria y en disco. Primero va la cuenta del Core,
+     * así la pantalla no ve hueco.
+     */
+    private suspend fun publicar(c: Cuenta) {
         estadoCore(c.id).update { cur -> if (cur == null || c.version >= cur.version) c else cur }
+        val enCore = c.lineas.mapTo(HashSet()) { it.id }
+        val flujo = borrador(c.id)
+        var podado: Borrador? = null
+        flujo.update { cur ->
+            if (cur.lineas.any { it.id in enCore }) cur.copy(lineas = cur.lineas.filter { it.id !in enCore }).also { podado = it } else cur
+        }
+        podado?.let { b -> withContext(io) { if (b.lineas.isEmpty()) borradores.borrar(b.cuentaId) else borradores.guardar(b) } }
     }
 
     /**
@@ -230,10 +259,10 @@ class PuertoCuentaRemoto(
         while (true) {
             try {
                 return Referencia(emptyList(), sr.llamar { sala(it) }.pasesPorId())
-            } catch (e: ErrorComandera) {
-                // Se reintenta en el siguiente ciclo.
-            } catch (e: ErrorCuenta) {
-                // Sin sesión todavía: lo mismo.
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Red, sin sesión o respuesta rara: se reintenta en el siguiente ciclo.
             }
             delay(cadaMs)
         }
@@ -243,7 +272,9 @@ class PuertoCuentaRemoto(
 
     override suspend fun anadir(c: Cuenta, productoId: String, formatoId: String, cantidad: Int): Cuenta {
         val b = borrador(c.id).value
-        val igual = b.lineas.lastOrNull { it.productoId == productoId && it.formatoId == formatoId && it.nota == null }
+        // Una línea que la caja ya tiene (envío cuya respuesta se perdió) no se reutiliza: sería invisible.
+        val enCaja = estadoCore(c.id).value?.lineas?.mapTo(HashSet()) { it.id }.orEmpty()
+        val igual = b.lineas.lastOrNull { it.id !in enCaja && it.productoId == productoId && it.formatoId == formatoId && it.nota == null }
         val lineas = if (igual != null) {
             b.lineas.map { if (it.id == igual.id) it.copy(cantidad = (it.cantidad + cantidad).coerceAtMost(99)) else it }
         } else {
@@ -288,7 +319,7 @@ class PuertoCuentaRemoto(
         val b = borrador(c.id).value
         val lineas = b.lineas.map { LineaBorradorDto(it.id, it.productoId, it.formatoId, it.cantidad, it.nota) }
         val enviada = try {
-            sr.llamar { enviar(it, c.id, lineas) }.aDominio()
+            sr.llamar { enviar(it, c.id, lineas) }.dominioSeguro()
         } catch (e: ErrorComandera) {
             throw when (e.tipo) {
                 TipoErrorComandera.NO_DISPONIBLE -> {

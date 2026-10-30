@@ -11,14 +11,25 @@ data class DatosCore(val host: String, val puerto: Int, val huella: String, val 
 
 class AlmacenComandera(private val prefs: SharedPreferences, private val cifrador: Cifrador) {
 
-    fun leer(): DatosCore? = try {
-        val token = prefs.getString(TOKEN, null)?.let { String(cifrador.descifrar(Base64.decode(it, Base64.NO_WRAP))) }
-        val host = prefs.getString(HOST, null)
-        val huella = prefs.getString(HUELLA, null)
-        val id = prefs.getString(DISPOSITIVO, null)
-        if (token == null || host == null || huella == null || id == null) null else DatosCore(host, prefs.getInt(PUERTO, 0), huella, id, token)
-    } catch (e: Exception) {
-        null
+    /** ¿Hay algún emparejamiento guardado? No toca el Keystore. */
+    fun hayEmparejamiento(): Boolean = prefs.contains(TOKEN)
+
+    /**
+     * Null solo si no hay nada guardado. Si hay algo y no se puede leer o descifrar (un fallo pasajero del
+     * Keystore), lanza: no es lo mismo que «no emparejado» y no debe desemparejar el móvil.
+     */
+    fun leer(): DatosCore? {
+        val cifrado = prefs.getString(TOKEN, null) ?: return null
+        try {
+            val token = String(cifrador.descifrar(Base64.decode(cifrado, Base64.NO_WRAP)))
+            val host = prefs.getString(HOST, null)
+            val huella = prefs.getString(HUELLA, null)
+            val id = prefs.getString(DISPOSITIVO, null)
+            check(host != null && huella != null && id != null) { "Emparejamiento incompleto" }
+            return DatosCore(host, prefs.getInt(PUERTO, 0), huella, id, token)
+        } catch (e: Exception) {
+            throw IllegalStateException("No se pudo leer el emparejamiento")
+        }
     }
 
     fun guardar(d: DatosCore) {

@@ -52,6 +52,8 @@ class PuertosRemotosTest {
         var fallosDeCarta = 0
         var cartasPedidas = 0
         var sinProductoId: String? = null
+        var perderRespuestaDelEnvio = false
+        var estadoRaro = false
         val envios = mutableListOf<List<LineaBorradorDto>>()
         override fun emparejada() = true
         override fun dispositivoId() = "dev-1"
@@ -88,13 +90,15 @@ class PuertosRemotosTest {
         }
         override suspend fun cuenta(s: SesionDto, id: String): CuentaDto {
             fallo?.let { throw it }
-            return e.cuenta(id).aDto()
+            return e.cuenta(id).aDto().let { if (estadoRaro) it.copy(estado = "DESCONOCIDO") else it }
         }
         override suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto {
             fallo?.let { throw it }
             envios += lineas
             return try {
-                e.enviarDesdeComandera(id, lineas.map { it.aDominio() }, paco).aDto()
+                val dto = e.enviarDesdeComandera(id, lineas.map { it.aDominio() }, paco).aDto()
+                if (perderRespuestaDelEnvio) throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+                if (estadoRaro) dto.copy(estado = "DESCONOCIDO") else dto
             } catch (x: ErrorCuenta.LineaNoDisponible) {
                 throw ErrorComandera(TipoErrorComandera.NO_DISPONIBLE, x.message.orEmpty(), x.lineaId)
             }
@@ -278,6 +282,60 @@ class PuertosRemotosTest {
         advanceTimeBy(5_000); runCurrent()
         assertTrue(pedida.isCompleted)
         assertTrue(pedida.await().pases.isNotEmpty())
+    }
+
+    @Test
+    fun `un valor desconocido de la caja no corta el sondeo y se queda la última cuenta buena`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val vistas = mutableListOf<es.laterraza.tpv.domain.cuenta.Cuenta?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.observarCuenta(c.id).collect { vistas += it } }
+        testScheduler.runCurrent()
+        val buena = vistas.last()
+        assertTrue(buena != null)
+        core.estadoRaro = true
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals(buena, vistas.last())
+        core.estadoRaro = false
+        e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals("el sondeo sigue vivo", 1, vistas.last()!!.lineas.size)
+    }
+
+    @Test
+    fun `una respuesta rara al enviar es un error de la cuenta y no un cierre`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val con = p.anadir(p.observarCuenta(c.id).first { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 1)
+        core.estadoRaro = true
+        try {
+            p.enviar(con)
+            fail()
+        } catch (x: ErrorCuenta.TransicionInvalida) {
+            assertEquals("Respuesta no válida de la caja: inténtalo de nuevo", x.message)
+        }
+    }
+
+    @Test
+    fun `tras perder la respuesta del envío el sondeo limpia el borrador y pedir lo mismo crea una línea nueva`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val vistas = mutableListOf<es.laterraza.tpv.domain.cuenta.Cuenta?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.observarCuenta(c.id).collect { vistas += it } }
+        testScheduler.runCurrent()
+        val con = p.anadir(vistas.last()!!, Ejemplos.CANA.id, "fmt-cana", 1)
+        core.perderRespuestaDelEnvio = true
+        runCatching { p.enviar(con) }
+        core.perderRespuestaDelEnvio = false
+        assertEquals("el móvil aún cree que no se envió", 1, borradores.leer(c.id)!!.lineas.size)
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals("la caja ya la tiene", null, borradores.leer(c.id))
+        val vista = vistas.last()!!
+        assertEquals(1, vista.lineas.size)
+        val otra = p.anadir(vista, Ejemplos.CANA.id, "fmt-cana", 1)
+        assertEquals(1, otra.lineas.count { it.estado == EstadoLinea.PENDIENTE })
+        assertEquals(2, otra.lineas.size)
+        assertEquals(1, borradores.leer(c.id)!!.lineas.size)
     }
 
     @Test

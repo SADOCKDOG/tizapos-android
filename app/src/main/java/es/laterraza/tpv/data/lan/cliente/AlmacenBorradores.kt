@@ -39,10 +39,16 @@ class AlmacenBorradores(private val carpeta: File, private val cifrador: Cifrado
     fun leer(cuentaId: String): Borrador? {
         val f = fichero(cuentaId)
         if (!f.isFile) return null
-        val b = try {
-            JSON_LAN.decodeFromString(Borrador.serializer(), String(cifrador.descifrar(f.readBytes())))
+        // Si no se puede descifrar (un fallo pasajero del Keystore) el fichero se deja: puede leerse más tarde.
+        val claro = try {
+            cifrador.descifrar(f.readBytes())
         } catch (e: Exception) {
-            // Roto o de otra clave (reinstalación): no hay forma de recuperarlo.
+            return null
+        }
+        val b = try {
+            JSON_LAN.decodeFromString(Borrador.serializer(), String(claro))
+        } catch (e: Exception) {
+            // Descifrado pero roto: no hay forma de recuperarlo.
             f.delete()
             return null
         }

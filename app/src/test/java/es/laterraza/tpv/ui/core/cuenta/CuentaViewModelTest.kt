@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.application.pantalla.CasosCuenta
+import es.laterraza.tpv.application.pantalla.GestionCuenta
 import es.laterraza.tpv.application.pantalla.PuertoCuenta
 import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
 import es.laterraza.tpv.application.pantalla.Referencia

@@ -16,9 +16,13 @@ class AlmacenBorradoresTest {
     /** Cifrado de juguete: basta para comprobar que no se guarda en claro. */
     private val cifrador = object : Cifrador {
         override fun cifrar(datos: ByteArray) = datos.map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
-        override fun descifrar(datos: ByteArray) = cifrar(datos)
+        override fun descifrar(datos: ByteArray): ByteArray {
+            if (fallaElKeystore) throw IllegalStateException("Keystore")
+            return cifrar(datos)
+        }
     }
 
+    private var fallaElKeystore = false
     private var ahora = 1_000L
     private val almacen by lazy { AlmacenBorradores(carpeta.root, cifrador) { ahora } }
 
@@ -61,6 +65,16 @@ class AlmacenBorradoresTest {
         almacen.guardar(borrador())
         carpeta.root.listFiles()!!.single().writeBytes(byteArrayOf(1, 2, 3))
         assertNull(almacen.leer("c-1"))
+    }
+
+    @Test
+    fun `si falla el descifrado el fichero se conserva`() {
+        almacen.guardar(borrador())
+        fallaElKeystore = true
+        assertNull(almacen.leer("c-1"))
+        assertEquals(1, carpeta.root.listFiles()!!.size)
+        fallaElKeystore = false
+        assertEquals(borrador(), almacen.leer("c-1"))
     }
 
     @Test(expected = IllegalArgumentException::class)

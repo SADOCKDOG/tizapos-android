@@ -13,8 +13,6 @@ import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
-import es.laterraza.tpv.ui.core.cuenta.CasosCuenta
-import es.laterraza.tpv.ui.core.cuenta.GestionCuenta
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
