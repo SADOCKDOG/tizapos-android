@@ -26,5 +26,5 @@ object CodigoEmparejamiento {
         .joinToString("")
 }
 
-/** Los 8 primeros hexadecimales de la huella, para compararla a ojo en la tablet y en el móvil. */
-fun huellaCorta(huella: String): String = huella.take(8).uppercase().chunked(4).joinToString("-")
+/** Los 16 primeros hexadecimales de la huella (64 bits, `XXXX-XXXX-XXXX-XXXX`), para compararla a ojo en la tablet y en el móvil. */
+fun huellaCorta(huella: String): String = huella.take(16).uppercase().chunked(4).joinToString("-")

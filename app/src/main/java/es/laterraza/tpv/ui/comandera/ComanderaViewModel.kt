@@ -97,8 +97,8 @@ class ComanderaViewModel(
         emparejar(qr)
     }
 
-    private fun emparejar(qr: DatosQr) {
-        relanzar {
+    private fun emparejar(qr: DatosQr, alFallar: (suspend (ErrorComandera) -> Unit)? = null) {
+        relanzar(alFallar) {
             val id = servicio.pedirEmparejamiento(qr, modelo)
             _paso.value = PasoComandera.Esperando(qr, id)
             var esperado = 0L
@@ -160,7 +160,8 @@ class ComanderaViewModel(
 
     fun confirmarHuella() {
         val p = _paso.value as? PasoComandera.ConfirmarHuella ?: return
-        emparejar(DatosQr(p.host, p.puerto, p.huella, p.codigo))
+        // Un código rechazado (caducado, anulado, mal tecleado) vuelve a pedirlo: nada se reenvía solo.
+        emparejar(DatosQr(p.host, p.puerto, p.huella, p.codigo)) { e -> _paso.value = PasoComandera.Codigo(e.message) }
     }
 
     fun huellaNoCoincide() {

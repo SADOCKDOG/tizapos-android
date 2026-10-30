@@ -27,6 +27,6 @@ class CodigoEmparejamientoTest {
 
     @Test
     fun `la huella corta son los ocho primeros hexadecimales en mayúsculas`() {
-        assertEquals("3F9A-21C7", huellaCorta("3f9a21c7" + "0".repeat(56)))
+        assertEquals("3F9A-21C7-0000-0000", huellaCorta("3f9a21c7" + "0".repeat(56)))
     }
 }

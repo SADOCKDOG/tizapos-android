@@ -53,9 +53,11 @@ class ComanderaViewModelTest {
         val empleadosDto = EmpleadosDto(listOf(EmpleadoDto("emp-encargado", "Encargado"), EmpleadoDto("emp-paco", "Paco")), "emp-paco")
         override fun emparejada() = emparejado
         var ultimoQr: DatosQr? = null
+        var llamadasPedir = 0
         override suspend fun huellaDe(host: String, puerto: Int): String = "3f9a21c7" + "0".repeat(56)
         override suspend fun pedirEmparejamiento(qr: DatosQr, modelo: String): String {
             ultimoQr = qr
+            llamadasPedir++
             errorPedir?.let { throw it }
             return "sol-1"
         }
@@ -512,5 +514,16 @@ class ComanderaViewModelTest {
     fun `el código no sale en el texto del estado`() = runTest(UnconfinedTestDispatcher(programador)) {
         val p = PasoComandera.ConfirmarHuella("192.168.1.20", 8443, "ab".repeat(32), "K7M4Q2XP")
         assertFalse(p.toString().contains("K7M4"))
+    }
+
+    @Test
+    fun `un código rechazado al confirmar vuelve a pedir el código con el mensaje y no reenvía`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.errorPedir = ErrorComandera(TipoErrorComandera.RECHAZO, "El código ha caducado: genera otro en la caja")
+        vm.abrirCodigo()
+        vm.comprobarCodigo("192.168.1.20", "K7M4Q2XP")
+        vm.confirmarHuella()
+        assertEquals(PasoComandera.Codigo("El código ha caducado: genera otro en la caja"), vm.paso.value)
+        vm.confirmarHuella()
+        assertEquals(1, servicio.llamadasPedir)
     }
 }

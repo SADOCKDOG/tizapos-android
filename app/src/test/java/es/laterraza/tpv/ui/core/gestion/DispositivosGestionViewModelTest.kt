@@ -170,7 +170,7 @@ class DispositivosGestionViewModelTest {
         val qr = vm.estado.value.qr!!
         assertEquals("K7M4-Q2XP", qr.codigo)
         assertEquals("192.168.1.10:8443", qr.direccion)
-        assertTrue(Regex("[0-9A-F]{4}-[0-9A-F]{4}").matches(qr.huella))
+        assertTrue(Regex("([0-9A-F]{4}-){3}[0-9A-F]{4}").matches(qr.huella))
         assertFalse(qr.toString().contains("K7M4"))
     }
 }
