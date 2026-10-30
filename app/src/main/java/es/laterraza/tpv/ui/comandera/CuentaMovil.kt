@@ -1,18 +1,17 @@
 package es.laterraza.tpv.ui.comandera
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
@@ -217,34 +216,36 @@ private fun BarraFamilias(familias: List<Pair<String, String>>, actualId: String
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
-        Box {
-            LazyRow(
-                state = lista,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(familias, key = { it.first }) { (id, nombre) ->
-                    FilterChip(
-                        selected = id == actualId,
-                        onClick = { alElegir(id) },
-                        label = { Text(nombre) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
+        val izquierda = lista.canScrollBackward
+        val derecha = lista.canScrollForward
+        LazyRow(
+            state = lista,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.drawWithContent {
+                drawContent()
+                val ancho = 24.dp.toPx()
+                if (izquierda) {
+                    drawRect(Brush.horizontalGradient(listOf(fondo, Color.Transparent), endX = ancho), size = Size(ancho, size.height))
+                }
+                if (derecha) {
+                    drawRect(
+                        Brush.horizontalGradient(listOf(Color.Transparent, fondo), startX = size.width - ancho, endX = size.width),
+                        topLeft = Offset(size.width - ancho, 0f),
+                        size = Size(ancho, size.height),
                     )
                 }
-            }
-            if (lista.canScrollBackward) {
-                Box(
-                    Modifier.align(Alignment.CenterStart).fillMaxHeight().width(24.dp)
-                        .background(Brush.horizontalGradient(listOf(fondo, Color.Transparent))),
-                )
-            }
-            if (lista.canScrollForward) {
-                Box(
-                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp)
-                        .background(Brush.horizontalGradient(listOf(Color.Transparent, fondo))),
+            },
+        ) {
+            items(familias, key = { it.first }) { (id, nombre) ->
+                FilterChip(
+                    selected = id == actualId,
+                    onClick = { alElegir(id) },
+                    label = { Text(nombre) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
                 )
             }
         }
