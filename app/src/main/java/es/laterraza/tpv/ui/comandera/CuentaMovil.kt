@@ -28,8 +28,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import android.os.SystemClock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextDecoration
@@ -43,6 +45,8 @@ import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+import es.laterraza.tpv.ui.core.cuenta.DialogoCantidad
+import es.laterraza.tpv.ui.core.cuenta.toqueDeCartaValido
 
 /**
  * Las líneas sin enviar que son de este móvil (su borrador): las que se crearon en la caja
@@ -64,7 +68,8 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
     LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
     var familia by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
-    var formatosDe by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    var pidiendo by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    val visibleDesde = remember { SystemClock.uptimeMillis() }
     var hoja by rememberSaveable(cuentaId) { mutableStateOf(false) }
     var notaDe by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
 
@@ -95,9 +100,10 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
             items(actual?.let { v.carta.productosDe(it.id) }.orEmpty(), key = { it.id }) { p ->
                 val agotado = p.id in v.agotados
                 FilaPlato(p, agotado = agotado, pendientes = v.pendientePorProducto[p.id] ?: 0) {
-                    val unico = p.formatoUnico
-                    // Un agotado no abre el diálogo: el ViewModel avisa «Agotado hoy» y no añade.
-                    if (unico != null || agotado) vm.anadir(p.id, (unico ?: p.formatos.first()).id) else formatosDe = p.id
+                    // Nunca se añade sin la ventana; un agotado no la abre: el ViewModel avisa «Agotado hoy».
+                    if (toqueDeCartaValido(visibleDesde, SystemClock.uptimeMillis())) {
+                        if (agotado) vm.anadir(p.id, p.formatos.first().id) else pidiendo = p.id
+                    }
                 }
                 HorizontalDivider()
             }
@@ -114,28 +120,27 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
         }
     }
 
-    formatosDe?.let { id ->
+    pidiendo?.let { id ->
         val p = v.carta.productos.firstOrNull { it.id == id }
-        if (p == null) {
-            formatosDe = null
+        if (p == null || p.formatos.isEmpty()) {
+            pidiendo = null
         } else {
-            AlertDialog(
-                onDismissRequest = { formatosDe = null },
-                title = { Text("Elige el formato") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        p.formatos.sortedBy { it.orden }.forEach { f ->
-                            OutlinedButton(
-                                onClick = {
-                                    formatosDe = null
-                                    vm.anadir(p.id, f.id)
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("${f.nombre} · ${f.precio.format()}") }
-                        }
-                    }
+            val formatos = p.formatos.sortedBy { it.orden }
+            DialogoCantidad(
+                titulo = p.nombre,
+                formatos = formatos,
+                formatoInicial = p.formatoUnico ?: formatos.first(),
+                pendienteDe = { lineaDelBorrador(cuenta, p.id, it) },
+                alConfirmar = { f, pendiente, cantidad ->
+                    pidiendo = null
+                    aplicarCantidad(
+                        pendiente, cantidad,
+                        anadir = { vm.anadir(p.id, f.id, it) },
+                        cambiar = vm::cambiarCantidad,
+                        quitar = vm::quitar,
+                    )
                 },
-                confirmButton = { TextButton(onClick = { formatosDe = null }) { Text("Cancelar") } },
+                alCancelar = { pidiendo = null },
             )
         }
     }
