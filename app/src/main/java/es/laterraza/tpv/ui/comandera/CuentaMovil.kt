@@ -1,6 +1,20 @@
 package es.laterraza.tpv.ui.comandera
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,11 +105,7 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
         }
         val familias = v.carta.familias.sortedBy { it.orden }
         val actual = familias.firstOrNull { it.id == familia } ?: familias.firstOrNull()
-        LazyRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(familias, key = { it.id }) { f ->
-                FilterChip(selected = f == actual, onClick = { familia = f.id }, label = { Text(f.nombre) })
-            }
-        }
+        BarraFamilias(familias.map { it.id to it.nombre }, actual?.id) { familia = it }
         LazyColumn(Modifier.weight(1f)) {
             items(actual?.let { v.carta.productosDe(it.id) }.orEmpty(), key = { it.id }) { p ->
                 val agotado = p.id in v.agotados
@@ -110,11 +120,20 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
         }
         Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    (if (sinEnviar > 0) "$sinEnviar sin enviar" else "Nada pendiente") + " · ${cuenta.total().format()}",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f).clickable { hoja = true }.padding(vertical = 12.dp),
-                )
+                Column(Modifier.weight(1f).clickable { hoja = true }.padding(vertical = 8.dp)) {
+                    Text(
+                        (if (sinEnviar > 0) "$sinEnviar sin enviar" else "Nada pendiente") + " · ${cuenta.total().format()}",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(
+                            "Toca para ver la cuenta",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 Button(onClick = vm::enviar, enabled = sinEnviar > 0, modifier = Modifier.height(56.dp)) { Text("Enviar") }
             }
         }
@@ -141,6 +160,7 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
                     )
                 },
                 alCancelar = { pidiendo = null },
+                formatosEnColumna = true,
             )
         }
     }
@@ -178,6 +198,56 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
             },
             dismissButton = { TextButton(onClick = { notaDe = null }) { Text("Cancelar") } },
         )
+    }
+}
+
+/**
+ * Las familias en un marco tonal: la elegida bien marcada y, si hay más a un lado, un degradado
+ * en ese borde. Al elegir una, la fila se desplaza para que se vea entera.
+ */
+@Composable
+private fun BarraFamilias(familias: List<Pair<String, String>>, actualId: String?, alElegir: (String) -> Unit) {
+    val lista = rememberLazyListState()
+    val indice = familias.indexOfFirst { it.first == actualId }
+    LaunchedEffect(actualId) { if (indice >= 0) lista.animateScrollToItem(indice) }
+    val fondo = MaterialTheme.colorScheme.secondaryContainer
+    Surface(
+        color = fondo,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Box {
+            LazyRow(
+                state = lista,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(familias, key = { it.first }) { (id, nombre) ->
+                    FilterChip(
+                        selected = id == actualId,
+                        onClick = { alElegir(id) },
+                        label = { Text(nombre) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    )
+                }
+            }
+            if (lista.canScrollBackward) {
+                Box(
+                    Modifier.align(Alignment.CenterStart).fillMaxHeight().width(24.dp)
+                        .background(Brush.horizontalGradient(listOf(fondo, Color.Transparent))),
+                )
+            }
+            if (lista.canScrollForward) {
+                Box(
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp)
+                        .background(Brush.horizontalGradient(listOf(Color.Transparent, fondo))),
+                )
+            }
+        }
     }
 }
 
