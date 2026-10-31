@@ -102,7 +102,7 @@ private fun CargandoCaja(vm: ComanderaViewModel) {
         AlertDialog(
             onDismissRequest = { confirmando = false },
             title = { Text("¿Emparejar este móvil de nuevo?") },
-            text = { Text("Habrá que leer otra vez el QR en la caja.") },
+            text = { Text("Habrá que leer otra vez el QR en la caja. Los pedidos sin enviar de este móvil se borran.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmando = false

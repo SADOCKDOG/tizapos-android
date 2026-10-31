@@ -221,6 +221,7 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
             v = v,
             cuenta = c,
             bloqueadas = bloqueadas,
+            ocupado = ocupado,
             alMarchar = vm::marchar,
             alTocarEnviada = { lineaAbierta = it.id },
             alCambiarCantidad = vm::cambiarCantidad,

@@ -49,7 +49,7 @@ import kotlinx.coroutines.withContext
 
 private const val DE_LA_CAJA = "Esa línea se pidió en la caja: cámbiala allí"
 private const val RESPUESTA_RARA = "Respuesta no válida de la caja: inténtalo de nuevo"
-private const val SIN_ENVIAR = "No se ha podido enviar: el pedido sigue guardado en el móvil"
+private const val SIN_ENVIAR = "Sin conexión con la caja. El pedido sigue guardado en el móvil"
 private const val SIN_RED_ORDEN = "Sin conexión con la caja: inténtalo cuando vuelva"
 
 /**

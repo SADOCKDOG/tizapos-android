@@ -55,9 +55,9 @@ class MapeosLanTest {
     }
 
     @Test
-    fun `una línea del borrador va y vuelve`() {
-        val l = LineaBorrador("l-1", "p", "f", 3, "poco hecho")
-        assertEquals(l, l.aDto().aDominio())
+    fun `una línea del borrador del móvil llega a la caja como línea de dominio`() {
+        val dto = LineaBorradorDto("l-1", "p", "f", 3, "poco hecho")
+        assertEquals(LineaBorrador("l-1", "p", "f", 3, "poco hecho"), dto.aDominio())
     }
 
     @Test

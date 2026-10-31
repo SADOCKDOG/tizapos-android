@@ -86,7 +86,7 @@ Todas bajo `/lan/v1`. Las que piden dispositivo llevan `Authorization: Bearer
 | `POST /pair` | Código del QR en el cuerpo | Pedir el emparejamiento: `{codigo, modelo}` → `{solicitudId}` |
 | `GET /pair/{id}` | Cabecera `X-Codigo` | Estado: `pendiente`, `aceptado` (con `dispositivoId` y `token`), `rechazado` o `caducado` |
 | `GET /employees` | Dispositivo | Empleados activos y el empleado por defecto del dispositivo |
-| `POST /session` | Dispositivo | Abrir sesión con PIN: `{empleadoId, pin}` → `{token, empleadoId, nombre, expiraTs}` |
+| `POST /session` | Dispositivo | Abrir sesión con PIN: `{empleadoId, pin}` → `{token, empleadoId, nombre, expiraTs, rol}` |
 | `DELETE /session` | Dispositivo + `X-Sesion` | Cerrar la sesión; solo cierra una sesión del propio dispositivo |
 | `GET /me` | Dispositivo + `X-Sesion` | Dispositivo y empleado de la sesión |
 
@@ -94,6 +94,9 @@ Las **sesiones de empleado** duran **12 horas** y viven solo en la memoria del C
 si la app del Core se reinicia, hay que volver a introducir el PIN. Tras **5 fallos
 seguidos** de PIN, ese empleado queda bloqueado un minuto, y la espera se dobla en
 cada bloqueo hasta 30 minutos.
+
+`rol` es `ENCARGADO` o `CAMARERO` y lo decide la caja por el empleado de la sesión: el
+móvil lo usa solo para enseñar u ocultar opciones, nunca lo manda en las órdenes.
 
 ## Rutas de la entrega 2 (sala, carta y comanda)
 
@@ -136,10 +139,60 @@ La comandera consulta `GET /sala` y `GET /cuentas/{id}` **cada 5 s mientras la
 pantalla está a la vista** (no sondea con la app en segundo plano) y `GET /carta`
 cada 60 s con `If-None-Match`.
 
+## Rutas de la entrega 3 (resto de órdenes)
+
+Piden dispositivo **y** sesión, como las de la entrega 2. Todas aceptan cuerpo de hasta
+**32 KiB**. El actor es el empleado de la sesión; el rol (encargado o camarero) lo decide
+la caja por esa sesión, nunca un campo del móvil. Las órdenes sobre una cuenta llevan la
+`version` que el móvil ha visto: si la cuenta ha cambiado desde entonces, responden **409
+`cuenta_cambiada`** y no hacen nada. Todas devuelven la cuenta resultante, salvo las dos
+de agotados (`{"ok":true}`).
+
+El **PIN del encargado va solo en el cuerpo** (`pin`), nunca en la URL ni en cabeceras, y
+la caja no lo escribe en registros ni en la auditoría. Si la sesión es de un encargado,
+el PIN no hace falta y se ignora.
+
+| Ruta | Cuerpo | Para qué |
+|---|---|---|
+| `POST /barra/abrir` | `{nombre}` | Abrir una cuenta de barra con ese nombre |
+| `POST /cuentas/{id}/marchar` | `{version, paseId}` | Marchar un pase (pasa sus líneas de «en espera» a «marchadas») |
+| `POST /cuentas/{id}/precuenta` | `{version}` | Pedir la precuenta; se imprime en la caja |
+| `POST /cuentas/{id}/lineas/{lineaId}/servir` | `{version}` | Marcar la línea como servida |
+| `POST /cuentas/{id}/lineas/{lineaId}/anular` | `{version, motivoId, nota?, pin?}` | Anular una línea; `nota` de hasta **140** caracteres |
+| `POST /cuentas/{id}/lineas/{lineaId}/invitar` | `{version, motivo, pin?}` | Invitar una línea (sale a cero) |
+| `POST /cuentas/{id}/anular` | `{version, motivoId, nota?, pin?}` | Anular la cuenta entera; `nota` de hasta **140** caracteres |
+| `POST /productos/{id}/agotado` | (vacío) | Marcar el plato como agotado; solo encargado |
+| `DELETE /productos/{id}/agotado` | (vacío) | Quitar el agotado; solo encargado |
+
+Ejemplo: anular una línea desde un móvil de camarero (con el PIN del encargado).
+
+```http
+POST /lan/v1/cuentas/c-42/lineas/l-7/anular
+Authorization: Bearer <token-del-dispositivo>
+X-Sesion: <token-de-sesión>
+
+{ "version": 12, "motivoId": "mot-error", "nota": "Se pidió por error", "pin": "****" }
+```
+
+La respuesta es la cuenta con `version: 13`. Si la cuenta ya estaba en la versión 13
+porque alguien la tocó antes:
+
+```json
+{ "error": "cuenta_cambiada", "mensaje": "La cuenta ha cambiado desde otro sitio" }
+```
+
+- **Anular una línea o una cuenta, e invitar** piden autorización de encargado. Con una
+  sesión de camarero sin `pin` responde **403 `pin_necesario`**; con `pin` erróneo,
+  **403 `pin`**. Si el encargado aún no ha creado su PIN: **409 `pin_sin_crear`**.
+  Tras varios fallos seguidos: **423 `bloqueado`** con `esperaMs`.
+- **Agotados** con una sesión de camarero: **403 `sin_permiso`**.
+- **Cobrar no existe** en el móvil (ADR 0002): no hay ruta para ello.
+- Las órdenes sobre una cuenta ya cerrada responden **409 `cuenta_cerrada`**.
+
 ## Errores
 
 Toda respuesta de error lleva la misma forma: `{ "error": "...", "mensaje": "..." }`
-(más `cuentaId` o `lineaId` en `mesa_ocupada` y `no_disponible`).
+(más `cuentaId` o `lineaId` en `mesa_ocupada` y `no_disponible`, y `esperaMs` en `bloqueado`).
 El `mensaje` es texto para mostrar; la comandera decide por `error`.
 
 | HTTP | `error` | Cuándo |
@@ -148,14 +201,18 @@ El `mensaje` es texto para mostrar; la comandera decide por `error`.
 | 401 | `revocado` | Sin token, token desconocido o dispositivo revocado |
 | 401 | `sesion` | Sesión de empleado caducada, cerrada o de otro dispositivo |
 | 403 | `pin` | PIN incorrecto |
+| 403 | `pin_necesario` | La orden pide el PIN del encargado y la sesión es de camarero sin `pin` |
+| 403 | `sin_permiso` | La sesión no puede hacerlo (marcar o quitar agotados siendo camarero) |
 | 404 | `no_encontrado` | Empleado que no existe o no puede entrar |
 | 409 | `conflicto` | Otro error de negocio (por ejemplo, PIN del encargado sin crear o empleado sin PIN, líneas repetidas o nota de más de 140 caracteres en «enviar») |
 | 409 | `mesa_ocupada` | La mesa ya tiene cuenta abierta; el cuerpo lleva `cuentaId` |
+| 409 | `cuenta_cambiada` | La cuenta cambió desde la `version` que mandó el móvil; no se hizo nada |
+| 409 | `pin_sin_crear` | El encargado aún no tiene PIN y la orden lo necesita |
 | 409 | `cuenta_cerrada` | La cuenta ya no admite líneas (cobrada, anulada…) |
 | 409 | `no_disponible` | Un plato del pedido ya no se puede pedir, o su línea ya está en otra cuenta; el cuerpo lleva `lineaId` |
 | 410 | `caducado` | Código del QR caducado o ya usado |
-| 413 | `peticion` | Cuerpo de más de 4 KiB (32 KiB en `POST /cuentas/{id}/enviar`) |
-| 423 | `bloqueado` | Demasiados intentos de PIN |
+| 413 | `peticion` | Cuerpo de más de 4 KiB (32 KiB en `POST /cuentas/{id}/enviar` y en las rutas de la entrega 3) |
+| 423 | `bloqueado` | Demasiados intentos de PIN; el cuerpo lleva `esperaMs`, lo que falta para poder probar otra vez |
 | 500 | `interno` | Fallo inesperado en el Core |
 
 ## Órdenes

@@ -4,11 +4,14 @@ import android.app.Application
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -26,6 +29,7 @@ import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -76,6 +80,11 @@ class CuentaMovilTest {
         private val encargado: Boolean,
     ) : PuertoCuenta by base {
         val pinesAnularCuenta = mutableListOf<String?>()
+        var puertaMarchar: CompletableDeferred<Unit>? = null
+        override suspend fun marchar(c: Cuenta, paseId: String): Cuenta {
+            puertaMarchar?.await()
+            return base.marchar(c, paseId)
+        }
         override fun autorizaSinPin(): Boolean = sinPin
         override fun observarCarta(): Flow<CartaVigente> = base.observarCarta().map { it.copy(puedeMarcarAgotado = encargado) }
         override suspend fun anularCuenta(c: Cuenta, motivoId: String, nota: String?, pin: String?): Cuenta {
@@ -88,7 +97,7 @@ class CuentaMovilTest {
     private var anulada = false
 
     /** Mesa I1 con una Caña marchada y un Secreto en espera, y la Cuenta del móvil en pantalla. */
-    private fun montar(conectado: Boolean = true, sinPin: Boolean = false, encargado: Boolean = false) {
+    private fun montar(conectado: Boolean = true, sinPin: Boolean = false, encargado: Boolean = false, sinEnviarEnCaja: Int = 0) {
         val local = PuertoCuentaLocal(
             e.catalogo, e.cuentas,
             CasosCuenta(
@@ -106,6 +115,8 @@ class CuentaMovilTest {
         vm.anadir(Ejemplos.CANA.id, "fmt-cana")
         vm.anadir(secreto.id, "fmt-secreto-racion")
         vm.enviar()
+        // Líneas pedidas en la caja (actor «core») que siguen sin enviar.
+        repeat(sinEnviarEnCaja) { vm.anadir(Ejemplos.ENSALADA.id, "fmt-ensalada") }
         compose.setContent { CuentaMovil(vm, id, alPedirVolver = {}, alAnulada = { anulada = true }) }
     }
 
@@ -207,5 +218,36 @@ class CuentaMovilTest {
         compose.onNodeWithText("Caña").performTouchInput { longClick() }
         compose.onNodeWithText("Marcar agotado").tocar()
         assertTrue(e.agotados.todos.value.any { it.productoId == Ejemplos.CANA.id })
+    }
+
+    @Test
+    fun `una línea sin enviar de la caja sale de solo lectura en la hoja`() {
+        montar(sinEnviarEnCaja = 1)
+        abrirHoja()
+        compose.onNodeWithText("Sin enviar (en la caja)", substring = true).assertExists()
+        compose.onAllNodesWithText("Nota").assertCountEquals(0)
+        compose.onAllNodesWithText("Quitar").assertCountEquals(0)
+        compose.onNodeWithText("Ensalada", substring = true).assertHasNoClickAction()
+    }
+
+    @Test
+    fun `con una orden en camino la hoja enseña la espera`() {
+        montar()
+        puerto.puertaMarchar = CompletableDeferred()
+        abrirHoja()
+        compose.onAllNodesWithTag("progreso-hoja").assertCountEquals(0)
+        compose.onNodeWithText("Marchar Segundos").tocar()
+        compose.onNodeWithTag("progreso-hoja").assertExists()
+        puerto.puertaMarchar!!.complete(Unit)
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("progreso-hoja").assertCountEquals(0)
+    }
+
+    @Test
+    fun `el menú de la cuenta está a mano aunque la cuenta sea larga`() {
+        montar(sinEnviarEnCaja = 40)
+        abrirHoja()
+        compose.onNodeWithText("⋮ Cuenta").assertExists()
+        compose.onNodeWithText("Marchar Segundos").assertExists()
     }
 }

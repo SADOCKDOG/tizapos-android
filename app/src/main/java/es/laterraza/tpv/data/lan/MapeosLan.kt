@@ -100,6 +100,4 @@ fun CartaVigenteDto.aDominio(): CartaVigente {
     return CartaVigente(carta, completa, agotados.toSet(), cabecera, puedeMarcarAgotado = false)
 }
 
-fun LineaBorrador.aDto() = LineaBorradorDto(id, productoId, formatoId, cantidad, nota)
-
 fun LineaBorradorDto.aDominio() = LineaBorrador(id, productoId, formatoId, cantidad, nota)

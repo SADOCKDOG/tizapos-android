@@ -194,7 +194,7 @@ class PuertosRemotosTest {
             p.enviar(con)
             fail()
         } catch (x: ErrorCuenta.TransicionInvalida) {
-            assertEquals("No se ha podido enviar: el pedido sigue guardado en el móvil", x.message)
+            assertEquals("Sin conexión con la caja. El pedido sigue guardado en el móvil", x.message)
         }
         assertEquals(1, borradores.leer(c.id)!!.lineas.size)
     }

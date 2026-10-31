@@ -13,6 +13,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -34,8 +36,8 @@ import es.laterraza.tpv.ui.core.cuenta.IconoAlergenos
 import es.laterraza.tpv.ui.core.cuenta.VistaCuenta
 
 /**
- * La hoja con la cuenta entera: arriba marchar lo que espera, en medio las líneas (las del
- * borrador se corrigen aquí; las demás abren su diálogo) y abajo el menú de la cuenta.
+ * La hoja con la cuenta entera: una cabecera fija con la espera, el menú de la cuenta y marchar lo
+ * que espera, y debajo las líneas (las del borrador se corrigen aquí; las demás abren su diálogo).
  * Con [bloqueadas] (una orden en camino o sin red) no se lanza ninguna orden.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,6 +46,7 @@ internal fun HojaCuentaMovil(
     v: VistaCuenta,
     cuenta: Cuenta,
     bloqueadas: Boolean,
+    ocupado: Boolean,
     alMarchar: (paseId: String) -> Unit,
     alTocarEnviada: (LineaCuenta) -> Unit,
     alCambiarCantidad: (lineaId: String, cantidad: Int) -> Unit,
@@ -54,30 +57,10 @@ internal fun HojaCuentaMovil(
     alCerrar: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = alCerrar) {
-        LazyColumn(Modifier.padding(bottom = 24.dp)) {
-            items(v.pasesEnEspera, key = { "pase-" + it.id }) { pase ->
-                OutlinedButton(
-                    onClick = { alMarchar(pase.id) },
-                    enabled = !bloqueadas,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                ) { Text("Marchar ${pase.nombre}") }
-            }
-            items(cuenta.lineas, key = { it.id }) { l ->
-                if (l.esDelBorrador()) {
-                    FilaLineaMovil(
-                        l,
-                        rechazo = v.rechazos[l.id],
-                        alMenos = { if (l.cantidad > 1) alCambiarCantidad(l.id, l.cantidad - 1) },
-                        alMas = { alCambiarCantidad(l.id, l.cantidad + 1) },
-                        alNota = { alNota(l.id) },
-                        alQuitar = { alQuitar(l.id) },
-                    )
-                } else {
-                    FilaLineaEnviada(l, conAlergenos = v.alergenosDe(l).isNotEmpty(), alTocar = { alTocarEnviada(l) })
-                }
-                HorizontalDivider()
-            }
-            item(key = "menu-cuenta") {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            // La cabecera no se desplaza: la espera, el menú de la cuenta y marchar siempre a mano.
+            if (ocupado) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("progreso-hoja"))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 MenuCuenta(
                     activo = !bloqueadas,
                     hayQueCobrar = v.hayQueCobrar,
@@ -85,6 +68,32 @@ internal fun HojaCuentaMovil(
                     alPrecuenta = alPrecuenta,
                     alAnularCuenta = alAnularCuenta,
                 )
+            }
+            v.pasesEnEspera.forEach { pase ->
+                OutlinedButton(
+                    onClick = { alMarchar(pase.id) },
+                    enabled = !bloqueadas,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                ) { Text("Marchar ${pase.nombre}") }
+            }
+            LazyColumn {
+                items(cuenta.lineas, key = { it.id }) { l ->
+                    if (l.esDelBorrador()) {
+                        FilaLineaMovil(
+                            l,
+                            rechazo = v.rechazos[l.id],
+                            alMenos = { if (l.cantidad > 1) alCambiarCantidad(l.id, l.cantidad - 1) },
+                            alMas = { alCambiarCantidad(l.id, l.cantidad + 1) },
+                            alNota = { alNota(l.id) },
+                            alQuitar = { alQuitar(l.id) },
+                        )
+                    } else if (l.estado == EstadoLinea.PENDIENTE) {
+                        FilaLineaEnLaCaja(l)
+                    } else {
+                        FilaLineaEnviada(l, conAlergenos = v.alergenosDe(l).isNotEmpty(), alTocar = { alTocarEnviada(l) })
+                    }
+                    HorizontalDivider()
+                }
             }
         }
     }
@@ -131,6 +140,22 @@ private fun FilaLineaMovil(l: LineaCuenta, rechazo: String?, alMenos: () -> Unit
             TextButton(onClick = alNota) { Text("Nota") }
             TextButton(onClick = alQuitar) { Text("Quitar") }
         }
+    }
+}
+
+/**
+ * Una línea pedida en la caja que aún no se ha enviado: el móvil no puede cambiarla ni anotarla
+ * (la caja la rechazaría), así que sale de solo lectura.
+ */
+@Composable
+private fun FilaLineaEnLaCaja(l: LineaCuenta) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(textoLinea(l), style = MaterialTheme.typography.titleMedium)
+        Text(
+            listOfNotNull("Sin enviar (en la caja)", l.nota).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
