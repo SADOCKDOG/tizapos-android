@@ -33,7 +33,7 @@ import es.laterraza.tpv.application.impresion.SaludImpresoras
 import es.laterraza.tpv.application.lan.InfoServidor
 import es.laterraza.tpv.application.personal.CasosPersonal
 import es.laterraza.tpv.application.ticket.ConsultarTickets
-import es.laterraza.tpv.ui.core.cuenta.GestionCuenta
+import es.laterraza.tpv.application.pantalla.GestionCuenta
 import es.laterraza.tpv.ui.core.gestion.CasosDispositivos
 import es.laterraza.tpv.ui.core.gestion.CasosGestion
 import javax.inject.Inject

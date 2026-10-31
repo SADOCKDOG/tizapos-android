@@ -7,11 +7,14 @@ import es.laterraza.tpv.application.lan.ConsultarEmparejamiento
 import es.laterraza.tpv.application.lan.ErrorLan
 import es.laterraza.tpv.application.lan.EstadoEmparejamiento
 import es.laterraza.tpv.application.lan.PedirEmparejamiento
+import es.laterraza.tpv.application.lan.sha256
 import es.laterraza.tpv.application.lan.ValidarSesion
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
 import es.laterraza.tpv.application.personal.EmpleadosRepository
+import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.personal.Dispositivo
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
@@ -24,7 +27,9 @@ import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receiveChannel
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -33,6 +38,7 @@ import io.ktor.server.routing.routing
 import io.ktor.utils.io.readRemaining
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.io.readByteArray
 import kotlinx.serialization.SerializationException
 
@@ -46,6 +52,7 @@ class CasosLan @Inject constructor(
     val cerrarSesion: CerrarSesionEmpleado,
     val empleados: ConsultarEmpleados,
     private val repoEmpleados: EmpleadosRepository,
+    val comanda: CasosComanda,
 ) {
     suspend fun nombreDe(empleadoId: String): String = repoEmpleados.empleado(empleadoId)?.nombre ?: empleadoId
 }
@@ -53,33 +60,43 @@ class CasosLan @Inject constructor(
 /** Las peticiones de la API local son diminutas; más de esto no es de una comandera. */
 private const val LIMITE_CUERPO = 4 * 1024
 
+/** «Enviar» lleva el borrador entero: una mesa grande ronda las 30 líneas (spec de la entrega 2, §4). */
+const val LIMITE_CUERPO_ENVIO = 32 * 1024
+
 private class CuerpoDemasiadoGrande : Exception("La petición es demasiado grande")
 
 /**
  * Lee el cuerpo con tope antes de deserializar (también si llega troceado, sin
  * `Content-Length`): `POST /pair` no lleva token y no puede llenar la memoria de la caja.
  */
-private suspend inline fun <reified T> ApplicationCall.recibir(): T {
-    val bytes = receiveChannel().readRemaining(LIMITE_CUERPO + 1L).readByteArray()
-    if (bytes.size > LIMITE_CUERPO) throw CuerpoDemasiadoGrande()
+private suspend inline fun <reified T> ApplicationCall.recibir(limite: Int = LIMITE_CUERPO): T {
+    val bytes = receiveChannel().readRemaining(limite + 1L).readByteArray()
+    if (bytes.size > limite) throw CuerpoDemasiadoGrande()
     return JSON_LAN.decodeFromString<T>(bytes.decodeToString())
 }
 
 private val BLOQUEADO = HttpStatusCode(423, "Locked")
 
-private fun respuestaDe(e: Throwable): Triple<HttpStatusCode, String, String> = when (e) {
-    is ErrorLan.DispositivoRevocado -> Triple(HttpStatusCode.Unauthorized, "revocado", e.message.orEmpty())
-    is ErrorLan.SesionCaducada -> Triple(HttpStatusCode.Unauthorized, "sesion", e.message.orEmpty())
-    is ErrorLan.CodigoCaducado -> Triple(HttpStatusCode.Gone, "caducado", e.message.orEmpty())
-    is ErrorCuenta.PinBloqueado -> Triple(BLOQUEADO, "bloqueado", e.message.orEmpty())
-    is ErrorCuenta.PinIncorrecto -> Triple(HttpStatusCode.Forbidden, "pin", e.message.orEmpty())
-    is ErrorCuenta.NoEncontrado -> Triple(HttpStatusCode.NotFound, "no_encontrado", e.message.orEmpty())
-    is ErrorCuenta.DatosNoValidos -> Triple(HttpStatusCode.BadRequest, "datos", e.errores.joinToString(". ") { it.texto })
-    is ErrorCuenta -> Triple(HttpStatusCode.Conflict, "conflicto", e.message.orEmpty())
-    is CuerpoDemasiadoGrande -> Triple(HttpStatusCode.PayloadTooLarge, "peticion", "Petición demasiado grande")
-    is BadRequestException, is ContentTransformationException, is SerializationException ->
-        Triple(HttpStatusCode.BadRequest, "peticion", "Petición no válida")
-    else -> Triple(HttpStatusCode.InternalServerError, "interno", "Error en la caja: inténtalo de nuevo")
+private data class Respuesta(val codigo: HttpStatusCode, val dto: ErrorDto)
+
+private fun respuestaDe(e: Throwable): Respuesta {
+    fun r(codigo: HttpStatusCode, error: String, mensaje: String, lineaId: String? = null) = Respuesta(codigo, ErrorDto(error, mensaje, lineaId = lineaId))
+    return when (e) {
+        is ErrorLan.DispositivoRevocado -> r(HttpStatusCode.Unauthorized, "revocado", e.message.orEmpty())
+        is ErrorLan.SesionCaducada -> r(HttpStatusCode.Unauthorized, "sesion", e.message.orEmpty())
+        is ErrorLan.CodigoCaducado -> r(HttpStatusCode.Gone, "caducado", e.message.orEmpty())
+        is ErrorCuenta.PinBloqueado -> r(BLOQUEADO, "bloqueado", e.message.orEmpty())
+        is ErrorCuenta.PinIncorrecto -> r(HttpStatusCode.Forbidden, "pin", e.message.orEmpty())
+        is ErrorCuenta.NoEncontrado -> r(HttpStatusCode.NotFound, "no_encontrado", e.message.orEmpty())
+        is ErrorCuenta.DatosNoValidos -> r(HttpStatusCode.BadRequest, "datos", e.errores.joinToString(". ") { it.texto })
+        is ErrorCuenta.CuentaCerrada -> r(HttpStatusCode.Conflict, "cuenta_cerrada", e.message.orEmpty())
+        is ErrorCuenta.LineaNoDisponible -> r(HttpStatusCode.Conflict, "no_disponible", e.message.orEmpty(), lineaId = e.lineaId)
+        is ErrorCuenta -> r(HttpStatusCode.Conflict, "conflicto", e.message.orEmpty())
+        is CuerpoDemasiadoGrande -> r(HttpStatusCode.PayloadTooLarge, "peticion", "Petición demasiado grande")
+        is BadRequestException, is ContentTransformationException, is SerializationException ->
+            r(HttpStatusCode.BadRequest, "peticion", "Petición no válida")
+        else -> r(HttpStatusCode.InternalServerError, "interno", "Error en la caja: inténtalo de nuevo")
+    }
 }
 
 private fun ApplicationCall.token(): String? =
@@ -87,15 +104,22 @@ private fun ApplicationCall.token(): String? =
 
 private suspend fun ApplicationCall.dispositivo(casos: CasosLan): Dispositivo = casos.autenticar(token())
 
-/** La API local de la entrega 1 (spec §6.4). */
+/** Móvil emparejado y empleado con sesión: el actor de lo que se haga es ese empleado en ese móvil. */
+private suspend fun ApplicationCall.actor(casos: CasosLan): Actor {
+    val d = dispositivo(casos)
+    val s = casos.validarSesion(d, request.headers[CABECERA_SESION])
+    return Actor(s.empleadoId, d.id)
+}
+
+/** La API local (spec de la fase 3 §6.4 y de la entrega 2 §4). */
 fun Application.moduloLan(casos: CasosLan) {
     install(ContentNegotiation) { json(JSON_LAN) }
     install(StatusPages) {
         exception<Throwable> { call, causa ->
             if (causa is CancellationException) throw causa
-            val (codigo, error, mensaje) = respuestaDe(causa)
-            if (codigo == HttpStatusCode.InternalServerError) call.application.log.error("Error en la API local", causa)
-            call.respond(codigo, ErrorDto(error, mensaje))
+            val r = respuestaDe(causa)
+            if (r.codigo == HttpStatusCode.InternalServerError) call.application.log.error("Error en la API local", causa)
+            call.respond(r.codigo, r.dto)
         }
     }
     routing {
@@ -137,6 +161,49 @@ fun Application.moduloLan(casos: CasosLan) {
                 val d = call.dispositivo(casos)
                 val s = casos.validarSesion(d, call.request.headers[CABECERA_SESION])
                 call.respond(YoDto(d.id, d.nombre, s.empleadoId, casos.nombreDe(s.empleadoId)))
+            }
+
+            get("/sala") {
+                call.actor(casos)
+                val c = casos.comanda
+                call.respond(c.catalogo.observarSala().first().aDto(c.cuentas.abiertas(), c.catalogo.pases()))
+            }
+            get("/carta") {
+                call.actor(casos)
+                // El orden de los conjuntos no es estable: se ordena para que igual contenido dé igual ETag.
+                val dto = casos.comanda.carta.ahora().aDto().let { it.copy(agotados = it.agotados.sorted(), visibles = it.visibles.sorted()) }
+                val texto = JSON_LAN.encodeToString(CartaVigenteDto.serializer(), dto)
+                val etag = "\"" + sha256(texto).take(16) + "\""
+                if (call.request.headers[HttpHeaders.IfNoneMatch] == etag) {
+                    call.respond(HttpStatusCode.NotModified)
+                } else {
+                    call.response.header(HttpHeaders.ETag, etag)
+                    call.respondText(texto, ContentType.Application.Json)
+                }
+            }
+            post("/mesas/{id}/abrir") {
+                val actor = call.actor(casos)
+                val mesaId = call.parameters["id"].orEmpty()
+                val p = call.recibir<AbrirMesaDto>()
+                try {
+                    call.respond(casos.comanda.abrirMesa(mesaId, p.comensales, por = actor).aDto())
+                } catch (e: ErrorCuenta.MesaOcupada) {
+                    // El móvil entra en la cuenta que ya existe (spec de la entrega 2, §4).
+                    val abierta = casos.comanda.cuentas.abiertaDeMesa(mesaId)?.id
+                    call.respond(HttpStatusCode.Conflict, ErrorDto("mesa_ocupada", e.message.orEmpty(), cuentaId = abierta))
+                }
+            }
+            get("/cuentas/{id}") {
+                call.actor(casos)
+                val id = call.parameters["id"].orEmpty()
+                val c = casos.comanda.cuentas.cuenta(id) ?: throw ErrorCuenta.NoEncontrado("la cuenta $id")
+                call.respond(c.aDto())
+            }
+            post("/cuentas/{id}/enviar") {
+                val actor = call.actor(casos)
+                val p = call.recibir<EnviarDto>(LIMITE_CUERPO_ENVIO)
+                val c = casos.comanda.enviar(call.parameters["id"].orEmpty(), p.lineas.map { it.aDominio() }, actor)
+                call.respond(c.aDto())
             }
         }
     }

@@ -1,13 +1,11 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.AgotadosRepository
-import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.CalendarioRepository
-import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
-import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.AnadirLinea
 import es.laterraza.tpv.application.cuenta.AnotarLinea
 import es.laterraza.tpv.application.cuenta.AnularCuenta
@@ -21,12 +19,13 @@ import es.laterraza.tpv.application.cuenta.PedirPrecuenta
 import es.laterraza.tpv.application.gestion.MarcarAgotado
 import es.laterraza.tpv.application.gestion.QuitarAgotado
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.pantalla.CasosCuenta
+import es.laterraza.tpv.application.pantalla.GestionCuenta
+import es.laterraza.tpv.application.pantalla.PuertoCuenta
+import es.laterraza.tpv.application.pantalla.Referencia
 import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.carta.Carta
-import es.laterraza.tpv.domain.carta.Disponibilidad
-import es.laterraza.tpv.domain.carta.Franja
 import es.laterraza.tpv.domain.carta.MotivoNoDisponible
-import es.laterraza.tpv.domain.carta.disponibilidad
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -36,50 +35,34 @@ import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.cuenta.TipoCuenta
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
-import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import es.laterraza.tpv.ui.core.esDelPin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.ZoneId
 import javax.inject.Inject
 
-/** Casos de uso de la pantalla de Cuenta. */
-class CasosCuenta(
-    val anadir: AnadirLinea,
-    val anotar: AnotarLinea,
-    val enviar: EnviarComanda,
-    val marchar: MarcharPase,
-    val servir: MarcarServida,
-    val precuenta: PedirPrecuenta,
-    val anularLinea: AnularLinea,
-    val invitar: Invitar,
-    val anularCuenta: AnularCuenta,
-    val cambiarCantidad: CambiarCantidad,
-)
-
-/** Lo que la carta del camarero necesita de la gestión: franja, agotados y permiso. */
-class GestionCuenta @Inject constructor(
-    val calendario: CalendarioRepository,
-    val agotados: AgotadosRepository,
-    val ajustes: AjustesRepository,
-    val sesion: SesionEncargado,
-    val reloj: Clock,
-    val zona: ZoneId,
-    val marcarAgotado: MarcarAgotado,
-    val quitarAgotado: QuitarAgotado,
-)
+/** Lo que enseña la ventana de progreso al enviar desde el móvil. */
+sealed interface EstadoEnvio {
+    data object Nada : EstadoEnvio
+    data object Enviando : EstadoEnvio
+    data object Enviada : EstadoEnvio
+    data class Fallo(val mensaje: String) : EstadoEnvio
+}
 
 data class VistaCuenta(
     val cuentaId: String? = null,
@@ -96,6 +79,8 @@ data class VistaCuenta(
     val puedeMarcarAgotado: Boolean = false,
     /** La carta entera, sin filtrar: las líneas ya pedidas buscan aquí su plato, formato y alérgenos. */
     val cartaCompleta: Carta = Carta.VACIA,
+    /** Líneas que el Core rechazó al enviar desde el móvil, con el motivo (en rojo en la hoja). */
+    val rechazos: Map<String, String> = emptyMap(),
 ) {
     val pendientes: Int get() = cuenta?.lineas?.count { it.estado == EstadoLinea.PENDIENTE } ?: 0
 
@@ -129,79 +114,58 @@ data class VistaCuenta(
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class CuentaViewModel(
-    catalogo: CatalogRepository,
-    cuentas: OrderRepository,
-    private val casos: CasosCuenta,
-    private val gestion: GestionCuenta,
-    tic: Flow<Long>,
-) : VistaModeloBase() {
+class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
 
     private val cuentaId = MutableStateFlow<String?>(null)
 
-    /** Motivos y pases no cambian en la fase 1: se leen una vez. */
-    private val referencia = flow { emit(catalogo.motivosAnulacion() to catalogo.pases()) }
+    /**
+     * Motivos y pases se guardan aquí: volver a suscribirse (la pantalla se reanuda) no espera a la red.
+     * Se refrescan sin bloquear cada vez que se abre una cuenta, porque en la tablet este ViewModel dura
+     * todo el servicio y en Gestión se pueden crear o editar pases. En la comandera el primer `abrir`
+     * llega ya con sesión. Mientras no llegan, la cuenta se enseña sin ellos: ni un fallo ni una espera
+     * de esta fuente pueden dejar la cuenta en «Cargando».
+     */
+    private val referencia = MutableStateFlow<Referencia?>(null)
+    private var pidiendoReferencia: Job? = null
 
-    /** Los puestos (cocina o no) tampoco cambian: se leen una vez. */
-    private val puestos = flow { emit(catalogo.puestos()) }
-
-    /** Franja en curso, agotados vigentes y permiso, recalculados cada minuto. */
-    private val servicio = puestos.flatMapLatest { puestos -> tic.flatMapLatest { ahora ->
-        combine(
-            gestion.calendario.observar(),
-            gestion.agotados.observarVigentes(ahora),
-            gestion.ajustes.observar(Ajuste.CAMAREROS_MARCAN_AGOTADO),
-            // Al salir o caducar la sesión del encargado el permiso se pierde al instante.
-            gestion.sesion.estaActiva,
-        ) { cal, agotados, permiso, encargado ->
-            Servicio(
-                franja = cal.enCurso(ahora, gestion.zona),
-                agotados = agotados.filter { it.vigente(ahora) }.map { it.productoId }.toSet(),
-                puedeMarcar = encargado || permiso == "1",
-                puestos = puestos,
-            )
+    private fun refrescarReferencia() {
+        if (pidiendoReferencia?.isActive == true) return
+        pidiendoReferencia = viewModelScope.launch {
+            try {
+                referencia.value = puerto.referencia()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Se queda con la anterior (o sin ninguna) y se vuelve a pedir en el siguiente `abrir`.
+            }
         }
-    } }
+    }
 
-    private data class Servicio(
-        val franja: Franja,
-        val agotados: Set<String>,
-        val puedeMarcar: Boolean,
-        val puestos: Map<String, Puesto>,
-    )
-
+    /** Solo se observa mientras la pantalla lo recoge (la comandera sondea la caja con la Cuenta a la vista). */
     val estado: StateFlow<VistaCuenta> = cuentaId.flatMapLatest { id ->
         if (id == null) {
             flowOf(VistaCuenta())
         } else {
             combine(
-                cuentas.observarCuenta(id),
-                catalogo.observarCarta(),
-                catalogo.observarSala(),
-                referencia,
-                servicio,
-            ) { cuenta, carta, sala, (motivos, pases), s ->
-                // Los motivos 1 a 3 no aparecen; el agotado sí, tachado.
-                val visibles = carta.productos.filter { p ->
-                    disponibilidad(p, activo = true, s.franja, s.puestos, agotados = emptySet()) ==
-                        Disponibilidad.Disponible
-                }
+                puerto.observarCuenta(id),
+                puerto.observarCarta(),
+                puerto.observarSala(),
+                referencia.map { it ?: SIN_REFERENCIA },
+                puerto.observarRechazos(),
+            ) { cuenta, v, sala, ref, rechazos ->
                 VistaCuenta(
-                    id, cuenta, tituloDe(cuenta, sala), carta.copy(
-                        productos = visibles,
-                        // Una familia sin platos que servir no sale en la rejilla.
-                        familias = carta.familias.filter { f -> visibles.any { it.familiaId == f.id } },
-                    ),
-                    motivos, pases,
+                    id, cuenta, tituloDe(cuenta, sala), v.carta,
+                    ref.motivos, ref.pases,
                     cargada = true,
-                    agotados = s.agotados,
-                    cabeceraFranja = s.franja.cabecera(),
-                    puedeMarcarAgotado = s.puedeMarcar,
-                    cartaCompleta = carta,
+                    agotados = v.agotados,
+                    cabeceraFranja = v.cabecera,
+                    puedeMarcarAgotado = v.puedeMarcarAgotado,
+                    cartaCompleta = v.completa,
+                    rechazos = rechazos,
                 )
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCuenta())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VistaCuenta())
 
     private val enFila = Mutex()
 
@@ -211,6 +175,7 @@ class CuentaViewModel(
     fun abrir(id: String) {
         if (cuentaId.value != id) ultima = null
         cuentaId.value = id
+        refrescarReferencia()
     }
 
     fun anadir(productoId: String, formatoId: String, cantidad: Int = 1) {
@@ -220,23 +185,54 @@ class CuentaViewModel(
             lanzar { throw ErrorCuenta.NoDisponible(nombre, MotivoNoDisponible.AGOTADO) }
             return
         }
-        operar { casos.anadir(it.id, it.version, productoId, formatoId, cantidad) }
+        operar { puerto.anadir(it, productoId, formatoId, cantidad) }
     }
 
-    fun marcarAgotado(p: Producto) = lanzar { gestion.marcarAgotado(p.id, p.nombre) }
+    fun marcarAgotado(p: Producto) = lanzar { puerto.marcarAgotado(p) }
 
-    fun quitarAgotado(p: Producto) = lanzar { gestion.quitarAgotado(p.id, p.nombre) }
+    fun quitarAgotado(p: Producto) = lanzar { puerto.quitarAgotado(p) }
 
-    fun cambiarCantidad(lineaId: String, cantidad: Int) =
-        operar { casos.cambiarCantidad(it.id, it.version, lineaId, cantidad) }
+    fun cambiarCantidad(lineaId: String, cantidad: Int) = operar { puerto.cambiarCantidad(it, lineaId, cantidad) }
 
-    fun anotar(lineaId: String, nota: String?) = operar { casos.anotar(it.id, it.version, lineaId, nota) }
+    fun anotar(lineaId: String, nota: String?) = operar { puerto.anotar(it, lineaId, nota) }
 
-    fun enviar() = operar { casos.enviar(it.id, it.version) }
+    /** Solo en la comandera: quita una línea del borrador. */
+    fun quitar(lineaId: String) = operar { puerto.quitar(it, lineaId) }
 
-    fun marchar(paseId: String) = operar { casos.marchar(it.id, it.version, paseId) }
+    fun enviar() = operar { puerto.enviar(it) }
 
-    fun servir(lineaId: String) = operar { casos.servir(it.id, it.version, lineaId) }
+    private val _envio = MutableStateFlow<EstadoEnvio>(EstadoEnvio.Nada)
+    val envio: StateFlow<EstadoEnvio> = _envio.asStateFlow()
+
+    /**
+     * Envía dejando el progreso en [envio]: el fallo se queda ahí (no va además a `mensaje`).
+     * Mientras se envía, otra llamada se ignora.
+     */
+    fun enviarConEstado() {
+        if (_envio.value == EstadoEnvio.Enviando) return
+        _envio.value = EstadoEnvio.Enviando
+        viewModelScope.launch {
+            _envio.value = try {
+                enCola { puerto.enviar(it) }
+                EstadoEnvio.Enviada
+            } catch (e: ErrorCuenta) {
+                EstadoEnvio.Fallo(e.message ?: MENSAJE_FALLO_INESPERADO)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("CuentaViewModel", "Fallo inesperado al enviar", e)
+                EstadoEnvio.Fallo(MENSAJE_FALLO_INESPERADO)
+            }
+        }
+    }
+
+    fun cerrarEnvio() {
+        if (_envio.value != EstadoEnvio.Enviando) _envio.value = EstadoEnvio.Nada
+    }
+
+    fun marchar(paseId: String) = operar { puerto.marchar(it, paseId) }
+
+    fun servir(lineaId: String) = operar { puerto.servir(it, lineaId) }
 
     /** El error del PIN del encargado, bajo su campo: el diálogo sigue abierto. */
     private val _errorPin = MutableStateFlow<String?>(null)
@@ -248,16 +244,16 @@ class CuentaViewModel(
 
     /** [alCerrar] cierra el diálogo: tras anular o con cualquier error que no sea del PIN. */
     fun anularLinea(lineaId: String, motivoId: String, nota: String?, pin: String?, alCerrar: () -> Unit) =
-        operarConPin(alCerrar) { casos.anularLinea(it.id, it.version, lineaId, motivoId, nota, pin) }
+        operarConPin(alCerrar) { puerto.anularLinea(it, lineaId, motivoId, nota, pin) }
 
     fun invitar(lineaId: String, motivo: String, pin: String?, alCerrar: () -> Unit) =
-        operarConPin(alCerrar) { casos.invitar(it.id, it.version, lineaId, motivo, pin) }
+        operarConPin(alCerrar) { puerto.invitar(it, lineaId, motivo, pin) }
 
-    fun pedirPrecuenta() = operar { casos.precuenta(it.id, it.version).cuenta.also { avisar("Precuenta enviada a la impresora") } }
+    fun pedirPrecuenta() = operar { puerto.precuenta(it).also { avisar("Precuenta enviada a la impresora") } }
 
     /** [alAnular] vuelve a la sala tras anular; [alCerrar] cierra el diálogo, como en [anularLinea]. */
     fun anularCuenta(motivoId: String, nota: String?, pin: String?, alCerrar: () -> Unit, alAnular: () -> Unit) =
-        operarConPin(alCerrar) { casos.anularCuenta(it.id, it.version, motivoId, nota, pin).also { alAnular() } }
+        operarConPin(alCerrar) { puerto.anularCuenta(it, motivoId, nota, pin).also { alAnular() } }
 
     /** Lo pendiente se envía o se anula antes de cobrar; se avisa sin salir de la cuenta. */
     fun irACobro(alIr: (String) -> Unit) = operar {
@@ -298,6 +294,8 @@ class CuentaViewModel(
     }
 
     private companion object {
+        val SIN_REFERENCIA = Referencia(emptyList(), emptyMap())
+
         fun tituloDe(cuenta: Cuenta?, sala: PlanoSala): String = when {
             cuenta == null -> "Cuenta"
             cuenta.tipo == TipoCuenta.MESA ->

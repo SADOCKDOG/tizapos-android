@@ -105,6 +105,12 @@ fun DispositivosGestionPantalla(vm: DispositivosGestionViewModel) {
                         if (segundos > 0) "Caduca en %d:%02d".format(segundos / 60, segundos % 60) else "Ha caducado: genera otro",
                         style = MaterialTheme.typography.titleMedium,
                     )
+                    if (qr.codigo.isNotEmpty()) {
+                        Text(
+                            "¿Sin cámara? Dirección ${qr.direccion} · Código ${qr.codigo} · Huella ${qr.huella}",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = vm::cancelarQr) { Text("Cancelar") } },

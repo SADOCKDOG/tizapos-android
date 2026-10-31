@@ -15,7 +15,8 @@ const val CABECERA_CODIGO = "X-Codigo"
 
 @Serializable data class OkDto(val ok: Boolean = true)
 
-@Serializable data class ErrorDto(val error: String, val mensaje: String)
+/** [cuentaId] va con `mesa_ocupada` y [lineaId] con `no_disponible`; el resto de errores no los llevan. */
+@Serializable data class ErrorDto(val error: String, val mensaje: String, val cuentaId: String? = null, val lineaId: String? = null)
 
 @Serializable data class PedirEmparejamientoDto(val codigo: String, val modelo: String) {
     override fun toString() = "PedirEmparejamientoDto(codigo=***, modelo=$modelo)"

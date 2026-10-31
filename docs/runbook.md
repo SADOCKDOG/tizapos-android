@@ -77,6 +77,33 @@ Core, y ya no puede.
 El **escáner de QR** de Google se descarga la primera vez que se usa en cada
 móvil: ese móvil necesita internet una vez.
 
+### Emparejar con código (sin cámara)
+
+Sirve si el QR no se lee, el móvil no tiene cámara o es el emulador.
+
+1. En el Core, igual que antes: **Gestión › Dispositivos › Emparejar comandera**,
+   nombre, empleado por defecto y «Mostrar QR». **Bajo el QR** salen la dirección
+   (por ejemplo `192.168.1.x`), el código (`XXXX-XXXX`) y la huella corta
+   (`XXXX-XXXX-XXXX-XXXX`).
+2. En el móvil, en la pantalla de emparejar: **Emparejar con código**. Escribir la
+   **dirección** y el **código** (da igual mayúsculas, guiones o espacios).
+3. El móvil enseña la **huella** del certificado que ha encontrado. **Compararla con
+   la de la tablet**: si no coincide, no seguir, porque no se está hablando con la
+   caja.
+4. Si coincide, confirmar. En el Core aparece «¿Emparejar …?»: **Aceptar**.
+5. En el móvil, elegir al camarero y poner su PIN.
+
+El código vale 5 minutos, sirve una sola vez y se anula tras 5 códigos mal puestos:
+si el móvil dice que ha caducado, generar otro en el Core.
+
+### Probar con el emulador
+
+El emulador no ve el Wi-Fi del bar, pero llega a la tablet **a través del
+ordenador**: usar la IP que la tablet tiene en el Wi-Fi (la que sale bajo el QR,
+tipo `192.168.1.x`), con el ordenador en esa misma red. No tiene cámara, así que se
+empareja **con código**. Una instalación limpia del emulador pregunta el rol:
+elegir «Comandera».
+
 ### Revocar una comandera (móvil perdido o dado de baja)
 
 **Gestión › Dispositivos › Revocar** en la fila del móvil. En la pantalla de inicio, en menos de 30 segundos
@@ -89,6 +116,39 @@ la tablet, el móvil muestra «Sin conexión con la caja» para siempre. Soluci�
 en el móvil, **Emparejar de nuevo** y repetir el emparejamiento (el Core puede
 revocar antes la entrada vieja). **Prevención:** reservar la IP de la tablet en el
 router (opción de DHCP, «reserva de dirección»).
+
+### Cambios de carta y calendario en las comanderas
+
+Lo que se cambia en la tablet (franjas del **Calendario**, no disponibles, agotados,
+platos) llega solo a los móviles, **sin salir de la mesa** en la que esté el
+camarero: la comandera vuelve a pedir la carta a la caja cada minuto como mucho
+(solo la descarga si ha cambiado). Probado el 31/10/2026: al ampliar «Cenas» en
+Gestión › Calendario, el móvil pasó a «Cenas · hasta las 3:00» y mostró la carta de
+cocina dentro de la mesa I2. Las capturas están en `PRIVATE/evidencias/`, fuera de
+git.
+
+La sala y la cuenta abierta se refrescan cada 5 segundos mientras están a la vista.
+
+### El botón «Enviar» del móvil
+
+- **Desactivado** (gris) cuando no hay nada sin enviar *de ese móvil*: la barra de
+  abajo dice «Nada pendiente · total». Lo que se dejó sin enviar en la tablet se
+  envía desde la tablet.
+- **Activado** en cuanto se añade algo con la ventana de cantidad («N sin
+  enviar · total»).
+- Al pulsarlo sale **«Enviando…»** (no se puede cerrar ni volver a pulsar); si va
+  bien, **«Enviada ✓»** y se cierra sola; si no, **«No se ha podido enviar»** con
+  el motivo («Sin conexión con la caja», «Esta mesa ya se ha cobrado o anulado»…) y
+  «Aceptar». El pedido sigue guardado en el móvil y se reintenta con «Enviar».
+
+### El botón Atrás de la tablet
+
+- En la **Sala** no hace nada (para no cerrar la caja sin querer).
+- Dentro de una **cuenta** pide confirmación y, si se acepta, vuelve a la Sala en la
+  pestaña de la zona de esa cuenta.
+
+En el móvil, Atrás se comporta igual: en la Sala no hace nada y dentro de una cuenta
+pide confirmación.
 
 ### Reinstalar el Core
 

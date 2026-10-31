@@ -81,6 +81,9 @@ interface OrderRepository {
 
     /** Cuentas ABIERTA o PRECUENTA con sus líneas, leídas una vez (para las reglas de baja). */
     suspend fun abiertas(): List<Cuenta>
+
+    /** Id de la cuenta a la que pertenece la línea [lineaId], esté viva o cerrada; null si no existe. */
+    suspend fun cuentaDeLinea(lineaId: String): String?
 }
 
 interface SaleRepository {

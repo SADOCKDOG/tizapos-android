@@ -22,15 +22,16 @@ class AbrirCuentaMesa @Inject constructor(
     /**
      * Abre la cuenta de una mesa libre. La comprobación de que está libre y el
      * alta van en la misma transacción: dos camareros que abren la misma mesa a
-     * la vez no pueden crear dos cuentas.
+     * la vez no pueden crear dos cuentas. [por] es el camarero de la comandera
+     * (null = la tablet).
      */
-    suspend operator fun invoke(mesaId: String, comensales: Int?): Cuenta = tx.ejecutar {
+    suspend operator fun invoke(mesaId: String, comensales: Int?, por: Actor? = null): Cuenta = tx.ejecutar {
         val mesa = catalogo.mesa(mesaId) ?: throw ErrorCuenta.NoEncontrado("la mesa $mesaId")
         if (catalogo.observarSala().first().mesas.none { it.id == mesaId }) {
             throw ErrorCuenta.TransicionInvalida("Esta mesa ya no está en la sala.")
         }
         if (cuentas.abiertaDeMesa(mesaId) != null) throw ErrorCuenta.MesaOcupada(mesa.nombre)
-        Cuenta.deMesa(ids.nuevo(), mesa, comensales, reloj.ahora(), actor).also { cuentas.insertar(it) }
+        Cuenta.deMesa(ids.nuevo(), mesa, comensales, reloj.ahora(), por ?: actor).also { cuentas.insertar(it) }
     }
 }
 

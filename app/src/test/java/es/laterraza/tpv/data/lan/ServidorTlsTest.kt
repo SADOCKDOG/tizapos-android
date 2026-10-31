@@ -7,6 +7,7 @@ import es.laterraza.tpv.application.lan.CerrarSesionEmpleado
 import es.laterraza.tpv.application.lan.ConsultarEmparejamiento
 import es.laterraza.tpv.application.lan.PedirEmparejamiento
 import es.laterraza.tpv.application.lan.ValidarSesion
+import es.laterraza.tpv.application.pantalla.CartaActual
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
 import java.io.File
 import java.net.ServerSocket
@@ -56,6 +57,7 @@ class ServidorTlsTest {
             CerrarSesionEmpleado(e.sesionesLan),
             ConsultarEmpleados(e.empleados),
             e.empleados,
+            CasosComanda(e.catalogo, e.cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona)),
         )
     }
 

@@ -3,11 +3,13 @@ package es.laterraza.tpv.ui.comandera
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.lan.VIGENCIA_EMPAREJAMIENTO_MS
 import es.laterraza.tpv.data.lan.EmpleadoDto
+import es.laterraza.tpv.data.lan.PUERTO_LAN
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.cliente.ErrorComandera
 import es.laterraza.tpv.data.lan.cliente.ServicioComandera
 import es.laterraza.tpv.data.lan.cliente.TipoErrorComandera
 import es.laterraza.tpv.domain.gestion.ReglasPin
+import es.laterraza.tpv.domain.lan.CodigoEmparejamiento
 import es.laterraza.tpv.domain.lan.DatosQr
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import kotlinx.coroutines.CoroutineDispatcher
@@ -23,6 +25,14 @@ import kotlinx.coroutines.withContext
 sealed interface PasoComandera {
     data object Cargando : PasoComandera
     data object Emparejar : PasoComandera
+
+    /** Pide la dirección y el código. */
+    data class Codigo(val error: String? = null) : PasoComandera
+
+    /** El camarero compara la huella corta con la de la tablet. El código no sale en el texto del estado. */
+    data class ConfirmarHuella(val host: String, val puerto: Int, val huella: String, val codigo: String) : PasoComandera {
+        override fun toString() = "ConfirmarHuella(host=$host, puerto=$puerto, huella=$huella, codigo=***)"
+    }
 
     /** El QR y la IP de la caja no salen en el texto del estado (registros, depuración). */
     data class Esperando(val qr: DatosQr, val solicitudId: String, val reintentando: Boolean = false) : PasoComandera {
@@ -54,6 +64,11 @@ class ComanderaViewModel(
     private val comprobarMs: Long = 30_000L,
     private val vigenciaMs: Long = VIGENCIA_EMPAREJAMIENTO_MS,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /**
+     * Borra lo que el móvil guarda de esa caja además del emparejamiento: los borradores.
+     * Se llama en [io], justo después de olvidar el emparejamiento.
+     */
+    private val alOlvidar: suspend () -> Unit = {},
 ) : VistaModeloBase() {
 
     private val _paso = MutableStateFlow<PasoComandera>(PasoComandera.Cargando)
@@ -79,7 +94,11 @@ class ComanderaViewModel(
             avisar("Ese QR no es el de la caja")
             return
         }
-        relanzar {
+        emparejar(qr)
+    }
+
+    private fun emparejar(qr: DatosQr, alFallar: (suspend (ErrorComandera) -> Unit)? = null) {
+        relanzar(alFallar) {
             val id = servicio.pedirEmparejamiento(qr, modelo)
             _paso.value = PasoComandera.Esperando(qr, id)
             var esperado = 0L
@@ -105,6 +124,50 @@ class ComanderaViewModel(
                 }
             }
         }
+    }
+
+    fun abrirCodigo() {
+        if (_paso.value == PasoComandera.Emparejar) _paso.value = PasoComandera.Codigo()
+    }
+
+    /** Atrás desde el código o la huella: vuelve a la pantalla de emparejar. */
+    fun volverDeCodigo() {
+        if (_paso.value is PasoComandera.Codigo || _paso.value is PasoComandera.ConfirmarHuella) {
+            trabajo?.cancel()
+            _paso.value = PasoComandera.Emparejar
+        }
+    }
+
+    fun comprobarCodigo(direccion: String, codigo: String) {
+        val d = direccion.trim()
+        val host = d.substringBefore(':')
+        val puerto = if (':' in d) d.substringAfter(':').toIntOrNull() else PUERTO_LAN
+        val valida = host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) && puerto != null && puerto in 1..65_535
+        if (!valida) {
+            _paso.value = PasoComandera.Codigo("Revisa la dirección: 192.168.1.20 o 192.168.1.20:8443")
+            return
+        }
+        val limpio = CodigoEmparejamiento.normalizar(codigo)
+        if (limpio.length != CodigoEmparejamiento.LONGITUD || limpio.any { it !in CodigoEmparejamiento.ALFABETO }) {
+            _paso.value = PasoComandera.Codigo("El código son 8 letras y números")
+            return
+        }
+        relanzar(alFallar = { e -> _paso.value = PasoComandera.Codigo(e.message) }) {
+            val huella = servicio.huellaDe(host, puerto!!)
+            _paso.value = PasoComandera.ConfirmarHuella(host, puerto, huella, limpio)
+        }
+    }
+
+    fun confirmarHuella() {
+        val p = _paso.value as? PasoComandera.ConfirmarHuella ?: return
+        // Un código rechazado (caducado, anulado, mal tecleado) vuelve a pedirlo: nada se reenvía solo.
+        emparejar(DatosQr(p.host, p.puerto, p.huella, p.codigo)) { e -> _paso.value = PasoComandera.Codigo(e.message) }
+    }
+
+    fun huellaNoCoincide() {
+        if (_paso.value !is PasoComandera.ConfirmarHuella) return
+        _paso.value = PasoComandera.Emparejar
+        avisar("No es la caja: no se conecta")
     }
 
     fun falloEscaner() = avisar("No se ha podido abrir el escáner")
@@ -144,8 +207,33 @@ class ComanderaViewModel(
     /** Desde el fallo de conexión: olvida el emparejamiento guardado y vuelve a pedir el QR (spec §7.4). */
     fun emparejarDeNuevo() {
         relanzar {
-            withContext(io) { servicio.olvidar() }
+            withContext(io) {
+                servicio.olvidar()
+                alOlvidar()
+            }
             _paso.value = PasoComandera.Emparejar
+        }
+    }
+
+    /**
+     * La Sala o la Cuenta remotas han visto la sesión caducada o el móvil revocado. Se sale de
+     * Inicio en el acto (la Cuenta deja de observar) y después se recarga la lista o se olvida
+     * todo. El borrador no se toca salvo si el móvil ya no es de la caja. Si ya se ha salido de
+     * Inicio (el otro sondeo avisó antes), no hace nada.
+     */
+    fun sesionPerdida(e: ErrorComandera) {
+        val actual = _paso.value
+        if (actual !is PasoComandera.Inicio || !_paso.compareAndSet(actual, PasoComandera.Cargando)) return
+        viewModelScope.launch {
+            relanzar {
+                when (e.tipo) {
+                    TipoErrorComandera.REVOCADO -> volverAEmparejar(e.message.orEmpty(), olvidar = true)
+                    else -> {
+                        avisar(e.message.orEmpty())
+                        cargarEmpleadosYa()
+                    }
+                }
+            }
         }
     }
 
@@ -206,7 +294,12 @@ class ComanderaViewModel(
     }
 
     private suspend fun volverAEmparejar(mensaje: String, olvidar: Boolean = false) {
-        if (olvidar) withContext(io) { servicio.olvidar() }
+        if (olvidar) {
+            withContext(io) {
+                servicio.olvidar()
+                alOlvidar()
+            }
+        }
         _paso.value = PasoComandera.Emparejar
         avisar(mensaje)
     }

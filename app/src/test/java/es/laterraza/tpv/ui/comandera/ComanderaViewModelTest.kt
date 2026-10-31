@@ -1,14 +1,20 @@
 package es.laterraza.tpv.ui.comandera
 
+import es.laterraza.tpv.data.lan.CuentaDto
+import es.laterraza.tpv.data.lan.PUERTO_LAN
 import es.laterraza.tpv.data.lan.EmpleadoDto
 import es.laterraza.tpv.data.lan.EmpleadosDto
+import es.laterraza.tpv.data.lan.LineaBorradorDto
+import es.laterraza.tpv.data.lan.SalaDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.YoDto
+import es.laterraza.tpv.data.lan.cliente.CartaRespuesta
 import es.laterraza.tpv.data.lan.cliente.ErrorComandera
 import es.laterraza.tpv.data.lan.cliente.ServicioComandera
 import es.laterraza.tpv.data.lan.cliente.TipoErrorComandera
 import es.laterraza.tpv.domain.lan.DatosQr
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -17,6 +23,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -45,7 +52,12 @@ class ComanderaViewModelTest {
         var olvidado = false
         val empleadosDto = EmpleadosDto(listOf(EmpleadoDto("emp-encargado", "Encargado"), EmpleadoDto("emp-paco", "Paco")), "emp-paco")
         override fun emparejada() = emparejado
+        var ultimoQr: DatosQr? = null
+        var llamadasPedir = 0
+        override suspend fun huellaDe(host: String, puerto: Int): String = "3f9a21c7" + "0".repeat(56)
         override suspend fun pedirEmparejamiento(qr: DatosQr, modelo: String): String {
+            ultimoQr = qr
+            llamadasPedir++
             errorPedir?.let { throw it }
             return "sol-1"
         }
@@ -72,6 +84,12 @@ class ComanderaViewModelTest {
             errorComprobar?.let { throw it }
             return YoDto("dev-1", "Móvil", sesion.empleadoId, "Paco")
         }
+        override fun dispositivoId(): String? = "dev-1"
+        override suspend fun sala(s: SesionDto): SalaDto = TODO("no se usa en esta prueba")
+        override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta = TODO("no se usa en esta prueba")
+        override suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto = TODO("no se usa en esta prueba")
+        override suspend fun cuenta(s: SesionDto, id: String): CuentaDto = TODO("no se usa en esta prueba")
+        override suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto = TODO("no se usa en esta prueba")
         override fun olvidar() {
             olvidado = true
             emparejado = false
@@ -366,5 +384,146 @@ class ComanderaViewModelTest {
         assertFalse(e.toString().contains("codigo-secreto"))
         assertFalse(e.toString().contains("192.168.1.10"))
         assertFalse(PasoComandera.Inicio(sesionPaco).toString().contains("ses-1"))
+    }
+
+    /** Un ViewModel ya emparejado, con la sesión de Paco abierta, que cuenta lo que se olvida. */
+    private fun enInicio(alOlvidar: suspend () -> Unit): ComanderaViewModel {
+        servicio.emparejado = true
+        val v = ComanderaViewModel(
+            servicio, "Xiaomi", esperaMs = 2_000L, comprobarMs = 30_000L,
+            io = UnconfinedTestDispatcher(programador), alOlvidar = alOlvidar,
+        )
+        "1234".forEach { v.teclear(it) }
+        v.entrar()
+        assertTrue(v.paso.value is PasoComandera.Inicio)
+        return v
+    }
+
+    @Test
+    fun `sesión caducada desde la Sala vuelve a quién eres sin olvidar nada`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        val v = enInicio { olvidados++ }
+        v.sesionPerdida(ErrorComandera(TipoErrorComandera.SESION, "La sesión ha caducado"))
+        assertTrue(v.paso.value is PasoComandera.QuienEres)
+        assertEquals("La sesión ha caducado", v.mensaje.value)
+        assertEquals(0, olvidados)
+        assertFalse(servicio.olvidado)
+        // La vigilancia ya no corre: no hay más comprobaciones.
+        val n = servicio.consultasComprobar
+        advanceTimeBy(90_000); runCurrent()
+        assertEquals(n, servicio.consultasComprobar)
+    }
+
+    @Test
+    fun `revocado desde la Sala olvida el emparejamiento y los borradores`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        val v = enInicio { olvidados++ }
+        v.sesionPerdida(ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja"))
+        assertEquals(PasoComandera.Emparejar, v.paso.value)
+        assertEquals(1, olvidados)
+        assertTrue(servicio.olvidado)
+        assertEquals("Este móvil se ha dado de baja", v.mensaje.value)
+    }
+
+    @Test
+    fun `revocado desde la Sala saca de Inicio al instante aunque olvidar tarde`() = runTest(UnconfinedTestDispatcher(programador)) {
+        val puerta = CompletableDeferred<Unit>()
+        val v = enInicio { puerta.await() }
+        v.sesionPerdida(ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja"))
+        // La Cuenta deja de componerse (y de observar) antes de que acabe de borrarse el disco.
+        assertFalse(v.paso.value is PasoComandera.Inicio)
+        puerta.complete(Unit)
+        runCurrent()
+        assertEquals(PasoComandera.Emparejar, v.paso.value)
+    }
+
+    @Test
+    fun `dos avisos seguidos de sesión perdida olvidan una sola vez`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        val v = enInicio { olvidados++ }
+        val e = ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja")
+        v.sesionPerdida(e)
+        v.sesionPerdida(e)
+        assertEquals(1, olvidados)
+    }
+
+    @Test
+    fun `una sesión perdida fuera de Inicio no hace nada`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        servicio.emparejado = true
+        val v = ComanderaViewModel(servicio, "Xiaomi", io = UnconfinedTestDispatcher(programador), alOlvidar = { olvidados++ })
+        val antes = v.paso.value
+        v.sesionPerdida(ErrorComandera(TipoErrorComandera.REVOCADO, "x"))
+        assertEquals(antes, v.paso.value)
+        assertEquals(0, olvidados)
+    }
+
+    @Test
+    fun `emparejar de nuevo también olvida los borradores`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        servicio.emparejado = true
+        val v = ComanderaViewModel(servicio, "Xiaomi", io = UnconfinedTestDispatcher(programador), alOlvidar = { olvidados++ })
+        v.emparejarDeNuevo()
+        assertEquals(1, olvidados)
+        assertEquals(PasoComandera.Emparejar, v.paso.value)
+    }
+
+    @Test
+    fun `revocado al vigilar olvida los borradores`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        enInicio { olvidados++ }
+        servicio.errorComprobar = ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja")
+        advanceTimeBy(30_001); runCurrent()
+        assertEquals(1, olvidados)
+    }
+
+    @Test
+    fun `con código - dirección y código, se enseña la huella y al confirmar se pide el emparejamiento`() = runTest(UnconfinedTestDispatcher(programador)) {
+        vm.abrirCodigo()
+        vm.comprobarCodigo("192.168.1.20", "k7m4-q2xp")
+        val p = vm.paso.value as PasoComandera.ConfirmarHuella
+        assertEquals("192.168.1.20", p.host)
+        assertEquals(PUERTO_LAN, p.puerto)
+        assertEquals("K7M4Q2XP", p.codigo)
+        vm.confirmarHuella()
+        assertEquals("K7M4Q2XP", servicio.ultimoQr!!.codigo)
+        assertEquals(p.huella, servicio.ultimoQr!!.huella)
+        assertTrue(vm.paso.value is PasoComandera.Esperando)
+        vm.cancelarEspera()
+    }
+
+    @Test
+    fun `si la huella no coincide no se envía nada`() = runTest(UnconfinedTestDispatcher(programador)) {
+        vm.abrirCodigo()
+        vm.comprobarCodigo("192.168.1.20:8443", "K7M4Q2XP")
+        vm.huellaNoCoincide()
+        assertEquals(PasoComandera.Emparejar, vm.paso.value)
+        assertNull(servicio.ultimoQr)
+    }
+
+    @Test
+    fun `dirección o código mal escritos se dicen sin conectar`() = runTest(UnconfinedTestDispatcher(programador)) {
+        vm.abrirCodigo()
+        vm.comprobarCodigo("caja", "K7M4Q2XP")
+        assertEquals("Revisa la dirección: 192.168.1.20 o 192.168.1.20:8443", (vm.paso.value as PasoComandera.Codigo).error)
+        vm.comprobarCodigo("192.168.1.20", "K7M")
+        assertEquals("El código son 8 letras y números", (vm.paso.value as PasoComandera.Codigo).error)
+    }
+
+    @Test
+    fun `el código no sale en el texto del estado`() = runTest(UnconfinedTestDispatcher(programador)) {
+        val p = PasoComandera.ConfirmarHuella("192.168.1.20", 8443, "ab".repeat(32), "K7M4Q2XP")
+        assertFalse(p.toString().contains("K7M4"))
+    }
+
+    @Test
+    fun `un código rechazado al confirmar vuelve a pedir el código con el mensaje y no reenvía`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.errorPedir = ErrorComandera(TipoErrorComandera.RECHAZO, "El código ha caducado: genera otro en la caja")
+        vm.abrirCodigo()
+        vm.comprobarCodigo("192.168.1.20", "K7M4Q2XP")
+        vm.confirmarHuella()
+        assertEquals(PasoComandera.Codigo("El código ha caducado: genera otro en la caja"), vm.paso.value)
+        vm.confirmarHuella()
+        assertEquals(1, servicio.llamadasPedir)
     }
 }

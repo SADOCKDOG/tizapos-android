@@ -1,14 +1,20 @@
 package es.laterraza.tpv.data.lan.cliente
 
+import es.laterraza.tpv.data.lan.AbrirMesaDto
 import es.laterraza.tpv.data.lan.CABECERA_CODIGO
 import es.laterraza.tpv.data.lan.CABECERA_SESION
+import es.laterraza.tpv.data.lan.CartaVigenteDto
 import es.laterraza.tpv.data.lan.ConfianzaFijada
+import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.EmpleadosDto
+import es.laterraza.tpv.data.lan.EnviarDto
 import es.laterraza.tpv.data.lan.ErrorDto
 import es.laterraza.tpv.data.lan.EstadoEmparejamientoDto
 import es.laterraza.tpv.data.lan.JSON_LAN
+import es.laterraza.tpv.data.lan.LineaBorradorDto
 import es.laterraza.tpv.data.lan.PedirEmparejamientoDto
 import es.laterraza.tpv.data.lan.PedirSesionDto
+import es.laterraza.tpv.data.lan.SalaDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.SolicitudDto
 import es.laterraza.tpv.data.lan.YoDto
@@ -26,6 +32,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
@@ -68,14 +75,17 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
     private suspend fun <T> llamar(peticion: suspend () -> HttpResponse, convertir: suspend (HttpResponse) -> T): T {
         try {
             val r = peticion()
-            if (r.status.isSuccess()) return convertir(r)
+            if (r.status.isSuccess() || r.status == HttpStatusCode.NotModified) return convertir(r)
             val err = runCatching { JSON_LAN.decodeFromString(ErrorDto.serializer(), r.bodyAsText()) }.getOrNull()
             val tipo = when (err?.error) {
                 "revocado" -> TipoErrorComandera.REVOCADO
                 "sesion" -> TipoErrorComandera.SESION
+                "mesa_ocupada" -> TipoErrorComandera.MESA_OCUPADA
+                "cuenta_cerrada" -> TipoErrorComandera.CUENTA_CERRADA
+                "no_disponible" -> TipoErrorComandera.NO_DISPONIBLE
                 else -> TipoErrorComandera.RECHAZO // incluye 413 y los códigos que no conocemos
             }
-            throw ErrorComandera(tipo, err?.mensaje ?: "Error en la caja (${r.status.value})")
+            throw ErrorComandera(tipo, err?.mensaje ?: "Error en la caja (${r.status.value})", err?.cuentaId ?: err?.lineaId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: ErrorComandera) {
@@ -128,5 +138,43 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
         }
     }) { it.body() }
 
+    private fun HttpRequestBuilder.credenciales(token: String, sesion: String) {
+        dispositivo(token)
+        header(CABECERA_SESION, sesion)
+    }
+
+    suspend fun sala(token: String, sesion: String): SalaDto =
+        llamar({ http.get(url("/sala")) { credenciales(token, sesion) } }) { it.body() }
+
+    /** Con [etag] de la última carta: si no ha cambiado, el Core responde 304 y [CartaRespuesta.carta] es null. */
+    suspend fun carta(token: String, sesion: String, etag: String?): CartaRespuesta = llamar({
+        http.get(url("/carta")) {
+            credenciales(token, sesion)
+            if (etag != null) header(HttpHeaders.IfNoneMatch, etag)
+        }
+    }) { r -> CartaRespuesta(r.headers[HttpHeaders.ETag] ?: etag, if (r.status == HttpStatusCode.NotModified) null else r.body()) }
+
+    suspend fun abrirMesa(token: String, sesion: String, mesaId: String, comensales: Int?): CuentaDto = llamar({
+        http.post(url("/mesas/$mesaId/abrir")) {
+            credenciales(token, sesion)
+            contentType(ContentType.Application.Json)
+            setBody(AbrirMesaDto(comensales))
+        }
+    }) { it.body() }
+
+    suspend fun cuenta(token: String, sesion: String, id: String): CuentaDto =
+        llamar({ http.get(url("/cuentas/$id")) { credenciales(token, sesion) } }) { it.body() }
+
+    suspend fun enviar(token: String, sesion: String, id: String, lineas: List<LineaBorradorDto>): CuentaDto = llamar({
+        http.post(url("/cuentas/$id/enviar")) {
+            credenciales(token, sesion)
+            contentType(ContentType.Application.Json)
+            setBody(EnviarDto(lineas))
+        }
+    }) { it.body() }
+
     override fun close() = http.close()
 }
+
+/** La carta y su `ETag`; [carta] null = no ha cambiado desde [etag]. */
+data class CartaRespuesta(val etag: String?, val carta: CartaVigenteDto?)

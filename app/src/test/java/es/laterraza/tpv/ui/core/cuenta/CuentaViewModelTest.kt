@@ -1,17 +1,33 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.application.pantalla.CasosCuenta
+import es.laterraza.tpv.application.pantalla.GestionCuenta
+import es.laterraza.tpv.application.pantalla.PuertoCuenta
+import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
+import es.laterraza.tpv.application.pantalla.Referencia
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -27,8 +43,8 @@ class CuentaViewModelTest {
 
     private val e = Escenario()
     private val tic = MutableStateFlow(e.reloj.ts)
-    private val vm by lazy {
-        CuentaViewModel(
+    private val puertoLocal by lazy {
+        PuertoCuentaLocal(
             e.catalogo, e.cuentas,
             CasosCuenta(
                 e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
@@ -38,6 +54,15 @@ class CuentaViewModelTest {
             tic,
         )
     }
+    private val vm by lazy {
+        CuentaViewModel(puertoLocal).also { v -> pantalla.launch { v.estado.collect {} } }
+    }
+
+    /** El estado solo se calcula con alguien mirando (como la pantalla): este recolector hace de pantalla. */
+    private val pantalla = CoroutineScope(Dispatchers.Unconfined)
+
+    @After
+    fun cerrarPantalla() = pantalla.cancel()
 
     private suspend fun abrirI1(): String = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id.also { vm.abrir(it) }
 
@@ -324,5 +349,171 @@ class CuentaViewModelTest {
         assertEquals(alergenosAntes, v.alergenosDe(linea))
         assertEquals(formatoAntes, v.producto(linea)?.formatos?.map { it.id })
         assertTrue(v.producto(linea) != null)
+    }
+
+    @Test
+    fun `si la referencia falla la cuenta carga igualmente y no se cae`() = runTest {
+        val id = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id
+        val sinReferencia = object : PuertoCuenta by puertoLocal {
+            override suspend fun referencia(): Referencia = throw ErrorCuenta.TransicionInvalida("Sin conexión con la caja")
+        }
+        val otro = CuentaViewModel(sinReferencia)
+        pantalla.launch { otro.estado.collect {} }
+        otro.abrir(id)
+        val v = otro.estado.value
+        assertTrue(v.cargada)
+        assertEquals(id, v.cuentaId)
+        assertEquals("Mesa I1", v.titulo)
+        assertTrue(v.pases.isEmpty())
+        assertTrue(v.motivos.isEmpty())
+    }
+
+    @Test
+    fun `sin red lo añadido se ve al momento aunque la referencia ya no vuelva`() = runTest {
+        val id = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id
+        var llamadas = 0
+        val sinRed = object : PuertoCuenta by puertoLocal {
+            override suspend fun referencia(): Referencia {
+                if (++llamadas >= 2) CompletableDeferred<Unit>().await()
+                return puertoLocal.referencia()
+            }
+        }
+        val v = CuentaViewModel(sinRed)
+        val primera = pantalla.launch { v.estado.collect {} }
+        v.abrir(id)
+        assertTrue(v.estado.value.cargada)
+        primera.cancel()
+        advanceTimeBy(6_000)
+        runCurrent()
+        pantalla.launch { v.estado.collect {} }
+
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+
+        assertEquals(1, v.estado.value.cuenta!!.lineas.size)
+        assertEquals(1, llamadas)
+    }
+
+    @Test
+    fun `una referencia que no llega no deja la cuenta en Cargando`() = runTest {
+        val id = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id
+        val colgada = object : PuertoCuenta by puertoLocal {
+            override suspend fun referencia(): Referencia = CompletableDeferred<Referencia>().await()
+        }
+        val v = CuentaViewModel(colgada)
+        pantalla.launch { v.estado.collect {} }
+        v.abrir(id)
+        assertTrue(v.estado.value.cargada)
+        assertEquals("Mesa I1", v.estado.value.titulo)
+    }
+
+    @Test
+    fun `al abrir otra cuenta se ven los pases editados en Gestión`() = runTest {
+        val id = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id
+        val antes = puertoLocal.referencia()
+        val nuevo = Ejemplos.SEGUNDOS.copy(id = "pase-nuevo", nombre = "Postres")
+        var editada = false
+        val cambiante = object : PuertoCuenta by puertoLocal {
+            override suspend fun referencia(): Referencia =
+                if (editada) antes.copy(pases = antes.pases + (nuevo.id to nuevo)) else antes
+        }
+        val v = CuentaViewModel(cambiante)
+        pantalla.launch { v.estado.collect {} }
+        v.abrir(id)
+        assertFalse(nuevo.id in v.estado.value.pases)
+
+        editada = true
+        v.abrir(id)
+        assertEquals(nuevo, v.estado.value.pases[nuevo.id])
+    }
+
+    // El estado del envío desde el móvil (ventana «Enviando…»).
+
+    private fun vmCon(puerto: PuertoCuenta) =
+        CuentaViewModel(puerto).also { v -> pantalla.launch { v.estado.collect {} } }
+
+    @Test
+    fun `enviarConEstado pasa de Nada a Enviando y a Enviada`() = runTest {
+        val puerta = CompletableDeferred<Unit>()
+        val lento = object : PuertoCuenta by puertoLocal {
+            override suspend fun enviar(c: Cuenta): Cuenta {
+                puerta.await()
+                return puertoLocal.enviar(c)
+            }
+        }
+        val v = vmCon(lento)
+        val id = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id
+        v.abrir(id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+        assertEquals(EstadoEnvio.Nada, v.envio.value)
+
+        v.enviarConEstado()
+        assertEquals(EstadoEnvio.Enviando, v.envio.value)
+        puerta.complete(Unit)
+        assertEquals(EstadoEnvio.Enviada, v.envio.value)
+        assertEquals(EstadoLinea.MARCHADA, v.estado.value.cuenta!!.lineas.single().estado)
+        assertNull(v.mensaje.value)
+    }
+
+    @Test
+    fun `si el envío falla queda Fallo con el mensaje y sin aviso duplicado`() = runTest {
+        val falla = object : PuertoCuenta by puertoLocal {
+            override suspend fun enviar(c: Cuenta): Cuenta = throw ErrorCuenta.TransicionInvalida("Sin conexión con la caja")
+        }
+        val v = vmCon(falla)
+        v.abrir(e.abrirMesa(Ejemplos.I1.id, comensales = 2).id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+
+        v.enviarConEstado()
+        assertEquals(EstadoEnvio.Fallo("Sin conexión con la caja"), v.envio.value)
+        assertNull(v.mensaje.value)
+    }
+
+    @Test
+    fun `un fallo inesperado del envío usa el mensaje genérico`() = runTest {
+        val falla = object : PuertoCuenta by puertoLocal {
+            override suspend fun enviar(c: Cuenta): Cuenta = throw IllegalStateException("boom")
+        }
+        val v = vmCon(falla)
+        v.abrir(e.abrirMesa(Ejemplos.I1.id, comensales = 2).id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+
+        v.enviarConEstado()
+        assertEquals(EstadoEnvio.Fallo(MENSAJE_FALLO_INESPERADO), v.envio.value)
+        assertNull(v.mensaje.value)
+    }
+
+    @Test
+    fun `una segunda llamada durante Enviando se ignora`() = runTest {
+        val puerta = CompletableDeferred<Unit>()
+        var llamadas = 0
+        val lento = object : PuertoCuenta by puertoLocal {
+            override suspend fun enviar(c: Cuenta): Cuenta {
+                llamadas++
+                puerta.await()
+                return puertoLocal.enviar(c)
+            }
+        }
+        val v = vmCon(lento)
+        v.abrir(e.abrirMesa(Ejemplos.I1.id, comensales = 2).id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+
+        v.enviarConEstado()
+        v.enviarConEstado()
+        puerta.complete(Unit)
+        assertEquals(1, llamadas)
+        assertEquals(EstadoEnvio.Enviada, v.envio.value)
+    }
+
+    @Test
+    fun `cerrarEnvio vuelve a Nada`() = runTest {
+        val falla = object : PuertoCuenta by puertoLocal {
+            override suspend fun enviar(c: Cuenta): Cuenta = throw ErrorCuenta.TransicionInvalida("x")
+        }
+        val v = vmCon(falla)
+        v.abrir(e.abrirMesa(Ejemplos.I1.id, comensales = 2).id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+        v.enviarConEstado()
+        v.cerrarEnvio()
+        assertEquals(EstadoEnvio.Nada, v.envio.value)
     }
 }

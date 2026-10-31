@@ -13,6 +13,7 @@ import es.laterraza.tpv.application.personal.DispositivosRepository
 import es.laterraza.tpv.application.personal.EmpleadosRepository
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.lan.CodigoEmparejamiento
 import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.errorNombreDispositivo
 import java.security.MessageDigest
@@ -25,9 +26,12 @@ import kotlinx.coroutines.flow.asStateFlow
 /** El QR vale 5 minutos; la solicitud que llega con él, otros 5 para que el encargado la acepte. */
 const val VIGENCIA_EMPAREJAMIENTO_MS = 5 * 60_000L
 
+/** Códigos malos contra una misma invitación antes de anularla. */
+const val FALLOS_CODIGO = 5
+
 /** Lo que muestra el QR del Core, salvo la dirección y la huella, que pone el servidor. */
-data class Invitacion(val codigo: String, val nombre: String, val empleadoId: String, val expiraTs: Long) {
-    override fun toString() = "Invitacion(codigo=***, nombre=$nombre, empleadoId=$empleadoId, expiraTs=$expiraTs)"
+data class Invitacion(val codigo: String, val nombre: String, val empleadoId: String, val expiraTs: Long, val codigoCorto: String = "") {
+    override fun toString() = "Invitacion(codigo=***, nombre=$nombre, empleadoId=$empleadoId, expiraTs=$expiraTs, codigoCorto=***)"
 }
 
 /** Un móvil que ha leído el QR y espera el «Aceptar». */
@@ -45,6 +49,10 @@ sealed interface EstadoEmparejamiento {
 }
 
 private fun iguales(a: String, b: String) = MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
+
+/** El código de sondeo vale tal cual o normalizado: así da igual cómo lo reenvíe el móvil. */
+private fun igualesCodigo(guardado: String, recibido: String) =
+    iguales(guardado, recibido) || iguales(guardado, CodigoEmparejamiento.normalizar(recibido))
 
 /**
  * El emparejamiento en curso, solo en memoria (spec §5.2): una invitación y una
@@ -64,7 +72,11 @@ class Emparejamientos @Inject constructor() {
     /** Solicitud que un «Aceptar» o «Rechazar» ya ha reclamado y está terminando. */
     private var reclamada: String? = null
 
+    /** Códigos malos contra la invitación vigente; a los [FALLOS_CODIGO] se anula. */
+    private var fallos = 0
+
     internal fun invitar(i: Invitacion) = synchronized(cerrojo) {
+        fallos = 0
         _invitacion.value = i
         _solicitud.value = null
     }
@@ -74,23 +86,35 @@ class Emparejamientos @Inject constructor() {
         _solicitud.value = null
     }
 
-    /** Gasta el código: vale una sola vez. */
+    /** Gasta el código: vale una sola vez. Vale el del QR o el corto tecleado. */
     internal fun pedir(codigo: String, modelo: String, id: String, ahora: Long): Solicitud = synchronized(cerrojo) {
         val i = _invitacion.value
-        if (i == null || !iguales(i.codigo, codigo) || ahora >= i.expiraTs) throw ErrorLan.CodigoCaducado()
+        if (i == null || ahora >= i.expiraTs) throw ErrorLan.CodigoCaducado()
+        val normalizado = CodigoEmparejamiento.normalizar(codigo)
+        // La solicitud guarda la forma canónica del código con el que se acertó.
+        val canonico = when {
+            iguales(i.codigo, codigo) -> codigo
+            i.codigoCorto.isNotEmpty() && iguales(i.codigoCorto, normalizado) -> normalizado
+            else -> null
+        }
+        if (canonico == null) {
+            // Ocho caracteres se pueden adivinar a fuerza de intentos: a los cinco, otra invitación.
+            if (++fallos >= FALLOS_CODIGO) _invitacion.value = null
+            throw ErrorLan.CodigoCaducado()
+        }
         _invitacion.value = null
-        Solicitud(id, codigo, i.nombre, i.empleadoId, modelo.trim().take(60), ahora + VIGENCIA_EMPAREJAMIENTO_MS).also { _solicitud.value = it }
+        Solicitud(id, canonico, i.nombre, i.empleadoId, modelo.trim().take(60), ahora + VIGENCIA_EMPAREJAMIENTO_MS).also { _solicitud.value = it }
     }
 
     internal fun estado(id: String, codigo: String, ahora: Long): EstadoEmparejamiento = synchronized(cerrojo) {
         val propia = resueltas[id]
         resueltas.values.removeAll { it.third <= ahora }
         if (propia != null) {
-            if (!iguales(propia.first, codigo)) throw ErrorLan.CodigoCaducado()
+            if (!igualesCodigo(propia.first, codigo)) throw ErrorLan.CodigoCaducado()
             resueltas.remove(id)
             return if (propia.third <= ahora) EstadoEmparejamiento.Caducado else propia.second
         }
-        val s = _solicitud.value?.takeIf { it.id == id && iguales(it.codigo, codigo) } ?: throw ErrorLan.CodigoCaducado()
+        val s = _solicitud.value?.takeIf { it.id == id && igualesCodigo(it.codigo, codigo) } ?: throw ErrorLan.CodigoCaducado()
         if (ahora >= s.expiraTs && reclamada != id) {
             _solicitud.value = null
             return EstadoEmparejamiento.Caducado
@@ -131,7 +155,7 @@ class CrearInvitacion @Inject constructor(
         errorNombreDispositivo(nombre)?.let { throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("nombre", it))) }
         empleados.empleado(empleadoId)?.takeIf { it.activo && it.id != SesionEncargado.CAMARERO_ID }
             ?: throw ErrorCuenta.TransicionInvalida("Elige un empleado activo")
-        return Invitacion(secretos.nuevo(16), nombre.trim(), empleadoId, reloj.ahora() + VIGENCIA_EMPAREJAMIENTO_MS)
+        return Invitacion(secretos.nuevo(16), nombre.trim(), empleadoId, reloj.ahora() + VIGENCIA_EMPAREJAMIENTO_MS, secretos.codigoCorto())
             .also { emparejamientos.invitar(it) }
     }
 }

@@ -55,6 +55,8 @@ class RoomOrderRepository @Inject constructor(
         dao.upsertLines(cuenta.lineas.map { it.aEntidad(cuenta.id) })
     }
 
+    override suspend fun cuentaDeLinea(lineaId: String): String? = dao.orderOfLine(lineaId)
+
     override suspend fun abiertas(): List<Cuenta> = db.withTransaction {
         val lineas = dao.openLines().groupBy { it.orderId }
         dao.openOrders().map { it.aDominio(lineas[it.id].orEmpty()) }

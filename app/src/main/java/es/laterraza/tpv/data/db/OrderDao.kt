@@ -56,6 +56,9 @@ interface OrderDao {
     @Query("SELECT * FROM orders WHERE id = :id")
     suspend fun order(id: String): OrderEntity?
 
+    @Query("SELECT order_id FROM order_lines WHERE id = :lineId")
+    suspend fun orderOfLine(lineId: String): String?
+
     @Query("SELECT * FROM order_lines WHERE order_id = :orderId ORDER BY created_ts, rowid")
     suspend fun lines(orderId: String): List<OrderLineEntity>
 

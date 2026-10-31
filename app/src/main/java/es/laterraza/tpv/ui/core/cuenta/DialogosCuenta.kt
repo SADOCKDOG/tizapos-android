@@ -58,6 +58,8 @@ import es.laterraza.tpv.domain.gestion.ReglasPin
  * @param formatos los formatos entre los que elegir; con uno o ninguno no se muestran.
  * @param pendienteDe la línea sin enviar que corrige la ventana para cada formato.
  * @param alConfirmar el formato, la línea pendiente (si la hay) y la cantidad elegida.
+ * @param formatosEnColumna los formatos uno debajo de otro, cada uno a todo el ancho (el móvil);
+ *   por defecto van en fila (la tablet).
  */
 @Composable
 fun DialogoCantidad(
@@ -67,6 +69,7 @@ fun DialogoCantidad(
     pendienteDe: (formatoId: String) -> LineaCuenta?,
     alConfirmar: (formato: Formato, pendiente: LineaCuenta?, cantidad: Int) -> Unit,
     alCancelar: () -> Unit,
+    formatosEnColumna: Boolean = false,
 ) {
     // El botón principal ignora los toques de los primeros instantes: el
     // segundo toque de un doble toque sobre el producto no confirma nada.
@@ -83,15 +86,21 @@ fun DialogoCantidad(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (formatos.size > 1) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val selector: @Composable () -> Unit = {
                         formatos.sortedBy { it.orden }.forEach { f ->
                             val texto = "${f.nombre} · ${f.precio.format()}"
+                            val mod = if (formatosEnColumna) Modifier.fillMaxWidth() else Modifier
                             if (f.id == formato.id) {
-                                Button(onClick = { formatoId = f.id }) { Text(texto) }
+                                Button(onClick = { formatoId = f.id }, modifier = mod) { Text(texto) }
                             } else {
-                                OutlinedButton(onClick = { formatoId = f.id }) { Text(texto) }
+                                OutlinedButton(onClick = { formatoId = f.id }, modifier = mod) { Text(texto) }
                             }
                         }
+                    }
+                    if (formatosEnColumna) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { selector() }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { selector() }
                     }
                 }
                 Row(

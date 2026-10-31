@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -159,5 +160,17 @@ class DispositivosGestionViewModelTest {
         val codigo = DatosQr.leer(qr.texto)!!.codigo
         assertFalse(qr.toString().contains(codigo))
         assertFalse(vm.estado.value.toString().contains(codigo))
+    }
+
+    @Test
+    fun `el QR enseña la dirección, el código corto y la huella corta`() = runTest {
+        vm.emparejar()
+        vm.cambiarFormulario(vm.estado.value.formulario!!.copy(nombre = "Móvil"))
+        vm.generarQr()
+        val qr = vm.estado.value.qr!!
+        assertEquals("K7M4-Q2XP", qr.codigo)
+        assertEquals("192.168.1.10:8443", qr.direccion)
+        assertTrue(Regex("([0-9A-F]{4}-){3}[0-9A-F]{4}").matches(qr.huella))
+        assertFalse(qr.toString().contains("K7M4"))
     }
 }

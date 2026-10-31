@@ -9,8 +9,10 @@ import es.laterraza.tpv.application.lan.CrearInvitacion
 import es.laterraza.tpv.application.lan.PedirEmparejamiento
 import es.laterraza.tpv.application.lan.ValidarSesion
 import es.laterraza.tpv.application.lan.sha256
+import es.laterraza.tpv.application.pantalla.CartaActual
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
 import es.laterraza.tpv.data.lan.AlmacenClaveCertificado
+import es.laterraza.tpv.data.lan.CasosComanda
 import es.laterraza.tpv.data.lan.CasosLan
 import es.laterraza.tpv.data.lan.CertificadoLan
 import es.laterraza.tpv.data.lan.ServidorLan
@@ -60,6 +62,7 @@ class ClienteLanTest {
             CerrarSesionEmpleado(e.sesionesLan),
             ConsultarEmpleados(e.empleados),
             e.empleados,
+            CasosComanda(e.catalogo, e.cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona)),
         )
         servidor = ServidorLan(certificados)
         servidor.arrancar(puerto) { moduloLan(casos) }
