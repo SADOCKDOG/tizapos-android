@@ -169,11 +169,23 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
 
     private val enFila = Mutex()
 
+    /** Hay una orden en camino: la pantalla del móvil enseña la espera y no deja lanzar otra. */
+    private val _ocupado = MutableStateFlow(false)
+    val ocupado: StateFlow<Boolean> = _ocupado.asStateFlow()
+
+    val conectado: StateFlow<Boolean> get() = puerto.conectado
+
+    fun autorizaSinPin(): Boolean = puerto.autorizaSinPin()
+
     /** Lo que devolvió la última operación; puede ir por delante del `Flow` de la base. */
     private var ultima: Cuenta? = null
 
     fun abrir(id: String) {
-        if (cuentaId.value != id) ultima = null
+        if (cuentaId.value != id) {
+            ultima = null
+            // El fallo de una cuenta no se enseña en otra; un envío en curso sí sigue su ventana.
+            if (_envio.value != EstadoEnvio.Enviando) _envio.value = EstadoEnvio.Nada
+        }
         cuentaId.value = id
         refrescarReferencia()
     }
@@ -213,8 +225,8 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
         _envio.value = EstadoEnvio.Enviando
         viewModelScope.launch {
             _envio.value = try {
-                enCola { puerto.enviar(it) }
-                EstadoEnvio.Enviada
+                if (enCola { puerto.enviar(it) }) EstadoEnvio.Enviada
+                else EstadoEnvio.Fallo("Esta cuenta ya no está abierta")
             } catch (e: ErrorCuenta) {
                 EstadoEnvio.Fallo(e.message ?: MENSAJE_FALLO_INESPERADO)
             } catch (e: CancellationException) {
@@ -264,18 +276,29 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
         it
     }
 
-    private fun operar(accion: suspend (Cuenta) -> Cuenta) = lanzar { enCola(accion) }
+    private fun operar(accion: suspend (Cuenta) -> Cuenta) = lanzar { ocupadoMientras { enCola(accion) } }
 
-    private suspend fun enCola(accion: suspend (Cuenta) -> Cuenta) = enFila.withLock {
-        val actual = masReciente() ?: return@withLock
+    private suspend fun <T> ocupadoMientras(bloque: suspend () -> T): T {
+        _ocupado.value = true
+        try {
+            return bloque()
+        } finally {
+            _ocupado.value = false
+        }
+    }
+
+    /** Devuelve si la acción llegó a ejecutarse (sin cuenta delante no se ejecuta). */
+    private suspend fun enCola(accion: suspend (Cuenta) -> Cuenta): Boolean = enFila.withLock {
+        val actual = masReciente() ?: return@withLock false
         ultima = accion(actual)
+        true
     }
 
     /** Un error del PIN se queda en [errorPin] con el diálogo abierto; el resto va a `mensaje`. */
     private fun operarConPin(alCerrar: () -> Unit, accion: suspend (Cuenta) -> Cuenta) = lanzar {
         _errorPin.value = null
         try {
-            enCola(accion)
+            ocupadoMientras { enCola(accion) }
         } catch (e: ErrorCuenta) {
             if (e.esDelPin()) {
                 _errorPin.value = e.message
