@@ -40,14 +40,15 @@ import es.laterraza.tpv.ui.core.VistaModeloBase
 import es.laterraza.tpv.ui.core.esDelPin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -118,20 +119,24 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
     private val cuentaId = MutableStateFlow<String?>(null)
 
     /**
-     * Motivos y pases no cambian durante el servicio: se piden una sola vez por ViewModel y se guardan,
-     * así volver a suscribirse (la pantalla se reanuda) no vuelve a esperar a la red. Si el puerto falla,
-     * la cuenta se carga igualmente sin ellos: un fallo de una fuente no puede cerrar la app.
+     * Motivos y pases se guardan aquí: volver a suscribirse (la pantalla se reanuda) no espera a la red.
+     * Se refrescan sin bloquear cada vez que se abre una cuenta, porque en la tablet este ViewModel dura
+     * todo el servicio y en Gestión se pueden crear o editar pases. En la comandera el primer `abrir`
+     * llega ya con sesión. Mientras no llegan, la cuenta se enseña sin ellos: ni un fallo ni una espera
+     * de esta fuente pueden dejar la cuenta en «Cargando».
      */
     private val referencia = MutableStateFlow<Referencia?>(null)
+    private var pidiendoReferencia: Job? = null
 
-    init {
-        viewModelScope.launch {
-            referencia.value = try {
-                puerto.referencia()
+    private fun refrescarReferencia() {
+        if (pidiendoReferencia?.isActive == true) return
+        pidiendoReferencia = viewModelScope.launch {
+            try {
+                referencia.value = puerto.referencia()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Referencia(emptyList(), emptyMap())
+                // Se queda con la anterior (o sin ninguna) y se vuelve a pedir en el siguiente `abrir`.
             }
         }
     }
@@ -145,7 +150,7 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
                 puerto.observarCuenta(id),
                 puerto.observarCarta(),
                 puerto.observarSala(),
-                referencia.filterNotNull(),
+                referencia.map { it ?: SIN_REFERENCIA },
                 puerto.observarRechazos(),
             ) { cuenta, v, sala, ref, rechazos ->
                 VistaCuenta(
@@ -170,6 +175,7 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
     fun abrir(id: String) {
         if (cuentaId.value != id) ultima = null
         cuentaId.value = id
+        refrescarReferencia()
     }
 
     fun anadir(productoId: String, formatoId: String, cantidad: Int = 1) {
@@ -288,6 +294,8 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
     }
 
     private companion object {
+        val SIN_REFERENCIA = Referencia(emptyList(), emptyMap())
+
         fun tituloDe(cuenta: Cuenta?, sala: PlanoSala): String = when {
             cuenta == null -> "Cuenta"
             cuenta.tipo == TipoCuenta.MESA ->

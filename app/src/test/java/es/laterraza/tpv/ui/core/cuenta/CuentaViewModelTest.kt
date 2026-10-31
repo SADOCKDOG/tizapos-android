@@ -393,6 +393,39 @@ class CuentaViewModelTest {
         assertEquals(1, llamadas)
     }
 
+    @Test
+    fun `una referencia que no llega no deja la cuenta en Cargando`() = runTest {
+        val id = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id
+        val colgada = object : PuertoCuenta by puertoLocal {
+            override suspend fun referencia(): Referencia = CompletableDeferred<Referencia>().await()
+        }
+        val v = CuentaViewModel(colgada)
+        pantalla.launch { v.estado.collect {} }
+        v.abrir(id)
+        assertTrue(v.estado.value.cargada)
+        assertEquals("Mesa I1", v.estado.value.titulo)
+    }
+
+    @Test
+    fun `al abrir otra cuenta se ven los pases editados en Gestión`() = runTest {
+        val id = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id
+        val antes = puertoLocal.referencia()
+        val nuevo = Ejemplos.SEGUNDOS.copy(id = "pase-nuevo", nombre = "Postres")
+        var editada = false
+        val cambiante = object : PuertoCuenta by puertoLocal {
+            override suspend fun referencia(): Referencia =
+                if (editada) antes.copy(pases = antes.pases + (nuevo.id to nuevo)) else antes
+        }
+        val v = CuentaViewModel(cambiante)
+        pantalla.launch { v.estado.collect {} }
+        v.abrir(id)
+        assertFalse(nuevo.id in v.estado.value.pases)
+
+        editada = true
+        v.abrir(id)
+        assertEquals(nuevo, v.estado.value.pases[nuevo.id])
+    }
+
     // El estado del envío desde el móvil (ventana «Enviando…»).
 
     private fun vmCon(puerto: PuertoCuenta) =
