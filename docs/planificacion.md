@@ -17,7 +17,7 @@ reordenaron en consecuencia.
 | **0. Cimientos** | Proyecto en `es.laterraza.tpv`, dominio puro, `Cents`, esquema Room cifrado | — | Pruebas del dominio en verde | ✅ **Hecha** |
 | **1. Carta, mesas y cuentas** | Esquema de hostelería, carta con puestos y pases, zonas y mesas, cuentas abiertas en el Core, cobro en efectivo | 0 | **Se abre una mesa, se pide y se cobra en la tablet, sin hardware** | ✅ **Hecha** |
 | **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | ✅ **Hecha** |
-| **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | Pendiente ([entrega 1 de 4 hecha](#estado-de-la-fase-3)) |
+| **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | Pendiente ([entregas 1 y 2 de 4 hechas](#estado-de-la-fase-3)) |
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | Pendiente |
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | Pendiente |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | En parte bloqueada |
@@ -123,7 +123,13 @@ cuarta.
       QR, sesión con PIN en el móvil, revocación y rol de la app (caja o
       comandera). Probada con la tablet como caja y un móvil real en release:
       emparejar, PIN, bloqueo tras 5 fallos, corte de Wi-Fi y revocación
-- [ ] Entrega 2: mesas y comanda desde el móvil
+- [x] **Entrega 2, mesas y comanda desde el móvil** (sin cambios de esquema).
+      Plan: [2026-10-27-fase3-comanderas-2-mesas-comanda](superpowers/plans/2026-10-27-fase3-comanderas-2-mesas-comanda.md).
+      Sala y cuenta en el móvil, carta con agotados y calendario al día,
+      borrador cifrado en el móvil y envío idempotente a la caja, emparejar
+      tecleando un código, y atrás coherente en la tablet y el móvil. Probada
+      en el bar con la tablet como caja y un móvil en release: comandas en
+      Barra y Cocina, cortes de Wi-Fi sin duplicados y cuenta ya cobrada
 - [ ] Entrega 3: el resto de órdenes de la cuenta
 - [ ] Entrega 4: eventos en vivo y robustez. Incluye repartir la app a los
       móviles desde la propia caja, también sus actualizaciones, y qué hace un
