@@ -177,6 +177,22 @@ class RutasOrdenesTest {
     }
 
     @Test
+    fun `un motivo de invitar de más de 140 da datos y uno de 140 pasa`() = prueba { token, sesion ->
+        val c = mesaEnviada(token, sesion)
+        val ruta = "/lan/v1/cuentas/${c.id}/lineas/${c.lineas.first().id}/invitar"
+        val largo = client.post(ruta) {
+            json("""{"version":${c.version},"motivo":"${"x".repeat(141)}","pin":"0000"}""", token, sesion)
+        }
+        assertEquals(HttpStatusCode.BadRequest, largo.status)
+        assertTrue(largo.bodyAsText().contains("datos"))
+        assertTrue(largo.bodyAsText().contains("Como mucho 140 letras"))
+        val justo = client.post(ruta) {
+            json("""{"version":${c.version},"motivo":"${"x".repeat(140)}","pin":"0000"}""", token, sesion)
+        }
+        assertEquals(HttpStatusCode.OK, justo.status)
+    }
+
+    @Test
     fun `servir deja la línea servida`() = prueba { token, sesion ->
         val enviada = mesaEnviada(token, sesion)
         val c = e.marchar(enviada.id, enviada.version, Ejemplos.SEGUNDOS.id)

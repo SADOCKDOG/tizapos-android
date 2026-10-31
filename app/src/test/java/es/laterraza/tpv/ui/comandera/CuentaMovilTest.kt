@@ -26,6 +26,7 @@ import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
@@ -78,6 +79,7 @@ class CuentaMovilTest {
         override val conectado: StateFlow<Boolean>,
         private val sinPin: Boolean,
         private val encargado: Boolean,
+        private val exigePinAlAnular: Boolean = false,
     ) : PuertoCuenta by base {
         val pinesAnularCuenta = mutableListOf<String?>()
         var puertaMarchar: CompletableDeferred<Unit>? = null
@@ -89,6 +91,7 @@ class CuentaMovilTest {
         override fun observarCarta(): Flow<CartaVigente> = base.observarCarta().map { it.copy(puedeMarcarAgotado = encargado) }
         override suspend fun anularCuenta(c: Cuenta, motivoId: String, nota: String?, pin: String?): Cuenta {
             pinesAnularCuenta += pin
+            if (exigePinAlAnular && pin == null) throw ErrorCuenta.PinNecesario()
             return c
         }
     }
@@ -97,7 +100,7 @@ class CuentaMovilTest {
     private var anulada = false
 
     /** Mesa I1 con una Caña marchada y un Secreto en espera, y la Cuenta del móvil en pantalla. */
-    private fun montar(conectado: Boolean = true, sinPin: Boolean = false, encargado: Boolean = false, sinEnviarEnCaja: Int = 0, platoDeLaCaja: Pair<String, String> = Ejemplos.ENSALADA.id to "fmt-ensalada") {
+    private fun montar(conectado: Boolean = true, sinPin: Boolean = false, encargado: Boolean = false, exigePinAlAnular: Boolean = false, sinEnviarEnCaja: Int = 0, platoDeLaCaja: Pair<String, String> = Ejemplos.ENSALADA.id to "fmt-ensalada") {
         val local = PuertoCuentaLocal(
             e.catalogo, e.cuentas,
             CasosCuenta(
@@ -107,7 +110,7 @@ class CuentaMovilTest {
             GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
             tic,
         )
-        puerto = PuertoMovil(local, MutableStateFlow(conectado), sinPin, encargado)
+        puerto = PuertoMovil(local, MutableStateFlow(conectado), sinPin, encargado, exigePinAlAnular)
         val vm = CuentaViewModel(puerto)
         pantalla.launch { vm.estado.collect {} }
         val id = runBlocking { e.abrirMesa(Ejemplos.I1.id, comensales = 2).id }
@@ -186,6 +189,19 @@ class CuentaMovilTest {
         compose.onNodeWithText("Anular").tocar()
         assertEquals(listOf<String?>(null), puerto.pinesAnularCuenta)
         assertTrue(anulada)
+    }
+
+    @Test
+    fun `si la caja pide el PIN aunque la sesión parezca de encargado, el diálogo enseña el campo`() {
+        montar(sinPin = true, exigePinAlAnular = true)
+        abrirHoja()
+        compose.onNodeWithText("⋮ Cuenta").tocar()
+        compose.onNodeWithText("Anular cuenta").tocar()
+        compose.onAllNodesWithText("PIN del encargado", substring = true).assertCountEquals(0)
+        compose.onNodeWithText(Ejemplos.ERROR_AL_PEDIR.texto).tocar()
+        compose.onNodeWithText("Anular").tocar()
+        compose.onNodeWithText("PIN del encargado").assertExists()
+        assertTrue(!anulada)
     }
 
     @Test

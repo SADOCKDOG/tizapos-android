@@ -285,7 +285,7 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
             titulo = "Anular: ${l.nombre}",
             motivos = v.motivos,
             // Se recalcula con la línea de ahora: si se envía mientras tanto, sale el campo.
-            pidePin = pideEncargado(l) && !vm.autorizaSinPin(),
+            pidePin = (pideEncargado(l) && !vm.autorizaSinPin()) || errorPin != null,
             errorPin = errorPin,
             alAnular = { motivoId, nota, pin -> vm.anularLinea(l.id, motivoId, nota, pin) { anulandoLinea = null } },
             alCancelar = {
@@ -297,7 +297,8 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
     invitando?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
         DialogoInvitar(
             linea = l,
-            pidePin = !vm.autorizaSinPin(),
+            // Tras un «pin_necesario» el campo sale ya, diga lo que diga el rol de la sesión.
+            pidePin = !vm.autorizaSinPin() || errorPin != null,
             errorPin = errorPin,
             alInvitar = { motivo, pin -> vm.invitar(l.id, motivo, pin) { invitando = null } },
             alCancelar = {
@@ -310,7 +311,7 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
         DialogoAnular(
             titulo = "Anular toda la cuenta",
             motivos = v.motivos,
-            pidePin = c.anularPideEncargado() && !vm.autorizaSinPin(),
+            pidePin = (c.anularPideEncargado() && !vm.autorizaSinPin()) || errorPin != null,
             errorPin = errorPin,
             alAnular = { motivoId, nota, pin ->
                 vm.anularCuenta(motivoId, nota, pin, alCerrar = { anulandoCuenta = false }, alAnular = alAnulada)

@@ -161,8 +161,8 @@ el PIN no hace falta y se ignora.
 | `POST /cuentas/{id}/lineas/{lineaId}/anular` | `{version, motivoId, nota?, pin?}` | Anular una línea; `nota` de hasta **140** caracteres |
 | `POST /cuentas/{id}/lineas/{lineaId}/invitar` | `{version, motivo, pin?}` | Invitar una línea (sale a cero) |
 | `POST /cuentas/{id}/anular` | `{version, motivoId, nota?, pin?}` | Anular la cuenta entera; `nota` de hasta **140** caracteres |
-| `POST /productos/{id}/agotado` | (vacío) | Marcar el plato como agotado; solo encargado |
-| `DELETE /productos/{id}/agotado` | (vacío) | Quitar el agotado; solo encargado |
+| `POST /productos/{id}/agotado` | (vacío) | Marcar el plato como agotado; solo encargado, o camarero si el encargado lo permite en Gestión (`CAMAREROS_MARCAN_AGOTADO`); el móvil solo enseña el menú al encargado |
+| `DELETE /productos/{id}/agotado` | (vacío) | Quitar el agotado; mismo permiso que marcarlo |
 
 Ejemplo: anular una línea desde un móvil de camarero (con el PIN del encargado).
 
@@ -185,7 +185,8 @@ porque alguien la tocó antes:
   sesión de camarero sin `pin` responde **403 `pin_necesario`**; con `pin` erróneo,
   **403 `pin`**. Si el encargado aún no ha creado su PIN: **409 `pin_sin_crear`**.
   Tras varios fallos seguidos: **423 `bloqueado`** con `esperaMs`.
-- **Agotados** con una sesión de camarero: **403 `sin_permiso`**.
+- **Agotados** con una sesión de camarero: **403 `sin_permiso`**, salvo que el encargado haya activado en Gestión
+  que los camareros los marquen (`CAMAREROS_MARCAN_AGOTADO` = "1"). El móvil solo ofrece el menú de agotados al encargado.
 - **Cobrar no existe** en el móvil (ADR 0002): no hay ruta para ello.
 - Las órdenes sobre una cuenta ya cerrada responden **409 `cuenta_cerrada`**.
 

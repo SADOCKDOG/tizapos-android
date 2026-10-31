@@ -377,7 +377,17 @@ class PuertoCuentaRemoto(
         } catch (e: ErrorComandera) {
             throw when (e.tipo) {
                 TipoErrorComandera.PIN -> ErrorCuenta.PinIncorrecto()
-                TipoErrorComandera.PIN_NECESARIO -> ErrorCuenta.PinNecesario()
+                TipoErrorComandera.PIN_NECESARIO -> {
+                    // La caja sabe algo que la pantalla no: se trae la cuenta de ahora, como con CUENTA_CAMBIADA.
+                    try {
+                        sr.llamar { cuenta(it, c.id) }.dominioSeguro()
+                    } catch (x: CancellationException) {
+                        throw x
+                    } catch (x: Exception) {
+                        null
+                    }?.let { publicar(it) }
+                    ErrorCuenta.PinNecesario()
+                }
                 TipoErrorComandera.BLOQUEADO -> ErrorCuenta.PinBloqueado(e.esperaMs ?: 60_000L)
                 TipoErrorComandera.PIN_SIN_CREAR -> ErrorCuenta.PinSinCrear()
                 TipoErrorComandera.CUENTA_CERRADA -> ErrorCuenta.CuentaCerrada(EstadoCuenta.COBRADA)

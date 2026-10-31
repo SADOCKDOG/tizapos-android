@@ -119,6 +119,12 @@ private fun exigirNota(nota: String?) {
     }
 }
 
+private fun exigirMotivo(motivo: String) {
+    if (motivo.length > NOTA_MAXIMA) {
+        throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("motivo", "Como mucho 140 letras")))
+    }
+}
+
 private fun ApplicationCall.token(): String? =
     request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -259,6 +265,7 @@ fun Application.moduloLan(casos: CasosLan) {
             post("/cuentas/{id}/lineas/{lineaId}/invitar") {
                 val actor = call.actor(casos)
                 val p = call.recibir<InvitarDto>(LIMITE_CUERPO_ENVIO)
+                exigirMotivo(p.motivo)
                 val c = casos.comanda.invitar(
                     call.parameters["id"].orEmpty(), p.version, call.parameters["lineaId"].orEmpty(),
                     p.motivo, p.pin, por = actor, encargado = casos.encargadoDe(actor),
