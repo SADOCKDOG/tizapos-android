@@ -18,6 +18,9 @@ import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.lan.DatosQr
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.application.pantalla.CartaVigente
+import es.laterraza.tpv.domain.cuenta.Cuenta
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -43,7 +46,7 @@ class PuertosRemotosTest {
 
     private val e = Escenario()
     private val paco = Actor("emp-paco", "dev-1")
-    private val sesion = SesionDto("tok-s", "emp-paco", "Paco", Long.MAX_VALUE)
+    private var sesion = SesionDto("tok-s", "emp-paco", "Paco", Long.MAX_VALUE)
     private var perdida: ErrorComandera? = null
 
     /** El Core simulado: usa los casos de uso del Escenario y el mismo mapeo que la red. */
@@ -64,18 +67,44 @@ class PuertosRemotosTest {
         override suspend fun abrirSesion(empleadoId: String, pin: String): SesionDto = TODO()
         override suspend fun cerrarSesion(sesion: SesionDto) = Unit
         override suspend fun comprobar(sesion: SesionDto): YoDto = TODO()
-        override suspend fun abrirBarra(s: SesionDto, nombre: String): CuentaDto = error("no usado")
-        override suspend fun marchar(s: SesionDto, id: String, version: Long, paseId: String): CuentaDto = error("no usado")
-        override suspend fun precuenta(s: SesionDto, id: String, version: Long): CuentaDto = error("no usado")
-        override suspend fun servir(s: SesionDto, id: String, version: Long, lineaId: String): CuentaDto = error("no usado")
-        override suspend fun anularLinea(s: SesionDto, id: String, version: Long, lineaId: String, motivoId: String, nota: String?, pin: String?): CuentaDto = error("no usado")
-        override suspend fun invitar(s: SesionDto, id: String, version: Long, lineaId: String, motivo: String, pin: String?): CuentaDto = error("no usado")
-        override suspend fun anularCuenta(s: SesionDto, id: String, version: Long, motivoId: String, nota: String?, pin: String?): CuentaDto = error("no usado")
-        override suspend fun agotado(s: SesionDto, productoId: String, agotado: Boolean): Unit = error("no usado")
+        /** Error que lanza la orden de ese nombre ("marchar", "anularLinea"...). */
+        val errorEn = mutableMapOf<String, ErrorComandera>()
+        var sinRed = false
+        var pasesExtra: Map<String, Pase> = emptyMap()
+        val ordenes = mutableListOf<String>()
+        val agotadosPedidos = mutableListOf<Pair<String, Boolean>>()
+
+        /** Una orden directa simulada: la cuenta sube de versión en la caja y se devuelve. */
+        private suspend fun orden(nombre: String, id: String): CuentaDto {
+            errorEn[nombre]?.let { throw it }
+            if (sinRed) throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+            ordenes += nombre
+            val nueva = e.cuenta(id).let { it.copy(version = it.version + 1) }
+            e.cuentas.cuentas.value = e.cuentas.cuentas.value + (id to nueva)
+            return nueva.aDto()
+        }
+        override suspend fun abrirBarra(s: SesionDto, nombre: String): CuentaDto {
+            errorEn["abrirBarra"]?.let { throw it }
+            return e.abrirBarra(nombre, por = paco).aDto()
+        }
+        override suspend fun marchar(s: SesionDto, id: String, version: Long, paseId: String) = orden("marchar", id)
+        override suspend fun precuenta(s: SesionDto, id: String, version: Long) = orden("precuenta", id)
+        override suspend fun servir(s: SesionDto, id: String, version: Long, lineaId: String) = orden("servir", id)
+        override suspend fun anularLinea(s: SesionDto, id: String, version: Long, lineaId: String, motivoId: String, nota: String?, pin: String?) =
+            orden("anularLinea", id)
+        override suspend fun invitar(s: SesionDto, id: String, version: Long, lineaId: String, motivo: String, pin: String?) =
+            orden("invitar", id)
+        override suspend fun anularCuenta(s: SesionDto, id: String, version: Long, motivoId: String, nota: String?, pin: String?) =
+            orden("anularCuenta", id)
+        override suspend fun agotado(s: SesionDto, productoId: String, agotado: Boolean) {
+            errorEn["agotado"]?.let { throw it }
+            if (sinRed) throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+            agotadosPedidos += productoId to agotado
+        }
         override fun olvidar() = Unit
         override suspend fun sala(s: SesionDto): SalaDto {
             fallo?.let { throw it }
-            return e.catalogo.observarSala().first().aDto(e.cuentas.abiertas(), e.catalogo.pases())
+            return e.catalogo.observarSala().first().aDto(e.cuentas.abiertas(), e.catalogo.pases() + pasesExtra)
         }
         override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta {
             val v = cartaVigente(e.catalogo.observarCarta().first(), Franja.FUERA_DE_SERVICIO.copy(conCocina = true), e.catalogo.puestos(), emptySet(), false)
@@ -369,5 +398,164 @@ class PuertosRemotosTest {
         pedida.cancel()
         runCurrent()
         assertTrue(pedida.isCancelled)
+    }
+
+    // --- Las órdenes directas por la red ---
+
+    /** Observa la cuenta en segundo plano; la lista guarda cada emisión. */
+    private fun kotlinx.coroutines.test.TestScope.vigilar(p: PuertoCuentaRemoto, id: String): MutableList<Cuenta?> {
+        val vistas = mutableListOf<Cuenta?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.observarCuenta(id).collect { vistas += it } }
+        testScheduler.runCurrent()
+        return vistas
+    }
+
+    /** Ejecuta [bloque] y devuelve el error de cuenta del tipo pedido; falla si lanza otro o nada. */
+    private suspend inline fun <reified T : ErrorCuenta> lanza(bloque: () -> Unit): T {
+        try {
+            bloque()
+        } catch (x: ErrorCuenta) {
+            if (x is T) return x
+            throw AssertionError("se esperaba ${T::class.simpleName} y llegó ${x::class.simpleName}: ${x.message}")
+        }
+        throw AssertionError("se esperaba ${T::class.simpleName} y no lanzó nada")
+    }
+
+    @Test
+    fun `marchar publica la cuenta devuelta al momento`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val vistas = vigilar(p, abierta.id)
+        val c = vistas.last()!!
+        val r = p.marchar(c, Ejemplos.SEGUNDOS.id)
+        assertEquals(c.version + 1, r.version)
+        assertEquals(listOf("marchar"), core.ordenes)
+        assertEquals("sin esperar al sondeo", r.version, vistas.last()!!.version)
+    }
+
+    @Test
+    fun `el resto de órdenes llegan a la caja y devuelven la cuenta`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        var c = p.observarCuenta(abierta.id).first { it != null }!!
+        c = p.servir(c, "l1")
+        c = p.precuenta(c)
+        c = p.anularLinea(c, "l1", "m", null, null)
+        c = p.invitar(c, "l1", "cortesía", "1234")
+        c = p.anularCuenta(c, "m", "nota", null)
+        assertEquals(listOf("servir", "precuenta", "anularLinea", "invitar", "anularCuenta"), core.ordenes)
+        assertEquals(abierta.version + 5, c.version)
+    }
+
+    @Test
+    fun `cuenta_cambiada trae la cuenta de ahora y lanza CuentaModificada`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val vistas = vigilar(p, abierta.id)
+        val c = vistas.last()!!
+        // Otro la ha cambiado en la caja: ahora va por la versión 9.
+        e.cuentas.cuentas.value = e.cuentas.cuentas.value + (c.id to e.cuenta(c.id).copy(version = 9))
+        core.errorEn["marchar"] = ErrorComandera(TipoErrorComandera.CUENTA_CAMBIADA, "cambió")
+        val x = lanza<ErrorCuenta.CuentaModificada> { p.marchar(c, "p") }
+        assertEquals(c.version, x.esperada)
+        assertEquals(9L, x.actual)
+        assertEquals("se ve la de ahora sin esperar al sondeo", 9L, vistas.last()!!.version)
+    }
+
+    @Test
+    fun `los errores del PIN llegan como los de la tablet`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val c = p.observarCuenta(abierta.id).first { it != null }!!
+        core.errorEn["anularLinea"] = ErrorComandera(TipoErrorComandera.PIN_NECESARIO, "x")
+        lanza<ErrorCuenta.PinNecesario> { p.anularLinea(c, "l1", "m", null, null) }
+        core.errorEn["anularLinea"] = ErrorComandera(TipoErrorComandera.PIN, "x")
+        lanza<ErrorCuenta.PinIncorrecto> { p.anularLinea(c, "l1", "m", null, "1") }
+        core.errorEn["anularLinea"] = ErrorComandera(TipoErrorComandera.BLOQUEADO, "x", esperaMs = 120_000)
+        assertEquals(120_000L, lanza<ErrorCuenta.PinBloqueado> { p.anularLinea(c, "l1", "m", null, "1") }.esperaMs)
+        core.errorEn["invitar"] = ErrorComandera(TipoErrorComandera.PIN_SIN_CREAR, "x")
+        lanza<ErrorCuenta.PinSinCrear> { p.invitar(c, "l1", "m", "1") }
+        core.errorEn["anularCuenta"] = ErrorComandera(TipoErrorComandera.CUENTA_CERRADA, "x")
+        lanza<ErrorCuenta.CuentaCerrada> { p.anularCuenta(c, "m", null, null) }
+        core.errorEn["servir"] = ErrorComandera(TipoErrorComandera.SIN_PERMISO, "Solo el encargado")
+        assertEquals("Solo el encargado", lanza<ErrorCuenta.TransicionInvalida> { p.servir(c, "l1") }.message)
+    }
+
+    @Test
+    fun `sin red conectado pasa a falso y vuelve con la siguiente llamada buena`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val c = p.observarCuenta(abierta.id).first { it != null }!!
+        assertTrue(p.conectado.value)
+        core.sinRed = true
+        val x = lanza<ErrorCuenta.TransicionInvalida> { p.precuenta(c) }
+        assertEquals("Sin conexión con la caja: inténtalo cuando vuelva", x.message)
+        assertFalse(p.conectado.value)
+        core.sinRed = false
+        p.precuenta(c)
+        assertTrue(p.conectado.value)
+    }
+
+    @Test
+    fun `con sesión de camarero pide PIN y no marca agotados`() = runTest {
+        val p = puertoCuenta()
+        assertFalse(p.autorizaSinPin())
+        assertFalse(p.observarCarta().first { it != CartaVigente.VACIA }.puedeMarcarAgotado)
+    }
+
+    @Test
+    fun `con sesión de encargado autoriza sin PIN y puede marcar agotados`() = runTest {
+        sesion = sesion.copy(rol = "ENCARGADO")
+        val p = puertoCuenta()
+        assertTrue(p.autorizaSinPin())
+        assertTrue(p.observarCarta().first { it != CartaVigente.VACIA }.puedeMarcarAgotado)
+    }
+
+    @Test
+    fun `marcar agotado se ve al momento en este móvil`() = runTest {
+        sesion = sesion.copy(rol = "ENCARGADO")
+        val p = puertoCuenta()
+        val vistas = mutableListOf<CartaVigente>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.observarCarta().collect { vistas += it } }
+        runCurrent()
+        val prod = vistas.last { it != CartaVigente.VACIA }.carta.productos.first()
+        p.marcarAgotado(prod)
+        runCurrent()
+        assertEquals(listOf(prod.id to true), core.agotadosPedidos)
+        assertTrue(prod.id in vistas.last().agotados)
+        // Quien entra ahora también lo ve tachado.
+        assertTrue(prod.id in p.observarCarta().first().agotados)
+        p.quitarAgotado(prod)
+        runCurrent()
+        assertFalse(prod.id in vistas.last().agotados)
+    }
+
+    @Test
+    fun `sin red marcar agotado avisa y no cambia la carta`() = runTest {
+        sesion = sesion.copy(rol = "ENCARGADO")
+        val p = puertoCuenta()
+        val carta = p.observarCarta().first { it != CartaVigente.VACIA }
+        core.sinRed = true
+        val x = lanza<ErrorCuenta.TransicionInvalida> { p.marcarAgotado(carta.carta.productos.first()) }
+        assertEquals("Sin conexión con la caja: inténtalo cuando vuelva", x.message)
+        assertTrue(p.observarCarta().first().agotados.isEmpty())
+    }
+
+    @Test
+    fun `revocar olvida también la referencia`() = runTest {
+        val p = puertoCuenta()
+        p.referencia()
+        p.olvidarBorradores()
+        core.pasesExtra = mapOf("pase-nuevo" to Pase("pase-nuevo", "Postres", 9, marchaAlEnviar = false))
+        assertTrue("pase-nuevo" in p.referencia().pases)
+    }
+
+    @Test
+    fun `abrir una barra desde el móvil la abre en la caja`() = runTest {
+        val sala = PuertoSalaRemoto(SesionRemota(core, { sesion }) { perdida = it }, backgroundScope)
+        val c = sala.abrirBarra("Juan")
+        assertEquals(c.id, e.cuenta(c.id).id)
+        core.errorEn["abrirBarra"] = ErrorComandera(TipoErrorComandera.SIN_PERMISO, "No")
+        assertEquals("No", lanza<ErrorCuenta.TransicionInvalida> { sala.abrirBarra("Ana") }.message)
     }
 }

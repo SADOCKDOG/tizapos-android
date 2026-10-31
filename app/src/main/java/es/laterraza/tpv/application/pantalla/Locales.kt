@@ -15,6 +15,9 @@ import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -75,6 +78,12 @@ class PuertoCuentaLocal(
     }
 
     override fun observarRechazos(): Flow<Map<String, String>> = flowOf(emptyMap())
+
+    /** La tablet es la caja: siempre está conectada. */
+    override val conectado: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
+
+    /** En la tablet anular e invitar piden siempre el PIN del encargado. */
+    override fun autorizaSinPin() = false
 
     override suspend fun referencia(): Referencia = Referencia(catalogo.motivosAnulacion(), catalogo.pases())
 
