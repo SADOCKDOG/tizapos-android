@@ -114,7 +114,7 @@ class ClienteLanTest {
         e.dispositivos.insertar(Dispositivo("dev-1", "Móvil", "emp-encargado", Ejemplos.T0), sha256("token-1"))
         val paco = e.personal.alta("Paco", "1234", "1234")
         val err = runCatching { cliente().abrirSesion("token-1", paco, "9999") }.exceptionOrNull() as ErrorComandera
-        assertEquals(TipoErrorComandera.RECHAZO, err.tipo)
+        assertEquals(TipoErrorComandera.PIN, err.tipo)
         assertEquals("PIN incorrecto", err.message)
     }
 
