@@ -129,6 +129,18 @@ git.
 
 La sala y la cuenta abierta se refrescan cada 5 segundos mientras están a la vista.
 
+### El botón «Enviar» del móvil
+
+- **Desactivado** (gris) cuando no hay nada sin enviar *de ese móvil*: la barra de
+  abajo dice «Nada pendiente · total». Lo que se dejó sin enviar en la tablet se
+  envía desde la tablet.
+- **Activado** en cuanto se añade algo con la ventana de cantidad («N sin
+  enviar · total»).
+- Al pulsarlo sale **«Enviando…»** (no se puede cerrar ni volver a pulsar); si va
+  bien, **«Enviada ✓»** y se cierra sola; si no, **«No se ha podido enviar»** con
+  el motivo («Sin conexión con la caja», «Esta mesa ya se ha cobrado o anulado»…) y
+  «Aceptar». El pedido sigue guardado en el móvil y se reintenta con «Enviar».
+
 ### El botón Atrás de la tablet
 
 - En la **Sala** no hace nada (para no cerrar la caja sin querer).
