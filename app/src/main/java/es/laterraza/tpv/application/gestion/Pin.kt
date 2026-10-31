@@ -7,6 +7,7 @@ import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import javax.inject.Inject
@@ -55,6 +56,7 @@ private suspend fun verificar(
     auditoria: AuditLog,
     reloj: Clock,
     ids: IdGenerator,
+    por: Actor? = null,
 ) {
     cerrojoVerificacion.withLock {
         val ahora = reloj.ahora()
@@ -69,7 +71,7 @@ private suspend fun verificar(
         val nuevo = estado.fallo(ahora)
         almacen.guardarEstado(nuevo)
         auditoria.registrar(
-            nuevoEvento(ids, ahora, sesion.actor(), TipoEvento.PIN_FALLIDO, TipoEntidad.PIN, "encargado",
+            nuevoEvento(ids, ahora, por ?: sesion.actor(), TipoEvento.PIN_FALLIDO, TipoEntidad.PIN, "encargado",
                 mapOf("bloqueos" to nuevo.bloqueos.toString())),
         )
         if (nuevo.bloqueado(ahora)) throw ErrorCuenta.PinBloqueado(nuevo.bloqueadoHasta - ahora)
@@ -102,10 +104,10 @@ class AutorizarEncargado @Inject constructor(
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(pin: String): String {
+    suspend operator fun invoke(pin: String, por: Actor? = null): String {
         // Sin PIN creado no hay nada que comprobar: no cuenta como fallo.
         if (!almacen.hayPin()) throw ErrorCuenta.PinSinCrear()
-        verificar(pin, almacen, sesion, auditoria, reloj, ids)
+        verificar(pin, almacen, sesion, auditoria, reloj, ids, por)
         return SesionEncargado.ENCARGADO_ID
     }
 }

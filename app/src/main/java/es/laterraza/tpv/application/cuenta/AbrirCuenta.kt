@@ -42,8 +42,8 @@ class AbrirCuentaBarra @Inject constructor(
     private val ids: IdGenerator,
     private val actor: Actor,
 ) {
-    suspend operator fun invoke(nombre: String): Cuenta {
+    suspend operator fun invoke(nombre: String, por: Actor? = null): Cuenta {
         val zona = catalogo.zonaBarra() ?: throw ErrorCuenta.NoEncontrado("la zona de barra")
-        return Cuenta.deBarra(ids.nuevo(), zona.id, nombre, reloj.ahora(), actor).also { cuentas.insertar(it) }
+        return Cuenta.deBarra(ids.nuevo(), zona.id, nombre, reloj.ahora(), por ?: actor).also { cuentas.insertar(it) }
     }
 }
