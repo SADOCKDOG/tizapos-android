@@ -219,7 +219,15 @@ private fun Servicio(p: PasoComandera.Inicio, vm: ComanderaViewModel, sala: Sala
         return
     }
     BackHandler { confirmando = true }
-    CuentaMovil(cuenta, id, alPedirVolver = { confirmando = true })
+    // Anulada la cuenta, a la Sala como con el atrás confirmado.
+    CuentaMovil(
+        cuenta, id,
+        alPedirVolver = { confirmando = true },
+        alAnulada = {
+            cuenta.estado.value.cuenta?.let { sala.elegirZona(it.zonaId) }
+            abierta = null
+        },
+    )
     if (confirmando) {
         val v by cuenta.estado.collectAsStateWithLifecycle()
         val sinEnviar = v.cuenta?.lineasSinEnviarDelMovil().orEmpty().size

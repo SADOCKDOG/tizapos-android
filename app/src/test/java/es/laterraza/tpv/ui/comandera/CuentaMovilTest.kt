@@ -1,0 +1,211 @@
+package es.laterraza.tpv.ui.comandera
+
+import android.app.Application
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.FakeCatalogo
+import es.laterraza.tpv.application.pantalla.CartaVigente
+import es.laterraza.tpv.application.pantalla.CasosCuenta
+import es.laterraza.tpv.application.pantalla.GestionCuenta
+import es.laterraza.tpv.application.pantalla.PuertoCuenta
+import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.ui.core.ReglaActividadCompose
+import es.laterraza.tpv.ui.core.ReglaMain
+import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class CuentaMovilTest {
+
+    @get:Rule(order = 0)
+    val main = ReglaMain()
+
+    @get:Rule(order = 1)
+    val actividad = ReglaActividadCompose()
+
+    @get:Rule(order = 2)
+    val compose = createComposeRule()
+
+    /** El Secreto lleva lácteos: su línea y su plato enseñan ⚠. */
+    private val secreto = Ejemplos.SECRETO.copy(alergenos = setOf(Alergeno.LACTEOS))
+    private val e = Escenario(FakeCatalogo(listOf(Ejemplos.CANA, Ejemplos.ENSALADA, secreto)))
+    private val tic = MutableStateFlow(e.reloj.ts)
+
+    /** El estado solo se calcula con alguien mirando: este recolector hace de pantalla. */
+    private val pantalla = CoroutineScope(Dispatchers.Unconfined)
+
+    @After
+    fun cerrarPantalla() = pantalla.cancel()
+
+    /** El puerto de la tablet, con la conexión, el rol y la anulación de la cuenta que pide cada prueba. */
+    private class PuertoMovil(
+        private val base: PuertoCuenta,
+        override val conectado: StateFlow<Boolean>,
+        private val sinPin: Boolean,
+        private val encargado: Boolean,
+    ) : PuertoCuenta by base {
+        val pinesAnularCuenta = mutableListOf<String?>()
+        override fun autorizaSinPin(): Boolean = sinPin
+        override fun observarCarta(): Flow<CartaVigente> = base.observarCarta().map { it.copy(puedeMarcarAgotado = encargado) }
+        override suspend fun anularCuenta(c: Cuenta, motivoId: String, nota: String?, pin: String?): Cuenta {
+            pinesAnularCuenta += pin
+            return c
+        }
+    }
+
+    private lateinit var puerto: PuertoMovil
+    private var anulada = false
+
+    /** Mesa I1 con una Caña marchada y un Secreto en espera, y la Cuenta del móvil en pantalla. */
+    private fun montar(conectado: Boolean = true, sinPin: Boolean = false, encargado: Boolean = false) {
+        val local = PuertoCuentaLocal(
+            e.catalogo, e.cuentas,
+            CasosCuenta(
+                e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
+                e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
+            ),
+            GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
+            tic,
+        )
+        puerto = PuertoMovil(local, MutableStateFlow(conectado), sinPin, encargado)
+        val vm = CuentaViewModel(puerto)
+        pantalla.launch { vm.estado.collect {} }
+        val id = runBlocking { e.abrirMesa(Ejemplos.I1.id, comensales = 2).id }
+        vm.abrir(id)
+        vm.anadir(Ejemplos.CANA.id, "fmt-cana")
+        vm.anadir(secreto.id, "fmt-secreto-racion")
+        vm.enviar()
+        compose.setContent { CuentaMovil(vm, id, alPedirVolver = {}, alAnulada = { anulada = true }) }
+    }
+
+    /**
+     * La pantalla de Robolectric (320×470) deja las últimas filas de la hoja fuera de la ventana, donde
+     * no llega un toque, y con un tamaño de móvil los diálogos con campo de texto no quedan nunca en
+     * reposo: se lanza la acción de pulsar del nodo, la misma que dispara el toque.
+     */
+    private fun SemanticsNodeInteraction.tocar() {
+        performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    private fun abrirHoja() {
+        compose.onNodeWithText("Toca para ver la cuenta").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `la hoja ofrece marchar los Segundos y no ofrece cobrar`() {
+        montar()
+        abrirHoja()
+        compose.onNodeWithText("Marchar Segundos").assertExists()
+        compose.onNodeWithText("⋮ Cuenta").tocar()
+        compose.onNodeWithText("Precuenta").assertExists()
+        compose.onNodeWithText("Anular cuenta").assertExists()
+        compose.onAllNodesWithText("Cobrar", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `tocar una línea enviada abre el diálogo con sus alérgenos`() {
+        montar()
+        abrirHoja()
+        compose.onAllNodesWithContentDescription("Tiene alérgenos").assertCountEquals(1)
+        compose.onNodeWithText("Secreto", substring = true).tocar()
+        compose.onNodeWithText("Alérgenos", substring = true).assertExists()
+        compose.onNodeWithText("Anular").assertExists()
+    }
+
+    @Test
+    fun `con sesión de encargado invitar no pide PIN`() {
+        montar(sinPin = true)
+        abrirHoja()
+        compose.onNodeWithText("Secreto", substring = true).tocar()
+        compose.onNodeWithText("Invitar").tocar()
+        compose.onNodeWithText("Motivo").assertExists()
+        compose.onAllNodesWithText("PIN del encargado", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `un camarero invita con el PIN del encargado`() {
+        montar()
+        abrirHoja()
+        compose.onNodeWithText("Secreto", substring = true).tocar()
+        compose.onNodeWithText("Invitar").tocar()
+        compose.onNodeWithText("PIN del encargado").assertExists()
+    }
+
+    @Test
+    fun `con sesión de encargado anular la cuenta no manda PIN y vuelve a la sala`() {
+        montar(sinPin = true)
+        abrirHoja()
+        compose.onNodeWithText("⋮ Cuenta").tocar()
+        compose.onNodeWithText("Anular cuenta").tocar()
+        compose.onAllNodesWithText("PIN del encargado", substring = true).assertCountEquals(0)
+        compose.onNodeWithText(Ejemplos.ERROR_AL_PEDIR.texto).tocar()
+        compose.onNodeWithText("Anular").tocar()
+        assertEquals(listOf<String?>(null), puerto.pinesAnularCuenta)
+        assertTrue(anulada)
+    }
+
+    @Test
+    fun `sin conexión marchar y el menú de la cuenta salen desactivados`() {
+        montar(conectado = false)
+        abrirHoja()
+        compose.onNodeWithText("Marchar Segundos").assertIsNotEnabled()
+        compose.onNodeWithText("⋮ Cuenta").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `sin conexión los botones de una línea enviada salen desactivados`() {
+        montar(conectado = false)
+        abrirHoja()
+        compose.onNodeWithText("Secreto", substring = true).tocar()
+        compose.onNodeWithText("Anular").assertIsNotEnabled()
+        compose.onNodeWithText("Invitar").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `un camarero no tiene menú de agotados con pulsación larga`() {
+        montar()
+        compose.onNodeWithText("Caña").performTouchInput { longClick() }
+        compose.onAllNodesWithText("Marcar agotado").assertCountEquals(0)
+    }
+
+    @Test
+    fun `un encargado marca agotado con pulsación larga`() {
+        montar(encargado = true)
+        compose.onNodeWithText("Caña").performTouchInput { longClick() }
+        compose.onNodeWithText("Marcar agotado").tocar()
+        assertTrue(e.agotados.todos.value.any { it.productoId == Ejemplos.CANA.id })
+    }
+}

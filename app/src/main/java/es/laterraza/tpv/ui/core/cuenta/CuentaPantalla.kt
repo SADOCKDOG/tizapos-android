@@ -457,7 +457,7 @@ private fun MarcaPendiente(unidades: Int) {
 }
 
 @Composable
-private fun IconoAlergenos() {
+internal fun IconoAlergenos() {
     Icon(
         Icons.Filled.Warning,
         contentDescription = "Tiene alérgenos",

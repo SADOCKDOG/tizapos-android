@@ -171,7 +171,10 @@ fun DialogoCantidad(
     )
 }
 
-/** Lo que se puede hacer con una línea, según su estado. */
+/**
+ * Lo que se puede hacer con una línea, según su estado. Sin [ordenesActivas] (el móvil espera
+ * una orden o no tiene red) los botones que mandan una orden salen desactivados; la nota no.
+ */
 @Composable
 fun DialogoLinea(
     linea: LineaCuenta,
@@ -183,6 +186,7 @@ fun DialogoLinea(
     alInvitar: () -> Unit,
     alAnular: () -> Unit,
     alCerrar: () -> Unit,
+    ordenesActivas: Boolean = true,
 ) {
     var nota by rememberSaveable(linea.id) { mutableStateOf(linea.nota.orEmpty()) }
     AlertDialog(
@@ -218,7 +222,7 @@ fun DialogoLinea(
                         Text("Guardar nota")
                     }
                     if (!linea.esInvitacion) {
-                        OutlinedButton(onClick = alCambiarCantidad, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = alCambiarCantidad, enabled = ordenesActivas, modifier = Modifier.fillMaxWidth()) {
                             Text("Cambiar cantidad")
                         }
                     }
@@ -226,13 +230,13 @@ fun DialogoLinea(
                     linea.nota?.let { Text("Nota: $it") }
                 }
                 if (linea.estado == EstadoLinea.MARCHADA) {
-                    Button(onClick = alServir, modifier = Modifier.fillMaxWidth()) { Text("Servida") }
+                    Button(onClick = alServir, enabled = ordenesActivas, modifier = Modifier.fillMaxWidth()) { Text("Servida") }
                 }
                 if (linea.viva && !linea.esInvitacion) {
-                    OutlinedButton(onClick = alInvitar, modifier = Modifier.fillMaxWidth()) { Text("Invitar") }
+                    OutlinedButton(onClick = alInvitar, enabled = ordenesActivas, modifier = Modifier.fillMaxWidth()) { Text("Invitar") }
                 }
                 if (linea.viva) {
-                    OutlinedButton(onClick = alAnular, modifier = Modifier.fillMaxWidth()) { Text("Anular") }
+                    OutlinedButton(onClick = alAnular, enabled = ordenesActivas, modifier = Modifier.fillMaxWidth()) { Text("Anular") }
                 }
             }
         },
