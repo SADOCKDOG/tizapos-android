@@ -154,6 +154,7 @@ class PuertoCuentaRemoto(
 
     @Volatile private var etag: String? = null
     @Volatile private var ultimaCarta: CartaVigente? = null
+    @Volatile private var ultimaReferencia: Referencia? = null
 
     // Hasta que llega la primera carta se reintenta cada [cadaMs]; después, cada [cartaCadaMs].
     private val carta: Flow<CartaVigente> = sondeo({ if (ultimaCarta == null) cadaMs else cartaCadaMs }) {
@@ -252,13 +253,15 @@ class PuertoCuentaRemoto(
     override fun observarRechazos(): Flow<Map<String, String>> = _rechazos.asStateFlow()
 
     /**
-     * Los pases salen de la sala de la caja. Nunca lanza: sin red o sin sesión reintenta cada [cadaMs]
-     * hasta que llega (una sesión perdida ya se avisa por `sr.llamar`/`alPerder`) y se puede cancelar.
+     * Los pases salen de la sala de la caja. Nunca lanza: con una referencia ya guardada la devuelve al
+     * momento, sin esperar a la red; la primera vez, sin red o sin sesión, reintenta cada [cadaMs] hasta
+     * que llega (una sesión perdida ya se avisa por `sr.llamar`/`alPerder`) y se puede cancelar.
      */
     override suspend fun referencia(): Referencia {
+        ultimaReferencia?.let { return it }
         while (true) {
             try {
-                return Referencia(emptyList(), sr.llamar { sala(it) }.pasesPorId())
+                return Referencia(emptyList(), sr.llamar { sala(it) }.pasesPorId()).also { ultimaReferencia = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

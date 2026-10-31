@@ -44,10 +44,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -119,14 +118,23 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
     private val cuentaId = MutableStateFlow<String?>(null)
 
     /**
-     * Motivos y pases no cambian durante el servicio: se leen una vez. Si el puerto falla, la
-     * cuenta se carga igualmente sin ellos: un fallo de una fuente no puede cerrar la app.
+     * Motivos y pases no cambian durante el servicio: se piden una sola vez por ViewModel y se guardan,
+     * así volver a suscribirse (la pantalla se reanuda) no vuelve a esperar a la red. Si el puerto falla,
+     * la cuenta se carga igualmente sin ellos: un fallo de una fuente no puede cerrar la app.
      */
-    private val referencia = flow { emit(puerto.referencia()) }
-        .catch { e ->
-            if (e is CancellationException) throw e
-            emit(Referencia(emptyList(), emptyMap()))
+    private val referencia = MutableStateFlow<Referencia?>(null)
+
+    init {
+        viewModelScope.launch {
+            referencia.value = try {
+                puerto.referencia()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Referencia(emptyList(), emptyMap())
+            }
         }
+    }
 
     /** Solo se observa mientras la pantalla lo recoge (la comandera sondea la caja con la Cuenta a la vista). */
     val estado: StateFlow<VistaCuenta> = cuentaId.flatMapLatest { id ->
@@ -137,7 +145,7 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
                 puerto.observarCuenta(id),
                 puerto.observarCarta(),
                 puerto.observarSala(),
-                referencia,
+                referencia.filterNotNull(),
                 puerto.observarRechazos(),
             ) { cuenta, v, sala, ref, rechazos ->
                 VistaCuenta(

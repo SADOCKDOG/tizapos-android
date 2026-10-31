@@ -24,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -364,6 +366,31 @@ class CuentaViewModelTest {
         assertEquals("Mesa I1", v.titulo)
         assertTrue(v.pases.isEmpty())
         assertTrue(v.motivos.isEmpty())
+    }
+
+    @Test
+    fun `sin red lo añadido se ve al momento aunque la referencia ya no vuelva`() = runTest {
+        val id = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id
+        var llamadas = 0
+        val sinRed = object : PuertoCuenta by puertoLocal {
+            override suspend fun referencia(): Referencia {
+                if (++llamadas >= 2) CompletableDeferred<Unit>().await()
+                return puertoLocal.referencia()
+            }
+        }
+        val v = CuentaViewModel(sinRed)
+        val primera = pantalla.launch { v.estado.collect {} }
+        v.abrir(id)
+        assertTrue(v.estado.value.cargada)
+        primera.cancel()
+        advanceTimeBy(6_000)
+        runCurrent()
+        pantalla.launch { v.estado.collect {} }
+
+        v.anadir(Ejemplos.CANA.id, "fmt-cana")
+
+        assertEquals(1, v.estado.value.cuenta!!.lineas.size)
+        assertEquals(1, llamadas)
     }
 
     // El estado del envío desde el móvil (ventana «Enviando…»).

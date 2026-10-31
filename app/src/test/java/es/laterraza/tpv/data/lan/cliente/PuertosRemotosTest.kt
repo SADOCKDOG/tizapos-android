@@ -285,6 +285,17 @@ class PuertosRemotosTest {
     }
 
     @Test
+    fun `con una referencia ya guardada, sin red devuelve la guardada al momento`() = runTest {
+        val p = puertoCuenta()
+        val buena = p.referencia()
+        core.fallo = ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+        val antes = testScheduler.currentTime
+        val otra = p.referencia()
+        assertEquals(buena.pases, otra.pases)
+        assertEquals(antes, testScheduler.currentTime)
+    }
+
+    @Test
     fun `un valor desconocido de la caja no corta el sondeo y se queda la última cuenta buena`() = runTest {
         val c = e.abrirMesa(Ejemplos.I1.id, 2)
         val p = puertoCuenta()
