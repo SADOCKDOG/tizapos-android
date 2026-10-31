@@ -70,6 +70,7 @@ class PuertosRemotosTest {
         /** Error que lanza la orden de ese nombre ("marchar", "anularLinea"...). */
         val errorEn = mutableMapOf<String, ErrorComandera>()
         var sinRed = false
+        var noModificada = false
         var pasesExtra: Map<String, Pase> = emptyMap()
         val ordenes = mutableListOf<String>()
         val agotadosPedidos = mutableListOf<Pair<String, Boolean>>()
@@ -109,6 +110,8 @@ class PuertosRemotosTest {
         override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta {
             val v = cartaVigente(e.catalogo.observarCarta().first(), Franja.FUERA_DE_SERVICIO.copy(conCocina = true), e.catalogo.puestos(), emptySet(), false)
             cartasPedidas++
+            // La caja contesta 304: la carta no ha cambiado desde ese etag.
+            if (noModificada && etag != null) return CartaRespuesta(etag, null)
             if (fallosDeCarta > 0) {
                 fallosDeCarta--
                 throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
@@ -509,6 +512,36 @@ class PuertosRemotosTest {
         val p = puertoCuenta()
         assertTrue(p.autorizaSinPin())
         assertTrue(p.observarCarta().first { it != CartaVigente.VACIA }.puedeMarcarAgotado)
+    }
+
+    /** Recibe la carta con el rol [antes], cambia la sesión a [despues] y la siguiente vuelta del sondeo es un 304. */
+    private fun kotlinx.coroutines.test.TestScope.cartaTrasCambioDeRol(antes: String, despues: String): Pair<CartaVigente, CartaVigente> {
+        sesion = sesion.copy(rol = antes)
+        val p = puertoCuenta()
+        val vistas = mutableListOf<CartaVigente>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.observarCarta().collect { vistas += it } }
+        runCurrent()
+        val primera = vistas.last { it != CartaVigente.VACIA }
+        val pedidas = core.cartasPedidas
+        sesion = sesion.copy(rol = despues)
+        core.noModificada = true
+        advanceTimeBy(60_001); runCurrent()
+        assertTrue("hubo otra vuelta del sondeo", core.cartasPedidas > pedidas)
+        return primera to vistas.last()
+    }
+
+    @Test
+    fun `un camarero que entra tras el encargado no hereda el permiso de agotados aunque la carta sea 304`() = runTest {
+        val (antes, ahora) = cartaTrasCambioDeRol("ENCARGADO", "CAMARERO")
+        assertTrue(antes.puedeMarcarAgotado)
+        assertFalse(ahora.puedeMarcarAgotado)
+    }
+
+    @Test
+    fun `un encargado que entra tras un camarero gana el permiso de agotados aunque la carta sea 304`() = runTest {
+        val (antes, ahora) = cartaTrasCambioDeRol("CAMARERO", "ENCARGADO")
+        assertFalse(antes.puedeMarcarAgotado)
+        assertTrue(ahora.puedeMarcarAgotado)
     }
 
     @Test

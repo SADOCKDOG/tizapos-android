@@ -176,8 +176,7 @@ class PuertoCuentaRemoto(
     private val carta: Flow<CartaVigente> = sondeo({ if (ultimaCarta == null) cadaMs else cartaCadaMs }) {
         val r = sr.llamar { carta(it, if (ultimaCarta == null) null else etag) }
         etag = r.etag
-        // En el móvil, marcar agotados depende del rol de la sesión, que lo decide la caja.
-        r.carta?.aDominio()?.copy(puedeMarcarAgotado = sr.esEncargado())?.also { ultimaCarta = it } ?: ultimaCarta ?: CartaVigente.VACIA
+        r.carta?.aDominio()?.also { ultimaCarta = it } ?: ultimaCarta ?: CartaVigente.VACIA
     }.shareIn(alcance, SharingStarted.WhileSubscribed(0), replay = 1)
 
     /** Un agotado marcado o quitado desde este móvil: se ve al momento, sin esperar al siguiente sondeo. */
@@ -270,8 +269,14 @@ class PuertoCuentaRemoto(
     }
 
     override fun observarSala(): Flow<PlanoSala> = flowOf(PlanoSala(emptyList(), emptyList()))
-    // Lo repetido por el sondeo puede ser anterior a un agotado de este móvil: se emite la última conocida.
-    override fun observarCarta(): Flow<CartaVigente> = merge(carta, cartaLocal).map { ultimaCarta ?: it }
+    /**
+     * Lo repetido por el sondeo puede ser anterior a un agotado de este móvil: se emite la última conocida.
+     * El permiso de marcar agotados es el rol de la sesión de ahora (lo decide la caja) y se aplica al leer:
+     * el puerto vive lo que la Activity y la carta guardada (con su etag) sobrevive a un cambio de sesión.
+     */
+    override fun observarCarta(): Flow<CartaVigente> = merge(carta, cartaLocal).map { v ->
+        (ultimaCarta ?: v).let { if (it == CartaVigente.VACIA) it else it.copy(puedeMarcarAgotado = sr.esEncargado()) }
+    }
     override fun observarRechazos(): Flow<Map<String, String>> = _rechazos.asStateFlow()
     override val conectado: StateFlow<Boolean> = sr.conectado
     override fun autorizaSinPin(): Boolean = sr.esEncargado()
