@@ -11,9 +11,11 @@ import es.laterraza.tpv.application.lan.sha256
 import es.laterraza.tpv.application.lan.ValidarSesion
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
 import es.laterraza.tpv.application.personal.EmpleadosRepository
+import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.personal.Dispositivo
+import es.laterraza.tpv.domain.personal.RolEmpleado
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -55,6 +57,11 @@ class CasosLan @Inject constructor(
     val comanda: CasosComanda,
 ) {
     suspend fun nombreDe(empleadoId: String): String = repoEmpleados.empleado(empleadoId)?.nombre ?: empleadoId
+
+    suspend fun esEncargado(id: String): Boolean = repoEmpleados.empleado(id)?.rol == RolEmpleado.ENCARGADO
+
+    /** El id del empleado si es encargado: autoriza él mismo sin PIN (spec de la entrega 3, §3.2). */
+    suspend fun encargadoDe(actor: Actor): String? = actor.empleadoId.takeIf { esEncargado(it) }
 }
 
 /** Las peticiones de la API local son diminutas; más de esto no es de una comandera. */
@@ -80,22 +87,35 @@ private val BLOQUEADO = HttpStatusCode(423, "Locked")
 private data class Respuesta(val codigo: HttpStatusCode, val dto: ErrorDto)
 
 private fun respuestaDe(e: Throwable): Respuesta {
-    fun r(codigo: HttpStatusCode, error: String, mensaje: String, lineaId: String? = null) = Respuesta(codigo, ErrorDto(error, mensaje, lineaId = lineaId))
+    fun r(codigo: HttpStatusCode, error: String, mensaje: String, lineaId: String? = null, esperaMs: Long? = null) =
+        Respuesta(codigo, ErrorDto(error, mensaje, lineaId = lineaId, esperaMs = esperaMs))
     return when (e) {
         is ErrorLan.DispositivoRevocado -> r(HttpStatusCode.Unauthorized, "revocado", e.message.orEmpty())
         is ErrorLan.SesionCaducada -> r(HttpStatusCode.Unauthorized, "sesion", e.message.orEmpty())
         is ErrorLan.CodigoCaducado -> r(HttpStatusCode.Gone, "caducado", e.message.orEmpty())
-        is ErrorCuenta.PinBloqueado -> r(BLOQUEADO, "bloqueado", e.message.orEmpty())
+        is ErrorCuenta.PinBloqueado -> r(BLOQUEADO, "bloqueado", e.message.orEmpty(), esperaMs = e.esperaMs)
         is ErrorCuenta.PinIncorrecto -> r(HttpStatusCode.Forbidden, "pin", e.message.orEmpty())
         is ErrorCuenta.NoEncontrado -> r(HttpStatusCode.NotFound, "no_encontrado", e.message.orEmpty())
         is ErrorCuenta.DatosNoValidos -> r(HttpStatusCode.BadRequest, "datos", e.errores.joinToString(". ") { it.texto })
         is ErrorCuenta.CuentaCerrada -> r(HttpStatusCode.Conflict, "cuenta_cerrada", e.message.orEmpty())
         is ErrorCuenta.LineaNoDisponible -> r(HttpStatusCode.Conflict, "no_disponible", e.message.orEmpty(), lineaId = e.lineaId)
+        is ErrorCuenta.CuentaModificada -> r(HttpStatusCode.Conflict, "cuenta_cambiada", e.message.orEmpty())
+        is ErrorCuenta.PinNecesario -> r(HttpStatusCode.Forbidden, "pin_necesario", e.message.orEmpty())
+        is ErrorCuenta.PinSinCrear -> r(HttpStatusCode.Conflict, "pin_sin_crear", e.message.orEmpty())
+        is ErrorCuenta.SinPermiso -> r(HttpStatusCode.Forbidden, "sin_permiso", e.message.orEmpty())
         is ErrorCuenta -> r(HttpStatusCode.Conflict, "conflicto", e.message.orEmpty())
         is CuerpoDemasiadoGrande -> r(HttpStatusCode.PayloadTooLarge, "peticion", "Petición demasiado grande")
         is BadRequestException, is ContentTransformationException, is SerializationException ->
             r(HttpStatusCode.BadRequest, "peticion", "Petición no válida")
         else -> r(HttpStatusCode.InternalServerError, "interno", "Error en la caja: inténtalo de nuevo")
+    }
+}
+
+private const val NOTA_MAXIMA = 140
+
+private fun exigirNota(nota: String?) {
+    if (nota != null && nota.length > NOTA_MAXIMA) {
+        throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("nota", "Como mucho 140 letras")))
     }
 }
 
@@ -150,7 +170,8 @@ fun Application.moduloLan(casos: CasosLan) {
                 val d = call.dispositivo(casos)
                 val p = call.recibir<PedirSesionDto>()
                 val s = casos.abrirSesion(d, p.empleadoId, p.pin)
-                call.respond(SesionDto(s.token, s.empleadoId, casos.nombreDe(s.empleadoId), s.expiraTs))
+                val rol = if (casos.esEncargado(s.empleadoId)) "ENCARGADO" else "CAMARERO"
+                call.respond(SesionDto(s.token, s.empleadoId, casos.nombreDe(s.empleadoId), s.expiraTs, rol))
             }
             delete("/session") {
                 val d = call.dispositivo(casos)
@@ -204,6 +225,67 @@ fun Application.moduloLan(casos: CasosLan) {
                 val p = call.recibir<EnviarDto>(LIMITE_CUERPO_ENVIO)
                 val c = casos.comanda.enviar(call.parameters["id"].orEmpty(), p.lineas.map { it.aDominio() }, actor)
                 call.respond(c.aDto())
+            }
+            post("/barra/abrir") {
+                val actor = call.actor(casos)
+                val p = call.recibir<AbrirBarraDto>(LIMITE_CUERPO_ENVIO)
+                call.respond(casos.comanda.abrirBarra(p.nombre, por = actor).aDto())
+            }
+            post("/cuentas/{id}/marchar") {
+                val actor = call.actor(casos)
+                val p = call.recibir<MarcharDto>(LIMITE_CUERPO_ENVIO)
+                call.respond(casos.comanda.marchar(call.parameters["id"].orEmpty(), p.version, p.paseId, por = actor).aDto())
+            }
+            post("/cuentas/{id}/precuenta") {
+                val actor = call.actor(casos)
+                val p = call.recibir<VersionDto>(LIMITE_CUERPO_ENVIO)
+                call.respond(casos.comanda.precuenta(call.parameters["id"].orEmpty(), p.version, por = actor).cuenta.aDto())
+            }
+            post("/cuentas/{id}/lineas/{lineaId}/servir") {
+                call.actor(casos)
+                val p = call.recibir<VersionDto>(LIMITE_CUERPO_ENVIO)
+                call.respond(casos.comanda.servir(call.parameters["id"].orEmpty(), p.version, call.parameters["lineaId"].orEmpty()).aDto())
+            }
+            post("/cuentas/{id}/lineas/{lineaId}/anular") {
+                val actor = call.actor(casos)
+                val p = call.recibir<AnularDto>(LIMITE_CUERPO_ENVIO)
+                exigirNota(p.nota)
+                val c = casos.comanda.anularLinea(
+                    call.parameters["id"].orEmpty(), p.version, call.parameters["lineaId"].orEmpty(),
+                    p.motivoId, p.nota, p.pin, por = actor, encargado = casos.encargadoDe(actor),
+                )
+                call.respond(c.aDto())
+            }
+            post("/cuentas/{id}/lineas/{lineaId}/invitar") {
+                val actor = call.actor(casos)
+                val p = call.recibir<InvitarDto>(LIMITE_CUERPO_ENVIO)
+                val c = casos.comanda.invitar(
+                    call.parameters["id"].orEmpty(), p.version, call.parameters["lineaId"].orEmpty(),
+                    p.motivo, p.pin, por = actor, encargado = casos.encargadoDe(actor),
+                )
+                call.respond(c.aDto())
+            }
+            post("/cuentas/{id}/anular") {
+                val actor = call.actor(casos)
+                val p = call.recibir<AnularDto>(LIMITE_CUERPO_ENVIO)
+                exigirNota(p.nota)
+                val c = casos.comanda.anularCuenta(
+                    call.parameters["id"].orEmpty(), p.version, p.motivoId, p.nota, p.pin,
+                    por = actor, encargado = casos.encargadoDe(actor),
+                )
+                call.respond(c.aDto())
+            }
+            post("/productos/{id}/agotado") {
+                val actor = call.actor(casos)
+                val id = call.parameters["id"].orEmpty()
+                casos.comanda.marcarAgotado(id, casos.comanda.nombrePlato(id), por = actor, esEncargado = casos.esEncargado(actor.empleadoId))
+                call.respond(OkDto())
+            }
+            delete("/productos/{id}/agotado") {
+                val actor = call.actor(casos)
+                val id = call.parameters["id"].orEmpty()
+                casos.comanda.quitarAgotado(id, casos.comanda.nombrePlato(id), por = actor, esEncargado = casos.esEncargado(actor.empleadoId))
+                call.respond(OkDto())
             }
         }
     }

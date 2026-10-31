@@ -87,3 +87,19 @@ import kotlinx.serialization.Serializable
 @Serializable data class LineaBorradorDto(val id: String, val productoId: String, val formatoId: String, val cantidad: Int, val nota: String? = null)
 
 @Serializable data class EnviarDto(val lineas: List<LineaBorradorDto>)
+
+// Las órdenes del móvil sobre la cuenta (spec de la entrega 3). El PIN va solo en el cuerpo y nunca en `toString()`.
+
+@Serializable data class AbrirBarraDto(val nombre: String)
+
+@Serializable data class VersionDto(val version: Long)
+
+@Serializable data class MarcharDto(val version: Long, val paseId: String)
+
+@Serializable data class AnularDto(val version: Long, val motivoId: String, val nota: String? = null, val pin: String? = null) {
+    override fun toString() = "AnularDto(version=$version, motivoId=$motivoId, nota=$nota, pin=***)"
+}
+
+@Serializable data class InvitarDto(val version: Long, val motivo: String, val pin: String? = null) {
+    override fun toString() = "InvitarDto(version=$version, motivo=$motivo, pin=***)"
+}
