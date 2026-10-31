@@ -88,7 +88,7 @@ internal fun HojaCuentaMovil(
                             alQuitar = { alQuitar(l.id) },
                         )
                     } else if (l.estado == EstadoLinea.PENDIENTE) {
-                        FilaLineaEnLaCaja(l)
+                        FilaLineaEnLaCaja(l, conAlergenos = v.alergenosDe(l).isNotEmpty())
                     } else {
                         FilaLineaEnviada(l, conAlergenos = v.alergenosDe(l).isNotEmpty(), alTocar = { alTocarEnviada(l) })
                     }
@@ -148,9 +148,12 @@ private fun FilaLineaMovil(l: LineaCuenta, rechazo: String?, alMenos: () -> Unit
  * (la caja la rechazaría), así que sale de solo lectura.
  */
 @Composable
-private fun FilaLineaEnLaCaja(l: LineaCuenta) {
+private fun FilaLineaEnLaCaja(l: LineaCuenta, conAlergenos: Boolean) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(textoLinea(l), style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(textoLinea(l), style = MaterialTheme.typography.titleMedium)
+            if (conAlergenos) IconoAlergenos()
+        }
         Text(
             listOfNotNull("Sin enviar (en la caja)", l.nota).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,

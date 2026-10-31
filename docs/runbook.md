@@ -152,7 +152,7 @@ varios fallos seguidos, bloquea la espera unos minutos.
 
 Sin red entre el móvil y la caja, **marchar, precuenta, servir, anular, invitar y la
 cuenta de barra no funcionan** (salen desactivados). **Añadir platos sí**: se guardan en
-el móvil y se envían al volver la conexión.
+el móvil, pero no se envían solos: al volver la conexión hay que pulsar **«Enviar»**.
 
 ### La cuenta ha cambiado desde otro sitio
 

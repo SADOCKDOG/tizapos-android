@@ -97,7 +97,7 @@ class CuentaMovilTest {
     private var anulada = false
 
     /** Mesa I1 con una Caña marchada y un Secreto en espera, y la Cuenta del móvil en pantalla. */
-    private fun montar(conectado: Boolean = true, sinPin: Boolean = false, encargado: Boolean = false, sinEnviarEnCaja: Int = 0) {
+    private fun montar(conectado: Boolean = true, sinPin: Boolean = false, encargado: Boolean = false, sinEnviarEnCaja: Int = 0, platoDeLaCaja: Pair<String, String> = Ejemplos.ENSALADA.id to "fmt-ensalada") {
         val local = PuertoCuentaLocal(
             e.catalogo, e.cuentas,
             CasosCuenta(
@@ -116,7 +116,7 @@ class CuentaMovilTest {
         vm.anadir(secreto.id, "fmt-secreto-racion")
         vm.enviar()
         // Líneas pedidas en la caja (actor «core») que siguen sin enviar.
-        repeat(sinEnviarEnCaja) { vm.anadir(Ejemplos.ENSALADA.id, "fmt-ensalada") }
+        repeat(sinEnviarEnCaja) { vm.anadir(platoDeLaCaja.first, platoDeLaCaja.second) }
         compose.setContent { CuentaMovil(vm, id, alPedirVolver = {}, alAnulada = { anulada = true }) }
     }
 
@@ -228,6 +228,14 @@ class CuentaMovilTest {
         compose.onAllNodesWithText("Nota").assertCountEquals(0)
         compose.onAllNodesWithText("Quitar").assertCountEquals(0)
         compose.onNodeWithText("Ensalada", substring = true).assertHasNoClickAction()
+    }
+
+    @Test
+    fun `una línea sin enviar de la caja con alérgenos enseña el aviso`() {
+        montar(sinEnviarEnCaja = 1, platoDeLaCaja = secreto.id to "fmt-secreto-racion")
+        abrirHoja()
+        // La del Secreto enviado y la del Secreto pedido en la caja.
+        compose.onAllNodesWithContentDescription("Tiene alérgenos").assertCountEquals(2)
     }
 
     @Test

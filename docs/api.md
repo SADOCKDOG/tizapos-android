@@ -141,8 +141,8 @@ cada 60 s con `If-None-Match`.
 
 ## Rutas de la entrega 3 (resto de órdenes)
 
-Piden dispositivo **y** sesión, como las de la entrega 2. Todas aceptan cuerpo de hasta
-**32 KiB**. El actor es el empleado de la sesión; el rol (encargado o camarero) lo decide
+Piden dispositivo **y** sesión, como las de la entrega 2. Las que llevan cuerpo aceptan hasta
+**32 KiB**; las dos de agotados no leen ninguno, así que el tope no les afecta. El actor es el empleado de la sesión; el rol (encargado o camarero) lo decide
 la caja por esa sesión, nunca un campo del móvil. Las órdenes sobre una cuenta llevan la
 `version` que el móvil ha visto: si la cuenta ha cambiado desde entonces, responden **409
 `cuenta_cambiada`** y no hacen nada. Todas devuelven la cuenta resultante, salvo las dos
@@ -211,7 +211,7 @@ El `mensaje` es texto para mostrar; la comandera decide por `error`.
 | 409 | `cuenta_cerrada` | La cuenta ya no admite líneas (cobrada, anulada…) |
 | 409 | `no_disponible` | Un plato del pedido ya no se puede pedir, o su línea ya está en otra cuenta; el cuerpo lleva `lineaId` |
 | 410 | `caducado` | Código del QR caducado o ya usado |
-| 413 | `peticion` | Cuerpo de más de 4 KiB (32 KiB en `POST /cuentas/{id}/enviar` y en las rutas de la entrega 3) |
+| 413 | `peticion` | Cuerpo de más de 4 KiB (32 KiB en `POST /cuentas/{id}/enviar` y en las rutas de la entrega 3 que llevan cuerpo) |
 | 423 | `bloqueado` | Demasiados intentos de PIN; el cuerpo lleva `esperaMs`, lo que falta para poder probar otra vez |
 | 500 | `interno` | Fallo inesperado en el Core |
 
