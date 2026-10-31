@@ -306,9 +306,15 @@ fun DialogoAnular(
     )
 }
 
-/** Invitar pide siempre el PIN del encargado. */
+/** Invitar pide el PIN del encargado, salvo que quien invita ya sea encargado ([pidePin] falso: se entrega `pin = null`). */
 @Composable
-fun DialogoInvitar(linea: LineaCuenta, errorPin: String?, alInvitar: (motivo: String, pin: String) -> Unit, alCancelar: () -> Unit) {
+fun DialogoInvitar(
+    linea: LineaCuenta,
+    pidePin: Boolean = true,
+    errorPin: String?,
+    alInvitar: (motivo: String, pin: String?) -> Unit,
+    alCancelar: () -> Unit,
+) {
     var motivo by rememberSaveable { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
@@ -326,11 +332,14 @@ fun DialogoInvitar(linea: LineaCuenta, errorPin: String?, alInvitar: (motivo: St
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                CampoPinEncargado(pin, errorPin) { pin = it }
+                if (pidePin) CampoPinEncargado(pin, errorPin) { pin = it }
             }
         },
         confirmButton = {
-            TextButton(onClick = { alInvitar(motivo, pin) }, enabled = pin.length >= ReglasPin.MINIMO) { Text("Invitar") }
+            TextButton(
+                onClick = { alInvitar(motivo, if (pidePin) pin else null) },
+                enabled = !pidePin || pin.length >= ReglasPin.MINIMO,
+            ) { Text("Invitar") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
     )

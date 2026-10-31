@@ -241,14 +241,21 @@ internal fun TarjetaMesa(m: MesaEnSala, aviso: AvisoEspera?, ahora: Long, alToca
 }
 
 @Composable
-private fun ListaBarra(cuentas: List<Cuenta>, pases: Map<String, Pase>, ahora: Long, alAbrir: (String) -> Unit, alNueva: () -> Unit) {
+internal fun ListaBarra(
+    cuentas: List<Cuenta>,
+    pases: Map<String, Pase>,
+    ahora: Long,
+    alAbrir: (String) -> Unit,
+    alNueva: () -> Unit,
+    nuevaActiva: Boolean = true,
+) {
     LazyColumn(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         item {
-            Button(onClick = alNueva, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("+ Nueva cuenta") }
+            Button(onClick = alNueva, enabled = nuevaActiva, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("+ Nueva cuenta") }
         }
         items(cuentas, key = { it.id }) { c ->
             val aviso = c.avisoEspera(pases, ahora)
@@ -322,7 +329,7 @@ internal fun DialogoComensales(mesa: String, alElegir: (Int?) -> Unit, alCancela
 }
 
 @Composable
-private fun DialogoNombre(alAceptar: (String) -> Unit, alCancelar: () -> Unit) {
+internal fun DialogoNombre(alAceptar: (String) -> Unit, alCancelar: () -> Unit) {
     var nombre by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = alCancelar,

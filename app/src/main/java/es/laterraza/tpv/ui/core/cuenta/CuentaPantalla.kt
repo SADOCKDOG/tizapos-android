@@ -221,6 +221,7 @@ fun CuentaPantalla(
     invitando?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
         DialogoInvitar(
             linea = l,
+            pidePin = true,
             errorPin = errorPin,
             alInvitar = { motivo, pin -> vm.invitar(l.id, motivo, pin) { invitando = null } },
             alCancelar = {
