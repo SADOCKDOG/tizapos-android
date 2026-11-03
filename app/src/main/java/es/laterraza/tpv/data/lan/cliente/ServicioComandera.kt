@@ -2,6 +2,7 @@ package es.laterraza.tpv.data.lan.cliente
 
 import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.EmpleadosDto
+import es.laterraza.tpv.data.lan.EventoLan
 import es.laterraza.tpv.data.lan.LineaBorradorDto
 import es.laterraza.tpv.data.lan.SalaDto
 import es.laterraza.tpv.data.lan.SesionDto
@@ -9,6 +10,9 @@ import es.laterraza.tpv.data.lan.YoDto
 import es.laterraza.tpv.domain.lan.DatosQr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 
 /** Lo que la comandera pide al Core. El ViewModel solo conoce esto. */
@@ -29,6 +33,9 @@ interface ServicioComandera {
 
     /** El id de este móvil en la caja, o null si no está emparejado. Lee el almacén: E/S. */
     fun dispositivoId(): String?
+
+    /** El canal de eventos: frío, conecta al recogerlo y lanza [ErrorComandera] al cortarse. */
+    fun eventos(s: SesionDto): Flow<EventoLan>
     suspend fun sala(s: SesionDto): SalaDto
     suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta
     suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto
@@ -117,6 +124,11 @@ class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComa
         }
     } else {
         null
+    }
+
+    override fun eventos(s: SesionDto): Flow<EventoLan> = flow {
+        val d = datosIO()
+        emitAll(clienteDe(d).eventos(d.token, s.token))
     }
 
     override suspend fun sala(s: SesionDto): SalaDto = datosIO().let { clienteDe(it).sala(it.token, s.token) }

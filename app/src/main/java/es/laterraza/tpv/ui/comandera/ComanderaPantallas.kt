@@ -26,6 +26,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,10 +39,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import es.laterraza.tpv.data.lan.cliente.CanalEventos
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.lan.huellaCorta
 import es.laterraza.tpv.ui.core.MostrarMensaje
@@ -49,7 +54,7 @@ import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
 
 @Composable
-fun ComanderaRaiz(vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaViewModel) {
+fun ComanderaRaiz(vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaViewModel, canal: CanalEventos) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
@@ -80,7 +85,7 @@ fun ComanderaRaiz(vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaVie
                     if (p.reintentando) "Sin conexión con la caja. Reintentando…" else "Esperando a que el encargado acepte en la caja…",
                 )
                 is PasoComandera.QuienEres -> QuienEres(p, vm)
-                is PasoComandera.Inicio -> Servicio(p, vm, sala, cuenta, avisos)
+                is PasoComandera.Inicio -> Servicio(p, vm, sala, cuenta, canal, avisos)
             }
         }
     }
@@ -210,7 +215,10 @@ private fun QuienEres(p: PasoComandera.QuienEres, vm: ComanderaViewModel) {
 
 /** Ya identificado: la Sala y, al tocar una mesa, su Cuenta (spec de la entrega 2, §6). */
 @Composable
-private fun Servicio(p: PasoComandera.Inicio, vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaViewModel, avisos: SnackbarHostState) {
+private fun Servicio(p: PasoComandera.Inicio, vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaViewModel, canal: CanalEventos, avisos: SnackbarHostState) {
+    // El canal vive lo que la app en primer plano; al volver, reconecta y relee.
+    val ciclo = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(p.sesion.token) { ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) { canal.ejecutar() } }
     var abierta by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmando by rememberSaveable { mutableStateOf(false) }
     val id = abierta

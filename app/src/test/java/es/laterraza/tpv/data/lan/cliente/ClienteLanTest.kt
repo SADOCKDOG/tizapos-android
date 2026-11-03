@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.lan.sha256
 import es.laterraza.tpv.data.lan.AlmacenClaveCertificado
 import es.laterraza.tpv.data.lan.casosLanDe
 import es.laterraza.tpv.data.lan.CertificadoLan
+import es.laterraza.tpv.data.lan.EventoLan
 import es.laterraza.tpv.data.lan.ServidorLan
 import es.laterraza.tpv.data.lan.moduloLan
 import es.laterraza.tpv.domain.Ejemplos
@@ -13,9 +14,13 @@ import es.laterraza.tpv.domain.personal.Dispositivo
 import java.io.File
 import java.net.ServerSocket
 import io.ktor.http.ContentType
+import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -137,5 +142,75 @@ class ClienteLanTest {
         } finally {
             raro.detener()
         }
+    }
+
+    /** Una caja cuyo canal hace lo que diga [canal]. */
+    private fun cajaConCanal(canal: suspend (suspend (String) -> Unit) -> Unit): Pair<ServidorLan, Int> {
+        val otro = ServerSocket(0).use { it.localPort }
+        val caja = ServidorLan(certificados)
+        caja.arrancar(otro) {
+            routing {
+                get("/lan/v1/eventos") {
+                    call.respondBytesWriter(contentType = ContentType.Text.EventStream) {
+                        canal { texto ->
+                            writeStringUtf8(texto)
+                            flush()
+                        }
+                    }
+                }
+            }
+        }
+        return caja to otro
+    }
+
+    @Test
+    fun `el canal avisa con el primer latido, sin esperar a que acabe la respuesta`() = runTest {
+        val (caja, otro) = cajaConCanal { escribir ->
+            escribir(": latido\n\n")
+            awaitCancellation()
+        }
+        try {
+            val primero = ClienteLan("127.0.0.1", otro, huella).eventos("token-1", "ses").first()
+            assertEquals(EventoLan("abierto"), primero)
+        } finally {
+            caja.detener()
+        }
+    }
+
+    @Test
+    fun `el canal trae los eventos, y el fin de la respuesta es un corte`() = runTest {
+        val (caja, otro) = cajaConCanal { escribir ->
+            escribir(": latido\n\n")
+            escribir("data: {\"tipo\":\"cuenta\",\"id\":\"c1\"}\n\n")
+            escribir(": latido\n\n")
+            escribir("data: {\"tipo\":\"sala\"}\n\n")
+        }
+        try {
+            val vistos = mutableListOf<EventoLan>()
+            val err = runCatching { ClienteLan("127.0.0.1", otro, huella).eventos("token-1", "ses").collect { vistos += it } }.exceptionOrNull() as ErrorComandera
+            assertEquals(TipoErrorComandera.SIN_CONEXION, err.tipo)
+            assertEquals(listOf(EventoLan("abierto"), EventoLan("cuenta", "c1"), EventoLan("sala")), vistos)
+        } finally {
+            caja.detener()
+        }
+    }
+
+    @Test
+    fun `el canal de la caja real traduce un móvil revocado y una sesión caducada`() = runTest {
+        val revocado = runCatching { cliente().eventos("nadie", "ses").first() }.exceptionOrNull() as ErrorComandera
+        assertEquals(TipoErrorComandera.REVOCADO, revocado.tipo)
+
+        e.dispositivos.insertar(Dispositivo("dev-1", "Móvil", "emp-encargado", Ejemplos.T0), sha256("token-1"))
+        val sesion = runCatching { cliente().eventos("token-1", "no-es").first() }.exceptionOrNull() as ErrorComandera
+        assertEquals(TipoErrorComandera.SESION, sesion.tipo)
+    }
+
+    @Test
+    fun `con otra huella el canal tampoco se conecta, y sin caja es sin conexión`() = runTest {
+        val distinta = runCatching { cliente("0".repeat(64)).eventos("token-1", "ses").first() }.exceptionOrNull() as ErrorComandera
+        assertEquals(TipoErrorComandera.CAJA_DISTINTA, distinta.tipo)
+        servidor.detener()
+        val caida = runCatching { cliente().eventos("token-1", "ses").first() }.exceptionOrNull() as ErrorComandera
+        assertEquals(TipoErrorComandera.SIN_CONEXION, caida.tipo)
     }
 }

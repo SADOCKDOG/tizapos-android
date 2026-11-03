@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.pantalla.PuertoSala
 import es.laterraza.tpv.application.pantalla.Referencia
 import es.laterraza.tpv.data.lan.LineaBorradorDto
 import es.laterraza.tpv.data.lan.CuentaDto
+import es.laterraza.tpv.data.lan.EventoLan
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.aDominio
 import es.laterraza.tpv.data.lan.cuentas
@@ -23,8 +24,11 @@ import es.laterraza.tpv.domain.sala.PlanoSala
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -34,6 +38,8 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -47,11 +53,18 @@ import kotlinx.coroutines.launch
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val DE_LA_CAJA = "Esa línea se pidió en la caja: cámbiala allí"
 private const val RESPUESTA_RARA = "Respuesta no válida de la caja: inténtalo de nuevo"
 private const val SIN_ENVIAR = "Sin conexión con la caja. El pedido sigue guardado en el móvil"
 private const val SIN_RED_ORDEN = "Sin conexión con la caja: inténtalo cuando vuelva"
+
+/** Tras una lectura no se vuelve a leer antes de esto: una ráfaga de eventos no da una lectura por evento. */
+private const val AGRUPAR_MS = 200L
+
+/** Con el canal abierto, el sondeo es solo la red de seguridad. */
+private const val CADA_MS_CON_CANAL = 30_000L
 
 /**
  * La sesión del camarero en la caja. Una sesión caducada o un móvil revocado se avisan con
@@ -94,23 +107,47 @@ class SesionRemota(
     }
 }
 
-/** Repite [pedir] cada [cadaMs] mientras alguien escucha; un fallo de red se salta (la banda la pone la comandera). */
-private fun <T> sondeo(cadaMs: Long, pedir: suspend () -> T): Flow<T> = sondeo({ cadaMs }, pedir)
-
-/** Como [sondeo], pero la espera se decide en cada vuelta (reintento corto hasta que algo llega). */
-private fun <T> sondeo(cadaMs: () -> Long, pedir: suspend () -> T): Flow<T> = flow {
-    while (true) {
-        try {
-            emit(pedir())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Red, sin sesión o una respuesta que no se entiende (un valor que esta versión no conoce):
-            // nada, la última buena se queda y se reintenta en el siguiente ciclo.
+/**
+ * Repite [pedir] mientras alguien escucha; un fallo de red se salta (la banda la pone la comandera).
+ * La espera se decide en cada vuelta y [despertar] la corta. Se escucha sin parar, y no solo durante
+ * la espera: un aviso que llega mientras se lee puede ser posterior a esa lectura, y perderlo dejaría
+ * el dato viejo hasta el siguiente ciclo. Los avisos pendientes se funden en una lectura.
+ */
+private fun <T> sondeo(cadaMs: () -> Long, despertar: Flow<Unit> = emptyFlow(), pedir: suspend () -> T): Flow<T> = flow {
+    coroutineScope {
+        val avisos = Channel<Unit>(Channel.CONFLATED)
+        launch(start = CoroutineStart.UNDISPATCHED) { despertar.collect { avisos.trySend(Unit) } }
+        while (true) {
+            try {
+                emit(pedir())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Red, sin sesión o una respuesta que no se entiende (un valor que esta versión no conoce):
+                // nada, la última buena se queda y se reintenta en el siguiente ciclo.
+            }
+            delay(AGRUPAR_MS)
+            // La ventana de agrupar cuenta dentro de la espera: el ciclo sigue siendo de cadaMs.
+            withTimeoutOrNull((cadaMs() - AGRUPAR_MS).coerceAtLeast(0)) { avisos.receive() }
+            // Lo que ya ha llegado queda cubierto por la lectura que va a empezar.
+            avisos.tryReceive()
         }
-        delay(cadaMs())
     }
 }
+
+/** La espera del sondeo: larga solo si el canal está abierto ahora. */
+private fun CanalEventos?.espera(sinCanalMs: Long): Long = if (this?.abierto?.value == true) CADA_MS_CON_CANAL else sinCanalMs
+
+/** Avisa con los eventos que [interesa] y con [CanalEventos.TODO]. */
+private fun CanalEventos?.avisos(interesa: (EventoLan) -> Boolean): Flow<Unit> =
+    this?.cambios?.filter { it == CanalEventos.TODO || interesa(it) }?.map { } ?: emptyFlow()
+
+/**
+ * Como [avisos], y además al cortarse el canal: el sondeo no se queda en la espera larga que
+ * empezó con él abierto, y la lectura dice enseguida si la caja sigue ahí.
+ */
+private fun CanalEventos?.avisosYCortes(interesa: (EventoLan) -> Boolean): Flow<Unit> =
+    merge(avisos(interesa), this?.abierto?.drop(1)?.filter { !it }?.map { } ?: emptyFlow())
 
 /** La sala ya traducida: el mapeo va dentro del sondeo para que una respuesta rara se salte como un fallo de red. */
 private class SalaLeida(val plano: PlanoSala, val abiertas: List<Cuenta>, val pases: Map<String, Pase>)
@@ -124,9 +161,14 @@ private fun CuentaDto.dominioSeguro(): Cuenta = try {
     throw ErrorCuenta.TransicionInvalida(RESPUESTA_RARA)
 }
 
-class PuertoSalaRemoto(private val sr: SesionRemota, alcance: CoroutineScope, cadaMs: Long = 5_000) : PuertoSala {
+class PuertoSalaRemoto(
+    private val sr: SesionRemota,
+    alcance: CoroutineScope,
+    cadaMs: Long = 5_000,
+    canal: CanalEventos? = null,
+) : PuertoSala {
 
-    private val sala: Flow<SalaLeida> = sondeo(cadaMs) {
+    private val sala: Flow<SalaLeida> = sondeo({ canal.espera(cadaMs) }, canal.avisosYCortes { it.tipo == EventoLan.SALA }) {
         val d = sr.llamar { sala(it) }
         SalaLeida(d.plano(), d.cuentas(), d.pasesPorId())
     }.shareIn(alcance, SharingStarted.WhileSubscribed(0), replay = 1)
@@ -167,6 +209,7 @@ class PuertoCuentaRemoto(
     private val io: CoroutineDispatcher,
     private val cadaMs: Long = 5_000,
     cartaCadaMs: Long = 60_000,
+    private val canal: CanalEventos? = null,
 ) : PuertoCuenta {
 
     @Volatile private var etag: String? = null
@@ -174,7 +217,7 @@ class PuertoCuentaRemoto(
     @Volatile private var ultimaReferencia: Referencia? = null
 
     // Hasta que llega la primera carta se reintenta cada [cadaMs]; después, cada [cartaCadaMs].
-    private val carta: Flow<CartaVigente> = sondeo({ if (ultimaCarta == null) cadaMs else cartaCadaMs }) {
+    private val carta: Flow<CartaVigente> = sondeo({ if (ultimaCarta == null) cadaMs else cartaCadaMs }, canal.avisos { it.tipo == EventoLan.CARTA }) {
         val r = sr.llamar { carta(it, if (ultimaCarta == null) null else etag) }
         etag = r.etag
         r.carta?.aDominio()?.also { ultimaCarta = it } ?: ultimaCarta ?: CartaVigente.VACIA
@@ -262,7 +305,8 @@ class PuertoCuentaRemoto(
         val b = borrador(id)
         val core = estadoCore(id)
         // El sondeo solo alimenta el estado; lo que se emite sale de combinar estado, borrador y carta.
-        val sondeando = launch { sondeo(cadaMs) { sr.llamar { cuenta(it, id) }.aDominio() }.collect { publicar(it) } }
+        val despertar = canal.avisosYCortes { it.tipo == EventoLan.CUENTA && it.id == id }
+        val sondeando = launch { sondeo({ canal.espera(cadaMs) }, despertar) { sr.llamar { cuenta(it, id) }.aDominio() }.collect { publicar(it) } }
         // Sin carta cargada no se emite nada: una carta vacía ocultaría las líneas del borrador.
         combine(core.filterNotNull(), b, carta.filter { it != CartaVigente.VACIA }) { c, bor, v -> mezclar(c, bor, v) }
             .collect { send(it) }

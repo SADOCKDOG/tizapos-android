@@ -6,6 +6,7 @@ import es.laterraza.tpv.data.gestion.Cifrador
 import es.laterraza.tpv.data.lan.CartaVigenteDto
 import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.EmpleadosDto
+import es.laterraza.tpv.data.lan.EventoLan
 import es.laterraza.tpv.data.lan.LineaBorradorDto
 import es.laterraza.tpv.data.lan.SalaDto
 import es.laterraza.tpv.data.lan.SesionDto
@@ -24,7 +25,10 @@ import es.laterraza.tpv.domain.cuenta.Cuenta
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -58,6 +62,15 @@ class PuertosRemotosTest {
         var perderRespuestaDelEnvio = false
         var estadoRaro = false
         val envios = mutableListOf<List<LineaBorradorDto>>()
+        var salasPedidas = 0
+        var cuentasPedidas = 0
+
+        /** Lo que manda la caja por el canal; `EventoLan("corte")` lo corta como una caída de la red. */
+        val canalCaja = MutableSharedFlow<EventoLan>(extraBufferCapacity = 64)
+        override fun eventos(s: SesionDto): Flow<EventoLan> = canalCaja.map {
+            if (it.tipo == "corte") throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+            it
+        }
         override fun emparejada() = true
         override fun dispositivoId() = "dev-1"
         override suspend fun pedirEmparejamiento(qr: DatosQr, modelo: String) = TODO()
@@ -105,6 +118,7 @@ class PuertosRemotosTest {
         }
         override fun olvidar() = Unit
         override suspend fun sala(s: SesionDto): SalaDto {
+            salasPedidas++
             fallo?.let { throw it }
             return e.catalogo.observarSala().first().aDto(e.cuentas.abiertas(), e.catalogo.pases() + pasesExtra, if (sinMotivos) emptyList() else e.catalogo.motivosAnulacion())
         }
@@ -130,6 +144,7 @@ class PuertosRemotosTest {
             throw ErrorComandera(TipoErrorComandera.MESA_OCUPADA, x.message.orEmpty(), e.cuentas.abiertaDeMesa(mesaId)!!.id)
         }
         override suspend fun cuenta(s: SesionDto, id: String): CuentaDto {
+            cuentasPedidas++
             fallo?.let { throw it }
             return e.cuenta(id).aDto().let { if (estadoRaro) it.copy(estado = "DESCONOCIDO") else it }
         }
@@ -154,9 +169,9 @@ class PuertosRemotosTest {
     private val borradores by lazy { AlmacenBorradores(carpeta.root, cifrador) { e.reloj.ts } }
     private var n = 0
 
-    private fun kotlinx.coroutines.test.TestScope.puertoCuenta() = PuertoCuentaRemoto(
+    private fun kotlinx.coroutines.test.TestScope.puertoCuenta(canal: CanalEventos? = null) = PuertoCuentaRemoto(
         SesionRemota(core, { sesion }, UnconfinedTestDispatcher(testScheduler)) { perdida = it }, borradores, backgroundScope,
-        { e.reloj.ts }, { "b-${++n}" }, UnconfinedTestDispatcher(testScheduler),
+        { e.reloj.ts }, { "b-${++n}" }, UnconfinedTestDispatcher(testScheduler), canal = canal,
     )
 
     @Test
@@ -607,5 +622,159 @@ class PuertosRemotosTest {
         assertEquals(c.id, e.cuenta(c.id).id)
         core.errorEn["abrirBarra"] = ErrorComandera(TipoErrorComandera.SIN_PERMISO, "No")
         assertEquals("No", lanza<ErrorCuenta.TransicionInvalida> { sala.abrirBarra("Ana") }.message)
+    }
+
+    // --- El canal de eventos: el sondeo despierta y se relaja ---
+
+    /** Un canal en marcha contra [core]; con [abrir], la caja ya ha dicho que está conectado. */
+    private fun kotlinx.coroutines.test.TestScope.canal(abrir: Boolean = true): CanalEventos {
+        val c = CanalEventos(SesionRemota(core, { sesion }, UnconfinedTestDispatcher(testScheduler)) { perdida = it })
+        backgroundScope.launch { c.ejecutar() }
+        runCurrent()
+        if (abrir) {
+            core.canalCaja.tryEmit(EventoLan("abierto"))
+            runCurrent()
+        }
+        return c
+    }
+
+    /** Una sala observada con [c], ya pasada la primera lectura y su ventana de agrupar. */
+    private fun kotlinx.coroutines.test.TestScope.salaCon(c: CanalEventos) {
+        val sala = PuertoSalaRemoto(SesionRemota(core, { sesion }, UnconfinedTestDispatcher(testScheduler)) { perdida = it }, backgroundScope, canal = c)
+        backgroundScope.launch { sala.observarSala().collect { } }
+        runCurrent()
+        assertEquals(1, core.salasPedidas)
+        advanceTimeBy(1_000); runCurrent()
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.cajaManda(evento: EventoLan) {
+        core.canalCaja.tryEmit(evento)
+        runCurrent()
+    }
+
+    @Test
+    fun `con el canal abierto la sala se relee a los 30 s y no a los 5 s`() = runTest {
+        salaCon(canal())
+        advanceTimeBy(28_000); runCurrent()
+        assertEquals("a los 29 s aún no", 1, core.salasPedidas)
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(2, core.salasPedidas)
+    }
+
+    @Test
+    fun `con el canal cerrado la sala se relee a los 5 s`() = runTest {
+        salaCon(canal(abrir = false))
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals("a los 4 s aún no", 1, core.salasPedidas)
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(2, core.salasPedidas)
+    }
+
+    @Test
+    fun `un evento sala la relee sin esperar y uno de carta no`() = runTest {
+        salaCon(canal())
+        cajaManda(EventoLan(EventoLan.CARTA))
+        assertEquals(1, core.salasPedidas)
+        cajaManda(EventoLan(EventoLan.SALA))
+        assertEquals(2, core.salasPedidas)
+    }
+
+    @Test
+    fun `al abrir el canal la sala se relee una vez`() = runTest {
+        salaCon(canal(abrir = false))
+        cajaManda(EventoLan("abierto"))
+        assertEquals(2, core.salasPedidas)
+    }
+
+    @Test
+    fun `si el canal se corta la sala no se queda en los 30 s`() = runTest {
+        salaCon(canal())
+        cajaManda(EventoLan("corte"))
+        assertEquals("el corte despierta la espera larga", 2, core.salasPedidas)
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals("y sigue a los 5 s", 3, core.salasPedidas)
+    }
+
+    @Test
+    fun `cinco eventos seguidos dan una lectura y no cinco`() = runTest {
+        salaCon(canal())
+        repeat(5) { core.canalCaja.tryEmit(EventoLan(EventoLan.SALA)) }
+        runCurrent()
+        assertEquals(2, core.salasPedidas)
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals("nada queda pendiente", 2, core.salasPedidas)
+    }
+
+    @Test
+    fun `un evento que llega al agrupar no se pierde y se relee al acabar la ventana`() = runTest {
+        salaCon(canal())
+        cajaManda(EventoLan(EventoLan.SALA))
+        assertEquals(2, core.salasPedidas)
+        advanceTimeBy(100); runCurrent()
+        cajaManda(EventoLan(EventoLan.SALA))
+        cajaManda(EventoLan(EventoLan.SALA))
+        assertEquals("dentro de la ventana no se lee", 2, core.salasPedidas)
+        advanceTimeBy(101); runCurrent()
+        assertEquals("sin esperar los 30 s", 3, core.salasPedidas)
+    }
+
+    @Test
+    fun `un evento de otra cuenta no relee esta y uno de esta sí`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val c = canal()
+        vigilar(puertoCuenta(c), abierta.id)
+        advanceTimeBy(1_000); runCurrent()
+        val antes = core.cuentasPedidas
+        cajaManda(EventoLan(EventoLan.CUENTA, "otra"))
+        assertEquals(antes, core.cuentasPedidas)
+        cajaManda(EventoLan(EventoLan.SALA))
+        assertEquals(antes, core.cuentasPedidas)
+        cajaManda(EventoLan(EventoLan.CUENTA, abierta.id))
+        assertEquals(antes + 1, core.cuentasPedidas)
+    }
+
+    @Test
+    fun `con el canal abierto la cuenta se relee a los 30 s y con él cortado a los 5 s`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val c = canal()
+        vigilar(puertoCuenta(c), abierta.id)
+        val antes = core.cuentasPedidas
+        advanceTimeBy(29_000); runCurrent()
+        assertEquals(antes, core.cuentasPedidas)
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(antes + 1, core.cuentasPedidas)
+        advanceTimeBy(1_000); runCurrent()
+        cajaManda(EventoLan("corte"))
+        assertEquals("el corte despierta la espera larga", antes + 2, core.cuentasPedidas)
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals(antes + 3, core.cuentasPedidas)
+    }
+
+    @Test
+    fun `la carta sigue a los 60 s y despierta con un evento de carta`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val c = canal()
+        vigilar(puertoCuenta(c), abierta.id)
+        advanceTimeBy(1_000); runCurrent()
+        val antes = core.cartasPedidas
+        advanceTimeBy(58_000); runCurrent()
+        assertEquals("a los 59 s aún no", antes, core.cartasPedidas)
+        cajaManda(EventoLan(EventoLan.CUENTA, abierta.id))
+        assertEquals(antes, core.cartasPedidas)
+        cajaManda(EventoLan(EventoLan.CARTA))
+        assertEquals(antes + 1, core.cartasPedidas)
+    }
+
+    @Test
+    fun `al abrir el canal la cuenta y la carta se releen`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val c = canal(abrir = false)
+        vigilar(puertoCuenta(c), abierta.id)
+        advanceTimeBy(1_000); runCurrent()
+        val cuentas = core.cuentasPedidas
+        val cartas = core.cartasPedidas
+        cajaManda(EventoLan("abierto"))
+        assertEquals(cuentas + 1, core.cuentasPedidas)
+        assertEquals(cartas + 1, core.cartasPedidas)
     }
 }

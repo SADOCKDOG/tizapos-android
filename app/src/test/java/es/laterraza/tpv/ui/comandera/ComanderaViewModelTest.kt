@@ -85,6 +85,7 @@ class ComanderaViewModelTest {
             return YoDto("dev-1", "Móvil", sesion.empleadoId, "Paco")
         }
         override fun dispositivoId(): String? = "dev-1"
+        override fun eventos(s: SesionDto): kotlinx.coroutines.flow.Flow<es.laterraza.tpv.data.lan.EventoLan> = kotlinx.coroutines.flow.emptyFlow()
         override suspend fun sala(s: SesionDto): SalaDto = TODO("no se usa en esta prueba")
         override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta = TODO("no se usa en esta prueba")
         override suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto = TODO("no se usa en esta prueba")
