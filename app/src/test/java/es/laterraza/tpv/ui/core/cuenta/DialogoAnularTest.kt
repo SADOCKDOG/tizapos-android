@@ -25,7 +25,7 @@ class DialogoAnularTest {
     @get:Rule(order = 1)
     val compose = createComposeRule()
 
-    private val aviso = "No se han podido cargar los motivos: cierra y vuelve a intentarlo."
+    private val aviso = "No se han podido cargar los motivos: cierra y vuelve a abrir la mesa."
 
     @Test
     fun `con motivos, elegir uno habilita Anular y lo entrega`() {

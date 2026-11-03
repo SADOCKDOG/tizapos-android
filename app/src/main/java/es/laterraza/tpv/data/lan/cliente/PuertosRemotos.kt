@@ -285,14 +285,18 @@ class PuertoCuentaRemoto(
     /**
      * Los pases y los motivos de anulación salen de la sala de la caja. Nunca lanza: con una referencia ya guardada la devuelve al
      * momento, sin esperar a la red; la primera vez, sin red o sin sesión, reintenta cada [cadaMs] hasta
-     * que llega (una sesión perdida ya se avisa por `sr.llamar`/`alPerder`) y se puede cancelar.
+     * que llega (una sesión perdida ya se avisa por `sr.llamar`/`alPerder`) y se puede cancelar. Una lectura sin
+     * motivos se devuelve pero no se guarda: la siguiente llamada vuelve a leer la sala.
      */
     override suspend fun referencia(): Referencia {
         ultimaReferencia?.let { return it }
         while (true) {
             try {
                 val sala = sr.llamar { sala(it) }
-                return Referencia(sala.motivosAnulacion(), sala.pasesPorId()).also { ultimaReferencia = it }
+                val nueva = Referencia(sala.motivosAnulacion(), sala.pasesPorId())
+                // Sin motivos no se guarda: la siguiente petición vuelve a leer la sala en vez de repetir la lista vacía.
+                if (nueva.motivos.isNotEmpty()) ultimaReferencia = nueva
+                return nueva
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

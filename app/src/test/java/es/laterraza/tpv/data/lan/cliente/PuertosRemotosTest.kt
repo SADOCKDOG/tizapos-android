@@ -71,6 +71,7 @@ class PuertosRemotosTest {
         val errorEn = mutableMapOf<String, ErrorComandera>()
         var sinRed = false
         var noModificada = false
+        var sinMotivos = false
         var pasesExtra: Map<String, Pase> = emptyMap()
         val ordenes = mutableListOf<String>()
         val agotadosPedidos = mutableListOf<Pair<String, Boolean>>()
@@ -105,7 +106,7 @@ class PuertosRemotosTest {
         override fun olvidar() = Unit
         override suspend fun sala(s: SesionDto): SalaDto {
             fallo?.let { throw it }
-            return e.catalogo.observarSala().first().aDto(e.cuentas.abiertas(), e.catalogo.pases() + pasesExtra, e.catalogo.motivosAnulacion())
+            return e.catalogo.observarSala().first().aDto(e.cuentas.abiertas(), e.catalogo.pases() + pasesExtra, if (sinMotivos) emptyList() else e.catalogo.motivosAnulacion())
         }
         override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta {
             val v = cartaVigente(e.catalogo.observarCarta().first(), Franja.FUERA_DE_SERVICIO.copy(conCocina = true), e.catalogo.puestos(), emptySet(), false)
@@ -329,6 +330,15 @@ class PuertosRemotosTest {
         val r = puertoCuenta().referencia()
         assertEquals(Ejemplos.MOTIVOS, r.motivos)
         assertTrue(r.pases.isNotEmpty())
+    }
+
+    @Test
+    fun `una referencia sin motivos no se guarda y la siguiente vuelve a leer la caja`() = runTest {
+        core.sinMotivos = true
+        val p = puertoCuenta()
+        assertTrue(p.referencia().motivos.isEmpty())
+        core.sinMotivos = false
+        assertEquals(Ejemplos.MOTIVOS, p.referencia().motivos)
     }
 
     @Test

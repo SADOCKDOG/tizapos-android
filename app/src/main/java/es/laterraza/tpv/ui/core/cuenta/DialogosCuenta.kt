@@ -286,7 +286,7 @@ fun DialogoAnular(
                     }
                 }
                 if (motivos.isEmpty()) {
-                    Text("No se han podido cargar los motivos: cierra y vuelve a intentarlo.", color = MaterialTheme.colorScheme.error)
+                    Text("No se han podido cargar los motivos: cierra y vuelve a abrir la mesa.", color = MaterialTheme.colorScheme.error)
                 }
                 OutlinedTextField(
                     value = nota,
