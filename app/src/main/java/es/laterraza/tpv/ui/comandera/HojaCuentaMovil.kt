@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +21,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,6 +52,7 @@ import es.laterraza.tpv.ui.core.cuenta.VistaCuenta
 internal fun HojaCuentaMovil(
     v: VistaCuenta,
     cuenta: Cuenta,
+    avisos: SnackbarHostState,
     bloqueadas: Boolean,
     ocupado: Boolean,
     alMarchar: (paseId: String) -> Unit,
@@ -62,47 +66,51 @@ internal fun HojaCuentaMovil(
 ) {
     // La hoja vive en su ventana: no hereda la franja de la actividad. Sin relleno propio de la barra
     // (contentWindowInsets a 0), la franja opaca va al pie y las líneas quedan por encima de ella.
+    // Los avisos se superponen al pie, sobre la franja: la ventana de la hoja tapa el Scaffold de debajo.
     ModalBottomSheet(onDismissRequest = alCerrar, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
-        Column {
-            // La cabecera no se desplaza: la espera, el menú de la cuenta y marchar siempre a mano.
-            if (ocupado) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("progreso-hoja"))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                MenuCuenta(
-                    activo = !bloqueadas,
-                    hayQueCobrar = v.hayQueCobrar,
-                    viva = cuenta.estado.viva,
-                    alPrecuenta = alPrecuenta,
-                    alAnularCuenta = alAnularCuenta,
-                )
-            }
-            v.pasesEnEspera.forEach { pase ->
-                OutlinedButton(
-                    onClick = { alMarchar(pase.id) },
-                    enabled = !bloqueadas,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                ) { Text("Marchar ${pase.nombre}") }
-            }
-            LazyColumn(Modifier.weight(1f, fill = false)) {
-                items(cuenta.lineas, key = { it.id }) { l ->
-                    if (l.esDelBorrador()) {
-                        FilaLineaMovil(
-                            l,
-                            rechazo = v.rechazos[l.id],
-                            alMenos = { if (l.cantidad > 1) alCambiarCantidad(l.id, l.cantidad - 1) },
-                            alMas = { alCambiarCantidad(l.id, l.cantidad + 1) },
-                            alNota = { alNota(l.id) },
-                            alQuitar = { alQuitar(l.id) },
-                        )
-                    } else if (l.estado == EstadoLinea.PENDIENTE) {
-                        FilaLineaEnLaCaja(l, conAlergenos = v.alergenosDe(l).isNotEmpty())
-                    } else {
-                        FilaLineaEnviada(l, conAlergenos = v.alergenosDe(l).isNotEmpty(), alTocar = { alTocarEnviada(l) })
-                    }
-                    HorizontalDivider()
+        Box {
+            Column {
+                // La cabecera no se desplaza: la espera, el menú de la cuenta y marchar siempre a mano.
+                if (ocupado) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("progreso-hoja"))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    MenuCuenta(
+                        activo = !bloqueadas,
+                        hayQueCobrar = v.hayQueCobrar,
+                        viva = cuenta.estado.viva,
+                        alPrecuenta = alPrecuenta,
+                        alAnularCuenta = alAnularCuenta,
+                    )
                 }
+                v.pasesEnEspera.forEach { pase ->
+                    OutlinedButton(
+                        onClick = { alMarchar(pase.id) },
+                        enabled = !bloqueadas,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) { Text("Marchar ${pase.nombre}") }
+                }
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    items(cuenta.lineas, key = { it.id }) { l ->
+                        if (l.esDelBorrador()) {
+                            FilaLineaMovil(
+                                l,
+                                rechazo = v.rechazos[l.id],
+                                alMenos = { if (l.cantidad > 1) alCambiarCantidad(l.id, l.cantidad - 1) },
+                                alMas = { alCambiarCantidad(l.id, l.cantidad + 1) },
+                                alNota = { alNota(l.id) },
+                                alQuitar = { alQuitar(l.id) },
+                            )
+                        } else if (l.estado == EstadoLinea.PENDIENTE) {
+                            FilaLineaEnLaCaja(l, conAlergenos = v.alergenosDe(l).isNotEmpty())
+                        } else {
+                            FilaLineaEnviada(l, conAlergenos = v.alergenosDe(l).isNotEmpty(), alTocar = { alTocarEnviada(l) })
+                        }
+                        HorizontalDivider()
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+                BarraNavegacionOpaca()
             }
-            Spacer(Modifier.height(24.dp))
-            BarraNavegacionOpaca()
+            SnackbarHost(avisos, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
     }
 }

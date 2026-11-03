@@ -34,6 +34,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,9 +92,11 @@ internal fun LineaCuenta.esDelBorrador(): Boolean =
  * barra fija con lo pendiente y «Enviar»; al tocarla sube la hoja con la cuenta entera.
  * Desde la hoja se dan las mismas órdenes que en la caja, salvo cobrar (ADR 0002).
  * [alAnulada] vuelve a la Sala tras anular la cuenta.
+ * [avisos] es el de la raíz, que ya consume los mensajes: la hoja, en su propia ventana, lo enseña
+ * también para que el aviso no quede detrás de ella.
  */
 @Composable
-fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit, alAnulada: () -> Unit) {
+fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, avisos: SnackbarHostState, alPedirVolver: () -> Unit, alAnulada: () -> Unit) {
     LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
     var familia by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
@@ -220,6 +223,7 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, alPedirVolver: () -> Unit
         HojaCuentaMovil(
             v = v,
             cuenta = c,
+            avisos = avisos,
             bloqueadas = bloqueadas,
             ocupado = ocupado,
             alMarchar = vm::marchar,

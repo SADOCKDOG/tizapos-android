@@ -1,6 +1,8 @@
 package es.laterraza.tpv.ui.comandera
 
 import android.app.Application
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -27,6 +29,7 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.ui.core.MostrarMensaje
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
@@ -83,8 +86,10 @@ class CuentaMovilTest {
     ) : PuertoCuenta by base {
         val pinesAnularCuenta = mutableListOf<String?>()
         var puertaMarchar: CompletableDeferred<Unit>? = null
+        var errorAlMarchar: ErrorCuenta? = null
         override suspend fun marchar(c: Cuenta, paseId: String): Cuenta {
             puertaMarchar?.await()
+            errorAlMarchar?.let { throw it }
             return base.marchar(c, paseId)
         }
         override fun autorizaSinPin(): Boolean = sinPin
@@ -120,7 +125,13 @@ class CuentaMovilTest {
         vm.enviar()
         // Líneas pedidas en la caja (actor «core») que siguen sin enviar.
         repeat(sinEnviarEnCaja) { vm.anadir(platoDeLaCaja.first, platoDeLaCaja.second) }
-        compose.setContent { CuentaMovil(vm, id, alPedirVolver = {}, alAnulada = { anulada = true }) }
+        compose.setContent {
+            // Como ComanderaRaiz: un solo MostrarMensaje; el SnackbarHost del Scaffold queda detrás de la hoja,
+            // así que aquí solo se comparte el estado y el aviso ha de salir dentro de la hoja.
+            val avisos = remember { SnackbarHostState() }
+            MostrarMensaje(vm, avisos)
+            CuentaMovil(vm, id, avisos, alPedirVolver = {}, alAnulada = { anulada = true })
+        }
     }
 
     /**
@@ -273,5 +284,14 @@ class CuentaMovilTest {
         abrirHoja()
         compose.onNodeWithText("⋮ Cuenta").assertExists()
         compose.onNodeWithText("Marchar Segundos").assertExists()
+    }
+
+    @Test
+    fun `con la hoja abierta el aviso de una orden fallida sale dentro de la hoja`() {
+        montar()
+        puerto.errorAlMarchar = ErrorCuenta.CuentaModificada(1, 2)
+        abrirHoja()
+        compose.onNodeWithText("Marchar Segundos").tocar()
+        compose.onNodeWithText("La cuenta ha cambiado", substring = true).assertExists()
     }
 }
