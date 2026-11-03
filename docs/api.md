@@ -106,12 +106,16 @@ sesión en ese móvil.
 
 | Ruta | Para qué |
 |---|---|
-| `GET /sala` | Zonas, mesas, pases y cuentas abiertas con sus líneas |
+| `GET /sala` | Zonas, mesas, pases, motivos de anulación y cuentas abiertas con sus líneas |
 | `GET /carta` | Carta vigente: familias, productos con formatos, notas rápidas, visibles y agotados |
 | `POST /mesas/{id}/abrir` | Abrir la mesa: `{comensales?}` → la cuenta |
 | `GET /cuentas/{id}` | Una cuenta con sus líneas |
 | `POST /cuentas/{id}/enviar` | Añadir las líneas del borrador y enviar la comanda: `{lineas:[{id, productoId, formatoId, cantidad, nota}]}` → la cuenta |
 
+- **`GET /sala`** trae `motivos`: la lista cerrada de motivos de anulación, que el
+  móvil necesita para anular una línea o una cuenta. Cada uno lleva `id`, `texto`,
+  `gastado` (`SI`, `NO` o `SEGUN_ESTADO`), `exigeNota` y `orden`. El campo es opcional
+  al leer (por defecto, lista vacía); un `gastado` desconocido se lee como `SEGUN_ESTADO`.
 - **`GET /carta`** lleva `ETag`. Si la petición trae `If-None-Match` con el mismo
   valor, responde **304** sin cuerpo. El contenido se ordena antes de calcular el
   `ETag`, así que el mismo contenido da siempre el mismo valor.

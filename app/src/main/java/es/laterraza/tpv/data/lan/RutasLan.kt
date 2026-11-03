@@ -193,7 +193,7 @@ fun Application.moduloLan(casos: CasosLan) {
             get("/sala") {
                 call.actor(casos)
                 val c = casos.comanda
-                call.respond(c.catalogo.observarSala().first().aDto(c.cuentas.abiertas(), c.catalogo.pases()))
+                call.respond(c.catalogo.observarSala().first().aDto(c.cuentas.abiertas(), c.catalogo.pases(), c.catalogo.motivosAnulacion()))
             }
             get("/carta") {
                 call.actor(casos)

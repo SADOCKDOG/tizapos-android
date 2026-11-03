@@ -105,7 +105,7 @@ class PuertosRemotosTest {
         override fun olvidar() = Unit
         override suspend fun sala(s: SesionDto): SalaDto {
             fallo?.let { throw it }
-            return e.catalogo.observarSala().first().aDto(e.cuentas.abiertas(), e.catalogo.pases() + pasesExtra)
+            return e.catalogo.observarSala().first().aDto(e.cuentas.abiertas(), e.catalogo.pases() + pasesExtra, e.catalogo.motivosAnulacion())
         }
         override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta {
             val v = cartaVigente(e.catalogo.observarCarta().first(), Franja.FUERA_DE_SERVICIO.copy(conCocina = true), e.catalogo.puestos(), emptySet(), false)
@@ -322,6 +322,13 @@ class PuertosRemotosTest {
         advanceTimeBy(5_000); runCurrent()
         assertTrue(pedida.isCompleted)
         assertTrue(pedida.await().pases.isNotEmpty())
+    }
+
+    @Test
+    fun `la referencia trae los motivos de anulación que manda la caja`() = runTest {
+        val r = puertoCuenta().referencia()
+        assertEquals(Ejemplos.MOTIVOS, r.motivos)
+        assertTrue(r.pases.isNotEmpty())
     }
 
     @Test

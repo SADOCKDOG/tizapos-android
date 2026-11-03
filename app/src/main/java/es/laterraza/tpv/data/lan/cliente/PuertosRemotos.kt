@@ -9,6 +9,7 @@ import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.aDominio
 import es.laterraza.tpv.data.lan.cuentas
+import es.laterraza.tpv.data.lan.motivosAnulacion
 import es.laterraza.tpv.data.lan.pasesPorId
 import es.laterraza.tpv.data.lan.plano
 import es.laterraza.tpv.domain.carta.Producto
@@ -282,7 +283,7 @@ class PuertoCuentaRemoto(
     override fun autorizaSinPin(): Boolean = sr.esEncargado()
 
     /**
-     * Los pases salen de la sala de la caja. Nunca lanza: con una referencia ya guardada la devuelve al
+     * Los pases y los motivos de anulación salen de la sala de la caja. Nunca lanza: con una referencia ya guardada la devuelve al
      * momento, sin esperar a la red; la primera vez, sin red o sin sesión, reintenta cada [cadaMs] hasta
      * que llega (una sesión perdida ya se avisa por `sr.llamar`/`alPerder`) y se puede cancelar.
      */
@@ -290,7 +291,8 @@ class PuertoCuentaRemoto(
         ultimaReferencia?.let { return it }
         while (true) {
             try {
-                return Referencia(emptyList(), sr.llamar { sala(it) }.pasesPorId()).also { ultimaReferencia = it }
+                val sala = sr.llamar { sala(it) }
+                return Referencia(sala.motivosAnulacion(), sala.pasesPorId()).also { ultimaReferencia = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

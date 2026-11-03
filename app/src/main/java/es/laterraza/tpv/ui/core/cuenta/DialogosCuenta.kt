@@ -285,6 +285,9 @@ fun DialogoAnular(
                         OutlinedButton(onClick = { elegido = m.id }, modifier = Modifier.fillMaxWidth()) { Text(texto) }
                     }
                 }
+                if (motivos.isEmpty()) {
+                    Text("No se han podido cargar los motivos: cierra y vuelve a intentarlo.", color = MaterialTheme.colorScheme.error)
+                }
                 OutlinedTextField(
                     value = nota,
                     onValueChange = { nota = it.take(LIMITE_NOTA) },

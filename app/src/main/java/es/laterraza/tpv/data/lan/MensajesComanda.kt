@@ -11,6 +11,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class PaseDto(val id: String, val nombre: String, val orden: Int, val marchaAlEnviar: Boolean, val avisoMinutos: Int? = null)
 
+/** Motivo de anulación; `gastado` viaja como el nombre del enum (SI, NO o SEGUN_ESTADO). */
+@Serializable data class MotivoDto(val id: String, val texto: String, val gastado: String, val exigeNota: Boolean, val orden: Int)
+
 @Serializable data class LineaDto(
     val id: String,
     val productoId: String,
@@ -52,7 +55,7 @@ import kotlinx.serialization.Serializable
     val lineas: List<LineaDto> = emptyList(),
 )
 
-@Serializable data class SalaDto(val zonas: List<ZonaDto>, val mesas: List<MesaDto>, val abiertas: List<CuentaDto>, val pases: List<PaseDto>)
+@Serializable data class SalaDto(val zonas: List<ZonaDto>, val mesas: List<MesaDto>, val abiertas: List<CuentaDto>, val pases: List<PaseDto>, val motivos: List<MotivoDto> = emptyList())
 
 @Serializable data class FamiliaDto(val id: String, val nombre: String, val orden: Int)
 

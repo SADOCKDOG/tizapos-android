@@ -82,6 +82,14 @@ class RutasComandaTest {
     }
 
     @Test
+    fun `la sala trae los motivos de anulación con todos sus campos`() = prueba { token, sesion ->
+        val r = client.get("/lan/v1/sala") { credenciales(token, sesion) }
+        val sala = JSON_LAN.decodeFromString(SalaDto.serializer(), r.bodyAsText())
+        assertEquals(Ejemplos.MOTIVOS.map { it.aDto() }, sala.motivos)
+        assertTrue(sala.motivos.isNotEmpty())
+    }
+
+    @Test
     fun `la carta lleva ETag y responde 304 si no ha cambiado`() = prueba { token, sesion ->
         val r = client.get("/lan/v1/carta") { credenciales(token, sesion) }
         assertEquals(HttpStatusCode.OK, r.status)
