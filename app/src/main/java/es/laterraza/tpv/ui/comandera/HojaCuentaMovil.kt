@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.ui.core.BarraNavegacionOpaca
 import es.laterraza.tpv.ui.core.cuenta.IconoAlergenos
 import es.laterraza.tpv.ui.core.cuenta.VistaCuenta
 
@@ -56,8 +60,10 @@ internal fun HojaCuentaMovil(
     alAnularCuenta: () -> Unit,
     alCerrar: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = alCerrar) {
-        Column(Modifier.padding(bottom = 24.dp)) {
+    // La hoja vive en su ventana: no hereda la franja de la actividad. Sin relleno propio de la barra
+    // (contentWindowInsets a 0), la franja opaca va al pie y las líneas quedan por encima de ella.
+    ModalBottomSheet(onDismissRequest = alCerrar, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
+        Column {
             // La cabecera no se desplaza: la espera, el menú de la cuenta y marchar siempre a mano.
             if (ocupado) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("progreso-hoja"))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -76,7 +82,7 @@ internal fun HojaCuentaMovil(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 ) { Text("Marchar ${pase.nombre}") }
             }
-            LazyColumn {
+            LazyColumn(Modifier.weight(1f, fill = false)) {
                 items(cuenta.lineas, key = { it.id }) { l ->
                     if (l.esDelBorrador()) {
                         FilaLineaMovil(
@@ -95,6 +101,8 @@ internal fun HojaCuentaMovil(
                     HorizontalDivider()
                 }
             }
+            Spacer(Modifier.height(24.dp))
+            BarraNavegacionOpaca()
         }
     }
 }
