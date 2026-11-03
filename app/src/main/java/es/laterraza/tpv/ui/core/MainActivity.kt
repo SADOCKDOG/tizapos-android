@@ -35,6 +35,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.EntryPointAccessors
 import es.laterraza.tpv.LaTerrazaApp
 import es.laterraza.tpv.application.Rol
+import es.laterraza.tpv.application.cadaMinuto
 import es.laterraza.tpv.data.gestion.CifradorKeystore
 import es.laterraza.tpv.data.lan.cliente.AlmacenBorradores
 import es.laterraza.tpv.data.lan.cliente.AlmacenComandera

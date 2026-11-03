@@ -100,6 +100,9 @@ fun CartaVigente.aDto() = CartaVigenteDto(
     cabecera,
 )
 
+/** El orden de los conjuntos no es estable: se ordena para que igual contenido dé igual ETag y no parezca un cambio. */
+fun CartaVigente.aDtoEstable() = aDto().let { it.copy(agotados = it.agotados.sorted(), visibles = it.visibles.sorted()) }
+
 /** En el móvil no se marcan agotados (entrega 2): `puedeMarcarAgotado` es falso. */
 fun CartaVigenteDto.aDominio(): CartaVigente {
     val completa = Carta(

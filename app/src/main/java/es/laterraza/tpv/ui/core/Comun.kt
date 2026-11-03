@@ -42,11 +42,9 @@ import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
 const val MENSAJE_FALLO_INESPERADO = "No se ha podido guardar. Inténtalo de nuevo."
@@ -99,14 +97,6 @@ inline fun <reified VM : ViewModel> ComponentActivity.vistaModelo(noinline crear
     ViewModelProvider(this, viewModelFactory { initializer { crear() } })[VM::class.java]
 
 fun minutosDesde(desde: Long, ahora: Long): Long = ((ahora - desde) / 60_000L).coerceAtLeast(0)
-
-/** La hora de ahora y luego una vez por minuto, para recalcular la franja y los agotados. */
-fun cadaMinuto(reloj: Clock): Flow<Long> = flow {
-    while (true) {
-        emit(reloj.ahora())
-        delay(60_000L - reloj.ahora() % 60_000L)
-    }
-}
 
 /** La hora, refrescada cada `cadaMs`, para los minutos que lleva abierta una cuenta. */
 @Composable
