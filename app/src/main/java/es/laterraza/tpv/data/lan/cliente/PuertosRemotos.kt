@@ -9,6 +9,7 @@ import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.aDominio
 import es.laterraza.tpv.data.lan.cuentas
+import es.laterraza.tpv.data.lan.motivosAnulacion
 import es.laterraza.tpv.data.lan.pasesPorId
 import es.laterraza.tpv.data.lan.plano
 import es.laterraza.tpv.domain.carta.Producto
@@ -26,7 +27,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -44,10 +48,10 @@ import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import kotlinx.coroutines.withContext
 
-private const val NO_EN_MOVIL = "Desde el móvil todavía no se puede: hazlo en la caja"
 private const val DE_LA_CAJA = "Esa línea se pidió en la caja: cámbiala allí"
 private const val RESPUESTA_RARA = "Respuesta no válida de la caja: inténtalo de nuevo"
-private const val SIN_ENVIAR = "No se ha podido enviar: el pedido sigue guardado en el móvil"
+private const val SIN_ENVIAR = "Sin conexión con la caja. El pedido sigue guardado en el móvil"
+private const val SIN_RED_ORDEN = "Sin conexión con la caja: inténtalo cuando vuelva"
 
 /**
  * La sesión del camarero en la caja. Una sesión caducada o un móvil revocado se avisan con
@@ -62,12 +66,21 @@ class SesionRemota(
 
     @Volatile private var dispositivo: String? = null
 
+    private val _conectado = MutableStateFlow(true)
+
+    /** Si la caja responde: pasa a falso con un `SIN_CONEXION` y vuelve a verdadero con cualquier respuesta. */
+    val conectado: StateFlow<Boolean> = _conectado.asStateFlow()
+
+    /** El rol lo decide la caja al abrir la sesión; el móvil solo lo lee. */
+    fun esEncargado(): Boolean = sesion()?.rol == "ENCARGADO"
 
     suspend fun <T> llamar(bloque: suspend ServicioComandera.(SesionDto) -> T): T {
         val s = sesion() ?: throw ErrorCuenta.TransicionInvalida("Vuelve a entrar con tu PIN")
         return try {
-            servicio.bloque(s)
+            servicio.bloque(s).also { _conectado.value = true }
         } catch (e: ErrorComandera) {
+            // Cualquier otro error es una respuesta de la caja: hay red.
+            _conectado.value = e.tipo != TipoErrorComandera.SIN_CONEXION
             if (e.tipo == TipoErrorComandera.SESION || e.tipo == TipoErrorComandera.REVOCADO) alPerder(e)
             throw e
         }
@@ -137,7 +150,11 @@ class PuertoSalaRemoto(private val sr: SesionRemota, alcance: CoroutineScope, ca
         }
     }
 
-    override suspend fun abrirBarra(nombre: String): Cuenta = throw ErrorCuenta.TransicionInvalida(NO_EN_MOVIL)
+    override suspend fun abrirBarra(nombre: String): Cuenta = try {
+        sr.llamar { abrirBarra(it, nombre) }.dominioSeguro()
+    } catch (e: ErrorComandera) {
+        throw ErrorCuenta.TransicionInvalida(e.message.orEmpty())
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -162,6 +179,9 @@ class PuertoCuentaRemoto(
         etag = r.etag
         r.carta?.aDominio()?.also { ultimaCarta = it } ?: ultimaCarta ?: CartaVigente.VACIA
     }.shareIn(alcance, SharingStarted.WhileSubscribed(0), replay = 1)
+
+    /** Un agotado marcado o quitado desde este móvil: se ve al momento, sin esperar al siguiente sondeo. */
+    private val cartaLocal = MutableSharedFlow<CartaVigente>(extraBufferCapacity = 1)
 
     /** El borrador de cada cuenta en memoria; cada cambio se guarda en disco y emite al instante. */
     private val enMemoria = HashMap<String, MutableStateFlow<Borrador>>()
@@ -200,6 +220,7 @@ class PuertoCuentaRemoto(
         synchronized(delCore) { delCore.clear() }
         flujos.forEach { it.value = Borrador(it.value.cuentaId, emptyList(), reloj()) }
         _rechazos.value = emptyMap()
+        ultimaReferencia = null
         withContext(io) { borradores.borrarTodos() }
     }
 
@@ -249,19 +270,33 @@ class PuertoCuentaRemoto(
     }
 
     override fun observarSala(): Flow<PlanoSala> = flowOf(PlanoSala(emptyList(), emptyList()))
-    override fun observarCarta(): Flow<CartaVigente> = carta
+    /**
+     * Lo repetido por el sondeo puede ser anterior a un agotado de este móvil: se emite la última conocida.
+     * El permiso de marcar agotados es el rol de la sesión de ahora (lo decide la caja) y se aplica al leer:
+     * el puerto vive lo que la Activity y la carta guardada (con su etag) sobrevive a un cambio de sesión.
+     */
+    override fun observarCarta(): Flow<CartaVigente> = merge(carta, cartaLocal).map { v ->
+        (ultimaCarta ?: v).let { if (it == CartaVigente.VACIA) it else it.copy(puedeMarcarAgotado = sr.esEncargado()) }
+    }
     override fun observarRechazos(): Flow<Map<String, String>> = _rechazos.asStateFlow()
+    override val conectado: StateFlow<Boolean> = sr.conectado
+    override fun autorizaSinPin(): Boolean = sr.esEncargado()
 
     /**
-     * Los pases salen de la sala de la caja. Nunca lanza: con una referencia ya guardada la devuelve al
+     * Los pases y los motivos de anulación salen de la sala de la caja. Nunca lanza: con una referencia ya guardada la devuelve al
      * momento, sin esperar a la red; la primera vez, sin red o sin sesión, reintenta cada [cadaMs] hasta
-     * que llega (una sesión perdida ya se avisa por `sr.llamar`/`alPerder`) y se puede cancelar.
+     * que llega (una sesión perdida ya se avisa por `sr.llamar`/`alPerder`) y se puede cancelar. Una lectura sin
+     * motivos se devuelve pero no se guarda: la siguiente llamada vuelve a leer la sala.
      */
     override suspend fun referencia(): Referencia {
         ultimaReferencia?.let { return it }
         while (true) {
             try {
-                return Referencia(emptyList(), sr.llamar { sala(it) }.pasesPorId()).also { ultimaReferencia = it }
+                val sala = sr.llamar { sala(it) }
+                val nueva = Referencia(sala.motivosAnulacion(), sala.pasesPorId())
+                // Sin motivos no se guarda: la siguiente petición vuelve a leer la sala en vez de repetir la lista vacía.
+                if (nueva.motivos.isNotEmpty()) ultimaReferencia = nueva
+                return nueva
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -341,15 +376,72 @@ class PuertoCuentaRemoto(
         return enviada
     }
 
-    override suspend fun marchar(c: Cuenta, paseId: String): Cuenta = throw ErrorCuenta.TransicionInvalida(NO_EN_MOVIL)
-    override suspend fun servir(c: Cuenta, lineaId: String): Cuenta = throw ErrorCuenta.TransicionInvalida(NO_EN_MOVIL)
-    override suspend fun precuenta(c: Cuenta): Cuenta = throw ErrorCuenta.TransicionInvalida(NO_EN_MOVIL)
-    override suspend fun anularLinea(c: Cuenta, lineaId: String, motivoId: String, nota: String?, pin: String?): Cuenta =
-        throw ErrorCuenta.TransicionInvalida(NO_EN_MOVIL)
-    override suspend fun invitar(c: Cuenta, lineaId: String, motivo: String, pin: String?): Cuenta =
-        throw ErrorCuenta.TransicionInvalida(NO_EN_MOVIL)
-    override suspend fun anularCuenta(c: Cuenta, motivoId: String, nota: String?, pin: String?): Cuenta =
-        throw ErrorCuenta.TransicionInvalida(NO_EN_MOVIL)
-    override suspend fun marcarAgotado(p: Producto) = throw ErrorCuenta.TransicionInvalida(NO_EN_MOVIL)
-    override suspend fun quitarAgotado(p: Producto) = throw ErrorCuenta.TransicionInvalida(NO_EN_MOVIL)
+    /** Ejecuta una orden directa: publica la cuenta devuelta y traduce los errores a los de la tablet. */
+    private suspend fun orden(c: Cuenta, llamada: suspend ServicioComandera.(SesionDto) -> CuentaDto): Cuenta {
+        val nueva = try {
+            sr.llamar(llamada).dominioSeguro()
+        } catch (e: ErrorComandera) {
+            throw when (e.tipo) {
+                TipoErrorComandera.PIN -> ErrorCuenta.PinIncorrecto()
+                TipoErrorComandera.PIN_NECESARIO -> {
+                    // La caja sabe algo que la pantalla no: se trae la cuenta de ahora, como con CUENTA_CAMBIADA.
+                    try {
+                        sr.llamar { cuenta(it, c.id) }.dominioSeguro()
+                    } catch (x: CancellationException) {
+                        throw x
+                    } catch (x: Exception) {
+                        null
+                    }?.let { publicar(it) }
+                    ErrorCuenta.PinNecesario()
+                }
+                TipoErrorComandera.BLOQUEADO -> ErrorCuenta.PinBloqueado(e.esperaMs ?: 60_000L)
+                TipoErrorComandera.PIN_SIN_CREAR -> ErrorCuenta.PinSinCrear()
+                TipoErrorComandera.CUENTA_CERRADA -> ErrorCuenta.CuentaCerrada(EstadoCuenta.COBRADA)
+                TipoErrorComandera.CUENTA_CAMBIADA -> {
+                    // Se trae la cuenta de ahora para que la hoja enseñe lo que ha cambiado.
+                    val actual = try {
+                        sr.llamar { cuenta(it, c.id) }.dominioSeguro()
+                    } catch (x: CancellationException) {
+                        throw x
+                    } catch (x: Exception) {
+                        null
+                    }
+                    actual?.let { publicar(it) }
+                    ErrorCuenta.CuentaModificada(c.version, actual?.version ?: c.version)
+                }
+                TipoErrorComandera.SIN_CONEXION -> ErrorCuenta.TransicionInvalida(SIN_RED_ORDEN)
+                else -> ErrorCuenta.TransicionInvalida(e.message.orEmpty())
+            }
+        }
+        publicar(nueva)
+        return nueva
+    }
+
+    // La c que llega es la mezcla del Core con el borrador: su versión es la del Core y estas órdenes
+    // solo tocan líneas que ya están en la caja, así que no hay nada que filtrar.
+    override suspend fun marchar(c: Cuenta, paseId: String) = orden(c) { marchar(it, c.id, c.version, paseId) }
+    override suspend fun servir(c: Cuenta, lineaId: String) = orden(c) { servir(it, c.id, c.version, lineaId) }
+    override suspend fun precuenta(c: Cuenta) = orden(c) { precuenta(it, c.id, c.version) }
+    override suspend fun anularLinea(c: Cuenta, lineaId: String, motivoId: String, nota: String?, pin: String?) =
+        orden(c) { anularLinea(it, c.id, c.version, lineaId, motivoId, nota, pin) }
+    override suspend fun invitar(c: Cuenta, lineaId: String, motivo: String, pin: String?) =
+        orden(c) { invitar(it, c.id, c.version, lineaId, motivo, pin) }
+    override suspend fun anularCuenta(c: Cuenta, motivoId: String, nota: String?, pin: String?) =
+        orden(c) { anularCuenta(it, c.id, c.version, motivoId, nota, pin) }
+
+    override suspend fun marcarAgotado(p: Producto) = cambiarAgotado(p, true)
+    override suspend fun quitarAgotado(p: Producto) = cambiarAgotado(p, false)
+
+    private suspend fun cambiarAgotado(p: Producto, agotado: Boolean) {
+        try {
+            sr.llamar { agotado(it, p.id, agotado) }
+        } catch (e: ErrorComandera) {
+            throw ErrorCuenta.TransicionInvalida(if (e.tipo == TipoErrorComandera.SIN_CONEXION) SIN_RED_ORDEN else e.message.orEmpty())
+        }
+        ultimaCarta?.let { v ->
+            val nueva = v.copy(agotados = if (agotado) v.agotados + p.id else v.agotados - p.id)
+            ultimaCarta = nueva
+            cartaLocal.emit(nueva)
+        }
+    }
 }

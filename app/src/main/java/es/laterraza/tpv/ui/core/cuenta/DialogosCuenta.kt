@@ -171,7 +171,10 @@ fun DialogoCantidad(
     )
 }
 
-/** Lo que se puede hacer con una línea, según su estado. */
+/**
+ * Lo que se puede hacer con una línea, según su estado. Sin [ordenesActivas] (el móvil espera
+ * una orden o no tiene red) los botones que mandan una orden salen desactivados; la nota no.
+ */
 @Composable
 fun DialogoLinea(
     linea: LineaCuenta,
@@ -183,6 +186,7 @@ fun DialogoLinea(
     alInvitar: () -> Unit,
     alAnular: () -> Unit,
     alCerrar: () -> Unit,
+    ordenesActivas: Boolean = true,
 ) {
     var nota by rememberSaveable(linea.id) { mutableStateOf(linea.nota.orEmpty()) }
     AlertDialog(
@@ -218,7 +222,7 @@ fun DialogoLinea(
                         Text("Guardar nota")
                     }
                     if (!linea.esInvitacion) {
-                        OutlinedButton(onClick = alCambiarCantidad, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = alCambiarCantidad, enabled = ordenesActivas, modifier = Modifier.fillMaxWidth()) {
                             Text("Cambiar cantidad")
                         }
                     }
@@ -226,13 +230,13 @@ fun DialogoLinea(
                     linea.nota?.let { Text("Nota: $it") }
                 }
                 if (linea.estado == EstadoLinea.MARCHADA) {
-                    Button(onClick = alServir, modifier = Modifier.fillMaxWidth()) { Text("Servida") }
+                    Button(onClick = alServir, enabled = ordenesActivas, modifier = Modifier.fillMaxWidth()) { Text("Servida") }
                 }
                 if (linea.viva && !linea.esInvitacion) {
-                    OutlinedButton(onClick = alInvitar, modifier = Modifier.fillMaxWidth()) { Text("Invitar") }
+                    OutlinedButton(onClick = alInvitar, enabled = ordenesActivas, modifier = Modifier.fillMaxWidth()) { Text("Invitar") }
                 }
                 if (linea.viva) {
-                    OutlinedButton(onClick = alAnular, modifier = Modifier.fillMaxWidth()) { Text("Anular") }
+                    OutlinedButton(onClick = alAnular, enabled = ordenesActivas, modifier = Modifier.fillMaxWidth()) { Text("Anular") }
                 }
             }
         },
@@ -281,6 +285,9 @@ fun DialogoAnular(
                         OutlinedButton(onClick = { elegido = m.id }, modifier = Modifier.fillMaxWidth()) { Text(texto) }
                     }
                 }
+                if (motivos.isEmpty()) {
+                    Text("No se han podido cargar los motivos: cierra y vuelve a abrir la mesa.", color = MaterialTheme.colorScheme.error)
+                }
                 OutlinedTextField(
                     value = nota,
                     onValueChange = { nota = it.take(LIMITE_NOTA) },
@@ -306,9 +313,15 @@ fun DialogoAnular(
     )
 }
 
-/** Invitar pide siempre el PIN del encargado. */
+/** Invitar pide el PIN del encargado, salvo que quien invita ya sea encargado ([pidePin] falso: se entrega `pin = null`). */
 @Composable
-fun DialogoInvitar(linea: LineaCuenta, errorPin: String?, alInvitar: (motivo: String, pin: String) -> Unit, alCancelar: () -> Unit) {
+fun DialogoInvitar(
+    linea: LineaCuenta,
+    pidePin: Boolean = true,
+    errorPin: String?,
+    alInvitar: (motivo: String, pin: String?) -> Unit,
+    alCancelar: () -> Unit,
+) {
     var motivo by rememberSaveable { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
@@ -326,11 +339,14 @@ fun DialogoInvitar(linea: LineaCuenta, errorPin: String?, alInvitar: (motivo: St
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                CampoPinEncargado(pin, errorPin) { pin = it }
+                if (pidePin) CampoPinEncargado(pin, errorPin) { pin = it }
             }
         },
         confirmButton = {
-            TextButton(onClick = { alInvitar(motivo, pin) }, enabled = pin.length >= ReglasPin.MINIMO) { Text("Invitar") }
+            TextButton(
+                onClick = { alInvitar(motivo, if (pidePin) pin else null) },
+                enabled = !pidePin || pin.length >= ReglasPin.MINIMO,
+            ) { Text("Invitar") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
     )

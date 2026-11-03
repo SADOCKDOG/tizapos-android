@@ -144,8 +144,9 @@ class MarcharPase @Inject constructor(
     private val ids: IdGenerator,
     private val actor: Actor,
 ) {
-    suspend operator fun invoke(cuentaId: String, version: Long, paseId: String): Cuenta =
-        editor.editar(cuentaId, version) { it.marcharPase(paseId, reloj.ahora(), actor, ids::nuevo) }
+    /** [por] es el empleado del móvil cuando la orden llega por la red; si no, el de la tablet. */
+    suspend operator fun invoke(cuentaId: String, version: Long, paseId: String, por: Actor? = null): Cuenta =
+        editor.editar(cuentaId, version) { it.marcharPase(paseId, reloj.ahora(), por ?: actor, ids::nuevo) }
 }
 
 class MarcarServida @Inject constructor(private val editor: EditorCuenta) {
@@ -169,12 +170,12 @@ class PedirPrecuenta @Inject constructor(
     private val ids: IdGenerator,
     private val actor: Actor,
 ) {
-    suspend operator fun invoke(cuentaId: String, version: Long): Precuenta {
+    suspend operator fun invoke(cuentaId: String, version: Long, por: Actor? = null): Precuenta {
         impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
         val ts = reloj.ahora()
         return Precuenta(
             editor.editar(cuentaId, version) { c ->
-                trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.PRECUENTA, c.id, ts, actor.empleadoId)))
+                trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.PRECUENTA, c.id, ts, (por ?: actor).empleadoId)))
                 Cambio(c.pedirPrecuenta(ts))
             },
         )

@@ -62,7 +62,7 @@ class ClienteLanTest {
             CerrarSesionEmpleado(e.sesionesLan),
             ConsultarEmpleados(e.empleados),
             e.empleados,
-            CasosComanda(e.catalogo, e.cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona)),
+            CasosComanda(e.catalogo, e.cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona), e.abrirBarra, e.marchar, e.precuenta, e.servir, e.anularLinea, e.invitar, e.anularCuenta, e.marcarAgotado, e.quitarAgotado),
         )
         servidor = ServidorLan(certificados)
         servidor.arrancar(puerto) { moduloLan(casos) }
@@ -114,7 +114,7 @@ class ClienteLanTest {
         e.dispositivos.insertar(Dispositivo("dev-1", "Móvil", "emp-encargado", Ejemplos.T0), sha256("token-1"))
         val paco = e.personal.alta("Paco", "1234", "1234")
         val err = runCatching { cliente().abrirSesion("token-1", paco, "9999") }.exceptionOrNull() as ErrorComandera
-        assertEquals(TipoErrorComandera.RECHAZO, err.tipo)
+        assertEquals(TipoErrorComandera.PIN, err.tipo)
         assertEquals("PIN incorrecto", err.message)
     }
 

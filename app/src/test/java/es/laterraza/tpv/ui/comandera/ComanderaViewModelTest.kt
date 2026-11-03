@@ -90,6 +90,14 @@ class ComanderaViewModelTest {
         override suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto = TODO("no se usa en esta prueba")
         override suspend fun cuenta(s: SesionDto, id: String): CuentaDto = TODO("no se usa en esta prueba")
         override suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto = TODO("no se usa en esta prueba")
+        override suspend fun abrirBarra(s: SesionDto, nombre: String): CuentaDto = error("no usado")
+        override suspend fun marchar(s: SesionDto, id: String, version: Long, paseId: String): CuentaDto = error("no usado")
+        override suspend fun precuenta(s: SesionDto, id: String, version: Long): CuentaDto = error("no usado")
+        override suspend fun servir(s: SesionDto, id: String, version: Long, lineaId: String): CuentaDto = error("no usado")
+        override suspend fun anularLinea(s: SesionDto, id: String, version: Long, lineaId: String, motivoId: String, nota: String?, pin: String?): CuentaDto = error("no usado")
+        override suspend fun invitar(s: SesionDto, id: String, version: Long, lineaId: String, motivo: String, pin: String?): CuentaDto = error("no usado")
+        override suspend fun anularCuenta(s: SesionDto, id: String, version: Long, motivoId: String, nota: String?, pin: String?): CuentaDto = error("no usado")
+        override suspend fun agotado(s: SesionDto, productoId: String, agotado: Boolean): Unit = error("no usado")
         override fun olvidar() {
             olvidado = true
             emparejado = false

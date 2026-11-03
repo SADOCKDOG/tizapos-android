@@ -12,7 +12,9 @@ import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.cuenta.Gastado
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
+import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.cuenta.TipoCuenta
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
@@ -51,11 +53,19 @@ fun Pase.aDto() = PaseDto(id, nombre, orden, marchaAlEnviar, avisoMinutos)
 
 fun PaseDto.aDominio() = Pase(id, nombre, orden, marchaAlEnviar, activo = true, avisoMinutos = avisoMinutos)
 
-fun PlanoSala.aDto(abiertas: List<Cuenta>, pases: Map<String, Pase>) = SalaDto(
+fun MotivoAnulacion.aDto() = MotivoDto(id, texto, gastado.name, exigeNota, orden)
+
+/** Un `gastado` que esta versión no conoce se lee como SEGUN_ESTADO, el más prudente, en vez de fallar. */
+fun MotivoDto.aDominio() = MotivoAnulacion(
+    id, texto, Gastado.entries.firstOrNull { it.name == gastado } ?: Gastado.SEGUN_ESTADO, exigeNota, orden,
+)
+
+fun PlanoSala.aDto(abiertas: List<Cuenta>, pases: Map<String, Pase>, motivos: List<MotivoAnulacion> = emptyList()) = SalaDto(
     zonas.map { ZonaDto(it.id, it.nombre, it.tieneMesas, it.orden) },
     mesas.map { MesaDto(it.id, it.zonaId, it.nombre, it.plazas, it.orden) },
     abiertas.map { it.aDto() },
     pases.values.map { it.aDto() },
+    motivos.map { it.aDto() },
 )
 
 fun SalaDto.plano() = PlanoSala(
@@ -64,6 +74,8 @@ fun SalaDto.plano() = PlanoSala(
 )
 
 fun SalaDto.cuentas(): List<Cuenta> = abiertas.map { it.aDominio() }
+
+fun SalaDto.motivosAnulacion(): List<MotivoAnulacion> = motivos.map { it.aDominio() }
 
 fun SalaDto.pasesPorId(): Map<String, Pase> = pases.associate { it.id to it.aDominio() }
 
@@ -99,7 +111,5 @@ fun CartaVigenteDto.aDominio(): CartaVigente {
     val carta = completa.copy(productos = visibles, familias = completa.familias.filter { f -> visibles.any { it.familiaId == f.id } })
     return CartaVigente(carta, completa, agotados.toSet(), cabecera, puedeMarcarAgotado = false)
 }
-
-fun LineaBorrador.aDto() = LineaBorradorDto(id, productoId, formatoId, cantidad, nota)
 
 fun LineaBorradorDto.aDominio() = LineaBorrador(id, productoId, formatoId, cantidad, nota)

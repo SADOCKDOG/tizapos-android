@@ -11,6 +11,7 @@ import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
 import es.laterraza.tpv.domain.sala.Puesto
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * La carta tal y como la ve el camarero ahora: [carta] solo con lo que se puede pedir en
@@ -70,6 +71,12 @@ interface PuertoCuenta {
 
     /** Líneas que el Core ha rechazado al enviar, con el motivo. En la tablet, siempre vacío. */
     fun observarRechazos(): Flow<Map<String, String>>
+
+    /** Si hay conexión con la caja. En la tablet, siempre verdadero. */
+    val conectado: StateFlow<Boolean>
+
+    /** Verdadero si quien tiene la sesión es encargado: anular e invitar no piden PIN. En la tablet, falso. */
+    fun autorizaSinPin(): Boolean
     suspend fun referencia(): Referencia
     suspend fun anadir(c: Cuenta, productoId: String, formatoId: String, cantidad: Int): Cuenta
     suspend fun anotar(c: Cuenta, lineaId: String, nota: String?): Cuenta

@@ -151,13 +151,14 @@ el emulador.
 
 Junto al QR, en Gestión › Dispositivos:
 
-> ¿Sin cámara? Dirección **192.168.1.x:8443** · Código **K7M4-Q2XP** · Huella **3F9A-21C7**
+> ¿Sin cámara? Dirección **192.168.1.x:8443** · Código **K7M4-Q2XP** · Huella **3F9A-21C7-8B04-D15E**
 
 - **Código:** 8 caracteres del alfabeto Base32 de Crockford (sin 0/O ni 1/I/L),
   agrupados 4-4. Es de la misma invitación que el QR: de un solo uso y válido
   5 minutos.
-- **Huella corta:** los 8 primeros caracteres hexadecimales del SHA-256 del
-  certificado, agrupados 4-4.
+- **Huella corta:** los 16 primeros caracteres hexadecimales del SHA-256 del
+  certificado, agrupados 4-4-4-4. Se subió de 8 a 16 en la entrega 2: 32 bits se
+  fuerzan sin red en horas; 64, no.
 - **Intentos:** tras 5 códigos malos para la invitación vigente, se anula y hay
   que generar otra.
 
@@ -166,7 +167,7 @@ Junto al QR, en Gestión › Dispositivos:
 1. En «Emparejar», botón **«Emparejar con código»**: pide dirección (IP y puerto,
    8443 por defecto) y código.
 2. El móvil conecta por TLS **sin fijar todavía** la huella, lee el certificado y
-   muestra: «Huella de la caja: **3F9A-21C7**. ¿Es la misma que se ve en la
+   muestra: «Huella de la caja: **3F9A-21C7-8B04-D15E**. ¿Es la misma que se ve en la
    tablet?».
 3. Solo si el camarero confirma, envía el código (`POST /pair` con el código
    escrito en vez del del QR) y la huella completa queda fijada. Desde ahí, igual

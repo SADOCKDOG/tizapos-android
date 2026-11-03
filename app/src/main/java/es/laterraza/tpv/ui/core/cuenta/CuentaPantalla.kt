@@ -221,6 +221,7 @@ fun CuentaPantalla(
     invitando?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
         DialogoInvitar(
             linea = l,
+            pidePin = true,
             errorPin = errorPin,
             alInvitar = { motivo, pin -> vm.invitar(l.id, motivo, pin) { invitando = null } },
             alCancelar = {
@@ -456,7 +457,7 @@ private fun MarcaPendiente(unidades: Int) {
 }
 
 @Composable
-private fun IconoAlergenos() {
+internal fun IconoAlergenos() {
     Icon(
         Icons.Filled.Warning,
         contentDescription = "Tiene alérgenos",

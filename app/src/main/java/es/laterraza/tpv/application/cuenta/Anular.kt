@@ -40,7 +40,7 @@ fun Cuenta.anularPideEncargado(): Boolean = lineasVivas.any(::pideEncargado)
  * Con PIN, se comprueba antes de tocar la cuenta y fuera de la transacción: el
  * fallo queda en la auditoría aunque el caso termine con error. Devuelve quién autorizó.
  */
-private suspend fun AutorizarEncargado.siHay(pin: String?): String? = pin?.let { this(it) }
+private suspend fun AutorizarEncargado.siHay(pin: String?, por: Actor?): String? = pin?.let { this(it, por) }
 
 /** Dentro de la transacción, con la cuenta real: lo que se envió mientras tanto ya pide PIN. */
 private fun exigirAutorizacion(pide: Boolean, autorizadoPor: String?) {
@@ -58,17 +58,21 @@ class AnularLinea @Inject constructor(
     private val actor: Actor,
     private val autorizar: AutorizarEncargado,
 ) {
-    suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, motivoId: String, nota: String?, pin: String?): Cuenta {
+    suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, motivoId: String, nota: String?, pin: String?,
+        por: Actor? = null, encargado: String? = null,
+    ): Cuenta {
         val motivo = catalogo.motivoObligatorio(motivoId)
-        val autorizadoPor = autorizar.siHay(pin)
+        val quien = por ?: actor
+        // Un encargado con sesión en el móvil autoriza él mismo (spec de la entrega 3, §3.2).
+        val autorizadoPor = encargado ?: autorizar.siHay(pin, por)
         return editor.editar(cuentaId, version) { cuenta ->
             val ts = reloj.ahora()
             val antes = cuenta.linea(lineaId)
             exigirAutorizacion(pideEncargado(antes), autorizadoPor)
-            val cambio = cuenta.anularLinea(lineaId, motivo, nota, ts, actor, ids::nuevo)
+            val cambio = cuenta.anularLinea(lineaId, motivo, nota, ts, quien, ids::nuevo)
             auditoria.registrar(
                 evento(
-                    ids, ts, actor, TipoEvento.LINEA_ANULADA, cuenta.id, motivo.id,
+                    ids, ts, quien, TipoEvento.LINEA_ANULADA, cuenta.id, motivo.id,
                     mapOf(
                         "lineaId" to antes.id,
                         "producto" to "${antes.nombre} (${antes.nombreFormato})",
@@ -94,15 +98,19 @@ class Invitar @Inject constructor(
     private val actor: Actor,
     private val autorizar: AutorizarEncargado,
 ) {
-    suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, motivo: String, pin: String?): Cuenta {
-        val autorizadoPor = autorizar.siHay(pin)
+    suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, motivo: String, pin: String?,
+        por: Actor? = null, encargado: String? = null,
+    ): Cuenta {
+        val quien = por ?: actor
+        // Un encargado con sesión en el móvil autoriza él mismo (spec de la entrega 3, §3.2).
+        val autorizadoPor = encargado ?: autorizar.siHay(pin, por)
         return editor.editar(cuentaId, version) { cuenta ->
             exigirAutorizacion(true, autorizadoPor)
             val antes = cuenta.linea(lineaId)
             val invitada = cuenta.invitar(lineaId, motivo)
             auditoria.registrar(
                 evento(
-                    ids, reloj.ahora(), actor, TipoEvento.INVITACION, cuenta.id,
+                    ids, reloj.ahora(), quien, TipoEvento.INVITACION, cuenta.id,
                     invitada.linea(lineaId).motivoInvitacion,
                     mapOf(
                         "lineaId" to antes.id,
@@ -126,16 +134,20 @@ class AnularCuenta @Inject constructor(
     private val actor: Actor,
     private val autorizar: AutorizarEncargado,
 ) {
-    suspend operator fun invoke(cuentaId: String, version: Long, motivoId: String, nota: String?, pin: String?): Cuenta {
+    suspend operator fun invoke(cuentaId: String, version: Long, motivoId: String, nota: String?, pin: String?,
+        por: Actor? = null, encargado: String? = null,
+    ): Cuenta {
         val motivo = catalogo.motivoObligatorio(motivoId)
-        val autorizadoPor = autorizar.siHay(pin)
+        val quien = por ?: actor
+        // Un encargado con sesión en el móvil autoriza él mismo (spec de la entrega 3, §3.2).
+        val autorizadoPor = encargado ?: autorizar.siHay(pin, por)
         return editor.editar(cuentaId, version) { cuenta ->
             exigirAutorizacion(cuenta.anularPideEncargado(), autorizadoPor)
             val ts = reloj.ahora()
-            val cambio = cuenta.anular(motivo, nota, ts, actor, ids::nuevo)
+            val cambio = cuenta.anular(motivo, nota, ts, quien, ids::nuevo)
             auditoria.registrar(
                 evento(
-                    ids, ts, actor, TipoEvento.CUENTA_ANULADA, cuenta.id, motivo.id,
+                    ids, ts, quien, TipoEvento.CUENTA_ANULADA, cuenta.id, motivo.id,
                     mapOf(
                         "totalCents" to cuenta.total().value.toString(),
                         "lineas" to cuenta.lineasVivas.size.toString(),

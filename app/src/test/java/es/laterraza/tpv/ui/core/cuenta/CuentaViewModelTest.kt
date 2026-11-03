@@ -516,4 +516,53 @@ class CuentaViewModelTest {
         v.cerrarEnvio()
         assertEquals(EstadoEnvio.Nada, v.envio.value)
     }
+
+    @Test
+    fun `una orden marca ocupado mientras corre`() = runTest {
+        val puerta = CompletableDeferred<Unit>()
+        val lento = object : PuertoCuenta by puertoLocal {
+            override suspend fun precuenta(c: Cuenta): Cuenta { puerta.await(); return puertoLocal.precuenta(c) }
+        }
+        e.configurarCaja()
+        val v = vmCon(lento)
+        v.abrir(e.abrirMesa(Ejemplos.I1.id, comensales = 2).id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana"); v.enviar()
+        v.pedirPrecuenta()
+        assertTrue(v.ocupado.value)
+        puerta.complete(Unit)
+        assertFalse(v.ocupado.value)
+    }
+
+    @Test
+    fun `enviar sin cuenta no dice Enviada`() = runTest {
+        val v = vmCon(puertoLocal)
+        v.abrir("no-existe")
+        v.enviarConEstado()
+        assertTrue(v.envio.value is EstadoEnvio.Fallo)
+    }
+
+    @Test
+    fun `al cambiar de cuenta se olvida el Fallo de la anterior`() = runTest {
+        val falla = object : PuertoCuenta by puertoLocal {
+            override suspend fun enviar(c: Cuenta): Cuenta = throw ErrorCuenta.TransicionInvalida("Sin conexión con la caja")
+        }
+        val v = vmCon(falla)
+        val a = e.abrirMesa(Ejemplos.I1.id, comensales = 2).id
+        v.abrir(a); v.anadir(Ejemplos.CANA.id, "fmt-cana"); v.enviarConEstado()
+        assertTrue(v.envio.value is EstadoEnvio.Fallo)
+        v.abrir("otra-cuenta")
+        assertEquals(EstadoEnvio.Nada, v.envio.value)
+    }
+
+    @Test
+    fun `conectado y autorizaSinPin vienen del puerto`() = runTest {
+        val con = MutableStateFlow(false)
+        val remoto = object : PuertoCuenta by puertoLocal {
+            override val conectado = con
+            override fun autorizaSinPin() = true
+        }
+        val v = vmCon(remoto)
+        assertFalse(v.conectado.value)
+        assertTrue(v.autorizaSinPin())
+    }
 }

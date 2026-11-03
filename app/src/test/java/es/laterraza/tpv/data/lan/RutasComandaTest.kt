@@ -42,7 +42,7 @@ class RutasComandaTest {
         CerrarSesionEmpleado(e.sesionesLan),
         ConsultarEmpleados(e.empleados),
         e.empleados,
-        CasosComanda(e.catalogo, e.cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona)),
+        CasosComanda(e.catalogo, e.cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona), e.abrirBarra, e.marchar, e.precuenta, e.servir, e.anularLinea, e.invitar, e.anularCuenta, e.marcarAgotado, e.quitarAgotado),
     )
 
     private val paco = runBlocking { e.personal.alta("Paco", "1234", "1234") }
@@ -79,6 +79,14 @@ class RutasComandaTest {
         val sala = JSON_LAN.decodeFromString(SalaDto.serializer(), r.bodyAsText())
         assertTrue(sala.mesas.any { it.id == Ejemplos.I1.id })
         assertEquals(listOf(Ejemplos.I1.id), sala.abiertas.map { it.mesaId })
+    }
+
+    @Test
+    fun `la sala trae los motivos de anulación con todos sus campos`() = prueba { token, sesion ->
+        val r = client.get("/lan/v1/sala") { credenciales(token, sesion) }
+        val sala = JSON_LAN.decodeFromString(SalaDto.serializer(), r.bodyAsText())
+        assertEquals(Ejemplos.MOTIVOS.map { it.aDto() }, sala.motivos)
+        assertTrue(sala.motivos.isNotEmpty())
     }
 
     @Test

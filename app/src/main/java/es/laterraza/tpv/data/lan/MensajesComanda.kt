@@ -11,6 +11,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class PaseDto(val id: String, val nombre: String, val orden: Int, val marchaAlEnviar: Boolean, val avisoMinutos: Int? = null)
 
+/** Motivo de anulación; `gastado` viaja como el nombre del enum (SI, NO o SEGUN_ESTADO). */
+@Serializable data class MotivoDto(val id: String, val texto: String, val gastado: String, val exigeNota: Boolean, val orden: Int)
+
 @Serializable data class LineaDto(
     val id: String,
     val productoId: String,
@@ -52,7 +55,7 @@ import kotlinx.serialization.Serializable
     val lineas: List<LineaDto> = emptyList(),
 )
 
-@Serializable data class SalaDto(val zonas: List<ZonaDto>, val mesas: List<MesaDto>, val abiertas: List<CuentaDto>, val pases: List<PaseDto>)
+@Serializable data class SalaDto(val zonas: List<ZonaDto>, val mesas: List<MesaDto>, val abiertas: List<CuentaDto>, val pases: List<PaseDto>, val motivos: List<MotivoDto> = emptyList())
 
 @Serializable data class FamiliaDto(val id: String, val nombre: String, val orden: Int)
 
@@ -87,3 +90,19 @@ import kotlinx.serialization.Serializable
 @Serializable data class LineaBorradorDto(val id: String, val productoId: String, val formatoId: String, val cantidad: Int, val nota: String? = null)
 
 @Serializable data class EnviarDto(val lineas: List<LineaBorradorDto>)
+
+// Las órdenes del móvil sobre la cuenta (spec de la entrega 3). El PIN va solo en el cuerpo y nunca en `toString()`.
+
+@Serializable data class AbrirBarraDto(val nombre: String)
+
+@Serializable data class VersionDto(val version: Long)
+
+@Serializable data class MarcharDto(val version: Long, val paseId: String)
+
+@Serializable data class AnularDto(val version: Long, val motivoId: String, val nota: String? = null, val pin: String? = null) {
+    override fun toString() = "AnularDto(version=$version, motivoId=$motivoId, nota=$nota, pin=***)"
+}
+
+@Serializable data class InvitarDto(val version: Long, val motivo: String, val pin: String? = null) {
+    override fun toString() = "InvitarDto(version=$version, motivo=$motivo, pin=***)"
+}

@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.comandera
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,11 +30,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.sala.DialogoComensales
+import es.laterraza.tpv.ui.core.sala.DialogoNombre
+import es.laterraza.tpv.ui.core.sala.ListaBarra
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
 import es.laterraza.tpv.ui.core.sala.TarjetaMesa
 import kotlinx.coroutines.delay
 
-/** La Sala del camarero: solo zonas con mesas (las cuentas de barra llegan en la entrega 3). */
+/** La Sala del camarero: una pestaña por zona; las que tienen mesas, en rejilla, y la barra, con sus cuentas con nombre. */
 @Composable
 fun SalaMovil(vm: SalaViewModel, nombre: String, conectado: Boolean, alAbrirCuenta: (String) -> Unit, alCerrarSesion: () -> Unit) {
     // En la Sala, atrás no hace nada (spec de la entrega 2, §8): para salir, el botón de inicio de Android.
@@ -47,6 +50,7 @@ fun SalaMovil(vm: SalaViewModel, nombre: String, conectado: Boolean, alAbrirCuen
         }
     }
     var pidiendo by rememberSaveable { mutableStateOf<String?>(null) }
+    var pidiendoNombre by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -58,10 +62,10 @@ fun SalaMovil(vm: SalaViewModel, nombre: String, conectado: Boolean, alAbrirCuen
                 Text("Sin conexión con la caja", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
-        val zonas = estado.zonas.filter { it.zona.tieneMesas }
+        val zonas = estado.zonas
         when {
             !estado.cargada -> Cargando()
-            zonas.isEmpty() -> Text("No hay mesas dadas de alta en la caja.")
+            zonas.isEmpty() -> Text("No hay zonas dadas de alta en la caja.")
             else -> {
                 val actual = zonas.firstOrNull { it.zona.id == elegida } ?: zonas.first()
                 ScrollableTabRow(selectedTabIndex = zonas.indexOf(actual), edgePadding = 0.dp) {
@@ -69,12 +73,24 @@ fun SalaMovil(vm: SalaViewModel, nombre: String, conectado: Boolean, alAbrirCuen
                         Tab(selected = z == actual, onClick = { vm.elegirZona(z.zona.id) }, text = { Text(z.zona.nombre) })
                     }
                 }
-                LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f)) {
-                    items(actual.mesas, key = { it.mesa.id }) { m ->
-                        TarjetaMesa(m, aviso = null, ahora = ahora) {
-                            val c = m.cuenta
-                            if (c != null) alAbrirCuenta(c.id) else pidiendo = m.mesa.id
+                if (actual.zona.tieneMesas) {
+                    LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f)) {
+                        items(actual.mesas, key = { it.mesa.id }) { m ->
+                            TarjetaMesa(m, aviso = null, ahora = ahora) {
+                                val c = m.cuenta
+                                if (c != null) alAbrirCuenta(c.id) else pidiendo = m.mesa.id
+                            }
                         }
+                    }
+                } else {
+                    // Abrir una cuenta de barra es una orden a la caja: sin conexión, el botón no se pulsa.
+                    Box(Modifier.weight(1f)) {
+                        ListaBarra(
+                            actual.cuentas, estado.pases, ahora,
+                            alAbrir = alAbrirCuenta,
+                            alNueva = { pidiendoNombre = true },
+                            nuevaActiva = conectado,
+                        )
                     }
                 }
             }
@@ -93,5 +109,14 @@ fun SalaMovil(vm: SalaViewModel, nombre: String, conectado: Boolean, alAbrirCuen
                 alCancelar = { pidiendo = null },
             )
         }
+    }
+    if (pidiendoNombre) {
+        DialogoNombre(
+            alAceptar = { nombreCuenta ->
+                pidiendoNombre = false
+                vm.abrirBarra(nombreCuenta, alAbrirCuenta)
+            },
+            alCancelar = { pidiendoNombre = false },
+        )
     }
 }

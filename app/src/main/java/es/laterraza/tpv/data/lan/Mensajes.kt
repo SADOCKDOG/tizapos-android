@@ -15,8 +15,14 @@ const val CABECERA_CODIGO = "X-Codigo"
 
 @Serializable data class OkDto(val ok: Boolean = true)
 
-/** [cuentaId] va con `mesa_ocupada` y [lineaId] con `no_disponible`; el resto de errores no los llevan. */
-@Serializable data class ErrorDto(val error: String, val mensaje: String, val cuentaId: String? = null, val lineaId: String? = null)
+/** [cuentaId] va con `mesa_ocupada`, [lineaId] con `no_disponible` y [esperaMs] con `bloqueado`; el resto de errores no los llevan. */
+@Serializable data class ErrorDto(
+    val error: String,
+    val mensaje: String,
+    val cuentaId: String? = null,
+    val lineaId: String? = null,
+    val esperaMs: Long? = null,
+)
 
 @Serializable data class PedirEmparejamientoDto(val codigo: String, val modelo: String) {
     override fun toString() = "PedirEmparejamientoDto(codigo=***, modelo=$modelo)"
@@ -37,8 +43,9 @@ const val CABECERA_CODIGO = "X-Codigo"
     override fun toString() = "PedirSesionDto(empleadoId=$empleadoId, pin=***)"
 }
 
-@Serializable data class SesionDto(val token: String, val empleadoId: String, val nombre: String, val expiraTs: Long) {
-    override fun toString() = "SesionDto(token=***, empleadoId=$empleadoId, nombre=$nombre, expiraTs=$expiraTs)"
+/** [rol] es «ENCARGADO» o «CAMARERO» y lo decide la caja; el valor por defecto permite leer sesiones guardadas antes. */
+@Serializable data class SesionDto(val token: String, val empleadoId: String, val nombre: String, val expiraTs: Long, val rol: String = "CAMARERO") {
+    override fun toString() = "SesionDto(token=***, empleadoId=$empleadoId, nombre=$nombre, expiraTs=$expiraTs, rol=$rol)"
 }
 
 @Serializable data class YoDto(val dispositivoId: String, val dispositivo: String, val empleadoId: String, val empleado: String)

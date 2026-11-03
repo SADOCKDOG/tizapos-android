@@ -1,0 +1,78 @@
+package es.laterraza.tpv.ui.comandera
+
+import android.app.Application
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import es.laterraza.tpv.application.pantalla.PuertoSala
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.sala.PlanoSala
+import es.laterraza.tpv.ui.core.ReglaActividadCompose
+import es.laterraza.tpv.ui.core.ReglaMain
+import es.laterraza.tpv.ui.core.sala.SalaViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SalaMovilTest {
+
+    @get:Rule(order = 0)
+    val main = ReglaMain()
+
+    @get:Rule(order = 1)
+    val actividad = ReglaActividadCompose()
+
+    @get:Rule(order = 2)
+    val compose = createComposeRule()
+
+    private class PuertoFalso(private val plano: PlanoSala, private val abiertas: List<Cuenta>) : PuertoSala {
+        val barrasAbiertas = mutableListOf<String>()
+        override fun observarSala(): Flow<PlanoSala> = flowOf(plano)
+        override fun observarAbiertas(): Flow<List<Cuenta>> = flowOf(abiertas)
+        override fun observarPases(): Flow<Map<String, Pase>> = flowOf(Ejemplos.PASES)
+        override suspend fun abrirMesa(mesaId: String, comensales: Int?): Cuenta = error("no se usa")
+        override suspend fun abrirBarra(nombre: String): Cuenta {
+            barrasAbiertas += nombre
+            return Cuenta.deBarra("cuenta-nueva", Ejemplos.BARRA.id, nombre, Ejemplos.T0, Ejemplos.ACTOR)
+        }
+    }
+
+    private val puerto = PuertoFalso(
+        PlanoSala(listOf(Ejemplos.INTERIOR, Ejemplos.BARRA), listOf(Ejemplos.I1)),
+        listOf(Ejemplos.barra("Luis")),
+    )
+    private val vm = SalaViewModel(puerto, extras = null)
+
+    @Test
+    fun `la pestaña Barra lista sus cuentas y abre una nueva con nombre`() {
+        var abierta: String? = null
+        compose.setContent { SalaMovil(vm, "Paco", conectado = true, alAbrirCuenta = { abierta = it }, alCerrarSesion = {}) }
+        compose.onNodeWithText("Barra").performClick()
+        compose.onNodeWithText("Luis", substring = true).assertExists()
+        compose.onNodeWithText("+ Nueva cuenta").performClick()
+        compose.onNodeWithText("Nueva cuenta de barra").assertExists()
+        compose.onNodeWithText("Nombre o apodo").performTextInput("Marta")
+        compose.onNodeWithText("Abrir").performClick()
+        compose.waitForIdle()
+        assertEquals("cuenta-nueva", abierta)
+        assertEquals(listOf("Marta"), puerto.barrasAbiertas)
+    }
+
+    @Test
+    fun `sin conexión no se abre cuenta de barra`() {
+        compose.setContent { SalaMovil(vm, "Paco", conectado = false, alAbrirCuenta = {}, alCerrarSesion = {}) }
+        compose.onNodeWithText("Barra").performClick()
+        compose.onNodeWithText("+ Nueva cuenta").assertIsNotEnabled()
+    }
+}

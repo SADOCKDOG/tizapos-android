@@ -6,10 +6,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -26,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -93,7 +96,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // La barra de navegación lleva una franja oscura propia (BarraNavegacionOpaca): iconos blancos.
+        enableEdgeToEdge(navigationBarStyle = SystemBarStyle.dark(ColorBarraNavegacion.toArgb()))
 
         setContent {
             TemaTerraza {
@@ -103,11 +107,17 @@ class MainActivity : ComponentActivity() {
                 // los campos. Se encoge aquí, para toda la app; los Scaffold de dentro ven el
                 // teclado como consumido y no suman otra vez la barra de navegación.
                 Box(Modifier.fillMaxSize().imePadding()) {
-                    when (rol) {
-                        null -> ElegirRolPantalla(app::elegirRol)
-                        Rol.CORE -> ArranqueCore(app)
-                        Rol.COMANDERA -> Comandera()
+                    // El contenido reserva la barra de navegación (y la consume: los Scaffold de dentro
+                    // no la suman otra vez) y la franja opaca se pinta debajo. Tras imePadding, con el
+                    // teclado abierto la barra ya está consumida: no queda hueco ni franja sobre él.
+                    Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                        when (rol) {
+                            null -> ElegirRolPantalla(app::elegirRol)
+                            Rol.CORE -> ArranqueCore(app)
+                            Rol.COMANDERA -> Comandera()
+                        }
                     }
+                    BarraNavegacionOpaca(Modifier.align(Alignment.BottomCenter))
                 }
             }
         }

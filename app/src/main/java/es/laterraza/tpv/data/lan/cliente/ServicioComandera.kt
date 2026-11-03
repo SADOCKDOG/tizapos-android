@@ -34,6 +34,16 @@ interface ServicioComandera {
     suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto
     suspend fun cuenta(s: SesionDto, id: String): CuentaDto
     suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto
+    suspend fun abrirBarra(s: SesionDto, nombre: String): CuentaDto
+    suspend fun marchar(s: SesionDto, id: String, version: Long, paseId: String): CuentaDto
+    suspend fun precuenta(s: SesionDto, id: String, version: Long): CuentaDto
+    suspend fun servir(s: SesionDto, id: String, version: Long, lineaId: String): CuentaDto
+
+    /** El PIN, si hace falta, viaja solo en el cuerpo de la petición. */
+    suspend fun anularLinea(s: SesionDto, id: String, version: Long, lineaId: String, motivoId: String, nota: String?, pin: String?): CuentaDto
+    suspend fun invitar(s: SesionDto, id: String, version: Long, lineaId: String, motivo: String, pin: String?): CuentaDto
+    suspend fun anularCuenta(s: SesionDto, id: String, version: Long, motivoId: String, nota: String?, pin: String?): CuentaDto
+    suspend fun agotado(s: SesionDto, productoId: String, agotado: Boolean)
 
     /** Revocado: se borra el emparejamiento y hay que volver a escanear. Escribe en disco: no llamarla desde el hilo principal. */
     fun olvidar()
@@ -120,6 +130,30 @@ class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComa
 
     override suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto =
         datosIO().let { clienteDe(it).enviar(it.token, s.token, id, lineas) }
+
+    override suspend fun abrirBarra(s: SesionDto, nombre: String): CuentaDto =
+        datosIO().let { clienteDe(it).abrirBarra(it.token, s.token, nombre) }
+
+    override suspend fun marchar(s: SesionDto, id: String, version: Long, paseId: String): CuentaDto =
+        datosIO().let { clienteDe(it).marchar(it.token, s.token, id, version, paseId) }
+
+    override suspend fun precuenta(s: SesionDto, id: String, version: Long): CuentaDto =
+        datosIO().let { clienteDe(it).precuenta(it.token, s.token, id, version) }
+
+    override suspend fun servir(s: SesionDto, id: String, version: Long, lineaId: String): CuentaDto =
+        datosIO().let { clienteDe(it).servir(it.token, s.token, id, version, lineaId) }
+
+    override suspend fun anularLinea(s: SesionDto, id: String, version: Long, lineaId: String, motivoId: String, nota: String?, pin: String?): CuentaDto =
+        datosIO().let { clienteDe(it).anularLinea(it.token, s.token, id, version, lineaId, motivoId, nota, pin) }
+
+    override suspend fun invitar(s: SesionDto, id: String, version: Long, lineaId: String, motivo: String, pin: String?): CuentaDto =
+        datosIO().let { clienteDe(it).invitar(it.token, s.token, id, version, lineaId, motivo, pin) }
+
+    override suspend fun anularCuenta(s: SesionDto, id: String, version: Long, motivoId: String, nota: String?, pin: String?): CuentaDto =
+        datosIO().let { clienteDe(it).anularCuenta(it.token, s.token, id, version, motivoId, nota, pin) }
+
+    override suspend fun agotado(s: SesionDto, productoId: String, agotado: Boolean) =
+        datosIO().let { clienteDe(it).agotado(it.token, s.token, productoId, agotado) }
 
     @Synchronized
     override fun olvidar() {

@@ -80,7 +80,7 @@ fun ComanderaRaiz(vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaVie
                     if (p.reintentando) "Sin conexión con la caja. Reintentando…" else "Esperando a que el encargado acepte en la caja…",
                 )
                 is PasoComandera.QuienEres -> QuienEres(p, vm)
-                is PasoComandera.Inicio -> Servicio(p, vm, sala, cuenta)
+                is PasoComandera.Inicio -> Servicio(p, vm, sala, cuenta, avisos)
             }
         }
     }
@@ -102,7 +102,7 @@ private fun CargandoCaja(vm: ComanderaViewModel) {
         AlertDialog(
             onDismissRequest = { confirmando = false },
             title = { Text("¿Emparejar este móvil de nuevo?") },
-            text = { Text("Habrá que leer otra vez el QR en la caja.") },
+            text = { Text("Habrá que leer otra vez el QR en la caja. Los pedidos sin enviar de este móvil se borran.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmando = false
@@ -210,7 +210,7 @@ private fun QuienEres(p: PasoComandera.QuienEres, vm: ComanderaViewModel) {
 
 /** Ya identificado: la Sala y, al tocar una mesa, su Cuenta (spec de la entrega 2, §6). */
 @Composable
-private fun Servicio(p: PasoComandera.Inicio, vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaViewModel) {
+private fun Servicio(p: PasoComandera.Inicio, vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaViewModel, avisos: SnackbarHostState) {
     var abierta by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmando by rememberSaveable { mutableStateOf(false) }
     val id = abierta
@@ -219,7 +219,15 @@ private fun Servicio(p: PasoComandera.Inicio, vm: ComanderaViewModel, sala: Sala
         return
     }
     BackHandler { confirmando = true }
-    CuentaMovil(cuenta, id, alPedirVolver = { confirmando = true })
+    // Anulada la cuenta, a la Sala como con el atrás confirmado.
+    CuentaMovil(
+        cuenta, id, avisos,
+        alPedirVolver = { confirmando = true },
+        alAnulada = {
+            cuenta.estado.value.cuenta?.let { sala.elegirZona(it.zonaId) }
+            abierta = null
+        },
+    )
     if (confirmando) {
         val v by cuenta.estado.collectAsStateWithLifecycle()
         val sinEnviar = v.cuenta?.lineasSinEnviarDelMovil().orEmpty().size

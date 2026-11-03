@@ -30,6 +30,26 @@ class MapeosLanTest {
     }
 
     @Test
+    fun `un motivo de anulación va y vuelve por la red con todos sus campos`() {
+        Ejemplos.MOTIVOS.forEach { m ->
+            val texto = JSON_LAN.encodeToString(MotivoDto.serializer(), m.aDto())
+            assertEquals(m, JSON_LAN.decodeFromString(MotivoDto.serializer(), texto).aDominio())
+        }
+    }
+
+    @Test
+    fun `un gastado que esta versión no conoce no rompe el mapeo`() {
+        val m = Ejemplos.ROTURA.aDto().copy(gastado = "NUEVO")
+        assertEquals(es.laterraza.tpv.domain.cuenta.Gastado.SEGUN_ESTADO, m.aDominio().gastado)
+    }
+
+    @Test
+    fun `una sala antigua sin motivos se lee con la lista vacía`() {
+        val sala = JSON_LAN.decodeFromString(SalaDto.serializer(), """{"zonas":[],"mesas":[],"abiertas":[],"pases":[]}""")
+        assertTrue(sala.motivos.isEmpty())
+    }
+
+    @Test
     fun `la sala lleva zonas, mesas, cuentas abiertas y pases`() = runTest {
         val c = e.abrirMesa(Ejemplos.I1.id, 2)
         val plano = e.catalogo.observarSala().first()
@@ -55,9 +75,9 @@ class MapeosLanTest {
     }
 
     @Test
-    fun `una línea del borrador va y vuelve`() {
-        val l = LineaBorrador("l-1", "p", "f", 3, "poco hecho")
-        assertEquals(l, l.aDto().aDominio())
+    fun `una línea del borrador del móvil llega a la caja como línea de dominio`() {
+        val dto = LineaBorradorDto("l-1", "p", "f", 3, "poco hecho")
+        assertEquals(LineaBorrador("l-1", "p", "f", 3, "poco hecho"), dto.aDominio())
     }
 
     @Test

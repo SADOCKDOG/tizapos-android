@@ -138,8 +138,26 @@ La sala y la cuenta abierta se refrescan cada 5 segundos mientras están a la vi
   enviar · total»).
 - Al pulsarlo sale **«Enviando…»** (no se puede cerrar ni volver a pulsar); si va
   bien, **«Enviada ✓»** y se cierra sola; si no, **«No se ha podido enviar»** con
-  el motivo («Sin conexión con la caja», «Esta mesa ya se ha cobrado o anulado»…) y
-  «Aceptar». El pedido sigue guardado en el móvil y se reintenta con «Enviar».
+  el motivo («Sin conexión con la caja. El pedido sigue guardado en el móvil», «Esta
+  mesa ya se ha cobrado o anulado»…) y «Aceptar». El pedido sigue guardado en el móvil
+  y se reintenta con «Enviar».
+
+### Anular, invitar o anular cuenta desde el móvil
+
+Piden el **PIN del encargado**: sale un campo en la ventana. Si quien tiene la sesión
+del móvil es el **Encargado**, no se pide. Un PIN erróneo cuenta como en la tablet y, tras
+varios fallos seguidos, bloquea la espera unos minutos.
+
+### Sin conexión
+
+Sin red entre el móvil y la caja, **marchar, precuenta, servir, anular, invitar y la
+cuenta de barra no funcionan** (salen desactivados). **Añadir platos sí**: se guardan en
+el móvil, pero no se envían solos: al volver la conexión hay que pulsar **«Enviar»**.
+
+### La cuenta ha cambiado desde otro sitio
+
+Alguien tocó la misma cuenta a la vez (la tablet u otro móvil) y la orden no se hizo. La
+hoja ya enseña lo nuevo: revisarla y repetir la orden si sigue haciendo falta.
 
 ### El botón Atrás de la tablet
 
