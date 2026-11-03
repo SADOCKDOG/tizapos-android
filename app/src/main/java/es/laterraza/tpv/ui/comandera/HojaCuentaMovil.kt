@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,7 +65,8 @@ internal fun HojaCuentaMovil(
 ) {
     // La hoja vive en su ventana: no hereda la franja de la actividad. Sin relleno propio de la barra
     // (contentWindowInsets a 0), la franja opaca va al pie y las líneas quedan por encima de ella.
-    // Los avisos se superponen al pie, sobre la franja: la ventana de la hoja tapa el Scaffold de debajo.
+    // Los avisos se superponen arriba, sobre la cabecera: la ventana de la hoja tapa el Scaffold de debajo y
+    // el pie de la hoja puede quedar fuera de pantalla si está a media altura; la parte alta se ve siempre.
     ModalBottomSheet(onDismissRequest = alCerrar, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
         Box {
             Column {
@@ -110,7 +110,7 @@ internal fun HojaCuentaMovil(
                 Spacer(Modifier.height(24.dp))
                 BarraNavegacionOpaca()
             }
-            SnackbarHost(avisos, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            SnackbarHost(avisos, Modifier.align(Alignment.TopCenter))
         }
     }
 }

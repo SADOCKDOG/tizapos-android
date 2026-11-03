@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -292,6 +293,11 @@ class CuentaMovilTest {
         puerto.errorAlMarchar = ErrorCuenta.CuentaModificada(1, 2)
         abrirHoja()
         compose.onNodeWithText("Marchar Segundos").tocar()
-        compose.onNodeWithText("La cuenta ha cambiado", substring = true).assertExists()
+        val aviso = compose.onNodeWithText("La cuenta ha cambiado", substring = true)
+        aviso.assertExists()
+        // Arriba de la hoja, por encima de la primera línea: el pie puede quedar fuera de pantalla.
+        val arribaAviso = aviso.getBoundsInRoot().top
+        val arribaLinea = compose.onNodeWithText("× Caña", substring = true).getBoundsInRoot().top
+        assertTrue("aviso $arribaAviso, línea $arribaLinea", arribaAviso < arribaLinea)
     }
 }
