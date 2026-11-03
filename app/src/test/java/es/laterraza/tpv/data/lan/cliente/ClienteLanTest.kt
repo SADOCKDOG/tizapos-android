@@ -19,11 +19,19 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -212,5 +220,26 @@ class ClienteLanTest {
         servidor.detener()
         val caida = runCatching { cliente().eventos("token-1", "ses").first() }.exceptionOrNull() as ErrorComandera
         assertEquals(TipoErrorComandera.SIN_CONEXION, caida.tipo)
+    }
+
+    @Test
+    fun `cancelar el canal no espera al siguiente byte de la caja`() = runBlocking<Unit> {
+        val (caja, otro) = cajaConCanal { escribir ->
+            escribir(": latido\n\n")
+            awaitCancellation()
+        }
+        try {
+            val abierto = CompletableDeferred<Unit>()
+            val lectura = launch(Dispatchers.IO) {
+                ClienteLan("127.0.0.1", otro, huella).eventos("token-1", "ses").collect { abierto.complete(Unit) }
+            }
+            withTimeout(5_000) { abierto.await() }
+            // Ya está parada en la lectura del socket: la caja no manda nada más.
+            delay(300)
+            lectura.cancel()
+            assertTrue("sigue esperando al socket", withTimeoutOrNull(2_000) { lectura.join() } != null)
+        } finally {
+            caja.detener()
+        }
     }
 }

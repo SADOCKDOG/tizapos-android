@@ -209,4 +209,49 @@ class CanalEventosTest {
         assertFalse(c.abierto.value)
         assertTrue(esperas.isEmpty())
     }
+
+    @Test
+    fun `una ejecución vieja que acaba tarde no cierra el canal de la nueva`() = runTest {
+        val c = canal {
+            flow {
+                emit(abierto)
+                awaitCancellation()
+            }
+        }
+        val vieja = launch(UnconfinedTestDispatcher(testScheduler)) { c.ejecutar() }
+        val nueva = launch(UnconfinedTestDispatcher(testScheduler)) { c.ejecutar() }
+        assertTrue(c.abierto.value)
+        vieja.cancel()
+        runCurrent()
+        assertTrue("la nueva sigue con el canal abierto", c.abierto.value)
+        nueva.cancel()
+        runCurrent()
+        assertFalse(c.abierto.value)
+    }
+
+    @Test
+    fun `un intento fallido del canal no toca conectado`() = runTest {
+        val s = sr { flow { throw sinConexion } }
+        val c = CanalEventos(s) {
+            esperas += it
+            if (esperas.size == 2) throw CancellationException("fin de la prueba")
+        }
+        runCatching { c.ejecutar() }
+        assertEquals(2, esperas.size)
+        assertTrue("la caja puede estar respondiendo a las lecturas", s.conectado.value)
+    }
+
+    @Test
+    fun `el canal tampoco devuelve conectado, que solo lo dicen las lecturas y las órdenes`() = runTest {
+        val s = sr {
+            flow {
+                emit(abierto)
+                emit(EventoLan(EventoLan.SESION))
+            }
+        }
+        runCatching { s.llamar<Unit> { throw sinConexion } }
+        assertFalse(s.conectado.value)
+        CanalEventos(s) { }.ejecutar()
+        assertFalse(s.conectado.value)
+    }
 }

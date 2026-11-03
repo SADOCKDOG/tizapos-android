@@ -39,6 +39,12 @@ class CanalEventos(private val sr: SesionRemota, private val esperar: suspend (L
     private val _abierto = MutableStateFlow(false)
     val abierto: StateFlow<Boolean> = _abierto.asStateFlow()
 
+    /**
+     * La última ejecución lanzada, la única que escribe [abierto]. Al girar el móvil o volver a
+     * entrar se lanza otra antes de que la anterior acabe, y esta no debe cerrar el canal de la nueva.
+     */
+    @Volatile private var vigente: Any? = null
+
     // Si alguien va tan lento que se llena, se pierden los más viejos: el sondeo lento lo arregla después.
     private val _cambios = MutableSharedFlow<EventoLan>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -47,14 +53,16 @@ class CanalEventos(private val sr: SesionRemota, private val esperar: suspend (L
 
     /** Bucle: conecta y reintenta tras cada corte. Termina al cancelarlo o al perder la sesión. */
     suspend fun ejecutar() {
+        val esta = Any()
+        vigente = esta
         var fallos = 0
         try {
             while (true) {
                 val corte = try {
-                    if (leer { fallos = 0 }) return
+                    if (leer(esta) { fallos = 0 }) return
                     "fin del flujo"
                 } catch (e: ErrorComandera) {
-                    // REVOCADO y SESION ya los ha avisado `sr.llamar`.
+                    // REVOCADO y SESION ya los ha avisado `sr.escuchar`.
                     if (e.tipo == TipoErrorComandera.SESION || e.tipo == TipoErrorComandera.REVOCADO) return
                     e.tipo.name
                 } catch (e: ErrorCuenta) {
@@ -65,29 +73,31 @@ class CanalEventos(private val sr: SesionRemota, private val esperar: suspend (L
                     currentCoroutineContext().ensureActive()
                     "cliente cerrado"
                 }
-                _abierto.value = false
+                marcar(esta, false)
                 val espera = ESPERAS_MS.getOrElse(fallos) { ESPERA_FINAL_MS }
                 fallos++
                 Log.d(ETIQUETA, "Cortado ($corte): se reintenta en $espera ms")
                 esperar(espera)
             }
         } finally {
-            _abierto.value = false
-            Log.d(ETIQUETA, "Cerrado")
+            if (vigente === esta) {
+                marcar(esta, false)
+                Log.d(ETIQUETA, "Cerrado")
+            }
         }
     }
 
     /**
      * Lee el canal hasta que se corta; true si la caja ha dicho que la sesión ya no vale.
-     * Se recoge dentro de `sr.llamar`: el flujo es frío y sus errores solo salen al recogerlo.
+     * Se recoge dentro de `sr.escuchar`: el flujo es frío y sus errores solo salen al recogerlo.
      */
-    private suspend fun leer(alAbrir: () -> Unit): Boolean {
+    private suspend fun leer(esta: Any, alAbrir: () -> Unit): Boolean {
         var sesionPerdida = false
-        sr.llamar { s ->
+        sr.escuchar { s ->
             eventos(s).takeWhile { e ->
                 when (e) {
                     ABIERTO -> {
-                        _abierto.value = true
+                        marcar(esta, true)
                         alAbrir()
                         Log.d(ETIQUETA, "Abierto")
                         _cambios.tryEmit(TODO)
@@ -100,6 +110,10 @@ class CanalEventos(private val sr: SesionRemota, private val esperar: suspend (L
         }
         if (sesionPerdida) sr.alPerder(ErrorComandera(TipoErrorComandera.SESION, "Vuelve a entrar con tu PIN"))
         return sesionPerdida
+    }
+
+    private fun marcar(esta: Any, valor: Boolean) {
+        if (vigente === esta) _abierto.value = valor
     }
 
     companion object {

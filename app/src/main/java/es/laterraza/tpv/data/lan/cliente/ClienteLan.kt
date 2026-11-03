@@ -51,8 +51,12 @@ import java.security.cert.CertificateException
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 
 /**
  * Sin nada por el canal en este tiempo, ni evento ni latido, salta la lectura y se reconecta.
@@ -183,24 +187,44 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
     /**
      * El canal de eventos de la caja. Con la primera línea, que es el latido, emite [ABIERTO].
      * No acaba nunca bien: al cortarse, también si la caja termina la respuesta, lanza [ErrorComandera].
+     *
+     * El motor lee el socket con una llamada bloqueante que no atiende a la cancelación, y quien la
+     * espera no sigue hasta el siguiente byte (un latido, o [CANAL_MUERTO_MS] sin red). Por eso se lee
+     * en una corrutina aparte: al cancelar, el flujo acaba al momento y el socket se libera cuando
+     * esa lectura vuelve.
      */
     fun eventos(token: String, sesion: String): Flow<EventoLan> = flow {
-        traducir {
-            httpCanal.prepareGet(url("/eventos")) { credenciales(token, sesion) }.execute { r ->
-                if (!r.status.isSuccess()) throw errorDe(r)
-                val canal = r.bodyAsChannel()
-                var abierto = false
-                while (true) {
-                    val linea = canal.readUTF8Line() ?: break
-                    if (!abierto) {
-                        abierto = true
-                        emit(ABIERTO)
-                    }
-                    lineaSse(linea)?.let { emit(it) }
+        val recibidos = Channel<EventoLan>(Channel.BUFFERED)
+        val lector = CoroutineScope(Dispatchers.IO).launch {
+            val fin = try {
+                leerCanal(token, sesion) { recibidos.send(it) }
+                ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+            } catch (e: Throwable) {
+                e
+            }
+            recibidos.close(fin)
+        }
+        try {
+            for (e in recibidos) emit(e)
+        } finally {
+            lector.cancel()
+        }
+    }
+
+    private suspend fun leerCanal(token: String, sesion: String, entregar: suspend (EventoLan) -> Unit) = traducir {
+        httpCanal.prepareGet(url("/eventos")) { credenciales(token, sesion) }.execute { r ->
+            if (!r.status.isSuccess()) throw errorDe(r)
+            val canal = r.bodyAsChannel()
+            var abierto = false
+            while (true) {
+                val linea = canal.readUTF8Line() ?: break
+                if (!abierto) {
+                    abierto = true
+                    entregar(ABIERTO)
                 }
+                lineaSse(linea)?.let { entregar(it) }
             }
         }
-        throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
     }
 
     suspend fun sala(token: String, sesion: String): SalaDto =

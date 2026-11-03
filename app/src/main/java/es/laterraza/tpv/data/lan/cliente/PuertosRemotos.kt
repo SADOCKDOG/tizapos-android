@@ -81,7 +81,10 @@ class SesionRemota(
 
     private val _conectado = MutableStateFlow(true)
 
-    /** Si la caja responde: pasa a falso con un `SIN_CONEXION` y vuelve a verdadero con cualquier respuesta. */
+    /**
+     * Si la caja responde a las lecturas y a las órdenes: pasa a falso con un `SIN_CONEXION` y vuelve
+     * a verdadero con cualquier respuesta. El canal de eventos no cuenta: ver [escuchar].
+     */
     val conectado: StateFlow<Boolean> = _conectado.asStateFlow()
 
     /** El rol lo decide la caja al abrir la sesión; el móvil solo lo lee. */
@@ -94,9 +97,27 @@ class SesionRemota(
         } catch (e: ErrorComandera) {
             // Cualquier otro error es una respuesta de la caja: hay red.
             _conectado.value = e.tipo != TipoErrorComandera.SIN_CONEXION
-            if (e.tipo == TipoErrorComandera.SESION || e.tipo == TipoErrorComandera.REVOCADO) alPerder(e)
+            avisarSiPerdida(e)
             throw e
         }
+    }
+
+    /**
+     * Para el canal de eventos: avisa de la sesión perdida como [llamar], pero no toca [conectado].
+     * Un intento fallido del canal no dice nada de las órdenes: la caja puede estar respondiendo.
+     */
+    suspend fun escuchar(bloque: suspend ServicioComandera.(SesionDto) -> Unit) {
+        val s = sesion() ?: throw ErrorCuenta.TransicionInvalida("Vuelve a entrar con tu PIN")
+        try {
+            servicio.bloque(s)
+        } catch (e: ErrorComandera) {
+            avisarSiPerdida(e)
+            throw e
+        }
+    }
+
+    private fun avisarSiPerdida(e: ErrorComandera) {
+        if (e.tipo == TipoErrorComandera.SESION || e.tipo == TipoErrorComandera.REVOCADO) alPerder(e)
     }
 
     /** El actor de lo que se anota en el móvil: el camarero de la sesión en este móvil. */
