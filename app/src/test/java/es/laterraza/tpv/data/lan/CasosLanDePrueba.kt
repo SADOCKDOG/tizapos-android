@@ -12,6 +12,8 @@ import es.laterraza.tpv.application.lan.PedirEmparejamiento
 import es.laterraza.tpv.application.lan.ValidarSesion
 import es.laterraza.tpv.application.pantalla.CartaActual
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
+import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 
@@ -37,7 +39,7 @@ suspend fun esperarFotos(e: Escenario) {
 }
 
 /** Lo que `moduloLan` necesita, cableado con los fakes del escenario. */
-fun casosLanDe(e: Escenario): CasosLan {
+fun casosLanDe(e: Escenario, apk: FuenteApk = FuenteApkDePrueba()): CasosLan {
     val comanda = comandaDe(e)
     return CasosLan(
         PedirEmparejamiento(e.emparejamientos, e.ids, e.reloj),
@@ -52,5 +54,23 @@ fun casosLanDe(e: Escenario): CasosLan {
         eventosDe(e, comanda),
         avisosDe(e),
         e.reloj,
+        apk,
     )
+}
+
+/** Un APK de mentira sobre un fichero temporal con bytes conocidos. */
+class FuenteApkDePrueba(
+    tamano: Int = 1024,
+    override val versionCode: Int = 2,
+    override val versionName: String = "0.2.0",
+) : FuenteApk {
+    private val fichero: File = File.createTempFile("apk-prueba", ".apk").also {
+        it.deleteOnExit()
+        it.writeBytes(ByteArray(tamano) { i -> (i * 31 + 7).toByte() })
+    }
+
+    override fun archivo(): File = fichero
+
+    override suspend fun sha256(): String =
+        MessageDigest.getInstance("SHA-256").digest(fichero.readBytes()).joinToString("") { "%02x".format(it) }
 }

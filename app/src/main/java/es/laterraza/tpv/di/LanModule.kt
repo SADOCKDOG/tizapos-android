@@ -11,6 +11,8 @@ import es.laterraza.tpv.application.lan.Secretos
 import es.laterraza.tpv.data.gestion.CifradorKeystore
 import es.laterraza.tpv.data.lan.AlmacenClaveAndroid
 import es.laterraza.tpv.data.lan.CertificadoLan
+import es.laterraza.tpv.data.lan.FuenteApk
+import es.laterraza.tpv.data.lan.FuenteApkAndroid
 import es.laterraza.tpv.data.lan.SecretosSeguros
 import es.laterraza.tpv.data.lan.ServidorLan
 import java.io.File
@@ -33,6 +35,10 @@ object LanModule {
 
     @Provides
     fun infoServidor(servidor: ServidorLan): InfoServidor = servidor
+
+    @Provides
+    @Singleton
+    fun fuenteApk(@ApplicationContext c: Context): FuenteApk = FuenteApkAndroid(c)
 
     @Provides
     fun secretos(): Secretos = SecretosSeguros()

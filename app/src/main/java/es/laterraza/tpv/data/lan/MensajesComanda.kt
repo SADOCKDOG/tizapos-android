@@ -98,6 +98,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class VersionDto(val version: Long)
 
+@Serializable data class VersionAppDto(val versionCode: Int, val versionName: String, val protocolo: Int, val tamano: Long, val sha256: String)
+
 @Serializable data class MarcharDto(val version: Long, val paseId: String)
 
 @Serializable data class AnularDto(val version: Long, val motivoId: String, val nota: String? = null, val pin: String? = null) {
