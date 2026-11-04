@@ -38,6 +38,7 @@ class RoomOrderRepository @Inject constructor(
     override suspend fun insertar(cuenta: Cuenta): Unit = db.withTransaction {
         // Comprobar y escribir en la misma transacción: Room no deja que otra
         // escritura se cuele entre las dos.
+        if (dao.version(cuenta.id) != null) throw ErrorCuenta.IdRepetido(cuenta.id)
         val mesaId = cuenta.mesaId
         if (mesaId != null && dao.openOfTable(mesaId) != null) {
             throw ErrorCuenta.MesaOcupada(db.catalog().table(mesaId)?.name ?: mesaId)

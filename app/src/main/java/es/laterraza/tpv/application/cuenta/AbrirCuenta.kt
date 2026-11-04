@@ -7,7 +7,9 @@ import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.TipoCuenta
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -43,12 +45,35 @@ class AbrirCuentaBarra @Inject constructor(
     private val actor: Actor,
 ) {
     /**
-     * [id] lo manda el móvil y lo repite al reintentar tras un fallo de red: si esa cuenta ya existe se
-     * devuelve tal cual, en vez de abrir otra barra con el mismo nombre.
+     * [id] lo manda el móvil y lo repite al reintentar tras un fallo de red. Como viene de fuera, se valida
+     * (acaba siendo clave primaria) y solo se devuelve una cuenta ya existente si es una barra todavía viva:
+     * cualquier otra cuenta con ese id se rechaza. Si dos peticiones con el mismo id coinciden, la que pierde
+     * el alta relee la cuenta de la ganadora en vez de fallar.
      */
     suspend operator fun invoke(nombre: String, por: Actor? = null, id: String? = null): Cuenta {
-        if (id != null) cuentas.cuenta(id)?.let { return it }
+        if (id != null) {
+            if (!ID_VALIDO.matches(id)) throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("id", "El identificador no es válido")))
+            cuentas.cuenta(id)?.let { return reutilizable(it) }
+        }
         val zona = catalogo.zonaBarra() ?: throw ErrorCuenta.NoEncontrado("la zona de barra")
-        return Cuenta.deBarra(id ?: ids.nuevo(), zona.id, nombre, reloj.ahora(), por ?: actor).also { cuentas.insertar(it) }
+        val nueva = Cuenta.deBarra(id ?: ids.nuevo(), zona.id, nombre, reloj.ahora(), por ?: actor)
+        try {
+            cuentas.insertar(nueva)
+        } catch (e: ErrorCuenta.IdRepetido) {
+            if (id == null) throw e
+            return reutilizable(cuentas.cuenta(id) ?: throw e)
+        }
+        return nueva
+    }
+
+    private fun reutilizable(c: Cuenta): Cuenta {
+        if (c.tipo != TipoCuenta.BARRA || !c.estado.viva) {
+            throw ErrorCuenta.TransicionInvalida("Ese identificador ya lo usa otra cuenta")
+        }
+        return c
+    }
+
+    private companion object {
+        val ID_VALIDO = Regex("[A-Za-z0-9_-]{1,64}")
     }
 }

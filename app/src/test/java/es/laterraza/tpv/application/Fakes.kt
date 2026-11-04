@@ -142,6 +142,7 @@ class FakeCuentas(private val catalogo: CatalogRepository? = null) : OrderReposi
         cuentas.value.values.firstOrNull { it.mesaId == mesaId && it.estado.viva }
 
     override suspend fun insertar(cuenta: Cuenta) {
+        if (cuenta.id in cuentas.value) throw ErrorCuenta.IdRepetido(cuenta.id)
         val mesaId = cuenta.mesaId
         if (mesaId != null && abiertaDeMesa(mesaId) != null) throw ErrorCuenta.MesaOcupada(catalogo?.mesa(mesaId)?.nombre ?: mesaId)
         cuentas.value = cuentas.value + (cuenta.id to cuenta)

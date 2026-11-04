@@ -16,6 +16,9 @@ sealed class ErrorCuenta(mensaje: String) : Exception(mensaje) {
     class MesaOcupada(val mesa: String) :
         ErrorCuenta("La mesa $mesa ya tiene una cuenta abierta")
 
+    /** Ya hay una cuenta con ese id: lo detecta el repositorio al insertar, dentro de su transacción. */
+    class IdRepetido(val id: String) : ErrorCuenta("Ya existe una cuenta con ese identificador")
+
     class CuentaModificada(val esperada: Long, val actual: Long) :
         ErrorCuenta("La cuenta ha cambiado desde otro sitio; revisa los cambios y repite")
 
