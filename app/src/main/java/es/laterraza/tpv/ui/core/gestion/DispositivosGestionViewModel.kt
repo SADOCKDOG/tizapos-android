@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.lan.AceptarEmparejamiento
@@ -13,6 +14,10 @@ import es.laterraza.tpv.application.personal.ConsultarDispositivos
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
 import es.laterraza.tpv.application.personal.RenombrarDispositivo
 import es.laterraza.tpv.application.personal.RevocarDispositivo
+import es.laterraza.tpv.data.lan.PUERTO_REPARTO
+import es.laterraza.tpv.data.lan.Reparto
+import es.laterraza.tpv.data.lan.VENTANA_REPARTO_MS
+import es.laterraza.tpv.data.lan.ipv4Local
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.lan.CodigoEmparejamiento
@@ -22,12 +27,21 @@ import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Lo que usa Gestión › Dispositivos. */
 class CasosDispositivos @Inject constructor(
@@ -42,7 +56,29 @@ class CasosDispositivos @Inject constructor(
     val emparejamientos: Emparejamientos,
     val infoServidor: InfoServidor,
     val reloj: Clock,
+    val reparto: CasosReparto = CasosReparto(RepartoInactivo),
 )
+
+/** El servidor que reparte el APK, la dirección de la tablet y dónde hacer la E/S (inyectable para las pruebas). */
+class CasosReparto(
+    val servidor: Reparto,
+    val direccion: () -> String? = ::ipv4Local,
+    val io: CoroutineDispatcher = Dispatchers.IO,
+) {
+    @Inject
+    constructor(servidor: Reparto) : this(servidor, ::ipv4Local, Dispatchers.IO)
+}
+
+private object RepartoInactivo : Reparto {
+    override fun abrir() = Unit
+    override fun cerrar() = Unit
+}
+
+/** Lo que enseña el diálogo «Repartir la app». */
+sealed interface RepartoMostrado {
+    data class Abierto(val enlace: String, val expiraTs: Long) : RepartoMostrado
+    data class Fallo(val texto: String) : RepartoMostrado
+}
 
 data class FormularioEmparejar(val nombre: String = "", val empleadoId: String, val errores: List<ErrorCampo> = emptyList())
 
@@ -63,6 +99,7 @@ data class VistaDispositivos(
     val edicion: EdicionDispositivo? = null,
     val revocando: Dispositivo? = null,
     val cargada: Boolean = false,
+    val reparto: RepartoMostrado? = null,
 )
 
 private data class LocalDispositivos(
@@ -70,8 +107,9 @@ private data class LocalDispositivos(
     val qrTexto: String? = null,
     val edicion: EdicionDispositivo? = null,
     val revocando: Dispositivo? = null,
+    val reparto: RepartoMostrado? = null,
 ) {
-    override fun toString() = "LocalDispositivos(formulario=$formulario, qrTexto=${if (qrTexto == null) "null" else "***"}, edicion=$edicion, revocando=$revocando)"
+    override fun toString() = "LocalDispositivos(formulario=$formulario, qrTexto=${if (qrTexto == null) "null" else "***"}, edicion=$edicion, revocando=$revocando, reparto=$reparto)"
 }
 
 class DispositivosGestionViewModel(private val casos: CasosDispositivos) : VistaModeloBase() {
@@ -98,7 +136,7 @@ class DispositivosGestionViewModel(private val casos: CasosDispositivos) : Vista
         } else {
             null
         }
-        VistaDispositivos(d, emp, l.formulario, qr, sol, l.edicion, l.revocando, cargada = true)
+        VistaDispositivos(d, emp, l.formulario, qr, sol, l.edicion, l.revocando, cargada = true, reparto = l.reparto)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaDispositivos())
 
     private fun primerEmpleado(): String = estado.value.empleados.firstOrNull { it.activo }?.id ?: "emp-encargado"
@@ -131,6 +169,62 @@ class DispositivosGestionViewModel(private val casos: CasosDispositivos) : Vista
     fun cancelarQr() {
         casos.emparejamientos.cancelar()
         local.update { it.copy(qrTexto = null) }
+    }
+
+    private val cerrojoReparto = Mutex()
+    private var caducidad: Job? = null
+
+    /** Abre el servidor del APK cinco minutos. La E/S va fuera del hilo principal. */
+    fun abrirReparto() {
+        if (local.value.reparto is RepartoMostrado.Abierto) return
+        lanzar {
+            cerrojoReparto.withLock {
+                if (local.value.reparto is RepartoMostrado.Abierto) return@withLock
+                val ip = casos.reparto.direccion()
+                if (ip == null) {
+                    local.update { it.copy(reparto = RepartoMostrado.Fallo("La tablet no tiene red: revisa el Wi-Fi")) }
+                    return@withLock
+                }
+                try {
+                    withContext(casos.reparto.io) { casos.reparto.servidor.abrir() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("DispositivosGestion", "No se pudo abrir el reparto", e)
+                    local.update { it.copy(reparto = RepartoMostrado.Fallo("No se ha podido abrir: reinicia la app e inténtalo otra vez")) }
+                    return@withLock
+                }
+                local.update {
+                    it.copy(reparto = RepartoMostrado.Abierto("http://$ip:$PUERTO_REPARTO/laterraza.apk", casos.reloj.ahora() + VENTANA_REPARTO_MS))
+                }
+                caducidad = viewModelScope.launch {
+                    delay(VENTANA_REPARTO_MS)
+                    caducidad = null
+                    cerrarServidorReparto()
+                }
+            }
+        }
+    }
+
+    /** Cierra a mano: también cancela la caducidad, que no debe quedar viva. */
+    fun cerrarReparto() {
+        caducidad?.cancel()
+        caducidad = null
+        viewModelScope.launch { cerrarServidorReparto() }
+    }
+
+    private suspend fun cerrarServidorReparto() {
+        cerrojoReparto.withLock {
+            withContext(casos.reparto.io) { runCatching { casos.reparto.servidor.cerrar() } }
+            local.update { it.copy(reparto = null) }
+        }
+    }
+
+    override fun onCleared() {
+        // viewModelScope ya está cancelado y esto corre en el hilo principal: el cierre va en un hilo aparte.
+        val servidor = casos.reparto.servidor
+        Thread { runCatching { servidor.cerrar() } }.start()
+        super.onCleared()
     }
 
     /** Evita que un doble toque en «Aceptar», «Rechazar», «Guardar» o «Revocar» lance la acción dos veces. */
