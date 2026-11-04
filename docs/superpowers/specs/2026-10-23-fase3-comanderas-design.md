@@ -36,7 +36,8 @@ momento (sin Wi-Fi no se podría ni anotar).
 | **1. Empleados y emparejamiento** | Empleados con nombre y PIN; servidor TLS en el Core; QR de un solo uso; rol «Comandera»; lector de QR; token en el Keystore; sesión con PIN; revocación | Un móvil se empareja, se identifica con PIN y una revocación lo echa |
 | **2. Mesas y comanda** | Sala y Cuenta en el móvil con casos remotos; borrador local; «Enviar» idempotente con versión y conflicto 409 | Un camarero pide desde el móvil y sale en cocina |
 | **3. El resto de órdenes** | Marchar, precuenta, cantidades, anular e invitar con PIN, anular cuenta, cuentas de barra | Todo lo de la pantalla de cuenta funciona desde el móvil |
-| **4. En vivo y robustez** | WebSocket de eventos; estado completo al reconectar; descubrimiento NSD con la IP del QR de respaldo; avisos de sin conexión; chips de impresora en el móvil | Un cambio en un móvil se ve en otro en menos de 1 s; cortar el Wi-Fi no pierde comandas |
+| **4. En vivo y robustez** | Eventos en vivo por SSE (no WebSocket: el motor de Ktor para Android que usa el móvil no lo soporta); estado completo al reconectar; descubrimiento NSD con la IP del QR de respaldo; avisos de sin conexión; chips de impresora en el móvil | Un cambio en un móvil se ve en otro en menos de 1 s; cortar el Wi-Fi no pierde comandas |
+| **5. Reparto de la app** | Repartir la app a los móviles desde la propia caja, también sus actualizaciones, y qué hace un móvil con una versión distinta a la de la caja | Un móvil nuevo instala la app desde la caja y sigue funcionando tras una actualización |
 
 Este documento detalla la **entrega 1**. Las entregas 2 a 4 tendrán su propia
 sección de diseño antes de su plan.

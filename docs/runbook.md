@@ -34,7 +34,7 @@ ha ensayado antes.
 | Síntoma | Causa probable | Solución |
 |---|---|---|
 | "Sin conexión con el Core" en un móvil | Ese móvil ha perdido el Wi-Fi | Activar el Wi-Fi y comprobar que está en la red del bar, no en datos móviles |
-| Todas las comanderas sin conexión | Router o Wi-Fi caído, o el Core apagado | Mirar el Core; si está bien, reiniciar el router. Mientras, **comanda en papel** |
+| Todas las comanderas sin conexión | Router o Wi-Fi caído, o el Core apagado | Mirar el Core; si está bien, reiniciar el router. Mientras, **comanda en papel** (las bandas, en [Las bandas de conexión del móvil](#las-bandas-de-conexión-del-móvil)) |
 | "Dispositivo no autorizado" | El dispositivo se revocó o no está emparejado | El gerente lo empareja de nuevo desde Gestión |
 | La comanda no aparece en la mesa | No llegó la confirmación del Core | La comandera reintenta sola; no volver a teclearla |
 
@@ -111,11 +111,16 @@ elegir «Comandera».
 
 ### La IP de la tablet ha cambiado
 
-En la entrega 1 la comandera usa la IP que vino en el QR. Si el router le da otra a
-la tablet, el móvil muestra «Sin conexión con la caja» para siempre. Solución:
-en el móvil, **Emparejar de nuevo** y repetir el emparejamiento (el Core puede
-revocar antes la entrada vieja). **Prevención:** reservar la IP de la tablet en el
-router (opción de DHCP, «reserva de dirección»).
+Si el router le da otra IP a la tablet, el móvil la **encuentra solo por NSD**: en la
+pantalla del PIN pone «Caja encontrada: vuelve a escribir el PIN» y basta con escribirlo.
+Comprobado en móviles reales tras una caída del router.
+
+- **Si el router bloquea NSD** (aislamiento de clientes entre dispositivos del Wi-Fi),
+  el móvil no la encuentra y sigue en «Sin conexión con la caja». Solución: reservar
+  la IP de la tablet en el router o **Emparejar de nuevo** en el móvil (el Core puede
+  revocar antes la entrada vieja).
+- **Prevención:** reservar la IP de la tablet en el router (opción de DHCP,
+  «reserva de dirección», tipo `192.168.1.x`). Así ni siquiera hace falta buscarla.
 
 ### Cambios de carta y calendario en las comanderas
 
@@ -153,6 +158,42 @@ varios fallos seguidos, bloquea la espera unos minutos.
 Sin red entre el móvil y la caja, **marchar, precuenta, servir, anular, invitar y la
 cuenta de barra no funcionan** (salen desactivados). **Añadir platos sí**: se guardan en
 el móvil, pero no se envían solos: al volver la conexión hay que pulsar **«Enviar»**.
+
+### Las bandas de conexión del móvil
+
+El móvil mantiene un canal abierto con la caja. Cuando se pierde:
+
+| Tiempo sin caja | Qué se ve |
+|---|---|
+| Hasta 3 s | Nada: un microcorte no se enseña |
+| De 3 s a 15 s | «Buscando la caja…» |
+| Desde los 15 s | «Sin conexión con la caja. Lo que añadas se guarda en el móvil» |
+
+Al volver la caja, la banda se quita sola y el móvil relee la sala y las cuentas. Nada
+se envía solo: lo añadido sin conexión espera a que el camarero pulse **«Enviar»**.
+
+**Ojo:** si la red se cae sin un cierre limpio y nadie toca el móvil, la banda puede
+tardar **unos 40 s** en aparecer (a falta de medir): el móvil espera 35 s sin recibir
+nada antes de dar el canal por muerto. Si el camarero toca algo antes, la comprobación
+es inmediata.
+
+### Las bandas de impresora en el móvil
+
+Si una impresora falla (sin papel, tapa abierta, no responde), el móvil enseña la misma
+banda que la tablet, por ejemplo «Cocina: sin papel». Tocarla muestra cuántas comandas
+quedan pendientes. **El móvil no reimprime**: se reimprime en la caja (Tickets ›
+«Sin imprimir»). El móvil no ve la IP de la impresora ni el último error técnico: eso
+está solo en la tablet.
+
+### Reiniciar la caja
+
+Al reiniciar la caja (la app del Core o la tablet), las sesiones se cierran: **cada móvil
+pide el PIN otra vez**. No hace falta emparejar de nuevo.
+
+### La caja real y la de pruebas a la vez
+
+Si están abiertas las dos en la misma tablet, la segunda muestra «Las comanderas no
+pueden conectarse» porque el puerto 8443 ya está ocupado. Cerrar una de las dos.
 
 ### La cuenta ha cambiado desde otro sitio
 

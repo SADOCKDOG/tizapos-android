@@ -17,7 +17,7 @@ reordenaron en consecuencia.
 | **0. Cimientos** | Proyecto en `es.laterraza.tpv`, dominio puro, `Cents`, esquema Room cifrado | — | Pruebas del dominio en verde | ✅ **Hecha** |
 | **1. Carta, mesas y cuentas** | Esquema de hostelería, carta con puestos y pases, zonas y mesas, cuentas abiertas en el Core, cobro en efectivo | 0 | **Se abre una mesa, se pide y se cobra en la tablet, sin hardware** | ✅ **Hecha** |
 | **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | ✅ **Hecha** |
-| **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | Pendiente ([entregas 1 a 3 de 4 hechas](#estado-de-la-fase-3)) |
+| **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | Pendiente ([entregas 1 a 3 de 5 hechas](#estado-de-la-fase-3)) |
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | Pendiente |
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | Pendiente |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | En parte bloqueada |
@@ -114,8 +114,8 @@ Detalles menores que se dejaron para más adelante:
 ## Estado de la fase 3
 
 Especificación: [diseño de la fase 3](superpowers/specs/2026-10-23-fase3-comanderas-design.md).
-La fase va en cuatro entregas; la fila de la tabla sigue «Pendiente» hasta la
-cuarta.
+La fase va en cinco entregas; la fila de la tabla sigue «Pendiente» hasta la
+quinta.
 
 - [x] **Entrega 1, empleados y emparejamiento** (base `version = 8`). Plan:
       [2026-10-23-fase3-comanderas-1-emparejamiento](superpowers/plans/2026-10-23-fase3-comanderas-1-emparejamiento.md).
@@ -136,9 +136,12 @@ cuarta.
       cuentas de barra y agotados, con el PIN del encargado cuando hace falta;
       el móvil no cobra. Barra de navegación visible en toda la app. Probada con
       la tablet como caja y un móvil en release
-- [ ] Entrega 4: eventos en vivo y robustez. Incluye repartir la app a los
-      móviles desde la propia caja, también sus actualizaciones, y qué hace un
-      móvil con una versión distinta a la de la caja
+- [ ] Entrega 4: eventos en vivo y robustez. Eventos por SSE, búsqueda de la
+      caja por NSD, bandas de conexión y de impresoras en el móvil y cuenta de
+      barra sin duplicados al reintentar
+- [ ] Entrega 5: reparto de la app. Repartir la app a los móviles desde la
+      propia caja, también sus actualizaciones, y qué hace un móvil con una
+      versión distinta a la de la caja
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
