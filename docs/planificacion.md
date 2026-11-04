@@ -136,9 +136,12 @@ quinta.
       cuentas de barra y agotados, con el PIN del encargado cuando hace falta;
       el móvil no cobra. Barra de navegación visible en toda la app. Probada con
       la tablet como caja y un móvil en release
-- [ ] Entrega 4: eventos en vivo y robustez. Eventos por SSE, búsqueda de la
-      caja por NSD, bandas de conexión y de impresoras en el móvil y cuenta de
-      barra sin duplicados al reintentar
+- [x] **Entrega 4, eventos en vivo y robustez** (sin cambios de esquema).
+      Plan: [2026-11-03-fase3-comanderas-4-en-vivo](superpowers/plans/2026-11-03-fase3-comanderas-4-en-vivo.md).
+      Eventos por SSE, búsqueda de la caja por NSD, bandas de conexión y de
+      impresoras en el móvil y cuenta de barra sin duplicados al reintentar.
+      Probada con la tablet como caja y un móvil en release: cambios vistos en
+      menos de 1 s, cortes de Wi-Fi y de la caja, impresora apagada y revocar
 - [ ] Entrega 5: reparto de la app. Repartir la app a los móviles desde la
       propia caja, también sus actualizaciones, y qué hace un móvil con una
       versión distinta a la de la caja

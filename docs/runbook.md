@@ -175,10 +175,12 @@ El móvil mantiene un canal abierto con la caja. Cuando se pierde:
 Al volver la caja, la banda se quita sola y el móvil relee la sala y las cuentas. Nada
 se envía solo: lo añadido sin conexión espera a que el camarero pulse **«Enviar»**.
 
-**Ojo:** si la red se cae sin un cierre limpio y nadie toca el móvil, la banda puede
-tardar **unos 40 s** en aparecer (a falta de medir): el móvil espera 35 s sin recibir
-nada antes de dar el canal por muerto. Si el camarero toca algo antes, la comprobación
-es inmediata.
+**Ojo:** si la red se cae sin un cierre limpio y nadie toca el móvil, la banda tarda
+más. Medido una vez apagando el Wi-Fi de la tablet (2026-11-04): «Buscando la caja…» a
+los 16 s y «Sin conexión» a los 26 s. Una caída del router no se ha cronometrado y puede
+tardar algo más: el móvil espera hasta 35 s sin recibir nada antes de dar el canal por
+muerto. Si el camarero toca algo antes, la comprobación es inmediata. Si se apaga el
+Wi-Fi del propio móvil, «Buscando» sale a los 2-3 s y «Sin conexión» a los 15 s.
 
 ### Las bandas de impresora en el móvil
 
