@@ -15,6 +15,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -43,6 +44,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -107,18 +109,40 @@ class CuentaMovilTest {
     private lateinit var puerto: PuertoMovil
     private var anulada = false
 
+    private fun puertoLocal() = PuertoCuentaLocal(
+        e.catalogo, e.cuentas,
+        CasosCuenta(
+            e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
+            e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
+        ),
+        GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
+        tic,
+    )
+
+    @Test
+    fun `abrir una cuenta sin conexión enseña la banda mientras espera y se puede volver`() {
+        // Sin red la cuenta no llega nunca: la espera no acaba sola.
+        val sinRed = object : PuertoCuenta by puertoLocal() {
+            override fun observarCuenta(id: String): Flow<Cuenta?> = emptyFlow()
+        }
+        val vm = CuentaViewModel(sinRed)
+        pantalla.launch { vm.estado.collect {} }
+        var vuelta = false
+        compose.setContent {
+            CuentaMovil(
+                vm, "c-1", remember { SnackbarHostState() },
+                bandas = { BandaConexion(EstadoConexion.SIN_CONEXION) },
+                alPedirVolver = { vuelta = true }, alAnulada = {},
+            )
+        }
+        compose.onNodeWithText("Sin conexión con la caja. Lo que añadas se guarda en el móvil").assertExists()
+        compose.onNodeWithContentDescription("Volver").performClick()
+        assertTrue(vuelta)
+    }
+
     /** Mesa I1 con una Caña marchada y un Secreto en espera, y la Cuenta del móvil en pantalla. */
     private fun montar(conexion: EstadoConexion = EstadoConexion.CONECTADO, sinPin: Boolean = false, encargado: Boolean = false, exigePinAlAnular: Boolean = false, sinEnviarEnCaja: Int = 0, platoDeLaCaja: Pair<String, String> = Ejemplos.ENSALADA.id to "fmt-ensalada") {
-        val local = PuertoCuentaLocal(
-            e.catalogo, e.cuentas,
-            CasosCuenta(
-                e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
-                e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
-            ),
-            GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
-            tic,
-        )
-        puerto = PuertoMovil(local, MutableStateFlow(conexion), sinPin, encargado, exigePinAlAnular)
+        puerto = PuertoMovil(puertoLocal(), MutableStateFlow(conexion), sinPin, encargado, exigePinAlAnular)
         val vm = CuentaViewModel(puerto)
         pantalla.launch { vm.estado.collect {} }
         val id = runBlocking { e.abrirMesa(Ejemplos.I1.id, comensales = 2).id }

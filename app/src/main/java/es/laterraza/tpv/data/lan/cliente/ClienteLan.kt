@@ -119,6 +119,7 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
             "bloqueado" -> TipoErrorComandera.BLOQUEADO
             "pin_sin_crear" -> TipoErrorComandera.PIN_SIN_CREAR
             "sin_permiso" -> TipoErrorComandera.SIN_PERMISO
+            "no_encontrado" -> TipoErrorComandera.NO_ENCONTRADO
             else -> TipoErrorComandera.RECHAZO // incluye 413 y los códigos que no conocemos
         }
         return ErrorComandera(tipo, err?.mensaje ?: "Error en la caja (${r.status.value})", err?.cuentaId ?: err?.lineaId, err?.esperaMs)

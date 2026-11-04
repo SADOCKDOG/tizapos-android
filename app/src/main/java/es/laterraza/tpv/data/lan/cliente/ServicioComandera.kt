@@ -119,10 +119,12 @@ class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComa
     }
 
     @Synchronized
-    private fun clienteDe(d: DatosCore): ClienteLan {
-        cliente?.takeIf { it.first == d }?.let { return it.second }
+    internal fun clienteDe(d: DatosCore): ClienteLan {
+        // [d] se leyó antes de entrar: si la dirección ha cambiado entretanto, vale la nueva. Así no se cierra el cliente bueno.
+        val vigentes = enMemoria ?: d
+        cliente?.takeIf { it.first == vigentes }?.let { return it.second }
         cliente?.second?.close()
-        return ClienteLan(d.host, d.puerto, d.huella).also { cliente = d to it }
+        return ClienteLan(vigentes.host, vigentes.puerto, vigentes.huella).also { cliente = vigentes to it }
     }
 
     override fun emparejada(): Boolean = almacen.hayEmparejamiento()

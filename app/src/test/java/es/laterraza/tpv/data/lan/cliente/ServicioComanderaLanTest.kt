@@ -5,14 +5,20 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import es.laterraza.tpv.data.gestion.Cifrador
 import es.laterraza.tpv.data.lan.AlmacenClaveCertificado
+import es.laterraza.tpv.data.lan.CABECERA_SESION
 import es.laterraza.tpv.data.lan.CertificadoLan
 import es.laterraza.tpv.data.lan.ServidorLan
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
+import io.ktor.server.request.uri
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import java.io.File
 import java.net.ServerSocket
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.createTempDirectory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -23,6 +29,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -33,6 +40,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class ServicioComanderaLanTest {
+
+    /** Lo que ha recibido la caja de [conCaja]: ruta y cabeceras de cada petición. */
+    private val peticiones = CopyOnWriteArrayList<Pair<String, List<Pair<String, String>>>>()
 
     private var descifrando = 0
     private var fallaElKeystore = false
@@ -115,6 +125,15 @@ class ServicioComanderaLanTest {
     }
 
     @Test
+    fun `una petición con la dirección de antes no vuelve a ella ni cierra el cliente nuevo`() = runTest {
+        emparejar()
+        val antes = almacen.leer()!!
+        servicio.cambiarDireccion("192.168.1.20", 9000)
+        val cliente = servicio.clienteDe(almacen.leer()!!)
+        assertSame(cliente, servicio.clienteDe(antes))
+    }
+
+    @Test
     fun `cambiarDireccion tras olvidar no resucita el emparejamiento`() = runTest {
         emparejar()
         servicio.olvidar()
@@ -150,6 +169,9 @@ class ServicioComanderaLanTest {
         val certificados = CertificadoLan(File(carpeta, "core.p12"), claves)
         val caja = ServidorLan(certificados)
         caja.arrancar(puerto) {
+            intercept(ApplicationCallPipeline.Setup) {
+                peticiones += call.request.uri to call.request.headers.entries().flatMap { (nombre, valores) -> valores.map { nombre to it } }
+            }
             routing { get("/lan/v1/ping") { call.respondText("{}", ContentType.Application.Json) } }
         }
         try {
@@ -179,6 +201,22 @@ class ServicioComanderaLanTest {
             assertFalse(servicio.probarDireccion("127.0.0.1", puerto))
         }
         assertEquals("no toca lo guardado", "192.168.1.10", almacen.leer()?.host)
+    }
+
+    /** Quien anuncia la caja puede ser cualquiera: hasta pasar la prueba no se le da nada del móvil. */
+    @Test
+    fun `probarDireccion solo pide el ping y no manda credenciales`() {
+        val puerto = puertoLibre()
+        conCaja(puerto) { huella ->
+            almacen.guardar(DatosCore("192.168.1.10", 8443, huella, "dev-1", "tok-secreto"))
+            assertTrue(servicio.probarDireccion("127.0.0.1", puerto))
+        }
+        val (ruta, cabeceras) = peticiones.single()
+        assertEquals("/lan/v1/ping", ruta)
+        val nombres = cabeceras.map { it.first.lowercase() }
+        assertFalse(nombres.toString(), HttpHeaders.Authorization.lowercase() in nombres)
+        assertFalse(nombres.toString(), CABECERA_SESION.lowercase() in nombres)
+        assertFalse("ni el token ni el id del móvil, en ninguna cabecera", cabeceras.any { "tok-secreto" in it.second || "dev-1" in it.second })
     }
 
     @Test

@@ -104,6 +104,17 @@ class ClienteLanTest {
     }
 
     @Test
+    fun `una cuenta que la caja no tiene llega como no encontrada`() = runTest {
+        e.dispositivos.insertar(Dispositivo("dev-1", "Móvil", "emp-encargado", Ejemplos.T0), sha256("token-1"))
+        val paco = e.personal.alta("Paco", "1234", "1234")
+        val c = cliente()
+        val s = c.abrirSesion("token-1", paco, "1234")
+        val err = runCatching { c.cuenta("token-1", s.token, "no-existe") }.exceptionOrNull() as ErrorComandera
+        assertEquals(TipoErrorComandera.NO_ENCONTRADO, err.tipo)
+        c.close()
+    }
+
+    @Test
     fun `PIN malo llega con el texto del Core`() = runTest {
         e.dispositivos.insertar(Dispositivo("dev-1", "Móvil", "emp-encargado", Ejemplos.T0), sha256("token-1"))
         val paco = e.personal.alta("Paco", "1234", "1234")

@@ -205,7 +205,9 @@ class MainActivity : ComponentActivity() {
                 reloj = System::currentTimeMillis, nuevoId = { UUID.randomUUID().toString() }, io = Dispatchers.IO,
                 canal = canal,
             )
-            val sala = vistaModelo { SalaViewModel(PuertoSalaRemoto(sesion, comandera.viewModelScope, canal = canal), extras = null) }
+            val sala = vistaModelo {
+                SalaViewModel(PuertoSalaRemoto(sesion, comandera.viewModelScope, canal = canal, alLeerAbiertas = puertoCuenta::conciliarBorradores), extras = null)
+            }
             val cuenta = vistaModelo { CuentaViewModel(puertoCuenta) }
             val impresoras = vistaModelo { ImpresorasRetenidas(ImpresorasRemotas(sesion, canal, comandera.viewModelScope)) }.impresoras
             PiezasComandera(comandera, sala, cuenta, canal, impresoras)

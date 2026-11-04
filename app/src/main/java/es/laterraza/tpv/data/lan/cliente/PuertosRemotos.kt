@@ -24,6 +24,7 @@ import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +33,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -147,7 +151,14 @@ private fun <T> sondeo(cadaMs: () -> Long, despertar: Flow<Unit> = emptyFlow(), 
         launch(start = CoroutineStart.UNDISPATCHED) { despertar.collect { avisos.trySend(Unit) } }
         while (true) {
             try {
-                emit(pedir())
+                val leido = try {
+                    pedir()
+                } catch (e: CancellationException) {
+                    // Si no nos cancelan a nosotros, es el cliente HTTP que se cierra por debajo (la dirección ha cambiado): un fallo más.
+                    currentCoroutineContext().ensureActive()
+                    throw IOException("Cliente cerrado", e)
+                }
+                emit(leido)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -205,6 +216,8 @@ class PuertoSalaRemoto(
     cadaMs: Long = 5_000,
     canal: CanalEventos? = null,
     private val nuevoId: () -> String = { java.util.UUID.randomUUID().toString() },
+    /** Con cada lectura buena de la sala, las cuentas abiertas: una lectura que falla no llega aquí. */
+    private val alLeerAbiertas: (Set<String>) -> Unit = {},
 ) : PuertoSala {
 
     /** La barra en camino (nombre, id): si la red falla y se repite el mismo nombre, se reutiliza el id y la caja no la duplica. */
@@ -212,7 +225,7 @@ class PuertoSalaRemoto(
 
     private val sala: Flow<SalaLeida> = sondeo({ canal.espera(cadaMs) }, canal.avisosYCortes { it.tipo == EventoLan.SALA }) {
         val d = sr.llamar { sala(it) }
-        SalaLeida(d.plano(), d.cuentas(), d.pasesPorId())
+        SalaLeida(d.plano(), d.cuentas(), d.pasesPorId()).also { l -> alLeerAbiertas(l.abiertas.mapTo(HashSet()) { it.id }) }
     }.shareIn(alcance, SharingStarted.WhileSubscribed(0), replay = 1)
 
     override fun observarSala(): Flow<PlanoSala> = sala.map { it.plano }
@@ -284,6 +297,8 @@ class PuertoCuentaRemoto(
     private val _avisos = MutableSharedFlow<String>(extraBufferCapacity = 8)
     override val avisos: Flow<String> = _avisos
 
+    @Volatile private var conciliando: Job? = null
+
     private fun estadoCore(id: String): MutableStateFlow<Cuenta?> =
         synchronized(delCore) { delCore.getOrPut(id) { MutableStateFlow(null) } }
 
@@ -295,16 +310,11 @@ class PuertoCuentaRemoto(
     private suspend fun publicar(c: Cuenta) {
         estadoCore(c.id).update { cur -> if (cur == null || c.version >= cur.version) c else cur }
         val enCore = c.lineas.mapTo(HashSet()) { it.id }
-        val flujo = borrador(c.id)
         if (!c.estado.viva) {
-            // Cobrada o anulada en la caja: lo que no se envió ya no tiene dónde ir. El relevo es atómico, así avisa una sola vez.
-            val previo = flujo.getAndUpdate { it.copy(lineas = emptyList()) }
-            if (previo.lineas.isNotEmpty()) {
-                withContext(io) { borradores.borrar(c.id) }
-                _avisos.tryEmit(AVISO_CUENTA_CERRADA)
-            }
+            descartarBorrador(c.id)
             return
         }
+        val flujo = borrador(c.id)
         var podado: Borrador? = null
         flujo.update { cur ->
             if (cur.lineas.any { it.id in enCore }) cur.copy(lineas = cur.lineas.filter { it.id !in enCore }).also { podado = it } else cur
@@ -326,6 +336,46 @@ class PuertoCuentaRemoto(
         ultimaCarta = null
         etag = null
         withContext(io) { borradores.borrarTodos() }
+    }
+
+    /**
+     * Cobrada o anulada en la caja: lo que no se envió ya no tiene dónde ir. El relevo es atómico, así avisa una
+     * sola vez. El fichero se borra siempre: también el que no se pudo leer, o el que un corte dejó atrás.
+     */
+    private suspend fun descartarBorrador(cuentaId: String) {
+        val previo = borrador(cuentaId).getAndUpdate { it.copy(lineas = emptyList()) }
+        if (previo.lineas.isNotEmpty()) {
+            val suyas = previo.lineas.mapTo(HashSet()) { it.id }
+            _rechazos.update { it - suyas }
+            _avisos.tryEmit(AVISO_CUENTA_CERRADA)
+        }
+        withContext(io) { borradores.borrar(cuentaId) }
+    }
+
+    /**
+     * Mira los borradores contra la sala recién leída (spec de la entrega 4, §7.1): con el camarero en la
+     * Sala nadie lee esa cuenta, y sus líneas se perderían sin aviso. No salir en [abiertas] no quiere decir
+     * cerrada, porque la cuenta puede ser posterior a la lectura: decide lo que responda la caja por cada una.
+     * Va en [alcance] y no en la lectura: no retrasa la Sala y salir de ella no la deja a medias.
+     */
+    fun conciliarBorradores(abiertas: Set<String>) {
+        if (conciliando?.isActive == true) return // La siguiente lectura vuelve a mirarlos.
+        conciliando = alcance.launch {
+            withContext(io) { borradores.ids() }.filter { it !in abiertas }.forEach { conciliar(it) }
+        }
+    }
+
+    /** Solo la respuesta de la caja descarta un borrador: un fallo de cualquier tipo lo deja para la siguiente lectura. */
+    private suspend fun conciliar(cuentaId: String) {
+        try {
+            publicar(sr.llamar { cuenta(it, cuentaId) }.aDominio())
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+        } catch (e: ErrorComandera) {
+            if (e.tipo == TipoErrorComandera.NO_ENCONTRADO) descartarBorrador(cuentaId)
+        } catch (e: Exception) {
+            // Sin sesión o una respuesta que no se entiende.
+        }
     }
 
     private suspend fun borrador(cuentaId: String): MutableStateFlow<Borrador> = synchronized(enMemoria) { enMemoria[cuentaId] }

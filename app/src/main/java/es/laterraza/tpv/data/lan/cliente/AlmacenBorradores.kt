@@ -8,6 +8,8 @@ import kotlinx.serialization.Serializable
 /** Pasado este tiempo desde la última línea, un borrador sin enviar se descarta (spec de la entrega 2, §5). */
 const val VIDA_BORRADOR_MS = 12 * 60 * 60_000L
 
+private val NOMBRE_FICHERO = Regex("borrador-([A-Za-z0-9_-]{1,64})\\.bin")
+
 @Serializable data class LineaGuardada(
     val id: String,
     val productoId: String,
@@ -58,6 +60,10 @@ class AlmacenBorradores(private val carpeta: File, private val cifrador: Cifrado
         }
         return b
     }
+
+    /** Las cuentas que tienen fichero, sin abrir ninguno: no descifra ni caduca nada. */
+    @Synchronized
+    fun ids(): List<String> = carpeta.list().orEmpty().mapNotNull { NOMBRE_FICHERO.matchEntire(it)?.groupValues?.get(1) }
 
     @Synchronized
     fun guardar(b: Borrador) {

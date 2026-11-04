@@ -7,6 +7,7 @@ import es.laterraza.tpv.domain.personal.Dispositivo
 import java.io.BufferedReader
 import java.io.File
 import java.net.ServerSocket
+import java.net.SocketTimeoutException
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLHandshakeException
@@ -109,6 +110,54 @@ class ServidorTlsTest {
             val limite = System.currentTimeMillis() + 5_000
             while (e.cuentas.cuentas.subscriptionCount.value != 0 && System.currentTimeMillis() < limite) Thread.sleep(20)
             assertEquals(0, e.cuentas.cuentas.subscriptionCount.value)
+        } finally {
+            conCanal.detener()
+        }
+    }
+
+    /** Un fallo que no es de la API (la base, en el latido): acaba esa llamada, no el servidor, y no echa al camarero. */
+    @Test
+    fun `un fallo inesperado en el canal lo cierra sin decir sesion y la caja sigue atendiendo`() {
+        val e = Escenario()
+        val casos = casosLanDe(e)
+        val sesion = runBlocking {
+            e.sesion.abrir()
+            val paco = e.personal.alta("Paco", "1234", "1234")
+            e.dispositivos.insertar(Dispositivo("dev-1", "xiaomi", paco, Ejemplos.T0), sha256("token-1"))
+            casos.abrirSesion(casos.autenticar("token-1"), paco, "1234").token
+        }
+        val conCanal = ServidorLan(certificados)
+        val puertoCanal = ServerSocket(0).use { it.localPort }
+        conCanal.arrancar(puertoCanal) { moduloLan(casos, latidoMs = 200) }
+        fun pedirCon(ruta: String): HttpsURLConnection {
+            val c = URL("https://127.0.0.1:$puertoCanal/lan/v1/$ruta").openConnection() as HttpsURLConnection
+            c.sslSocketFactory = ConfianzaFijada(certificados.obtener().huella).contexto().socketFactory
+            c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+            c.readTimeout = 5_000
+            c.setRequestProperty("Authorization", "Bearer token-1")
+            c.setRequestProperty(CABECERA_SESION, sesion)
+            assertEquals(200, c.responseCode)
+            return c
+        }
+        try {
+            val canal = pedirCon("eventos").inputStream.bufferedReader()
+            assertEquals(": latido", canal.readLine())
+            e.dispositivos.falloAlBuscar = IllegalStateException("La base ha fallado")
+            val leido = mutableListOf<String>()
+            // Termine en fin de datos o en corte, termina: agotar el readTimeout dejaría al móvil colgado.
+            val fin = runCatching { generateSequence { canal.readLine() }.forEach { leido += it } }.exceptionOrNull()
+            assertTrue("el canal debe cerrarse: $fin", fin !is SocketTimeoutException)
+            assertTrue(leido.toString(), leido.none { it.startsWith("data:") })
+            e.dispositivos.falloAlBuscar = null
+
+            assertEquals(200, pedirCon("impresoras").responseCode)
+            val otro = pedirCon("eventos").inputStream.bufferedReader()
+            assertEquals(": latido", otro.readLine())
+            runBlocking {
+                esperarFotos(e)
+                e.abrirMesa(Ejemplos.I1.id, 2)
+            }
+            assertEquals("el canal nuevo sigue avisando", "data: {\"tipo\":\"sala\"}", generateSequence { otro.readLine() }.firstOrNull { it.startsWith("data: ") })
         } finally {
             conCanal.detener()
         }

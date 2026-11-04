@@ -511,7 +511,12 @@ class FakeDispositivos : DispositivosRepository {
     val hashes = mutableMapOf<String, String>()
     override fun observar(): Flow<List<Dispositivo>> = flujo.map { l -> l.sortedWith(compareBy<Dispositivo> { !it.activo }.thenBy { it.creadoTs }) }
     override suspend fun dispositivo(id: String) = flujo.value.firstOrNull { it.id == id }
-    override suspend fun porTokenHash(hash: String) = hashes.entries.firstOrNull { it.value == hash }?.key?.let { dispositivo(it) }
+    /** Si no es null, lo lanza al buscar el token: una base que falla en el momento de comprobarlo. */
+    @Volatile var falloAlBuscar: Exception? = null
+    override suspend fun porTokenHash(hash: String): Dispositivo? {
+        falloAlBuscar?.let { throw it }
+        return hashes.entries.firstOrNull { it.value == hash }?.key?.let { dispositivo(it) }
+    }
     override suspend fun insertar(d: Dispositivo, tokenHash: String) {
         check(flujo.value.none { it.id == d.id }) { "dispositivo repetido" }
         flujo.value = flujo.value + d

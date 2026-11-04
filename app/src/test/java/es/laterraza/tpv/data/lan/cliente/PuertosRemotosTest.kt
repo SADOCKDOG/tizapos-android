@@ -25,6 +25,7 @@ import es.laterraza.tpv.domain.lan.DatosQr
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.application.pantalla.CartaVigente
 import es.laterraza.tpv.domain.cuenta.Cuenta
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -70,6 +71,8 @@ class PuertosRemotosTest {
         var estadoRaro = false
         val envios = mutableListOf<List<LineaBorradorDto>>()
         var salasPedidas = 0
+        var salaSinCuentas = false
+        var cancelarSala = false
         val idsDeBarra = mutableListOf<String?>()
         val etagsPedidos = mutableListOf<String?>()
         var cuentasPedidas = 0
@@ -137,7 +140,11 @@ class PuertosRemotosTest {
         override suspend fun sala(s: SesionDto): SalaDto {
             salasPedidas++
             fallo?.let { throw it }
-            return e.catalogo.observarSala().first().aDto(e.cuentas.abiertas(), e.catalogo.pases() + pasesExtra, if (sinMotivos) emptyList() else e.catalogo.motivosAnulacion())
+            if (cancelarSala) {
+                cancelarSala = false
+                throw CancellationException("El cliente HTTP se ha cerrado")
+            }
+            return e.catalogo.observarSala().first().aDto(if (salaSinCuentas) emptyList() else e.cuentas.abiertas(), e.catalogo.pases() + pasesExtra, if (sinMotivos) emptyList() else e.catalogo.motivosAnulacion())
         }
         override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta {
             val v = cartaVigente(e.catalogo.observarCarta().first(), Franja.FUERA_DE_SERVICIO.copy(conCocina = true), e.catalogo.puestos(), emptySet(), false)
@@ -164,6 +171,7 @@ class PuertosRemotosTest {
         override suspend fun cuenta(s: SesionDto, id: String): CuentaDto {
             cuentasPedidas++
             fallo?.let { throw it }
+            errorEn["cuenta"]?.let { throw it }
             return e.cuenta(id).aDto().let { if (estadoRaro) it.copy(estado = "DESCONOCIDO") else it }
         }
         override suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto {
@@ -182,8 +190,12 @@ class PuertosRemotosTest {
     private val core = CoreFalso()
     private val cifrador = object : Cifrador {
         override fun cifrar(datos: ByteArray) = datos
-        override fun descifrar(datos: ByteArray) = datos
+        override fun descifrar(datos: ByteArray): ByteArray {
+            if (fallaElKeystore) throw IllegalStateException("Keystore")
+            return datos
+        }
     }
+    private var fallaElKeystore = false
     private val borradores by lazy { AlmacenBorradores(carpeta.root, cifrador) { e.reloj.ts } }
     private var n = 0
 
@@ -858,6 +870,183 @@ class PuertosRemotosTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.observarCuenta(c.id).collect { } }
         advanceTimeBy(6_000)
         assertEquals(null, core.etagsPedidos.first())
+    }
+
+    // --- Los borradores de las cuentas que ya no se miran: cada lectura de la sala los comprueba ---
+
+    private val avisoCerrada = "Esta mesa ya se ha cobrado o anulado: lo que no se envió se ha descartado"
+    private val sinRed = ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+
+    private fun kotlinx.coroutines.test.TestScope.avisosDe(p: PuertoCuentaRemoto): MutableList<String> {
+        val avisos = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.avisos.collect { avisos += it } }
+        return avisos
+    }
+
+    /** Mesa abierta con una línea sin enviar y el camarero ya fuera de su Cuenta: nadie la observa. */
+    private suspend fun borradorEnMesa(p: PuertoCuentaRemoto, mesaId: String = Ejemplos.I1.id): Cuenta {
+        val c = e.abrirMesa(mesaId, 2)
+        p.anadir(p.observarCuenta(c.id).first { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 1)
+        return c
+    }
+
+    /** La Sala en pantalla, como la deja armada `MainActivity`. */
+    private fun kotlinx.coroutines.test.TestScope.salaEnPantalla(p: PuertoCuentaRemoto) {
+        val sala = PuertoSalaRemoto(sesionRemota(), backgroundScope, alLeerAbiertas = p::conciliarBorradores)
+        backgroundScope.launch { sala.observarSala().collect { } }
+        runCurrent()
+    }
+
+    private fun cobrar(c: Cuenta) {
+        e.cuentas.cuentas.value = e.cuentas.cuentas.value + (c.id to e.cuentas.cuentas.value.getValue(c.id).copy(estado = es.laterraza.tpv.domain.cuenta.EstadoCuenta.COBRADA))
+    }
+
+    @Test
+    fun `cobrar la mesa con el camarero en la Sala borra el borrador y avisa una vez`() = runTest {
+        val p = puertoCuenta()
+        val avisos = avisosDe(p)
+        val c = borradorEnMesa(p)
+        salaEnPantalla(p)
+        val pedidas = core.cuentasPedidas
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals("sigue en la sala: ni se pregunta por ella", pedidas, core.cuentasPedidas)
+        assertEquals(1, borradores.leer(c.id)!!.lineas.size)
+
+        cobrar(c)
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals(null, borradores.leer(c.id))
+        assertEquals(emptyList<String>(), carpeta.root.list()!!.toList())
+        assertEquals(listOf(avisoCerrada), avisos)
+
+        val tras = core.cuentasPedidas
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals("sin borrador no se vuelve a preguntar", tras, core.cuentasPedidas)
+        assertEquals(listOf(avisoCerrada), avisos)
+    }
+
+    @Test
+    fun `el borrador de una cuenta cerrada se descarta aunque solo esté en disco`() = runTest {
+        val c = borradorEnMesa(puertoCuenta())
+        cobrar(c)
+        val trasReiniciar = puertoCuenta()
+        val avisos = avisosDe(trasReiniciar)
+        salaEnPantalla(trasReiniciar)
+        assertEquals(emptyList<String>(), carpeta.root.list()!!.toList())
+        assertEquals(listOf(avisoCerrada), avisos)
+    }
+
+    @Test
+    fun `una lectura de la sala que falla no toca el borrador`() = runTest {
+        val p = puertoCuenta()
+        val avisos = avisosDe(p)
+        val c = borradorEnMesa(p)
+        cobrar(c)
+        core.fallo = sinRed
+        val pedidas = core.cuentasPedidas
+        salaEnPantalla(p)
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals(pedidas, core.cuentasPedidas)
+        assertEquals(1, borradores.leer(c.id)!!.lineas.size)
+        assertTrue(avisos.isEmpty())
+        core.fallo = null
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals("la siguiente buena lo resuelve", null, borradores.leer(c.id))
+        assertEquals(listOf(avisoCerrada), avisos)
+    }
+
+    @Test
+    fun `una cuenta viva que aún no sale en la sala conserva su borrador`() = runTest {
+        val p = puertoCuenta()
+        val avisos = avisosDe(p)
+        val c = borradorEnMesa(p)
+        core.salaSinCuentas = true
+        val pedidas = core.cuentasPedidas
+        salaEnPantalla(p)
+        advanceTimeBy(5_001); runCurrent()
+        assertTrue("la caja decide, no la lista", core.cuentasPedidas > pedidas)
+        assertEquals(1, borradores.leer(c.id)!!.lineas.size)
+        assertTrue(avisos.isEmpty())
+        assertEquals("también en memoria", 1, p.observarCuenta(c.id).first { it != null }!!.lineas.size)
+    }
+
+    @Test
+    fun `si la caja no sabe decir cómo está la cuenta el borrador se queda`() = runTest {
+        val p = puertoCuenta()
+        val avisos = avisosDe(p)
+        val c = borradorEnMesa(p)
+        core.salaSinCuentas = true
+        salaEnPantalla(p)
+        for (fallo in listOf(sinRed, ErrorComandera(TipoErrorComandera.RECHAZO, "Error en la caja (500)"), ErrorComandera(TipoErrorComandera.CAJA_DISTINTA, "No es la caja"))) {
+            core.errorEn["cuenta"] = fallo
+            advanceTimeBy(5_001); runCurrent()
+            assertEquals(fallo.tipo.name, 1, borradores.leer(c.id)!!.lineas.size)
+        }
+        core.errorEn.remove("cuenta")
+        core.estadoRaro = true
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals("respuesta que no se entiende", 1, borradores.leer(c.id)!!.lineas.size)
+        assertTrue(avisos.isEmpty())
+    }
+
+    @Test
+    fun `una cuenta que la caja ya no tiene se lleva el borrador y avisa`() = runTest {
+        val p = puertoCuenta()
+        val avisos = avisosDe(p)
+        val c = borradorEnMesa(p)
+        core.salaSinCuentas = true
+        core.errorEn["cuenta"] = ErrorComandera(TipoErrorComandera.NO_ENCONTRADO, "No existe la cuenta ${c.id}")
+        salaEnPantalla(p)
+        assertEquals(emptyList<String>(), carpeta.root.list()!!.toList())
+        assertEquals(listOf(avisoCerrada), avisos)
+    }
+
+    @Test
+    fun `un borrador que no se puede leer de una cuenta cerrada se borra sin avisar`() = runTest {
+        val c = borradorEnMesa(puertoCuenta())
+        cobrar(c)
+        fallaElKeystore = true
+        val p = puertoCuenta()
+        val avisos = avisosDe(p)
+        salaEnPantalla(p)
+        assertEquals(emptyList<String>(), carpeta.root.list()!!.toList())
+        assertTrue(avisos.isEmpty())
+    }
+
+    @Test
+    fun `al cerrarse la cuenta se van sus rechazos y no los de otra`() = runTest {
+        e.agotados.marcar(es.laterraza.tpv.domain.carta.Agotado("ag-1", Ejemplos.CANA.id, e.reloj.ts, Long.MAX_VALUE, "emp-encargado"))
+        val p = puertoCuenta()
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val otra = e.abrirBarra("Juan", por = paco, id = "barra-1")
+        runCatching { p.enviar(p.anadir(p.observarCuenta(c.id).first { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 1)) }
+        runCatching { p.enviar(p.anadir(p.observarCuenta(otra.id).first { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 1)) }
+        assertEquals(setOf("b-1", "b-2"), p.observarRechazos().first().keys)
+        cobrar(c)
+        salaEnPantalla(p)
+        assertEquals(setOf("b-2"), p.observarRechazos().first().keys)
+    }
+
+    // --- Un cliente que se cierra por debajo no para el sondeo ---
+
+    @Test
+    fun `un cliente cerrado a media lectura cuenta como un fallo y el sondeo sigue`() = runTest {
+        salaCon(canal(abrir = false))
+        core.cancelarSala = true
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals("la lectura que se corta", 2, core.salasPedidas)
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals("y la siguiente", 3, core.salasPedidas)
+    }
+
+    @Test
+    fun `sin nadie mirando el sondeo sí se para`() = runTest {
+        val sala = PuertoSalaRemoto(sesionRemota(), backgroundScope)
+        val mirando = backgroundScope.launch { sala.observarSala().collect { } }
+        runCurrent()
+        assertEquals(1, core.salasPedidas)
+        mirando.cancel()
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals(1, core.salasPedidas)
     }
 
     // --- El canal de eventos: el sondeo despierta y se relaja ---

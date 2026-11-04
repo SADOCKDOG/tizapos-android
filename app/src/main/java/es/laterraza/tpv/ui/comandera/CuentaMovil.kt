@@ -123,7 +123,12 @@ fun CuentaMovil(
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
     val cuenta = v.cuenta
     if (!v.cargada || v.cuentaId != cuentaId) {
-        Cargando()
+        // Sin conexión esta espera no acaba sola: la banda dice por qué y la barra deja volver.
+        Column(Modifier.fillMaxSize()) {
+            BarraSuperior("", alVolver = alPedirVolver)
+            bandas()
+            Cargando()
+        }
         return
     }
     // Se cuenta desde que se ve la carta de esta cuenta, no desde el «Cargando».
