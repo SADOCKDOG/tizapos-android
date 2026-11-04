@@ -2,11 +2,9 @@ package es.laterraza.tpv.data.lan
 
 import es.laterraza.tpv.domain.lan.PROTOCOLO_LAN
 import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.response.header
+import io.ktor.server.http.content.LocalFileContent
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import java.util.concurrent.Semaphore
@@ -29,10 +27,8 @@ fun Route.rutasActualizacion(casos: CasosLan) {
         }
         try {
             val f = casos.apk.archivo()
-            call.response.header(HttpHeaders.ContentLength, f.length().toString())
-            call.respondOutputStream(ContentType("application", "vnd.android.package-archive")) {
-                f.inputStream().use { it.copyTo(this) }
-            }
+            // Con Netty, un Content-Length puesto a mano se pierde y la respuesta sale por trozos: LocalFileContent lo calcula.
+            call.respond(LocalFileContent(f, ContentType("application", "vnd.android.package-archive")))
         } finally {
             descargas.release()
         }

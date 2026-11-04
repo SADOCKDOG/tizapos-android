@@ -9,8 +9,10 @@ import es.laterraza.tpv.data.lan.ImpresorasDto
 import es.laterraza.tpv.data.lan.LineaBorradorDto
 import es.laterraza.tpv.data.lan.SalaDto
 import es.laterraza.tpv.data.lan.SesionDto
+import es.laterraza.tpv.data.lan.VersionAppDto
 import es.laterraza.tpv.data.lan.YoDto
 import es.laterraza.tpv.domain.lan.DatosQr
+import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -99,7 +101,7 @@ suspend fun buscarCaja(buscador: BuscadorCaja, servicio: ServicioComandera, plaz
 
 private fun String.normalizada() = filter(Char::isLetterOrDigit).lowercase()
 
-class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComandera {
+class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComandera, ServicioActualizacion {
 
     private var cliente: Pair<DatosCore, ClienteLan>? = null
 
@@ -154,6 +156,11 @@ class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComa
     private suspend fun datosIO(): DatosCore = withContext(Dispatchers.IO) { datos() }
 
     override suspend fun empleados(): EmpleadosDto = datosIO().let { clienteDe(it).empleados(it.token) }
+
+    override suspend fun version(): VersionAppDto? = datosIO().let { clienteDe(it).version() }
+
+    override suspend fun descargarApk(salida: OutputStream, alProgreso: (Long) -> Unit) =
+        datosIO().let { clienteDe(it).descargarApk(it.token, salida, alProgreso) }
 
     override suspend fun abrirSesion(empleadoId: String, pin: String): SesionDto = datosIO().let { clienteDe(it).abrirSesion(it.token, empleadoId, pin) }
 
