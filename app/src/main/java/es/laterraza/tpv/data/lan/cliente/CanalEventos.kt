@@ -5,7 +5,13 @@ import es.laterraza.tpv.data.lan.EventoLan
 import es.laterraza.tpv.data.lan.JSON_LAN
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -17,9 +23,14 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 
 private const val ETIQUETA = "CanalEventos"
 private const val PREFIJO_DATOS = "data:"
+
+/** Intentos seguidos sin abrir el canal a partir de los cuales se busca la caja por la red. */
+private const val FALLOS_PARA_BUSCAR = 2
 
 /** Lo emite `ClienteLan.eventos` con la primera línea que recibe; la caja nunca lo manda. */
 internal val ABIERTO = EventoLan("abierto")
@@ -33,8 +44,14 @@ fun lineaSse(linea: String): EventoLan? {
 /**
  * Mantiene el canal con la caja mientras [ejecutar] esté en marcha (la app en primer plano)
  * y avisa de qué ha cambiado: quien escucha relee por las rutas de siempre (spec de la entrega 4, §3.3).
+ *
+ * [buscar] busca la caja en otra dirección y devuelve true si la dirección ha cambiado (§4.2).
  */
-class CanalEventos(private val sr: SesionRemota, private val esperar: suspend (Long) -> Unit = { delay(it) }) {
+class CanalEventos(
+    private val sr: SesionRemota,
+    private val buscar: (suspend () -> Boolean)? = null,
+    private val esperar: suspend (Long) -> Unit = { delay(it) },
+) {
 
     private val _abierto = MutableStateFlow(false)
     val abierto: StateFlow<Boolean> = _abierto.asStateFlow()
@@ -55,35 +72,113 @@ class CanalEventos(private val sr: SesionRemota, private val esperar: suspend (L
     suspend fun ejecutar() {
         val esta = Any()
         vigente = esta
-        var fallos = 0
         try {
-            while (true) {
-                val corte = try {
-                    if (leer(esta) { fallos = 0 }) return
-                    "fin del flujo"
-                } catch (e: ErrorComandera) {
-                    // REVOCADO y SESION ya los ha avisado `sr.escuchar`.
-                    if (e.tipo == TipoErrorComandera.SESION || e.tipo == TipoErrorComandera.REVOCADO) return
-                    e.tipo.name
-                } catch (e: ErrorCuenta) {
-                    // Sin sesión en este móvil: no hay nada que escuchar.
-                    return
-                } catch (e: CancellationException) {
-                    // Si no nos cancelan a nosotros, es el cliente HTTP que se cierra por debajo: un corte más.
-                    currentCoroutineContext().ensureActive()
-                    "cliente cerrado"
+            coroutineScope {
+                val busqueda = Busqueda(this)
+                // Al terminar el bucle no se espera a la búsqueda: ya no le interesa a nadie.
+                try {
+                    reconectar(esta, busqueda)
+                } finally {
+                    busqueda.parar()
                 }
-                marcar(esta, false)
-                val espera = ESPERAS_MS.getOrElse(fallos) { ESPERA_FINAL_MS }
-                fallos++
-                Log.d(ETIQUETA, "Cortado ($corte): se reintenta en $espera ms")
-                esperar(espera)
             }
         } finally {
             if (vigente === esta) {
                 marcar(esta, false)
                 Log.d(ETIQUETA, "Cerrado")
             }
+        }
+    }
+
+    /** Conecta y reintenta hasta perder la sesión. Los errores de la red no salen de aquí. */
+    private suspend fun reconectar(esta: Any, busqueda: Busqueda) {
+        var fallos = 0
+        var sinAbrir = 0
+        while (true) {
+            var abrio = false
+            val corte = try {
+                val alAbrir = {
+                    abrio = true
+                    fallos = 0
+                    sinAbrir = 0
+                    // La dirección guardada ha vuelto: ya no hace falta buscar.
+                    busqueda.parar()
+                }
+                if (leer(esta, alAbrir)) return
+                "fin del flujo"
+            } catch (e: ErrorComandera) {
+                // REVOCADO y SESION ya los ha avisado `sr.escuchar`.
+                if (e.tipo == TipoErrorComandera.SESION || e.tipo == TipoErrorComandera.REVOCADO) return
+                e.tipo.name
+            } catch (e: ErrorCuenta) {
+                // Sin sesión en este móvil: no hay nada que escuchar.
+                return
+            } catch (e: CancellationException) {
+                // Si no nos cancelan a nosotros, es el cliente HTTP que se cierra por debajo: un corte más.
+                currentCoroutineContext().ensureActive()
+                "cliente cerrado"
+            }
+            marcar(esta, false)
+            if (!abrio) sinAbrir++
+            val espera = ESPERAS_MS.getOrElse(fallos) { ESPERA_FINAL_MS }
+            fallos++
+            Log.d(ETIQUETA, "Cortado ($corte): se reintenta en $espera ms")
+            // Una dirección nueva empieza de cero: sus reintentos y sus dos intentos antes de volver a buscar.
+            if (esperarOEncontrar(espera, busqueda, sinAbrir >= FALLOS_PARA_BUSCAR)) {
+                Log.d(ETIQUETA, "Dirección nueva: se reconecta sin esperar")
+                fallos = 0
+                sinAbrir = 0
+            }
+        }
+    }
+
+    /**
+     * Espera [ms], o menos si la búsqueda encuentra la caja: true en ese caso. La búsqueda va junto a los
+     * reintentos; lo que encuentre durante un intento se recoge aquí, al acabar este.
+     */
+    private suspend fun esperarOEncontrar(ms: Long, busqueda: Busqueda, hayQueBuscar: Boolean): Boolean {
+        if (busqueda.encontrada.tryReceive().isSuccess) return true
+        if (hayQueBuscar) busqueda.lanzar()
+        return coroutineScope {
+            // [runCatching]: una espera que lanza sale por el `select` y no como el fallo de una hija.
+            val espera = async(start = CoroutineStart.UNDISPATCHED) { runCatching { esperar(ms) } }
+            select {
+                busqueda.encontrada.onReceive {
+                    espera.cancel()
+                    true
+                }
+                espera.onAwait {
+                    it.getOrThrow()
+                    false
+                }
+            }
+        }
+    }
+
+    /** Como mucho una a la vez. Vive en el ámbito de la ejecución y sus fallos no la afectan. */
+    private inner class Busqueda(private val alcance: CoroutineScope) {
+        val encontrada = Channel<Unit>(Channel.CONFLATED)
+        private var trabajo: Job? = null
+
+        fun lanzar() {
+            val b = buscar ?: return
+            if (trabajo?.isActive == true) return
+            trabajo = alcance.launch(start = CoroutineStart.UNDISPATCHED) {
+                val cambio = try {
+                    b()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.d(ETIQUETA, "La búsqueda ha fallado: ${e.javaClass.simpleName}")
+                    false
+                }
+                if (cambio) encontrada.trySend(Unit)
+            }
+        }
+
+        fun parar() {
+            trabajo?.cancel()
+            encontrada.tryReceive()
         }
     }
 

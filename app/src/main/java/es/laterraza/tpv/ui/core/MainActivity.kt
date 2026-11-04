@@ -40,11 +40,13 @@ import es.laterraza.tpv.application.cadaMinuto
 import es.laterraza.tpv.data.gestion.CifradorKeystore
 import es.laterraza.tpv.data.lan.cliente.AlmacenBorradores
 import es.laterraza.tpv.data.lan.cliente.AlmacenComandera
+import es.laterraza.tpv.data.lan.cliente.BuscadorNsd
 import es.laterraza.tpv.data.lan.cliente.CanalEventos
 import es.laterraza.tpv.data.lan.cliente.PuertoCuentaRemoto
 import es.laterraza.tpv.data.lan.cliente.PuertoSalaRemoto
 import es.laterraza.tpv.data.lan.cliente.SesionRemota
 import es.laterraza.tpv.data.lan.cliente.ServicioComanderaLan
+import es.laterraza.tpv.data.lan.cliente.buscarCaja
 import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.ui.comandera.ComanderaRaiz
 import es.laterraza.tpv.ui.comandera.ComanderaViewModel
@@ -189,7 +191,9 @@ class MainActivity : ComponentActivity() {
                 sesion = { (comandera.paso.value as? PasoComandera.Inicio)?.sesion },
                 alPerder = comandera::sesionPerdida,
             )
-            val canal = vistaModelo { CanalRetenido(CanalEventos(sesion)) }.canal
+            // El canal sobrevive a los giros: lo que retiene no puede agarrar la Activity.
+            val buscador = BuscadorNsd(applicationContext)
+            val canal = vistaModelo { CanalRetenido(CanalEventos(sesion, buscar = { buscarCaja(buscador, servicio) })) }.canal
             puertoCuenta = PuertoCuentaRemoto(
                 sesion, borradores, comandera.viewModelScope,
                 reloj = System::currentTimeMillis, nuevoId = { UUID.randomUUID().toString() }, io = Dispatchers.IO,

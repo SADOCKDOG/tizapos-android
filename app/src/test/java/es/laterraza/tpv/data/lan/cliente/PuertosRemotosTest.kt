@@ -55,6 +55,10 @@ class PuertosRemotosTest {
 
     /** El Core simulado: usa los casos de uso del Escenario y el mismo mapeo que la red. */
     private inner class CoreFalso : ServicioComandera {
+        override fun huellaGuardada(): String? = null
+        override fun direccionGuardada(): Pair<String, Int>? = null
+        override suspend fun probarDireccion(host: String, puerto: Int) = false
+        override suspend fun cambiarDireccion(host: String, puerto: Int) = Unit
         var fallo: ErrorComandera? = null
         var fallosDeCarta = 0
         var cartasPedidas = 0

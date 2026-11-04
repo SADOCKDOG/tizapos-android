@@ -1,5 +1,7 @@
 package es.laterraza.tpv.data.lan.cliente
 
+import android.util.Log
+import es.laterraza.tpv.application.lan.BuscadorCaja
 import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.EmpleadosDto
 import es.laterraza.tpv.data.lan.EventoLan
@@ -12,8 +14,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal const val ETIQUETA_NSD = "NsdCaja"
 
 /** Lo que la comandera pide al Core. El ViewModel solo conoce esto. */
 interface ServicioComandera {
@@ -54,7 +61,41 @@ interface ServicioComandera {
 
     /** Revocado: se borra el emparejamiento y hay que volver a escanear. Escribe en disco: no llamarla desde el hilo principal. */
     fun olvidar()
+
+    /** La huella fijada al emparejar, o null si no hay o no se puede leer. Lee el almacén: E/S. */
+    fun huellaGuardada(): String?
+
+    /** La dirección que se está intentando, o null si no hay o no se puede leer. Lee el almacén: E/S. */
+    fun direccionGuardada(): Pair<String, Int>?
+
+    /** true si esa dirección responde a /ping con la huella fijada. Nunca lanza `CAJA_DISTINTA` hacia arriba. */
+    suspend fun probarDireccion(host: String, puerto: Int): Boolean
+
+    /** Guarda la dirección y descarta el cliente anterior. */
+    suspend fun cambiarDireccion(host: String, puerto: Int)
 }
+
+/**
+ * Busca hasta encontrar la caja. Devuelve true si cambió la dirección.
+ *
+ * El anuncio solo dice dónde probar: lo que decide es [ServicioComandera.probarDireccion], con la
+ * fijación completa. Quien no la pasa se ignora sin avisar. La dirección que ya está guardada no se
+ * prueba: se sigue intentando por su cuenta, y darla por encontrada no cambiaría nada.
+ */
+suspend fun buscarCaja(buscador: BuscadorCaja, servicio: ServicioComandera, plazoMs: Long = 15_000): Boolean {
+    val (huella, actual) = withContext(Dispatchers.IO) { servicio.huellaGuardada() to servicio.direccionGuardada() }
+    val fijada = huella?.normalizada() ?: return false
+    val caja = withTimeoutOrNull(plazoMs) {
+        buscador.buscar()
+            .filter { it.huellaCorta.isNotEmpty() && fijada.startsWith(it.huellaCorta.normalizada()) }
+            .filter { (it.host to it.puerto) != actual }
+            .firstOrNull { servicio.probarDireccion(it.host, it.puerto) }
+    } ?: return false
+    servicio.cambiarDireccion(caja.host, caja.puerto)
+    return true
+}
+
+private fun String.normalizada() = filter(Char::isLetterOrDigit).lowercase()
 
 class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComandera {
 
@@ -173,5 +214,47 @@ class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComa
         cliente = null
         enMemoria = null
         almacen.borrar()
+    }
+
+    private fun guardadosOrNull(): DatosCore? = if (almacen.hayEmparejamiento()) {
+        try {
+            datos()
+        } catch (e: ErrorComandera) {
+            null
+        }
+    } else {
+        null
+    }
+
+    override fun huellaGuardada(): String? = guardadosOrNull()?.huella
+
+    override fun direccionGuardada(): Pair<String, Int>? = guardadosOrNull()?.let { it.host to it.puerto }
+
+    /** Con un cliente propio, para no tocar el de la dirección guardada. */
+    override suspend fun probarDireccion(host: String, puerto: Int): Boolean = withContext(Dispatchers.IO) {
+        val huella = guardadosOrNull()?.huella ?: return@withContext false
+        try {
+            ClienteLan(host, puerto, huella).use { it.ping() }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Quien no responde o no pasa la fijación se ignora sin avisar.
+            false
+        }
+    }
+
+    /** Sobre lo guardado y bajo el mismo cerrojo que [olvidar]: un móvil revocado no vuelve a quedar emparejado. */
+    override suspend fun cambiarDireccion(host: String, puerto: Int) {
+        withContext(Dispatchers.IO) {
+            synchronized(this@ServicioComanderaLan) {
+                val nuevos = datos().copy(host = host, puerto = puerto)
+                almacen.guardar(nuevos)
+                enMemoria = nuevos
+                cliente?.second?.close()
+                cliente = null
+            }
+        }
+        Log.d(ETIQUETA_NSD, "Dirección cambiada")
     }
 }

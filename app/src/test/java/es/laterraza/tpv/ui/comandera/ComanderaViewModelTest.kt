@@ -40,6 +40,10 @@ class ComanderaViewModelTest {
     private val sesionPaco = SesionDto("ses-1", "emp-paco", "Paco", 0L)
 
     private class Falso : ServicioComandera {
+        override fun huellaGuardada(): String? = null
+        override fun direccionGuardada(): Pair<String, Int>? = null
+        override suspend fun probarDireccion(host: String, puerto: Int) = false
+        override suspend fun cambiarDireccion(host: String, puerto: Int) = Unit
         var emparejado = false
         var estados = ArrayDeque(listOf("pendiente", "aceptado"))
         var consultasEstado = 0

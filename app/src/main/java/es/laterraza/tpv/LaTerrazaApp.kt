@@ -7,8 +7,10 @@ import es.laterraza.tpv.application.Rol
 import es.laterraza.tpv.application.arrancaElCore
 import es.laterraza.tpv.application.impresion.ColaImpresion
 import es.laterraza.tpv.application.guardarRolSiFalta
+import es.laterraza.tpv.application.lan.EstadoServidor
 import es.laterraza.tpv.application.rolInicial
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.lan.AnuncioNsd
 import es.laterraza.tpv.data.lan.CasosLan
 import es.laterraza.tpv.data.lan.ServidorLan
 import es.laterraza.tpv.data.lan.arrancarConReintentos
@@ -75,6 +77,8 @@ class LaTerrazaApp : Application() {
 
     private val coreArrancado = AtomicBoolean(false)
 
+    private val anuncioNsd by lazy { AnuncioNsd(this) }
+
     override fun onCreate() {
         super.onCreate()
         almacenRol = AlmacenRol(getSharedPreferences(AlmacenRol.PREFERENCIAS, MODE_PRIVATE))
@@ -120,7 +124,10 @@ class LaTerrazaApp : Application() {
                 // Spec §6.3: si no se levanta, se reintenta con espera creciente.
                 arrancarConReintentos(
                     alFallar = { e -> Log.e("ServidorLan", "No se ha podido arrancar el servidor de comanderas; se reintenta", e) },
-                ) { servidor.get().arrancar { moduloLan(casosLan.get()) } }
+                ) {
+                    servidor.get().arrancar { moduloLan(casosLan.get()) }
+                    (servidor.get().estado.value as? EstadoServidor.Escuchando)?.let { anuncioNsd.anunciar(it.huella) }
+                }
             }
             launch {
                 try {

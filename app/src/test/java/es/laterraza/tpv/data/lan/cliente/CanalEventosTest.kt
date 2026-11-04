@@ -6,12 +6,15 @@ import java.lang.reflect.Proxy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -253,5 +256,221 @@ class CanalEventosTest {
         assertFalse(s.conectado.value)
         CanalEventos(s) { }.ejecutar()
         assertFalse(s.conectado.value)
+    }
+
+    /** Un canal que siempre falla, con búsqueda; la espera número [cancelarEn] cancela el bucle. */
+    private fun canalQueFalla(cancelarEn: Int, buscar: suspend () -> Boolean) =
+        CanalEventos(sr { flow { throw sinConexion } }, buscar) {
+            esperas += it
+            if (esperas.size == cancelarEn) throw CancellationException("fin de la prueba")
+        }
+
+    @Test
+    fun `no busca con un solo fallo`() = runTest {
+        var busquedas = 0
+        val c = canalQueFalla(cancelarEn = 1) {
+            busquedas++
+            false
+        }
+        runCatching { c.ejecutar() }
+        assertEquals(0, busquedas)
+    }
+
+    @Test
+    fun `tras dos fallos busca, una sola vez aunque siga fallando mientras busca`() = runTest {
+        var busquedas = 0
+        val c = canalQueFalla(cancelarEn = 6) {
+            busquedas++
+            awaitCancellation()
+        }
+        runCatching { c.ejecutar() }
+        assertEquals(1, busquedas)
+        assertEquals("los reintentos siguen a su ritmo", listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 15_000L), esperas)
+    }
+
+    @Test
+    fun `una búsqueda que no encuentra se repite con el siguiente fallo`() = runTest {
+        var busquedas = 0
+        val c = canalQueFalla(cancelarEn = 4) {
+            busquedas++
+            false
+        }
+        runCatching { c.ejecutar() }
+        assertEquals(3, busquedas)
+    }
+
+    @Test
+    fun `si encuentra, reconecta sin esperar`() = runTest {
+        val intentos = mutableListOf<Long>()
+        val c = CanalEventos(
+            sr {
+                flow {
+                    intentos += currentTime
+                    if (intentos.size < 3) throw sinConexion
+                    emit(abierto)
+                    awaitCancellation()
+                }
+            },
+            buscar = {
+                delay(100)
+                true
+            },
+        )
+        val vistos = escuchar(c)
+        backgroundScope.launch { c.ejecutar() }
+        advanceTimeBy(1_101)
+        runCurrent()
+        // El segundo fallo es a t=1000 y esperaría hasta t=3000; la búsqueda acaba en t=1100.
+        assertEquals(listOf(0L, 1_000L, 1_100L), intentos)
+        assertTrue(c.abierto.value)
+        assertEquals(CanalEventos.TODO, vistos.single())
+    }
+
+    @Test
+    fun `si encuentra durante un intento, al acabar este reconecta sin esperar y con las esperas a cero`() = runTest {
+        var intento = 0
+        val c = CanalEventos(
+            sr {
+                flow {
+                    intento++
+                    if (intento == 3) delay(500)
+                    throw sinConexion
+                }
+            },
+            buscar = {
+                delay(100)
+                true
+            },
+        ) {
+            esperas += it
+            if (esperas.size == 3) throw CancellationException("fin de la prueba")
+            // La espera del fallo 2 no llega a acabar: la búsqueda encuentra antes.
+            delay(if (esperas.size == 2) 50 else it)
+        }
+        runCatching { c.ejecutar() }
+        // El intento 3 empieza a t=1050 y falla a t=1550; la búsqueda ha encontrado a t=1100, durante él.
+        // Sin esperar y con la cuenta a cero: el intento 4 falla enseguida y su espera vuelve a ser 1 s.
+        assertEquals(4, intento)
+        assertEquals(listOf(1_000L, 2_000L, 1_000L), esperas)
+    }
+
+    @Test
+    fun `si la dirección guardada vuelve, deja de buscar`() = runTest {
+        var intento = 0
+        var buscando = false
+        val c = CanalEventos(
+            sr {
+                flow {
+                    if (++intento < 3) throw sinConexion
+                    emit(abierto)
+                    awaitCancellation()
+                }
+            },
+            buscar = {
+                buscando = true
+                try {
+                    awaitCancellation()
+                } finally {
+                    buscando = false
+                }
+            },
+        )
+        backgroundScope.launch { c.ejecutar() }
+        advanceTimeBy(1_500)
+        runCurrent()
+        assertTrue(buscando)
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertTrue(c.abierto.value)
+        assertFalse(buscando)
+    }
+
+    @Test
+    fun `al cancelar el canal se cancela la búsqueda y no se la espera`() = runTest {
+        var buscando = false
+        val c = CanalEventos(
+            sr { flow { throw sinConexion } },
+            buscar = {
+                buscando = true
+                try {
+                    awaitCancellation()
+                } finally {
+                    buscando = false
+                }
+            },
+        )
+        val trabajo = launch { c.ejecutar() }
+        advanceTimeBy(1_500)
+        runCurrent()
+        assertTrue(buscando)
+        trabajo.cancel()
+        runCurrent()
+        assertTrue(trabajo.isCompleted)
+        assertFalse(buscando)
+    }
+
+    @Test
+    fun `el fin de la sesión no se queda esperando a la búsqueda`() = runTest {
+        var intento = 0
+        val c = CanalEventos(
+            sr {
+                flow {
+                    if (++intento < 3) throw sinConexion
+                    throw ErrorComandera(TipoErrorComandera.REVOCADO, "no")
+                }
+            },
+            buscar = { awaitCancellation() },
+        )
+        c.ejecutar()
+        assertEquals(TipoErrorComandera.REVOCADO, perdidas.single().tipo)
+    }
+
+    @Test
+    fun `un fallo de la búsqueda no tumba el canal`() = runTest {
+        val c = canalQueFalla(cancelarEn = 4) { error("Keystore") }
+        runCatching { c.ejecutar() }
+        assertEquals(4, esperas.size)
+    }
+
+    @Test
+    fun `CAJA_DISTINTA en la dirección guardada cuenta como fallo, busca y no pierde la sesión`() = runTest {
+        var busquedas = 0
+        val distinta = ErrorComandera(TipoErrorComandera.CAJA_DISTINTA, "La caja no es la del QR")
+        val c = CanalEventos(
+            sr { flow { throw distinta } },
+            {
+                busquedas++
+                false
+            },
+        ) {
+            esperas += it
+            if (esperas.size == 2) throw CancellationException("fin de la prueba")
+        }
+        runCatching { c.ejecutar() }
+        assertEquals(1, busquedas)
+        assertTrue(perdidas.isEmpty())
+    }
+
+    @Test
+    fun `un canal que abre y se corta no cuenta como intento fallido`() = runTest {
+        var intento = 0
+        var busquedas = 0
+        val c = CanalEventos(
+            sr {
+                flow {
+                    if (++intento == 1) emit(abierto)
+                    throw sinConexion
+                }
+            },
+            {
+                busquedas++
+                false
+            },
+        ) {
+            esperas += it
+            if (esperas.size == 3) throw CancellationException("fin de la prueba")
+        }
+        runCatching { c.ejecutar() }
+        assertEquals("abre y corta; falla; falla: solo el tercer intento busca", 1, busquedas)
     }
 }

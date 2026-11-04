@@ -142,6 +142,11 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
         }
     }
 
+    /** Lanza [ErrorComandera] si esa dirección no responde o no pasa la fijación de la huella. */
+    suspend fun ping() {
+        llamar({ http.get(url("/ping")) }) { }
+    }
+
     suspend fun pedirEmparejamiento(codigo: String, modelo: String): String = llamar({
         http.post(url("/pair")) {
             contentType(ContentType.Application.Json)
