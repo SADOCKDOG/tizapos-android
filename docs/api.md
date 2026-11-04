@@ -280,7 +280,7 @@ data: {"tipo":"sala"}
 | `tipo` | Cuándo | `id` |
 |---|---|---|
 | `sala` | Cambian las cuentas abiertas, la sala o los pases | — |
-| `cuenta` | Cambia una cuenta (nueva versión) | La cuenta |
+| `cuenta` | Cambia una cuenta (nueva versión) o se cierra | La cuenta |
 | `carta` | Cambian la carta, los agotados o el calendario | — |
 | `impresoras` | Cambia el estado de las impresoras | — |
 | `sesion` | La sesión o el dispositivo ya no valen (revocado, sesión cerrada); la caja cierra el canal | — |
@@ -297,13 +297,16 @@ data: {"tipo":"sala"}
 
 ```json
 { "impresoras": [
-  { "nombre": "Cocina", "texto": "Cocina: sin papel", "tono": "AVISO",
-    "averia": "Sin papel", "pendientes": 2, "fallidos": 0 }
+  { "nombre": "Cocina", "texto": "Sin respuesta", "tono": "MAL",
+    "averia": "Sin papel", "pendientes": 2, "fallidos": 1 }
 ] }
 ```
 
-`nombre`, `texto` (el de la banda), `tono` (`BIEN`, `AVISO` o `MAL`), `averia`
+`nombre`, `texto` (el estado tal como lo dice el chip de la tablet, sin el nombre:
+«Sin papel», «Sin respuesta», «2 sin imprimir»), `tono` (`BIEN`, `AVISO` o `MAL`), `averia`
 (opcional: «Sin papel», «Tapa abierta» o «Con error»), `pendientes` y `fallidos`. **No lleva la IP ni el último error técnico**: eso solo se ve en la tablet.
+
+La caja no manda la banda: el móvil la compone con estos campos («Cocina: sin papel · 1 sin imprimir»), con `averia` en lugar de `texto` si la hay.
 
 ---
 

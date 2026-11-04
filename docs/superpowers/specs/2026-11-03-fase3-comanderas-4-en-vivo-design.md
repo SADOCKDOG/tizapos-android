@@ -1,7 +1,7 @@
 # Fase 3, entrega 4: en vivo y robustez — diseño
 
 - **Fecha:** 2026-11-03
-- **Estado:** propuesto, pendiente de revisión
+- **Estado:** implementada en la rama `feat/comanderas-en-vivo`; faltan las pruebas del bar (§8.3)
 - **Parte de:** [diseño de la fase 3](2026-10-23-fase3-comanderas-design.md) (§3, entrega 4)
 - **Sigue a:** la [entrega 3](2026-10-31-fase3-comanderas-3-resto-ordenes-design.md) (el resto de órdenes), fusionada en `main` (PR #19)
 
@@ -91,6 +91,7 @@ conectadas.
 ### 4.3 Seguridad y límites
 
 - El anuncio no es de fiar: solo dice dónde probar. Un impostor no pasa la fijación.
+- Un reenviador TCP hacia la tablet de verdad sí la pasa, y su dirección puede quedar guardada. No lee ni cambia nada, porque el TLS va de extremo a extremo; solo puede cortar el tráfico, como cualquiera en la red. Si deja de reenviar, la búsqueda vuelve a encontrar la caja.
 - Un candidato que falla la fijación se ignora **sin avisar**: un tercero en el Wi-Fi no debe asustar al camarero. El aviso «La caja no es la del QR» se queda para la dirección guardada.
 - Un router con aislamiento de clientes bloquea NSD. Por eso el runbook sigue recomendando **reservar la IP de la tablet**.
 - Emparejar sigue siendo con QR o código. Un móvil revocado tiene que emparejarse otra vez.
@@ -121,7 +122,7 @@ borrador funciona en todos los estados.
 
 ## 7. Aplazados de la entrega 3
 
-1. **Borrador tras anular o cobrar:** al cerrarse la cuenta, el móvil borra su borrador. Si tenía líneas, avisa: «Esta mesa ya se ha cobrado o anulado: lo que no se envió se ha descartado».
+1. **Borrador tras anular o cobrar:** al cerrarse la cuenta, el móvil borra su borrador. Si tenía líneas, avisa: «Esta mesa ya se ha cobrado o anulado: lo que no se envió se ha descartado». No hace falta tener esa Cuenta abierta: con cada lectura de la sala, el móvil pregunta a la caja por cada borrador cuya cuenta no sale en la lista, y solo la respuesta de la caja lo descarta. Una lectura que falla o una cuenta que aún no sale en la lista no lo tocan.
 2. **Dos fuentes de conexión:** §6.
 3. **Revocar:** `olvidarBorradores` borra también la carta y su ETag.
 4. **Cuenta de barra duplicada al reintentar:** `AbrirBarraDto` gana el id, generado en el móvil. Si ya existe una cuenta con ese id, la caja la devuelve sin crear otra. El id ya es la clave: el esquema no cambia.

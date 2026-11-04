@@ -106,8 +106,8 @@ elegir «Comandera».
 
 ### Revocar una comandera (móvil perdido o dado de baja)
 
-**Gestión › Dispositivos › Revocar** en la fila del móvil. En la pantalla de inicio, en menos de 30 segundos
-(en otra pantalla, en cuanto el móvil vuelva a pedir algo a la caja), el móvil muestra «Este móvil se ha dado de baja» y vuelve a emparejar.
+**Gestión › Dispositivos › Revocar** en la fila del móvil. En la Sala o en una Cuenta, en unos 15 segundos como mucho
+(la caja lo comprueba en cada latido del canal de eventos; sin canal, en menos de 30 segundos), el móvil muestra «Este móvil se ha dado de baja» y vuelve a emparejar.
 
 ### La IP de la tablet ha cambiado
 
@@ -126,13 +126,16 @@ Comprobado en móviles reales tras una caída del router.
 
 Lo que se cambia en la tablet (franjas del **Calendario**, no disponibles, agotados,
 platos) llega solo a los móviles, **sin salir de la mesa** en la que esté el
-camarero: la comandera vuelve a pedir la carta a la caja cada minuto como mucho
-(solo la descarga si ha cambiado). Probado el 31/10/2026: al ampliar «Cenas» en
+camarero: la caja avisa por el canal de eventos y la comandera vuelve a pedir la carta
+al momento (solo la descarga si ha cambiado). Si el aviso se pierde, la pide igualmente
+cada minuto. Probado el 31/10/2026: al ampliar «Cenas» en
 Gestión › Calendario, el móvil pasó a «Cenas · hasta las 3:00» y mostró la carta de
 cocina dentro de la mesa I2. Las capturas están en `PRIVATE/evidencias/`, fuera de
 git.
 
-La sala y la cuenta abierta se refrescan cada 5 segundos mientras están a la vista.
+La sala y la cuenta abierta se refrescan al momento con los avisos del canal de eventos.
+Como red de seguridad, mientras están a la vista se releen cada 30 segundos con el canal
+abierto y cada 5 sin él.
 
 ### El botón «Enviar» del móvil
 
