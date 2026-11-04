@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -49,13 +50,22 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import es.laterraza.tpv.data.lan.cliente.CanalEventos
 import es.laterraza.tpv.data.lan.cliente.ImpresorasRemotas
 import es.laterraza.tpv.domain.gestion.ReglasPin
+import es.laterraza.tpv.domain.lan.ResultadoVersion
 import es.laterraza.tpv.domain.lan.huellaCorta
 import es.laterraza.tpv.ui.core.MostrarMensaje
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+import es.laterraza.tpv.ui.core.cuenta.EstadoEnvio
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
 
 @Composable
-fun ComanderaRaiz(vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaViewModel, canal: CanalEventos, impresoras: ImpresorasRemotas) {
+fun ComanderaRaiz(
+    vm: ComanderaViewModel,
+    sala: SalaViewModel,
+    cuenta: CuentaViewModel,
+    canal: CanalEventos,
+    impresoras: ImpresorasRemotas,
+    actualizacion: ActualizacionViewModel,
+) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
@@ -69,6 +79,24 @@ fun ComanderaRaiz(vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaVie
     BackHandler(enabled = p is PasoComandera.QuienEres && p.pin.isNotEmpty()) { vm.limpiarPin() }
     BackHandler(enabled = p is PasoComandera.Codigo || p is PasoComandera.ConfirmarHuella) { vm.volverDeCodigo() }
 
+    // Versión de la caja (spec de la entrega 5, §5.1): al abrir, al entrar con el PIN y cada vez que se abre el canal.
+    val versionR by actualizacion.resultado.collectAsStateWithLifecycle()
+    val pasoAct by actualizacion.paso.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { actualizacion.comprobar() }
+    LaunchedEffect(p is PasoComandera.Inicio) { if (p is PasoComandera.Inicio) actualizacion.comprobar() }
+    // Al volver de Ajustes con el permiso de instalar, sigue por donde iba.
+    LifecycleResumeEffect(Unit) {
+        actualizacion.alVolverDeAjustes()
+        onPauseOrDispose { }
+    }
+    val abierto by canal.abierto.collectAsStateWithLifecycle()
+    LaunchedEffect(abierto) { if (abierto) actualizacion.comprobar() }
+    val ocupadoCuenta by cuenta.ocupado.collectAsStateWithLifecycle()
+    val envio by cuenta.envio.collectAsStateWithLifecycle()
+    // Sin emparejar no hay token para descargar y la comprobación no aplica.
+    val emparejado = !(p is PasoComandera.Emparejar || p is PasoComandera.Codigo || p is PasoComandera.ConfirmarHuella || p is PasoComandera.Esperando)
+    val incompatible = versionR == ResultadoVersion.ACTUALIZAR_MOVIL || versionR == ResultadoVersion.ACTUALIZAR_CAJA
+
     Scaffold(snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         // La Sala y la Cuenta ponen sus propios márgenes (la barra de la Cuenta ocupa el borde de arriba).
         val caja = if (p is PasoComandera.Inicio) {
@@ -77,7 +105,14 @@ fun ComanderaRaiz(vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaVie
             Modifier.padding(relleno).fillMaxSize().padding(16.dp)
         }
         Box(caja) {
-            when (p) {
+            if (incompatible && emparejado) {
+                PantallaActualizar(
+                    versionR, pasoAct,
+                    ocupado = ocupadoCuenta || envio == EstadoEnvio.Enviando,
+                    alActualizar = actualizacion::actualizar,
+                    alReintentar = actualizacion::actualizar,
+                )
+            } else when (p) {
                 PasoComandera.Cargando -> CargandoCaja(vm)
                 PasoComandera.Emparejar -> Emparejar(vm)
                 is PasoComandera.Codigo -> CodigoPantalla(p, vm)
@@ -86,9 +121,12 @@ fun ComanderaRaiz(vm: ComanderaViewModel, sala: SalaViewModel, cuenta: CuentaVie
                     if (p.reintentando) "Sin conexión con la caja. Reintentando…" else "Esperando a que el encargado acepte en la caja…",
                 )
                 is PasoComandera.QuienEres -> QuienEres(p, vm)
-                is PasoComandera.Inicio -> Servicio(p, vm, sala, cuenta, canal, impresoras, avisos)
+                is PasoComandera.Inicio -> Servicio(p, vm, sala, cuenta, canal, impresoras, avisos, versionR, actualizacion)
             }
         }
+    }
+    if (versionR == ResultadoVersion.HAY_NUEVA && emparejado) {
+        DialogoActualizacion(pasoAct, alCerrar = actualizacion::limpiarError, alReintentar = actualizacion::actualizar)
     }
 }
 
@@ -224,6 +262,8 @@ private fun Servicio(
     canal: CanalEventos,
     impresoras: ImpresorasRemotas,
     avisos: SnackbarHostState,
+    versionR: ResultadoVersion,
+    actualizacion: ActualizacionViewModel,
 ) {
     // El canal vive lo que la app en primer plano; al volver, reconecta y relee.
     val ciclo = LocalLifecycleOwner.current.lifecycle
@@ -236,9 +276,14 @@ private fun Servicio(
         BandaConexion(conexion)
         BandaImpresoras(listaImpresoras)
     }
+    // La banda de versión nueva solo va en la Sala, no dentro de una cuenta.
+    val bandasSala: @Composable () -> Unit = {
+        if (versionR == ResultadoVersion.HAY_NUEVA) BandaActualizacion(actualizacion::actualizar)
+        bandas()
+    }
     val id = abierta
     if (id == null) {
-        SalaMovil(sala, p.sesion.nombre, cuenta.conexion, bandas, alAbrirCuenta = { abierta = it }, alCerrarSesion = vm::cerrarSesion)
+        SalaMovil(sala, p.sesion.nombre, cuenta.conexion, bandasSala, alAbrirCuenta = { abierta = it }, alCerrarSesion = vm::cerrarSesion)
         return
     }
     BackHandler { confirmando = true }

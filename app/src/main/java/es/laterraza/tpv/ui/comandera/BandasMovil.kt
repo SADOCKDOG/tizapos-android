@@ -28,6 +28,12 @@ private fun Banda(texto: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** Hay una versión nueva en la caja: solo en la Sala; al tocarla empieza a actualizar (spec de la entrega 5, §5.2). */
+@Composable
+fun BandaActualizacion(alPulsar: () -> Unit) {
+    Banda("Hay una versión nueva: toca para actualizar", Modifier.clickable(onClick = alPulsar))
+}
+
 /** La conexión con la caja: con conexión, nada (spec de la entrega 4, §6). */
 @Composable
 fun BandaConexion(estado: EstadoConexion) {
