@@ -6,9 +6,18 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import es.laterraza.tpv.application.impresion.Salud
 import es.laterraza.tpv.application.impresion.Tono
+import es.laterraza.tpv.application.impresion.avisos
 import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.data.lan.ImpresoraLanDto
+import es.laterraza.tpv.data.lan.aImpresorasDto
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.impresion.EstadoImpresora
+import es.laterraza.tpv.domain.impresion.EstadoTrabajo
+import es.laterraza.tpv.domain.impresion.Impresora
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import org.junit.Rule
 import org.junit.Test
@@ -80,6 +89,32 @@ class BandasMovilTest {
     fun `si el texto ya dice lo que no se ha impreso no se repite`() {
         compose.setContent { BandaImpresoras(listOf(impresora("Barra", "2 sin imprimir", Tono.MAL, fallidos = 2))) }
         compose.onNodeWithText("Barra: 2 sin imprimir").assertExists()
+    }
+
+    /** Lo que pasa de verdad a los 2 minutos sin papel: la cola la da por caída y el trabajo acaba fallido. */
+    @Test
+    fun `una impresora caída por falta de papel dice que no tiene papel`() {
+        val cocina = Impresora("imp-cocina", "Cocina", "192.168.1.51", columnas = 40, tieneCajon = false, creadaTs = Ejemplos.T0)
+        val fallido = TrabajoImpresion(
+            id = "pj-1", tipo = TipoTrabajo.COMANDA, origenId = "o-1", puestoId = null, estado = EstadoTrabajo.FALLIDO, intentos = 3,
+            ultimoError = "Sin papel", siguienteIntentoTs = Ejemplos.T0, creadoTs = Ejemplos.T0, creadoPor = Ejemplos.ACTOR.empleadoId,
+        )
+        val salud = Salud(caidas = setOf(cocina.id), estados = mapOf(cocina.id to EstadoImpresora.SIN_PAPEL))
+        val vista = avisos(listOf(cocina), null, emptyMap(), salud, emptyList(), listOf(fallido to cocina.id))
+
+        compose.setContent { BandaImpresoras(vista.aImpresorasDto().impresoras) }
+
+        compose.onNodeWithText("Cocina: sin papel · 1 sin imprimir").assertExists()
+    }
+
+    @Test
+    fun `una impresora caída sin avería conocida dice que no responde`() {
+        val barra = Impresora("imp-barra", "Barra", "192.168.1.52", columnas = 48, tieneCajon = false, creadaTs = Ejemplos.T0)
+        val vista = avisos(listOf(barra), null, emptyMap(), Salud(caidas = setOf(barra.id)), emptyList(), emptyList())
+
+        compose.setContent { BandaImpresoras(vista.aImpresorasDto().impresoras) }
+
+        compose.onNodeWithText("Barra: sin respuesta").assertExists()
     }
 
     @Test

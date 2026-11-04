@@ -183,8 +183,11 @@ class PuertosRemotosTest {
     private val borradores by lazy { AlmacenBorradores(carpeta.root, cifrador) { e.reloj.ts } }
     private var n = 0
 
-    private fun kotlinx.coroutines.test.TestScope.puertoCuenta(canal: CanalEventos? = null) = PuertoCuentaRemoto(
-        SesionRemota(core, { sesion }, UnconfinedTestDispatcher(testScheduler)) { perdida = it }, borradores, backgroundScope,
+    private fun kotlinx.coroutines.test.TestScope.sesionRemota() =
+        SesionRemota(core, { sesion }, UnconfinedTestDispatcher(testScheduler)) { perdida = it }
+
+    private fun kotlinx.coroutines.test.TestScope.puertoCuenta(canal: CanalEventos? = null, sr: SesionRemota = sesionRemota()) = PuertoCuentaRemoto(
+        sr, borradores, backgroundScope,
         { e.reloj.ts }, { "b-${++n}" }, UnconfinedTestDispatcher(testScheduler), canal = canal,
     )
 
@@ -553,17 +556,62 @@ class PuertosRemotosTest {
     }
 
     @Test
-    fun `con el canal abierto una llamada fallida no pierde la conexión, y al cortarse sí`() = runTest {
+    fun `con un canal muerto que parece abierto, la primera llamada que falla lo corta y la banda sale a los 3 s`() = runTest {
         val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
-        val p = puertoCuenta(canal())
+        val sr = sesionRemota()
+        val p = puertoCuenta(canal(sr = sr), sr)
         val c = p.observarCuenta(abierta.id).first { it != null }!!
+        runCurrent()
         core.sinRed = true
         lanza<ErrorCuenta.TransicionInvalida> { p.precuenta(c) }
+        advanceTimeBy(2_999); runCurrent()
+        assertEquals(EstadoConexion.CONECTADO, p.conexion.value)
+        advanceTimeBy(2); runCurrent()
+        assertEquals(EstadoConexion.BUSCANDO, p.conexion.value)
+        advanceTimeBy(12_000); runCurrent()
+        assertEquals(EstadoConexion.SIN_CONEXION, p.conexion.value)
+    }
+
+    @Test
+    fun `si la caja sigue viva, el canal reabre dentro del margen y no se ve nada`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val sr = sesionRemota()
+        val p = puertoCuenta(canal(sr = sr), sr)
+        val c = p.observarCuenta(abierta.id).first { it != null }!!
+        runCurrent()
+        val vistos = mutableListOf<EstadoConexion>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.conexion.collect { vistos += it } }
+        core.sinRed = true
+        lanza<ErrorCuenta.TransicionInvalida> { p.precuenta(c) }
+        advanceTimeBy(1_001); runCurrent()
+        cajaManda(EventoLan("abierto"))
         advanceTimeBy(20_000); runCurrent()
-        assertEquals("el canal sigue diciendo que hay caja", EstadoConexion.CONECTADO, p.conexion.value)
-        cajaManda(EventoLan("corte"))
+        assertTrue(vistos.all { it == EstadoConexion.CONECTADO })
+    }
+
+    @Test
+    fun `una caja distinta en la dirección guardada no cuenta como conexión`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val c = p.observarCuenta(abierta.id).first { it != null }!!
+        runCurrent()
+        core.errorEn["precuenta"] = ErrorComandera(TipoErrorComandera.CAJA_DISTINTA, "La caja no es la del QR: no se conecta")
+        lanza<ErrorCuenta.TransicionInvalida> { p.precuenta(c) }
         advanceTimeBy(3_001); runCurrent()
         assertEquals(EstadoConexion.BUSCANDO, p.conexion.value)
+        advanceTimeBy(12_000); runCurrent()
+        assertEquals(EstadoConexion.SIN_CONEXION, p.conexion.value)
+    }
+
+    @Test
+    fun `cualquier otro error es una respuesta de la caja y hay conexión`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val c = p.observarCuenta(abierta.id).first { it != null }!!
+        core.errorEn["precuenta"] = ErrorComandera(TipoErrorComandera.SIN_PERMISO, "Solo el encargado")
+        lanza<ErrorCuenta.TransicionInvalida> { p.precuenta(c) }
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals(EstadoConexion.CONECTADO, p.conexion.value)
     }
 
     @Test
@@ -738,8 +786,8 @@ class PuertosRemotosTest {
     // --- El canal de eventos: el sondeo despierta y se relaja ---
 
     /** Un canal en marcha contra [core]; con [abrir], la caja ya ha dicho que está conectado. */
-    private fun kotlinx.coroutines.test.TestScope.canal(abrir: Boolean = true): CanalEventos {
-        val c = CanalEventos(SesionRemota(core, { sesion }, UnconfinedTestDispatcher(testScheduler)) { perdida = it })
+    private fun kotlinx.coroutines.test.TestScope.canal(abrir: Boolean = true, sr: SesionRemota = sesionRemota()): CanalEventos {
+        val c = CanalEventos(sr)
         backgroundScope.launch { c.ejecutar() }
         runCurrent()
         if (abrir) {

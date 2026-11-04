@@ -108,9 +108,12 @@ import kotlinx.serialization.Serializable
     override fun toString() = "InvitarDto(version=$version, motivo=$motivo, pin=***)"
 }
 
-/** Lo que el móvil sabe de una impresora (spec de la entrega 4, §5): ni la IP ni el último error técnico. `tono` viaja como el nombre del enum. */
-@Serializable data class ImpresoraLanDto(val nombre: String, val texto: String, val tono: String, val pendientes: Int, val fallidos: Int)
+/**
+ * Lo que el móvil sabe de una impresora (spec de la entrega 4, §5): ni la IP ni el último error técnico.
+ * `tono` viaja como el nombre del enum. `texto` es el del chip de la tablet; `averia`, si la hay, un estado fijo («Sin papel»).
+ */
+@Serializable data class ImpresoraLanDto(val nombre: String, val texto: String, val tono: String, val pendientes: Int, val fallidos: Int, val averia: String? = null)
 
 @Serializable data class ImpresorasDto(val impresoras: List<ImpresoraLanDto>)
 
-fun VistaAvisos.aImpresorasDto() = ImpresorasDto(impresoras.map { ImpresoraLanDto(it.nombre, it.texto, it.tono.name, it.pendientes, it.fallidos) })
+fun VistaAvisos.aImpresorasDto() = ImpresorasDto(impresoras.map { ImpresoraLanDto(it.nombre, it.texto, it.tono.name, it.pendientes, it.fallidos, it.averia) })

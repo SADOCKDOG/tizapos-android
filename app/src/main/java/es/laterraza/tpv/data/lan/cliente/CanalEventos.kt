@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -185,23 +187,37 @@ class CanalEventos(
     /**
      * Lee el canal hasta que se corta; true si la caja ha dicho que la sesión ya no vale.
      * Se recoge dentro de `sr.escuchar`: el flujo es frío y sus errores solo salen al recogerlo.
+     *
+     * Ya abierto, una llamada que deja de ir bien corta el canal: un corte silencioso no se nota aquí
+     * hasta `CANAL_MUERTO_MS`, y mientras tanto parecería que hay caja. Si la caja sigue viva, se
+     * reabre en 1 s, dentro del margen de la banda. Corta solo el paso de bien a mal: si las lecturas
+     * fallan con el canal sano, cortar en cada fallo daría un bucle de reabrir, releer y volver a cortar.
      */
     private suspend fun leer(esta: Any, alAbrir: () -> Unit): Boolean {
         var sesionPerdida = false
         sr.escuchar { s ->
-            eventos(s).takeWhile { e ->
-                when (e) {
-                    ABIERTO -> {
-                        marcar(esta, true)
-                        alAbrir()
-                        Log.d(ETIQUETA, "Abierto")
-                        _cambios.tryEmit(TODO)
+            coroutineScope {
+                var vigia: Job? = null
+                eventos(s).takeWhile { e ->
+                    when (e) {
+                        ABIERTO -> {
+                            // Antes de pedir releer: si esa lectura ya falla, también cuenta.
+                            vigia = launch(start = CoroutineStart.UNDISPATCHED) {
+                                sr.ultimaLlamadaBien.drop(1).first { !it }
+                                throw ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+                            }
+                            marcar(esta, true)
+                            alAbrir()
+                            Log.d(ETIQUETA, "Abierto")
+                            _cambios.tryEmit(TODO)
+                        }
+                        EventoLan(EventoLan.SESION) -> sesionPerdida = true
+                        else -> _cambios.tryEmit(e)
                     }
-                    EventoLan(EventoLan.SESION) -> sesionPerdida = true
-                    else -> _cambios.tryEmit(e)
-                }
-                !sesionPerdida
-            }.collect()
+                    !sesionPerdida
+                }.collect()
+                vigia?.cancel()
+            }
         }
         if (sesionPerdida) sr.alPerder(ErrorComandera(TipoErrorComandera.SESION, "Vuelve a entrar con tu PIN"))
         return sesionPerdida

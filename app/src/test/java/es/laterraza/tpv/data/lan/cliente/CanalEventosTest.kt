@@ -258,6 +258,65 @@ class CanalEventosTest {
         assertFalse(s.ultimaLlamadaBien.value)
     }
 
+    /** Cuenta las veces que se conecta; cada conexión abre y se queda escuchando. */
+    private fun abreYEscucha(conexiones: () -> Unit) = flow {
+        conexiones()
+        emit(abierto)
+        awaitCancellation()
+    }
+
+    @Test
+    fun `una llamada que falla por la red corta el canal abierto y se reconecta`() = runTest {
+        var conexiones = 0
+        val s = sr { abreYEscucha { conexiones++ } }
+        val c = CanalEventos(s, esperar = { delay(it) })
+        val vistos = escuchar(c)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { c.ejecutar() }
+        runCurrent()
+        assertTrue(c.abierto.value)
+        assertEquals(1, conexiones)
+
+        runCatching { s.llamar<Unit> { throw sinConexion } }
+        runCurrent()
+        assertFalse("el canal no sigue diciendo que hay caja", c.abierto.value)
+
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals("reconecta con la primera espera", 2, conexiones)
+        assertTrue(c.abierto.value)
+        assertEquals("y al reabrir pide releer", listOf(CanalEventos.TODO, CanalEventos.TODO), vistos)
+    }
+
+    @Test
+    fun `una respuesta de la caja, aunque sea un error, no corta el canal`() = runTest {
+        var conexiones = 0
+        val s = sr { abreYEscucha { conexiones++ } }
+        val c = CanalEventos(s, esperar = { delay(it) })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { c.ejecutar() }
+        runCurrent()
+        runCatching { s.llamar<Unit> { throw ErrorComandera(TipoErrorComandera.RECHAZO, "Error en la caja") } }
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue(c.abierto.value)
+        assertEquals(1, conexiones)
+    }
+
+    @Test
+    fun `si las lecturas siguen fallando con el canal sano no se reconecta en bucle`() = runTest {
+        var conexiones = 0
+        val s = sr { abreYEscucha { conexiones++ } }
+        val c = CanalEventos(s, esperar = { delay(it) })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { c.ejecutar() }
+        runCurrent()
+        runCatching { s.llamar<Unit> { throw sinConexion } }
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(2, conexiones)
+        repeat(3) {
+            runCatching { s.llamar<Unit> { throw sinConexion } }
+            advanceTimeBy(5_000); runCurrent()
+        }
+        assertEquals("solo corta el paso de bien a mal", 2, conexiones)
+        assertTrue(c.abierto.value)
+    }
+
     /** Un canal que siempre falla, con búsqueda; la espera número [cancelarEn] cancela el bucle. */
     private fun canalQueFalla(cancelarEn: Int, buscar: suspend () -> Boolean) =
         CanalEventos(sr { flow { throw sinConexion } }, buscar) {

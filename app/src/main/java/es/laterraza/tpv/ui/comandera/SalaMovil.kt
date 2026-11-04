@@ -83,7 +83,12 @@ fun SalaMovil(
                         items(actual.mesas, key = { it.mesa.id }) { m ->
                             TarjetaMesa(m, aviso = null, ahora = ahora) {
                                 val c = m.cuenta
-                                if (c != null) alAbrirCuenta(c.id) else pidiendo = m.mesa.id
+                                // Una cuenta abierta se sigue viendo sin red: el borrador depende de ella. Abrir mesa es una orden a la caja.
+                                when {
+                                    c != null -> alAbrirCuenta(c.id)
+                                    estadoConexion == EstadoConexion.CONECTADO -> pidiendo = m.mesa.id
+                                    else -> vm.avisarSinConexion()
+                                }
                             }
                         }
                     }

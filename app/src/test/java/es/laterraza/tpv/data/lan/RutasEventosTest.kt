@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.lan
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.lan.sha256
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.impresion.EstadoImpresora
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
@@ -164,6 +165,19 @@ class RutasEventosTest {
         val texto = r.bodyAsText()
         val i = JSON_LAN.decodeFromString(ImpresorasDto.serializer(), texto).impresoras.single()
         assertEquals(ImpresoraLanDto("Caja", "1 sin imprimir", "MAL", pendientes = 1, fallidos = 1), i)
+        assertFalse(texto, texto.contains("192.168.1.50"))
+        assertFalse(texto, texto.contains(ERROR_TECNICO))
+    }
+
+    @Test
+    fun `impresoras lleva la avería como estado fijo, sin la IP ni el último error`() = prueba { sesion ->
+        e.configurarCaja()
+        e.salud.caer("imp-caja")
+        e.salud.anotar("imp-caja", EstadoImpresora.SIN_PAPEL)
+        e.trabajos.insertar(listOf(trabajo("pj-1", EstadoTrabajo.FALLIDO, 3)))
+        val texto = client.get("/lan/v1/impresoras") { credenciales(sesion) }.bodyAsText()
+        val i = JSON_LAN.decodeFromString(ImpresorasDto.serializer(), texto).impresoras.single()
+        assertEquals(ImpresoraLanDto("Caja", "Sin respuesta", "MAL", pendientes = 0, fallidos = 1, averia = "Sin papel"), i)
         assertFalse(texto, texto.contains("192.168.1.50"))
         assertFalse(texto, texto.contains(ERROR_TECNICO))
     }

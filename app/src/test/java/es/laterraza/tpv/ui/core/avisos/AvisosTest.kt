@@ -34,6 +34,21 @@ class AvisosTest {
     ) = avisos(todas, caja.id, puestos, salud, pendientes, fallidos)
 
     @Test
+    fun `la avería no cambia el chip, aunque la impresora esté caída`() {
+        val salud = Salud(caidas = setOf(cocina.id), estados = mapOf(cocina.id to EstadoImpresora.SIN_PAPEL))
+        val c = vista(salud).impresoras.single { it.id == cocina.id }
+        assertEquals("Sin respuesta", c.texto)
+        assertEquals(Tono.MAL, c.tono)
+        assertEquals("Sin papel", c.averia)
+    }
+
+    @Test
+    fun `sin avería conocida no hay averia`() {
+        val salud = Salud(caidas = setOf(cocina.id), estados = mapOf(barra.id to EstadoImpresora.SIN_RESPUESTA))
+        assertEquals(listOf<String?>(null, null, null), vista(salud).impresoras.map { it.averia })
+    }
+
+    @Test
     fun `solo las activas y todas listas`() {
         val v = vista()
         assertEquals(listOf("Caja", "Cocina", "Barra"), v.impresoras.map { it.nombre })

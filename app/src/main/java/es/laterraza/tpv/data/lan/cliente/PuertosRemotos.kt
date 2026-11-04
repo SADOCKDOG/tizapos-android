@@ -86,8 +86,8 @@ class SesionRemota(
     private val _ultimaLlamadaBien = MutableStateFlow(true)
 
     /**
-     * Si la caja responde a las lecturas y a las órdenes: pasa a falso con un `SIN_CONEXION` y vuelve
-     * a verdadero con cualquier respuesta. El canal de eventos no cuenta: ver [escuchar]. Lo que se
+     * Si la caja responde a las lecturas y a las órdenes: pasa a falso con un `SIN_CONEXION` o un
+     * `CAJA_DISTINTA` y vuelve a verdadero con cualquier respuesta de la caja. El canal de eventos no cuenta: ver [escuchar]. Lo que se
      * enseña sale de esto y del canal juntos: [PuertoCuentaRemoto.conexion].
      */
     val ultimaLlamadaBien: StateFlow<Boolean> = _ultimaLlamadaBien.asStateFlow()
@@ -100,8 +100,8 @@ class SesionRemota(
         return try {
             servicio.bloque(s).also { _ultimaLlamadaBien.value = true }
         } catch (e: ErrorComandera) {
-            // Cualquier otro error es una respuesta de la caja: hay red.
-            _ultimaLlamadaBien.value = e.tipo != TipoErrorComandera.SIN_CONEXION
+            // Cualquier otro error es una respuesta de la caja: hay red. Quien no pasa la huella no es la caja.
+            _ultimaLlamadaBien.value = e.tipo != TipoErrorComandera.SIN_CONEXION && e.tipo != TipoErrorComandera.CAJA_DISTINTA
             avisarSiPerdida(e)
             throw e
         }

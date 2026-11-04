@@ -87,6 +87,46 @@ class SalaMovilTest {
         compose.onNodeWithText("+ Nueva cuenta").assertIsNotEnabled()
     }
 
+    private fun salaCon(conexion: EstadoConexion, abiertas: List<Cuenta> = emptyList(), alAbrir: (String) -> Unit = {}): SalaViewModel {
+        val sala = SalaViewModel(PuertoFalso(PlanoSala(listOf(Ejemplos.INTERIOR), listOf(Ejemplos.I1)), abiertas), extras = null)
+        compose.setContent { SalaMovil(sala, "Paco", MutableStateFlow(conexion), bandas = {}, alAbrirCuenta = alAbrir, alCerrarSesion = {}) }
+        return sala
+    }
+
+    @Test
+    fun `conectado una mesa libre pide los comensales`() {
+        salaCon(EstadoConexion.CONECTADO)
+        compose.onNodeWithText(Ejemplos.I1.nombre).performClick()
+        compose.onNodeWithText("comensales", substring = true).assertExists()
+    }
+
+    @Test
+    fun `buscando la caja una mesa libre no se abre y se dice por qué`() {
+        val sala = salaCon(EstadoConexion.BUSCANDO)
+        compose.onNodeWithText(Ejemplos.I1.nombre).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("comensales", substring = true).assertDoesNotExist()
+        assertEquals("Sin conexión con la caja: inténtalo cuando vuelva", sala.mensaje.value)
+    }
+
+    @Test
+    fun `sin conexión una mesa libre no se abre`() {
+        salaCon(EstadoConexion.SIN_CONEXION)
+        compose.onNodeWithText(Ejemplos.I1.nombre).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("comensales", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `sin conexión una mesa con cuenta se sigue abriendo, que el borrador depende de ella`() {
+        var abierta: String? = null
+        val cuenta = Ejemplos.mesaI1()
+        salaCon(EstadoConexion.SIN_CONEXION, listOf(cuenta)) { abierta = it }
+        compose.onNodeWithText(Ejemplos.I1.nombre).performClick()
+        compose.waitForIdle()
+        assertEquals(cuenta.id, abierta)
+    }
+
     @Test
     fun `las bandas salen en la Sala y la Sala ya no pinta la suya`() {
         compose.setContent {

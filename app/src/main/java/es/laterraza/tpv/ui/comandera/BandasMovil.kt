@@ -38,9 +38,12 @@ fun BandaConexion(estado: EstadoConexion) {
     }
 }
 
-/** «Cocina: sin papel · 2 sin imprimir». El estado es el mismo texto que el chip de la tablet. */
+/**
+ * «Cocina: sin papel · 2 sin imprimir». El estado es el mismo texto que el chip de la tablet, salvo si hay
+ * una avería: a los 2 minutos sin papel el chip dice «Sin respuesta», y quien va a cambiar el rollo es el camarero.
+ */
 private fun ImpresoraLanDto.textoBanda(): String {
-    val estado = texto.lowercase()
+    val estado = (averia ?: texto).lowercase()
     val suma = if (fallidos > 0 && "sin imprimir" !in estado) " · $fallidos sin imprimir" else ""
     return "$nombre: $estado$suma"
 }

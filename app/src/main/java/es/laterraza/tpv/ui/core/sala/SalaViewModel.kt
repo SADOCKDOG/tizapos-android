@@ -87,6 +87,9 @@ class SalaViewModel(
         alAbrir(puerto.abrirBarra(nombre).id)
     }
 
+    /** En el móvil, al tocar una mesa libre sin conexión: una tarjeta que no responde parecería rota. */
+    fun avisarSinConexion() = avisar("Sin conexión con la caja: inténtalo cuando vuelva")
+
     /** El error del PIN del encargado, bajo su campo: el diálogo sigue abierto. */
     private val _errorPin = MutableStateFlow<String?>(null)
     val errorPin: StateFlow<String?> = _errorPin.asStateFlow()
