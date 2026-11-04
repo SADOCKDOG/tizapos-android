@@ -42,6 +42,7 @@ import es.laterraza.tpv.data.lan.cliente.AlmacenBorradores
 import es.laterraza.tpv.data.lan.cliente.AlmacenComandera
 import es.laterraza.tpv.data.lan.cliente.BuscadorNsd
 import es.laterraza.tpv.data.lan.cliente.CanalEventos
+import es.laterraza.tpv.data.lan.cliente.ImpresorasRemotas
 import es.laterraza.tpv.data.lan.cliente.PuertoCuentaRemoto
 import es.laterraza.tpv.data.lan.cliente.PuertoSalaRemoto
 import es.laterraza.tpv.data.lan.cliente.SesionRemota
@@ -97,12 +98,16 @@ private sealed interface Arranque {
  */
 private class CanalRetenido(val canal: CanalEventos) : ViewModel()
 
+/** Las impresoras sobreviven a los giros como el canal: la última lista no se pierde. */
+private class ImpresorasRetenidas(val impresoras: ImpresorasRemotas) : ViewModel()
+
 /** Lo que la pantalla de la comandera necesita. */
 private class PiezasComandera(
     val vm: ComanderaViewModel,
     val sala: SalaViewModel,
     val cuenta: CuentaViewModel,
     val canal: CanalEventos,
+    val impresoras: ImpresorasRemotas,
 )
 
 /**
@@ -202,9 +207,10 @@ class MainActivity : ComponentActivity() {
             )
             val sala = vistaModelo { SalaViewModel(PuertoSalaRemoto(sesion, comandera.viewModelScope, canal = canal), extras = null) }
             val cuenta = vistaModelo { CuentaViewModel(puertoCuenta) }
-            PiezasComandera(comandera, sala, cuenta, canal)
+            val impresoras = vistaModelo { ImpresorasRetenidas(ImpresorasRemotas(sesion, canal, comandera.viewModelScope)) }.impresoras
+            PiezasComandera(comandera, sala, cuenta, canal, impresoras)
         }
-        ComanderaRaiz(piezas.vm, piezas.sala, piezas.cuenta, piezas.canal)
+        ComanderaRaiz(piezas.vm, piezas.sala, piezas.cuenta, piezas.canal, piezas.impresoras)
     }
 
     /** Se compone cuando la base ya está abierta; los ViewModel sobreviven a los giros. */

@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.cuenta
 
 import es.laterraza.tpv.application.pantalla.CasosCuenta
+import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.application.pantalla.GestionCuenta
 import es.laterraza.tpv.application.pantalla.PuertoCuenta
 import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
@@ -555,14 +556,19 @@ class CuentaViewModelTest {
     }
 
     @Test
-    fun `conectado y autorizaSinPin vienen del puerto`() = runTest {
-        val con = MutableStateFlow(false)
+    fun `la conexión y autorizaSinPin vienen del puerto`() = runTest {
+        val con = MutableStateFlow(EstadoConexion.BUSCANDO)
         val remoto = object : PuertoCuenta by puertoLocal {
-            override val conectado = con
+            override val conexion = con
             override fun autorizaSinPin() = true
         }
         val v = vmCon(remoto)
-        assertFalse(v.conectado.value)
+        assertEquals(EstadoConexion.BUSCANDO, v.conexion.value)
         assertTrue(v.autorizaSinPin())
+    }
+
+    @Test
+    fun `en la tablet la conexión es siempre conectado`() {
+        assertEquals(EstadoConexion.CONECTADO, puertoLocal.conexion.value)
     }
 }

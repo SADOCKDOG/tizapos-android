@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.lan
 
+import es.laterraza.tpv.application.impresion.VistaAvisos
 import kotlinx.serialization.Serializable
 
 // Lo que viaja entre el Core y la comandera para la Sala y la Cuenta (spec de la entrega 2, §4).
@@ -106,3 +107,10 @@ import kotlinx.serialization.Serializable
 @Serializable data class InvitarDto(val version: Long, val motivo: String, val pin: String? = null) {
     override fun toString() = "InvitarDto(version=$version, motivo=$motivo, pin=***)"
 }
+
+/** Lo que el móvil sabe de una impresora (spec de la entrega 4, §5): ni la IP ni el último error técnico. `tono` viaja como el nombre del enum. */
+@Serializable data class ImpresoraLanDto(val nombre: String, val texto: String, val tono: String, val pendientes: Int, val fallidos: Int)
+
+@Serializable data class ImpresorasDto(val impresoras: List<ImpresoraLanDto>)
+
+fun VistaAvisos.aImpresorasDto() = ImpresorasDto(impresoras.map { ImpresoraLanDto(it.nombre, it.texto, it.tono.name, it.pendientes, it.fallidos) })

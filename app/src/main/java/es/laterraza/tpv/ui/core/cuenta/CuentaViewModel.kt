@@ -20,6 +20,7 @@ import es.laterraza.tpv.application.gestion.MarcarAgotado
 import es.laterraza.tpv.application.gestion.QuitarAgotado
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.pantalla.CasosCuenta
+import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.application.pantalla.GestionCuenta
 import es.laterraza.tpv.application.pantalla.PuertoCuenta
 import es.laterraza.tpv.application.pantalla.Referencia
@@ -173,7 +174,7 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
     private val _ocupado = MutableStateFlow(false)
     val ocupado: StateFlow<Boolean> = _ocupado.asStateFlow()
 
-    val conectado: StateFlow<Boolean> get() = puerto.conectado
+    val conexion: StateFlow<EstadoConexion> get() = puerto.conexion
 
     fun autorizaSinPin(): Boolean = puerto.autorizaSinPin()
 

@@ -72,8 +72,8 @@ interface PuertoCuenta {
     /** Líneas que el Core ha rechazado al enviar, con el motivo. En la tablet, siempre vacío. */
     fun observarRechazos(): Flow<Map<String, String>>
 
-    /** Si hay conexión con la caja. En la tablet, siempre verdadero. */
-    val conectado: StateFlow<Boolean>
+    /** La conexión con la caja. En la tablet, siempre [EstadoConexion.CONECTADO]. */
+    val conexion: StateFlow<EstadoConexion>
 
     /** Verdadero si quien tiene la sesión es encargado: anular e invitar no piden PIN. En la tablet, falso. */
     fun autorizaSinPin(): Boolean

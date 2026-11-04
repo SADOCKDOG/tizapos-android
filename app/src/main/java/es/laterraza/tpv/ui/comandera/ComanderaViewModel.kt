@@ -51,11 +51,11 @@ sealed interface PasoComandera {
         override fun toString() = "QuienEres(empleados=${empleados.size}, elegido=$elegido, pin=***, error=$error, entrando=$entrando)"
     }
 
-    data class Inicio(val sesion: SesionDto, val conectado: Boolean = true) : PasoComandera
+    data class Inicio(val sesion: SesionDto) : PasoComandera
 }
 
 /**
- * La comandera de la entrega 1: emparejar, identificarse y saber si hay conexión (spec §7.3).
+ * La comandera de la entrega 1: emparejar, identificarse y saber si la sesión sigue valiendo (spec §7.3).
  * [io] es donde se hace la E/S del almacén (disco y Keystore); en las pruebas es el mismo dispositivo de pruebas.
  */
 class ComanderaViewModel(
@@ -270,13 +270,15 @@ class ComanderaViewModel(
         relanzar { cargarEmpleadosYa() }
     }
 
-    /** Comprueba la conexión cada [comprobarMs]: sin red, banda; revocado o sesión caducada, fuera. */
+    /**
+     * Comprueba la sesión cada [comprobarMs]: revocado o sesión caducada, fuera. Lo que la conexión
+     * enseña no sale de aquí: es `EstadoConexion`, la misma para la Sala y la Cuenta.
+     */
     private suspend fun vigilar(s: SesionDto) {
         while (true) {
             delay(comprobarMs)
             try {
                 servicio.comprobar(s)
-                _paso.value = PasoComandera.Inicio(s, conectado = true)
             } catch (e: ErrorComandera) {
                 when (e.tipo) {
                     TipoErrorComandera.REVOCADO -> return volverAEmparejar(e.message.orEmpty(), olvidar = true)
@@ -285,7 +287,7 @@ class ComanderaViewModel(
                         _paso.value = PasoComandera.Cargando
                         return cargarEmpleadosYa()
                     }
-                    else -> _paso.value = PasoComandera.Inicio(s, conectado = false)
+                    else -> Unit
                 }
             }
         }

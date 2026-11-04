@@ -233,7 +233,7 @@ class CanalEventosTest {
     }
 
     @Test
-    fun `un intento fallido del canal no toca conectado`() = runTest {
+    fun `un intento fallido del canal no toca la última llamada`() = runTest {
         val s = sr { flow { throw sinConexion } }
         val c = CanalEventos(s) {
             esperas += it
@@ -241,11 +241,11 @@ class CanalEventosTest {
         }
         runCatching { c.ejecutar() }
         assertEquals(2, esperas.size)
-        assertTrue("la caja puede estar respondiendo a las lecturas", s.conectado.value)
+        assertTrue("la caja puede estar respondiendo a las lecturas", s.ultimaLlamadaBien.value)
     }
 
     @Test
-    fun `el canal tampoco devuelve conectado, que solo lo dicen las lecturas y las órdenes`() = runTest {
+    fun `el canal tampoco arregla la última llamada, que solo la dicen las lecturas y las órdenes`() = runTest {
         val s = sr {
             flow {
                 emit(abierto)
@@ -253,9 +253,9 @@ class CanalEventosTest {
             }
         }
         runCatching { s.llamar<Unit> { throw sinConexion } }
-        assertFalse(s.conectado.value)
+        assertFalse(s.ultimaLlamadaBien.value)
         CanalEventos(s) { }.ejecutar()
-        assertFalse(s.conectado.value)
+        assertFalse(s.ultimaLlamadaBien.value)
     }
 
     /** Un canal que siempre falla, con búsqueda; la espera número [cancelarEn] cancela el bucle. */

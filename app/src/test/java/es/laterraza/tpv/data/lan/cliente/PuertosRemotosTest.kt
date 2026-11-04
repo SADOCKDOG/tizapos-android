@@ -1,12 +1,15 @@
 package es.laterraza.tpv.data.lan.cliente
 
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.application.pantalla.cartaVigente
 import es.laterraza.tpv.data.gestion.Cifrador
 import es.laterraza.tpv.data.lan.CartaVigenteDto
 import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.EmpleadosDto
 import es.laterraza.tpv.data.lan.EventoLan
+import es.laterraza.tpv.data.lan.ImpresoraLanDto
+import es.laterraza.tpv.data.lan.ImpresorasDto
 import es.laterraza.tpv.data.lan.LineaBorradorDto
 import es.laterraza.tpv.data.lan.SalaDto
 import es.laterraza.tpv.data.lan.SesionDto
@@ -121,6 +124,13 @@ class PuertosRemotosTest {
             agotadosPedidos += productoId to agotado
         }
         override fun olvidar() = Unit
+        var impresorasCaja = ImpresorasDto(emptyList())
+        var impresorasPedidas = 0
+        override suspend fun impresoras(s: SesionDto): ImpresorasDto {
+            impresorasPedidas++
+            fallo?.let { throw it }
+            return impresorasCaja
+        }
         override suspend fun sala(s: SesionDto): SalaDto {
             salasPedidas++
             fallo?.let { throw it }
@@ -521,18 +531,115 @@ class PuertosRemotosTest {
     }
 
     @Test
-    fun `sin red conectado pasa a falso y vuelve con la siguiente llamada buena`() = runTest {
+    fun `sin red se busca a los 3 s, se pierde a los 15 s y vuelve con la siguiente llamada buena`() = runTest {
         val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
         val p = puertoCuenta()
         val c = p.observarCuenta(abierta.id).first { it != null }!!
-        assertTrue(p.conectado.value)
+        runCurrent()
+        assertEquals(EstadoConexion.CONECTADO, p.conexion.value)
         core.sinRed = true
         val x = lanza<ErrorCuenta.TransicionInvalida> { p.precuenta(c) }
         assertEquals("Sin conexión con la caja: inténtalo cuando vuelva", x.message)
-        assertFalse(p.conectado.value)
+        advanceTimeBy(2_999); runCurrent()
+        assertEquals(EstadoConexion.CONECTADO, p.conexion.value)
+        advanceTimeBy(2); runCurrent()
+        assertEquals(EstadoConexion.BUSCANDO, p.conexion.value)
+        advanceTimeBy(12_000); runCurrent()
+        assertEquals(EstadoConexion.SIN_CONEXION, p.conexion.value)
         core.sinRed = false
         p.precuenta(c)
-        assertTrue(p.conectado.value)
+        runCurrent()
+        assertEquals(EstadoConexion.CONECTADO, p.conexion.value)
+    }
+
+    @Test
+    fun `con el canal abierto una llamada fallida no pierde la conexión, y al cortarse sí`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta(canal())
+        val c = p.observarCuenta(abierta.id).first { it != null }!!
+        core.sinRed = true
+        lanza<ErrorCuenta.TransicionInvalida> { p.precuenta(c) }
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals("el canal sigue diciendo que hay caja", EstadoConexion.CONECTADO, p.conexion.value)
+        cajaManda(EventoLan("corte"))
+        advanceTimeBy(3_001); runCurrent()
+        assertEquals(EstadoConexion.BUSCANDO, p.conexion.value)
+    }
+
+    @Test
+    fun `con el canal cortado y las lecturas bien sigue conectado, como con el sondeo de siempre`() = runTest {
+        val abierta = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta(canal(abrir = false))
+        p.observarCuenta(abierta.id).first { it != null }
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals(EstadoConexion.CONECTADO, p.conexion.value)
+    }
+
+    // --- Las impresoras en el móvil ---
+
+    private val cocinaSinPapel = ImpresoraLanDto("Cocina", "Sin papel", "AVISO", pendientes = 1, fallidos = 0)
+
+    /** Unas impresoras observadas con [c], ya pasada la primera lectura y su ventana de agrupar. */
+    private fun kotlinx.coroutines.test.TestScope.impresorasCon(c: CanalEventos): ImpresorasRemotas {
+        val sr = SesionRemota(core, { sesion }, UnconfinedTestDispatcher(testScheduler)) { perdida = it }
+        val i = ImpresorasRemotas(sr, c, backgroundScope)
+        backgroundScope.launch { i.lista.collect { } }
+        runCurrent()
+        assertEquals(1, core.impresorasPedidas)
+        advanceTimeBy(1_000); runCurrent()
+        return i
+    }
+
+    @Test
+    fun `con el canal abierto las impresoras se releen a los 30 s y no a los 5 s`() = runTest {
+        impresorasCon(canal())
+        advanceTimeBy(28_000); runCurrent()
+        assertEquals("a los 29 s aún no", 1, core.impresorasPedidas)
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(2, core.impresorasPedidas)
+    }
+
+    @Test
+    fun `con el canal cerrado las impresoras se releen a los 5 s`() = runTest {
+        impresorasCon(canal(abrir = false))
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals("a los 4 s aún no", 1, core.impresorasPedidas)
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(2, core.impresorasPedidas)
+    }
+
+    @Test
+    fun `un evento impresoras las relee sin esperar y uno de sala no`() = runTest {
+        val i = impresorasCon(canal())
+        assertEquals(emptyList<ImpresoraLanDto>(), i.lista.value)
+        core.impresorasCaja = ImpresorasDto(listOf(cocinaSinPapel))
+        cajaManda(EventoLan(EventoLan.SALA))
+        assertEquals(1, core.impresorasPedidas)
+        cajaManda(EventoLan(EventoLan.IMPRESORAS))
+        assertEquals(2, core.impresorasPedidas)
+        assertEquals(listOf(cocinaSinPapel), i.lista.value)
+    }
+
+    @Test
+    fun `al abrir el canal las impresoras se releen`() = runTest {
+        impresorasCon(canal(abrir = false))
+        cajaManda(EventoLan("abierto"))
+        assertEquals(2, core.impresorasPedidas)
+    }
+
+    @Test
+    fun `un fallo se salta y se queda la última lista`() = runTest {
+        core.impresorasCaja = ImpresorasDto(listOf(cocinaSinPapel))
+        val i = impresorasCon(canal(abrir = false))
+        assertEquals(listOf(cocinaSinPapel), i.lista.value)
+        core.fallo = ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals(2, core.impresorasPedidas)
+        assertEquals(listOf(cocinaSinPapel), i.lista.value)
+        core.fallo = null
+        core.impresorasCaja = ImpresorasDto(emptyList())
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals(emptyList<ImpresoraLanDto>(), i.lista.value)
     }
 
     @Test

@@ -3,6 +3,9 @@ package es.laterraza.tpv.data.lan
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.lan.sha256
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.impresion.EstadoTrabajo
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.personal.Dispositivo
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
@@ -23,6 +26,7 @@ import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -146,7 +150,41 @@ class RutasEventosTest {
         }
     }
 
+    private fun trabajo(id: String, estado: EstadoTrabajo, intentos: Int) = TrabajoImpresion(
+        id = id, tipo = TipoTrabajo.TICKET, origenId = "o-$id", puestoId = null, estado = estado, intentos = intentos,
+        ultimoError = ERROR_TECNICO, siguienteIntentoTs = Ejemplos.T0, creadoTs = Ejemplos.T0, creadoPor = Ejemplos.ACTOR.empleadoId,
+    )
+
+    @Test
+    fun `impresoras responde con nombre, texto, pendientes y fallidos, sin la IP ni el último error`() = prueba { sesion ->
+        e.configurarCaja()
+        e.trabajos.insertar(listOf(trabajo("pj-1", EstadoTrabajo.PENDIENTE, 1), trabajo("pj-2", EstadoTrabajo.FALLIDO, 3)))
+        val r = client.get("/lan/v1/impresoras") { credenciales(sesion) }
+        assertEquals(HttpStatusCode.OK, r.status)
+        val texto = r.bodyAsText()
+        val i = JSON_LAN.decodeFromString(ImpresorasDto.serializer(), texto).impresoras.single()
+        assertEquals(ImpresoraLanDto("Caja", "1 sin imprimir", "MAL", pendientes = 1, fallidos = 1), i)
+        assertFalse(texto, texto.contains("192.168.1.50"))
+        assertFalse(texto, texto.contains(ERROR_TECNICO))
+    }
+
+    @Test
+    fun `impresoras sin sesión responde 401`() = prueba { _ ->
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/lan/v1/impresoras") { header(HttpHeaders.Authorization, "Bearer token-1") }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/lan/v1/impresoras").status)
+    }
+
+    @Test
+    fun `una impresora que cae hace llegar impresoras`() = prueba { sesion ->
+        e.configurarCaja()
+        conCanal(sesion) { canal ->
+            e.salud.caer("imp-caja")
+            assertEquals(EventoLan(EventoLan.IMPRESORAS), canal.siguienteEvento())
+        }
+    }
+
     private companion object {
+        const val ERROR_TECNICO = "Connection refused"
         const val ESPERA_MS = 5_000L
         const val LATIDO_CORTO_MS = 400L
     }

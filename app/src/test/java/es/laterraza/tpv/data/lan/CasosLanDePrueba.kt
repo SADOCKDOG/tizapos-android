@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.lan
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.impresion.AvisosImpresion
 import es.laterraza.tpv.application.lan.AbrirSesionEmpleado
 import es.laterraza.tpv.application.lan.AutenticarDispositivo
 import es.laterraza.tpv.application.lan.CerrarSesionEmpleado
@@ -20,7 +21,9 @@ fun comandaDe(e: Escenario, catalogo: CatalogRepository = e.catalogo, cuentas: O
     e.abrirBarra, e.marchar, e.precuenta, e.servir, e.anularLinea, e.invitar, e.anularCuenta, e.marcarAgotado, e.quitarAgotado,
 )
 
-fun eventosDe(e: Escenario, comanda: CasosComanda = comandaDe(e)) = EventosLan(comanda, e.calendario, e.agotados, e.reloj)
+fun avisosDe(e: Escenario) = AvisosImpresion(e.salud, e.impresoras, e.ajustes, e.catalogo, e.trabajos, e.sinImprimir, e.reloj)
+
+fun eventosDe(e: Escenario, comanda: CasosComanda = comandaDe(e)) = EventosLan(comanda, e.calendario, e.agotados, avisosDe(e), e.reloj)
 
 /**
  * Espera a que `EventosLan` observe el escenario y tome su foto inicial: lo que cambie
@@ -47,5 +50,7 @@ fun casosLanDe(e: Escenario): CasosLan {
         e.empleados,
         comanda,
         eventosDe(e, comanda),
+        avisosDe(e),
+        e.reloj,
     )
 }

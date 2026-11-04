@@ -13,6 +13,7 @@ import es.laterraza.tpv.data.lan.EnviarDto
 import es.laterraza.tpv.data.lan.ErrorDto
 import es.laterraza.tpv.data.lan.EstadoEmparejamientoDto
 import es.laterraza.tpv.data.lan.EventoLan
+import es.laterraza.tpv.data.lan.ImpresorasDto
 import es.laterraza.tpv.data.lan.InvitarDto
 import es.laterraza.tpv.data.lan.JSON_LAN
 import es.laterraza.tpv.data.lan.LineaBorradorDto
@@ -231,6 +232,9 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
             }
         }
     }
+
+    suspend fun impresoras(token: String, sesion: String): ImpresorasDto =
+        llamar({ http.get(url("/impresoras")) { credenciales(token, sesion) } }) { it.body() }
 
     suspend fun sala(token: String, sesion: String): SalaDto =
         llamar({ http.get(url("/sala")) { credenciales(token, sesion) } }) { it.body() }

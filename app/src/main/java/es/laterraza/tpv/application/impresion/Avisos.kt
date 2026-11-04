@@ -1,6 +1,5 @@
-package es.laterraza.tpv.ui.core.avisos
+package es.laterraza.tpv.application.impresion
 
-import es.laterraza.tpv.application.impresion.Salud
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
 import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.impresion.TipoTrabajo

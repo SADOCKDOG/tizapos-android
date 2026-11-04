@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.AgotadosRepository
 import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.cadaMinuto
+import es.laterraza.tpv.application.impresion.AvisosImpresion
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -107,6 +108,7 @@ class EventosLan @Inject constructor(
     private val comanda: CasosComanda,
     private val calendario: CalendarioRepository,
     private val agotados: AgotadosRepository,
+    private val avisos: AvisosImpresion,
     private val reloj: Clock,
 ) {
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -114,7 +116,7 @@ class EventosLan @Inject constructor(
 
     // Cada fuente se reintenta por su cuenta: si falla una, las demás siguen avisando.
     private val compartido: SharedFlow<EventoLan> =
-        merge(cambiosDeCuentas().reintentando(), cambiosDeSala().reintentando(), cambiosDeCarta().reintentando())
+        merge(cambiosDeCuentas().reintentando(), cambiosDeSala().reintentando(), cambiosDeCarta().reintentando(), cambiosDeImpresoras().reintentando())
             .shareIn(alcance, SharingStarted.WhileSubscribed())
 
     fun observar(): Flow<EventoLan> = compartido
@@ -149,4 +151,12 @@ class EventosLan @Inject constructor(
             .distinctUntilChanged()
             .drop(1)
             .map { EventoLan(EventoLan.CARTA) }
+
+    /** También aquí se compara lo que vería el móvil: la IP o el último error técnico no avisan. */
+    private fun cambiosDeImpresoras(): Flow<EventoLan> =
+        avisos.observar(cadaMinuto(reloj))
+            .map { it.aImpresorasDto() }
+            .distinctUntilChanged()
+            .drop(1)
+            .map { EventoLan(EventoLan.IMPRESORAS) }
 }

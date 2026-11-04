@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.application.impresion.AvisoImpresora
+import es.laterraza.tpv.application.impresion.Tono
 import es.laterraza.tpv.ui.core.ColoresSala
 
 private fun colorDe(t: Tono): Color = when (t) {

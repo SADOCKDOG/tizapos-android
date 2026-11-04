@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.sala.DialogoComensales
 import es.laterraza.tpv.ui.core.sala.DialogoNombre
@@ -35,14 +35,23 @@ import es.laterraza.tpv.ui.core.sala.ListaBarra
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
 import es.laterraza.tpv.ui.core.sala.TarjetaMesa
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
 /** La Sala del camarero: una pestaña por zona; las que tienen mesas, en rejilla, y la barra, con sus cuentas con nombre. */
 @Composable
-fun SalaMovil(vm: SalaViewModel, nombre: String, conectado: Boolean, alAbrirCuenta: (String) -> Unit, alCerrarSesion: () -> Unit) {
+fun SalaMovil(
+    vm: SalaViewModel,
+    nombre: String,
+    conexion: StateFlow<EstadoConexion>,
+    bandas: @Composable () -> Unit,
+    alAbrirCuenta: (String) -> Unit,
+    alCerrarSesion: () -> Unit,
+) {
     // En la Sala, atrás no hace nada (spec de la entrega 2, §8): para salir, el botón de inicio de Android.
     BackHandler(enabled = true) {}
     val estado by vm.estado.collectAsStateWithLifecycle()
     val elegida by vm.zonaElegida.collectAsStateWithLifecycle()
+    val estadoConexion by conexion.collectAsStateWithLifecycle()
     val ahora by produceState(System.currentTimeMillis()) {
         while (true) {
             delay(30_000)
@@ -57,11 +66,7 @@ fun SalaMovil(vm: SalaViewModel, nombre: String, conectado: Boolean, alAbrirCuen
             Text(nombre, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = alCerrarSesion) { Text("Cerrar sesión") }
         }
-        if (!conectado) {
-            Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                Text("Sin conexión con la caja", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
-            }
-        }
+        bandas()
         val zonas = estado.zonas
         when {
             !estado.cargada -> Cargando()
@@ -89,7 +94,7 @@ fun SalaMovil(vm: SalaViewModel, nombre: String, conectado: Boolean, alAbrirCuen
                             actual.cuentas, estado.pases, ahora,
                             alAbrir = alAbrirCuenta,
                             alNueva = { pidiendoNombre = true },
-                            nuevaActiva = conectado,
+                            nuevaActiva = estadoConexion == EstadoConexion.CONECTADO,
                         )
                     }
                 }

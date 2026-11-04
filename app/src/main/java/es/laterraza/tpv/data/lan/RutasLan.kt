@@ -1,5 +1,7 @@
 package es.laterraza.tpv.data.lan
 
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.impresion.AvisosImpresion
 import es.laterraza.tpv.application.lan.AbrirSesionEmpleado
 import es.laterraza.tpv.application.lan.AutenticarDispositivo
 import es.laterraza.tpv.application.lan.CerrarSesionEmpleado
@@ -45,6 +47,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.io.readByteArray
 import kotlinx.serialization.SerializationException
@@ -61,6 +64,8 @@ class CasosLan @Inject constructor(
     private val repoEmpleados: EmpleadosRepository,
     val comanda: CasosComanda,
     val eventos: EventosLan,
+    val avisosImpresion: AvisosImpresion,
+    val reloj: Clock,
 ) {
     suspend fun nombreDe(empleadoId: String): String = repoEmpleados.empleado(empleadoId)?.nombre ?: empleadoId
 
@@ -228,6 +233,11 @@ fun Application.moduloLan(casos: CasosLan, latidoMs: Long = LATIDO_MS) {
                         // El móvil se ha ido: es lo normal en un canal, no un error de la caja.
                     }
                 }
+            }
+
+            get("/impresoras") {
+                call.actor(casos)
+                call.respond(casos.avisosImpresion.observar(flowOf(casos.reloj.ahora())).first().aImpresorasDto())
             }
 
             get("/sala") {

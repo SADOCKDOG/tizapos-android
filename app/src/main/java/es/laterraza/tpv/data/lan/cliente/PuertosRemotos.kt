@@ -1,12 +1,15 @@
 package es.laterraza.tpv.data.lan.cliente
 
 import es.laterraza.tpv.application.pantalla.CartaVigente
+import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.application.pantalla.PuertoCuenta
 import es.laterraza.tpv.application.pantalla.PuertoSala
 import es.laterraza.tpv.application.pantalla.Referencia
+import es.laterraza.tpv.application.pantalla.estadoConexion
 import es.laterraza.tpv.data.lan.LineaBorradorDto
 import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.EventoLan
+import es.laterraza.tpv.data.lan.ImpresoraLanDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.aDominio
 import es.laterraza.tpv.data.lan.cuentas
@@ -45,6 +48,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
@@ -79,13 +83,14 @@ class SesionRemota(
 
     @Volatile private var dispositivo: String? = null
 
-    private val _conectado = MutableStateFlow(true)
+    private val _ultimaLlamadaBien = MutableStateFlow(true)
 
     /**
      * Si la caja responde a las lecturas y a las órdenes: pasa a falso con un `SIN_CONEXION` y vuelve
-     * a verdadero con cualquier respuesta. El canal de eventos no cuenta: ver [escuchar].
+     * a verdadero con cualquier respuesta. El canal de eventos no cuenta: ver [escuchar]. Lo que se
+     * enseña sale de esto y del canal juntos: [PuertoCuentaRemoto.conexion].
      */
-    val conectado: StateFlow<Boolean> = _conectado.asStateFlow()
+    val ultimaLlamadaBien: StateFlow<Boolean> = _ultimaLlamadaBien.asStateFlow()
 
     /** El rol lo decide la caja al abrir la sesión; el móvil solo lo lee. */
     fun esEncargado(): Boolean = sesion()?.rol == "ENCARGADO"
@@ -93,17 +98,17 @@ class SesionRemota(
     suspend fun <T> llamar(bloque: suspend ServicioComandera.(SesionDto) -> T): T {
         val s = sesion() ?: throw ErrorCuenta.TransicionInvalida("Vuelve a entrar con tu PIN")
         return try {
-            servicio.bloque(s).also { _conectado.value = true }
+            servicio.bloque(s).also { _ultimaLlamadaBien.value = true }
         } catch (e: ErrorComandera) {
             // Cualquier otro error es una respuesta de la caja: hay red.
-            _conectado.value = e.tipo != TipoErrorComandera.SIN_CONEXION
+            _ultimaLlamadaBien.value = e.tipo != TipoErrorComandera.SIN_CONEXION
             avisarSiPerdida(e)
             throw e
         }
     }
 
     /**
-     * Para el canal de eventos: avisa de la sesión perdida como [llamar], pero no toca [conectado].
+     * Para el canal de eventos: avisa de la sesión perdida como [llamar], pero no toca [ultimaLlamadaBien].
      * Un intento fallido del canal no dice nada de las órdenes: la caja puede estar respondiendo.
      */
     suspend fun escuchar(bloque: suspend ServicioComandera.(SesionDto) -> Unit) {
@@ -129,7 +134,7 @@ class SesionRemota(
 }
 
 /**
- * Repite [pedir] mientras alguien escucha; un fallo de red se salta (la banda la pone la comandera).
+ * Repite [pedir] mientras alguien escucha; un fallo de red se salta (la banda sale de [SesionRemota.ultimaLlamadaBien]).
  * La espera se decide en cada vuelta y [despertar] la corta. Se escucha sin parar, y no solo durante
  * la espera: un aviso que llega mientras se lee puede ser posterior a esa lectura, y perderlo dejaría
  * el dato viejo hasta el siguiente ciclo. Los avisos pendientes se funden en una lectura.
@@ -180,6 +185,16 @@ private fun CuentaDto.dominioSeguro(): Cuenta = try {
     throw e
 } catch (e: Exception) {
     throw ErrorCuenta.TransicionInvalida(RESPUESTA_RARA)
+}
+
+/**
+ * Las impresoras de la caja mientras alguien las mira (spec de la entrega 4, §5): se releen cada 30 s con
+ * el canal abierto y cada [cadaMs] sin él. Un fallo se salta y se queda la última lista.
+ */
+class ImpresorasRemotas(sr: SesionRemota, canal: CanalEventos, alcance: CoroutineScope, cadaMs: Long = 5_000) {
+    val lista: StateFlow<List<ImpresoraLanDto>> =
+        sondeo({ canal.espera(cadaMs) }, canal.avisosYCortes { it.tipo == EventoLan.IMPRESORAS }) { sr.llamar { impresoras(it) }.impresoras }
+            .stateIn(alcance, SharingStarted.WhileSubscribed(0), emptyList())
 }
 
 class PuertoSalaRemoto(
@@ -344,7 +359,12 @@ class PuertoCuentaRemoto(
         (ultimaCarta ?: v).let { if (it == CartaVigente.VACIA) it else it.copy(puedeMarcarAgotado = sr.esEncargado()) }
     }
     override fun observarRechazos(): Flow<Map<String, String>> = _rechazos.asStateFlow()
-    override val conectado: StateFlow<Boolean> = sr.conectado
+
+    /** Hay conexión si el canal está abierto o la última llamada fue bien: sin SSE, sigue valiendo el sondeo (spec de la entrega 4, §6). */
+    override val conexion: StateFlow<EstadoConexion> =
+        estadoConexion(combine(canal?.abierto ?: flowOf(false), sr.ultimaLlamadaBien) { abierto, bien -> abierto || bien })
+            .stateIn(alcance, SharingStarted.Eagerly, EstadoConexion.CONECTADO)
+
     override fun autorizaSinPin(): Boolean = sr.esEncargado()
 
     /**

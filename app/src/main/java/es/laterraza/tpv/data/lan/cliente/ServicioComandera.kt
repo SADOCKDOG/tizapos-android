@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.lan.BuscadorCaja
 import es.laterraza.tpv.data.lan.CuentaDto
 import es.laterraza.tpv.data.lan.EmpleadosDto
 import es.laterraza.tpv.data.lan.EventoLan
+import es.laterraza.tpv.data.lan.ImpresorasDto
 import es.laterraza.tpv.data.lan.LineaBorradorDto
 import es.laterraza.tpv.data.lan.SalaDto
 import es.laterraza.tpv.data.lan.SesionDto
@@ -43,6 +44,7 @@ interface ServicioComandera {
 
     /** El canal de eventos: frío, conecta al recogerlo y lanza [ErrorComandera] al cortarse. */
     fun eventos(s: SesionDto): Flow<EventoLan>
+    suspend fun impresoras(s: SesionDto): ImpresorasDto
     suspend fun sala(s: SesionDto): SalaDto
     suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta
     suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto
@@ -171,6 +173,8 @@ class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComa
         val d = datosIO()
         emitAll(clienteDe(d).eventos(d.token, s.token))
     }
+
+    override suspend fun impresoras(s: SesionDto): ImpresorasDto = datosIO().let { clienteDe(it).impresoras(it.token, s.token) }
 
     override suspend fun sala(s: SesionDto): SalaDto = datosIO().let { clienteDe(it).sala(it.token, s.token) }
 

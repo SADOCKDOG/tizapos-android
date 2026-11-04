@@ -91,6 +91,7 @@ class ComanderaViewModelTest {
         }
         override fun dispositivoId(): String? = "dev-1"
         override fun eventos(s: SesionDto): kotlinx.coroutines.flow.Flow<es.laterraza.tpv.data.lan.EventoLan> = kotlinx.coroutines.flow.emptyFlow()
+        override suspend fun impresoras(s: SesionDto): es.laterraza.tpv.data.lan.ImpresorasDto = TODO("no se usa en esta prueba")
         override suspend fun sala(s: SesionDto): SalaDto = TODO("no se usa en esta prueba")
         override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta = TODO("no se usa en esta prueba")
         override suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto = TODO("no se usa en esta prueba")
@@ -167,20 +168,21 @@ class ComanderaViewModelTest {
     }
 
     @Test
-    fun `entrar con el PIN, vigilar la conexión y cerrar sesión`() = runTest(UnconfinedTestDispatcher(programador)) {
+    fun `entrar con el PIN, seguir comprobando sin red y cerrar sesión`() = runTest(UnconfinedTestDispatcher(programador)) {
         servicio.emparejado = true
         "1234".forEach { vm.teclear(it) }
         vm.entrar()
         val inicio = vm.paso.value as PasoComandera.Inicio
         assertEquals("Paco", inicio.sesion.nombre)
-        assertTrue(inicio.conectado)
 
+        // La conexión ya no sale de aquí: un corte no cambia el paso, y se sigue comprobando la sesión.
         servicio.errorComprobar = ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
         advanceTimeBy(30_001); runCurrent()
-        assertEquals(false, (vm.paso.value as PasoComandera.Inicio).conectado)
+        assertEquals(inicio, vm.paso.value)
         servicio.errorComprobar = null
         advanceTimeBy(30_000); runCurrent()
-        assertEquals(true, (vm.paso.value as PasoComandera.Inicio).conectado)
+        assertEquals(inicio, vm.paso.value)
+        assertEquals(2, servicio.consultasComprobar)
 
         vm.cerrarSesion()
         assertTrue(vm.paso.value is PasoComandera.QuienEres)
@@ -315,11 +317,11 @@ class ComanderaViewModelTest {
     }
 
     @Test
-    fun `caja distinta al vigilar se trata como sin conexión y sigue comprobando`() = runTest(UnconfinedTestDispatcher(programador)) {
+    fun `caja distinta al vigilar no saca de Inicio y sigue comprobando`() = runTest(UnconfinedTestDispatcher(programador)) {
         entrarComoPaco()
         servicio.errorComprobar = ErrorComandera(TipoErrorComandera.CAJA_DISTINTA, "La caja no es la del QR: no se conecta")
         advanceTimeBy(30_001); runCurrent()
-        assertEquals(false, (vm.paso.value as PasoComandera.Inicio).conectado)
+        assertTrue(vm.paso.value is PasoComandera.Inicio)
         advanceTimeBy(30_000); runCurrent()
         assertEquals(2, servicio.consultasComprobar)
         vm.cerrarSesion()
