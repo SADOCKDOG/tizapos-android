@@ -75,6 +75,9 @@ interface PuertoCuenta {
     /** La conexión con la caja. En la tablet, siempre [EstadoConexion.CONECTADO]. */
     val conexion: StateFlow<EstadoConexion>
 
+    /** Avisos para el camarero que nacen del puerto (una mesa cobrada con un borrador sin enviar). En la tablet, ninguno. */
+    val avisos: Flow<String>
+
     /** Verdadero si quien tiene la sesión es encargado: anular e invitar no piden PIN. En la tablet, falso. */
     fun autorizaSinPin(): Boolean
     suspend fun referencia(): Referencia

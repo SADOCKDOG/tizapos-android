@@ -266,11 +266,11 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
         }
     }) { it.body() }
 
-    suspend fun abrirBarra(token: String, sesion: String, nombre: String): CuentaDto = llamar({
+    suspend fun abrirBarra(token: String, sesion: String, nombre: String, id: String? = null): CuentaDto = llamar({
         http.post(url("/barra/abrir")) {
             credenciales(token, sesion)
             contentType(ContentType.Application.Json)
-            setBody(AbrirBarraDto(nombre))
+            setBody(AbrirBarraDto(nombre, id))
         }
     }) { it.body() }
 

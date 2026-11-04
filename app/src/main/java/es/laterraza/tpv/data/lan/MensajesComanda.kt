@@ -94,7 +94,7 @@ import kotlinx.serialization.Serializable
 
 // Las órdenes del móvil sobre la cuenta (spec de la entrega 3). El PIN va solo en el cuerpo y nunca en `toString()`.
 
-@Serializable data class AbrirBarraDto(val nombre: String)
+@Serializable data class AbrirBarraDto(val nombre: String, val id: String? = null)
 
 @Serializable data class VersionDto(val version: Long)
 

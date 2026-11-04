@@ -42,8 +42,13 @@ class AbrirCuentaBarra @Inject constructor(
     private val ids: IdGenerator,
     private val actor: Actor,
 ) {
-    suspend operator fun invoke(nombre: String, por: Actor? = null): Cuenta {
+    /**
+     * [id] lo manda el móvil y lo repite al reintentar tras un fallo de red: si esa cuenta ya existe se
+     * devuelve tal cual, en vez de abrir otra barra con el mismo nombre.
+     */
+    suspend operator fun invoke(nombre: String, por: Actor? = null, id: String? = null): Cuenta {
+        if (id != null) cuentas.cuenta(id)?.let { return it }
         val zona = catalogo.zonaBarra() ?: throw ErrorCuenta.NoEncontrado("la zona de barra")
-        return Cuenta.deBarra(ids.nuevo(), zona.id, nombre, reloj.ahora(), por ?: actor).also { cuentas.insertar(it) }
+        return Cuenta.deBarra(id ?: ids.nuevo(), zona.id, nombre, reloj.ahora(), por ?: actor).also { cuentas.insertar(it) }
     }
 }

@@ -50,7 +50,7 @@ interface ServicioComandera {
     suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto
     suspend fun cuenta(s: SesionDto, id: String): CuentaDto
     suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto
-    suspend fun abrirBarra(s: SesionDto, nombre: String): CuentaDto
+    suspend fun abrirBarra(s: SesionDto, nombre: String, id: String?): CuentaDto
     suspend fun marchar(s: SesionDto, id: String, version: Long, paseId: String): CuentaDto
     suspend fun precuenta(s: SesionDto, id: String, version: Long): CuentaDto
     suspend fun servir(s: SesionDto, id: String, version: Long, lineaId: String): CuentaDto
@@ -188,8 +188,8 @@ class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComa
     override suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto =
         datosIO().let { clienteDe(it).enviar(it.token, s.token, id, lineas) }
 
-    override suspend fun abrirBarra(s: SesionDto, nombre: String): CuentaDto =
-        datosIO().let { clienteDe(it).abrirBarra(it.token, s.token, nombre) }
+    override suspend fun abrirBarra(s: SesionDto, nombre: String, id: String?): CuentaDto =
+        datosIO().let { clienteDe(it).abrirBarra(it.token, s.token, nombre, id) }
 
     override suspend fun marchar(s: SesionDto, id: String, version: Long, paseId: String): CuentaDto =
         datosIO().let { clienteDe(it).marchar(it.token, s.token, id, version, paseId) }

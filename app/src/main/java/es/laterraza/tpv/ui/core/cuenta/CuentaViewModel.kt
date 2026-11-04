@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -171,8 +172,12 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
     private val enFila = Mutex()
 
     /** Hay una orden en camino: la pantalla del móvil enseña la espera y no deja lanzar otra. */
-    private val _ocupado = MutableStateFlow(false)
-    val ocupado: StateFlow<Boolean> = _ocupado.asStateFlow()
+    private val enCurso = MutableStateFlow(0)
+    val ocupado: StateFlow<Boolean> = enCurso.map { it > 0 }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    init {
+        viewModelScope.launch { puerto.avisos.collect { avisar(it) } }
+    }
 
     val conexion: StateFlow<EstadoConexion> get() = puerto.conexion
 
@@ -280,11 +285,11 @@ class CuentaViewModel(private val puerto: PuertoCuenta) : VistaModeloBase() {
     private fun operar(accion: suspend (Cuenta) -> Cuenta) = lanzar { ocupadoMientras { enCola(accion) } }
 
     private suspend fun <T> ocupadoMientras(bloque: suspend () -> T): T {
-        _ocupado.value = true
+        enCurso.update { it + 1 }
         try {
             return bloque()
         } finally {
-            _ocupado.value = false
+            enCurso.update { it - 1 }
         }
     }
 

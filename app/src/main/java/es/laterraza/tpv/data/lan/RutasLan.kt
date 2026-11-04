@@ -284,7 +284,7 @@ fun Application.moduloLan(casos: CasosLan, latidoMs: Long = LATIDO_MS) {
             post("/barra/abrir") {
                 val actor = call.actor(casos)
                 val p = call.recibir<AbrirBarraDto>(LIMITE_CUERPO_ENVIO)
-                call.respond(casos.comanda.abrirBarra(p.nombre, por = actor).aDto())
+                call.respond(casos.comanda.abrirBarra(p.nombre, por = actor, id = p.id).aDto())
             }
             post("/cuentas/{id}/marchar") {
                 val actor = call.actor(casos)

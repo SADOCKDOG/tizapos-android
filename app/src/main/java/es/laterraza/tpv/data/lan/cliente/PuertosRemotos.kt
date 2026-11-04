@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -59,6 +60,7 @@ import es.laterraza.tpv.domain.money.VatRate
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+private const val AVISO_CUENTA_CERRADA = "Esta mesa ya se ha cobrado o anulado: lo que no se envió se ha descartado"
 private const val DE_LA_CAJA = "Esa línea se pidió en la caja: cámbiala allí"
 private const val RESPUESTA_RARA = "Respuesta no válida de la caja: inténtalo de nuevo"
 private const val SIN_ENVIAR = "Sin conexión con la caja. El pedido sigue guardado en el móvil"
@@ -202,7 +204,11 @@ class PuertoSalaRemoto(
     alcance: CoroutineScope,
     cadaMs: Long = 5_000,
     canal: CanalEventos? = null,
+    private val nuevoId: () -> String = { java.util.UUID.randomUUID().toString() },
 ) : PuertoSala {
+
+    /** La barra en camino (nombre, id): si la red falla y se repite el mismo nombre, se reutiliza el id y la caja no la duplica. */
+    @Volatile private var pendiente: Pair<String, String>? = null
 
     private val sala: Flow<SalaLeida> = sondeo({ canal.espera(cadaMs) }, canal.avisosYCortes { it.tipo == EventoLan.SALA }) {
         val d = sr.llamar { sala(it) }
@@ -228,10 +234,15 @@ class PuertoSalaRemoto(
         }
     }
 
-    override suspend fun abrirBarra(nombre: String): Cuenta = try {
-        sr.llamar { abrirBarra(it, nombre) }.dominioSeguro()
-    } catch (e: ErrorComandera) {
-        throw ErrorCuenta.TransicionInvalida(e.message.orEmpty())
+    override suspend fun abrirBarra(nombre: String): Cuenta {
+        val id = pendiente?.takeIf { it.first == nombre }?.second ?: nuevoId().also { pendiente = nombre to it }
+        try {
+            return sr.llamar { abrirBarra(it, nombre, id) }.dominioSeguro().also { pendiente = null }
+        } catch (e: ErrorComandera) {
+            // Sin conexión no se sabe si la caja la abrió: el id se conserva. Con cualquier otra respuesta, se olvida.
+            if (e.tipo != TipoErrorComandera.SIN_CONEXION) pendiente = null
+            throw ErrorCuenta.TransicionInvalida(e.message.orEmpty())
+        }
     }
 }
 
@@ -270,6 +281,9 @@ class PuertoCuentaRemoto(
 
     private val _rechazos = MutableStateFlow<Map<String, String>>(emptyMap())
 
+    private val _avisos = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    override val avisos: Flow<String> = _avisos
+
     private fun estadoCore(id: String): MutableStateFlow<Cuenta?> =
         synchronized(delCore) { delCore.getOrPut(id) { MutableStateFlow(null) } }
 
@@ -282,6 +296,15 @@ class PuertoCuentaRemoto(
         estadoCore(c.id).update { cur -> if (cur == null || c.version >= cur.version) c else cur }
         val enCore = c.lineas.mapTo(HashSet()) { it.id }
         val flujo = borrador(c.id)
+        if (!c.estado.viva) {
+            // Cobrada o anulada en la caja: lo que no se envió ya no tiene dónde ir. El relevo es atómico, así avisa una sola vez.
+            val previo = flujo.getAndUpdate { it.copy(lineas = emptyList()) }
+            if (previo.lineas.isNotEmpty()) {
+                withContext(io) { borradores.borrar(c.id) }
+                _avisos.tryEmit(AVISO_CUENTA_CERRADA)
+            }
+            return
+        }
         var podado: Borrador? = null
         flujo.update { cur ->
             if (cur.lineas.any { it.id in enCore }) cur.copy(lineas = cur.lineas.filter { it.id !in enCore }).also { podado = it } else cur
@@ -300,6 +323,8 @@ class PuertoCuentaRemoto(
         flujos.forEach { it.value = Borrador(it.value.cuentaId, emptyList(), reloj()) }
         _rechazos.value = emptyMap()
         ultimaReferencia = null
+        ultimaCarta = null
+        etag = null
         withContext(io) { borradores.borrarTodos() }
     }
 

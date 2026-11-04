@@ -143,6 +143,19 @@ class RutasOrdenesTest {
     }
 
     @Test
+    fun `abrir la barra dos veces con el mismo id devuelve la misma cuenta`() = prueba { token, sesion ->
+        val cuerpo = """{"nombre":"Luis","id":"barra-1"}"""
+        val a = client.post("/lan/v1/barra/abrir") { json(cuerpo, token, sesion) }
+        val b = client.post("/lan/v1/barra/abrir") { json(cuerpo, token, sesion) }
+        assertEquals(HttpStatusCode.OK, b.status)
+        assertEquals(
+            JSON_LAN.decodeFromString(CuentaDto.serializer(), a.bodyAsText()).id,
+            JSON_LAN.decodeFromString(CuentaDto.serializer(), b.bodyAsText()).id,
+        )
+        assertEquals(1, e.cuentas.cuentas.value.size)
+    }
+
+    @Test
     fun `una nota de más de 140 da datos`() = prueba { token, sesion ->
         val c = mesaEnviada(token, sesion)
         val r = client.post("/lan/v1/cuentas/${c.id}/anular") {

@@ -84,6 +84,14 @@ class ActorPorLlamadaTest {
     }
 
     @Test
+    fun `abrir barra dos veces con el mismo id devuelve la misma cuenta`() = runTest {
+        val a = e.abrirBarra("Luis", id = "barra-1")
+        val b = e.abrirBarra("Luis", id = "barra-1")
+        assertEquals(a.id, b.id)
+        assertEquals(1, e.cuentas.cuentas.value.size)
+    }
+
+    @Test
     fun `desde la LAN, un camarero no marca agotados aunque la tablet tenga abierta la sesión de encargado`() = runTest {
         e.ajustes.guardar(Ajuste.CAMAREROS_MARCAN_AGOTADO, "0")
         e.sesion.abrir()

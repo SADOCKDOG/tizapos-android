@@ -70,6 +70,8 @@ class PuertosRemotosTest {
         var estadoRaro = false
         val envios = mutableListOf<List<LineaBorradorDto>>()
         var salasPedidas = 0
+        val idsDeBarra = mutableListOf<String?>()
+        val etagsPedidos = mutableListOf<String?>()
         var cuentasPedidas = 0
 
         /** Lo que manda la caja por el canal; `EventoLan("corte")` lo corta como una caída de la red. */
@@ -105,9 +107,10 @@ class PuertosRemotosTest {
             e.cuentas.cuentas.value = e.cuentas.cuentas.value + (id to nueva)
             return nueva.aDto()
         }
-        override suspend fun abrirBarra(s: SesionDto, nombre: String): CuentaDto {
+        override suspend fun abrirBarra(s: SesionDto, nombre: String, id: String?): CuentaDto {
+            idsDeBarra += id
             errorEn["abrirBarra"]?.let { throw it }
-            return e.abrirBarra(nombre, por = paco).aDto()
+            return e.abrirBarra(nombre, por = paco, id = id).aDto()
         }
         override suspend fun marchar(s: SesionDto, id: String, version: Long, paseId: String) = orden("marchar", id)
         override suspend fun precuenta(s: SesionDto, id: String, version: Long) = orden("precuenta", id)
@@ -139,6 +142,7 @@ class PuertosRemotosTest {
         override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta {
             val v = cartaVigente(e.catalogo.observarCarta().first(), Franja.FUERA_DE_SERVICIO.copy(conCocina = true), e.catalogo.puestos(), emptySet(), false)
             cartasPedidas++
+            etagsPedidos += etag
             // La caja contesta 304: la carta no ha cambiado desde ese etag.
             if (noModificada && etag != null) return CartaRespuesta(etag, null)
             if (fallosDeCarta > 0) {
@@ -781,6 +785,79 @@ class PuertosRemotosTest {
         assertEquals(c.id, e.cuenta(c.id).id)
         core.errorEn["abrirBarra"] = ErrorComandera(TipoErrorComandera.SIN_PERMISO, "No")
         assertEquals("No", lanza<ErrorCuenta.TransicionInvalida> { sala.abrirBarra("Ana") }.message)
+    }
+
+    @Test
+    fun `reintentar la barra tras un fallo de red usa el mismo id`() = runTest {
+        val sala = PuertoSalaRemoto(SesionRemota(core, { sesion }) { perdida = it }, backgroundScope, nuevoId = { "barra-${++n}" })
+        core.errorEn["abrirBarra"] = ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+        lanza<ErrorCuenta.TransicionInvalida> { sala.abrirBarra("Juan") }
+        core.errorEn.remove("abrirBarra")
+        val c = sala.abrirBarra("Juan")
+        assertEquals(listOf<String?>("barra-1", "barra-1"), core.idsDeBarra)
+        assertEquals("barra-1", c.id)
+        // Ya abierta: la siguiente barra, aunque se llame igual, es otra.
+        assertEquals("barra-2", sala.abrirBarra("Juan").id)
+    }
+
+    @Test
+    fun `un nombre distinto tras un fallo de red usa otro id`() = runTest {
+        val sala = PuertoSalaRemoto(SesionRemota(core, { sesion }) { perdida = it }, backgroundScope, nuevoId = { "barra-${++n}" })
+        core.errorEn["abrirBarra"] = ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+        lanza<ErrorCuenta.TransicionInvalida> { sala.abrirBarra("Juan") }
+        core.errorEn.remove("abrirBarra")
+        sala.abrirBarra("Ana")
+        assertEquals(listOf<String?>("barra-1", "barra-2"), core.idsDeBarra)
+    }
+
+    @Test
+    fun `una respuesta de la caja olvida el id de la barra`() = runTest {
+        val sala = PuertoSalaRemoto(SesionRemota(core, { sesion }) { perdida = it }, backgroundScope, nuevoId = { "barra-${++n}" })
+        core.errorEn["abrirBarra"] = ErrorComandera(TipoErrorComandera.SIN_PERMISO, "No")
+        lanza<ErrorCuenta.TransicionInvalida> { sala.abrirBarra("Juan") }
+        core.errorEn.remove("abrirBarra")
+        sala.abrirBarra("Juan")
+        assertEquals(listOf<String?>("barra-1", "barra-2"), core.idsDeBarra)
+    }
+
+    @Test
+    fun `una cuenta cerrada borra el borrador y avisa`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        val avisos = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.avisos.collect { avisos += it } }
+        p.anadir(p.observarCuenta(c.id).first { it != null }!!, Ejemplos.CANA.id, "fmt-cana", 1)
+        assertEquals(1, borradores.leer(c.id)!!.lineas.size)
+        e.cuentas.cuentas.value = e.cuentas.cuentas.value + (c.id to e.cuenta(c.id).copy(estado = es.laterraza.tpv.domain.cuenta.EstadoCuenta.COBRADA))
+        // Dos lecturas más del Core: el aviso sale una sola vez.
+        p.observarCuenta(c.id).first { it?.estado == es.laterraza.tpv.domain.cuenta.EstadoCuenta.COBRADA }
+        p.observarCuenta(c.id).first { it?.estado == es.laterraza.tpv.domain.cuenta.EstadoCuenta.COBRADA }
+        assertEquals(null, borradores.leer(c.id))
+        assertTrue(p.observarCuenta(c.id).first { it != null }!!.lineas.isEmpty())
+        assertEquals(listOf("Esta mesa ya se ha cobrado o anulado: lo que no se envió se ha descartado"), avisos)
+    }
+
+    @Test
+    fun `una cuenta cerrada sin borrador no avisa`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        e.cuentas.cuentas.value = e.cuentas.cuentas.value + (c.id to e.cuenta(c.id).copy(estado = es.laterraza.tpv.domain.cuenta.EstadoCuenta.COBRADA))
+        val p = puertoCuenta()
+        val avisos = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.avisos.collect { avisos += it } }
+        p.observarCuenta(c.id).first { it != null }
+        assertTrue(avisos.isEmpty())
+    }
+
+    @Test
+    fun `revocar olvida la carta y su etag`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val p = puertoCuenta()
+        p.observarCuenta(c.id).first { it != null }
+        p.olvidarBorradores()
+        core.etagsPedidos.clear()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { p.observarCuenta(c.id).collect { } }
+        advanceTimeBy(6_000)
+        assertEquals(null, core.etagsPedidos.first())
     }
 
     // --- El canal de eventos: el sondeo despierta y se relaja ---

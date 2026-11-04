@@ -97,7 +97,7 @@ class ComanderaViewModelTest {
         override suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto = TODO("no se usa en esta prueba")
         override suspend fun cuenta(s: SesionDto, id: String): CuentaDto = TODO("no se usa en esta prueba")
         override suspend fun enviar(s: SesionDto, id: String, lineas: List<LineaBorradorDto>): CuentaDto = TODO("no se usa en esta prueba")
-        override suspend fun abrirBarra(s: SesionDto, nombre: String): CuentaDto = error("no usado")
+        override suspend fun abrirBarra(s: SesionDto, nombre: String, id: String?): CuentaDto = error("no usado")
         override suspend fun marchar(s: SesionDto, id: String, version: Long, paseId: String): CuentaDto = error("no usado")
         override suspend fun precuenta(s: SesionDto, id: String, version: Long): CuentaDto = error("no usado")
         override suspend fun servir(s: SesionDto, id: String, version: Long, lineaId: String): CuentaDto = error("no usado")

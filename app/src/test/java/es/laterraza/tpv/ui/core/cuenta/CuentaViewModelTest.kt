@@ -535,6 +535,35 @@ class CuentaViewModelTest {
     }
 
     @Test
+    fun `con dos órdenes solapadas ocupado sigue hasta acabar la última`() = runTest {
+        val puerta = CompletableDeferred<Unit>()
+        val lento = object : PuertoCuenta by puertoLocal {
+            override suspend fun precuenta(c: Cuenta): Cuenta { puerta.await(); return puertoLocal.precuenta(c) }
+        }
+        e.configurarCaja()
+        val v = vmCon(lento)
+        v.abrir(e.abrirMesa(Ejemplos.I1.id, comensales = 2).id)
+        v.anadir(Ejemplos.CANA.id, "fmt-cana"); v.enviar()
+        v.pedirPrecuenta(); v.pedirPrecuenta()
+        assertTrue(v.ocupado.value)
+        puerta.complete(Unit)
+        assertFalse(v.ocupado.value)
+    }
+
+    @Test
+    fun `un aviso del puerto llega a mensaje`() = runTest {
+        val avisos = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+        val conAvisos = object : PuertoCuenta by puertoLocal {
+            override val avisos: kotlinx.coroutines.flow.Flow<String> = avisos
+        }
+        val v = vmCon(conAvisos)
+        runCurrent()
+        avisos.tryEmit("Esta mesa ya se ha cobrado o anulado: lo que no se envió se ha descartado")
+        runCurrent()
+        assertEquals("Esta mesa ya se ha cobrado o anulado: lo que no se envió se ha descartado", v.mensaje.value)
+    }
+
+    @Test
     fun `enviar sin cuenta no dice Enviada`() = runTest {
         val v = vmCon(puertoLocal)
         v.abrir("no-existe")
