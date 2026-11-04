@@ -19,7 +19,9 @@ Servidor **Ktor (Netty)** dentro de la app del Core. Decisión y motivos en el
 
 ## Descubrimiento y transporte
 
-Puerto **8443**, solo HTTPS. El emparejamiento usa la IP que viene en el
+Puerto **8443**, solo HTTPS: toda la API va cifrada. (La única excepción es el
+[servidor de reparto](#servidor-de-reparto), aparte y en otro puerto, que no tiene rutas de la API.)
+El emparejamiento usa la IP que viene en el
 QR; después, si la IP cambia, el móvil vuelve a encontrar la caja por NSD.
 
 - El Core se anuncia por **NSD/mDNS**. Un candidato solo se acepta si pasa la
@@ -200,6 +202,62 @@ porque alguien la tocó antes:
 - **Cobrar no existe** en el móvil (ADR 0002): no hay ruta para ello.
 - Las órdenes sobre una cuenta ya cerrada responden **409 `cuenta_cerrada`**.
 
+## Rutas de la entrega 5 (versión y actualización)
+
+Por el mismo servidor TLS. Esta entrega solo añade rutas: no cambia las que ya había.
+
+| Ruta | Autenticación | Respuesta |
+|---|---|---|
+| `GET /lan/v1/version` | Ninguna | La versión de la caja (abajo) |
+| `GET /lan/v1/app.apk` | Solo el token del dispositivo (`Authorization: Bearer`), sin `X-Sesion` | El APK instalado de la caja |
+
+```json
+{"versionCode":2,"versionName":"0.2.0","protocolo":1,"tamano":29545678,"sha256":"…"}
+```
+
+- **`tamano`** son los bytes del APK y **`sha256`** su huella en hexadecimal. El móvil
+  comprueba las dos cosas después de descargar y no instala nada que no coincida.
+- **`/app.apk` no pide sesión de empleado**: con una versión incompatible el móvil no llega
+  a entrar con su PIN y aun así tiene que poder actualizarse. Un móvil sin token, con un
+  token desconocido o revocado recibe el mismo **401 `revocado`** que en el resto de la API.
+- **Como mucho 2 descargas a la vez.** La tercera recibe **503 `ocupada`** y el móvil avisa
+  de que se reintente en un momento. No se reanudan descargas.
+- El APK se lee del propio paquete instalado y se envía por flujo; el SHA-256 se calcula una
+  vez por proceso, a la primera petición.
+
+### `PROTOCOLO_LAN`
+
+Constante del código (`domain/lan/Versiones.kt`), hoy **1**. Se sube **a mano** solo cuando un
+cambio rompe la compatibilidad entre móvil y caja. Cada release sube `versionCode`; esto no.
+Qué hace un móvil al comparar con la caja (`decidirVersion`):
+
+| Caso | Resultado |
+|---|---|
+| No se ha podido leer la versión, o la caja es antigua y no tiene la ruta (404) | Nada; se reintenta en la siguiente comprobación |
+| Mismo protocolo y `versionCode` de la caja igual o menor | Nada |
+| Mismo protocolo y `versionCode` de la caja mayor | Banda «Hay una versión nueva: toca para actualizar» en la Sala |
+| Protocolo de la caja **mayor** | Pantalla completa «Hay que actualizar», con botón **Actualizar** |
+| Protocolo de la caja **menor** | Pantalla completa «Hay que actualizar la caja», sin botón (Android no instala una versión más antigua encima) |
+
+Con la pantalla completa el móvil no manda órdenes, pero **no toca el borrador**: lo no enviado
+se conserva. Un móvil revocado que intenta descargar vuelve a emparejar.
+
+## Servidor de reparto
+
+Para la **primera instalación** en un móvil que aún no tiene la app. Es independiente del
+servidor de la API.
+
+- Puerto **8080**, **HTTP sin cifrar** (el navegador de un móvil sin la app no puede fijar
+  nuestro certificado). El riesgo está aceptado en el [ADR 0002](adr/0002-core-y-comanderas.md).
+- Solo existe mientras la tablet tiene abierto **Gestión › Dispositivos › Repartir la app**:
+  se cierra al salir de la pantalla o a los **5 minutos**, lo que pase antes.
+- Una sola ruta: `GET /laterraza.apk`, con `application/vnd.android.package-archive` y
+  `Content-Disposition: attachment`. Cualquier otra da 404. **No sirve ninguna ruta de la API.**
+- Si el puerto está ocupado o la tablet no tiene red, la pantalla lo dice y no enseña el QR.
+
+Las actualizaciones posteriores no usan este servidor: van por `/lan/v1/app.apk`, cifradas y
+con la huella fijada.
+
 ## Errores
 
 Toda respuesta de error lleva la misma forma: `{ "error": "...", "mensaje": "..." }`
@@ -225,6 +283,7 @@ El `mensaje` es texto para mostrar; la comandera decide por `error`.
 | 413 | `peticion` | Cuerpo de más de 4 KiB (32 KiB en `POST /cuentas/{id}/enviar` y en las rutas de la entrega 3 que llevan cuerpo) |
 | 423 | `bloqueado` | Demasiados intentos de PIN; el cuerpo lleva `esperaMs`, lo que falta para poder probar otra vez |
 | 500 | `interno` | Fallo inesperado en el Core |
+| 503 | `ocupada` | Ya hay 2 descargas de `/lan/v1/app.apk` en curso |
 
 ## Órdenes
 

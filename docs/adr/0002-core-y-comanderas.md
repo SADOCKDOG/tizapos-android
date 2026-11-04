@@ -113,6 +113,27 @@ marcha, anulación y cobro.
 > depende de internet"**. La LAN del bar es ahora infraestructura crítica, igual
 > que la luz.
 
+### Reparto de la app y primera instalación (nota del 2026-11-05)
+
+Un móvil nuevo instala la app desde la propia caja, sin PC ni tienda de aplicaciones. Caja y
+comandera son el mismo APK, así que la caja reparte su APK instalado.
+
+- **Primera instalación: HTTP sin cifrar.** **Gestión › Dispositivos › Repartir la app** abre
+  durante 5 minutos, como mucho, un servidor aparte en el puerto 8080 que solo sirve
+  `GET /laterraza.apk`. El móvil lo descarga con su navegador leyendo un QR.
+- **Riesgo aceptado:** quien esté en la red durante esa ventana podría cambiar el archivo de la
+  primera instalación. Se acepta porque la red es solo del bar (los clientes no se conectan a
+  ella), la ventana es corta y solo la abre quien entra en Gestión.
+- **Por qué no HTTPS:** con el certificado de la caja el navegador avisa y obliga a saltarse el
+  aviso; nadie comprobaría la huella, así que no protegería más. Y un móvil sin la app aún no
+  puede fijarla.
+- **Actualizaciones:** sin ese riesgo. Van dentro de la app por el canal TLS con la huella
+  fijada, comprobando tamaño y SHA-256, y Android pide confirmar cada instalación.
+- **Permiso nuevo:** `REQUEST_INSTALL_PACKAGES`. También lo lleva la tablet, por ser el mismo
+  APK, pero no lo usa.
+
+Detalle en la [spec de la entrega 5](../superpowers/specs/2026-11-04-fase3-comanderas-5-reparto-design.md).
+
 ## Alternativas descartadas
 
 - **Base de datos en la nube como centro.** Un corte de fibra pararía las
