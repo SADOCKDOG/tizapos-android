@@ -1,6 +1,5 @@
-package es.laterraza.tpv.ui.core.avisos
+package es.laterraza.tpv.application.impresion
 
-import es.laterraza.tpv.application.impresion.Salud
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
 import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
@@ -19,6 +18,8 @@ data class AvisoImpresora(
     val ultimoError: String?,
     val pendientes: Int,
     val fallidos: Int,
+    /** La avería que la impresora dice tener, aunque [texto] diga otra cosa. Los chips no la usan: es para el móvil, que no ve [ultimoError]. */
+    val averia: String? = null,
 )
 
 data class VistaAvisos(val impresoras: List<AvisoImpresora> = emptyList(), val bandas: List<String> = emptyList())
@@ -51,7 +52,8 @@ fun avisos(
             else -> "Lista" to Tono.BIEN
         }
         val ultimoError = (suyos + rotos).filter { it.ultimoError != null }.maxByOrNull { it.creadoTs }?.ultimoError
-        AvisoImpresora(i.id, i.nombre, i.host, texto, tono, ultimoError, suyos.size, rotos.size)
+        val averia = estado?.takeIf { it in AVERIAS }?.texto
+        AvisoImpresora(i.id, i.nombre, i.host, texto, tono, ultimoError, suyos.size, rotos.size, averia)
     }
     val porId = activas.associateBy { it.id }
     val bandas = activas.filter { it.id in salud.caidas }.map { c ->

@@ -82,6 +82,8 @@ lo que más importa es que el camarero y la caja vean exactamente lo mismo.
 | Idempotencia | Cada comanda y cada línea llevan un **UUID generado en la comandera**. Un reintento por Wi-Fi inestable nunca duplica un plato |
 | Concurrencia | Cada cuenta lleva un **número de versión**. Si dos camareros tocan la misma mesa, el segundo recibe un conflicto y ve el estado actualizado, en vez de pisar al primero |
 
+> **Nota del 2026-11-04:** el canal de eventos se ha hecho con **SSE** y no con WebSocket: el motor de Ktor que usa el móvil soporta SSE y no WebSocket, y el móvil no necesita mandar nada por el canal. Los eventos solo avisan de qué ha cambiado, sin datos. Ver la [spec de la entrega 4](../superpowers/specs/2026-11-03-fase3-comanderas-4-en-vivo-design.md), §2 y §3.
+
 ### Dispositivos y empleados
 
 1. **Emparejamiento.** El gerente crea el dispositivo en el Core, y el Core muestra

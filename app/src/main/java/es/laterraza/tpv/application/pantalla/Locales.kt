@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -80,7 +81,9 @@ class PuertoCuentaLocal(
     override fun observarRechazos(): Flow<Map<String, String>> = flowOf(emptyMap())
 
     /** La tablet es la caja: siempre está conectada. */
-    override val conectado: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
+    override val conexion: StateFlow<EstadoConexion> = MutableStateFlow(EstadoConexion.CONECTADO).asStateFlow()
+
+    override val avisos: Flow<String> = emptyFlow()
 
     /** En la tablet anular e invitar piden siempre el PIN del encargado. */
     override fun autorizaSinPin() = false

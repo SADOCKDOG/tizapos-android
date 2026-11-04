@@ -1,6 +1,8 @@
 package es.laterraza.tpv.ui.core.avisos
 
 import es.laterraza.tpv.application.impresion.Salud
+import es.laterraza.tpv.application.impresion.Tono
+import es.laterraza.tpv.application.impresion.avisos
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
@@ -30,6 +32,21 @@ class AvisosTest {
         pendientes: List<Pair<TrabajoImpresion, String?>> = emptyList(),
         fallidos: List<Pair<TrabajoImpresion, String?>> = emptyList(),
     ) = avisos(todas, caja.id, puestos, salud, pendientes, fallidos)
+
+    @Test
+    fun `la avería no cambia el chip, aunque la impresora esté caída`() {
+        val salud = Salud(caidas = setOf(cocina.id), estados = mapOf(cocina.id to EstadoImpresora.SIN_PAPEL))
+        val c = vista(salud).impresoras.single { it.id == cocina.id }
+        assertEquals("Sin respuesta", c.texto)
+        assertEquals(Tono.MAL, c.tono)
+        assertEquals("Sin papel", c.averia)
+    }
+
+    @Test
+    fun `sin avería conocida no hay averia`() {
+        val salud = Salud(caidas = setOf(cocina.id), estados = mapOf(barra.id to EstadoImpresora.SIN_RESPUESTA))
+        assertEquals(listOf<String?>(null, null, null), vista(salud).impresoras.map { it.averia })
+    }
 
     @Test
     fun `solo las activas y todas listas`() {

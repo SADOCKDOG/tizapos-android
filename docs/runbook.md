@@ -34,7 +34,7 @@ ha ensayado antes.
 | Síntoma | Causa probable | Solución |
 |---|---|---|
 | "Sin conexión con el Core" en un móvil | Ese móvil ha perdido el Wi-Fi | Activar el Wi-Fi y comprobar que está en la red del bar, no en datos móviles |
-| Todas las comanderas sin conexión | Router o Wi-Fi caído, o el Core apagado | Mirar el Core; si está bien, reiniciar el router. Mientras, **comanda en papel** |
+| Todas las comanderas sin conexión | Router o Wi-Fi caído, o el Core apagado | Mirar el Core; si está bien, reiniciar el router. Mientras, **comanda en papel** (las bandas, en [Las bandas de conexión del móvil](#las-bandas-de-conexión-del-móvil)) |
 | "Dispositivo no autorizado" | El dispositivo se revocó o no está emparejado | El gerente lo empareja de nuevo desde Gestión |
 | La comanda no aparece en la mesa | No llegó la confirmación del Core | La comandera reintenta sola; no volver a teclearla |
 
@@ -106,28 +106,36 @@ elegir «Comandera».
 
 ### Revocar una comandera (móvil perdido o dado de baja)
 
-**Gestión › Dispositivos › Revocar** en la fila del móvil. En la pantalla de inicio, en menos de 30 segundos
-(en otra pantalla, en cuanto el móvil vuelva a pedir algo a la caja), el móvil muestra «Este móvil se ha dado de baja» y vuelve a emparejar.
+**Gestión › Dispositivos › Revocar** en la fila del móvil. En la Sala o en una Cuenta, en unos 15 segundos como mucho
+(la caja lo comprueba en cada latido del canal de eventos; sin canal, en menos de 30 segundos), el móvil muestra «Este móvil se ha dado de baja» y vuelve a emparejar.
 
 ### La IP de la tablet ha cambiado
 
-En la entrega 1 la comandera usa la IP que vino en el QR. Si el router le da otra a
-la tablet, el móvil muestra «Sin conexión con la caja» para siempre. Solución:
-en el móvil, **Emparejar de nuevo** y repetir el emparejamiento (el Core puede
-revocar antes la entrada vieja). **Prevención:** reservar la IP de la tablet en el
-router (opción de DHCP, «reserva de dirección»).
+Si el router le da otra IP a la tablet, el móvil la **encuentra solo por NSD**: en la
+pantalla del PIN pone «Caja encontrada: vuelve a escribir el PIN» y basta con escribirlo.
+Comprobado en móviles reales tras una caída del router.
+
+- **Si el router bloquea NSD** (aislamiento de clientes entre dispositivos del Wi-Fi),
+  el móvil no la encuentra y sigue en «Sin conexión con la caja». Solución: reservar
+  la IP de la tablet en el router o **Emparejar de nuevo** en el móvil (el Core puede
+  revocar antes la entrada vieja).
+- **Prevención:** reservar la IP de la tablet en el router (opción de DHCP,
+  «reserva de dirección», tipo `192.168.1.x`). Así ni siquiera hace falta buscarla.
 
 ### Cambios de carta y calendario en las comanderas
 
 Lo que se cambia en la tablet (franjas del **Calendario**, no disponibles, agotados,
 platos) llega solo a los móviles, **sin salir de la mesa** en la que esté el
-camarero: la comandera vuelve a pedir la carta a la caja cada minuto como mucho
-(solo la descarga si ha cambiado). Probado el 31/10/2026: al ampliar «Cenas» en
+camarero: la caja avisa por el canal de eventos y la comandera vuelve a pedir la carta
+al momento (solo la descarga si ha cambiado). Si el aviso se pierde, la pide igualmente
+cada minuto. Probado el 31/10/2026: al ampliar «Cenas» en
 Gestión › Calendario, el móvil pasó a «Cenas · hasta las 3:00» y mostró la carta de
 cocina dentro de la mesa I2. Las capturas están en `PRIVATE/evidencias/`, fuera de
 git.
 
-La sala y la cuenta abierta se refrescan cada 5 segundos mientras están a la vista.
+La sala y la cuenta abierta se refrescan al momento con los avisos del canal de eventos.
+Como red de seguridad, mientras están a la vista se releen cada 30 segundos con el canal
+abierto y cada 5 sin él.
 
 ### El botón «Enviar» del móvil
 
@@ -153,6 +161,44 @@ varios fallos seguidos, bloquea la espera unos minutos.
 Sin red entre el móvil y la caja, **marchar, precuenta, servir, anular, invitar y la
 cuenta de barra no funcionan** (salen desactivados). **Añadir platos sí**: se guardan en
 el móvil, pero no se envían solos: al volver la conexión hay que pulsar **«Enviar»**.
+
+### Las bandas de conexión del móvil
+
+El móvil mantiene un canal abierto con la caja. Cuando se pierde:
+
+| Tiempo sin caja | Qué se ve |
+|---|---|
+| Hasta 3 s | Nada: un microcorte no se enseña |
+| De 3 s a 15 s | «Buscando la caja…» |
+| Desde los 15 s | «Sin conexión con la caja. Lo que añadas se guarda en el móvil» |
+
+Al volver la caja, la banda se quita sola y el móvil relee la sala y las cuentas. Nada
+se envía solo: lo añadido sin conexión espera a que el camarero pulse **«Enviar»**.
+
+**Ojo:** si la red se cae sin un cierre limpio y nadie toca el móvil, la banda tarda
+más. Medido una vez apagando el Wi-Fi de la tablet (2026-11-04): «Buscando la caja…» a
+los 16 s y «Sin conexión» a los 26 s. Una caída del router no se ha cronometrado y puede
+tardar algo más: el móvil espera hasta 35 s sin recibir nada antes de dar el canal por
+muerto. Si el camarero toca algo antes, la comprobación es inmediata. Si se apaga el
+Wi-Fi del propio móvil, «Buscando» sale a los 2-3 s y «Sin conexión» a los 15 s.
+
+### Las bandas de impresora en el móvil
+
+Si una impresora falla (sin papel, tapa abierta, no responde), el móvil enseña la misma
+banda que la tablet, por ejemplo «Cocina: sin papel». Tocarla muestra cuántas comandas
+quedan pendientes. **El móvil no reimprime**: se reimprime en la caja (Tickets ›
+«Sin imprimir»). El móvil no ve la IP de la impresora ni el último error técnico: eso
+está solo en la tablet.
+
+### Reiniciar la caja
+
+Al reiniciar la caja (la app del Core o la tablet), las sesiones se cierran: **cada móvil
+pide el PIN otra vez**. No hace falta emparejar de nuevo.
+
+### La caja real y la de pruebas a la vez
+
+Si están abiertas las dos en la misma tablet, la segunda muestra «Las comanderas no
+pueden conectarse» porque el puerto 8443 ya está ocupado. Cerrar una de las dos.
 
 ### La cuenta ha cambiado desde otro sitio
 

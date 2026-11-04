@@ -1,21 +1,20 @@
 package es.laterraza.tpv.data.lan
 
 import es.laterraza.tpv.application.Escenario
-import es.laterraza.tpv.application.lan.AbrirSesionEmpleado
-import es.laterraza.tpv.application.lan.AutenticarDispositivo
-import es.laterraza.tpv.application.lan.CerrarSesionEmpleado
-import es.laterraza.tpv.application.lan.ConsultarEmparejamiento
-import es.laterraza.tpv.application.lan.PedirEmparejamiento
-import es.laterraza.tpv.application.lan.ValidarSesion
-import es.laterraza.tpv.application.pantalla.CartaActual
-import es.laterraza.tpv.application.personal.ConsultarEmpleados
+import es.laterraza.tpv.application.lan.sha256
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.personal.Dispositivo
+import java.io.BufferedReader
 import java.io.File
 import java.net.ServerSocket
+import java.net.SocketTimeoutException
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -48,17 +47,7 @@ class ServidorTlsTest {
 
     private fun casosVacios(): CasosLan {
         val e = Escenario()
-        return CasosLan(
-            PedirEmparejamiento(e.emparejamientos, e.ids, e.reloj),
-            ConsultarEmparejamiento(e.emparejamientos, e.reloj),
-            AutenticarDispositivo(e.dispositivos, e.reloj),
-            AbrirSesionEmpleado(e.empleados, e.codificadorPin, e.autorizar, e.sesionesLan, e.secretos, e.auditoria, e.reloj, e.ids),
-            ValidarSesion(e.sesionesLan, e.empleados, e.reloj),
-            CerrarSesionEmpleado(e.sesionesLan),
-            ConsultarEmpleados(e.empleados),
-            e.empleados,
-            CasosComanda(e.catalogo, e.cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona), e.abrirBarra, e.marchar, e.precuenta, e.servir, e.anularLinea, e.invitar, e.anularCuenta, e.marcarAgotado, e.quitarAgotado),
-        )
+        return casosLanDe(e)
     }
 
     @After
@@ -76,6 +65,102 @@ class ServidorTlsTest {
         val (codigo, cuerpo) = pedir(certificados.obtener().huella)
         assertEquals(200, codigo)
         assertEquals("{\"ok\":true}", cuerpo)
+    }
+
+    @Test
+    fun `el canal de eventos avisa al momento por TLS y un segundo canal cierra el primero`() {
+        val e = Escenario()
+        val casos = casosLanDe(e)
+        val sesion = runBlocking {
+            e.sesion.abrir()
+            val paco = e.personal.alta("Paco", "1234", "1234")
+            e.dispositivos.insertar(Dispositivo("dev-1", "xiaomi", paco, Ejemplos.T0), sha256("token-1"))
+            casos.abrirSesion(casos.autenticar("token-1"), paco, "1234").token
+        }
+        val conCanal = ServidorLan(certificados)
+        val puertoCanal = ServerSocket(0).use { it.localPort }
+        conCanal.arrancar(puertoCanal) { moduloLan(casos, latidoMs = 200) }
+        fun abrirCanal(): HttpsURLConnection {
+            val c = URL("https://127.0.0.1:$puertoCanal/lan/v1/eventos").openConnection() as HttpsURLConnection
+            c.sslSocketFactory = ConfianzaFijada(certificados.obtener().huella).contexto().socketFactory
+            c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+            c.readTimeout = 5_000
+            c.setRequestProperty("Authorization", "Bearer token-1")
+            c.setRequestProperty(CABECERA_SESION, sesion)
+            assertEquals(200, c.responseCode)
+            return c
+        }
+        /** La siguiente línea `data:`, sin latidos ni separadores; null si el canal se ha cerrado. */
+        fun BufferedReader.siguienteDato(): String? = generateSequence { readLine() }.firstOrNull { it.startsWith("data: ") }
+        try {
+            // Si Netty retuviera lo escrito, estas lecturas agotarían el readTimeout.
+            val primero = abrirCanal().inputStream.bufferedReader()
+            assertEquals(": latido", primero.readLine())
+            runBlocking {
+                esperarFotos(e)
+                e.abrirMesa(Ejemplos.I1.id, 2)
+            }
+            assertEquals("data: {\"tipo\":\"sala\"}", primero.siguienteDato())
+            val segundo = abrirCanal()
+            val lector = segundo.inputStream.bufferedReader()
+            assertEquals(": latido", lector.readLine())
+            assertNull(primero.siguienteDato())
+            // El móvil se va sin avisar: en el siguiente latido la caja lo nota y deja de observar.
+            segundo.disconnect()
+            val limite = System.currentTimeMillis() + 5_000
+            while (e.cuentas.cuentas.subscriptionCount.value != 0 && System.currentTimeMillis() < limite) Thread.sleep(20)
+            assertEquals(0, e.cuentas.cuentas.subscriptionCount.value)
+        } finally {
+            conCanal.detener()
+        }
+    }
+
+    /** Un fallo que no es de la API (la base, en el latido): acaba esa llamada, no el servidor, y no echa al camarero. */
+    @Test
+    fun `un fallo inesperado en el canal lo cierra sin decir sesion y la caja sigue atendiendo`() {
+        val e = Escenario()
+        val casos = casosLanDe(e)
+        val sesion = runBlocking {
+            e.sesion.abrir()
+            val paco = e.personal.alta("Paco", "1234", "1234")
+            e.dispositivos.insertar(Dispositivo("dev-1", "xiaomi", paco, Ejemplos.T0), sha256("token-1"))
+            casos.abrirSesion(casos.autenticar("token-1"), paco, "1234").token
+        }
+        val conCanal = ServidorLan(certificados)
+        val puertoCanal = ServerSocket(0).use { it.localPort }
+        conCanal.arrancar(puertoCanal) { moduloLan(casos, latidoMs = 200) }
+        fun pedirCon(ruta: String): HttpsURLConnection {
+            val c = URL("https://127.0.0.1:$puertoCanal/lan/v1/$ruta").openConnection() as HttpsURLConnection
+            c.sslSocketFactory = ConfianzaFijada(certificados.obtener().huella).contexto().socketFactory
+            c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+            c.readTimeout = 5_000
+            c.setRequestProperty("Authorization", "Bearer token-1")
+            c.setRequestProperty(CABECERA_SESION, sesion)
+            assertEquals(200, c.responseCode)
+            return c
+        }
+        try {
+            val canal = pedirCon("eventos").inputStream.bufferedReader()
+            assertEquals(": latido", canal.readLine())
+            e.dispositivos.falloAlBuscar = IllegalStateException("La base ha fallado")
+            val leido = mutableListOf<String>()
+            // Termine en fin de datos o en corte, termina: agotar el readTimeout dejaría al móvil colgado.
+            val fin = runCatching { generateSequence { canal.readLine() }.forEach { leido += it } }.exceptionOrNull()
+            assertTrue("el canal debe cerrarse: $fin", fin !is SocketTimeoutException)
+            assertTrue(leido.toString(), leido.none { it.startsWith("data:") })
+            e.dispositivos.falloAlBuscar = null
+
+            assertEquals(200, pedirCon("impresoras").responseCode)
+            val otro = pedirCon("eventos").inputStream.bufferedReader()
+            assertEquals(": latido", otro.readLine())
+            runBlocking {
+                esperarFotos(e)
+                e.abrirMesa(Ejemplos.I1.id, 2)
+            }
+            assertEquals("el canal nuevo sigue avisando", "data: {\"tipo\":\"sala\"}", generateSequence { otro.readLine() }.firstOrNull { it.startsWith("data: ") })
+        } finally {
+            conCanal.detener()
+        }
     }
 
     @Test(expected = SSLHandshakeException::class)

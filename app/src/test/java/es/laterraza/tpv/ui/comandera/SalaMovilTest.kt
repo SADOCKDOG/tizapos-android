@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.application.pantalla.PuertoSala
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -15,6 +16,7 @@ import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.ui.core.sala.SalaViewModel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -57,7 +59,9 @@ class SalaMovilTest {
     @Test
     fun `la pestaña Barra lista sus cuentas y abre una nueva con nombre`() {
         var abierta: String? = null
-        compose.setContent { SalaMovil(vm, "Paco", conectado = true, alAbrirCuenta = { abierta = it }, alCerrarSesion = {}) }
+        compose.setContent {
+            SalaMovil(vm, "Paco", MutableStateFlow(EstadoConexion.CONECTADO), bandas = {}, alAbrirCuenta = { abierta = it }, alCerrarSesion = {})
+        }
         compose.onNodeWithText("Barra").performClick()
         compose.onNodeWithText("Luis", substring = true).assertExists()
         compose.onNodeWithText("+ Nueva cuenta").performClick()
@@ -70,9 +74,69 @@ class SalaMovilTest {
     }
 
     @Test
-    fun `sin conexión no se abre cuenta de barra`() {
-        compose.setContent { SalaMovil(vm, "Paco", conectado = false, alAbrirCuenta = {}, alCerrarSesion = {}) }
+    fun `buscando la caja no se abre cuenta de barra`() {
+        compose.setContent { SalaMovil(vm, "Paco", MutableStateFlow(EstadoConexion.BUSCANDO), bandas = {}, alAbrirCuenta = {}, alCerrarSesion = {}) }
         compose.onNodeWithText("Barra").performClick()
         compose.onNodeWithText("+ Nueva cuenta").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `sin conexión no se abre cuenta de barra`() {
+        compose.setContent { SalaMovil(vm, "Paco", MutableStateFlow(EstadoConexion.SIN_CONEXION), bandas = {}, alAbrirCuenta = {}, alCerrarSesion = {}) }
+        compose.onNodeWithText("Barra").performClick()
+        compose.onNodeWithText("+ Nueva cuenta").assertIsNotEnabled()
+    }
+
+    private fun salaCon(conexion: EstadoConexion, abiertas: List<Cuenta> = emptyList(), alAbrir: (String) -> Unit = {}): SalaViewModel {
+        val sala = SalaViewModel(PuertoFalso(PlanoSala(listOf(Ejemplos.INTERIOR), listOf(Ejemplos.I1)), abiertas), extras = null)
+        compose.setContent { SalaMovil(sala, "Paco", MutableStateFlow(conexion), bandas = {}, alAbrirCuenta = alAbrir, alCerrarSesion = {}) }
+        return sala
+    }
+
+    @Test
+    fun `conectado una mesa libre pide los comensales`() {
+        salaCon(EstadoConexion.CONECTADO)
+        compose.onNodeWithText(Ejemplos.I1.nombre).performClick()
+        compose.onNodeWithText("comensales", substring = true).assertExists()
+    }
+
+    @Test
+    fun `buscando la caja una mesa libre no se abre y se dice por qué`() {
+        val sala = salaCon(EstadoConexion.BUSCANDO)
+        compose.onNodeWithText(Ejemplos.I1.nombre).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("comensales", substring = true).assertDoesNotExist()
+        assertEquals("Sin conexión con la caja: inténtalo cuando vuelva", sala.mensaje.value)
+    }
+
+    @Test
+    fun `sin conexión una mesa libre no se abre`() {
+        salaCon(EstadoConexion.SIN_CONEXION)
+        compose.onNodeWithText(Ejemplos.I1.nombre).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("comensales", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `sin conexión una mesa con cuenta se sigue abriendo, que el borrador depende de ella`() {
+        var abierta: String? = null
+        val cuenta = Ejemplos.mesaI1()
+        salaCon(EstadoConexion.SIN_CONEXION, listOf(cuenta)) { abierta = it }
+        compose.onNodeWithText(Ejemplos.I1.nombre).performClick()
+        compose.waitForIdle()
+        assertEquals(cuenta.id, abierta)
+    }
+
+    @Test
+    fun `las bandas salen en la Sala y la Sala ya no pinta la suya`() {
+        compose.setContent {
+            SalaMovil(
+                vm, "Paco", MutableStateFlow(EstadoConexion.SIN_CONEXION),
+                bandas = { BandaConexion(EstadoConexion.SIN_CONEXION) },
+                alAbrirCuenta = {}, alCerrarSesion = {},
+            )
+        }
+        compose.onNodeWithText("Sin conexión con la caja. Lo que añadas se guarda en el móvil").assertExists()
+        compose.onNodeWithText("Sin conexión con la caja").assertDoesNotExist()
     }
 }

@@ -1,11 +1,15 @@
 package es.laterraza.tpv.data.lan.cliente
 
 import es.laterraza.tpv.application.pantalla.CartaVigente
+import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.application.pantalla.PuertoCuenta
 import es.laterraza.tpv.application.pantalla.PuertoSala
 import es.laterraza.tpv.application.pantalla.Referencia
+import es.laterraza.tpv.application.pantalla.estadoConexion
 import es.laterraza.tpv.data.lan.LineaBorradorDto
 import es.laterraza.tpv.data.lan.CuentaDto
+import es.laterraza.tpv.data.lan.EventoLan
+import es.laterraza.tpv.data.lan.ImpresoraLanDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.aDominio
 import es.laterraza.tpv.data.lan.cuentas
@@ -20,12 +24,19 @@ import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.domain.sala.PlanoSala
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,11 +45,15 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
@@ -47,11 +62,19 @@ import kotlinx.coroutines.launch
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
+private const val AVISO_CUENTA_CERRADA = "Esta mesa ya se ha cobrado o anulado: lo que no se envió se ha descartado"
 private const val DE_LA_CAJA = "Esa línea se pidió en la caja: cámbiala allí"
 private const val RESPUESTA_RARA = "Respuesta no válida de la caja: inténtalo de nuevo"
 private const val SIN_ENVIAR = "Sin conexión con la caja. El pedido sigue guardado en el móvil"
 private const val SIN_RED_ORDEN = "Sin conexión con la caja: inténtalo cuando vuelva"
+
+/** Tras una lectura no se vuelve a leer antes de esto: una ráfaga de eventos no da una lectura por evento. */
+private const val AGRUPAR_MS = 200L
+
+/** Con el canal abierto, el sondeo es solo la red de seguridad. */
+private const val CADA_MS_CON_CANAL = 30_000L
 
 /**
  * La sesión del camarero en la caja. Una sesión caducada o un móvil revocado se avisan con
@@ -66,10 +89,14 @@ class SesionRemota(
 
     @Volatile private var dispositivo: String? = null
 
-    private val _conectado = MutableStateFlow(true)
+    private val _ultimaLlamadaBien = MutableStateFlow(true)
 
-    /** Si la caja responde: pasa a falso con un `SIN_CONEXION` y vuelve a verdadero con cualquier respuesta. */
-    val conectado: StateFlow<Boolean> = _conectado.asStateFlow()
+    /**
+     * Si la caja responde a las lecturas y a las órdenes: pasa a falso con un `SIN_CONEXION` o un
+     * `CAJA_DISTINTA` y vuelve a verdadero con cualquier respuesta de la caja. El canal de eventos no cuenta: ver [escuchar]. Lo que se
+     * enseña sale de esto y del canal juntos: [PuertoCuentaRemoto.conexion].
+     */
+    val ultimaLlamadaBien: StateFlow<Boolean> = _ultimaLlamadaBien.asStateFlow()
 
     /** El rol lo decide la caja al abrir la sesión; el móvil solo lo lee. */
     fun esEncargado(): Boolean = sesion()?.rol == "ENCARGADO"
@@ -77,13 +104,31 @@ class SesionRemota(
     suspend fun <T> llamar(bloque: suspend ServicioComandera.(SesionDto) -> T): T {
         val s = sesion() ?: throw ErrorCuenta.TransicionInvalida("Vuelve a entrar con tu PIN")
         return try {
-            servicio.bloque(s).also { _conectado.value = true }
+            servicio.bloque(s).also { _ultimaLlamadaBien.value = true }
         } catch (e: ErrorComandera) {
-            // Cualquier otro error es una respuesta de la caja: hay red.
-            _conectado.value = e.tipo != TipoErrorComandera.SIN_CONEXION
-            if (e.tipo == TipoErrorComandera.SESION || e.tipo == TipoErrorComandera.REVOCADO) alPerder(e)
+            // Cualquier otro error es una respuesta de la caja: hay red. Quien no pasa la huella no es la caja.
+            _ultimaLlamadaBien.value = e.tipo != TipoErrorComandera.SIN_CONEXION && e.tipo != TipoErrorComandera.CAJA_DISTINTA
+            avisarSiPerdida(e)
             throw e
         }
+    }
+
+    /**
+     * Para el canal de eventos: avisa de la sesión perdida como [llamar], pero no toca [ultimaLlamadaBien].
+     * Un intento fallido del canal no dice nada de las órdenes: la caja puede estar respondiendo.
+     */
+    suspend fun escuchar(bloque: suspend ServicioComandera.(SesionDto) -> Unit) {
+        val s = sesion() ?: throw ErrorCuenta.TransicionInvalida("Vuelve a entrar con tu PIN")
+        try {
+            servicio.bloque(s)
+        } catch (e: ErrorComandera) {
+            avisarSiPerdida(e)
+            throw e
+        }
+    }
+
+    private fun avisarSiPerdida(e: ErrorComandera) {
+        if (e.tipo == TipoErrorComandera.SESION || e.tipo == TipoErrorComandera.REVOCADO) alPerder(e)
     }
 
     /** El actor de lo que se anota en el móvil: el camarero de la sesión en este móvil. */
@@ -94,23 +139,54 @@ class SesionRemota(
     }
 }
 
-/** Repite [pedir] cada [cadaMs] mientras alguien escucha; un fallo de red se salta (la banda la pone la comandera). */
-private fun <T> sondeo(cadaMs: Long, pedir: suspend () -> T): Flow<T> = sondeo({ cadaMs }, pedir)
-
-/** Como [sondeo], pero la espera se decide en cada vuelta (reintento corto hasta que algo llega). */
-private fun <T> sondeo(cadaMs: () -> Long, pedir: suspend () -> T): Flow<T> = flow {
-    while (true) {
-        try {
-            emit(pedir())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Red, sin sesión o una respuesta que no se entiende (un valor que esta versión no conoce):
-            // nada, la última buena se queda y se reintenta en el siguiente ciclo.
+/**
+ * Repite [pedir] mientras alguien escucha; un fallo de red se salta (la banda sale de [SesionRemota.ultimaLlamadaBien]).
+ * La espera se decide en cada vuelta y [despertar] la corta. Se escucha sin parar, y no solo durante
+ * la espera: un aviso que llega mientras se lee puede ser posterior a esa lectura, y perderlo dejaría
+ * el dato viejo hasta el siguiente ciclo. Los avisos pendientes se funden en una lectura.
+ */
+private fun <T> sondeo(cadaMs: () -> Long, despertar: Flow<Unit> = emptyFlow(), pedir: suspend () -> T): Flow<T> = flow {
+    coroutineScope {
+        val avisos = Channel<Unit>(Channel.CONFLATED)
+        launch(start = CoroutineStart.UNDISPATCHED) { despertar.collect { avisos.trySend(Unit) } }
+        while (true) {
+            try {
+                val leido = try {
+                    pedir()
+                } catch (e: CancellationException) {
+                    // Si no nos cancelan a nosotros, es el cliente HTTP que se cierra por debajo (la dirección ha cambiado): un fallo más.
+                    currentCoroutineContext().ensureActive()
+                    throw IOException("Cliente cerrado", e)
+                }
+                emit(leido)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Red, sin sesión o una respuesta que no se entiende (un valor que esta versión no conoce):
+                // nada, la última buena se queda y se reintenta en el siguiente ciclo.
+            }
+            delay(AGRUPAR_MS)
+            // La ventana de agrupar cuenta dentro de la espera: el ciclo sigue siendo de cadaMs.
+            withTimeoutOrNull((cadaMs() - AGRUPAR_MS).coerceAtLeast(0)) { avisos.receive() }
+            // Lo que ya ha llegado queda cubierto por la lectura que va a empezar.
+            avisos.tryReceive()
         }
-        delay(cadaMs())
     }
 }
+
+/** La espera del sondeo: larga solo si el canal está abierto ahora. */
+private fun CanalEventos?.espera(sinCanalMs: Long): Long = if (this?.abierto?.value == true) CADA_MS_CON_CANAL else sinCanalMs
+
+/** Avisa con los eventos que [interesa] y con [CanalEventos.TODO]. */
+private fun CanalEventos?.avisos(interesa: (EventoLan) -> Boolean): Flow<Unit> =
+    this?.cambios?.filter { it == CanalEventos.TODO || interesa(it) }?.map { } ?: emptyFlow()
+
+/**
+ * Como [avisos], y además al cortarse el canal: el sondeo no se queda en la espera larga que
+ * empezó con él abierto, y la lectura dice enseguida si la caja sigue ahí.
+ */
+private fun CanalEventos?.avisosYCortes(interesa: (EventoLan) -> Boolean): Flow<Unit> =
+    merge(avisos(interesa), this?.abierto?.drop(1)?.filter { !it }?.map { } ?: emptyFlow())
 
 /** La sala ya traducida: el mapeo va dentro del sondeo para que una respuesta rara se salte como un fallo de red. */
 private class SalaLeida(val plano: PlanoSala, val abiertas: List<Cuenta>, val pases: Map<String, Pase>)
@@ -124,11 +200,32 @@ private fun CuentaDto.dominioSeguro(): Cuenta = try {
     throw ErrorCuenta.TransicionInvalida(RESPUESTA_RARA)
 }
 
-class PuertoSalaRemoto(private val sr: SesionRemota, alcance: CoroutineScope, cadaMs: Long = 5_000) : PuertoSala {
+/**
+ * Las impresoras de la caja mientras alguien las mira (spec de la entrega 4, §5): se releen cada 30 s con
+ * el canal abierto y cada [cadaMs] sin él. Un fallo se salta y se queda la última lista.
+ */
+class ImpresorasRemotas(sr: SesionRemota, canal: CanalEventos, alcance: CoroutineScope, cadaMs: Long = 5_000) {
+    val lista: StateFlow<List<ImpresoraLanDto>> =
+        sondeo({ canal.espera(cadaMs) }, canal.avisosYCortes { it.tipo == EventoLan.IMPRESORAS }) { sr.llamar { impresoras(it) }.impresoras }
+            .stateIn(alcance, SharingStarted.WhileSubscribed(0), emptyList())
+}
 
-    private val sala: Flow<SalaLeida> = sondeo(cadaMs) {
+class PuertoSalaRemoto(
+    private val sr: SesionRemota,
+    alcance: CoroutineScope,
+    cadaMs: Long = 5_000,
+    canal: CanalEventos? = null,
+    private val nuevoId: () -> String = { java.util.UUID.randomUUID().toString() },
+    /** Con cada lectura buena de la sala, las cuentas abiertas: una lectura que falla no llega aquí. */
+    private val alLeerAbiertas: (Set<String>) -> Unit = {},
+) : PuertoSala {
+
+    /** La barra en camino (nombre, id): si la red falla y se repite el mismo nombre, se reutiliza el id y la caja no la duplica. */
+    @Volatile private var pendiente: Pair<String, String>? = null
+
+    private val sala: Flow<SalaLeida> = sondeo({ canal.espera(cadaMs) }, canal.avisosYCortes { it.tipo == EventoLan.SALA }) {
         val d = sr.llamar { sala(it) }
-        SalaLeida(d.plano(), d.cuentas(), d.pasesPorId())
+        SalaLeida(d.plano(), d.cuentas(), d.pasesPorId()).also { l -> alLeerAbiertas(l.abiertas.mapTo(HashSet()) { it.id }) }
     }.shareIn(alcance, SharingStarted.WhileSubscribed(0), replay = 1)
 
     override fun observarSala(): Flow<PlanoSala> = sala.map { it.plano }
@@ -150,10 +247,15 @@ class PuertoSalaRemoto(private val sr: SesionRemota, alcance: CoroutineScope, ca
         }
     }
 
-    override suspend fun abrirBarra(nombre: String): Cuenta = try {
-        sr.llamar { abrirBarra(it, nombre) }.dominioSeguro()
-    } catch (e: ErrorComandera) {
-        throw ErrorCuenta.TransicionInvalida(e.message.orEmpty())
+    override suspend fun abrirBarra(nombre: String): Cuenta {
+        val id = pendiente?.takeIf { it.first == nombre }?.second ?: nuevoId().also { pendiente = nombre to it }
+        try {
+            return sr.llamar { abrirBarra(it, nombre, id) }.dominioSeguro().also { pendiente = null }
+        } catch (e: ErrorComandera) {
+            // Sin conexión no se sabe si la caja la abrió: el id se conserva. Con cualquier otra respuesta, se olvida.
+            if (e.tipo != TipoErrorComandera.SIN_CONEXION) pendiente = null
+            throw ErrorCuenta.TransicionInvalida(e.message.orEmpty())
+        }
     }
 }
 
@@ -167,6 +269,7 @@ class PuertoCuentaRemoto(
     private val io: CoroutineDispatcher,
     private val cadaMs: Long = 5_000,
     cartaCadaMs: Long = 60_000,
+    private val canal: CanalEventos? = null,
 ) : PuertoCuenta {
 
     @Volatile private var etag: String? = null
@@ -174,7 +277,7 @@ class PuertoCuentaRemoto(
     @Volatile private var ultimaReferencia: Referencia? = null
 
     // Hasta que llega la primera carta se reintenta cada [cadaMs]; después, cada [cartaCadaMs].
-    private val carta: Flow<CartaVigente> = sondeo({ if (ultimaCarta == null) cadaMs else cartaCadaMs }) {
+    private val carta: Flow<CartaVigente> = sondeo({ if (ultimaCarta == null) cadaMs else cartaCadaMs }, canal.avisos { it.tipo == EventoLan.CARTA }) {
         val r = sr.llamar { carta(it, if (ultimaCarta == null) null else etag) }
         etag = r.etag
         r.carta?.aDominio()?.also { ultimaCarta = it } ?: ultimaCarta ?: CartaVigente.VACIA
@@ -191,6 +294,11 @@ class PuertoCuentaRemoto(
 
     private val _rechazos = MutableStateFlow<Map<String, String>>(emptyMap())
 
+    private val _avisos = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    override val avisos: Flow<String> = _avisos
+
+    @Volatile private var conciliando: Job? = null
+
     private fun estadoCore(id: String): MutableStateFlow<Cuenta?> =
         synchronized(delCore) { delCore.getOrPut(id) { MutableStateFlow(null) } }
 
@@ -202,6 +310,10 @@ class PuertoCuentaRemoto(
     private suspend fun publicar(c: Cuenta) {
         estadoCore(c.id).update { cur -> if (cur == null || c.version >= cur.version) c else cur }
         val enCore = c.lineas.mapTo(HashSet()) { it.id }
+        if (!c.estado.viva) {
+            descartarBorrador(c.id)
+            return
+        }
         val flujo = borrador(c.id)
         var podado: Borrador? = null
         flujo.update { cur ->
@@ -221,7 +333,49 @@ class PuertoCuentaRemoto(
         flujos.forEach { it.value = Borrador(it.value.cuentaId, emptyList(), reloj()) }
         _rechazos.value = emptyMap()
         ultimaReferencia = null
+        ultimaCarta = null
+        etag = null
         withContext(io) { borradores.borrarTodos() }
+    }
+
+    /**
+     * Cobrada o anulada en la caja: lo que no se envió ya no tiene dónde ir. El relevo es atómico, así avisa una
+     * sola vez. El fichero se borra siempre: también el que no se pudo leer, o el que un corte dejó atrás.
+     */
+    private suspend fun descartarBorrador(cuentaId: String) {
+        val previo = borrador(cuentaId).getAndUpdate { it.copy(lineas = emptyList()) }
+        if (previo.lineas.isNotEmpty()) {
+            val suyas = previo.lineas.mapTo(HashSet()) { it.id }
+            _rechazos.update { it - suyas }
+            _avisos.tryEmit(AVISO_CUENTA_CERRADA)
+        }
+        withContext(io) { borradores.borrar(cuentaId) }
+    }
+
+    /**
+     * Mira los borradores contra la sala recién leída (spec de la entrega 4, §7.1): con el camarero en la
+     * Sala nadie lee esa cuenta, y sus líneas se perderían sin aviso. No salir en [abiertas] no quiere decir
+     * cerrada, porque la cuenta puede ser posterior a la lectura: decide lo que responda la caja por cada una.
+     * Va en [alcance] y no en la lectura: no retrasa la Sala y salir de ella no la deja a medias.
+     */
+    fun conciliarBorradores(abiertas: Set<String>) {
+        if (conciliando?.isActive == true) return // La siguiente lectura vuelve a mirarlos.
+        conciliando = alcance.launch {
+            withContext(io) { borradores.ids() }.filter { it !in abiertas }.forEach { conciliar(it) }
+        }
+    }
+
+    /** Solo la respuesta de la caja descarta un borrador: un fallo de cualquier tipo lo deja para la siguiente lectura. */
+    private suspend fun conciliar(cuentaId: String) {
+        try {
+            publicar(sr.llamar { cuenta(it, cuentaId) }.aDominio())
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+        } catch (e: ErrorComandera) {
+            if (e.tipo == TipoErrorComandera.NO_ENCONTRADO) descartarBorrador(cuentaId)
+        } catch (e: Exception) {
+            // Sin sesión o una respuesta que no se entiende.
+        }
     }
 
     private suspend fun borrador(cuentaId: String): MutableStateFlow<Borrador> = synchronized(enMemoria) { enMemoria[cuentaId] }
@@ -262,7 +416,8 @@ class PuertoCuentaRemoto(
         val b = borrador(id)
         val core = estadoCore(id)
         // El sondeo solo alimenta el estado; lo que se emite sale de combinar estado, borrador y carta.
-        val sondeando = launch { sondeo(cadaMs) { sr.llamar { cuenta(it, id) }.aDominio() }.collect { publicar(it) } }
+        val despertar = canal.avisosYCortes { it.tipo == EventoLan.CUENTA && it.id == id }
+        val sondeando = launch { sondeo({ canal.espera(cadaMs) }, despertar) { sr.llamar { cuenta(it, id) }.aDominio() }.collect { publicar(it) } }
         // Sin carta cargada no se emite nada: una carta vacía ocultaría las líneas del borrador.
         combine(core.filterNotNull(), b, carta.filter { it != CartaVigente.VACIA }) { c, bor, v -> mezclar(c, bor, v) }
             .collect { send(it) }
@@ -279,7 +434,12 @@ class PuertoCuentaRemoto(
         (ultimaCarta ?: v).let { if (it == CartaVigente.VACIA) it else it.copy(puedeMarcarAgotado = sr.esEncargado()) }
     }
     override fun observarRechazos(): Flow<Map<String, String>> = _rechazos.asStateFlow()
-    override val conectado: StateFlow<Boolean> = sr.conectado
+
+    /** Hay conexión si el canal está abierto o la última llamada fue bien: sin SSE, sigue valiendo el sondeo (spec de la entrega 4, §6). */
+    override val conexion: StateFlow<EstadoConexion> =
+        estadoConexion(combine(canal?.abierto ?: flowOf(false), sr.ultimaLlamadaBien) { abierto, bien -> abierto || bien })
+            .stateIn(alcance, SharingStarted.Eagerly, EstadoConexion.CONECTADO)
+
     override fun autorizaSinPin(): Boolean = sr.esEncargado()
 
     /**

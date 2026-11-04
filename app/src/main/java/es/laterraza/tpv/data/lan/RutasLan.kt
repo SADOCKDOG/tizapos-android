@@ -1,5 +1,7 @@
 package es.laterraza.tpv.data.lan
 
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.impresion.AvisosImpresion
 import es.laterraza.tpv.application.lan.AbrirSesionEmpleado
 import es.laterraza.tpv.application.lan.AutenticarDispositivo
 import es.laterraza.tpv.application.lan.CerrarSesionEmpleado
@@ -31,6 +33,7 @@ import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
@@ -38,9 +41,14 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.writeStringUtf8
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.io.readByteArray
 import kotlinx.serialization.SerializationException
 
@@ -55,6 +63,9 @@ class CasosLan @Inject constructor(
     val empleados: ConsultarEmpleados,
     private val repoEmpleados: EmpleadosRepository,
     val comanda: CasosComanda,
+    val eventos: EventosLan,
+    val avisosImpresion: AvisosImpresion,
+    val reloj: Clock,
 ) {
     suspend fun nombreDe(empleadoId: String): String = repoEmpleados.empleado(empleadoId)?.nombre ?: empleadoId
 
@@ -138,7 +149,7 @@ private suspend fun ApplicationCall.actor(casos: CasosLan): Actor {
 }
 
 /** La API local (spec de la fase 3 §6.4 y de la entrega 2 §4). */
-fun Application.moduloLan(casos: CasosLan) {
+fun Application.moduloLan(casos: CasosLan, latidoMs: Long = LATIDO_MS) {
     install(ContentNegotiation) { json(JSON_LAN) }
     install(StatusPages) {
         exception<Throwable> { call, causa ->
@@ -190,6 +201,45 @@ fun Application.moduloLan(casos: CasosLan) {
                 call.respond(YoDto(d.id, d.nombre, s.empleadoId, casos.nombreDe(s.empleadoId)))
             }
 
+            get("/eventos") {
+                val d = call.dispositivo(casos)
+                val sesion = call.request.headers[CABECERA_SESION]
+                casos.validarSesion(d, sesion)
+                call.respondBytesWriter(contentType = ContentType.Text.EventStream) {
+                    try {
+                        // Un trabajo propio: al cancelarlo, la respuesta termina limpia y el móvil ve el final del canal.
+                        coroutineScope {
+                            val canal = launch {
+                                canalEventos(
+                                    casos.eventos.observar(),
+                                    latidoMs,
+                                    // Solo «sesion» si la caja dice que no vale: un fallo de la base no echa al camarero.
+                                    vigente = {
+                                        try {
+                                            casos.validarSesion(casos.autenticar(call.token()), sesion)
+                                            true
+                                        } catch (e: ErrorLan) {
+                                            false
+                                        }
+                                    },
+                                ) { texto ->
+                                    writeStringUtf8(texto)
+                                    flush()
+                                }
+                            }
+                            casos.eventos.abrirCanal(d.id, canal)
+                        }
+                    } catch (e: IOException) {
+                        // El móvil se ha ido: es lo normal en un canal, no un error de la caja.
+                    }
+                }
+            }
+
+            get("/impresoras") {
+                call.actor(casos)
+                call.respond(casos.avisosImpresion.observar(flowOf(casos.reloj.ahora())).first().aImpresorasDto())
+            }
+
             get("/sala") {
                 call.actor(casos)
                 val c = casos.comanda
@@ -197,8 +247,7 @@ fun Application.moduloLan(casos: CasosLan) {
             }
             get("/carta") {
                 call.actor(casos)
-                // El orden de los conjuntos no es estable: se ordena para que igual contenido dé igual ETag.
-                val dto = casos.comanda.carta.ahora().aDto().let { it.copy(agotados = it.agotados.sorted(), visibles = it.visibles.sorted()) }
+                val dto = casos.comanda.carta.ahora().aDtoEstable()
                 val texto = JSON_LAN.encodeToString(CartaVigenteDto.serializer(), dto)
                 val etag = "\"" + sha256(texto).take(16) + "\""
                 if (call.request.headers[HttpHeaders.IfNoneMatch] == etag) {
@@ -235,7 +284,7 @@ fun Application.moduloLan(casos: CasosLan) {
             post("/barra/abrir") {
                 val actor = call.actor(casos)
                 val p = call.recibir<AbrirBarraDto>(LIMITE_CUERPO_ENVIO)
-                call.respond(casos.comanda.abrirBarra(p.nombre, por = actor).aDto())
+                call.respond(casos.comanda.abrirBarra(p.nombre, por = actor, id = p.id).aDto())
             }
             post("/cuentas/{id}/marchar") {
                 val actor = call.actor(casos)

@@ -1,6 +1,7 @@
 package es.laterraza.tpv.data.lan.cliente
 
 import es.laterraza.tpv.data.gestion.Cifrador
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -75,6 +76,23 @@ class AlmacenBorradoresTest {
         assertEquals(1, carpeta.root.listFiles()!!.size)
         fallaElKeystore = false
         assertEquals(borrador(), almacen.leer("c-1"))
+    }
+
+    @Test
+    fun `ids lista las cuentas con borrador y nada más`() {
+        assertEquals(emptyList<String>(), almacen.ids())
+        almacen.guardar(borrador("c-1"))
+        almacen.guardar(borrador("c-2"))
+        File(carpeta.root, "borrador-c-3.bin.tmp").writeBytes(byteArrayOf(1))
+        File(carpeta.root, "otra-cosa.bin").writeBytes(byteArrayOf(1))
+        assertEquals(setOf("c-1", "c-2"), almacen.ids().toSet())
+    }
+
+    @Test
+    fun `ids no descifra nada, así que tampoco falla sin Keystore`() {
+        almacen.guardar(borrador("c-1"))
+        fallaElKeystore = true
+        assertEquals(listOf("c-1"), almacen.ids())
     }
 
     @Test(expected = IllegalArgumentException::class)

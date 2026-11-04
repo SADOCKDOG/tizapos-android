@@ -1,17 +1,8 @@
 package es.laterraza.tpv.data.lan.cliente
 
 import es.laterraza.tpv.application.Escenario
-import es.laterraza.tpv.application.lan.AbrirSesionEmpleado
-import es.laterraza.tpv.application.lan.AutenticarDispositivo
-import es.laterraza.tpv.application.lan.CerrarSesionEmpleado
-import es.laterraza.tpv.application.lan.ConsultarEmparejamiento
-import es.laterraza.tpv.application.lan.PedirEmparejamiento
-import es.laterraza.tpv.application.lan.ValidarSesion
-import es.laterraza.tpv.application.pantalla.CartaActual
-import es.laterraza.tpv.application.personal.ConsultarEmpleados
 import es.laterraza.tpv.data.lan.AlmacenClaveCertificado
-import es.laterraza.tpv.data.lan.CasosComanda
-import es.laterraza.tpv.data.lan.CasosLan
+import es.laterraza.tpv.data.lan.casosLanDe
 import es.laterraza.tpv.data.lan.CertificadoLan
 import es.laterraza.tpv.data.lan.ServidorLan
 import es.laterraza.tpv.data.lan.moduloLan
@@ -44,17 +35,7 @@ class LeerHuellaTest {
         }
         val certificados = CertificadoLan(File(carpeta.root, "core.p12"), claves)
         huella = certificados.obtener().huella
-        val casos = CasosLan(
-            PedirEmparejamiento(e.emparejamientos, e.ids, e.reloj),
-            ConsultarEmparejamiento(e.emparejamientos, e.reloj),
-            AutenticarDispositivo(e.dispositivos, e.reloj),
-            AbrirSesionEmpleado(e.empleados, e.codificadorPin, e.autorizar, e.sesionesLan, e.secretos, e.auditoria, e.reloj, e.ids),
-            ValidarSesion(e.sesionesLan, e.empleados, e.reloj),
-            CerrarSesionEmpleado(e.sesionesLan),
-            ConsultarEmpleados(e.empleados),
-            e.empleados,
-            CasosComanda(e.catalogo, e.cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona), e.abrirBarra, e.marchar, e.precuenta, e.servir, e.anularLinea, e.invitar, e.anularCuenta, e.marcarAgotado, e.quitarAgotado),
-        )
+        val casos = casosLanDe(e)
         servidor = ServidorLan(certificados)
         servidor.arrancar(puerto) { moduloLan(casos) }
     }

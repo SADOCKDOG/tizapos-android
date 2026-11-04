@@ -51,6 +51,18 @@ class EnvioConTrabajosTest {
     )
 
     @Test
+    fun `insertar una cuenta con un id ya usado da IdRepetido y no toca la existente`() = runTest {
+        val otra = Ejemplos.mesaI1()
+        try {
+            cuentas.insertar(otra)
+            org.junit.Assert.fail()
+        } catch (e: es.laterraza.tpv.domain.cuenta.ErrorCuenta.IdRepetido) {
+            assertEquals("cuenta-1", e.id)
+        }
+        assertEquals(1, cuentas.cuenta("cuenta-1")!!.lineas.size)
+    }
+
+    @Test
     fun `al enviar queda un trabajo por comanda`() = runTest {
         val c = cuentas.cuenta("cuenta-1")!!
         enviar(RoomPrintJobRepository(db))(c.id, c.version)

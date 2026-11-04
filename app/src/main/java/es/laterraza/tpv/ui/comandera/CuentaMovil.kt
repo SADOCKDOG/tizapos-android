@@ -59,6 +59,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.cuenta.anularPideEncargado
 import es.laterraza.tpv.application.cuenta.pideEncargado
+import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.data.seed.DatosDeReferencia
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -96,7 +97,14 @@ internal fun LineaCuenta.esDelBorrador(): Boolean =
  * también para que el aviso no quede detrás de ella.
  */
 @Composable
-fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, avisos: SnackbarHostState, alPedirVolver: () -> Unit, alAnulada: () -> Unit) {
+fun CuentaMovil(
+    vm: CuentaViewModel,
+    cuentaId: String,
+    avisos: SnackbarHostState,
+    bandas: @Composable () -> Unit,
+    alPedirVolver: () -> Unit,
+    alAnulada: () -> Unit,
+) {
     LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
     var familia by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
@@ -111,21 +119,27 @@ fun CuentaMovil(vm: CuentaViewModel, cuentaId: String, avisos: SnackbarHostState
 
     val envio by vm.envio.collectAsStateWithLifecycle()
     val ocupado by vm.ocupado.collectAsStateWithLifecycle()
-    val conectado by vm.conectado.collectAsStateWithLifecycle()
+    val conexion by vm.conexion.collectAsStateWithLifecycle()
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
     val cuenta = v.cuenta
     if (!v.cargada || v.cuentaId != cuentaId) {
-        Cargando()
+        // Sin conexión esta espera no acaba sola: la banda dice por qué y la barra deja volver.
+        Column(Modifier.fillMaxSize()) {
+            BarraSuperior("", alVolver = alPedirVolver)
+            bandas()
+            Cargando()
+        }
         return
     }
     // Se cuenta desde que se ve la carta de esta cuenta, no desde el «Cargando».
     val visibleDesde = remember(v.cargada, cuentaId) { SystemClock.uptimeMillis() }
     // Con una orden en camino o sin red no se lanza otra; añadir y enviar siguen como siempre.
-    val bloqueadas = ocupado || !conectado
+    val bloqueadas = ocupado || conexion != EstadoConexion.CONECTADO
     val sinEnviar = cuenta?.lineasSinEnviarDelMovil().orEmpty().size
 
     Column(Modifier.fillMaxSize()) {
         BarraSuperior(v.titulo + (cuenta?.comensales?.let { " · $it pers." }.orEmpty()), alVolver = alPedirVolver)
+        bandas()
         if (cuenta == null) {
             Text("Esta cuenta ya no existe.", Modifier.padding(16.dp))
             return@Column

@@ -3,15 +3,7 @@ package es.laterraza.tpv.data.lan
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.gestion.SesionEncargado
-import es.laterraza.tpv.application.lan.AbrirSesionEmpleado
-import es.laterraza.tpv.application.lan.AutenticarDispositivo
-import es.laterraza.tpv.application.lan.CerrarSesionEmpleado
-import es.laterraza.tpv.application.lan.ConsultarEmparejamiento
-import es.laterraza.tpv.application.lan.PedirEmparejamiento
-import es.laterraza.tpv.application.lan.ValidarSesion
 import es.laterraza.tpv.application.lan.sha256
-import es.laterraza.tpv.application.pantalla.CartaActual
-import es.laterraza.tpv.application.personal.ConsultarEmpleados
 import es.laterraza.tpv.domain.Ejemplos
 
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
@@ -43,20 +35,7 @@ class RutasOrdenesTest {
         it.almacenPin.pin = "0000"
         runBlocking { it.configurarCaja() }
     }
-    private val casos = CasosLan(
-        PedirEmparejamiento(e.emparejamientos, e.ids, e.reloj),
-        ConsultarEmparejamiento(e.emparejamientos, e.reloj),
-        AutenticarDispositivo(e.dispositivos, e.reloj),
-        AbrirSesionEmpleado(e.empleados, e.codificadorPin, e.autorizar, e.sesionesLan, e.secretos, e.auditoria, e.reloj, e.ids),
-        ValidarSesion(e.sesionesLan, e.empleados, e.reloj),
-        CerrarSesionEmpleado(e.sesionesLan),
-        ConsultarEmpleados(e.empleados),
-        e.empleados,
-        CasosComanda(
-            e.catalogo, e.cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona),
-            e.abrirBarra, e.marchar, e.precuenta, e.servir, e.anularLinea, e.invitar, e.anularCuenta, e.marcarAgotado, e.quitarAgotado,
-        ),
-    )
+    private val casos = casosLanDe(e)
 
     private val paco = runBlocking { e.personal.alta("Paco", "1234", "1234") }
 
@@ -161,6 +140,19 @@ class RutasOrdenesTest {
         val b = client.post("/lan/v1/barra/abrir") { json("""{"nombre":"Luis"}""", token, sesion) }
         assertEquals(HttpStatusCode.OK, b.status)
         assertEquals(paco, JSON_LAN.decodeFromString(CuentaDto.serializer(), b.bodyAsText()).empleadoId)
+    }
+
+    @Test
+    fun `abrir la barra dos veces con el mismo id devuelve la misma cuenta`() = prueba { token, sesion ->
+        val cuerpo = """{"nombre":"Luis","id":"barra-1"}"""
+        val a = client.post("/lan/v1/barra/abrir") { json(cuerpo, token, sesion) }
+        val b = client.post("/lan/v1/barra/abrir") { json(cuerpo, token, sesion) }
+        assertEquals(HttpStatusCode.OK, b.status)
+        assertEquals(
+            JSON_LAN.decodeFromString(CuentaDto.serializer(), a.bodyAsText()).id,
+            JSON_LAN.decodeFromString(CuentaDto.serializer(), b.bodyAsText()).id,
+        )
+        assertEquals(1, e.cuentas.cuentas.value.size)
     }
 
     @Test

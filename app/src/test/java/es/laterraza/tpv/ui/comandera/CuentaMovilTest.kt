@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,6 +25,7 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.FakeCatalogo
 import es.laterraza.tpv.application.pantalla.CartaVigente
 import es.laterraza.tpv.application.pantalla.CasosCuenta
+import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.application.pantalla.GestionCuenta
 import es.laterraza.tpv.application.pantalla.PuertoCuenta
 import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
@@ -41,6 +44,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -80,7 +84,7 @@ class CuentaMovilTest {
     /** El puerto de la tablet, con la conexión, el rol y la anulación de la cuenta que pide cada prueba. */
     private class PuertoMovil(
         private val base: PuertoCuenta,
-        override val conectado: StateFlow<Boolean>,
+        override val conexion: StateFlow<EstadoConexion>,
         private val sinPin: Boolean,
         private val encargado: Boolean,
         private val exigePinAlAnular: Boolean = false,
@@ -105,18 +109,40 @@ class CuentaMovilTest {
     private lateinit var puerto: PuertoMovil
     private var anulada = false
 
+    private fun puertoLocal() = PuertoCuentaLocal(
+        e.catalogo, e.cuentas,
+        CasosCuenta(
+            e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
+            e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
+        ),
+        GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
+        tic,
+    )
+
+    @Test
+    fun `abrir una cuenta sin conexión enseña la banda mientras espera y se puede volver`() {
+        // Sin red la cuenta no llega nunca: la espera no acaba sola.
+        val sinRed = object : PuertoCuenta by puertoLocal() {
+            override fun observarCuenta(id: String): Flow<Cuenta?> = emptyFlow()
+        }
+        val vm = CuentaViewModel(sinRed)
+        pantalla.launch { vm.estado.collect {} }
+        var vuelta = false
+        compose.setContent {
+            CuentaMovil(
+                vm, "c-1", remember { SnackbarHostState() },
+                bandas = { BandaConexion(EstadoConexion.SIN_CONEXION) },
+                alPedirVolver = { vuelta = true }, alAnulada = {},
+            )
+        }
+        compose.onNodeWithText("Sin conexión con la caja. Lo que añadas se guarda en el móvil").assertExists()
+        compose.onNodeWithContentDescription("Volver").performClick()
+        assertTrue(vuelta)
+    }
+
     /** Mesa I1 con una Caña marchada y un Secreto en espera, y la Cuenta del móvil en pantalla. */
-    private fun montar(conectado: Boolean = true, sinPin: Boolean = false, encargado: Boolean = false, exigePinAlAnular: Boolean = false, sinEnviarEnCaja: Int = 0, platoDeLaCaja: Pair<String, String> = Ejemplos.ENSALADA.id to "fmt-ensalada") {
-        val local = PuertoCuentaLocal(
-            e.catalogo, e.cuentas,
-            CasosCuenta(
-                e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
-                e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
-            ),
-            GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
-            tic,
-        )
-        puerto = PuertoMovil(local, MutableStateFlow(conectado), sinPin, encargado, exigePinAlAnular)
+    private fun montar(conexion: EstadoConexion = EstadoConexion.CONECTADO, sinPin: Boolean = false, encargado: Boolean = false, exigePinAlAnular: Boolean = false, sinEnviarEnCaja: Int = 0, platoDeLaCaja: Pair<String, String> = Ejemplos.ENSALADA.id to "fmt-ensalada") {
+        puerto = PuertoMovil(puertoLocal(), MutableStateFlow(conexion), sinPin, encargado, exigePinAlAnular)
         val vm = CuentaViewModel(puerto)
         pantalla.launch { vm.estado.collect {} }
         val id = runBlocking { e.abrirMesa(Ejemplos.I1.id, comensales = 2).id }
@@ -131,7 +157,7 @@ class CuentaMovilTest {
             // así que aquí solo se comparte el estado y el aviso ha de salir dentro de la hoja.
             val avisos = remember { SnackbarHostState() }
             MostrarMensaje(vm, avisos)
-            CuentaMovil(vm, id, avisos, alPedirVolver = {}, alAnulada = { anulada = true })
+            CuentaMovil(vm, id, avisos, bandas = { BandaConexion(conexion) }, alPedirVolver = {}, alAnulada = { anulada = true })
         }
     }
 
@@ -218,15 +244,32 @@ class CuentaMovilTest {
 
     @Test
     fun `sin conexión marchar y el menú de la cuenta salen desactivados`() {
-        montar(conectado = false)
+        montar(conexion = EstadoConexion.SIN_CONEXION)
         abrirHoja()
         compose.onNodeWithText("Marchar Segundos").assertIsNotEnabled()
         compose.onNodeWithText("⋮ Cuenta").assertIsNotEnabled()
     }
 
     @Test
+    fun `buscando la caja la banda aparece y las órdenes salen desactivadas`() {
+        montar(conexion = EstadoConexion.BUSCANDO)
+        compose.onNodeWithText("Buscando la caja…").assertExists()
+        abrirHoja()
+        compose.onNodeWithText("Marchar Segundos").assertIsNotEnabled()
+        compose.onNodeWithText("⋮ Cuenta").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `conectado no hay banda y las órdenes siguen activas`() {
+        montar()
+        compose.onNodeWithText("Buscando la caja…").assertDoesNotExist()
+        abrirHoja()
+        compose.onNodeWithText("Marchar Segundos").assertIsEnabled()
+    }
+
+    @Test
     fun `sin conexión los botones de una línea enviada salen desactivados`() {
-        montar(conectado = false)
+        montar(conexion = EstadoConexion.SIN_CONEXION)
         abrirHoja()
         compose.onNodeWithText("Secreto", substring = true).tocar()
         compose.onNodeWithText("Anular").assertIsNotEnabled()

@@ -7,6 +7,7 @@ import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -81,6 +82,49 @@ class ActorPorLlamadaTest {
         assertEquals(id, p.cuenta.id)
         val barra = e.abrirBarra("Luis", por = movil)
         assertEquals("emp-paco", barra.abiertaPor.empleadoId)
+    }
+
+    @Test
+    fun `abrir barra dos veces con el mismo id devuelve la misma cuenta`() = runTest {
+        val a = e.abrirBarra("Luis", id = "barra-1")
+        val b = e.abrirBarra("Luis", id = "barra-1")
+        assertEquals(a.id, b.id)
+        assertEquals(1, e.cuentas.cuentas.value.size)
+    }
+
+    @Test
+    fun `un id de mesa no se devuelve como barra`() = runTest {
+        val mesa = e.abrirMesa(Ejemplos.I1.id, 2)
+        assertThrows(ErrorCuenta.TransicionInvalida::class.java) { runBlocking { e.abrirBarra("Luis", id = mesa.id) } }
+        assertEquals(1, e.cuentas.cuentas.value.size)
+    }
+
+    @Test
+    fun `un id de barra cerrada se rechaza`() = runTest {
+        val b = e.abrirBarra("Luis", id = "barra-1")
+        e.cuentas.cuentas.value = e.cuentas.cuentas.value + (b.id to b.copy(estado = EstadoCuenta.COBRADA))
+        assertThrows(ErrorCuenta.TransicionInvalida::class.java) { runBlocking { e.abrirBarra("Luis", id = "barra-1") } }
+    }
+
+    @Test
+    fun `un id no válido se rechaza`() = runTest {
+        for (malo in listOf("", "con espacio", "a".repeat(65), "x'; drop")) {
+            assertThrows(ErrorCuenta.DatosNoValidos::class.java) { runBlocking { e.abrirBarra("Luis", id = malo) } }
+        }
+        assertTrue(e.cuentas.cuentas.value.isEmpty())
+    }
+
+    @Test
+    fun `si otra petición inserta el mismo id entre medias devuelve esa cuenta`() = runTest {
+        val ganadora = e.abrirBarra("Luis", id = "barra-1")
+        // Simula la carrera: la lectura previa no ve la cuenta, pero el alta choca con ella.
+        val ciega = object : es.laterraza.tpv.application.OrderRepository by e.cuentas {
+            var primera = true
+            override suspend fun cuenta(id: String) = if (primera) { primera = false; null } else e.cuentas.cuenta(id)
+        }
+        val caso = es.laterraza.tpv.application.cuenta.AbrirCuentaBarra(e.catalogo, ciega, e.reloj, e.ids, e.actor)
+        assertEquals(ganadora.id, caso("Luis", id = "barra-1").id)
+        assertEquals(1, e.cuentas.cuentas.value.size)
     }
 
     @Test

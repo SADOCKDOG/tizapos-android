@@ -30,18 +30,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.EntryPointAccessors
 import es.laterraza.tpv.LaTerrazaApp
 import es.laterraza.tpv.application.Rol
+import es.laterraza.tpv.application.cadaMinuto
 import es.laterraza.tpv.data.gestion.CifradorKeystore
 import es.laterraza.tpv.data.lan.cliente.AlmacenBorradores
 import es.laterraza.tpv.data.lan.cliente.AlmacenComandera
+import es.laterraza.tpv.data.lan.cliente.BuscadorNsd
+import es.laterraza.tpv.data.lan.cliente.CanalEventos
+import es.laterraza.tpv.data.lan.cliente.ImpresorasRemotas
 import es.laterraza.tpv.data.lan.cliente.PuertoCuentaRemoto
 import es.laterraza.tpv.data.lan.cliente.PuertoSalaRemoto
 import es.laterraza.tpv.data.lan.cliente.SesionRemota
 import es.laterraza.tpv.data.lan.cliente.ServicioComanderaLan
+import es.laterraza.tpv.data.lan.cliente.buscarCaja
 import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.ui.comandera.ComanderaRaiz
 import es.laterraza.tpv.ui.comandera.ComanderaViewModel
@@ -85,6 +91,24 @@ private sealed interface Arranque {
     data class Listo(val casos: CasosCore) : Arranque
     data class Fallo(val motivo: String) : Arranque
 }
+
+/**
+ * Sobrevive a los giros, como los ViewModel que tienen los puertos: la pantalla debe
+ * ejecutar el mismo canal que esos puertos escuchan.
+ */
+private class CanalRetenido(val canal: CanalEventos) : ViewModel()
+
+/** Las impresoras sobreviven a los giros como el canal: la última lista no se pierde. */
+private class ImpresorasRetenidas(val impresoras: ImpresorasRemotas) : ViewModel()
+
+/** Lo que la pantalla de la comandera necesita. */
+private class PiezasComandera(
+    val vm: ComanderaViewModel,
+    val sala: SalaViewModel,
+    val cuenta: CuentaViewModel,
+    val canal: CanalEventos,
+    val impresoras: ImpresorasRemotas,
+)
 
 /**
  * Única actividad del Core. Espera a que la aplicación termine de abrir la base
@@ -152,7 +176,7 @@ class MainActivity : ComponentActivity() {
     /** La comandera no abre la base ni usa el grafo del Core: sus ViewModel se arman aquí. */
     @Composable
     private fun Comandera() {
-        val (vm, sala, cuenta) = remember {
+        val piezas = remember {
             val prefs = applicationContext.getSharedPreferences(AlmacenComandera.PREFERENCIAS, Context.MODE_PRIVATE)
             val cifrador = CifradorKeystore()
             val servicio = ServicioComanderaLan(AlmacenComandera(prefs, cifrador))
@@ -160,11 +184,14 @@ class MainActivity : ComponentActivity() {
             // El puerto de la cuenta necesita el ámbito del ViewModel de la comandera y este, el puerto
             // para olvidar los borradores (memoria y disco) al revocar: se cierra el círculo aquí.
             lateinit var puertoCuenta: PuertoCuentaRemoto
+            // El ViewModel y el canal sobreviven a los giros: lo que retienen no puede agarrar la Activity.
+            val buscador = BuscadorNsd(applicationContext)
             val comandera = vistaModelo {
                 ComanderaViewModel(
                     servicio,
                     "${Build.MANUFACTURER} ${Build.MODEL}",
                     alOlvidar = { puertoCuenta.olvidarBorradores() },
+                    buscar = { buscarCaja(buscador, servicio) },
                 )
             }
             val sesion = SesionRemota(
@@ -172,15 +199,20 @@ class MainActivity : ComponentActivity() {
                 sesion = { (comandera.paso.value as? PasoComandera.Inicio)?.sesion },
                 alPerder = comandera::sesionPerdida,
             )
+            val canal = vistaModelo { CanalRetenido(CanalEventos(sesion, buscar = { buscarCaja(buscador, servicio) })) }.canal
             puertoCuenta = PuertoCuentaRemoto(
                 sesion, borradores, comandera.viewModelScope,
                 reloj = System::currentTimeMillis, nuevoId = { UUID.randomUUID().toString() }, io = Dispatchers.IO,
+                canal = canal,
             )
-            val sala = vistaModelo { SalaViewModel(PuertoSalaRemoto(sesion, comandera.viewModelScope), extras = null) }
+            val sala = vistaModelo {
+                SalaViewModel(PuertoSalaRemoto(sesion, comandera.viewModelScope, canal = canal, alLeerAbiertas = puertoCuenta::conciliarBorradores), extras = null)
+            }
             val cuenta = vistaModelo { CuentaViewModel(puertoCuenta) }
-            Triple(comandera, sala, cuenta)
+            val impresoras = vistaModelo { ImpresorasRetenidas(ImpresorasRemotas(sesion, canal, comandera.viewModelScope)) }.impresoras
+            PiezasComandera(comandera, sala, cuenta, canal, impresoras)
         }
-        ComanderaRaiz(vm, sala, cuenta)
+        ComanderaRaiz(piezas.vm, piezas.sala, piezas.cuenta, piezas.canal, piezas.impresoras)
     }
 
     /** Se compone cuando la base ya está abierta; los ViewModel sobreviven a los giros. */

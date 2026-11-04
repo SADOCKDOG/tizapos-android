@@ -12,6 +12,8 @@ import es.laterraza.tpv.data.lan.EmpleadosDto
 import es.laterraza.tpv.data.lan.EnviarDto
 import es.laterraza.tpv.data.lan.ErrorDto
 import es.laterraza.tpv.data.lan.EstadoEmparejamientoDto
+import es.laterraza.tpv.data.lan.EventoLan
+import es.laterraza.tpv.data.lan.ImpresorasDto
 import es.laterraza.tpv.data.lan.InvitarDto
 import es.laterraza.tpv.data.lan.JSON_LAN
 import es.laterraza.tpv.data.lan.LineaBorradorDto
@@ -32,8 +34,10 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -41,22 +45,40 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.utils.io.readUTF8Line
 import java.io.Closeable
 import java.io.IOException
 import java.security.cert.CertificateException
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+
+/**
+ * Sin nada por el canal en este tiempo, ni evento ni latido, salta la lectura y se reconecta.
+ * Es más del doble del latido de la caja: se perdona uno perdido.
+ */
+const val CANAL_MUERTO_MS = 35_000
 
 /** Habla con el Core por HTTPS fijando la huella del QR (spec §7.2). */
 class ClienteLan(private val host: String, private val puerto: Int, huella: String) : Closeable {
 
     private val contexto = ConfianzaFijada(huella).contexto()
 
-    private val http = HttpClient(Android) {
+    private val http = crearHttp(socketTimeoutMs = 10_000)
+
+    /** Solo para el canal de eventos: la misma fijación, con la lectura larga. */
+    private val httpCanal = crearHttp(socketTimeoutMs = CANAL_MUERTO_MS)
+
+    private fun crearHttp(socketTimeoutMs: Int) = HttpClient(Android) {
         engine {
             connectTimeout = 5_000
-            socketTimeout = 10_000
+            socketTimeout = socketTimeoutMs
             sslManager = { conexion ->
                 conexion.sslSocketFactory = contexto.socketFactory
                 conexion.hostnameVerifier = HostnameVerifier { _, _ -> true }
@@ -77,26 +99,36 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
      * Hace la petición y convierte la respuesta dentro del mismo `try`: quien llama solo
      * ve [ErrorComandera], nunca una excepción de Ktor, de serialización ni de red.
      */
-    private suspend fun <T> llamar(peticion: suspend () -> HttpResponse, convertir: suspend (HttpResponse) -> T): T {
+    private suspend fun <T> llamar(peticion: suspend () -> HttpResponse, convertir: suspend (HttpResponse) -> T): T = traducir {
+        val r = peticion()
+        if (r.status.isSuccess() || r.status == HttpStatusCode.NotModified) convertir(r) else throw errorDe(r)
+    }
+
+    /** Lo que la caja ha contestado con un error, ya como [ErrorComandera]. */
+    private suspend fun errorDe(r: HttpResponse): ErrorComandera {
+        val err = runCatching { JSON_LAN.decodeFromString(ErrorDto.serializer(), r.bodyAsText()) }.getOrNull()
+        val tipo = when (err?.error) {
+            "revocado" -> TipoErrorComandera.REVOCADO
+            "sesion" -> TipoErrorComandera.SESION
+            "mesa_ocupada" -> TipoErrorComandera.MESA_OCUPADA
+            "cuenta_cerrada" -> TipoErrorComandera.CUENTA_CERRADA
+            "no_disponible" -> TipoErrorComandera.NO_DISPONIBLE
+            "cuenta_cambiada" -> TipoErrorComandera.CUENTA_CAMBIADA
+            "pin" -> TipoErrorComandera.PIN
+            "pin_necesario" -> TipoErrorComandera.PIN_NECESARIO
+            "bloqueado" -> TipoErrorComandera.BLOQUEADO
+            "pin_sin_crear" -> TipoErrorComandera.PIN_SIN_CREAR
+            "sin_permiso" -> TipoErrorComandera.SIN_PERMISO
+            "no_encontrado" -> TipoErrorComandera.NO_ENCONTRADO
+            else -> TipoErrorComandera.RECHAZO // incluye 413 y los códigos que no conocemos
+        }
+        return ErrorComandera(tipo, err?.mensaje ?: "Error en la caja (${r.status.value})", err?.cuentaId ?: err?.lineaId, err?.esperaMs)
+    }
+
+    /** Quien llama solo ve [ErrorComandera], nunca una excepción de Ktor, de serialización ni de red. */
+    private suspend fun <T> traducir(bloque: suspend () -> T): T {
         try {
-            val r = peticion()
-            if (r.status.isSuccess() || r.status == HttpStatusCode.NotModified) return convertir(r)
-            val err = runCatching { JSON_LAN.decodeFromString(ErrorDto.serializer(), r.bodyAsText()) }.getOrNull()
-            val tipo = when (err?.error) {
-                "revocado" -> TipoErrorComandera.REVOCADO
-                "sesion" -> TipoErrorComandera.SESION
-                "mesa_ocupada" -> TipoErrorComandera.MESA_OCUPADA
-                "cuenta_cerrada" -> TipoErrorComandera.CUENTA_CERRADA
-                "no_disponible" -> TipoErrorComandera.NO_DISPONIBLE
-                "cuenta_cambiada" -> TipoErrorComandera.CUENTA_CAMBIADA
-                "pin" -> TipoErrorComandera.PIN
-                "pin_necesario" -> TipoErrorComandera.PIN_NECESARIO
-                "bloqueado" -> TipoErrorComandera.BLOQUEADO
-                "pin_sin_crear" -> TipoErrorComandera.PIN_SIN_CREAR
-                "sin_permiso" -> TipoErrorComandera.SIN_PERMISO
-                else -> TipoErrorComandera.RECHAZO // incluye 413 y los códigos que no conocemos
-            }
-            throw ErrorComandera(tipo, err?.mensaje ?: "Error en la caja (${r.status.value})", err?.cuentaId ?: err?.lineaId, err?.esperaMs)
+            return bloque()
         } catch (e: CancellationException) {
             throw e
         } catch (e: ErrorComandera) {
@@ -110,6 +142,11 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
             // Respuesta 2xx que no encaja con lo esperado (versiones distintas) u otro fallo del motor.
             throw ErrorComandera(TipoErrorComandera.RECHAZO, "Respuesta no válida de la caja: inténtalo de nuevo")
         }
+    }
+
+    /** Lanza [ErrorComandera] si esa dirección no responde o no pasa la fijación de la huella. */
+    suspend fun ping() {
+        llamar({ http.get(url("/ping")) }) { }
     }
 
     suspend fun pedirEmparejamiento(codigo: String, modelo: String): String = llamar({
@@ -154,6 +191,52 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
         header(CABECERA_SESION, sesion)
     }
 
+    /**
+     * El canal de eventos de la caja. Con la primera línea, que es el latido, emite [ABIERTO].
+     * No acaba nunca bien: al cortarse, también si la caja termina la respuesta, lanza [ErrorComandera].
+     *
+     * El motor lee el socket con una llamada bloqueante que no atiende a la cancelación, y quien la
+     * espera no sigue hasta el siguiente byte (un latido, o [CANAL_MUERTO_MS] sin red). Por eso se lee
+     * en una corrutina aparte: al cancelar, el flujo acaba al momento y el socket se libera cuando
+     * esa lectura vuelve.
+     */
+    fun eventos(token: String, sesion: String): Flow<EventoLan> = flow {
+        val recibidos = Channel<EventoLan>(Channel.BUFFERED)
+        val lector = CoroutineScope(Dispatchers.IO).launch {
+            val fin = try {
+                leerCanal(token, sesion) { recibidos.send(it) }
+                ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+            } catch (e: Throwable) {
+                e
+            }
+            recibidos.close(fin)
+        }
+        try {
+            for (e in recibidos) emit(e)
+        } finally {
+            lector.cancel()
+        }
+    }
+
+    private suspend fun leerCanal(token: String, sesion: String, entregar: suspend (EventoLan) -> Unit) = traducir {
+        httpCanal.prepareGet(url("/eventos")) { credenciales(token, sesion) }.execute { r ->
+            if (!r.status.isSuccess()) throw errorDe(r)
+            val canal = r.bodyAsChannel()
+            var abierto = false
+            while (true) {
+                val linea = canal.readUTF8Line() ?: break
+                if (!abierto) {
+                    abierto = true
+                    entregar(ABIERTO)
+                }
+                lineaSse(linea)?.let { entregar(it) }
+            }
+        }
+    }
+
+    suspend fun impresoras(token: String, sesion: String): ImpresorasDto =
+        llamar({ http.get(url("/impresoras")) { credenciales(token, sesion) } }) { it.body() }
+
     suspend fun sala(token: String, sesion: String): SalaDto =
         llamar({ http.get(url("/sala")) { credenciales(token, sesion) } }) { it.body() }
 
@@ -184,11 +267,11 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
         }
     }) { it.body() }
 
-    suspend fun abrirBarra(token: String, sesion: String, nombre: String): CuentaDto = llamar({
+    suspend fun abrirBarra(token: String, sesion: String, nombre: String, id: String? = null): CuentaDto = llamar({
         http.post(url("/barra/abrir")) {
             credenciales(token, sesion)
             contentType(ContentType.Application.Json)
-            setBody(AbrirBarraDto(nombre))
+            setBody(AbrirBarraDto(nombre, id))
         }
     }) { it.body() }
 
@@ -249,7 +332,10 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
         }) { }
     }
 
-    override fun close() = http.close()
+    override fun close() {
+        http.close()
+        httpCanal.close()
+    }
 }
 
 /** La carta y su `ETag`; [carta] null = no ha cambiado desde [etag]. */

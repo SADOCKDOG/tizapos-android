@@ -19,11 +19,12 @@ Servidor **Ktor (Netty)** dentro de la app del Core. Decisión y motivos en el
 
 ## Descubrimiento y transporte
 
-Puerto **8443**, solo HTTPS. En la entrega 1 la comandera usa la IP que viene en el
-QR; el NSD llega en la entrega 4.
+Puerto **8443**, solo HTTPS. El emparejamiento usa la IP que viene en el
+QR; después, si la IP cambia, el móvil vuelve a encontrar la caja por NSD.
 
-- El Core se anunciará por **NSD/mDNS**; si no aparece, la comandera usará la **IP
-  fija** configurada.
+- El Core se anuncia por **NSD/mDNS**. Un candidato solo se acepta si pasa la
+  fijación completa de la huella; si no, se ignora sin avisar. Si el router
+  bloquea NSD, queda la IP del emparejamiento (conviene reservarla).
 - **TLS** con un certificado **autofirmado EC P-256** que genera el Core. La
   comandera lo **fija por huella SHA-256** (la que viene en el QR) durante el
   emparejamiento: solo confía en ese certificado. Nada viaja en claro por el Wi-Fi.
@@ -33,8 +34,9 @@ QR; el NSD llega en la entrega 4.
   ocupado, certificado roto), reintenta el arranque con espera creciente: 5 s,
   15 s, 30 s y después cada 60 s. Si se cae más tarde, no se reinicia solo: eso
   queda para una entrega siguiente.
-- Peticiones HTTP para las órdenes y un **WebSocket** para los eventos en vivo
-  (estos dos, en las entregas siguientes).
+- Peticiones HTTP para las órdenes y un canal **SSE** (`GET /lan/v1/eventos`) para los
+  eventos en vivo. No es un WebSocket: el motor de Ktor que usa el móvil en Android no
+  lo soporta.
 
 ## Emparejamiento
 
@@ -158,7 +160,7 @@ el PIN no hace falta y se ignora.
 
 | Ruta | Cuerpo | Para qué |
 |---|---|---|
-| `POST /barra/abrir` | `{nombre}` | Abrir una cuenta de barra con ese nombre |
+| `POST /barra/abrir` | `{nombre, id?}` | Abrir una cuenta de barra con ese nombre; con `id`, idempotente (ver abajo) |
 | `POST /cuentas/{id}/marchar` | `{version, paseId}` | Marchar un pase (pasa sus líneas de «en espera» a «marchadas») |
 | `POST /cuentas/{id}/precuenta` | `{version}` | Pedir la precuenta; se imprime en la caja |
 | `POST /cuentas/{id}/lineas/{lineaId}/servir` | `{version}` | Marcar la línea como servida |
@@ -191,6 +193,10 @@ porque alguien la tocó antes:
   Tras varios fallos seguidos: **423 `bloqueado`** con `esperaMs`.
 - **Agotados** con una sesión de camarero: **403 `sin_permiso`**, salvo que el encargado haya activado en Gestión
   que los camareros los marquen (`CAMAREROS_MARCAN_AGOTADO` = "1"). El móvil solo ofrece el menú de agotados al encargado.
+- **`POST /barra/abrir` con `id`**: el móvil genera un `id` (`[A-Za-z0-9_-]{1,64}`) y lo
+  reutiliza al reintentar. El mismo `id` devuelve la misma cuenta de barra viva, sin crear
+  otra. Si ese `id` ya lo usa una mesa o una cuenta cerrada, responde **409**; si no es
+  válido, **400**. Sin `id`, la caja pone el suyo.
 - **Cobrar no existe** en el móvil (ADR 0002): no hay ruta para ello.
 - Las órdenes sobre una cuenta ya cerrada responden **409 `cuenta_cerrada`**.
 
@@ -248,16 +254,59 @@ marchar pase, anular línea (con permiso), pedir precuenta.
 
 **La comandera no cobra.** No hay órdenes de cobro en la API local.
 
-## Eventos (WebSocket)
+## Eventos y estado de las impresoras
 
-```json
-{ "type": "order.updated", "order_id": "...", "table_id": "...", "version": 8 }
-{ "type": "table.status",  "table_id": "...", "status": "OCCUPIED" }
-{ "type": "printer.status", "station": "COCINA", "reachable": false }
+| Ruta | Para qué |
+|---|---|
+| `GET /eventos` | Canal de eventos en vivo (SSE) |
+| `GET /impresoras` | Estado de las impresoras, el mismo que enseña la tablet |
+
+Piden dispositivo **y** sesión, como las de la entrega 2.
+
+### `GET /eventos`
+
+Respuesta `text/event-stream` que no termina. Cada evento es una línea `data:` con un
+JSON de **solo `tipo` e `id`**: nunca nombres, importes ni líneas. El móvil, al
+recibirlo, relee por las rutas de siempre.
+
+```text
+data: {"tipo":"cuenta","id":"c-42"}
+
+data: {"tipo":"sala"}
+
+: latido
 ```
 
-Al reconectar, la comandera pide el estado completo de sus mesas: no se fía de
-haber recibido todos los eventos.
+| `tipo` | Cuándo | `id` |
+|---|---|---|
+| `sala` | Cambian las cuentas abiertas, la sala o los pases | — |
+| `cuenta` | Cambia una cuenta (nueva versión) o se cierra | La cuenta |
+| `carta` | Cambian la carta, los agotados o el calendario | — |
+| `impresoras` | Cambia el estado de las impresoras | — |
+| `sesion` | La sesión o el dispositivo ya no valen (revocado, sesión cerrada); la caja cierra el canal | — |
+
+- **Latido** cada **15 s** (`: latido`, un comentario SSE) y, con él, la caja vuelve a
+  comprobar el token y la sesión. El primer latido sale nada más abrir el canal: el
+  móvil lo toma como «conectado» y relee todo.
+- **Un canal por dispositivo**: abrir otro cierra el anterior.
+- El móvil da el canal por muerto si pasan **35 s sin recibir nada** (ni evento ni latido).
+- Al reconectar, el móvil relee el estado completo: no se fía de haber recibido todos
+  los eventos.
+
+### `GET /impresoras`
+
+```json
+{ "impresoras": [
+  { "nombre": "Cocina", "texto": "Sin respuesta", "tono": "MAL",
+    "averia": "Sin papel", "pendientes": 2, "fallidos": 1 }
+] }
+```
+
+`nombre`, `texto` (el estado tal como lo dice el chip de la tablet, sin el nombre:
+«Sin papel», «Sin respuesta», «2 sin imprimir»), `tono` (`BIEN`, `AVISO` o `MAL`), `averia`
+(opcional: «Sin papel», «Tapa abierta» o «Con error»), `pendientes` y `fallidos`. **No lleva la IP ni el último error técnico**: eso solo se ve en la tablet.
+
+La caja no manda la banda: el móvil la compone con estos campos («Cocina: sin papel · 1 sin imprimir»), con `averia` en lugar de `texto` si la hay.
 
 ---
 
