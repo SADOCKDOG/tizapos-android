@@ -12,6 +12,7 @@ import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.lan.CodigoEmparejamiento
 import es.laterraza.tpv.domain.lan.DatosQr
 import es.laterraza.tpv.ui.core.VistaModeloBase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -69,6 +70,8 @@ class ComanderaViewModel(
      * Se llama en [io], justo después de olvidar el emparejamiento.
      */
     private val alOlvidar: suspend () -> Unit = {},
+    /** Busca la caja en otra dirección; true si la dirección ha cambiado (spec de la entrega 4, §4.2). */
+    private val buscar: (suspend () -> Boolean)? = null,
 ) : VistaModeloBase() {
 
     private val _paso = MutableStateFlow<PasoComandera>(PasoComandera.Cargando)
@@ -250,6 +253,7 @@ class ComanderaViewModel(
                     volverAEmparejar(e.message.orEmpty(), olvidar = true)
                 } else {
                     _paso.value = q.copy(pin = "", error = e.message, entrando = false)
+                    if (e.tipo == TipoErrorComandera.SIN_CONEXION && buscarEnSilencio()) cajaEncontrada(e.message)
                 }
             },
         ) {
@@ -289,8 +293,31 @@ class ComanderaViewModel(
 
     private suspend fun cargarEmpleadosYa() {
         _paso.value = PasoComandera.Cargando
-        val lista = servicio.empleados()
+        val lista = try {
+            servicio.empleados()
+        } catch (e: ErrorComandera) {
+            // Al arrancar no hay canal que busque: se busca aquí. «Reintentar» sigue a mano y cancela esta búsqueda.
+            if (e.tipo == TipoErrorComandera.SIN_CONEXION && buscarEnSilencio()) servicio.empleados() else throw e
+        }
         _paso.value = PasoComandera.QuienEres(lista.empleados, lista.porDefectoId.takeIf { id -> lista.empleados.any { it.id == id } })
+    }
+
+    /** Busca la caja; un fallo cuenta como no encontrarla y no se avisa. Corre en [trabajo]: una a la vez. */
+    private suspend fun buscarEnSilencio(): Boolean = try {
+        buscar?.invoke() == true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * El PIN no se reenvía solo: el camarero lo vuelve a escribir y va a la dirección nueva.
+     * Si ya ha empezado a teclear, el error que había ya no está y no se le interrumpe.
+     */
+    private fun cajaEncontrada(errorQueHabia: String?) {
+        val q = _paso.value as? PasoComandera.QuienEres ?: return
+        if (q.error == errorQueHabia) _paso.value = q.copy(error = "Caja encontrada: vuelve a escribir el PIN")
     }
 
     private suspend fun volverAEmparejar(mensaje: String, olvidar: Boolean = false) {

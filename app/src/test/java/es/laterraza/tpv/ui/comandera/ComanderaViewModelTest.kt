@@ -16,6 +16,7 @@ import es.laterraza.tpv.domain.lan.DatosQr
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -538,5 +539,167 @@ class ComanderaViewModelTest {
         assertEquals(PasoComandera.Codigo("El código ha caducado: genera otro en la caja"), vm.paso.value)
         vm.confirmarHuella()
         assertEquals(1, servicio.llamadasPedir)
+    }
+
+    private val sinConexion = ErrorComandera(TipoErrorComandera.SIN_CONEXION, "Sin conexión con la caja")
+    private var busquedas = 0
+
+    /** Un ViewModel ya emparejado que busca la caja con [buscar] y cuenta las búsquedas. */
+    private fun conBusqueda(buscar: suspend () -> Boolean): ComanderaViewModel {
+        servicio.emparejado = true
+        return ComanderaViewModel(
+            servicio, "Xiaomi", io = UnconfinedTestDispatcher(programador),
+            buscar = {
+                busquedas++
+                buscar()
+            },
+        )
+    }
+
+    @Test
+    fun `sin conexión al cargar los empleados busca la caja y, si la encuentra, carga enseguida`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.errorEmpleados = sinConexion
+        val v = conBusqueda {
+            servicio.errorEmpleados = null
+            true
+        }
+        assertTrue(v.paso.value is PasoComandera.QuienEres)
+        assertEquals(1, busquedas)
+        assertNull("no hay nada que avisar", v.mensaje.value)
+    }
+
+    @Test
+    fun `si la búsqueda no encuentra la caja se queda el error de siempre`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.errorEmpleados = sinConexion
+        val v = conBusqueda { false }
+        assertEquals(1, busquedas)
+        assertEquals(PasoComandera.Cargando, v.paso.value)
+        assertEquals("Sin conexión con la caja", v.mensaje.value)
+    }
+
+    @Test
+    fun `un fallo de la búsqueda es silencioso`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.errorEmpleados = sinConexion
+        val v = conBusqueda { error("Keystore") }
+        assertEquals(PasoComandera.Cargando, v.paso.value)
+        assertEquals("Sin conexión con la caja", v.mensaje.value)
+    }
+
+    @Test
+    fun `si la caja sigue sin responder tras encontrarla avisa y no busca otra vez`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.errorEmpleados = sinConexion
+        val v = conBusqueda { true }
+        assertEquals(1, busquedas)
+        assertEquals(PasoComandera.Cargando, v.paso.value)
+        assertEquals("Sin conexión con la caja", v.mensaje.value)
+    }
+
+    @Test
+    fun `otros errores al cargar no buscan`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.errorEmpleados = ErrorComandera(TipoErrorComandera.CAJA_DISTINTA, "La caja no es la del QR: no se conecta")
+        val v = conBusqueda { true }
+        assertEquals(0, busquedas)
+        assertEquals("La caja no es la del QR: no se conecta", v.mensaje.value)
+    }
+
+    @Test
+    fun `reintentar mientras busca cancela esa búsqueda y lanza otra, nunca dos a la vez`() = runTest(UnconfinedTestDispatcher(programador)) {
+        servicio.errorEmpleados = sinConexion
+        var activas = 0
+        var maximo = 0
+        val v = conBusqueda {
+            maximo = maxOf(maximo, ++activas)
+            try {
+                awaitCancellation()
+            } finally {
+                activas--
+            }
+        }
+        v.reintentar()
+        assertEquals(2, busquedas)
+        assertEquals(1, activas)
+        assertEquals(1, maximo)
+        v.emparejarDeNuevo()
+        assertEquals(0, activas)
+    }
+
+    @Test
+    fun `sin conexión al entrar enseña el error en el acto, busca y nunca reenvía el PIN`() = runTest(UnconfinedTestDispatcher(programador)) {
+        val puerta = CompletableDeferred<Boolean>()
+        val v = conBusqueda { puerta.await() }
+        servicio.errorSesion = sinConexion
+        "1234".forEach { v.teclear(it) }
+        v.entrar()
+        assertEquals(1, busquedas)
+        val mientras = v.paso.value as PasoComandera.QuienEres
+        assertEquals("Sin conexión con la caja", mientras.error)
+        assertFalse("se puede seguir tecleando", mientras.entrando)
+        assertEquals("", mientras.pin)
+
+        servicio.errorSesion = null
+        puerta.complete(true)
+        runCurrent()
+        val q = v.paso.value as PasoComandera.QuienEres
+        assertEquals("Caja encontrada: vuelve a escribir el PIN", q.error)
+        assertEquals("", q.pin)
+        assertEquals("el PIN solo se envía si el camarero lo vuelve a escribir", 1, servicio.llamadasSesion)
+    }
+
+    @Test
+    fun `si al entrar no encuentra la caja se queda el error de conexión`() = runTest(UnconfinedTestDispatcher(programador)) {
+        val v = conBusqueda { false }
+        servicio.errorSesion = sinConexion
+        "1234".forEach { v.teclear(it) }
+        v.entrar()
+        assertEquals("Sin conexión con la caja", (v.paso.value as PasoComandera.QuienEres).error)
+        assertEquals(1, servicio.llamadasSesion)
+    }
+
+    @Test
+    fun `encontrar la caja no pisa lo que el camarero ya está tecleando`() = runTest(UnconfinedTestDispatcher(programador)) {
+        val puerta = CompletableDeferred<Boolean>()
+        val v = conBusqueda { puerta.await() }
+        servicio.errorSesion = sinConexion
+        "1234".forEach { v.teclear(it) }
+        v.entrar()
+        v.teclear('5')
+        puerta.complete(true)
+        runCurrent()
+        val q = v.paso.value as PasoComandera.QuienEres
+        assertEquals("5", q.pin)
+        assertNull(q.error)
+    }
+
+    @Test
+    fun `volver a entrar mientras busca cancela la búsqueda`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var activas = 0
+        val v = conBusqueda {
+            activas++
+            try {
+                awaitCancellation()
+            } finally {
+                activas--
+            }
+        }
+        servicio.errorSesion = sinConexion
+        "1234".forEach { v.teclear(it) }
+        v.entrar()
+        assertEquals(1, activas)
+        servicio.errorSesion = null
+        "1234".forEach { v.teclear(it) }
+        v.entrar()
+        assertEquals(0, activas)
+        assertTrue(v.paso.value is PasoComandera.Inicio)
+        v.cerrarSesion()
+    }
+
+    @Test
+    fun `un PIN incorrecto no busca la caja`() = runTest(UnconfinedTestDispatcher(programador)) {
+        val v = conBusqueda { true }
+        servicio.errorSesion = ErrorComandera(TipoErrorComandera.PIN, "PIN incorrecto")
+        "9999".forEach { v.teclear(it) }
+        v.entrar()
+        assertEquals(0, busquedas)
+        assertEquals("PIN incorrecto", (v.paso.value as PasoComandera.QuienEres).error)
     }
 }

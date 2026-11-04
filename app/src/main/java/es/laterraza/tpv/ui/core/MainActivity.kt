@@ -179,11 +179,14 @@ class MainActivity : ComponentActivity() {
             // El puerto de la cuenta necesita el ámbito del ViewModel de la comandera y este, el puerto
             // para olvidar los borradores (memoria y disco) al revocar: se cierra el círculo aquí.
             lateinit var puertoCuenta: PuertoCuentaRemoto
+            // El ViewModel y el canal sobreviven a los giros: lo que retienen no puede agarrar la Activity.
+            val buscador = BuscadorNsd(applicationContext)
             val comandera = vistaModelo {
                 ComanderaViewModel(
                     servicio,
                     "${Build.MANUFACTURER} ${Build.MODEL}",
                     alOlvidar = { puertoCuenta.olvidarBorradores() },
+                    buscar = { buscarCaja(buscador, servicio) },
                 )
             }
             val sesion = SesionRemota(
@@ -191,8 +194,6 @@ class MainActivity : ComponentActivity() {
                 sesion = { (comandera.paso.value as? PasoComandera.Inicio)?.sesion },
                 alPerder = comandera::sesionPerdida,
             )
-            // El canal sobrevive a los giros: lo que retiene no puede agarrar la Activity.
-            val buscador = BuscadorNsd(applicationContext)
             val canal = vistaModelo { CanalRetenido(CanalEventos(sesion, buscar = { buscarCaja(buscador, servicio) })) }.canal
             puertoCuenta = PuertoCuentaRemoto(
                 sesion, borradores, comandera.viewModelScope,

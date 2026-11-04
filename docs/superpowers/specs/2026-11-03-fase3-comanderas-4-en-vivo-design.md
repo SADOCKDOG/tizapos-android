@@ -76,14 +76,15 @@ Un cambio que no altera nada no lanza evento (por ejemplo, la misma lista de ago
 ### 4.1 En la caja
 
 Con el servidor en marcha, anuncia `_laterraza._tcp` con `NsdManager`: el puerto y, en
-un atributo, los 16 primeros caracteres de la huella del certificado. Lo retira al
-parar el servidor. Un fallo del anuncio se reintenta y no afecta a las ventas ni a las
-comanderas ya conectadas.
+un atributo, los 16 primeros caracteres de la huella del certificado. El anuncio termina
+con el proceso, sin un `retirar()` explícito: el servidor no se para mientras el proceso
+vive. Un fallo del anuncio se reintenta y no afecta a las ventas ni a las comanderas ya
+conectadas.
 
 ### 4.2 En el móvil
 
 1. Intenta siempre la dirección guardada.
-2. Tras dos intentos de canal fallidos seguidos, busca con NSD, sin dejar de intentar la dirección guardada.
+2. Tras dos intentos de canal fallidos seguidos, busca con NSD, sin dejar de intentar la dirección guardada. También busca antes de entrar, en las pantallas de empleado y PIN, donde no hay canal: al fallar por `SIN_CONEXION` la carga de empleados o la entrada con el PIN, una búsqueda a la vez. Si encuentra la caja, la carga de empleados se repite enseguida; el PIN nunca se reenvía solo, y el camarero lo vuelve a escribir. Si no la encuentra, no se avisa de nada más y se queda el error de siempre.
 3. Ignora los anuncios cuya huella no coincide.
 4. Prueba cada candidato con `/ping` y la **fijación completa de la huella**. Si responde, guarda la dirección y el puerto y reconecta.
 
