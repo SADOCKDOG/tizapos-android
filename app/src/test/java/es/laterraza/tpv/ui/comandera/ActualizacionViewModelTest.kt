@@ -70,12 +70,14 @@ class ActualizacionViewModelTest {
         var recibido: ByteArray? = null
         var resultado = ResultadoInstalacion.CANCELADA
         var error: Throwable? = null
+        var espera: CompletableDeferred<Unit>? = null
         override fun puedeInstalar() = permiso
         override fun pedirPermiso() { pedidos++ }
         override suspend fun instalar(apk: File): ResultadoInstalacion {
             instalaciones++
             recibido = apk.readBytes()
             error?.let { throw it }
+            espera?.await()
             return resultado
         }
     }
@@ -84,8 +86,10 @@ class ActualizacionViewModelTest {
     private val instalador = Instalador()
     private val apk get() = File(carpeta.root, "actualizacion.apk")
 
+    private val revocados = mutableListOf<ErrorComandera>()
+
     private fun vm(versionCode: Int = 2, protocolo: Int = 1) = ActualizacionViewModel(
-        servicio, carpeta.root, versionCode, protocolo, comprobarIncompatibleMs = 30_000L, io = principal,
+        servicio, carpeta.root, versionCode, protocolo, comprobarIncompatibleMs = 30_000L, alRevocado = { revocados += it }, io = principal,
     ).also { it.instalador = instalador }
 
     /** La descarga corre en `Dispatchers.IO` de verdad: se espera a que el estado llegue. */
@@ -261,16 +265,6 @@ class ActualizacionViewModelTest {
     }
 
     @Test
-    fun `revocado en la descarga da no se ha podido descargar`() {
-        servicio.version = nueva
-        servicio.errorDescarga = ErrorComandera(TipoErrorComandera.REVOCADO, "revocado")
-        val v = vm()
-        v.comprobar()
-        v.actualizar()
-        esperar { v.hayError("No se ha podido descargar") }
-    }
-
-    @Test
     fun `cancelar vuelve a donde estaba y borra el archivo`() {
         servicio.version = nueva
         instalador.resultado = ResultadoInstalacion.CANCELADA
@@ -364,5 +358,69 @@ class ActualizacionViewModelTest {
         esperar { v.hayError("No se ha podido descargar") }
         v.limpiarError()
         assertEquals(PasoActualizacion.Nada, v.paso.value)
+    }
+
+    private val revocado get() = ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja")
+
+    @Test
+    fun `revocado en la descarga avisa a la comandera y no deja error`() {
+        servicio.version = nueva
+        servicio.errorDescarga = revocado
+        val v = vm()
+        v.comprobar()
+        v.actualizar()
+        esperar { revocados.size == 1 }
+        assertEquals(TipoErrorComandera.REVOCADO, revocados[0].tipo)
+        assertEquals(PasoActualizacion.Nada, v.paso.value)
+        assertEquals(ResultadoVersion.SIN_CAMBIOS, v.resultado.value)
+        assertFalse(apk.exists())
+    }
+
+    @Test
+    fun `revocado en la lectura avisa y la pantalla incompatible desaparece`() {
+        servicio.version = nueva.copy(protocolo = 2)
+        val v = vm()
+        v.comprobar()
+        assertEquals(ResultadoVersion.ACTUALIZAR_MOVIL, v.resultado.value)
+        servicio.errorVersion = revocado
+        programador.advanceTimeBy(30_000)
+        programador.runCurrent()
+        assertEquals(1, revocados.size)
+        assertEquals(ResultadoVersion.SIN_CAMBIOS, v.resultado.value)
+        assertEquals(PasoActualizacion.Nada, v.paso.value)
+    }
+
+    @Test
+    fun `cancelar desde instalando vuelve a nada, borra el archivo y deja actualizar de nuevo`() {
+        servicio.version = nueva
+        instalador.espera = CompletableDeferred()
+        val v = vm()
+        v.comprobar()
+        v.actualizar()
+        esperar { v.paso.value == PasoActualizacion.Instalando && instalador.instalaciones == 1 }
+        assertTrue(apk.exists())
+
+        v.cancelarInstalacion()
+        assertEquals(PasoActualizacion.Nada, v.paso.value)
+        assertFalse(apk.exists())
+        assertEquals(ResultadoVersion.HAY_NUEVA, v.resultado.value)
+
+        instalador.espera = null
+        v.actualizar()
+        esperar { instalador.instalaciones == 2 }
+        assertEquals(2, servicio.descargas)
+    }
+
+    @Test
+    fun `cancelar fuera de instalando no hace nada`() {
+        servicio.version = nueva
+        servicio.espera = CompletableDeferred()
+        val v = vm()
+        v.comprobar()
+        v.actualizar()
+        v.cancelarInstalacion()
+        assertTrue(v.paso.value is PasoActualizacion.Descargando)
+        servicio.espera!!.complete(Unit)
+        esperar { instalador.instalaciones == 1 }
     }
 }

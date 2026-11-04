@@ -111,6 +111,7 @@ fun ComanderaRaiz(
                     ocupado = ocupadoCuenta || envio == EstadoEnvio.Enviando,
                     alActualizar = actualizacion::actualizar,
                     alReintentar = actualizacion::actualizar,
+                    alCancelar = actualizacion::cancelarInstalacion,
                 )
             } else when (p) {
                 PasoComandera.Cargando -> CargandoCaja(vm)
@@ -126,7 +127,7 @@ fun ComanderaRaiz(
         }
     }
     if (versionR == ResultadoVersion.HAY_NUEVA && emparejado) {
-        DialogoActualizacion(pasoAct, alCerrar = actualizacion::limpiarError, alReintentar = actualizacion::actualizar)
+        DialogoActualizacion(pasoAct, alCerrar = actualizacion::limpiarError, alReintentar = actualizacion::actualizar, alCancelar = actualizacion::cancelarInstalacion)
     }
 }
 

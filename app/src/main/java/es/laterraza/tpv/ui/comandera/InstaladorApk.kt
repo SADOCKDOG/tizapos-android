@@ -12,6 +12,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
@@ -43,7 +44,7 @@ class InstaladorAndroid(private val actividad: ComponentActivity) : InstaladorAp
     override suspend fun instalar(apk: File): ResultadoInstalacion = suspendCancellableCoroutine { cont ->
         val accion = "${aplicacion.packageName}.INSTALACION"
         val instalador = aplicacion.packageManager.packageInstaller
-        var id = -1
+        val id = AtomicInteger(-1)
         val receptor = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 when (val estado = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
@@ -70,11 +71,12 @@ class InstaladorAndroid(private val actividad: ComponentActivity) : InstaladorAp
         ContextCompat.registerReceiver(aplicacion, receptor, IntentFilter(accion), ContextCompat.RECEIVER_NOT_EXPORTED)
         cont.invokeOnCancellation {
             runCatching { aplicacion.unregisterReceiver(receptor) }
-            if (id >= 0) runCatching { instalador.abandonSession(id) }
+            if (id.get() >= 0) runCatching { instalador.abandonSession(id.get()) }
         }
         try {
-            id = instalador.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
-            instalador.openSession(id).use { sesion ->
+            val sesionId = instalador.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+            id.set(sesionId)
+            instalador.openSession(sesionId).use { sesion ->
                 apk.inputStream().use { entrada ->
                     sesion.openWrite("laterraza", 0, apk.length()).use { salida ->
                         entrada.copyTo(salida)
@@ -87,13 +89,13 @@ class InstaladorAndroid(private val actividad: ComponentActivity) : InstaladorAp
                 } else {
                     PendingIntent.FLAG_UPDATE_CURRENT
                 }
-                val pendiente = PendingIntent.getBroadcast(aplicacion, id, Intent(accion).setPackage(aplicacion.packageName), banderas)
+                val pendiente = PendingIntent.getBroadcast(aplicacion, sesionId, Intent(accion).setPackage(aplicacion.packageName), banderas)
                 sesion.commit(pendiente.intentSender)
             }
         } catch (e: Exception) {
             // Escribir o confirmar la sesión falló (disco, sesión inválida…): nada de receptor suelto.
             runCatching { aplicacion.unregisterReceiver(receptor) }
-            if (id >= 0) runCatching { instalador.abandonSession(id) }
+            if (id.get() >= 0) runCatching { instalador.abandonSession(id.get()) }
             if (cont.isActive) cont.resume(ResultadoInstalacion.RECHAZADA)
         }
     }

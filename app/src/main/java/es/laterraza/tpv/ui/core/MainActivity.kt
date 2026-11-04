@@ -216,7 +216,7 @@ class MainActivity : ComponentActivity() {
             }
             val cuenta = vistaModelo { CuentaViewModel(puertoCuenta) }
             val impresoras = vistaModelo { ImpresorasRetenidas(ImpresorasRemotas(sesion, canal, comandera.viewModelScope)) }.impresoras
-            val actualizacion = vistaModelo { ActualizacionViewModel(servicio, cacheDir) }
+            val actualizacion = vistaModelo { ActualizacionViewModel(servicio, cacheDir, alRevocado = comandera::movilRevocado) }
             PiezasComandera(comandera, sala, cuenta, canal, impresoras, actualizacion)
         }
         // Tras un giro la Activity es otra: se vuelve a asignar; se suelta en onDestroy.

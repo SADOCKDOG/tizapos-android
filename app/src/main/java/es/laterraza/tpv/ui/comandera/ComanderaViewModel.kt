@@ -240,6 +240,18 @@ class ComanderaViewModel(
         }
     }
 
+    /**
+     * La caja dijo que este móvil ya no es suyo fuera de la Sala (p. ej. la pantalla de actualizar, sin
+     * canal ni sesión). Igual que [sesionPerdida] con REVOCADO, pero vale en cualquier paso ya emparejado.
+     */
+    fun movilRevocado(e: ErrorComandera) {
+        val actual = _paso.value
+        val sinEmparejar = actual is PasoComandera.Emparejar || actual is PasoComandera.Codigo ||
+            actual is PasoComandera.ConfirmarHuella || actual is PasoComandera.Esperando
+        if (sinEmparejar || !_paso.compareAndSet(actual, PasoComandera.Cargando)) return
+        relanzar { volverAEmparejar(e.message.orEmpty(), olvidar = true) }
+    }
+
     fun entrar() {
         val q = _paso.value as? PasoComandera.QuienEres ?: return
         val id = q.elegido ?: return

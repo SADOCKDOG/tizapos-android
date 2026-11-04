@@ -42,6 +42,8 @@ class ActualizacionViewModel(
     private val versionCode: Int = BuildConfig.VERSION_CODE,
     private val protocolo: Int = PROTOCOLO_LAN,
     private val comprobarIncompatibleMs: Long = 30_000L,
+    /** La caja dice que este móvil está revocado: `MainActivity` lo lleva a emparejar de nuevo (spec §5.4). */
+    private val alRevocado: (ErrorComandera) -> Unit = {},
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : VistaModeloBase() {
     /**
@@ -85,7 +87,8 @@ class ActualizacionViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Un REVOCADO lo trata la comprobación de sesión de siempre; lo demás, se queda como estaba.
+            // Lo demás se queda como estaba.
+            if (e is ErrorComandera && e.tipo == TipoErrorComandera.REVOCADO) revocado(e)
         }
     }
 
@@ -105,6 +108,26 @@ class ActualizacionViewModel(
         if (_paso.value !is PasoActualizacion.PidiendoPermiso) return
         val i = instalador ?: return
         if (i.puedeInstalar()) descargarEInstalar() else _paso.value = PasoActualizacion.Nada
+    }
+
+    /** Revocado: no hay nada que actualizar. Se olvida la versión, se vuelve a la normalidad y se avisa a la comandera. */
+    private fun revocado(e: ErrorComandera) {
+        version = null
+        _paso.value = PasoActualizacion.Nada
+        _resultado.value = ResultadoVersion.SIN_CAMBIOS
+        alRevocado(e)
+    }
+
+    /**
+     * Sale de «Instalando» cuando Android no responde: cancela la espera (el instalador quita el receptor y
+     * abandona la sesión), borra el archivo y vuelve a donde estaba.
+     */
+    fun cancelarInstalacion() {
+        if (_paso.value !is PasoActualizacion.Instalando) return
+        descarga?.cancel()
+        _paso.value = PasoActualizacion.Nada
+        // Síncrono: un unlink es instantáneo y así no puede borrar el archivo de una descarga nueva.
+        archivo.delete()
     }
 
     fun limpiarError() {
@@ -146,8 +169,8 @@ class ActualizacionViewModel(
             } catch (e: SinEspacio) {
                 _paso.value = PasoActualizacion.Error("No hay espacio en el móvil")
             } catch (e: ErrorComandera) {
-                // REVOCADO también: la siguiente llamada de la app vuelve a emparejar.
-                _paso.value = PasoActualizacion.Error(
+                if (e.tipo == TipoErrorComandera.REVOCADO) revocado(e)
+                else _paso.value = PasoActualizacion.Error(
                     if (e.tipo == TipoErrorComandera.OCUPADA) "La caja está ocupada: inténtalo en un momento" else "No se ha podido descargar",
                 )
             } catch (e: Exception) {

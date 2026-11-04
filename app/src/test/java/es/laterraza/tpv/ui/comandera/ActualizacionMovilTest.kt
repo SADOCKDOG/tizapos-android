@@ -36,7 +36,8 @@ class ActualizacionMovilTest {
         ocupado: Boolean = false,
         alActualizar: () -> Unit = {},
         alReintentar: () -> Unit = {},
-    ) = compose.setContent { PantallaActualizar(resultado, paso, ocupado, alActualizar, alReintentar) }
+        alCancelar: () -> Unit = {},
+    ) = compose.setContent { PantallaActualizar(resultado, paso, ocupado, alActualizar, alReintentar, alCancelar) }
 
     @Test
     fun `la banda dice que hay versión nueva y responde al toque`() {
@@ -101,13 +102,13 @@ class ActualizacionMovilTest {
 
     @Test
     fun `el diálogo no enseña nada sin paso`() {
-        compose.setContent { DialogoActualizacion(PasoActualizacion.Nada, alCerrar = {}, alReintentar = {}) }
+        compose.setContent { DialogoActualizacion(PasoActualizacion.Nada, alCerrar = {}, alReintentar = {}, alCancelar = {}) }
         compose.onAllNodesWithText(volver).assertCountEquals(0)
     }
 
     @Test
     fun `el diálogo descargando enseña el progreso y que se conserva lo no enviado`() {
-        compose.setContent { DialogoActualizacion(PasoActualizacion.Descargando(0.25f), alCerrar = {}, alReintentar = {}) }
+        compose.setContent { DialogoActualizacion(PasoActualizacion.Descargando(0.25f), alCerrar = {}, alReintentar = {}, alCancelar = {}) }
         compose.onNodeWithText("Descargando…").assertExists()
         compose.onNodeWithText(conservado).assertExists()
         compose.onNodeWithText(volver).assertExists()
@@ -115,13 +116,13 @@ class ActualizacionMovilTest {
 
     @Test
     fun `el diálogo pidiendo permiso explica qué activar`() {
-        compose.setContent { DialogoActualizacion(PasoActualizacion.PidiendoPermiso, alCerrar = {}, alReintentar = {}) }
+        compose.setContent { DialogoActualizacion(PasoActualizacion.PidiendoPermiso, alCerrar = {}, alReintentar = {}, alCancelar = {}) }
         compose.onNodeWithText("Activa “Permitir de esta fuente” y vuelve").assertExists()
     }
 
     @Test
     fun `el diálogo instalando manda seguir los pasos de Android`() {
-        compose.setContent { DialogoActualizacion(PasoActualizacion.Instalando, alCerrar = {}, alReintentar = {}) }
+        compose.setContent { DialogoActualizacion(PasoActualizacion.Instalando, alCerrar = {}, alReintentar = {}, alCancelar = {}) }
         compose.onNodeWithText("Sigue los pasos de Android. Cuando termine, vuelve a abrir la app").assertExists()
     }
 
@@ -130,12 +131,34 @@ class ActualizacionMovilTest {
         var reintentos = 0
         var cierres = 0
         compose.setContent {
-            DialogoActualizacion(PasoActualizacion.Error("La descarga no es correcta"), alCerrar = { cierres++ }, alReintentar = { reintentos++ })
+            DialogoActualizacion(PasoActualizacion.Error("La descarga no es correcta"), alCerrar = { cierres++ }, alReintentar = { reintentos++ }, alCancelar = {})
         }
         compose.onNodeWithText("La descarga no es correcta").assertExists()
         compose.onNodeWithText("Reintentar").performClick()
         compose.onNodeWithText("Cerrar").performClick()
         assertEquals(1, reintentos)
         assertEquals(1, cierres)
+    }
+
+    @Test
+    fun `instalando en la pantalla completa ofrece cancelar`() {
+        var cancelados = 0
+        pantalla(ResultadoVersion.ACTUALIZAR_MOVIL, PasoActualizacion.Instalando, alCancelar = { cancelados++ })
+        compose.onNodeWithText("Cancelar").performClick()
+        assertEquals(1, cancelados)
+    }
+
+    @Test
+    fun `instalando en el diálogo ofrece cancelar`() {
+        var cancelados = 0
+        compose.setContent { DialogoActualizacion(PasoActualizacion.Instalando, alCerrar = {}, alReintentar = {}, alCancelar = { cancelados++ }) }
+        compose.onNodeWithText("Cancelar").performClick()
+        assertEquals(1, cancelados)
+    }
+
+    @Test
+    fun `fuera de instalando no hay cancelar`() {
+        pantalla(ResultadoVersion.ACTUALIZAR_MOVIL, PasoActualizacion.Descargando(0.1f))
+        compose.onAllNodesWithText("Cancelar").assertCountEquals(0)
     }
 }

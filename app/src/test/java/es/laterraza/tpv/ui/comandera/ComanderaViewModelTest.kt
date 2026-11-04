@@ -475,6 +475,35 @@ class ComanderaViewModelTest {
     }
 
     @Test
+    fun `un móvil revocado fuera de la Sala (pantalla de actualizar) vuelve a emparejar y olvida`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        servicio.emparejado = true
+        val v = ComanderaViewModel(servicio, "Xiaomi", io = UnconfinedTestDispatcher(programador), alOlvidar = { olvidados++ })
+        v.movilRevocado(ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja"))
+        assertEquals(PasoComandera.Emparejar, v.paso.value)
+        assertEquals(1, olvidados)
+        assertTrue(servicio.olvidado)
+        assertEquals("Este móvil se ha dado de baja", v.mensaje.value)
+    }
+
+    @Test
+    fun `movilRevocado desde Inicio vuelve a emparejar`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        val v = enInicio { olvidados++ }
+        v.movilRevocado(ErrorComandera(TipoErrorComandera.REVOCADO, "Este móvil se ha dado de baja"))
+        assertEquals(PasoComandera.Emparejar, v.paso.value)
+        assertEquals(1, olvidados)
+    }
+
+    @Test
+    fun `movilRevocado sin emparejar no hace nada`() = runTest(UnconfinedTestDispatcher(programador)) {
+        var olvidados = 0
+        val v = ComanderaViewModel(servicio, "Xiaomi", io = UnconfinedTestDispatcher(programador), alOlvidar = { olvidados++ })
+        v.movilRevocado(ErrorComandera(TipoErrorComandera.REVOCADO, "x"))
+        assertEquals(0, olvidados)
+    }
+
+    @Test
     fun `emparejar de nuevo también olvida los borradores`() = runTest(UnconfinedTestDispatcher(programador)) {
         var olvidados = 0
         servicio.emparejado = true
