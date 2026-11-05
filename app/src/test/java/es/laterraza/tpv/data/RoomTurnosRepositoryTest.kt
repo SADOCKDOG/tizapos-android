@@ -2,6 +2,8 @@ package es.laterraza.tpv.data
 
 import android.app.Application
 import es.laterraza.tpv.application.FakeReloj
+import es.laterraza.tpv.data.db.CashCountEntity
+import es.laterraza.tpv.data.db.CashShiftEntity
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
@@ -17,6 +19,7 @@ import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.caja.Turno
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.esperaError
@@ -61,9 +64,12 @@ class RoomTurnosRepositoryTest {
         fondo = Cents(15000), fondoEsperado = Cents(20000), motivoFondo = "Faltaba cambio", cerrado = null,
     )
 
+    // Fondo 15000 + ventas en efectivo 300 + entradas 2000 - salidas 500.
+    private val esperado = Cents(16800)
+
     private fun cierre(numeroZ: Int, recuento: Recuento = Recuento.dePiezas(mapOf(10000L to 1, 5000L to 1))) = Cierre(
         ts = 9_000, porId = "emp-encargado", recuento = recuento,
-        esperado = Cents(16000), descuadre = recuento.total - Cents(16000),
+        esperado = esperado, descuadre = recuento.total - esperado,
         motivo = MotivoDescuadre.ERROR_AL_CONTAR, nota = null, numeroZ = numeroZ,
     )
 
@@ -75,13 +81,22 @@ class RoomTurnosRepositoryTest {
         porFamilia = emptyList(), porZona = emptyList(),
         invitaciones = 0 to Cents.ZERO, anulaciones = 0 to Cents.ZERO, aperturasCajon = emptyList(),
         movimientos = movimientos,
-        arqueo = Arqueo(turno.fondo, Cents(800), Cents(2000), Cents(500)),
+        arqueo = Arqueo(turno.fondo, Cents(300), Cents(2000), Cents(500)),
     )
 
     private fun json(r: ResumenCaja) = Json.encodeToString(ResumenCaja.serializer(), r)
 
     private fun movimiento(id: String, turnoId: String, motivo: MotivoMovimiento, importe: Long, nota: String? = null) =
         Movimiento(id, turnoId, 2_000, motivo, Cents(importe), nota, "emp-encargado")
+
+    private suspend fun cobrada(id: String, numero: Long, turnoId: String?, metodo: MetodoPago = MetodoPago.EFECTIVO): Venta {
+        val cuenta = Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(Ejemplos.CANA, cantidad = 2))
+        if (cuentas.cuenta(cuenta.id) == null) cuentas.insertar(cuenta)
+        val pago = if (metodo == MetodoPago.EFECTIVO) Pago.efectivo(cuenta.total(), Cents.of(20)) else Pago(metodo, cuenta.total(), null, null)
+        return Venta.deCuenta(cuenta, id, "T", numero, Ejemplos.T0 + numero, Ejemplos.ACTOR, pago, Ejemplos.ids())
+            .let { v -> v.copy(turnoId = turnoId, lineas = v.lineas.map { it.copy(id = "$id-${it.id}") }) }
+            .also { ventas.registrar(it) }
+    }
 
     @Test
     fun `abrir dos veces da falso la segunda y no deja dos turnos`() = runBlocking<Unit> {
@@ -121,6 +136,12 @@ class RoomTurnosRepositoryTest {
             movimiento("m2", "t1", MotivoMovimiento.PAGO_PROVEEDOR, 500),
         )
         m.forEach { turnos.registrarMovimiento(it) }
+        cobrada("v-efectivo", 1, "t1")
+        cobrada("v-tarjeta", 2, "t1", MetodoPago.TARJETA)
+        cobrada("v-manual", 3, "t1", MetodoPago.TARJETA_MANUAL)
+        // A cuenta no tiene columna y las de otro turno no cuentan.
+        cobrada("v-cuenta", 4, "t1", MetodoPago.A_CUENTA)
+        cobrada("v-otro-turno", 5, null)
         val c = cierre(1)
         val zJson = json(resumen(t, m))
 
@@ -130,13 +151,13 @@ class RoomTurnosRepositoryTest {
         assertEquals(t.copy(cerrado = c), turnos.turno("t1"))
         assertEquals(zJson, turnos.resumenGuardado("t1"))
         val fila = db.cashShifts().byId("t1")!!
-        assertEquals(800L, fila.cashSalesCents)
-        assertEquals(300L, fila.cardSalesCents)
+        assertEquals(300L, fila.cashSalesCents)
+        assertEquals(600L, fila.cardSalesCents)
         assertEquals(0L, fila.qrSalesCents)
         assertEquals(2000L, fila.cashInCents)
         assertEquals(500L, fila.cashOutCents)
         assertEquals(15000L, fila.countedCents)
-        assertEquals(-1000L, fila.discrepancyCents)
+        assertEquals(-1800L, fila.discrepancyCents)
         assertEquals(
             mapOf(10000L to 1, 5000L to 1),
             db.cashShifts().counts("t1").associate { it.denominationCents to it.quantity },
@@ -216,20 +237,80 @@ class RoomTurnosRepositoryTest {
     @Test
     fun `una venta con turno sale en las ventas del turno y las de otro no`() = runBlocking<Unit> {
         turnos.abrir(turno("t1"))
-        val cuenta = Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(Ejemplos.CANA, cantidad = 2))
-        cuentas.insertar(cuenta)
-        val pago = Pago.efectivo(cuenta.total(), Cents.of(20))
-        fun venta(id: String, numero: Long, turnoId: String?) =
-            Venta.deCuenta(cuenta, id, "T", numero, Ejemplos.T0 + numero, Ejemplos.ACTOR, pago, Ejemplos.ids())
-                .let { v -> v.copy(turnoId = turnoId, lineas = v.lineas.map { it.copy(id = "$id-${it.id}") }) }
-        val conTurno = venta("v1", 1, "t1")
-        val sinTurno = venta("v2", 2, null)
-        ventas.registrar(conTurno)
-        ventas.registrar(sinTurno)
+        val conTurno = cobrada("v1", 1, "t1")
+        cobrada("v2", 2, null)
 
         assertEquals(listOf(conTurno), ventas.ventasDelTurno("t1"))
         assertEquals("t1", ventas.venta("v1")!!.turnoId)
         assertNull(ventas.venta("v2")!!.turnoId)
         assertEquals(emptyList<Venta>(), ventas.ventasDelTurno("otro"))
+    }
+
+    @Test
+    fun `cerrar con un esperado distinto del del Z falla y no escribe nada`() = runBlocking<Unit> {
+        val t = turno("t1")
+        turnos.abrir(t)
+
+        esperaError<IllegalArgumentException> {
+            turnos.cerrar("t1", cierre(1).copy(esperado = Cents(16000), descuadre = Cents(15000) - Cents(16000)), json(resumen(t)))
+        }
+
+        assertEquals(t, turnos.abierto())
+        assertNull(turnos.resumenGuardado("t1"))
+        assertTrue(db.cashShifts().counts("t1").isEmpty())
+    }
+
+    @Test
+    fun `cerrar con un descuadre que no es contado menos esperado falla y no escribe nada`() = runBlocking<Unit> {
+        val t = turno("t1")
+        turnos.abrir(t)
+
+        esperaError<IllegalArgumentException> { turnos.cerrar("t1", cierre(1).copy(descuadre = Cents(0)), json(resumen(t))) }
+
+        assertEquals(t, turnos.abierto())
+        assertNull(turnos.resumenGuardado("t1"))
+        assertTrue(db.cashShifts().counts("t1").isEmpty())
+    }
+
+    @Test
+    fun `un movimiento en un turno cerrado o inexistente falla y no se guarda`() = runBlocking<Unit> {
+        val t = turno("t1")
+        turnos.abrir(t)
+        turnos.cerrar("t1", cierre(1), json(resumen(t)))
+
+        esperaError<IllegalStateException> { turnos.registrarMovimiento(movimiento("m1", "t1", MotivoMovimiento.CAMBIO, 100)) }
+        esperaError<IllegalStateException> { turnos.registrarMovimiento(movimiento("m2", "no-existe", MotivoMovimiento.CAMBIO, 100)) }
+
+        assertEquals(emptyList<Movimiento>(), turnos.movimientos("t1"))
+    }
+
+    @Test
+    fun `un recuento en un turno cerrado o inexistente falla y no se guarda`() = runBlocking<Unit> {
+        val t = turno("t1")
+        turnos.abrir(t)
+        turnos.cerrar("t1", cierre(1, Recuento.deTotal(Cents(15000))), json(resumen(t)))
+
+        esperaError<IllegalStateException> { db.cashShifts().insertCounts(listOf(CashCountEntity("t1", 500, 1))) }
+        esperaError<IllegalStateException> { db.cashShifts().insertCounts(listOf(CashCountEntity("no-existe", 500, 1))) }
+
+        assertTrue(db.cashShifts().counts("t1").isEmpty())
+    }
+
+    @Test
+    fun `un turno anterior a la versión 9 se lee sin fallar`() = runBlocking<Unit> {
+        // 2026-11-05 22:30 en Madrid (21:30 UTC).
+        val abierto = java.time.ZonedDateTime.of(2026, 11, 5, 22, 30, 0, 0, java.time.ZoneId.of("Europe/Madrid")).toInstant().toEpochMilli()
+        db.cashShifts().insert(CashShiftEntity("viejo-cerrado", abierto, abierto + 1000, 15000, 0, 0, 0, 0, 0, 14000, -1000, null))
+        db.cashShifts().insert(CashShiftEntity("viejo-abierto", abierto + 5000, null, 15000, 0, 0, 0, 0, 0, null, null, null))
+
+        val cerrado = turnos.turno("viejo-cerrado")!!
+        assertEquals(LocalDate.parse("2026-11-05"), cerrado.jornada)
+        assertEquals("", cerrado.abiertoPor)
+        assertEquals(
+            Cierre(abierto + 1000, "", Recuento.deTotal(Cents(14000)), Cents(15000), Cents(-1000), null, null, 0),
+            cerrado.cerrado,
+        )
+        assertEquals(listOf("viejo-cerrado"), turnos.observarCerrados().first().map { it.id })
+        assertEquals("viejo-abierto", turnos.abierto()!!.id)
     }
 }

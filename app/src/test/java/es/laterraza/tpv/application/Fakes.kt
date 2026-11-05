@@ -211,7 +211,7 @@ class FakeTurnos : TurnosRepository {
     }
 
     override suspend fun registrarMovimiento(m: Movimiento) {
-        check(guardados.value.any { it.turno.id == m.turnoId }) { "turno que no existe: ${m.turnoId}" }
+        check(guardados.value.any { it.turno.id == m.turnoId && it.turno.cerrado == null }) { "El turno no está abierto" }
         movs += m
     }
 

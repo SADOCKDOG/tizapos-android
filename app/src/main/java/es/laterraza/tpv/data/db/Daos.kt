@@ -5,7 +5,6 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
-import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -131,9 +130,6 @@ interface CashShiftDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(shift: CashShiftEntity)
 
-    @Update
-    suspend fun update(shift: CashShiftEntity)
-
     /**
      * Abre un turno solo si no hay ninguno abierto.
      *
@@ -162,15 +158,35 @@ interface CashShiftDao {
     @Query("SELECT * FROM cash_movements WHERE shift_id = :shiftId ORDER BY ts ASC, id ASC")
     suspend fun movements(shiftId: String): List<CashMovementEntity>
 
+    /** Fila suelta, sin comprobar el turno: solo para [insertMovement]. */
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertMovement(m: CashMovementEntity)
+    suspend fun insertMovementRow(m: CashMovementEntity)
+
+    @Query("SELECT COUNT(*) FROM cash_shifts WHERE id = :id AND closed_ts IS NULL")
+    suspend fun isOpen(id: String): Int
+
+    /** Apunta un movimiento solo en un turno abierto; si está cerrado o no existe, lanza y no escribe nada. */
+    @Transaction
+    suspend fun insertMovement(m: CashMovementEntity) {
+        if (isOpen(m.shiftId) == 0) throw IllegalStateException("El turno no está abierto")
+        insertMovementRow(m)
+    }
 
     @Query("SELECT * FROM cash_counts WHERE shift_id = :shiftId ORDER BY denomination_cents DESC")
     suspend fun counts(shiftId: String): List<CashCountEntity>
 
+    /** Filas sueltas, sin comprobar el turno: solo para [insertCounts]. */
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertCounts(counts: List<CashCountEntity>)
+    suspend fun insertCountRows(counts: List<CashCountEntity>)
 
+    /** Guarda el recuento solo de turnos abiertos; si alguno está cerrado o no existe, lanza y no escribe nada. */
+    @Transaction
+    suspend fun insertCounts(counts: List<CashCountEntity>) {
+        counts.map { it.shiftId }.distinct().forEach { if (isOpen(it) == 0) throw IllegalStateException("El turno no está abierto") }
+        insertCountRows(counts)
+    }
+
+    /** Solo lo llama [closeShift]. */
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertZ(z: ZReportEntity)
 
@@ -231,13 +247,15 @@ interface CashShiftDao {
         counts: List<CashCountEntity>,
         z: ZReportEntity,
     ) {
-        if (byId(id) == null) throw IllegalStateException("El turno no existe")
+        val turno = byId(id) ?: throw IllegalStateException("El turno no existe")
+        if (turno.closedTs != null) throw IllegalStateException("El turno ya está cerrado")
+        // El recuento va antes de la marca de cierre: [insertCounts] solo escribe en turnos abiertos.
+        if (counts.isNotEmpty()) insertCounts(counts)
+        insertZ(z)
         val tocadas = markClosed(
             id, ts, closedBy, cashSales, cardSales, qrSales, cashIn, cashOut, counted, expected, discrepancy, reason, note, zNumber,
         )
         if (tocadas == 0) throw IllegalStateException("El turno ya está cerrado")
-        if (counts.isNotEmpty()) insertCounts(counts)
-        insertZ(z)
     }
 }
 

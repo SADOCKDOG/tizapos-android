@@ -296,4 +296,33 @@ class MigracionTest {
         assertEquals(listOf("06:00"), texto("SELECT value FROM settings WHERE key = 'business_day_start'"))
         db.close()
     }
+
+    @Test
+    fun `de la 8 a la 9 un turno ya cerrado conserva su cierre y las ventas su turno`() {
+        ayudante.createDatabase(nombre, 8).apply {
+            execSQL(
+                "INSERT INTO cash_shifts (id, opened_ts, closed_ts, initial_cents, cash_sales_cents, card_sales_cents, qr_sales_cents, " +
+                    "cash_in_cents, cash_out_cents, counted_cents, discrepancy_cents, notes) " +
+                    "VALUES ('turno-cerrado', 1000, 9000, 15000, 800, 300, 0, 0, 0, 15500, -300, 'nota')",
+            )
+            execSQL(
+                "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, employee_id, device_id, shift_id, fiscal_record_id, sync_state, issuer_id) " +
+                    "VALUES ('venta','T-1',0,'cobrada','serie',1,1636,164,1800,'EMITIDA','e','d','turno-cerrado',NULL,'PENDIENTE',NULL)",
+            )
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 9, true, MIGRACION_8_9)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(
+            listOf("turno-cerrado:9000:15500:-300:nota:::NULL:NULL"),
+            texto(
+                "SELECT id || ':' || closed_ts || ':' || counted_cents || ':' || discrepancy_cents || ':' || notes || ':' || business_date || ':' || " +
+                    "opened_by || ':' || COALESCE(closed_by, 'NULL') || ':' || COALESCE(z_number, 'NULL') FROM cash_shifts",
+            ),
+        )
+        assertEquals(listOf("venta:turno-cerrado"), texto("SELECT id || ':' || shift_id FROM sales"))
+        db.close()
+    }
 }
