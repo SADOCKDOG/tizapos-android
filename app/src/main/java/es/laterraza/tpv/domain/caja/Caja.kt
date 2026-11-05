@@ -24,7 +24,7 @@ fun jornadaDe(ts: Long, horaInicio: LocalTime, zona: ZoneId): LocalDate {
 
 /** Lee la hora de inicio de jornada; si falta o no es válida, las 06:00. */
 fun leerHora(texto: String?): LocalTime =
-    runCatching { LocalTime.parse(texto ?: HORA_INICIO_JORNADA_POR_DEFECTO) }.getOrDefault(LocalTime.of(6, 0))
+    runCatching { LocalTime.parse(texto ?: HORA_INICIO_JORNADA_POR_DEFECTO) }.getOrDefault(LocalTime.parse(HORA_INICIO_JORNADA_POR_DEFECTO))
 
 /** Serializador de [Cents] para guardar el resumen como JSON. */
 object CentsSerializer : KSerializer<Cents> {

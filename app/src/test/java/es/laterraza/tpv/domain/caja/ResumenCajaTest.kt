@@ -37,8 +37,11 @@ class ResumenCajaTest {
     private val entrada = Movimiento("m1", "t1", 2500, MotivoMovimiento.CAMBIO, Cents(2000), null, "emp-1")
     private val salida = Movimiento("m2", "t1", 2600, MotivoMovimiento.PAGO_PROVEEDOR, Cents(5000), null, "emp-1")
 
+    private val anuladas = 3 to Cents(750)
+    private val carta = Cents(400)
+
     private fun resumen(ventas: List<Venta>, movs: List<Movimiento>, cajon: List<Pair<Long, String>> = emptyList()) =
-        resumir(turno, ventas, movs, cajon, familia, zona, hastaTs = 9000)
+        resumir(turno, ventas, movs, cajon, familia, zona, hastaTs = 9000, anulaciones = anuladas, precioDeCarta = { carta })
 
     @Test fun `dos ventas, una invitación, una entrada y una salida`() {
         val r = resumen(listOf(v2, v1), listOf(entrada, salida), listOf(3000L to "Cambio para el vecino"))
@@ -52,23 +55,37 @@ class ResumenCajaTest {
             r.porFamilia,
         )
         assertEquals(listOf(LineaResumen("Barra", 1, Cents(250)), LineaResumen("Interior", 1, Cents(2000))), r.porZona)
-        assertEquals(1 to Cents.ZERO, r.invitaciones)
-        assertEquals(0 to Cents.ZERO, r.anulaciones)
+        assertEquals(1 to Cents(400), r.invitaciones)
+        assertEquals(anuladas, r.anulaciones)
         assertEquals(listOf(3000L to "Cambio para el vecino"), r.aperturasCajon)
         assertEquals(Arqueo(Cents(15000), Cents(2250), Cents(2000), Cents(5000)), r.arqueo)
         assertEquals(Cents(14250), r.arqueo.esperado)
-        // IVA: 22,50 € al 10 % repartidos en dos tickets, sumados ticket a ticket.
-        val base = v1.base + v2.base
-        assertEquals(listOf(Triple(10, base, Cents(2250) - base)), r.iva)
+        // IVA: 22,50 € al 10 %, sumado ticket a ticket (v1: 2000 -> 1818+182; v2: 250 -> 227+23).
+        assertEquals(listOf(Triple(10, Cents(2045), Cents(205))), r.iva)
     }
 
-    @Test fun `las invitaciones y anulaciones externas se reflejan`() {
-        val r = resumir(
-            turno, listOf(v2), emptyList(), emptyList(), familia, zona, 9000,
-            anulaciones = 2 to Cents(600), precioDeCarta = { Cents(400) * 1 },
-        )
-        assertEquals(1 to Cents(400), r.invitaciones)
+    @Test fun `las invitaciones se valoran por unidad a precio de carta`() {
+        val v = venta(4, "c1", 5000, listOf(linea("l6", "copa", 0, 3, invitada = true), linea("l7", "cana", 250)))
+        val r = resumir(turno, listOf(v), emptyList(), emptyList(), familia, zona, 9000, 0 to Cents.ZERO, { Cents(400) })
+        assertEquals(3 to Cents(1200), r.invitaciones)
+    }
+
+    @Test fun `las anulaciones pasadas llegan al resumen`() {
+        val r = resumir(turno, emptyList(), emptyList(), emptyList(), familia, zona, 9000, 2 to Cents(600), { Cents.ZERO })
         assertEquals(2 to Cents(600), r.anulaciones)
+    }
+
+    @Test fun `dos tipos de IVA con valores literales, del mayor al menor`() {
+        val v = venta(5, "c1", 6000, listOf(linea("a", "cana", 1100, 1, iva = 10), linea("b", "plato", 1210, 1, iva = 21)))
+        val r = resumen(listOf(v), emptyList())
+        assertEquals(listOf(Triple(21, Cents(1000), Cents(210)), Triple(10, Cents(1000), Cents(100))), r.iva)
+    }
+
+    @Test fun `por pago sale en el orden del enum`() {
+        val tarjeta = venta(6, "c1", 1500, listOf(linea("l8", "cana", 1000)))
+            .let { it.copy(pago = it.pago.copy(metodo = MetodoPago.TARJETA)) }
+        val r = resumen(listOf(tarjeta, v1), emptyList())
+        assertEquals(listOf("Efectivo", "Tarjeta"), r.porPago.map { it.nombre })
     }
 
     @Test fun `solo el efectivo cuenta para el arqueo`() {
@@ -87,6 +104,7 @@ class ResumenCajaTest {
         assertEquals(Cents.ZERO, r.total)
         assertEquals(emptyList<Triple<Int, Cents, Cents>>(), r.iva)
         assertEquals(0 to Cents.ZERO, r.invitaciones)
+        assertEquals(anuladas, r.anulaciones)
         assertEquals(Arqueo(Cents(15000), Cents.ZERO, Cents.ZERO, Cents.ZERO), r.arqueo)
     }
 

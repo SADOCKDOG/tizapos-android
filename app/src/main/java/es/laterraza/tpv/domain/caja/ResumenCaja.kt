@@ -56,8 +56,8 @@ private fun suma(xs: List<Cents>): Cents = xs.fold(Cents.ZERO) { a, c -> a + c }
  * Resume el turno. [ventas] son las cobradas durante el turno y [movimientos] sus entradas y salidas.
  *
  * Una `Venta` solo guarda lo cobrado: no trae las líneas anuladas ni el precio de carta de las
- * invitadas (se guardan con precio 0). Por eso [anulaciones] y [precioDeCarta] vienen de fuera;
- * por defecto, sin anulaciones y con las invitaciones a su precio guardado (0).
+ * invitadas (se guardan con precio 0). Por eso [anulaciones] y [precioDeCarta] (precio unitario de
+ * carta de la línea) vienen de fuera y son obligatorios: así no puede salir un Z con ceros silenciosos.
  */
 fun resumir(
     turno: Turno,
@@ -67,8 +67,8 @@ fun resumir(
     familiaDe: (productoId: String) -> String,
     zonaDe: (cuentaId: String) -> String,
     hastaTs: Long,
-    anulaciones: Pair<Int, Cents> = 0 to Cents.ZERO,
-    precioDeCarta: (LineaVenta) -> Cents = { it.precioUnitario },
+    anulaciones: Pair<Int, Cents>,
+    precioDeCarta: (LineaVenta) -> Cents,
 ): ResumenCaja {
     val ordenadas = ventas.sortedWith(compareBy({ it.ts }, { it.numero }))
 
@@ -79,6 +79,7 @@ fun resumir(
         .sortedByDescending { it.first }
 
     val porPago = ordenadas.groupBy { it.pago.metodo }
+        .toSortedMap()
         .map { (m, vs) -> LineaResumen(textoDePago(m), vs.size, suma(vs.map { it.total })) }
 
     val porFamilia = ordenadas
