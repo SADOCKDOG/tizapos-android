@@ -68,18 +68,19 @@ class ActualizacionViewModelTest {
     }
 
     private class Instalador : InstaladorApk {
-        var permiso = true
-        var pedidos = 0
-        var instalaciones = 0
-        var recibido: ByteArray? = null
+        // Los lee el hilo de la prueba mientras los escribe otro: volátiles, y `recibido` se asigna antes de contar.
+        @Volatile var permiso = true
+        @Volatile var pedidos = 0
+        @Volatile var instalaciones = 0
+        @Volatile var recibido: ByteArray? = null
         var resultado = ResultadoInstalacion.CANCELADA
         var error: Throwable? = null
         var espera: CompletableDeferred<Unit>? = null
         override fun puedeInstalar() = permiso
         override fun pedirPermiso() { pedidos++ }
         override suspend fun instalar(apk: File): ResultadoInstalacion {
-            instalaciones++
             recibido = apk.readBytes()
+            instalaciones++
             error?.let { throw it }
             espera?.await()
             return resultado

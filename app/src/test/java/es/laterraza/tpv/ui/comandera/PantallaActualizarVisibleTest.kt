@@ -50,6 +50,23 @@ class PantallaActualizarVisibleTest {
     }
 
     @Test
+    fun `se comprueba al llegar a Cargando, al PIN y a Inicio desde otra clase de paso`() {
+        for (nuevo in emparejados) for (anterior in sinEmparejar + emparejados) {
+            val distinta = anterior::class != nuevo::class
+            assertEquals("$anterior -> $nuevo", distinta, debeComprobarAlCambiarDePaso(anterior, nuevo))
+        }
+    }
+
+    @Test
+    fun `no se comprueba en cada tecla del PIN ni al llegar a un paso sin emparejar`() {
+        val vacio = PasoComandera.QuienEres(empleados = emptyList(), elegido = null)
+        assertFalse(debeComprobarAlCambiarDePaso(vacio, vacio.copy(pin = "12")))
+        for (nuevo in sinEmparejar) for (anterior in emparejados + sinEmparejar) {
+            assertFalse("$anterior -> $nuevo", debeComprobarAlCambiarDePaso(anterior, nuevo))
+        }
+    }
+
+    @Test
     fun `el envío en camino es la cuenta ocupada o enviando`() {
         assertFalse(envioEnCamino(false, EstadoEnvio.Nada))
         assertFalse(envioEnCamino(false, EstadoEnvio.Enviada))

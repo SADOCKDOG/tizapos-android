@@ -83,7 +83,13 @@ fun ComanderaRaiz(
     val versionR by actualizacion.resultado.collectAsStateWithLifecycle()
     val pasoAct by actualizacion.paso.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { actualizacion.comprobar() }
-    LaunchedEffect(p is PasoComandera.Inicio) { if (p is PasoComandera.Inicio) actualizacion.comprobar() }
+    // También al llegar al PIN o a la carga (p. ej. tras reiniciar la caja): con un protocolo incompatible el PIN
+    // podría fallar y la pantalla de actualizar no saldría nunca. Solo al cambiar de clase de paso, no en cada tecla.
+    var pasoAnterior by remember { mutableStateOf<PasoComandera>(p) }
+    LaunchedEffect(p::class) {
+        if (debeComprobarAlCambiarDePaso(pasoAnterior, p)) actualizacion.comprobar()
+        pasoAnterior = p
+    }
     // Al volver de Ajustes con el permiso de instalar, sigue por donde iba.
     LifecycleResumeEffect(Unit) {
         actualizacion.alVolverDeAjustes()
@@ -139,6 +145,11 @@ internal fun estaEmparejado(paso: PasoComandera): Boolean = when (paso) {
     PasoComandera.Emparejar, is PasoComandera.Codigo, is PasoComandera.ConfirmarHuella, is PasoComandera.Esperando -> false
     PasoComandera.Cargando, is PasoComandera.QuienEres, is PasoComandera.Inicio -> true
 }
+
+/** ¿Hay que comprobar la versión al pasar de [anterior] a [nuevo]? Solo al cambiar de clase de paso y llegando a uno emparejado. */
+internal fun debeComprobarAlCambiarDePaso(anterior: PasoComandera, nuevo: PasoComandera): Boolean =
+    anterior::class != nuevo::class &&
+        (nuevo is PasoComandera.Cargando || nuevo is PasoComandera.QuienEres || nuevo is PasoComandera.Inicio)
 
 /** La pantalla completa de actualizar solo sale con una versión incompatible y el móvil emparejado. */
 internal fun muestraPantallaActualizar(paso: PasoComandera, resultado: ResultadoVersion): Boolean = when (resultado) {

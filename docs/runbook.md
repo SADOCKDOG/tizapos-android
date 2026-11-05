@@ -72,18 +72,22 @@ tablet tienen que estar en el **Wi-Fi del bar**.
    (algo como `http://192.168.1.x:8080/laterraza.apk`) y una cuenta atrás de 5 minutos.
 2. En el móvil, leer el QR con la cámara y abrir el enlace. Si no tiene cámara, escribir el
    enlace en el navegador.
-3. El navegador descarga el archivo. Puede avisar de que es de un sitio no seguro o de que
-   «este tipo de archivo puede dañar el dispositivo»: es normal, porque el enlace es de la
-   tablet y no de internet. Aceptar la descarga.
-4. Abrir el archivo descargado y pulsar **Instalar**. Si Android pide permiso para instalar
-   desde el navegador, activarlo y volver.
-5. En **MIUI (Xiaomi)** puede salir además un aviso de seguridad propio, con una cuenta atrás
-   o un botón de «Instalar de todos modos»: hay que aceptarlo para seguir.
-6. Abrir la app, elegir **Comandera** y [emparejarla](#emparejar-una-comandera).
+3. El navegador descarga el archivo y avisa de que puede ser dañino. Es normal: el enlace es de
+   la tablet y no de internet. En el **navegador de Xiaomi** sale «El archivo puede ser dañino…
+   ¿Desea descargar … de todos modos?»: pulsar **Descargar de todos modos**. Si ya se había
+   descargado antes, pregunta «¿Desea descargar el archivo de nuevo?»: aceptar.
+4. Ir a **Descargas** y abrir el archivo. Android pide permitir instalar desde el navegador:
+   activarlo y volver.
+5. Sale **Google Play Protect** con «Se recomienda analizar la aplicación». Pulsar **Más
+   detalles** y luego **Instalar sin analizar**. **No pulsar «Analizar app»**: eso envía el archivo
+   a Google.
+6. Android pregunta «¿Quieres instalar esta aplicación?» (o «actualizar», si ya estaba): pulsar
+   **Instalar**.
+7. Abrir la app, elegir **Comandera** y [emparejarla](#emparejar-una-comandera).
 
-> **Sin probar aún.** Los pasos 3 a 5 (avisos del navegador y de MIUI) son lo que se espera;
-> faltan por probar en el Xiaomi y el texto exacto puede ser otro. Se corregirá tras las pruebas
-> reales.
+**En el emulador, con Chrome**, es parecido: «Es posible que el archivo sea dañino» → **Descargar
+de todos modos**; «Se necesita permiso» → **Ajustes** y permitir esta fuente; Play Protect igual.
+Una instalación nueva pregunta además qué rol tiene la app.
 
 - **Si el enlace no abre**: comprobar que el móvil está en el Wi-Fi del bar y no en datos
   móviles, y que la cuenta atrás no ha llegado a cero (si es así, el diálogo se cierra solo: volver a
@@ -115,16 +119,18 @@ Al pulsar **Actualizar**:
 1. Si hay un envío en camino, no se puede actualizar hasta que acabe: el botón **Actualizar**
    y **Reintentar** están desactivados, y la banda de la Sala dice «espera a que acabe el
    envío». Si quedan líneas sin enviar, se conservan.
-2. La primera vez, Android pide un permiso: **«Permitir de esta fuente»**. Activarlo y volver a
-   la app; sigue sola.
+2. La primera vez, el Xiaomi lleva a **«Instalar aplicaciones desconocidas»**: activar **Autorizar de
+   esta fuente** y volver a la app; sigue sola.
 3. Se descarga (barra de progreso; la pantalla no se apaga). Se comprueba que el archivo es
    el bueno, y si no lo es, se borra y se avisa.
-4. Android pide **confirmar la instalación**. Seguir sus pasos.
-5. **Cuando termine, hay que volver a abrir la app**: Android la cierra al instalar y no la
-   abre sola.
+4. **MIUI muestra un aviso de «Peligro»** con una casilla que hay que marcar y un botón **OK** que
+   se activa tras unos segundos. Marcar y pulsar **OK**. Después sale la confirmación de Android
+   («¿Quieres actualizar esta aplicación?») y Google Play Protect, igual que en la primera
+   instalación: **Más detalles** y **Instalar sin analizar** (no «Analizar app»).
+5. **Al instalar, la app se cierra** y hay que volver a abrirla: Android no la abre sola. Se abre
+   sin pedir el PIN y lo que no estaba enviado sigue ahí.
 
-Se conservan el emparejamiento, el borrador y la caja guardada. Puede que haya que volver a
-poner el PIN, como en cualquier arranque.
+Se conservan el emparejamiento, el borrador y la caja guardada.
 
 **Al terminar una actualización**, la app vuelve a la **Sala**, no a la mesa que estaba abierta.
 Lo que se hubiera pedido sin enviar sigue guardado en el borrador de esa mesa.
@@ -145,8 +151,13 @@ si Android no llega a pedir la confirmación (por ejemplo, si se pulsó Inicio j
 abandona la instalación y se vuelve a donde se estaba, con la misma banda o pantalla. Cancelar
 la confirmación de Android tiene el mismo efecto.
 
-> **Sin probar aún.** MIUI puede enseñar su propio aviso de seguridad al instalar, aparte de la
-> confirmación de Android. Cómo es y qué botones tiene se anotará tras las pruebas en el Xiaomi.
+Probado en el Xiaomi: si se corta el Wi-Fi a mitad de la descarga sale «No se ha podido
+descargar» y el botón **Reintentar**. Si se cancela la confirmación de Android, se vuelve a la
+pantalla de antes. Si el móvil estaba dado de baja y se pulsa **Actualizar**, vuelve a la pantalla
+de emparejar.
+
+El archivo de la app de pruebas (debug) pesa unos 51 MB; el de la versión definitiva (release), unos
+30 MB. Con el Wi-Fi del bar la descarga tarda poco.
 
 ### Publicar una versión nueva
 
