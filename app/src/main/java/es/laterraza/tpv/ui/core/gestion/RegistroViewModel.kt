@@ -77,6 +77,11 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.DISPOSITIVO_CAMBIADO -> "Comandera cambiada"
     TipoEvento.DISPOSITIVO_REVOCADO -> "Comandera revocada"
     TipoEvento.EMPAREJAMIENTO_RECHAZADO -> "Emparejamiento rechazado"
+    TipoEvento.CAJA_ABIERTA -> "Caja abierta"
+    TipoEvento.MOVIMIENTO_CAJA -> "Movimiento de caja"
+    TipoEvento.INFORME_X -> "Informe X"
+    TipoEvento.CAJA_CERRADA -> "Caja cerrada"
+    TipoEvento.CIERRE_REIMPRESO -> "Cierre reimpreso"
     else -> tipo
 }
 

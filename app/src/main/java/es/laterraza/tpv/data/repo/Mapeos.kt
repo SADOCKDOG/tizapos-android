@@ -228,8 +228,7 @@ internal fun Venta.aEntidad() = SaleEntity(
     status = SaleStatus.COMPLETED.value,
     employeeId = empleadoId,
     deviceId = dispositivoId,
-    // Los turnos de caja llegan en la fase 4.
-    shiftId = null,
+    shiftId = turnoId,
     fiscalRecordId = null,
     syncState = SyncState.PENDING.value,
     issuerId = emisorId,
@@ -298,6 +297,7 @@ internal fun SaleEntity.aDominio(lineas: List<SaleLineEntity>, pagos: List<SaleP
     lineas = lineas.map { it.aDominio() },
     pago = pagos.first().aDominio(),
     emisorId = issuerId,
+    turnoId = shiftId,
 )
 
 internal fun Emisor.aEntidad() = IssuerVersionEntity(

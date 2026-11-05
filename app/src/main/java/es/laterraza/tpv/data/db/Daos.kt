@@ -147,6 +147,98 @@ interface CashShiftDao {
         insert(shift)
         return true
     }
+
+    /** El turno abierto ahora mismo (no observable). */
+    @Query("SELECT * FROM cash_shifts WHERE closed_ts IS NULL ORDER BY opened_ts DESC LIMIT 1")
+    suspend fun openNow(): CashShiftEntity?
+
+    @Query("SELECT * FROM cash_shifts WHERE id = :id")
+    suspend fun byId(id: String): CashShiftEntity?
+
+    /** Los cerrados, del más reciente al más antiguo. */
+    @Query("SELECT * FROM cash_shifts WHERE closed_ts IS NOT NULL ORDER BY closed_ts DESC, opened_ts DESC LIMIT :limit")
+    fun observeClosed(limit: Int): Flow<List<CashShiftEntity>>
+
+    @Query("SELECT * FROM cash_movements WHERE shift_id = :shiftId ORDER BY ts ASC, id ASC")
+    suspend fun movements(shiftId: String): List<CashMovementEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertMovement(m: CashMovementEntity)
+
+    @Query("SELECT * FROM cash_counts WHERE shift_id = :shiftId ORDER BY denomination_cents DESC")
+    suspend fun counts(shiftId: String): List<CashCountEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertCounts(counts: List<CashCountEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertZ(z: ZReportEntity)
+
+    @Query("SELECT content_json FROM z_reports WHERE shift_id = :shiftId")
+    suspend fun zContent(shiftId: String): String?
+
+    @Query("SELECT MAX(number) FROM z_reports")
+    suspend fun maxZ(): Int?
+
+    /**
+     * Cierra el turno solo si sigue abierto (`closed_ts IS NULL`). Devuelve las filas tocadas:
+     * 0 si ya estaba cerrado o no existe. Un turno cerrado no se vuelve a escribir.
+     */
+    @Query(
+        "UPDATE cash_shifts SET closed_ts = :ts, closed_by = :closedBy, cash_sales_cents = :cashSales, card_sales_cents = :cardSales, " +
+            "qr_sales_cents = :qrSales, cash_in_cents = :cashIn, cash_out_cents = :cashOut, counted_cents = :counted, " +
+            "expected_cents = :expected, discrepancy_cents = :discrepancy, discrepancy_reason = :reason, discrepancy_note = :note, " +
+            "z_number = :zNumber WHERE id = :id AND closed_ts IS NULL",
+    )
+    suspend fun markClosed(
+        id: String,
+        ts: Long,
+        closedBy: String,
+        cashSales: Long,
+        cardSales: Long,
+        qrSales: Long,
+        cashIn: Long,
+        cashOut: Long,
+        counted: Long,
+        expected: Long,
+        discrepancy: Long,
+        reason: String?,
+        note: String?,
+        zNumber: Int,
+    ): Int
+
+    /**
+     * Cierre atómico: turno, recuento y Z, todo o nada. Si el turno ya estaba cerrado lanza
+     * [IllegalStateException] y no escribe nada; si falla cualquier insert (por ejemplo un Z repetido),
+     * la transacción deshace también la marca de cierre.
+     */
+    @Transaction
+    suspend fun closeShift(
+        id: String,
+        ts: Long,
+        closedBy: String,
+        cashSales: Long,
+        cardSales: Long,
+        qrSales: Long,
+        cashIn: Long,
+        cashOut: Long,
+        counted: Long,
+        expected: Long,
+        discrepancy: Long,
+        reason: String?,
+        note: String?,
+        zNumber: Int,
+        counts: List<CashCountEntity>,
+        z: ZReportEntity,
+    ) {
+        if (byId(id) == null) throw IllegalStateException("El turno no existe")
+        val tocadas = markClosed(
+            id, ts, closedBy, cashSales, cardSales, qrSales, cashIn, cashOut, counted, expected, discrepancy, reason, note, zNumber,
+        )
+        if (tocadas == 0) throw IllegalStateException("El turno ya está cerrado")
+        if (counts.isNotEmpty()) insertCounts(counts)
+        insertZ(z)
+    }
 }
 
 /**

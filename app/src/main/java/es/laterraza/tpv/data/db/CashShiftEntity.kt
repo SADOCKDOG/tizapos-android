@@ -20,7 +20,11 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "cash_shifts",
-    indices = [Index(value = ["opened_ts"])],
+    indices = [
+        Index(value = ["opened_ts"]),
+        // El Z es correlativo y no se repite; los turnos sin cerrar (nulo) no cuentan.
+        Index(value = ["z_number"], unique = true),
+    ],
 )
 data class CashShiftEntity(
     @PrimaryKey
@@ -65,4 +69,38 @@ data class CashShiftEntity(
 
     @ColumnInfo(name = "notes")
     val notes: String?,
+
+    // --- Versión 9: turno y arqueo (fase 4). Las columnas de totales de arriba guardan la foto del cierre. ---
+
+    /** Jornada de negocio (ISO, `2026-11-05`); vacía en los turnos anteriores a la versión 9. */
+    @ColumnInfo(name = "business_date", defaultValue = "''")
+    val businessDate: String = "",
+
+    @ColumnInfo(name = "opened_by", defaultValue = "''")
+    val openedBy: String = "",
+
+    @ColumnInfo(name = "closed_by")
+    val closedBy: String? = null,
+
+    /** El fondo fijo que tocaba al abrir, si el contado fue otro. */
+    @ColumnInfo(name = "expected_float_cents")
+    val expectedFloatCents: Long? = null,
+
+    @ColumnInfo(name = "float_reason")
+    val floatReason: String? = null,
+
+    /** Lo que debía haber al cerrar: fondo + ventas en efectivo + entradas - salidas. */
+    @ColumnInfo(name = "expected_cents")
+    val expectedCents: Long? = null,
+
+    /** Nombre del `MotivoDescuadre`. */
+    @ColumnInfo(name = "discrepancy_reason")
+    val discrepancyReason: String? = null,
+
+    @ColumnInfo(name = "discrepancy_note")
+    val discrepancyNote: String? = null,
+
+    /** Número correlativo del Z; nulo mientras el turno está abierto. */
+    @ColumnInfo(name = "z_number")
+    val zNumber: Int? = null,
 )

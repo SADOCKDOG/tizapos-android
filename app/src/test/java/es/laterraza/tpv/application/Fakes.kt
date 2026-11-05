@@ -1,6 +1,10 @@
 package es.laterraza.tpv.application
 
 import es.laterraza.tpv.application.carta.Disponibles
+import es.laterraza.tpv.application.caja.TurnosRepository
+import es.laterraza.tpv.domain.caja.Cierre
+import es.laterraza.tpv.domain.caja.Movimiento
+import es.laterraza.tpv.domain.caja.Turno
 import es.laterraza.tpv.application.impresion.AbrirCajon
 import es.laterraza.tpv.application.impresion.ConsultarSinImprimir
 import es.laterraza.tpv.application.impresion.Reimprimir
@@ -185,6 +189,52 @@ class FakeVentas : SaleRepository {
 
     override suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta> =
         ventas.values.filter { it.ts >= desde && it.ts < hasta }.sortedByDescending { it.ts }
+
+    override suspend fun ventasDelTurno(turnoId: String): List<Venta> =
+        ventas.values.filter { it.turnoId == turnoId }.sortedWith(compareBy({ it.ts }, { it.numero }))
+}
+
+/** Turnos en memoria con el mismo contrato que `RoomTurnosRepository`. */
+class FakeTurnos : TurnosRepository {
+    private data class Guardado(val turno: Turno, val resumenJson: String? = null)
+
+    private val guardados = MutableStateFlow<List<Guardado>>(emptyList())
+    private val movs = mutableListOf<Movimiento>()
+
+    override fun observarAbierto(): Flow<Turno?> = guardados.map { l -> l.firstOrNull { it.turno.cerrado == null }?.turno }
+    override suspend fun abierto(): Turno? = guardados.value.firstOrNull { it.turno.cerrado == null }?.turno
+
+    override suspend fun abrir(turno: Turno): Boolean {
+        if (abierto() != null) return false
+        guardados.value = guardados.value + Guardado(turno)
+        return true
+    }
+
+    override suspend fun registrarMovimiento(m: Movimiento) {
+        check(guardados.value.any { it.turno.id == m.turnoId }) { "turno que no existe: ${m.turnoId}" }
+        movs += m
+    }
+
+    override suspend fun movimientos(turnoId: String): List<Movimiento> =
+        movs.filter { it.turnoId == turnoId }.sortedWith(compareBy({ it.ts }, { it.id }))
+
+    override suspend fun cerrar(turnoId: String, cierre: Cierre, resumenJson: String) {
+        val g = guardados.value.firstOrNull { it.turno.id == turnoId } ?: throw IllegalStateException("El turno no existe")
+        if (g.turno.cerrado != null) throw IllegalStateException("El turno ya está cerrado")
+        check(guardados.value.none { it.turno.cerrado?.numeroZ == cierre.numeroZ }) { "Z repetido: ${cierre.numeroZ}" }
+        guardados.value = guardados.value.map { if (it.turno.id == turnoId) Guardado(it.turno.copy(cerrado = cierre), resumenJson) else it }
+    }
+
+    override suspend fun siguienteNumeroZ(): Int = (guardados.value.mapNotNull { it.turno.cerrado?.numeroZ }.maxOrNull() ?: 0) + 1
+    override suspend fun turno(id: String): Turno? = guardados.value.firstOrNull { it.turno.id == id }?.turno
+
+    override fun observarCerrados(limite: Int): Flow<List<Turno>> = guardados.map { l ->
+        l.map { it.turno }.filter { it.cerrado != null }
+            .sortedWith(compareByDescending<Turno> { it.cerrado!!.ts }.thenByDescending { it.abiertoTs })
+            .take(limite)
+    }
+
+    override suspend fun resumenGuardado(turnoId: String): String? = guardados.value.firstOrNull { it.turno.id == turnoId }?.resumenJson
 }
 
 class FakeEmisores : EmisorRepository {
@@ -544,6 +594,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val ids = FakeIds()
     val cuentas = FakeCuentas(catalogo)
     val ventas = FakeVentas()
+    val turnos = FakeTurnos()
     val auditoria = FakeAuditoria()
     val actor = Ejemplos.ACTOR
     val zona: ZoneId = ZoneId.of("Europe/Madrid")

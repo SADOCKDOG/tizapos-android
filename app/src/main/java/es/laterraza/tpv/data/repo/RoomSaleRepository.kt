@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.data.db.OutboxEntity
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.SaleStatus
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.venta.Venta
 import javax.inject.Inject
@@ -48,6 +49,10 @@ class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : Sale
 
     override suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta> = db.withTransaction {
         dao.salesBetween(desde, hasta).map { it.aDominio(dao.linesOf(it.id), dao.paymentsOf(it.id)) }
+    }
+
+    override suspend fun ventasDelTurno(turnoId: String): List<Venta> = db.withTransaction {
+        dao.salesOfShift(turnoId, SaleStatus.COMPLETED.value).map { it.aDominio(dao.linesOf(it.id), dao.paymentsOf(it.id)) }
     }
 
     /**

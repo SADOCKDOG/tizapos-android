@@ -101,6 +101,9 @@ interface SaleRepository {
 
     /** Las ventas con `desde <= ts < hasta`, de la más reciente a la más antigua. */
     suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta>
+
+    /** Las ventas completadas del turno, de la más antigua a la más reciente. */
+    suspend fun ventasDelTurno(turnoId: String): List<Venta>
 }
 
 /** Versiones de los datos fiscales del bar; nunca se cambian ni se borran. */
@@ -135,6 +138,11 @@ data class EventoAuditoria(
 )
 
 object TipoEvento {
+    const val CAJA_ABIERTA = "SHIFT_OPENED"
+    const val MOVIMIENTO_CAJA = "CASH_MOVEMENT"
+    const val INFORME_X = "X_REPORT"
+    const val CAJA_CERRADA = "SHIFT_CLOSED"
+    const val CIERRE_REIMPRESO = "Z_REPRINTED"
     const val LINEA_ANULADA = "LINEA_ANULADA"
     const val CUENTA_ANULADA = "CUENTA_ANULADA"
     const val INVITACION = "INVITACION"
@@ -213,6 +221,7 @@ object TipoEntidad {
     const val VENTA = "sale"
     const val EMPLEADO = "employee"
     const val DISPOSITIVO = "device"
+    const val TURNO = "cash_shift"
 }
 
 interface CalendarioRepository {
@@ -245,6 +254,12 @@ object Ajuste {
 
     /** Id de la impresora de caja: ticket, precuenta y cajón (§4). Null hasta dar de alta la primera. */
     const val IMPRESORA_CAJA = "receipt_printer_id"
+
+    /** Fondo fijo de la caja, en céntimos. */
+    const val FONDO_FIJO_CENTS = "cash_float_cents"
+
+    /** Hora de inicio de la jornada de negocio (`HH:mm`); por defecto las 06:00. */
+    const val INICIO_JORNADA = "business_day_start"
 }
 
 data class FamiliaGestion(val familia: Familia, val activa: Boolean)

@@ -11,6 +11,7 @@ import es.laterraza.tpv.data.db.MIGRACION_4_5
 import es.laterraza.tpv.data.db.MIGRACION_5_6
 import es.laterraza.tpv.data.db.MIGRACION_6_7
 import es.laterraza.tpv.data.db.MIGRACION_7_8
+import es.laterraza.tpv.data.db.MIGRACION_8_9
 import es.laterraza.tpv.data.db.PosDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -259,6 +260,40 @@ class MigracionTest {
         fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
         assertEquals(listOf("emp-encargado:Encargado"), texto("SELECT id || ':' || name FROM employees"))
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM devices"))
+        db.close()
+    }
+
+    @Test
+    fun `de la 8 a la 9 añade la caja y no toca las ventas`() {
+        ayudante.createDatabase(nombre, 8).apply {
+            execSQL(
+                "INSERT INTO cash_shifts (id, opened_ts, closed_ts, initial_cents, cash_sales_cents, card_sales_cents, qr_sales_cents, " +
+                    "cash_in_cents, cash_out_cents, counted_cents, discrepancy_cents, notes) " +
+                    "VALUES ('turno-viejo', 1000, NULL, 15000, 0, 0, 0, 0, 0, NULL, NULL, NULL)",
+            )
+            execSQL(
+                "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, employee_id, device_id, shift_id, fiscal_record_id, sync_state, issuer_id) " +
+                    "VALUES ('venta','T-1',0,'cobrada','serie',1,1636,164,1800,'EMITIDA','e','d',NULL,NULL,'PENDIENTE',NULL)",
+            )
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 9, true, MIGRACION_8_9)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(listOf("venta:NULL:1800"), texto("SELECT id || ':' || COALESCE(shift_id, 'NULL') || ':' || total_cents FROM sales"))
+        assertEquals(
+            listOf("turno-viejo:15000:::NULL:NULL:NULL:NULL:NULL:NULL:NULL"),
+            texto(
+                "SELECT id || ':' || initial_cents || ':' || business_date || ':' || opened_by || ':' || COALESCE(closed_by, 'NULL') || ':' || " +
+                    "COALESCE(expected_float_cents, 'NULL') || ':' || COALESCE(float_reason, 'NULL') || ':' || COALESCE(expected_cents, 'NULL') || ':' || " +
+                    "COALESCE(discrepancy_reason, 'NULL') || ':' || COALESCE(discrepancy_note, 'NULL') || ':' || COALESCE(z_number, 'NULL') FROM cash_shifts",
+            ),
+        )
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM cash_movements"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM cash_counts"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM z_reports"))
+        assertEquals(listOf("06:00"), texto("SELECT value FROM settings WHERE key = 'business_day_start'"))
         db.close()
     }
 }
