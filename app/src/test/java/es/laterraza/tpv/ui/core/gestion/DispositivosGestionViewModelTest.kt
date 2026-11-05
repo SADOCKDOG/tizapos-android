@@ -13,10 +13,18 @@ import es.laterraza.tpv.application.personal.ConsultarDispositivos
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
 import es.laterraza.tpv.application.personal.RenombrarDispositivo
 import es.laterraza.tpv.application.personal.RevocarDispositivo
+import es.laterraza.tpv.data.lan.PUERTO_REPARTO
+import es.laterraza.tpv.data.lan.Reparto
+import es.laterraza.tpv.data.lan.VENTANA_REPARTO_MS
 import es.laterraza.tpv.domain.lan.DatosQr
 import es.laterraza.tpv.ui.core.ReglaMain
+import java.net.BindException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +33,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DispositivosGestionViewModelTest {
 
     @get:Rule
@@ -36,6 +45,22 @@ class DispositivosGestionViewModelTest {
         override val estado: StateFlow<EstadoServidor> = MutableStateFlow(EstadoServidor.Parado)
         override fun direccion() = direccion
     }
+
+    private class RepartoFalso : Reparto {
+        var abiertas = 0
+        var cerradas = 0
+        var fallo: Throwable? = null
+        override fun abrir() {
+            fallo?.let { throw it }
+            abiertas++
+        }
+        override fun cerrar() {
+            cerradas++
+        }
+    }
+
+    private val reparto = RepartoFalso()
+    private var ip: String? = "192.168.1.50"
 
     private val e = Escenario().also { it.sesion.abrir() }
     private val servidor = Servidor(DireccionServidor("192.168.1.10", 8443, huella))
@@ -51,6 +76,7 @@ class DispositivosGestionViewModelTest {
         e.emparejamientos,
         servidor,
         e.reloj,
+        CasosReparto(reparto, { ip }, Dispatchers.Unconfined),
     )
     private val vm by lazy { DispositivosGestionViewModel(casos) }
     private val pedir by lazy { PedirEmparejamiento(e.emparejamientos, e.ids, e.reloj) }
@@ -172,5 +198,86 @@ class DispositivosGestionViewModelTest {
         assertEquals("192.168.1.10:8443", qr.direccion)
         assertTrue(Regex("([0-9A-F]{4}-){3}[0-9A-F]{4}").matches(qr.huella))
         assertFalse(qr.toString().contains("K7M4"))
+    }
+
+    @Test
+    fun `abrir enseña el enlace con el puerto`() = runTest {
+        vm.abrirReparto()
+        val r = vm.estado.value.reparto as RepartoMostrado.Abierto
+        assertEquals("http://192.168.1.50:$PUERTO_REPARTO/laterraza.apk", r.enlace)
+        assertEquals(e.reloj.ahora() + VENTANA_REPARTO_MS, r.expiraTs)
+        assertEquals(1, reparto.abiertas)
+    }
+
+    @Test
+    fun `a los 5 minutos se cierra`() = runTest {
+        vm.abrirReparto()
+        advanceTimeBy(VENTANA_REPARTO_MS - 1)
+        runCurrent()
+        assertEquals(0, reparto.cerradas)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(1, reparto.cerradas)
+        assertNull(vm.estado.value.reparto)
+    }
+
+    @Test
+    fun `sin red explica el fallo y no abre`() = runTest {
+        ip = null
+        vm.abrirReparto()
+        assertEquals(RepartoMostrado.Fallo("La tablet no tiene red: revisa el Wi-Fi"), vm.estado.value.reparto)
+        assertEquals(0, reparto.abiertas)
+    }
+
+    @Test
+    fun `puerto ocupado explica el fallo`() = runTest {
+        reparto.fallo = BindException("Address already in use")
+        vm.abrirReparto()
+        assertEquals(
+            RepartoMostrado.Fallo("No se ha podido abrir: reinicia la app e inténtalo otra vez"),
+            vm.estado.value.reparto,
+        )
+    }
+
+    @Test
+    fun `cerrar a mano cierra el servidor y no deja la caducidad viva`() = runTest {
+        vm.abrirReparto()
+        vm.cerrarReparto()
+        assertEquals(1, reparto.cerradas)
+        assertNull(vm.estado.value.reparto)
+        // Pasado el plazo no se vuelve a cerrar: la corrutina de caducidad se canceló.
+        advanceTimeBy(VENTANA_REPARTO_MS * 2)
+        runCurrent()
+        assertEquals(1, reparto.cerradas)
+    }
+
+    @Test
+    fun `se puede volver a abrir`() = runTest {
+        vm.abrirReparto()
+        vm.cerrarReparto()
+        vm.abrirReparto()
+        assertTrue(vm.estado.value.reparto is RepartoMostrado.Abierto)
+        assertEquals(2, reparto.abiertas)
+        // El plazo de la segunda apertura es el suyo, no el de la primera.
+        advanceTimeBy(VENTANA_REPARTO_MS)
+        runCurrent()
+        assertEquals(2, reparto.cerradas)
+        assertNull(vm.estado.value.reparto)
+    }
+
+    @Test
+    fun `reintentar tras un fallo abre`() = runTest {
+        ip = null
+        vm.abrirReparto()
+        ip = "192.168.1.50"
+        vm.abrirReparto()
+        assertTrue(vm.estado.value.reparto is RepartoMostrado.Abierto)
+    }
+
+    @Test
+    fun `volver a pedir con el reparto abierto no lo reabre`() = runTest {
+        vm.abrirReparto()
+        vm.abrirReparto()
+        assertEquals(1, reparto.abiertas)
     }
 }

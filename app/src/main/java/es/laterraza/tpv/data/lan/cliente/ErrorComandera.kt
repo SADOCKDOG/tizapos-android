@@ -4,6 +4,7 @@ package es.laterraza.tpv.data.lan.cliente
 enum class TipoErrorComandera {
     SIN_CONEXION, CAJA_DISTINTA, REVOCADO, SESION, RECHAZO, MESA_OCUPADA, CUENTA_CERRADA, NO_DISPONIBLE,
     CUENTA_CAMBIADA, PIN, PIN_NECESARIO, BLOQUEADO, PIN_SIN_CREAR, SIN_PERMISO, NO_ENCONTRADO,
+    OCUPADA,
 }
 
 /** [ref]: cuenta abierta (`MESA_OCUPADA`) o línea rechazada (`NO_DISPONIBLE`). [esperaMs]: solo con `BLOQUEADO`. */

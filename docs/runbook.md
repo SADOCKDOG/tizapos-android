@@ -63,10 +63,143 @@ Core, y ya no puede.
 
 ## Comanderas
 
+### Instalar la app en un móvil nuevo
+
+No hace falta ordenador ni tienda de aplicaciones: la tablet reparte la app. El móvil y la
+tablet tienen que estar en el **Wi-Fi del bar**.
+
+1. En la tablet: **Gestión › Dispositivos › Repartir la app**. Sale un QR, el enlace escrito
+   (algo como `http://192.168.1.x:8080/laterraza.apk`) y una cuenta atrás de 5 minutos.
+2. En el móvil, leer el QR con la cámara y abrir el enlace. Si no tiene cámara, escribir el
+   enlace en el navegador.
+3. El navegador descarga el archivo y avisa de que puede ser dañino. Es normal: el enlace es de
+   la tablet y no de internet. En el **navegador de Xiaomi** sale «El archivo puede ser dañino…
+   ¿Desea descargar … de todos modos?»: pulsar **Descargar de todos modos**. Si ya se había
+   descargado antes, pregunta «¿Desea descargar el archivo de nuevo?»: aceptar.
+4. Ir a **Descargas** y abrir el archivo. Android pide permitir instalar desde el navegador:
+   activarlo y volver.
+5. Sale **Google Play Protect** con «Se recomienda analizar la aplicación». Pulsar **Más
+   detalles** y luego **Instalar sin analizar**. **No pulsar «Analizar app»**: eso envía el archivo
+   a Google.
+6. Android pregunta «¿Quieres instalar esta aplicación?» (o «actualizar», si ya estaba): pulsar
+   **Instalar**.
+7. Abrir la app, elegir **Comandera** y [emparejarla](#emparejar-una-comandera).
+
+**En el emulador, con Chrome**, es parecido: «Es posible que el archivo sea dañino» → **Descargar
+de todos modos**; «Se necesita permiso» → **Ajustes** y permitir esta fuente; Play Protect igual.
+Una instalación nueva pregunta además qué rol tiene la app.
+
+- **Si el enlace no abre**: comprobar que el móvil está en el Wi-Fi del bar y no en datos
+  móviles, y que la cuenta atrás no ha llegado a cero (si es así, el diálogo se cierra solo: volver a
+  pulsar **Repartir la app**).
+- Si la pantalla dice que **la tablet no tiene red**, revisar el Wi-Fi de la tablet. Si dice que
+  **no se ha podido abrir**, reiniciar la app de la caja e intentarlo otra vez.
+- El enlace funciona solo mientras la pantalla está abierta, y como mucho 5 minutos. Al
+  salir de ella, se cierra.
+- Si el navegador no deja descargar el archivo de ninguna manera, queda el plan B: pasar el
+  archivo desde la tablet con Quick Share o similar.
+
+### Actualizar un móvil
+
+Cuando la caja tiene una versión más nueva, el móvil se lo dice al abrir la app, al meter el
+PIN y al volver a conectar con la caja. **Nunca se obliga**, salvo que sea incompatible.
+
+- **Banda «Hay una versión nueva: toca para actualizar»** en la Sala. Se puede ignorar y
+  seguir trabajando. Para actualizar: tocarla.
+- **Pantalla «Hay que actualizar»** (versión incompatible con la caja): el móvil no manda
+  órdenes hasta actualizar. **Lo que no se había enviado se conserva.** Pulsar **Actualizar**.
+- **Pantalla «Hay que actualizar la caja»**: la app del móvil es **más nueva** que la de la
+  caja. No hay botón, porque no se puede volver a una versión antigua. **No hay nada que hacer en
+  el móvil**: hay que actualizar la caja (por USB, desde el ordenador; ver [Publicar una versión
+  nueva](#publicar-una-versión-nueva)). En cuanto la caja se reinicia con la versión buena, el
+  móvil lo ve al reconectar y la pantalla desaparece sola. Mientras tanto, comanda en papel.
+
+Al pulsar **Actualizar**:
+
+1. Si hay un envío en camino, no se puede actualizar hasta que acabe: el botón **Actualizar**
+   y **Reintentar** están desactivados, y la banda de la Sala dice «espera a que acabe el
+   envío». Si quedan líneas sin enviar, se conservan.
+2. La primera vez, el Xiaomi lleva a **«Instalar aplicaciones desconocidas»**: activar **Autorizar de
+   esta fuente** y volver a la app; sigue sola.
+3. Se descarga (barra de progreso; la pantalla no se apaga). Se comprueba que el archivo es
+   el bueno, y si no lo es, se borra y se avisa.
+4. **MIUI muestra un aviso de «Peligro»** con una casilla que hay que marcar y un botón **OK** que
+   se activa tras unos segundos. Marcar y pulsar **OK**. Después sale la confirmación de Android
+   («¿Quieres actualizar esta aplicación?») y Google Play Protect, igual que en la primera
+   instalación: **Más detalles** y **Instalar sin analizar** (no «Analizar app»).
+5. **Al instalar, la app se cierra** y hay que volver a abrirla: Android no la abre sola. Se abre
+   sin pedir el PIN y lo que no estaba enviado sigue ahí.
+
+Se conservan el emparejamiento, el borrador y la caja guardada.
+
+**Al terminar una actualización**, la app vuelve a la **Sala**, no a la mesa que estaba abierta.
+Lo que se hubiera pedido sin enviar sigue guardado en el borrador de esa mesa.
+
+Si algo falla:
+
+| Mensaje | Qué hacer |
+|---|---|
+| «No se ha podido descargar» | Comprobar el Wi-Fi y pulsar **Reintentar** |
+| «La caja está ocupada: inténtalo en un momento» | Ya hay 2 móviles descargando; esperar y **Reintentar** |
+| «No hay espacio en el móvil» | Liberar espacio (fotos, descargas) y **Reintentar** |
+| «La descarga no es correcta» | Se ha borrado el archivo; **Reintentar**. Si se repite, avisar |
+| «No se ha podido instalar: avisa al encargado» | Ver [Si Android rechaza la instalación](#si-android-rechaza-la-instalación) |
+| «Este móvil se ha dado de baja» | Estaba revocado: vuelve a la pantalla de emparejar; hay que [emparejarlo de nuevo](#emparejar-una-comandera) |
+
+Mientras Android está instalando (**«Sigue los pasos de Android»**) hay un botón **Cancelar**. Sirve
+si Android no llega a pedir la confirmación (por ejemplo, si se pulsó Inicio justo entonces): se
+abandona la instalación y se vuelve a donde se estaba, con la misma banda o pantalla. Cancelar
+la confirmación de Android tiene el mismo efecto.
+
+Probado en el Xiaomi: si se corta el Wi-Fi a mitad de la descarga sale «No se ha podido
+descargar» y el botón **Reintentar**. Si se cancela la confirmación de Android, se vuelve a la
+pantalla de antes. Si el móvil estaba dado de baja y se pulsa **Actualizar**, vuelve a la pantalla
+de emparejar.
+
+El archivo de la app de pruebas (debug) pesa unos 51 MB; el de la versión definitiva (release), unos
+30 MB. Con el Wi-Fi del bar la descarga tarda poco.
+
+### Publicar una versión nueva
+
+Quien prepara la release (con el ordenador, no en el bar):
+
+1. **Subir siempre `versionCode`** en `app/build.gradle.kts` (y `versionName` si procede). Si no se
+   sube, los móviles no ven la versión nueva y Android rechaza la instalación.
+2. **Subir `PROTOCOLO_LAN` solo si se rompe la compatibilidad** entre móvil y caja
+   (`domain/lan/Versiones.kt`). Añadir rutas no es romperla. Subirlo obliga a todos los móviles a
+   actualizar antes de poder trabajar.
+3. **Instalar la release encima, en la tablet, por USB.** La caja no se actualiza sola. Se instala
+   con la misma firma, sin desinstalar (desinstalar borra la base de datos).
+4. Los móviles la ven **al reconectar con la caja** (al reiniciarse esta). Cada camarero decide
+   cuándo actualizar, salvo que el protocolo haya cambiado.
+
+Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
+
+> **Antes de subir `PROTOCOLO_LAN` por primera vez** (hoy vale 1) hay que resolver dos cosas:
+>
+> - El sondeo de la pantalla «Hay que actualizar» no busca la caja de nuevo: si la caja cambia de
+>   IP, el camarero se queda en la pantalla con «No se ha podido descargar» hasta salir de la app
+>   y volver a abrirla.
+> - La caja no comprueba el protocolo; la protección está solo en el móvil. Los móviles con
+>   `versionCode` 1 no la tienen, así que todos deben haber pasado a la 2 antes de subirlo.
+
+### Si Android rechaza la instalación
+
+El móvil dice «No se ha podido instalar: avisa al encargado». Causas habituales:
+
+| Causa | Qué hacer |
+|---|---|
+| Firma distinta (la app instalada es debug y la nueva release, o al revés) | Instalar la misma variante que ya tiene el móvil. Desinstalar solo en una comandera (no guarda ventas) y volver a [instalarla](#instalar-la-app-en-un-móvil-nuevo) y emparejarla |
+| Versión más antigua que la instalada | No se puede. Subir `versionCode` en la release y repartirla |
+| Permiso de instalar desde esta fuente sin activar | Activarlo en los ajustes del móvil y repetir |
+| Sin espacio en el móvil | Liberar espacio |
+
+**Nunca desinstalar la caja** para salir del paso: ver [Desinstalar y reinstalar](#desinstalar-y-reinstalar).
+
 ### Emparejar una comandera
 
-1. En el móvil nuevo, instalar la app y elegir **Comandera** la primera vez (el
-   rol no se cambia después).
+1. En el móvil nuevo, [instalar la app](#instalar-la-app-en-un-móvil-nuevo) y elegir
+   **Comandera** la primera vez (el rol no se cambia después).
 2. En el Core: **Gestión › Dispositivos › Emparejar comandera**. Poner el nombre del
    móvil (por ejemplo «Móvil Ana»), elegir el empleado por defecto y pulsar
    «Mostrar QR».

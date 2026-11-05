@@ -6,6 +6,12 @@ import es.laterraza.tpv.application.lan.sha256
 import es.laterraza.tpv.data.lan.AlmacenClaveCertificado
 import es.laterraza.tpv.data.lan.casosLanDe
 import es.laterraza.tpv.data.lan.CertificadoLan
+import es.laterraza.tpv.data.lan.DESCARGAS_MAXIMAS
+import es.laterraza.tpv.data.lan.ConfianzaFijada
+import es.laterraza.tpv.data.lan.ErrorDto
+import es.laterraza.tpv.data.lan.FuenteApkDePrueba
+import es.laterraza.tpv.data.lan.JSON_LAN
+import es.laterraza.tpv.data.lan.VersionAppDto
 import es.laterraza.tpv.data.lan.EventoLan
 import es.laterraza.tpv.data.lan.ServidorLan
 import es.laterraza.tpv.data.lan.moduloLan
@@ -14,6 +20,11 @@ import es.laterraza.tpv.domain.personal.Dispositivo
 import java.io.File
 import java.net.ServerSocket
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import java.io.ByteArrayOutputStream
+import java.net.URL
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
 import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -27,6 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -231,6 +243,151 @@ class ClienteLanTest {
         servidor.detener()
         val caida = runCatching { cliente().eventos("token-1", "ses").first() }.exceptionOrNull() as ErrorComandera
         assertEquals(TipoErrorComandera.SIN_CONEXION, caida.tipo)
+    }
+
+    /** Una caja con las rutas que diga [rutas]. */
+    private fun cajaCon(rutas: io.ktor.server.routing.Routing.() -> Unit): Pair<ServidorLan, Int> {
+        val otro = ServerSocket(0).use { it.localPort }
+        val caja = ServidorLan(certificados)
+        caja.arrancar(otro) { routing(rutas) }
+        return caja to otro
+    }
+
+    /** Una caja real con [apk] y el móvil `token-1` emparejado. */
+    private fun cajaConApk(apk: FuenteApkDePrueba): Pair<ServidorLan, Int> {
+        runBlocking { e.dispositivos.insertar(Dispositivo("dev-1", "Móvil", "emp-encargado", Ejemplos.T0), sha256("token-1")) }
+        val otro = ServerSocket(0).use { it.localPort }
+        val caja = ServidorLan(certificados)
+        val casos = casosLanDe(e, apk)
+        caja.arrancar(otro) { moduloLan(casos) }
+        return caja to otro
+    }
+
+    @Test
+    fun `version devuelve lo que dice la caja`() = runTest {
+        val esperada = VersionAppDto(2, "0.2.0", 1, 1024L, "ab".repeat(32))
+        val (caja, otro) = cajaCon { get("/lan/v1/version") { call.respondText(JSON_LAN.encodeToString(VersionAppDto.serializer(), esperada), ContentType.Application.Json) } }
+        try {
+            assertEquals(esperada, ClienteLan("127.0.0.1", otro, huella).version())
+        } finally {
+            caja.detener()
+        }
+    }
+
+    @Test
+    fun `version de una caja antigua, con 404, es null`() = runTest {
+        val (caja, otro) = cajaCon { }
+        try {
+            assertEquals(null, ClienteLan("127.0.0.1", otro, huella).version())
+        } finally {
+            caja.detener()
+        }
+    }
+
+    @Test
+    fun `descargarApk deja los bytes del archivo y avisa del progreso`() = runTest {
+        val apk = FuenteApkDePrueba(100_000)
+        val (caja, otro) = cajaConApk(apk)
+        try {
+            val salida = ByteArrayOutputStream()
+            val avisos = mutableListOf<Long>()
+            ClienteLan("127.0.0.1", otro, huella).descargarApk("token-1", salida) { avisos += it }
+            assertTrue(apk.archivo().readBytes().contentEquals(salida.toByteArray()))
+            assertEquals(100_000L, avisos.last())
+            assertEquals(avisos.sorted(), avisos)
+        } finally {
+            caja.detener()
+        }
+    }
+
+    @Test
+    fun `una descarga de varios MB llega entera y con Content-Length`() = runTest {
+        val tamano = 6 * 1024 * 1024
+        val apk = FuenteApkDePrueba(tamano)
+        val (caja, otro) = cajaConApk(apk)
+        try {
+            val salida = ByteArrayOutputStream()
+            ClienteLan("127.0.0.1", otro, huella).descargarApk("token-1", salida) { }
+            assertTrue(apk.archivo().readBytes().contentEquals(salida.toByteArray()))
+            // Sin Content-Length la respuesta saldría por trozos y el móvil no podría comprobar el tamaño.
+            val con = URL("https://127.0.0.1:$otro/lan/v1/app.apk").openConnection() as HttpsURLConnection
+            try {
+                con.sslSocketFactory = ConfianzaFijada(huella).contexto().socketFactory
+                con.hostnameVerifier = HostnameVerifier { _, _ -> true }
+                con.setRequestProperty("Authorization", "Bearer token-1")
+                assertEquals(200, con.responseCode)
+                assertEquals(tamano.toLong(), con.contentLengthLong)
+                assertEquals(null, con.getHeaderField("Transfer-Encoding"))
+                assertEquals(tamano, con.inputStream.use { it.readBytes().size })
+            } finally {
+                con.disconnect()
+            }
+        } finally {
+            caja.detener()
+        }
+    }
+
+    @Test
+    fun `descargarApk con la caja ocupada lanza OCUPADA`() = runTest {
+        val (caja, otro) = cajaCon {
+            get("/lan/v1/app.apk") {
+                val cuerpo = JSON_LAN.encodeToString(ErrorDto.serializer(), ErrorDto("ocupada", "La caja está ocupada"))
+                call.respondText(cuerpo, ContentType.Application.Json, HttpStatusCode.ServiceUnavailable)
+            }
+        }
+        try {
+            val err = runCatching { ClienteLan("127.0.0.1", otro, huella).descargarApk("token-1", ByteArrayOutputStream()) { } }.exceptionOrNull() as ErrorComandera
+            assertEquals(TipoErrorComandera.OCUPADA, err.tipo)
+        } finally {
+            caja.detener()
+        }
+    }
+
+    @Test
+    fun `descargarApk de un móvil revocado lanza REVOCADO`() = runTest {
+        val err = runCatching { cliente().descargarApk("nadie", ByteArrayOutputStream()) { } }.exceptionOrNull() as ErrorComandera
+        assertEquals(TipoErrorComandera.REVOCADO, err.tipo)
+    }
+
+    @Test
+    fun `descargarApk con otra huella lanza CAJA_DISTINTA`() = runTest {
+        val err = runCatching { cliente("0".repeat(64)).descargarApk("token-1", ByteArrayOutputStream()) { } }.exceptionOrNull() as ErrorComandera
+        assertEquals(TipoErrorComandera.CAJA_DISTINTA, err.tipo)
+    }
+
+    @Test
+    fun `con Netty real el sitio de una descarga se suelta al acabar el envío, no antes`() = runTest {
+        val (caja, otro) = cajaConApk(FuenteApkDePrueba(48 * 1024 * 1024))
+        val abiertas = mutableListOf<HttpsURLConnection>()
+        try {
+            // Dos móviles que piden el APK y no leen: el envío no acaba mientras sigan así.
+            repeat(DESCARGAS_MAXIMAS) {
+                val con = URL("https://127.0.0.1:$otro/lan/v1/app.apk").openConnection() as HttpsURLConnection
+                con.sslSocketFactory = ConfianzaFijada(huella).contexto().socketFactory
+                con.hostnameVerifier = HostnameVerifier { _, _ -> true }
+                con.setRequestProperty("Authorization", "Bearer token-1")
+                assertEquals(200, con.responseCode)
+                abiertas += con
+            }
+            val err = runCatching { ClienteLan("127.0.0.1", otro, huella).descargarApk("token-1", ByteArrayOutputStream()) { } }.exceptionOrNull() as ErrorComandera
+            assertEquals(TipoErrorComandera.OCUPADA, err.tipo)
+            abiertas.forEach { it.disconnect() }
+            abiertas.clear()
+            // Al cortarse los dos envíos se sueltan los sitios.
+            val salida = ByteArrayOutputStream()
+            withContext(Dispatchers.IO) {
+                withTimeout(10_000) {
+                    while (runCatching { ClienteLan("127.0.0.1", otro, huella).descargarApk("token-1", salida) { } }.isFailure) {
+                        salida.reset()
+                        delay(50)
+                    }
+                }
+            }
+            assertEquals(48 * 1024 * 1024, salida.size())
+        } finally {
+            abiertas.forEach { it.disconnect() }
+            caja.detener()
+        }
     }
 
     @Test

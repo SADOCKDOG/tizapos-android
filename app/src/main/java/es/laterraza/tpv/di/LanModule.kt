@@ -11,8 +11,12 @@ import es.laterraza.tpv.application.lan.Secretos
 import es.laterraza.tpv.data.gestion.CifradorKeystore
 import es.laterraza.tpv.data.lan.AlmacenClaveAndroid
 import es.laterraza.tpv.data.lan.CertificadoLan
+import es.laterraza.tpv.data.lan.FuenteApk
+import es.laterraza.tpv.data.lan.FuenteApkAndroid
+import es.laterraza.tpv.data.lan.Reparto
 import es.laterraza.tpv.data.lan.SecretosSeguros
 import es.laterraza.tpv.data.lan.ServidorLan
+import es.laterraza.tpv.data.lan.ServidorReparto
 import java.io.File
 import javax.inject.Singleton
 
@@ -33,6 +37,15 @@ object LanModule {
 
     @Provides
     fun infoServidor(servidor: ServidorLan): InfoServidor = servidor
+
+    @Provides
+    @Singleton
+    fun fuenteApk(@ApplicationContext c: Context): FuenteApk = FuenteApkAndroid(c)
+
+    /** Servidor del APK, aparte del TLS de la caja: se abre y cierra solo desde Gestión › Dispositivos. */
+    @Provides
+    @Singleton
+    fun reparto(fuente: FuenteApk): Reparto = ServidorReparto(fuente)
 
     @Provides
     fun secretos(): Secretos = SecretosSeguros()

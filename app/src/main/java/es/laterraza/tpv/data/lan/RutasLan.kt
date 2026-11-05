@@ -66,6 +66,7 @@ class CasosLan @Inject constructor(
     val eventos: EventosLan,
     val avisosImpresion: AvisosImpresion,
     val reloj: Clock,
+    val apk: FuenteApk,
 ) {
     suspend fun nombreDe(empleadoId: String): String = repoEmpleados.empleado(empleadoId)?.nombre ?: empleadoId
 
@@ -139,7 +140,7 @@ private fun exigirMotivo(motivo: String) {
 private fun ApplicationCall.token(): String? =
     request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")?.trim()?.takeIf { it.isNotEmpty() }
 
-private suspend fun ApplicationCall.dispositivo(casos: CasosLan): Dispositivo = casos.autenticar(token())
+internal suspend fun ApplicationCall.dispositivo(casos: CasosLan): Dispositivo = casos.autenticar(token())
 
 /** Móvil emparejado y empleado con sesión: el actor de lo que se haga es ese empleado en ese móvil. */
 private suspend fun ApplicationCall.actor(casos: CasosLan): Actor {
@@ -162,6 +163,7 @@ fun Application.moduloLan(casos: CasosLan, latidoMs: Long = LATIDO_MS) {
     routing {
         route("/lan/v1") {
             get("/ping") { call.respond(OkDto()) }
+            rutasActualizacion(casos)
 
             post("/pair") {
                 val p = call.recibir<PedirEmparejamientoDto>()

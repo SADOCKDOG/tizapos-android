@@ -17,7 +17,7 @@ reordenaron en consecuencia.
 | **0. Cimientos** | Proyecto en `es.laterraza.tpv`, dominio puro, `Cents`, esquema Room cifrado | — | Pruebas del dominio en verde | ✅ **Hecha** |
 | **1. Carta, mesas y cuentas** | Esquema de hostelería, carta con puestos y pases, zonas y mesas, cuentas abiertas en el Core, cobro en efectivo | 0 | **Se abre una mesa, se pide y se cobra en la tablet, sin hardware** | ✅ **Hecha** |
 | **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | ✅ **Hecha** |
-| **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | Pendiente ([entregas 1 a 3 de 5 hechas](#estado-de-la-fase-3)) |
+| **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | ✅ **Hecha** ([5 entregas](#estado-de-la-fase-3)) |
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | Pendiente |
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | Pendiente |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | En parte bloqueada |
@@ -114,8 +114,7 @@ Detalles menores que se dejaron para más adelante:
 ## Estado de la fase 3
 
 Especificación: [diseño de la fase 3](superpowers/specs/2026-10-23-fase3-comanderas-design.md).
-La fase va en cinco entregas; la fila de la tabla sigue «Pendiente» hasta la
-quinta.
+La fase se hizo en cinco entregas.
 
 - [x] **Entrega 1, empleados y emparejamiento** (base `version = 8`). Plan:
       [2026-10-23-fase3-comanderas-1-emparejamiento](superpowers/plans/2026-10-23-fase3-comanderas-1-emparejamiento.md).
@@ -142,9 +141,13 @@ quinta.
       impresoras en el móvil y cuenta de barra sin duplicados al reintentar.
       Probada con la tablet como caja y un móvil en release: cambios vistos en
       menos de 1 s, cortes de Wi-Fi y de la caja, impresora apagada y revocar
-- [ ] Entrega 5: reparto de la app. Repartir la app a los móviles desde la
-      propia caja, también sus actualizaciones, y qué hace un móvil con una
-      versión distinta a la de la caja
+- [x] **Entrega 5, reparto de la app y versiones** (sin cambios de esquema).
+      Plan: [2026-11-04-fase3-comanderas-5-reparto](superpowers/plans/2026-11-04-fase3-comanderas-5-reparto.md).
+      Primera instalación con un QR desde Gestión › Dispositivos, actualización
+      desde el móvil con descarga comprobada y bloqueo si la versión no es
+      compatible. Probada con la tablet como caja, un móvil Xiaomi y el
+      emulador: instalar desde cero, actualizar, cortar la descarga, cancelar,
+      revocar y versiones incompatibles en los dos sentidos
 
 ## Impacto de la gestión de la carta en las fases siguientes
 

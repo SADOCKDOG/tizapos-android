@@ -23,6 +23,7 @@ import es.laterraza.tpv.data.lan.PedirSesionDto
 import es.laterraza.tpv.data.lan.SalaDto
 import es.laterraza.tpv.data.lan.SesionDto
 import es.laterraza.tpv.data.lan.SolicitudDto
+import es.laterraza.tpv.data.lan.VersionAppDto
 import es.laterraza.tpv.data.lan.VersionDto
 import es.laterraza.tpv.data.lan.YoDto
 import io.ktor.client.HttpClient
@@ -45,9 +46,11 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readUTF8Line
 import java.io.Closeable
 import java.io.IOException
+import java.io.OutputStream
 import java.security.cert.CertificateException
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLException
@@ -58,6 +61,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Sin nada por el canal en este tiempo, ni evento ni latido, salta la lectura y se reconecta.
@@ -74,6 +78,9 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
 
     /** Solo para el canal de eventos: la misma fijación, con la lectura larga. */
     private val httpCanal = crearHttp(socketTimeoutMs = CANAL_MUERTO_MS)
+
+    /** Para el APK: la misma fijación; la lectura salta solo si deja de llegar nada. */
+    private val httpDescarga = crearHttp(socketTimeoutMs = 30_000)
 
     private fun crearHttp(socketTimeoutMs: Int) = HttpClient(Android) {
         engine {
@@ -120,6 +127,7 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
             "pin_sin_crear" -> TipoErrorComandera.PIN_SIN_CREAR
             "sin_permiso" -> TipoErrorComandera.SIN_PERMISO
             "no_encontrado" -> TipoErrorComandera.NO_ENCONTRADO
+            "ocupada" -> TipoErrorComandera.OCUPADA
             else -> TipoErrorComandera.RECHAZO // incluye 413 y los códigos que no conocemos
         }
         return ErrorComandera(tipo, err?.mensaje ?: "Error en la caja (${r.status.value})", err?.cuentaId ?: err?.lineaId, err?.esperaMs)
@@ -147,6 +155,35 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
     /** Lanza [ErrorComandera] si esa dirección no responde o no pasa la fijación de la huella. */
     suspend fun ping() {
         llamar({ http.get(url("/ping")) }) { }
+    }
+
+    /** La versión de la app que reparte la caja; null si la caja es antigua y no tiene la ruta (404). */
+    suspend fun version(): VersionAppDto? = traducir {
+        val r = http.get(url("/version"))
+        when {
+            r.status == HttpStatusCode.NotFound -> null
+            r.status.isSuccess() -> r.body<VersionAppDto>()
+            else -> throw errorDe(r)
+        }
+    }
+
+    /** Escribe el APK en [salida] según llega; [alProgreso] recibe el total de bytes escritos y se llama a menudo. */
+    suspend fun descargarApk(token: String, salida: OutputStream, alProgreso: (Long) -> Unit) = traducir {
+        httpDescarga.prepareGet(url("/app.apk")) { dispositivo(token) }.execute { r ->
+            if (!r.status.isSuccess()) throw errorDe(r)
+            val canal = r.bodyAsChannel()
+            val trozo = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val n = canal.readAvailable(trozo)
+                if (n < 0) break
+                if (n > 0) {
+                    withContext(Dispatchers.IO) { salida.write(trozo, 0, n) }
+                    total += n
+                    alProgreso(total)
+                }
+            }
+        }
     }
 
     suspend fun pedirEmparejamiento(codigo: String, modelo: String): String = llamar({
@@ -335,6 +372,7 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
     override fun close() {
         http.close()
         httpCanal.close()
+        httpDescarga.close()
     }
 }
 

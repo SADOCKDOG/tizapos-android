@@ -49,8 +49,10 @@ import es.laterraza.tpv.data.lan.cliente.SesionRemota
 import es.laterraza.tpv.data.lan.cliente.ServicioComanderaLan
 import es.laterraza.tpv.data.lan.cliente.buscarCaja
 import es.laterraza.tpv.data.sistema.RelojDelSistema
+import es.laterraza.tpv.ui.comandera.ActualizacionViewModel
 import es.laterraza.tpv.ui.comandera.ComanderaRaiz
 import es.laterraza.tpv.ui.comandera.ComanderaViewModel
+import es.laterraza.tpv.ui.comandera.InstaladorAndroid
 import es.laterraza.tpv.ui.comandera.PasoComandera
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
 import es.laterraza.tpv.ui.core.cobro.CobroPantalla
@@ -108,6 +110,7 @@ private class PiezasComandera(
     val cuenta: CuentaViewModel,
     val canal: CanalEventos,
     val impresoras: ImpresorasRemotas,
+    val actualizacion: ActualizacionViewModel,
 )
 
 /**
@@ -117,6 +120,9 @@ private class PiezasComandera(
  * ni el Keystore se tocan en el hilo principal. La navegación es el `when` de abajo.
  */
 class MainActivity : ComponentActivity() {
+
+    /** El actualizador de la comandera, para soltarle la Activity al destruirse (el ViewModel sobrevive al giro). */
+    private var actualizacion: ActualizacionViewModel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -210,9 +216,21 @@ class MainActivity : ComponentActivity() {
             }
             val cuenta = vistaModelo { CuentaViewModel(puertoCuenta) }
             val impresoras = vistaModelo { ImpresorasRetenidas(ImpresorasRemotas(sesion, canal, comandera.viewModelScope)) }.impresoras
-            PiezasComandera(comandera, sala, cuenta, canal, impresoras)
+            val actualizacion = vistaModelo { ActualizacionViewModel(servicio, cacheDir, alRevocado = comandera::movilRevocado) }
+            PiezasComandera(comandera, sala, cuenta, canal, impresoras, actualizacion)
         }
-        ComanderaRaiz(piezas.vm, piezas.sala, piezas.cuenta, piezas.canal, piezas.impresoras)
+        // Tras un giro la Activity es otra: se vuelve a asignar; se suelta en onDestroy.
+        remember(piezas) {
+            actualizacion = piezas.actualizacion
+            piezas.actualizacion.instalador = InstaladorAndroid(this)
+        }
+        ComanderaRaiz(piezas.vm, piezas.sala, piezas.cuenta, piezas.canal, piezas.impresoras, piezas.actualizacion)
+    }
+
+    override fun onDestroy() {
+        actualizacion?.instalador = null
+        actualizacion = null
+        super.onDestroy()
     }
 
     /** Se compone cuando la base ya está abierta; los ViewModel sobreviven a los giros. */

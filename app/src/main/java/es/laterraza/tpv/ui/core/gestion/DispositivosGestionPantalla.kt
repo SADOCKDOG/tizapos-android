@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,7 +44,14 @@ private fun contacto(d: Dispositivo, ahora: Long): String {
 fun DispositivosGestionPantalla(vm: DispositivosGestionViewModel) {
     val v by vm.estado.collectAsStateWithLifecycle()
     // El QR lleva un código secreto: al salir de la pestaña se anula.
-    DisposableEffect(Unit) { onDispose { vm.cancelarQr() } }
+    // El reparto también se cierra al salir, pero no al girar la tablet: el servidor debe seguir.
+    val actividad = LocalContext.current as? Activity
+    DisposableEffect(Unit) {
+        onDispose {
+            vm.cancelarQr()
+            if (actividad?.isChangingConfigurations != true) vm.cerrarReparto()
+        }
+    }
     val ahora by ahoraCada(vm.reloj, 1_000L)
     if (!v.cargada) return Cargando()
     val nombres = v.empleados.associate { it.id to it.nombre }
@@ -53,7 +62,10 @@ fun DispositivosGestionPantalla(vm: DispositivosGestionViewModel) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            Button(onClick = vm::emparejar, modifier = Modifier.height(56.dp)) { Text("Emparejar comandera") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = vm::abrirReparto, modifier = Modifier.height(56.dp)) { Text("Repartir la app") }
+                Button(onClick = vm::emparejar, modifier = Modifier.height(56.dp)) { Text("Emparejar comandera") }
+            }
         }
         if (v.dispositivos.isEmpty()) Text("Aún no hay comanderas emparejadas.", style = MaterialTheme.typography.bodyLarge)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,6 +127,9 @@ fun DispositivosGestionPantalla(vm: DispositivosGestionViewModel) {
             },
             confirmButton = { TextButton(onClick = vm::cancelarQr) { Text("Cancelar") } },
         )
+    }
+    v.reparto?.let { r ->
+        DialogoReparto(r, ahora, alCerrar = vm::cerrarReparto, alReintentar = vm::abrirReparto)
     }
     v.solicitud?.let { s ->
         AlertDialog(
