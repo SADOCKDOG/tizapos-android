@@ -9,6 +9,7 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
 import java.io.File
@@ -60,6 +61,8 @@ class InstaladorAndroid(private val actividad: ComponentActivity) : InstaladorAp
                     // Android cierra la app al terminar: no se vuelve de `instalar`.
                     PackageInstaller.STATUS_SUCCESS -> runCatching { aplicacion.unregisterReceiver(this) }
                     else -> {
+                        // Solo el estado y el mensaje de Android: sin rutas ni datos personales.
+                        Log.w("Actualizacion", "Instalación rechazada: estado=$estado, mensaje=${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
                         runCatching { aplicacion.unregisterReceiver(this) }
                         if (cont.isActive) {
                             cont.resume(if (estado == PackageInstaller.STATUS_FAILURE_ABORTED) ResultadoInstalacion.CANCELADA else ResultadoInstalacion.RECHAZADA)
@@ -94,6 +97,7 @@ class InstaladorAndroid(private val actividad: ComponentActivity) : InstaladorAp
             }
         } catch (e: Exception) {
             // Escribir o confirmar la sesión falló (disco, sesión inválida…): nada de receptor suelto.
+            Log.w("Actualizacion", "No se pudo preparar la sesión de instalación: ${e.javaClass.simpleName}")
             runCatching { aplicacion.unregisterReceiver(receptor) }
             if (id.get() >= 0) runCatching { instalador.abandonSession(id.get()) }
             if (cont.isActive) cont.resume(ResultadoInstalacion.RECHAZADA)

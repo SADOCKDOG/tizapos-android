@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.comandera
 
+import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.BuildConfig
 import es.laterraza.tpv.data.lan.VersionAppDto
@@ -26,6 +27,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val ETIQUETA = "Actualizacion"
 
 sealed interface PasoActualizacion {
     data object Nada : PasoActualizacion
@@ -157,6 +160,7 @@ class ActualizacionViewModel(
                     throw e
                 } catch (e: Exception) {
                     // Que el instalador lance es lo mismo que si Android la rechazara.
+                    Log.w(ETIQUETA, "El instalador falló: ${e.javaClass.simpleName}")
                     ResultadoInstalacion.RECHAZADA
                 }
                 withContext(io) { archivo.delete() }
@@ -175,6 +179,7 @@ class ActualizacionViewModel(
                 )
             } catch (e: Exception) {
                 // Un fallo de disco o de red no esperado no deja la pantalla en «Descargando».
+                Log.w(ETIQUETA, "Fallo inesperado al descargar: ${e.javaClass.simpleName}")
                 _paso.value = PasoActualizacion.Error("No se ha podido descargar")
             }
         }

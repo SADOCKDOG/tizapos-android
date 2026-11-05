@@ -42,9 +42,32 @@ class ActualizacionMovilTest {
     @Test
     fun `la banda dice que hay versión nueva y responde al toque`() {
         var toques = 0
-        compose.setContent { BandaActualizacion { toques++ } }
+        compose.setContent { BandaActualizacion({ toques++ }) }
         compose.onNodeWithText("Hay una versión nueva: toca para actualizar").performClick()
         assertEquals(1, toques)
+    }
+
+    @Test
+    fun `la banda con un envío en camino no responde y pide esperar`() {
+        var toques = 0
+        compose.setContent { BandaActualizacion({ toques++ }, activa = false) }
+        compose.onNodeWithText("Hay una versión nueva: espera a que acabe el envío").performClick()
+        compose.onAllNodesWithText("Hay una versión nueva: toca para actualizar").assertCountEquals(0)
+        assertEquals(0, toques)
+    }
+
+    @Test
+    fun `con un envío en camino Reintentar de la pantalla está desactivado`() {
+        pantalla(ResultadoVersion.ACTUALIZAR_MOVIL, PasoActualizacion.Error("No se ha podido descargar"), ocupado = true)
+        compose.onNodeWithText("Reintentar").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `con un envío en camino Reintentar del diálogo está desactivado`() {
+        compose.setContent {
+            DialogoActualizacion(PasoActualizacion.Error("No se ha podido descargar"), alCerrar = {}, alReintentar = {}, alCancelar = {}, ocupado = true)
+        }
+        compose.onNodeWithText("Reintentar").assertIsNotEnabled()
     }
 
     @Test

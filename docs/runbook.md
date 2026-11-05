@@ -86,8 +86,8 @@ tablet tienen que estar en el **Wi-Fi del bar**.
 > reales.
 
 - **Si el enlace no abre**: comprobar que el móvil está en el Wi-Fi del bar y no en datos
-  móviles, y que la cuenta atrás no ha llegado a cero (si es así, pulsar **Cerrar** y volver a
-  **Repartir la app**).
+  móviles, y que la cuenta atrás no ha llegado a cero (si es así, el diálogo se cierra solo: volver a
+  pulsar **Repartir la app**).
 - Si la pantalla dice que **la tablet no tiene red**, revisar el Wi-Fi de la tablet. Si dice que
   **no se ha podido abrir**, reiniciar la app de la caja e intentarlo otra vez.
 - El enlace funciona solo mientras la pantalla está abierta, y como mucho 5 minutos. Al
@@ -112,7 +112,9 @@ PIN y al volver a conectar con la caja. **Nunca se obliga**, salvo que sea incom
 
 Al pulsar **Actualizar**:
 
-1. Si hay un envío en camino, el botón espera. Si quedan líneas sin enviar, se conservan.
+1. Si hay un envío en camino, no se puede actualizar hasta que acabe: el botón **Actualizar**
+   y **Reintentar** están desactivados, y la banda de la Sala dice «espera a que acabe el
+   envío». Si quedan líneas sin enviar, se conservan.
 2. La primera vez, Android pide un permiso: **«Permitir de esta fuente»**. Activarlo y volver a
    la app; sigue sola.
 3. Se descarga (barra de progreso; la pantalla no se apaga). Se comprueba que el archivo es
@@ -161,6 +163,14 @@ Quien prepara la release (con el ordenador, no en el bar):
    cuándo actualizar, salvo que el protocolo haya cambiado.
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
+
+> **Antes de subir `PROTOCOLO_LAN` por primera vez** (hoy vale 1) hay que resolver dos cosas:
+>
+> - El sondeo de la pantalla «Hay que actualizar» no busca la caja de nuevo: si la caja cambia de
+>   IP, el camarero se queda en la pantalla con «No se ha podido descargar» hasta salir de la app
+>   y volver a abrirla.
+> - La caja no comprueba el protocolo; la protección está solo en el móvil. Los móviles con
+>   `versionCode` 1 no la tienen, así que todos deben haber pasado a la 2 antes de subirlo.
 
 ### Si Android rechaza la instalación
 

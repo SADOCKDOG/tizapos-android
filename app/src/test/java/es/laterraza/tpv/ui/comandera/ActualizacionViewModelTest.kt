@@ -1,6 +1,10 @@
 package es.laterraza.tpv.ui.comandera
 
+import es.laterraza.tpv.data.gestion.Cifrador
 import es.laterraza.tpv.data.lan.VersionAppDto
+import es.laterraza.tpv.data.lan.cliente.AlmacenBorradores
+import es.laterraza.tpv.data.lan.cliente.Borrador
+import es.laterraza.tpv.data.lan.cliente.LineaGuardada
 import es.laterraza.tpv.data.lan.cliente.ErrorComandera
 import es.laterraza.tpv.data.lan.cliente.ServicioActualizacion
 import es.laterraza.tpv.data.lan.cliente.TipoErrorComandera
@@ -285,6 +289,29 @@ class ActualizacionViewModelTest {
         v.actualizar()
         esperar { v.hayError("No se ha podido instalar: avisa al encargado") }
         assertFalse(apk.exists())
+    }
+
+    @Test
+    fun `actualizar no toca el almacén de borradores`() {
+        val cifrador = object : Cifrador {
+            override fun cifrar(datos: ByteArray) = datos.map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
+            override fun descifrar(datos: ByteArray) = cifrar(datos)
+        }
+        val dirBorradores = carpeta.newFolder("borradores")
+        val almacen = AlmacenBorradores(dirBorradores, cifrador) { 1_000L }
+        val b = Borrador("c-1", listOf(LineaGuardada("l-1", "p-cana", "fmt-cana", 2, "sin espuma", 1_000L)), 1_000L)
+        almacen.guardar(b)
+        val antes = dirBorradores.listFiles().orEmpty().associate { it.name to it.readBytes().toList() }
+
+        servicio.version = nueva
+        instalador.resultado = ResultadoInstalacion.RECHAZADA
+        val v = vm()
+        v.comprobar()
+        v.actualizar()
+        esperar { v.hayError("No se ha podido instalar: avisa al encargado") }
+
+        assertEquals(b, almacen.leer("c-1"))
+        assertEquals(antes, dirBorradores.listFiles().orEmpty().associate { it.name to it.readBytes().toList() })
     }
 
     @Test

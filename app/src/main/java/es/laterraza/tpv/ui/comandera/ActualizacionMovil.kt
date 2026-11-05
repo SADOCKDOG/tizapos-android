@@ -49,7 +49,7 @@ fun PantallaActualizar(
                 Button(onClick = alActualizar, enabled = !ocupado, modifier = Modifier.height(56.dp)) { Text("Actualizar") }
                 Text(VOLVER_A_ABRIR)
             } else {
-                ProgresoActualizacion(paso, alReintentar, alCancelar)
+                ProgresoActualizacion(paso, alReintentar, alCancelar, ocupado = ocupado)
             }
         }
     }
@@ -57,7 +57,13 @@ fun PantallaActualizar(
 
 /** Para `HAY_NUEVA`: lo mismo que la pantalla completa, pero encima de la Sala. Con `Nada` no se ve. */
 @Composable
-fun DialogoActualizacion(paso: PasoActualizacion, alCerrar: () -> Unit, alReintentar: () -> Unit, alCancelar: () -> Unit) {
+fun DialogoActualizacion(
+    paso: PasoActualizacion,
+    alCerrar: () -> Unit,
+    alReintentar: () -> Unit,
+    alCancelar: () -> Unit,
+    ocupado: Boolean = false,
+) {
     if (paso is PasoActualizacion.Nada) return
     val error = paso is PasoActualizacion.Error
     AlertDialog(
@@ -67,10 +73,10 @@ fun DialogoActualizacion(paso: PasoActualizacion, alCerrar: () -> Unit, alReinte
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(CONSERVADO)
-                ProgresoActualizacion(paso, alReintentar, alCancelar, conBoton = false)
+                ProgresoActualizacion(paso, alReintentar, alCancelar, conBoton = false, ocupado = ocupado)
             }
         },
-        confirmButton = { if (error) Button(onClick = alReintentar) { Text("Reintentar") } },
+        confirmButton = { if (error) Button(onClick = alReintentar, enabled = !ocupado) { Text("Reintentar") } },
         dismissButton = {
             if (error) TextButton(onClick = alCerrar) { Text("Cerrar") }
             if (paso is PasoActualizacion.Instalando) TextButton(onClick = alCancelar) { Text("Cancelar") }
@@ -80,7 +86,7 @@ fun DialogoActualizacion(paso: PasoActualizacion, alCerrar: () -> Unit, alReinte
 
 /** Qué está pasando ahora: el texto de cada paso y, descargando, la barra. */
 @Composable
-private fun ProgresoActualizacion(paso: PasoActualizacion, alReintentar: () -> Unit, alCancelar: () -> Unit, conBoton: Boolean = true) {
+private fun ProgresoActualizacion(paso: PasoActualizacion, alReintentar: () -> Unit, alCancelar: () -> Unit, conBoton: Boolean = true, ocupado: Boolean = false) {
     // Descargando la pantalla no se apaga; al acabar o salir se restaura lo que había.
     val vista = LocalView.current
     val descargando = paso is PasoActualizacion.Descargando
@@ -105,7 +111,7 @@ private fun ProgresoActualizacion(paso: PasoActualizacion, alReintentar: () -> U
             }
             is PasoActualizacion.Error -> {
                 Text(paso.texto, color = MaterialTheme.colorScheme.error)
-                if (conBoton) Button(onClick = alReintentar, modifier = Modifier.height(56.dp)) { Text("Reintentar") }
+                if (conBoton) Button(onClick = alReintentar, enabled = !ocupado, modifier = Modifier.height(56.dp)) { Text("Reintentar") }
             }
         }
     }

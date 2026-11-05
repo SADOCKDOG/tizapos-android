@@ -41,7 +41,7 @@ class ServidorRepartoTest {
         assertEquals("application/vnd.android.package-archive", c.contentType)
         assertEquals("attachment; filename=laterraza.apk", c.getHeaderField("Content-Disposition"))
         assertEquals(apk.archivo().length(), c.getHeaderField("Content-Length").toLong())
-        // El cuerpo llega completo con el motor real: valida el Content-Length puesto a mano.
+        // El cuerpo llega completo con el motor real: con el Content-Length que calcula LocalFileContent.
         val recibido = c.inputStream.use { it.readBytes() }
         assertArrayEquals(apk.archivo().readBytes(), recibido)
     }

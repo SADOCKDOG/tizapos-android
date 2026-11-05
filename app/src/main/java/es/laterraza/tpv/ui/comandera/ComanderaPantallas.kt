@@ -93,9 +93,9 @@ fun ComanderaRaiz(
     LaunchedEffect(abierto) { if (abierto) actualizacion.comprobar() }
     val ocupadoCuenta by cuenta.ocupado.collectAsStateWithLifecycle()
     val envio by cuenta.envio.collectAsStateWithLifecycle()
-    // Sin emparejar no hay token para descargar y la comprobación no aplica.
-    val emparejado = !(p is PasoComandera.Emparejar || p is PasoComandera.Codigo || p is PasoComandera.ConfirmarHuella || p is PasoComandera.Esperando)
-    val incompatible = versionR == ResultadoVersion.ACTUALIZAR_MOVIL || versionR == ResultadoVersion.ACTUALIZAR_CAJA
+    val enviando = envioEnCamino(ocupadoCuenta, envio)
+    val emparejado = estaEmparejado(p)
+    val pantallaActualizar = muestraPantallaActualizar(p, versionR)
 
     Scaffold(snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         // La Sala y la Cuenta ponen sus propios márgenes (la barra de la Cuenta ocupa el borde de arriba).
@@ -105,10 +105,10 @@ fun ComanderaRaiz(
             Modifier.padding(relleno).fillMaxSize().padding(16.dp)
         }
         Box(caja) {
-            if (incompatible && emparejado) {
+            if (pantallaActualizar) {
                 PantallaActualizar(
                     versionR, pasoAct,
-                    ocupado = ocupadoCuenta || envio == EstadoEnvio.Enviando,
+                    ocupado = enviando,
                     alActualizar = actualizacion::actualizar,
                     alReintentar = actualizacion::actualizar,
                     alCancelar = actualizacion::cancelarInstalacion,
@@ -122,14 +122,32 @@ fun ComanderaRaiz(
                     if (p.reintentando) "Sin conexión con la caja. Reintentando…" else "Esperando a que el encargado acepte en la caja…",
                 )
                 is PasoComandera.QuienEres -> QuienEres(p, vm)
-                is PasoComandera.Inicio -> Servicio(p, vm, sala, cuenta, canal, impresoras, avisos, versionR, actualizacion)
+                is PasoComandera.Inicio -> Servicio(p, vm, sala, cuenta, canal, impresoras, avisos, versionR, actualizacion, enviando)
             }
         }
     }
     if (versionR == ResultadoVersion.HAY_NUEVA && emparejado) {
-        DialogoActualizacion(pasoAct, alCerrar = actualizacion::limpiarError, alReintentar = actualizacion::actualizar, alCancelar = actualizacion::cancelarInstalacion)
+        DialogoActualizacion(
+            pasoAct, alCerrar = actualizacion::limpiarError, alReintentar = actualizacion::actualizar,
+            alCancelar = actualizacion::cancelarInstalacion, ocupado = enviando,
+        )
     }
 }
+
+/** Sin emparejar no hay token para descargar y la comprobación de versión no aplica (spec de la entrega 5, §5.2). */
+internal fun estaEmparejado(paso: PasoComandera): Boolean = when (paso) {
+    PasoComandera.Emparejar, is PasoComandera.Codigo, is PasoComandera.ConfirmarHuella, is PasoComandera.Esperando -> false
+    PasoComandera.Cargando, is PasoComandera.QuienEres, is PasoComandera.Inicio -> true
+}
+
+/** La pantalla completa de actualizar solo sale con una versión incompatible y el móvil emparejado. */
+internal fun muestraPantallaActualizar(paso: PasoComandera, resultado: ResultadoVersion): Boolean = when (resultado) {
+    ResultadoVersion.ACTUALIZAR_MOVIL, ResultadoVersion.ACTUALIZAR_CAJA -> estaEmparejado(paso)
+    ResultadoVersion.HAY_NUEVA, ResultadoVersion.SIN_CAMBIOS -> false
+}
+
+/** Un envío en camino (spec §5.3.1): Android cierra la app al instalar y lo cortaría sin respuesta. */
+internal fun envioEnCamino(ocupadoCuenta: Boolean, envio: EstadoEnvio): Boolean = ocupadoCuenta || envio == EstadoEnvio.Enviando
 
 @Composable
 private fun CargandoCaja(vm: ComanderaViewModel) {
@@ -265,6 +283,7 @@ private fun Servicio(
     avisos: SnackbarHostState,
     versionR: ResultadoVersion,
     actualizacion: ActualizacionViewModel,
+    enviando: Boolean,
 ) {
     // El canal vive lo que la app en primer plano; al volver, reconecta y relee.
     val ciclo = LocalLifecycleOwner.current.lifecycle
@@ -279,7 +298,7 @@ private fun Servicio(
     }
     // La banda de versión nueva solo va en la Sala, no dentro de una cuenta.
     val bandasSala: @Composable () -> Unit = {
-        if (versionR == ResultadoVersion.HAY_NUEVA) BandaActualizacion(actualizacion::actualizar)
+        if (versionR == ResultadoVersion.HAY_NUEVA) BandaActualizacion(actualizacion::actualizar, activa = !enviando)
         bandas()
     }
     val id = abierta

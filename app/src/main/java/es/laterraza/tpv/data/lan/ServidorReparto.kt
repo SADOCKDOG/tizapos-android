@@ -52,7 +52,10 @@ class ServidorReparto(private val fuente: FuenteApk, private val puerto: Int = P
 
     @Synchronized
     override fun cerrar() {
-        servidor?.stop(gracePeriodMillis = 200, timeoutMillis = 1_000)
-        servidor = null
+        try {
+            servidor?.stop(gracePeriodMillis = 200, timeoutMillis = 1_000)
+        } finally {
+            servidor = null
+        }
     }
 }
