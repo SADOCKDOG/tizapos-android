@@ -3,6 +3,7 @@ package es.laterraza.tpv.data
 import android.app.Application
 import es.laterraza.tpv.application.FakeIds
 import es.laterraza.tpv.application.FakeReloj
+import es.laterraza.tpv.application.caja.ExigirTurno
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
@@ -13,6 +14,11 @@ import es.laterraza.tpv.data.repo.RoomGestionSalaRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
+import es.laterraza.tpv.data.repo.RoomTurnosRepository
+import es.laterraza.tpv.data.sistema.RelojDelSistema
+import es.laterraza.tpv.domain.caja.Turno
+import es.laterraza.tpv.domain.caja.jornadaDe
+import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.data.seed.DatosDeReferencia
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -52,7 +58,12 @@ class EmisorEnVentasTest {
         val cuentas = RoomOrderRepository(db, reloj)
         val ventas = RoomSaleRepository(db)
         val emisores = RoomEmisorRepository(db)
-        val cobrar = CobrarEnEfectivo(RoomTransaccion(db), cuentas, ventas, emisores, RoomPrintJobRepository(db), RoomPrinterRepository(db), RoomAjustesRepository(db), reloj, FakeIds(), Ejemplos.ACTOR)
+        val turnos = RoomTurnosRepository(db)
+        val exigir = ExigirTurno(turnos, RoomAjustesRepository(db), reloj, RelojDelSistema.ZONA_BAR)
+        turnos.abrir(
+            Turno("turno-1", jornadaDe(reloj.ts, leerHora(null), RelojDelSistema.ZONA_BAR), reloj.ts, Ejemplos.ACTOR.empleadoId, Cents.ZERO, null, null, null),
+        )
+        val cobrar = CobrarEnEfectivo(RoomTransaccion(db), cuentas, ventas, emisores, RoomPrintJobRepository(db), RoomPrinterRepository(db), RoomAjustesRepository(db), exigir, reloj, FakeIds(), Ejemplos.ACTOR)
         val mesa = Mesa("m-e1", Ejemplos.INTERIOR.id, "E1", 4, 50)
         RoomGestionSalaRepository(db).insertarMesa(mesa)
 

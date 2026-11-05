@@ -53,6 +53,17 @@ private fun textoDePago(m: MetodoPago) = when (m) {
 private fun suma(xs: List<Cents>): Cents = xs.fold(Cents.ZERO) { a, c -> a + c }
 
 /**
+ * El arqueo del turno: su fondo, las ventas en efectivo y las entradas y salidas. Lo usan a la vez
+ * el cierre y el Z, para que no puedan contar cosas distintas.
+ */
+fun arqueoDe(turno: Turno, ventas: List<Venta>, movimientos: List<Movimiento>): Arqueo = Arqueo(
+    fondo = turno.fondo,
+    ventasEfectivo = suma(ventas.filter { it.pago.metodo == MetodoPago.EFECTIVO }.map { it.total }),
+    entradas = suma(movimientos.filter { it.motivo.tipo == TipoMovimiento.ENTRADA }.map { it.importe }),
+    salidas = suma(movimientos.filter { it.motivo.tipo == TipoMovimiento.SALIDA }.map { it.importe }),
+)
+
+/**
  * Resume el turno. [ventas] son las cobradas durante el turno y [movimientos] sus entradas y salidas.
  *
  * Una `Venta` solo guarda lo cobrado: no trae las líneas anuladas ni el precio de carta de las
@@ -95,10 +106,6 @@ fun resumir(
     val invitadas = ordenadas.flatMap { it.lineas }.filter { it.esInvitacion }
     val invitaciones = invitadas.sumOf { it.cantidad } to suma(invitadas.map { precioDeCarta(it) * it.cantidad })
 
-    val entradas = movimientos.filter { it.motivo.tipo == TipoMovimiento.ENTRADA }
-    val salidas = movimientos.filter { it.motivo.tipo == TipoMovimiento.SALIDA }
-    val efectivo = ordenadas.filter { it.pago.metodo == MetodoPago.EFECTIVO }
-
     return ResumenCaja(
         jornada = turno.jornada, abiertoTs = turno.abiertoTs, abiertoPor = turno.abiertoPor, hastaTs = hastaTs,
         numeroTickets = ordenadas.size,
@@ -108,11 +115,6 @@ fun resumir(
         iva = iva, porPago = porPago, porFamilia = porFamilia, porZona = porZona,
         invitaciones = invitaciones, anulaciones = anulaciones,
         aperturasCajon = aperturasCajon, movimientos = movimientos,
-        arqueo = Arqueo(
-            fondo = turno.fondo,
-            ventasEfectivo = suma(efectivo.map { it.total }),
-            entradas = suma(entradas.map { it.importe }),
-            salidas = suma(salidas.map { it.importe }),
-        ),
+        arqueo = arqueoDe(turno, ventas, movimientos),
     )
 }

@@ -68,5 +68,7 @@ class ConsultarSinImprimir @Inject constructor(
         TipoTrabajo.PRECUENTA -> cuentas.cuenta(t.origenId)?.let { "Precuenta · ${tituloCuenta(it)}" } ?: "Precuenta"
         TipoTrabajo.CAJON -> "Cajón"
         TipoTrabajo.PRUEBA -> "Prueba"
+        TipoTrabajo.INFORME_X -> "Informe X"
+        TipoTrabajo.CIERRE -> "Cierre de caja"
     }
 }

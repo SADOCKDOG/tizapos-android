@@ -1,6 +1,8 @@
 package es.laterraza.tpv.ui.core.sala
 
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.abrirCaja
+import kotlinx.coroutines.runBlocking
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.TipoEvento
@@ -41,7 +43,7 @@ class SalaViewModelTest {
     @get:Rule
     val main = ReglaMain()
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
     /** El estado solo se calcula con alguien mirando (como la pantalla): este recolector hace de pantalla. */
     private val pantalla = CoroutineScope(Dispatchers.Unconfined)
     private val vm by lazy {
@@ -182,7 +184,7 @@ class SalaViewModelTest {
                 return bloque()
             }
         }
-        val abrir = AbrirCajon(lenta, e.impresoras, e.ajustes, e.trabajos, e.salud, e.auditoria, e.autorizar, e.reloj, e.ids, e.actor)
+        val abrir = AbrirCajon(lenta, e.impresoras, e.ajustes, e.trabajos, e.salud, e.auditoria, e.autorizar, e.exigirTurno, e.reloj, e.ids, e.actor)
         val lento = SalaViewModel(PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra), ExtrasCaja(ConsultarEmisor(e.emisores), abrir, e.trabajos))
         lento.abrirCajon("1234") {}
         assertTrue(lento.abriendo.value)

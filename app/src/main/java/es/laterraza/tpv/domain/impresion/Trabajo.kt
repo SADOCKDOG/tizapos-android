@@ -4,7 +4,7 @@ import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.TipoComanda
 import es.laterraza.tpv.domain.sala.Puesto
 
-enum class TipoTrabajo { COMANDA, ANULACION, PRECUENTA, TICKET, PRUEBA, CAJON }
+enum class TipoTrabajo { COMANDA, ANULACION, PRECUENTA, TICKET, PRUEBA, CAJON, INFORME_X, CIERRE }
 
 enum class EstadoTrabajo { PENDIENTE, IMPRESO, FALLIDO }
 
@@ -66,7 +66,7 @@ data class TrabajoImpresion(
             creadoPor = c.empleadoId,
         )
 
-        /** Ticket, precuenta o cajón: salen siempre por la impresora de caja, sin puesto. */
+        /** Ticket, precuenta, cajón, informe X o cierre: salen siempre por la impresora de caja, sin puesto. */
         fun deCaja(id: String, tipo: TipoTrabajo, origenId: String, ts: Long, creadoPor: String, esCopia: Boolean = false) =
             TrabajoImpresion(
                 id = id, tipo = tipo, origenId = origenId, puestoId = null, esCopia = esCopia,
@@ -102,7 +102,7 @@ data class Ruta(val impresora: Impresora, val desviado: Boolean)
  * La impresora a la que va el trabajo, solo entre las activas (§4.4).
  * Comanda y anulación: la principal del puesto o, si no hay, la de caja; si esa está
  * en [caidas] (o de baja) y el puesto tiene un respaldo activo distinto, el respaldo (§6.4).
- * Un trabajo ya desviado sale por el respaldo; si el respaldo ya no sirve, vuelve a la principal. Ticket, precuenta y cajón no se desvían.
+ * Un trabajo ya desviado sale por el respaldo; si el respaldo ya no sirve, vuelve a la principal. Ticket, precuenta, cajón, informe X y cierre no se desvían.
  */
 fun ruta(t: TrabajoImpresion, impresoras: List<Impresora>, puestos: Map<String, Puesto>, cajaId: String?, caidas: Set<String>): Ruta? {
     val activas = impresoras.filter { it.activa }.associateBy { it.id }
@@ -118,7 +118,7 @@ fun ruta(t: TrabajoImpresion, impresoras: List<Impresora>, puestos: Map<String, 
                 else -> principal?.let { Ruta(it, false) }
             }
         }
-        TipoTrabajo.TICKET, TipoTrabajo.PRECUENTA, TipoTrabajo.CAJON -> caja?.let { Ruta(it, false) }
+        TipoTrabajo.TICKET, TipoTrabajo.PRECUENTA, TipoTrabajo.CAJON, TipoTrabajo.INFORME_X, TipoTrabajo.CIERRE -> caja?.let { Ruta(it, false) }
         TipoTrabajo.PRUEBA -> activas[t.origenId]?.let { Ruta(it, false) }
     }
 }

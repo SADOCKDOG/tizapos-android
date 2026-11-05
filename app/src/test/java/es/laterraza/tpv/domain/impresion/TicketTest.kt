@@ -1,5 +1,7 @@
 package es.laterraza.tpv.domain.impresion
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -16,7 +18,7 @@ import java.time.ZoneId
 class TicketTest {
 
     private val madrid = ZoneId.of("Europe/Madrid")
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
 
     /** Dos cañas y un secreto en ración: 21,00 €, todo al 10 %. */
     private suspend fun cuentaEnviada(): Cuenta {

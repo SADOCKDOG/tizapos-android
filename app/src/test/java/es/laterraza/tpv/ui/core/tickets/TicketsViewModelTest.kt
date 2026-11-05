@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.tickets
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
@@ -26,7 +28,7 @@ class TicketsViewModelTest {
     @get:Rule
     val main = ReglaMain()
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
     private val dia = 86_400_000L
 
     // FakeReloj cuenta los días en UTC: la vista usa la misma zona para que cuadren.

@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.cobro
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
@@ -19,7 +21,7 @@ class CobroViewModelTest {
     @get:Rule
     val main = ReglaMain()
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
     private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
 
     /** I1 con dos cañas y un secreto en ración, enviada: 21,00 €. */

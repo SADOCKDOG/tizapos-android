@@ -350,7 +350,8 @@ class ColaImpresion @Inject constructor(
                 maquetar(t) { maquetaPrecuenta(c, tituloCuenta(c), c.precuentaTs ?: c.abiertaTs, emisor, zona, columnas) }
             }
             TipoTrabajo.CAJON -> Documento(listOf(Bloque.Cajon))
-            TipoTrabajo.PRUEBA -> noEncontrado(t, "Aún no se imprime")
+            // La maqueta del informe X y del Z llega con la tarea 4 de la fase 4.
+            TipoTrabajo.PRUEBA, TipoTrabajo.INFORME_X, TipoTrabajo.CIERRE -> noEncontrado(t, "Aún no se imprime")
         }
     }
 

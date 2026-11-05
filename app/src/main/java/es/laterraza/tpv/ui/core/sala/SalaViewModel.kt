@@ -109,7 +109,8 @@ class SalaViewModel(
             val ex = extras ?: return@lanzar
             _errorPin.value = null
             val id = try {
-                ex.abrirCajon(pin)
+                // El motivo elegido llega con la pantalla de caja (fase 4, tarea 5).
+                ex.abrirCajon(pin, "")
             } catch (e: ErrorCuenta) {
                 if (e.esDelPin()) {
                     _errorPin.value = e.message

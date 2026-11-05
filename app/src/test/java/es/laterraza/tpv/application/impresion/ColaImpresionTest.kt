@@ -1,5 +1,7 @@
 package es.laterraza.tpv.application.impresion
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
@@ -62,7 +64,7 @@ class ColaImpresionTest {
     private val cocina = Impresora("imp-cocina", "Cocina", "192.168.1.51", columnas = 40, tieneCajon = false, creadaTs = Ejemplos.T0)
     private val barra = Impresora("imp-barra", "Barra", "192.168.1.52", columnas = 48, tieneCajon = false, creadaTs = Ejemplos.T0)
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
     private val madrid = ZoneId.of("Europe/Madrid")
     private val trabajos = FakeTrabajos()
     private val impresoras = FakeImpresoras()

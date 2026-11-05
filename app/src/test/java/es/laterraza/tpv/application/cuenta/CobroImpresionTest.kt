@@ -1,5 +1,7 @@
 package es.laterraza.tpv.application.cuenta
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
@@ -13,7 +15,7 @@ import org.junit.Test
 
 class CobroImpresionTest {
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
 
     private suspend fun preparada() = run {
         var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)

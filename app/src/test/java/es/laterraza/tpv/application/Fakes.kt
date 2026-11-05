@@ -1,7 +1,19 @@
 package es.laterraza.tpv.application
 
 import es.laterraza.tpv.application.carta.Disponibles
+import es.laterraza.tpv.application.caja.AbrirTurno
+import es.laterraza.tpv.application.caja.CerrarTurno
+import es.laterraza.tpv.application.caja.ExigirTurno
+import es.laterraza.tpv.application.caja.ObservarCaja
+import es.laterraza.tpv.application.caja.PedirInformeX
+import es.laterraza.tpv.application.caja.PrepararCierre
+import es.laterraza.tpv.application.caja.RegistrarMovimiento
+import es.laterraza.tpv.application.caja.ReimprimirCierre
 import es.laterraza.tpv.application.caja.TurnosRepository
+import es.laterraza.tpv.application.gestion.CambiarAjustesCaja
+import es.laterraza.tpv.domain.caja.jornadaDe
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.domain.caja.Cierre
 import es.laterraza.tpv.domain.caja.Movimiento
 import es.laterraza.tpv.domain.caja.Turno
@@ -633,9 +645,18 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val invitar = Invitar(editor, auditoria, reloj, ids, actor, autorizar)
     val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
     val emisores = FakeEmisores()
-    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, reloj, ids, actor)
+    val exigirTurno = ExigirTurno(turnos, ajustes, reloj, zona)
+    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, exigirTurno, reloj, ids, actor)
     val salud = SaludImpresoras()
-    val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, salud, auditoria, autorizar, reloj, ids, actor)
+    val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, salud, auditoria, autorizar, exigirTurno, reloj, ids, actor)
+    val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, actor)
+    val registrarMovimiento = RegistrarMovimiento(tx, turnos, exigirTurno, autorizar, trabajos, impresoras, ajustes, auditoria, reloj, ids, actor)
+    val pedirInformeX = PedirInformeX(autorizar, exigirTurno, trabajos, impresoras, ajustes, auditoria, reloj, ids, actor)
+    val prepararCierre = PrepararCierre(turnos, ventas, cuentas)
+    val cerrarTurno = CerrarTurno(tx, turnos, ventas, autorizar, trabajos, impresoras, ajustes, auditoria, catalogo, cuentas, reloj, zona, ids, actor)
+    val reimprimirCierre = ReimprimirCierre(trabajos, impresoras, ajustes, auditoria, turnos, reloj, ids, actor)
+    val observarCaja = ObservarCaja(turnos, ajustes, reloj, zona)
+    val cambiarAjustesCaja = CambiarAjustesCaja(tx, ajustes, sesion, auditoria, reloj, ids)
     val reimprimir = Reimprimir(tx, ventas, impresoras, ajustes, trabajos, auditoria, reloj, ids, actor)
     val sinImprimir = ConsultarSinImprimir(trabajos, impresoras, catalogo, ajustes, cuentas, ventas, reloj)
     val reimprimirFallido = ReimprimirFallido(tx, trabajos, sinImprimir, reloj)
@@ -656,4 +677,17 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     }
 
     suspend fun cuenta(id: String): Cuenta = cuentas.cuenta(id)!!
+}
+
+/**
+ * Abre un turno de la jornada actual directamente en el repositorio, sin pasar por `AbrirTurno`:
+ * no deja evento en el Registro ni toca nada más. Para las pruebas que cobran o abren el cajón
+ * y no tratan de la caja.
+ */
+suspend fun Escenario.abrirCaja(fondo: Cents = Cents.ZERO): Turno {
+    val ts = reloj.ahora()
+    val jornada = jornadaDe(ts, leerHora(ajustes.valor(Ajuste.INICIO_JORNADA)), zona)
+    val turno = Turno("turno-prueba-$ts", jornada, ts, actor.empleadoId, fondo, null, null, null)
+    check(turnos.abrir(turno)) { "Ya hay una caja abierta" }
+    return turno
 }
