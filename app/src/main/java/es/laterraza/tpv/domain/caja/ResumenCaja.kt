@@ -1,0 +1,117 @@
+package es.laterraza.tpv.domain.caja
+
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.LineaVenta
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.Venta
+import kotlinx.serialization.Serializable
+import java.time.LocalDate
+
+@Serializable
+data class LineaResumen(
+    val nombre: String,
+    val tickets: Int,
+    @Serializable(with = CentsSerializer::class) val importe: Cents,
+)
+
+/**
+ * Lo que cuentan el informe X y el Z de un turno (spec §5.3). Es serializable para
+ * guardarlo tal cual en el cierre y reimprimirlo sin recalcular.
+ */
+@Serializable
+data class ResumenCaja(
+    @Serializable(with = FechaSerializer::class) val jornada: LocalDate,
+    val abiertoTs: Long,
+    val abiertoPor: String,
+    val hastaTs: Long,
+    val numeroTickets: Int,
+    val primerTicket: String?,
+    val ultimoTicket: String?,
+    @Serializable(with = CentsSerializer::class) val total: Cents,
+    /** Tipo de IVA en %, base y cuota. */
+    val iva: List<Triple<Int, @Serializable(with = CentsSerializer::class) Cents, @Serializable(with = CentsSerializer::class) Cents>>,
+    val porPago: List<LineaResumen>,
+    val porFamilia: List<LineaResumen>,
+    val porZona: List<LineaResumen>,
+    /** Número de unidades invitadas e importe a precio de carta. */
+    val invitaciones: Pair<Int, @Serializable(with = CentsSerializer::class) Cents>,
+    /** Número de unidades anuladas e importe. */
+    val anulaciones: Pair<Int, @Serializable(with = CentsSerializer::class) Cents>,
+    /** Hora y motivo de cada apertura del cajón sin cobro. */
+    val aperturasCajon: List<Pair<Long, String>>,
+    val movimientos: List<Movimiento>,
+    val arqueo: Arqueo,
+)
+
+private fun textoDePago(m: MetodoPago) = when (m) {
+    MetodoPago.EFECTIVO -> "Efectivo"
+    MetodoPago.TARJETA -> "Tarjeta"
+    MetodoPago.TARJETA_MANUAL -> "Tarjeta (manual)"
+    MetodoPago.A_CUENTA -> "A cuenta"
+}
+
+private fun suma(xs: List<Cents>): Cents = xs.fold(Cents.ZERO) { a, c -> a + c }
+
+/**
+ * Resume el turno. [ventas] son las cobradas durante el turno y [movimientos] sus entradas y salidas.
+ *
+ * Una `Venta` solo guarda lo cobrado: no trae las líneas anuladas ni el precio de carta de las
+ * invitadas (se guardan con precio 0). Por eso [anulaciones] y [precioDeCarta] vienen de fuera;
+ * por defecto, sin anulaciones y con las invitaciones a su precio guardado (0).
+ */
+fun resumir(
+    turno: Turno,
+    ventas: List<Venta>,
+    movimientos: List<Movimiento>,
+    aperturasCajon: List<Pair<Long, String>>,
+    familiaDe: (productoId: String) -> String,
+    zonaDe: (cuentaId: String) -> String,
+    hastaTs: Long,
+    anulaciones: Pair<Int, Cents> = 0 to Cents.ZERO,
+    precioDeCarta: (LineaVenta) -> Cents = { it.precioUnitario },
+): ResumenCaja {
+    val ordenadas = ventas.sortedWith(compareBy({ it.ts }, { it.numero }))
+
+    // El IVA se suma ticket a ticket, igual que lo imprime cada ticket, para que el Z cuadre con ellos.
+    val iva = ordenadas.flatMap { it.desglose }
+        .groupBy { it.iva.percent }
+        .map { (tipo, ds) -> Triple(tipo, suma(ds.map { it.base }), suma(ds.map { it.cuota })) }
+        .sortedByDescending { it.first }
+
+    val porPago = ordenadas.groupBy { it.pago.metodo }
+        .map { (m, vs) -> LineaResumen(textoDePago(m), vs.size, suma(vs.map { it.total })) }
+
+    val porFamilia = ordenadas
+        .flatMap { v -> v.lineas.map { v.id to it } }
+        .groupBy { (_, l) -> familiaDe(l.productoId) }
+        .map { (nombre, ls) -> LineaResumen(nombre, ls.map { it.first }.distinct().size, suma(ls.map { it.second.importe })) }
+        .sortedBy { it.nombre }
+
+    val porZona = ordenadas.groupBy { zonaDe(it.cuentaId) }
+        .map { (nombre, vs) -> LineaResumen(nombre, vs.size, suma(vs.map { it.total })) }
+        .sortedBy { it.nombre }
+
+    val invitadas = ordenadas.flatMap { it.lineas }.filter { it.esInvitacion }
+    val invitaciones = invitadas.sumOf { it.cantidad } to suma(invitadas.map { precioDeCarta(it) * it.cantidad })
+
+    val entradas = movimientos.filter { it.motivo.tipo == TipoMovimiento.ENTRADA }
+    val salidas = movimientos.filter { it.motivo.tipo == TipoMovimiento.SALIDA }
+    val efectivo = ordenadas.filter { it.pago.metodo == MetodoPago.EFECTIVO }
+
+    return ResumenCaja(
+        jornada = turno.jornada, abiertoTs = turno.abiertoTs, abiertoPor = turno.abiertoPor, hastaTs = hastaTs,
+        numeroTickets = ordenadas.size,
+        primerTicket = ordenadas.firstOrNull()?.ticket,
+        ultimoTicket = ordenadas.lastOrNull()?.ticket,
+        total = suma(ordenadas.map { it.total }),
+        iva = iva, porPago = porPago, porFamilia = porFamilia, porZona = porZona,
+        invitaciones = invitaciones, anulaciones = anulaciones,
+        aperturasCajon = aperturasCajon, movimientos = movimientos,
+        arqueo = Arqueo(
+            fondo = turno.fondo,
+            ventasEfectivo = suma(efectivo.map { it.total }),
+            entradas = suma(entradas.map { it.importe }),
+            salidas = suma(salidas.map { it.importe }),
+        ),
+    )
+}
