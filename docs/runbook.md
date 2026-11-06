@@ -478,7 +478,7 @@ turno por día de trabajo** (la jornada). Sin turno abierto de hoy **no se puede
 cobrar ni abrir el cajón**; mesas, comandas, precuentas y comanderas funcionan igual.
 Todo lo que se hace aquí queda en el Registro de Gestión.
 
-> **Aviso:** los movimientos de caja y **Abrir cajón** **abren el cajón** de verdad.
+> **Aviso:** el cobro en efectivo, los movimientos de caja y **Abrir cajón** **abren el cajón** de verdad.
 > El informe X y el cierre **imprimen** (el Z), pero no abren el cajón. Avisa antes
 > si hay clientes cerca o papel por cambiar.
 
@@ -591,7 +591,7 @@ el fondo + las ventas en efectivo + las entradas − las salidas.
 | Venta anulada ya cobrada | Mirar «Anulaciones» y los tickets del turno en Tickets |
 | Cambio mal dado | Mirar los tickets en efectivo del turno y lo entregado |
 | Cuenta cobrada en el turno equivocado | Una cuenta abierta antes de cerrar cuenta en el turno en el que se **cobra** |
-| Fondo de apertura distinto | El Registro dice con cuánto se abrió y cuánto tocaba (fondo fijo) |
+| Fondo de apertura distinto | El Registro solo muestra «Fondo X», es decir, lo contado al abrir; no muestra el fondo fijo ni el motivo |
 | Error al contar | Volver a contar en el siguiente cierre; el recuento guardado no se toca |
 | Propinas mezcladas con la venta | Las propinas van fuera de la caja |
 
