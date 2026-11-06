@@ -87,7 +87,9 @@ camarero y la caja aplica estos permisos.
   entonces, sin ese bloque.
 - **Gestión › Ventas por camarero** (apartado nuevo, solo encargado): elegir un día o un rango de fechas
   (jornadas de negocio) y ver, por camarero, número de tickets e importe, con el total.
-- Las cuentas abiertas antes de esta versión figuran como abiertas por el encargado.
+- Las cuentas abiertas en la tablet antes de esta versión (firmadas por el camarero genérico), las que no
+  tienen autor y las que ya no existen figuran como abiertas por el encargado. Las que el móvil abrió antes
+  ya llevaban a su camarero y cuentan para él (corregido en la revisión final).
 
 ## 7. Casos raros
 

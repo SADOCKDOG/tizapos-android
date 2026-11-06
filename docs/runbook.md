@@ -532,7 +532,8 @@ tablet»; con el motivo «Cambio de persona» al tocar **Cambiar de persona**).
 |---|---|---|
 | Abrir mesa o cuenta de barra; pedir, enviar, marchar, servir; precuenta | Sí | Sí |
 | Quitar una línea sin enviar | Sí | Sí |
-| Anular lo enviado, invitar, anular una cuenta | Con PIN del encargado | Sí |
+| Anular lo enviado, invitar, anular una cuenta con algo enviado | Con PIN del encargado | Sí |
+| Anular una cuenta sin nada enviado (como quitar líneas sin enviar) | Sí | Sí |
 | Cobrar en la tablet | Interruptor (por defecto sí) | Sí |
 | Abrir la caja y apuntar entradas | Sí | Sí |
 | Salidas de dinero | Con PIN del encargado | Sí |

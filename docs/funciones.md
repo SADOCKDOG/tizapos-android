@@ -161,7 +161,8 @@ Paso a paso en el [runbook](runbook.md#quién-usa-la-tablet-identificarse-permis
   |---|---|---|
   | Abrir mesa o barra; pedir, enviar, marchar, servir; precuenta | Sí | Sí |
   | Quitar una línea sin enviar | Sí | Sí |
-  | Anular lo enviado, invitar, anular una cuenta | Con PIN del encargado | Sí |
+  | Anular lo enviado, invitar, anular una cuenta con algo enviado | Con PIN del encargado | Sí |
+  | Anular una cuenta sin nada enviado | Sí | Sí |
   | Cobrar en la tablet | Interruptor (por defecto sí) | Sí |
   | Abrir la caja y apuntar entradas | Sí | Sí |
   | Salidas de dinero | Con PIN del encargado | Sí |
@@ -178,8 +179,10 @@ Paso a paso en el [runbook](runbook.md#quién-usa-la-tablet-identificarse-permis
 - **Motivos del cajón sin cobrar** (lista fija): «Dar cambio», «Error en un cobro» y «Otro»
   (con nota obligatoria).
 - **Las órdenes del móvil** siguen las mismas reglas. Las comanderas no cambian.
-- **Ventas por camarero:** cuentan para quien abrió la mesa o la cuenta de barra; las cuentas
-  antiguas y las sin autor, para el encargado; solo las ventas completadas. El X y el Z llevan
+- **Ventas por camarero:** cuentan para quien abrió la mesa o la cuenta de barra, también las
+  que el móvil abrió antes de esta versión; las del camarero genérico de la tablet (anteriores
+  a esta versión), las que no tienen autor y las que ya no existen, para el encargado; solo las
+  ventas completadas. El X y el Z llevan
   el bloque «Por camarero» y el Z guarda los nombres al cerrarse. Gestión › Ventas por camarero
   (solo encargado) las suma por día o por rango de jornadas.
 - Quien se da de baja con la sesión abierta la pierde en la tablet y en el móvil.
