@@ -478,8 +478,9 @@ turno por día de trabajo** (la jornada). Sin turno abierto de hoy **no se puede
 cobrar ni abrir el cajón**; mesas, comandas, precuentas y comanderas funcionan igual.
 Todo lo que se hace aquí queda en el Registro de Gestión.
 
-> **Aviso:** abrir el cajón, el informe X y el cierre **imprimen y abren el cajón**
-> de verdad. Avisa antes si hay clientes cerca o papel por cambiar.
+> **Aviso:** los movimientos de caja y **Abrir cajón** **abren el cajón** de verdad.
+> El informe X y el cierre **imprimen** (el Z), pero no abren el cajón. Avisa antes
+> si hay clientes cerca o papel por cambiar.
 
 ### Abrir la caja
 
@@ -508,7 +509,7 @@ Para meter o sacar dinero que no es una venta: **Caja › Movimiento de caja**.
 Un movimiento apuntado no se puede borrar ni cambiar. Si te equivocas, apunta otro
 que lo compense (con una nota que lo explique).
 
-**Abrir el cajón sin cobrar** (botón de la Sala) pide el PIN del encargado y un
+**Abrir el cajón sin cobrar** (botón **Abrir cajón** de la Sala; después **Abrir**) pide el PIN del encargado y un
 **motivo escrito, obligatorio**. Queda en el turno y sale en el Z.
 
 ### Informe X: cómo va el día
@@ -590,7 +591,7 @@ el fondo + las ventas en efectivo + las entradas − las salidas.
 | Venta anulada ya cobrada | Mirar «Anulaciones» y los tickets del turno en Tickets |
 | Cambio mal dado | Mirar los tickets en efectivo del turno y lo entregado |
 | Cuenta cobrada en el turno equivocado | Una cuenta abierta antes de cerrar cuenta en el turno en el que se **cobra** |
-| Fondo de apertura distinto | El Registro dice con cuánto se abrió y el motivo |
+| Fondo de apertura distinto | El Registro dice con cuánto se abrió y cuánto tocaba (fondo fijo) |
 | Error al contar | Volver a contar en el siguiente cierre; el recuento guardado no se toca |
 | Propinas mezcladas con la venta | Las propinas van fuera de la caja |
 

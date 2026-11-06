@@ -314,7 +314,7 @@ cash_shifts       Turno de caja; uno por jornada. + 9 columnas
   business_date        Jornada de negocio (ISO, «2026-11-05»); '' en turnos anteriores
   opened_by            Id del empleado que abre; '' en turnos anteriores
   closed_by            Id del empleado que cierra (nulo mientras está abierto)
-  expected_float_cents El fondo fijo que tocaba al abrir, si el contado fue otro
+  expected_float_cents El fondo fijo vigente al abrir (siempre que hubiera uno fijado)
   float_reason         Motivo escrito de esa diferencia
   expected_cents       Lo que debía haber: fondo + ventas en efectivo + entradas − salidas
   discrepancy_reason   Nombre del motivo de descuadre (lista fija)
