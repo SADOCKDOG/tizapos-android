@@ -50,7 +50,7 @@ class SalaPantallaCajaTest {
             PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra),
             ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos),
         )
-        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX))
+        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno))
         val impresion = AvisosImpresionViewModel(
             e.salud, e.impresoras, e.ajustes, e.catalogo, e.trabajos, e.sinImprimir,
             {}, e.reimprimirFallido, flowOf(e.reloj.ahora()), e.reloj,
@@ -87,12 +87,14 @@ class SalaPantallaCajaTest {
     }
 
     @Test
-    fun `Cerrar caja solo abre el punto de entrada y no cierra el turno`() {
+    fun `Cerrar caja abre el cierre por pasos y volver no cierra el turno`() {
         runBlocking { e.abrirCaja(Cents.of(150)) }
         pantalla()
         compose.onNodeWithText("Caja").performClick()
         compose.onNodeWithText("Cerrar caja").performClick()
-        compose.onNodeWithText("El cierre de caja todavía no está disponible en esta versión.").assertExists()
+        compose.onNodeWithText("Cuenta lo que hay en la caja").assertExists()
+        compose.onNodeWithText("Volver").performClick()
+        compose.onNodeWithText("Cuenta lo que hay en la caja").assertDoesNotExist()
         assertNotNull(runBlocking { e.turnos.abierto() })
         assertNull(runBlocking { e.turnos.abierto() }?.cerrado)
     }

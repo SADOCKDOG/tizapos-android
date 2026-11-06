@@ -318,14 +318,3 @@ fun DialogoAbrirCajon(
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
     )
 }
-
-/** Punto de entrada del cierre de caja: la tarea 6 lo sustituye por el recuento y el resultado. No cierra nada. */
-@Composable
-fun DialogoCierrePendiente(alCerrar: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = alCerrar,
-        title = { Text("Cerrar caja") },
-        text = { Text("El cierre de caja todavía no está disponible en esta versión.") },
-        confirmButton = { TextButton(onClick = alCerrar) { Text("Entendido") } },
-    )
-}

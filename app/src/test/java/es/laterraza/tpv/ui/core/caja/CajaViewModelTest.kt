@@ -4,10 +4,14 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.caja.MotivoDescuadre
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
+import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -24,7 +28,7 @@ class CajaViewModelTest {
     val main = ReglaMain()
 
     private val e = Escenario().also { it.almacenPin.pin = "1234" }
-    private val vm by lazy { CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX)) }
+    private val vm by lazy { CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno)) }
 
     private fun conFondoFijo() = runBlocking { e.ajustes.guardar(Ajuste.FONDO_FIJO_CENTS, "15000") }
 
@@ -126,14 +130,149 @@ class CajaViewModelTest {
         assertTrue(vm.mensaje.value!!.startsWith("Hay una caja sin cerrar del día"))
     }
 
+    // --- Cierre de caja ---
+
+    private fun abrirConFondo(fondo: Cents = Cents.of(150)) = runBlocking { e.abrirCaja(fondo); e.configurarCaja() }
+
+    private fun entrada(importe: Cents) = runBlocking { e.registrarMovimiento(MotivoMovimiento.CAMBIO, importe, null, null) }
+
     @Test
-    fun `pedir el cierre lo marca y descartarlo lo quita sin cerrar nada`() = runTest {
-        runBlocking { e.abrirCaja() }
-        assertFalse(vm.cierrePedido.value)
-        vm.pedirCierre()
-        assertTrue(vm.cierrePedido.value)
-        vm.descartarCierre()
-        assertFalse(vm.cierrePedido.value)
-        assertNotNull(vm.estado.value.turno)
+    fun `sin cuentas abiertas el cierre empieza en el recuento y sin el esperado`() = runTest {
+        abrirConFondo()
+        assertEquals(PasoCierre.Ninguno, vm.pasoCierre.value)
+        vm.prepararCierre()
+        assertEquals(PasoCierre.Recuento, vm.pasoCierre.value)
+        assertFalse(vm.pasoCierre.value.toString().contains("150"))
+    }
+
+    @Test
+    fun `con cuentas abiertas las enumera y Cerrar igualmente pasa al recuento`() = runTest {
+        abrirConFondo()
+        runBlocking { e.abrirMesa(Ejemplos.I1.id, comensales = 2) }
+        vm.prepararCierre()
+        assertEquals(PasoCierre.CuentasAbiertas(listOf("Mesa I1")), vm.pasoCierre.value)
+        vm.cerrarIgualmente()
+        assertEquals(PasoCierre.Recuento, vm.pasoCierre.value)
+        vm.volver()
+        assertEquals(PasoCierre.CuentasAbiertas(listOf("Mesa I1")), vm.pasoCierre.value)
+        vm.volver()
+        assertEquals(PasoCierre.Ninguno, vm.pasoCierre.value)
+    }
+
+    @Test
+    fun `sin caja abierta el cierre avisa y no arranca`() = runTest {
+        vm.prepararCierre()
+        assertEquals(PasoCierre.Ninguno, vm.pasoCierre.value)
+        assertEquals("La caja está cerrada: ábrela para cobrar", vm.mensaje.value)
+    }
+
+    @Test
+    fun `contar enseña el esperado, el descuadre y la retirada con el fondo fijo`() = runTest {
+        conFondoFijo()
+        abrirConFondo()
+        entrada(Cents.of(37, 50))
+        vm.prepararCierre()
+        vm.contar(Recuento.deTotal(Cents.of(444)))
+        val r = vm.pasoCierre.value as PasoCierre.Resultado
+        assertEquals(Cents.of(187, 50), r.arqueo.esperado)
+        assertEquals(Cents.of(444), r.contado)
+        assertEquals(Cents.of(256, 50), r.descuadre)
+        assertEquals(Cents.of(294), r.retirada)
+        assertEquals(Cents.of(150), r.fondoFijo)
+    }
+
+    @Test
+    fun `sin fondo fijo la retirada es todo lo contado`() = runTest {
+        abrirConFondo()
+        vm.prepararCierre()
+        vm.contar(Recuento.deTotal(Cents.of(120)))
+        val r = vm.pasoCierre.value as PasoCierre.Resultado
+        assertNull(r.fondoFijo)
+        assertEquals(Cents.of(120), r.retirada)
+    }
+
+    @Test
+    fun `si lo contado no llega al fondo no se retira nada`() = runTest {
+        conFondoFijo()
+        abrirConFondo()
+        vm.prepararCierre()
+        vm.contar(Recuento.deTotal(Cents.of(100)))
+        assertEquals(Cents.ZERO, (vm.pasoCierre.value as PasoCierre.Resultado).retirada)
+    }
+
+    @Test
+    fun `volver desde el resultado no guarda nada y obliga a contar otra vez`() = runTest {
+        abrirConFondo()
+        vm.prepararCierre()
+        vm.contar(Recuento.deTotal(Cents.of(150)))
+        vm.volver()
+        assertEquals(PasoCierre.Recuento, vm.pasoCierre.value)
+        vm.cerrar("1234", null, null)
+        assertEquals(PasoCierre.Recuento, vm.pasoCierre.value)
+        assertNull(runBlocking { e.turnos.abierto() }?.cerrado)
+        assertTrue(e.trabajos.flujo.value.none { it.tipo == TipoTrabajo.CIERRE })
+    }
+
+    @Test
+    fun `cerrar con el PIN malo deja reintentar con el mismo recuento y con el bueno cierra`() = runTest {
+        abrirConFondo()
+        vm.prepararCierre()
+        vm.contar(Recuento.deTotal(Cents.of(150)))
+        vm.cerrar("9999", null, null)
+        assertNotNull(vm.errorPin.value)
+        assertNull(vm.mensaje.value)
+        assertTrue(vm.pasoCierre.value is PasoCierre.Resultado)
+        assertNull(runBlocking { e.turnos.abierto() }?.cerrado)
+        vm.cerrar("1234", null, null)
+        assertNull(vm.errorPin.value)
+        assertEquals(PasoCierre.Hecho(1), vm.pasoCierre.value)
+        assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.CIERRE })
+        assertNull(runBlocking { e.turnos.abierto() })
+    }
+
+    @Test
+    fun `con descuadre y sin motivo no cierra y avisa`() = runTest {
+        abrirConFondo()
+        vm.prepararCierre()
+        vm.contar(Recuento.deTotal(Cents.of(140)))
+        vm.cerrar("1234", null, null)
+        assertEquals("Elige un motivo", vm.mensaje.value)
+        assertEquals(PasoCierre.Ninguno, vm.pasoCierre.value)
+        assertNotNull(runBlocking { e.turnos.abierto() })
+    }
+
+    @Test
+    fun `con descuadre y motivo lo guarda en el cierre`() = runTest {
+        abrirConFondo()
+        vm.prepararCierre()
+        vm.contar(Recuento.dePiezas(mapOf(10000L to 1, 2000L to 2)))
+        vm.cerrar("1234", MotivoDescuadre.OTRO, "Propina en la caja")
+        assertTrue(vm.pasoCierre.value is PasoCierre.Hecho)
+        val cierre = runBlocking { e.turnos.observarCerrados().first() }.single().cerrado!!
+        assertEquals(MotivoDescuadre.OTRO, cierre.motivo)
+        assertEquals("Propina en la caja", cierre.nota)
+        assertEquals(Cents.of(140), cierre.recuento.total)
+    }
+
+    @Test
+    fun `si la caja ya está cerrada desde otra tablet avisa y vuelve al estado de la caja`() = runTest {
+        abrirConFondo()
+        vm.prepararCierre()
+        vm.contar(Recuento.deTotal(Cents.of(150)))
+        runBlocking { e.cerrarTurno("1234", Recuento.deTotal(Cents.of(150)), null, null) }
+        vm.cerrar("1234", null, null)
+        assertEquals("La caja está cerrada: ábrela para cobrar", vm.mensaje.value)
+        assertEquals(PasoCierre.Ninguno, vm.pasoCierre.value)
+        assertFalse(vm.ocupado.value)
+    }
+
+    @Test
+    fun `terminar el cierre tras el Z deja el paso en Ninguno`() = runTest {
+        abrirConFondo()
+        vm.prepararCierre()
+        vm.contar(Recuento.deTotal(Cents.of(150)))
+        vm.cerrar("1234", null, null)
+        vm.terminarCierre()
+        assertEquals(PasoCierre.Ninguno, vm.pasoCierre.value)
     }
 }

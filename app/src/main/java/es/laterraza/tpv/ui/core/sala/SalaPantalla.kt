@@ -66,7 +66,8 @@ import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.caja.DialogoAbrirCaja
 import es.laterraza.tpv.ui.core.caja.DialogoAbrirCajon
 import es.laterraza.tpv.ui.core.caja.DialogoCaja
-import es.laterraza.tpv.ui.core.caja.DialogoCierrePendiente
+import es.laterraza.tpv.ui.core.caja.CierreCaja
+import es.laterraza.tpv.ui.core.caja.PasoCierre
 import es.laterraza.tpv.ui.core.caja.DialogoInformeX
 import es.laterraza.tpv.ui.core.caja.DialogoMovimiento
 import es.laterraza.tpv.ui.core.minutosDesde
@@ -104,7 +105,7 @@ fun SalaPantalla(
     val estadoCaja by caja.estado.collectAsStateWithLifecycle()
     val errorPinCaja by caja.errorPin.collectAsStateWithLifecycle()
     val ocupadoCaja by caja.ocupado.collectAsStateWithLifecycle()
-    val cierrePedido by caja.cierrePedido.collectAsStateWithLifecycle()
+    val pasoCierre by caja.pasoCierre.collectAsStateWithLifecycle()
     val pideAbrirCaja by vm.pideAbrirCaja.collectAsStateWithLifecycle()
     var mostrandoCaja by rememberSaveable { mutableStateOf(false) }
     var pidiendoMovimiento by rememberSaveable { mutableStateOf(false) }
@@ -207,7 +208,7 @@ fun SalaPantalla(
             },
             alCerrarCaja = {
                 mostrandoCaja = false
-                caja.pedirCierre()
+                caja.prepararCierre()
             },
             alCerrar = { mostrandoCaja = false },
         )
@@ -242,7 +243,18 @@ fun SalaPantalla(
             },
         )
     }
-    if (cierrePedido) DialogoCierrePendiente(alCerrar = caja::descartarCierre)
+    if (pasoCierre != PasoCierre.Ninguno) {
+        CierreCaja(
+            paso = pasoCierre,
+            errorPin = errorPinCaja,
+            ocupado = ocupadoCaja,
+            alCerrarIgualmente = caja::cerrarIgualmente,
+            alContar = caja::contar,
+            alCerrarCaja = caja::cerrar,
+            alVolver = caja::volver,
+            alTerminar = caja::terminarCierre,
+        )
+    }
     if (confirmandoSalir) {
         AlertDialog(
             onDismissRequest = { confirmandoSalir = false },
