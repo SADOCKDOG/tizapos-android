@@ -29,8 +29,12 @@ ventas por camarero.
 - Arriba, en la Sala, el nombre de quien está (por ejemplo **PACO ▾**). Al tocarlo: **Cambiar de
   persona**, que vuelve a «¿Quién eres?».
 - **Cierre por inactividad:** Gestión › Permisos › «Cerrar la sesión de la tablet tras», con 2, 5, 10,
-  15 o 30 minutos; por defecto 10. Cuenta desde el último toque. No interrumpe un cobro ni un diálogo
-  abierto: el cierre espera a que termine.
+  15 o 30 minutos; por defecto 10. Cuenta desde el último toque, y los toques y las teclas dentro de un
+  cobro o un diálogo también cuentan. Un cobro o un diálogo abierto **no hace caducar la sesión mientras se
+  usa**. Si se deja sin tocar todo el tiempo fijado, el siguiente toque cierra la sesión y vuelve a pedir
+  «¿Quién eres?» sin cobrar ni hacer nada a nombre de quien estaba. Así nadie sigue trabajando a nombre de
+  otro con un cobro abandonado. *(Decidido durante la implementación: la primera redacción hacía que el
+  cierre esperase a que el diálogo terminara.)*
 - **Encargado identificado:** entra en Gestión sin volver a escribir el PIN, y lo que necesita su
   autorización se hace sin pedirlo.
 - **Camarero identificado:** lo que necesita al encargado pide el PIN del encargado en ese momento.
@@ -91,7 +95,7 @@ camarero y la caja aplica estos permisos.
 |---|---|
 | Mesa abierta en el móvil y cobrada en la tablet | La venta cuenta para quien la abrió; el cobro queda a nombre de quien cobró |
 | Camarero sin permiso para cobrar | Al pulsar Cobrar se pide el PIN del encargado |
-| Sesión que caduca con un diálogo abierto | Se cierra al terminar el diálogo |
+| Sesión inactiva con un cobro o un diálogo abierto | No caduca mientras se usa. Si pasa el tiempo fijado sin tocar nada, el siguiente toque cierra la sesión y pide «¿Quién eres?» (decidido durante la implementación) |
 | Empleado dado de baja | No sale en «¿Quién eres?»; si tenía sesión, la pierde |
 
 ## 8. Pruebas

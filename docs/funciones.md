@@ -138,6 +138,52 @@ borra**: el histórico tiene que mostrar que existió.
   el PIN del gerente. Se puede **revocar** en cualquier momento (móvil perdido).
 - Cada operación queda asociada al empleado y al dispositivo que la hizo.
 
+## Roles y permisos
+
+Fase 4, entrega 2. Especificación:
+[roles y permisos](superpowers/specs/2026-11-06-fase4-caja-2-roles-permisos-design.md).
+Paso a paso en el [runbook](runbook.md#quién-usa-la-tablet-identificarse-permisos-y-ventas-por-camarero).
+
+- **La tablet se usa identificado.** Al arrancar y tras el tiempo sin uso sale «¿Quién eres?»
+  (empleados en activo y teclado del PIN). El encargado entra con el PIN de Gestión ›
+  Permisos; los camareros, con el de su ficha. Arriba, en la Sala, se ve quién está y se
+  puede **Cambiar de persona**. Los fallos de PIN usan el mismo bloqueo que el móvil.
+- **Cierre por inactividad:** 2, 5, 10, 15 o 30 minutos (por defecto 10), desde el último
+  toque. Un cobro o un diálogo abierto no caduca mientras se usa; si se abandona todo el
+  tiempo, el siguiente toque cierra la sesión y vuelve a pedir «¿Quién eres?».
+- **Cada acción se firma con quien la hace:** abrir mesas y cuentas de barra, pedir, enviar,
+  marchar, servir, anular, invitar, cobrar, la caja, el cajón y los informes. Queda en la
+  venta, la cuenta, las líneas y el Registro, y con PIN del encargado, también quién autorizó.
+- **Un solo encargado** (ficha fija). Varios encargados queda fuera.
+- **Permisos fijos por rol** con dos interruptores en Gestión › Permisos:
+
+  | Acción | Camarero | Encargado |
+  |---|---|---|
+  | Abrir mesa o barra; pedir, enviar, marchar, servir; precuenta | Sí | Sí |
+  | Quitar una línea sin enviar | Sí | Sí |
+  | Anular lo enviado, invitar, anular una cuenta | Con PIN del encargado | Sí |
+  | Cobrar en la tablet | Interruptor (por defecto sí) | Sí |
+  | Abrir la caja y apuntar entradas | Sí | Sí |
+  | Salidas de dinero | Con PIN del encargado | Sí |
+  | Abrir el cajón sin cobrar | Interruptor (por defecto sí), con motivo | Sí, con motivo |
+  | Informe X, cerrar la caja, reimprimir un Z | No | Sí |
+  | Ver tickets del día y reimprimir un ticket | Sí | Sí |
+  | Marcar agotado | Interruptor existente | Sí |
+  | Entrar en Gestión | No | Sí |
+  | Ventas por camarero | No | Sí |
+
+- **Con un interruptor apagado** el camarero hace esa acción con el PIN del encargado en ese
+  momento. Lo marcado «No» no se le ofrece. Un cobro con ese PIN deja en el Registro
+  «Cobro con PIN del encargado».
+- **Motivos del cajón sin cobrar** (lista fija): «Dar cambio», «Error en un cobro» y «Otro»
+  (con nota obligatoria).
+- **Las órdenes del móvil** siguen las mismas reglas. Las comanderas no cambian.
+- **Ventas por camarero:** cuentan para quien abrió la mesa o la cuenta de barra; las cuentas
+  antiguas y las sin autor, para el encargado; solo las ventas completadas. El X y el Z llevan
+  el bloque «Por camarero» y el Z guarda los nombres al cerrarse. Gestión › Ventas por camarero
+  (solo encargado) las suma por día o por rango de jornadas.
+- Quien se da de baja con la sesión abierta la pierde en la tablet y en el móvil.
+
 ## Inventario
 
 - Productos de stock de **cocina y de barra**, con unidad (kg, l, ud.).
@@ -165,12 +211,12 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
 - **Abrir** (cualquiera): se comprueba el fondo fijo con **Es correcto** o **No
   coincide** (lo que hay y un motivo obligatorio).
 - **Movimientos** con motivo de lista fija (nota obligatoria con «Otro»): las
-  entradas no piden PIN, las salidas sí. Abren el cajón. **Abrir el cajón sin
-  cobrar** pide PIN del encargado y un **motivo escrito obligatorio**, y queda en
-  el turno.
-- **Informe X** (PIN del encargado): lo mismo que el Z, con la hora de impresión y
+  entradas no piden PIN, las salidas piden el del encargado si las hace un camarero.
+  Abren el cajón. **Abrir el cajón sin cobrar** lleva un **motivo de lista fija**
+  (ver [Roles y permisos](#roles-y-permisos)) y queda en el turno.
+- **Informe X** (solo el encargado): lo mismo que el Z, con la hora de impresión y
   sin arqueo. No se guarda.
-- **Cierre** (PIN del encargado): avisa de las cuentas abiertas, **recuento ciego**
+- **Cierre** (solo el encargado): avisa de las cuentas abiertas, **recuento ciego**
   por billetes y monedas o por total, y después lo esperado, lo contado y **el
   descuadre, que se muestra siempre** («Sobran», «Faltan» o «Cuadra»). Con
   descuadre, motivo obligatorio. Dice cuánto retirar dejando el fondo fijo.
@@ -179,7 +225,7 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
   **Descuadre** = contado − esperado. Las propinas quedan fuera de la caja.
 - **Inalterable:** turno cerrado, recuento y Z no se modifican. El cierre se guarda
   entero en una sola transacción. Z correlativo (Z-0001, Z-0002…).
-- **El Z** lleva ventas, IVA, formas de pago, familias, zonas, invitaciones,
+- **El Z** lleva ventas, IVA, formas de pago, familias, zonas, camareros, invitaciones,
   anulaciones, aperturas del cajón sin cobro, entradas y salidas, y el arqueo. Las
   **anulaciones** salen de las cuentas cobradas en el turno y las **invitaciones**
   se valoran al precio actual de la carta. Los cobros «a cuenta» salen en «Por
@@ -198,6 +244,9 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
   número uno.
 - Empleados, roles y dispositivos.
 - **Caja**: fondo fijo (en euros) y hora de inicio de la jornada; cada cambio queda en el Registro.
+- **Permisos**: PIN del encargado, los interruptores de los camareros (marcar agotado, cobrar, abrir
+  el cajón sin cobrar) y el tiempo sin uso de la tablet.
+- **Ventas por camarero**: tickets e importe por quien abrió la cuenta, por día o por rango.
 - Las pestañas de Gestión se desplazan hacia los lados cuando no caben en la pantalla.
 - Proveedor de cobro con tarjeta (Comercia, SumUp de pruebas o solo manual).
 - Estado de la nube y de la cola de sincronización.

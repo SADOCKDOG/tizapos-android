@@ -286,7 +286,8 @@ abierto y cada 5 sin él.
 ### Anular, invitar o anular cuenta desde el móvil
 
 Piden el **PIN del encargado**: sale un campo en la ventana. Si quien tiene la sesión
-del móvil es el **Encargado**, no se pide. Un PIN erróneo cuenta como en la tablet y, tras
+del móvil es el **Encargado**, no se pide. La caja aplica en el móvil los mismos permisos
+que en la tablet (ver [Qué puede hacer cada rol](#qué-puede-hacer-cada-rol)). Un PIN erróneo cuenta como en la tablet y, tras
 varios fallos seguidos, bloquea la espera unos minutos.
 
 ### Sin conexión
@@ -471,6 +472,127 @@ que se apaga a mitad del servicio es la avería más cara.
 
 ---
 
+## Quién usa la tablet: identificarse, permisos y ventas por camarero
+
+Desde la fase 4 (entrega 2) la tablet sabe **quién la usa**. Todo lo que se hace en
+ella (abrir mesas, pedir, anular, cobrar, abrir la caja, el cajón, los informes) queda
+en la venta, en la cuenta, en las líneas y en el Registro **a nombre de quien está
+identificado**, no a nombre de un «Encargado» genérico. Especificación:
+[roles y permisos](superpowers/specs/2026-11-06-fase4-caja-2-roles-permisos-design.md).
+
+### Identificarse en la tablet
+
+1. Al abrir la app sale **«¿Quién eres?»**: la lista de empleados en activo, el
+   encargado incluido, y el teclado del PIN.
+2. Toca tu nombre, escribe tu PIN y entra. Quien entra empieza en la Sala.
+3. El **encargado** entra con el PIN de **Gestión › Permisos**; los **camareros**, con
+   el PIN de su ficha en **Gestión › Personal**. Un camarero sin PIN no puede entrar:
+   la tablet dice que hay que ponérselo en Gestión › Personal.
+4. **Instalación nueva:** si el encargado aún no tiene PIN, al tocar su nombre la
+   tablet pide **crearlo** y entra con él.
+5. Un PIN erróneo usa el **mismo bloqueo que el móvil**: tras varios fallos seguidos
+   hay que esperar unos minutos. Cada fallo queda en el Registro.
+
+Arriba, en la Sala, aparece el nombre de quien está (por ejemplo **PACO ▾**). Al reiniciar la
+app se vuelve a pedir «¿Quién eres?». Un empleado dado de baja deja de salir en la lista y,
+si tenía la sesión abierta, la pierde en la tablet y en el móvil.
+
+### Cambiar de persona
+
+Toca el nombre de arriba (**PACO ▾**) y **Cambiar de persona**. La tablet vuelve a «¿Quién
+eres?»; las mesas y las líneas sin enviar no se tocan, siguen a nombre de quien las abrió.
+Hazlo siempre al pasar la tablet a otro compañero: lo que se haga después se apunta al
+que se identifique.
+
+### La tablet vuelve a pedir quién eres
+
+Pasa por tres motivos:
+
+- **Se reinició la app.**
+- **Pasó el tiempo sin tocarla.** Se fija en **Gestión › Permisos › «Cerrar la sesión de
+  la tablet tras»**: 2, 5, 10, 15 o 30 minutos (por defecto 10). Cuenta desde el último
+  toque (o la última tecla del teclado en pantalla). Con un **cobro o un diálogo abierto** la
+  sesión **no caduca mientras se usa**; si se deja abandonado el tiempo entero, el **siguiente
+  toque** cierra la sesión y sale «¿Quién eres?»: nadie puede seguir a nombre de otro con un
+  cobro olvidado. Lo ya guardado (mesas, líneas sin enviar) no se pierde. Si pasa en mitad de
+  un recuento largo, basta identificarse otra vez. En el Registro queda «Salida de la
+  tablet» con el motivo «Cierre por inactividad».
+- **Se dio de baja al empleado** que estaba dentro («Salida de la tablet» con el motivo
+  «Dado de baja»).
+
+Cada entrada y cada salida queda en el Registro («Entrada en la tablet», «Salida de la
+tablet»; con el motivo «Cambio de persona» cuando alguien se identifica encima de otro).
+
+### Qué puede hacer cada rol
+
+| Acción | Camarero | Encargado |
+|---|---|---|
+| Abrir mesa o cuenta de barra; pedir, enviar, marchar, servir; precuenta | Sí | Sí |
+| Quitar una línea sin enviar | Sí | Sí |
+| Anular lo enviado, invitar, anular una cuenta | Con PIN del encargado | Sí |
+| Cobrar en la tablet | Interruptor (por defecto sí) | Sí |
+| Abrir la caja y apuntar entradas | Sí | Sí |
+| Salidas de dinero | Con PIN del encargado | Sí |
+| Abrir el cajón sin cobrar | Interruptor (por defecto sí), con motivo | Sí, con motivo |
+| Informe X, cerrar la caja, reimprimir un Z | No (no se le ofrece) | Sí |
+| Ver tickets del día y reimprimir un ticket | Sí | Sí |
+| Marcar agotado | Interruptor existente | Sí |
+| Entrar en Gestión | No (no se le ofrece) | Sí |
+| Ventas por camarero | No | Sí |
+
+- **Con PIN del encargado:** la tablet abre una ventana («Hace falta el encargado» al
+  cobrar) y el **encargado escribe su PIN en ese momento**. En el Registro queda quién lo
+  pidió y quién lo autorizó. Un PIN malo cuenta como fallo del camarero que lo pidió.
+- **El encargado identificado** entra en Gestión sin escribir el PIN, y lo que necesita su
+  autorización se hace sin pedirlo. **Salir de Gestión no cierra su sesión**: sigue en la tablet
+  hasta que cambie de persona o caduque.
+- **Solo hay un encargado**, el de la ficha fija del encargado. Una ficha de Personal con rol de
+  encargado cuenta como camarero.
+- Las **órdenes que llegan del móvil** siguen las mismas reglas: la caja las aplica al
+  camarero que las envía.
+
+### Interruptores de Gestión › Permisos
+
+El encargado cambia tres ajustes en **Gestión › Permisos**. Cada cambio queda en el Registro
+con el valor de antes y el de después.
+
+| Ajuste | Qué hace | Por defecto |
+|---|---|---|
+| Los camareros pueden cobrar | Apagado: al pulsar **Cobrar**, el camarero necesita el PIN del encargado. No gasta ningún intento | Sí |
+| Los camareros pueden abrir el cajón sin cobrar | Apagado: **Abrir cajón** pide el PIN del encargado | Sí |
+| Cerrar la sesión de la tablet tras | 2, 5, 10, 15 o 30 minutos sin tocar la tablet. Se aplica al momento | 10 min |
+
+Un cobro que sale adelante con el PIN del encargado deja en el Registro **«Cobro con PIN del
+encargado»**, con el ticket y quién lo autorizó. Los cobros normales no añaden nada más.
+
+### Motivos para abrir el cajón sin cobrar
+
+**Abrir cajón** pide un motivo de una lista fija: **«Dar cambio»**, **«Error en un cobro»** u **«Otro»**.
+Con «Otro» hay que escribir una **nota** y no abre sin ella. El PIN del encargado solo se pide si es
+camarero y el interruptor está apagado. En el Registro queda el motivo (y la nota) y se guarda
+en el turno, y el Z lo cuenta en las aperturas del cajón sin cobro.
+
+### Ventas por camarero
+
+- **Cuentan para quien abrió la mesa o la cuenta de barra**, no para quien cobró. Una mesa abierta en
+  el móvil por Paco y cobrada en la tablet por el encargado cuenta para Paco; el cobro queda a
+  nombre del encargado.
+- Las cuentas **de antes de esta versión** y las que no tienen autor cuentan para el **encargado**.
+- Solo se cuentan las **ventas completadas**, igual que en el Z (no las anuladas).
+- **El X y el Z** llevan el bloque **«Por camarero»**: una línea por camarero con tickets e importe,
+  de mayor a menor importe. El Z **guarda al cerrarse los nombres** de quien abrió, de quien cerró
+  y de los camareros, y la copia sale con ellos aunque después se renombre una ficha. Un Z
+  anterior a esta versión se reimprime como siempre, sin ese bloque.
+- **Gestión › Ventas por camarero** (solo encargado): al entrar enseña la jornada de hoy.
+  **Día anterior**, **Hoy** y **Día siguiente** mueven el día; **Elegir fechas** abre un
+  calendario para un día o un rango de jornadas. Sale una tabla Camarero · Tickets · Importe con
+  el **Total**, o «No hay ventas en esas fechas».
+
+> **Aviso para probar:** cobrar, el cajón, el X y el cierre **imprimen o abren el cajón** de verdad.
+> Avisa antes.
+
+---
+
 ## La caja del dinero: abrir, apuntar y cerrar
 
 En esta parte, «la caja» es el cajón del dinero y su turno, no la tablet. Hay **un
@@ -503,24 +625,27 @@ Para meter o sacar dinero que no es una venta: **Caja › Movimiento de caja**.
 1. Elige **Entrada** o **Salida**, escribe el importe y elige el motivo.
 2. Entradas: Cambio, Reposición de fondo, Otro. Salidas: Pago a proveedor, Retirada a
    caja fuerte, Otro. Con «Otro» hay que escribir una nota.
-3. Toca **Apuntar**. Una **salida pide el PIN del encargado**; una entrada, no.
-   El cajón se abre.
+3. Toca **Apuntar**. Una **salida pide el PIN del encargado** si quien está identificado es
+   camarero (el encargado no lo escribe); una entrada, no. El cajón se abre.
 
 Un movimiento apuntado no se puede borrar ni cambiar. Si te equivocas, apunta otro
 que lo compense (con una nota que lo explique).
 
-**Abrir el cajón sin cobrar** (botón **Abrir cajón** de la Sala; después **Abrir**) pide el PIN del encargado y un
-**motivo escrito, obligatorio**. Queda en el turno y sale en el Z.
+**Abrir el cajón sin cobrar** (botón **Abrir cajón** de la Sala; después **Abrir**) pide un **motivo de la
+lista** («Dar cambio», «Error en un cobro» u «Otro», con nota) y, si el interruptor de los
+camareros está apagado, el PIN del encargado. Queda en el turno y sale en el Z. Ver
+[Quién usa la tablet](#quién-usa-la-tablet-identificarse-permisos-y-ventas-por-camarero).
 
 ### Informe X: cómo va el día
 
-**Caja › Informe X**, con el PIN del encargado. Imprime lo mismo que el cierre,
+**Caja › Informe X**, solo para el encargado (al camarero no se le ofrece; el encargado
+identificado no escribe el PIN). Imprime lo mismo que el cierre,
 con la hora de **cuando se imprime**, pero sin recuento. No cierra nada y no se
 guarda: se puede pedir las veces que haga falta.
 
 ### Cerrar la caja
 
-Solo el encargado, con su PIN. **Caja › Cerrar caja**:
+Solo el encargado (al camarero no se le ofrece). **Caja › Cerrar caja**:
 
 1. **Cuentas sin cobrar.** Si hay mesas o cuentas de barra abiertas, la tablet las
    enumera. Puedes **Cerrar igualmente**: no cuentan en este turno y se cobrarán
@@ -535,7 +660,7 @@ Solo el encargado, con su PIN. **Caja › Cerrar caja**:
 4. **Retirada.** La tablet dice «Retira X € y deja el fondo de 150,00 €». Retira ese
    dinero de la caja y deja el fondo. Si lo contado no llega al fondo, lo avisa y no
    hay nada que retirar.
-5. Escribe el PIN del encargado y toca **Cerrar caja**. Se guarda todo de una vez y
+5. Toca **Cerrar caja**. Se guarda todo de una vez y
    sale el **Z** (Z-0001, Z-0002…).
 
 **Volver** en el resultado **borra el recuento**: hay que contar otra vez. Es a
@@ -563,13 +688,15 @@ día 4: ciérrala antes». **No se cobra hasta que el encargado la cierre.**
 ### Reimprimir un cierre
 
 **Tickets › Cierres** lista los Z, del más reciente al más antiguo, con jornada, total
-y descuadre. Toca uno para ver su resumen; **Reimprimir** saca otro. La copia sale
+y descuadre. Toca uno para ver su resumen; **Reimprimir** (solo el encargado) saca otro. La copia sale
 marcada **COPIA** si el original ya salió. Es siempre el mismo Z: no se recalcula, y
 lleva los datos del bar de **cuando se cerró**, aunque después se hayan cambiado.
 Si el Z anterior aún se está imprimiendo, espera a que termine.
 
 ### Lo que cuenta el Z
 
+- **Por camarero:** tickets e importe según quien abrió cada cuenta (ver
+  [Ventas por camarero](#ventas-por-camarero)). Los Z anteriores a la entrega 2 no lo llevan.
 - **Anulaciones:** las líneas anuladas de las cuentas que se cobraron en este turno.
 - **Invitaciones:** las invitadas valoradas al **precio de la carta de hoy** (si el
   plato ya no está en la carta, 0 €).
@@ -668,8 +795,8 @@ fase 7 no hay servidor: todas las ventas viven solo en la tablet.
 ## Olvido del PIN del encargado
 
 El PIN no se puede recuperar: se guarda derivado con PBKDF2 y cifrado con el
-Keystore de la tablet. Si se olvida, se borra y la próxima entrada en Gestión
-pide crear uno nuevo. Hace falta la tablet conectada por USB con la depuración
+Keystore de la tablet. Si se olvida, se borra y la próxima vez que se elija al
+encargado en «¿Quién eres?» la tablet pide crear uno nuevo. Hace falta la tablet conectada por USB con la depuración
 activada.
 
     adb shell am broadcast -n es.laterraza.tpv/es.laterraza.tpv.data.gestion.BorrarPinReceiver -a es.laterraza.tpv.BORRAR_PIN

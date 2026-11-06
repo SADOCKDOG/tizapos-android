@@ -350,7 +350,8 @@ z_reports         El Z guardado, para reimprimirlo igual
   con otro. El cierre (turno, recuento y Z) se escribe en **una sola transacción**:
   se guarda entero o no se guarda.
 - **El Z guarda el resumen** en `content_json` (incluido el id de los datos del bar
-  vigentes al cerrar, `emisorId`). Reimprimir nunca recalcula: lee ese JSON.
+  vigentes al cerrar, `emisorId`). Reimprimir nunca recalcula: lee ese JSON. Desde la
+  entrega 2 de la fase 4 lleva también `porCamarero` y `nombres` (ver más abajo).
 - **Los motivos son listas fijas del código**, guardadas por nombre: entradas
   (Cambio, Reposición de fondo, Otro), salidas (Pago a proveedor, Retirada a caja
   fuerte, Otro) y descuadre (Cambio mal dado, Venta sin cobrar, Entrada o salida sin
@@ -361,6 +362,35 @@ z_reports         El Z guardado, para reimprimirlo igual
 - **Registro:** abrir la caja, cada movimiento, el informe X, el cierre, la
   reimpresión del cierre y los cambios de los dos ajustes quedan en `audit_events`.
   Cada apertura del cajón sin cobro guarda también el id del turno.
+
+## Roles y permisos (sin cambio de esquema)
+
+Añadido el 2026-11-06 ([especificación](superpowers/specs/2026-11-06-fase4-caja-2-roles-permisos-design.md)).
+La base **sigue en `version = 9`**: no hay migración ni columnas nuevas.
+
+- **Ajustes nuevos** en `settings`, siempre `"1"` (sí) o `"0"` (no); sin valor se
+  entiende que sí:
+  - `waiters_can_charge` (en el código, `CAMAREROS_COBRAN`): los camareros pueden cobrar.
+  - `waiters_can_open_drawer` (`CAMAREROS_ABREN_CAJON`): los camareros pueden abrir el
+    cajón sin cobrar.
+  - `tablet_session_minutes` (`MINUTOS_SESION_TABLET`): minutos sin uso antes de que la
+    tablet pida otra vez «¿Quién eres?». Solo vale 2, 5, 10, 15 o 30; sin valor, 10.
+  Los tres cambios quedan en `audit_events` (`AJUSTE_CAMBIADO`) con el valor de antes y
+  el de después.
+- **Quién abrió la cuenta** ya estaba en `orders.opened_by_employee_id`; las ventas por
+  camarero salen de ahí, de las ventas completadas. Una cuenta del camarero genérico
+  anterior a esta versión, sin autor o que ya no existe cuenta para `emp-encargado`.
+- **El resumen del Z** (`content_json` de `z_reports`) gana dos campos, ambos opcionales al
+  leerlos, de modo que un Z guardado antes se lee igual y se reimprime sin cambios:
+  - `porCamarero`: lista de líneas (id del empleado, tickets, importe), de mayor a menor
+    importe. Sin ella, el Z no lleva el bloque «Por camarero».
+  - `nombres`: mapa de id a nombre con los de quien abrió, quien cerró y cada camarero, tal
+    como estaban al cerrar. La copia sale con esos nombres aunque se renombre una ficha.
+    Sin él, se usan los nombres de partida («Encargado», «Camarero»).
+- **Registro:** nuevos tipos de evento: entrada y salida de la tablet (`TABLET_SIGN_IN`,
+  `TABLET_SIGN_OUT`, esta con el motivo `salida`, `cambio`, `inactividad` o `baja`) y cobro
+  con PIN del encargado (`CHARGE_AUTHORIZED`, con ticket, cuenta y `autorizadoPor`). La
+  apertura del cajón guarda además el motivo de la lista y la nota.
 
 ## Decisiones estructurales
 
