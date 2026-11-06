@@ -59,6 +59,10 @@ interface OrderDao {
     @Query("SELECT order_id FROM order_lines WHERE id = :lineId")
     suspend fun orderOfLine(lineId: String): String?
 
+    /** Quién abrió cada cuenta de [ids]; solo las dos columnas, sin las líneas. */
+    @Query("SELECT id, opened_by_employee_id FROM orders WHERE id IN (:ids)")
+    suspend fun openedBy(ids: List<String>): List<QuienAbrioFila>
+
     @Query("SELECT * FROM order_lines WHERE order_id = :orderId ORDER BY created_ts, rowid")
     suspend fun lines(orderId: String): List<OrderLineEntity>
 
@@ -100,3 +104,9 @@ interface OrderDao {
     @Query("SELECT * FROM station_ticket_lines WHERE station_ticket_id = :ticketId")
     suspend fun ticketLinesOf(ticketId: String): List<StationTicketLineEntity>
 }
+
+/** Una fila de [OrderDao.openedBy]. */
+data class QuienAbrioFila(
+    @androidx.room.ColumnInfo(name = "id") val id: String,
+    @androidx.room.ColumnInfo(name = "opened_by_employee_id") val empleadoId: String,
+)

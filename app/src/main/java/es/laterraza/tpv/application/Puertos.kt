@@ -84,6 +84,9 @@ interface OrderRepository {
 
     /** Id de la cuenta a la que pertenece la línea [lineaId], esté viva o cerrada; null si no existe. */
     suspend fun cuentaDeLinea(lineaId: String): String?
+
+    /** Quién abrió cada una de [cuentaIds] (id de cuenta → id de empleado), vivas o cerradas, leídas de una vez. Las que no existen no salen. */
+    suspend fun quienAbrio(cuentaIds: Collection<String>): Map<String, String>
 }
 
 interface SaleRepository {
@@ -101,6 +104,9 @@ interface SaleRepository {
 
     /** Las ventas con `desde <= ts < hasta`, de la más reciente a la más antigua. */
     suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta>
+
+    /** Como [ventasEntre], pero solo las completadas: las mismas que cuenta el Z ([ventasDelTurno]). */
+    suspend fun completadasEntre(desde: Long, hasta: Long): List<Venta>
 
     /** Las ventas completadas del turno, de la más antigua a la más reciente. */
     suspend fun ventasDelTurno(turnoId: String): List<Venta>

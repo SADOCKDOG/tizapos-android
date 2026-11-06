@@ -285,6 +285,26 @@ class RepositoriosRoomTest {
         assertEquals(1, db.outbox().countByType("sale"))
     }
 
+    @Test
+    fun `las completadas de un intervalo dejan fuera las ventas en otro estado`() = runBlocking<Unit> {
+        ventas.registrar(ventaDePrueba(id = "venta-1", numero = 1))
+        val segunda = ventaDePrueba(id = "venta-2", numero = 2)
+        ventas.registrar(segunda.copy(lineas = segunda.lineas.map { it.copy(id = "v2-${it.id}") }))
+        db.openHelper.writableDatabase.execSQL("UPDATE sales SET status = 'voided' WHERE id = 'venta-2'")
+        assertEquals(setOf("venta-1", "venta-2"), ventas.ventasEntre(Ejemplos.T0, Ejemplos.T0 + 1).map { it.id }.toSet())
+        assertEquals(listOf("venta-1"), ventas.completadasEntre(Ejemplos.T0, Ejemplos.T0 + 1).map { it.id })
+        assertEquals(emptyList<Venta>(), ventas.completadasEntre(Ejemplos.T0 + 1, Ejemplos.T0 + 2))
+    }
+
+    @Test
+    fun `quién abrió cada cuenta se lee de una vez, también con más ids de los que caben en una consulta`() = runBlocking<Unit> {
+        cuentas.insertar(Ejemplos.mesaI1())
+        cuentas.insertar(Ejemplos.barra().copy(abiertaPor = es.laterraza.tpv.domain.cuenta.Actor("emp-paco", "movil-1")))
+        val ids = listOf("cuenta-1", "cuenta-b") + (1..2500).map { "no-existe-$it" }
+        assertEquals(mapOf("cuenta-1" to Ejemplos.ACTOR.empleadoId, "cuenta-b" to "emp-paco"), cuentas.quienAbrio(ids))
+        assertEquals(emptyMap<String, String>(), cuentas.quienAbrio(emptyList()))
+    }
+
     // --- Catálogo y auditoría ---
 
     @Test

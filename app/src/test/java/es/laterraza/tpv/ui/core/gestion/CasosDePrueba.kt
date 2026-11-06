@@ -43,8 +43,12 @@ import es.laterraza.tpv.application.gestion.OrdenarZona
 import es.laterraza.tpv.application.gestion.RecuperarMesa
 import es.laterraza.tpv.application.gestion.RecuperarZona
 
-/** Los casos de Gestión con los fakes del [Escenario]; [almacen] permite meter uno que espere. */
-fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestion(
+/** Los casos de Gestión con los fakes del [Escenario]; [almacen] permite meter uno que espere y [ventasPorCamarero], uno vigilado. */
+fun casosGestion(
+    e: Escenario,
+    almacen: AlmacenPin = e.almacenPin,
+    ventasPorCamarero: VentasPorCamarero = VentasPorCamarero(e.ventas, e.cuentas, e.empleados, e.ajustes, e.reloj, e.zona),
+) = CasosGestion(
     almacen = almacen,
     sesion = e.sesion,
     crearPin = CrearPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
@@ -101,5 +105,5 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     dispositivos = e.dispositivos,
     cambiarAjustesCaja = e.cambiarAjustesCaja,
     cambiarAjustesPermisos = e.cambiarAjustesPermisos,
-    ventasPorCamarero = VentasPorCamarero(e.ventas, e.cuentas, e.empleados, e.ajustes, e.reloj, e.zona),
+    ventasPorCamarero = ventasPorCamarero,
 )

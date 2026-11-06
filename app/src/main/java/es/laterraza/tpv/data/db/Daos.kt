@@ -29,6 +29,10 @@ interface SaleDao {
     @Query("SELECT * FROM sales WHERE ts >= :from AND ts < :to ORDER BY ts DESC")
     suspend fun salesBetween(from: Long, to: Long): List<SaleEntity>
 
+    /** Como [salesBetween], solo en un estado: el mismo filtro que [salesOfShift]. */
+    @Query("SELECT * FROM sales WHERE ts >= :from AND ts < :to AND status = :status ORDER BY ts DESC")
+    suspend fun salesBetweenWithStatus(from: Long, to: Long, status: String): List<SaleEntity>
+
     @Query("SELECT * FROM sales ORDER BY ts DESC LIMIT :limit")
     fun observeRecent(limit: Int = 50): Flow<List<SaleEntity>>
 

@@ -19,7 +19,10 @@ data class VistaVentasCamarero(
     val total: Cents get() = filas.fold(Cents.ZERO) { a, f -> a + f.importe }
 }
 
-/** Un día o un rango de jornadas de negocio; al entrar, la de hoy. Solo se ve dentro de Gestión, es decir, el encargado. */
+/**
+ * Un día o un rango de jornadas de negocio; al abrir la pestaña por primera vez, la de hoy. Solo se ve dentro de
+ * Gestión, es decir, el encargado. Crearlo no consulta nada: se crea al arrancar la app.
+ */
 class VentasCamareroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     private val _estado = MutableStateFlow(VistaVentasCamarero())
@@ -27,10 +30,6 @@ class VentasCamareroViewModel(private val casos: CasosGestion) : VistaModeloBase
 
     /** La última consulta en marcha: una elección nueva la sustituye, para que no gane una anterior que tarde más. */
     private var carga: Job? = null
-
-    init {
-        hoy()
-    }
 
     /** La jornada en curso. */
     fun hoy() = consultar { val d = casos.ventasPorCamarero.hoy(); d to d }
@@ -50,11 +49,11 @@ class VentasCamareroViewModel(private val casos: CasosGestion) : VistaModeloBase
         elegirDia(hasta.plusDays(1))
     }
 
-    /** Vuelve a leer las mismas fechas, por si se ha cobrado algo desde que se entró. */
-    fun recargar() {
-        val desde = _estado.value.desde ?: return
-        val hasta = _estado.value.hasta ?: return
-        elegirRango(desde, hasta)
+    /** Al abrir la pestaña: la primera vez, hoy; después, las mismas fechas otra vez, por lo cobrado mientras tanto. */
+    fun abrir() {
+        val desde = _estado.value.desde
+        val hasta = _estado.value.hasta
+        if (desde == null || hasta == null) hoy() else elegirRango(desde, hasta)
     }
 
     private fun consultar(fechas: suspend () -> Pair<LocalDate, LocalDate>) {

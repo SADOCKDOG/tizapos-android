@@ -141,6 +141,17 @@ class ResumenCajaTest {
         assertEquals(r.copy(porCamarero = emptyList()), Json.decodeFromString(ResumenCaja.serializer(), sinBloque))
     }
 
+    @Test fun `ida y vuelta por JSON con los nombres del cierre`() {
+        val r = resumen(listOf(v1, v2), emptyList()).copy(nombres = mapOf("emp-paco" to "Paco", "emp-encargado" to "Encargado"))
+        assertEquals(r, Json.decodeFromString(ResumenCaja.serializer(), Json.encodeToString(ResumenCaja.serializer(), r)))
+    }
+
+    @Test fun `un resumen guardado sin nombres los lee como null`() {
+        val json = Json.encodeToString(ResumenCaja.serializer(), resumen(listOf(v1), emptyList()))
+        assertFalse(json.contains("nombres"))
+        assertNull(Json.decodeFromString(ResumenCaja.serializer(), json).nombres)
+    }
+
     @Test fun `ida y vuelta por JSON`() {
         val r = resumen(listOf(v1, v2), listOf(entrada, salida), listOf(3000L to "Otro"))
         val json = Json.encodeToString(ResumenCaja.serializer(), r)

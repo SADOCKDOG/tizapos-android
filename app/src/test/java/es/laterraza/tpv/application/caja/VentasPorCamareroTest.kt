@@ -2,6 +2,7 @@ package es.laterraza.tpv.application.caja
 
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.caja.LineaResumen
@@ -24,7 +25,11 @@ import java.time.ZonedDateTime
 class VentasPorCamareroTest {
 
     private val e = Escenario()
-    private val consulta = VentasPorCamarero(e.ventas, e.cuentas, e.empleados, e.ajustes, e.reloj, e.zona)
+    /** Las cuentas se leen todas de una vez: leerlas una a una falla. */
+    private val cuentasEnBloque = object : OrderRepository by e.cuentas {
+        override suspend fun cuenta(id: String) = error("lee la cuenta $id una a una")
+    }
+    private val consulta = VentasPorCamarero(e.ventas, cuentasEnBloque, e.empleados, e.ajustes, e.reloj, e.zona)
 
     private fun ts(dia: Int, hora: Int, minuto: Int = 0) =
         ZonedDateTime.of(2025, 10, dia, hora, minuto, 0, 0, e.zona).toInstant().toEpochMilli()
@@ -39,7 +44,7 @@ class VentasPorCamareroTest {
     private var numero = 0L
 
     /** Una venta de [euros] cobrada por el encargado en la tablet: quien cobra no cuenta. */
-    private fun venta(cuentaId: String, ts: Long, euros: Long) {
+    private fun venta(cuentaId: String, ts: Long, euros: Long): String {
         val n = ++numero
         val linea = LineaVenta(
             id = "l$n", productoId = "cana", formatoId = "f", nombre = "Caña", nombreFormato = "", cantidad = 1,
@@ -47,6 +52,7 @@ class VentasPorCamareroTest {
         )
         val total = linea.importe
         e.ventas.ventas["v$n"] = Venta("v$n", "T", n, cuentaId, ts, SesionEncargado.ENCARGADO_ID, "core", listOf(linea), Pago.efectivo(total, total))
+        return "v$n"
     }
 
     private fun preparar() {
@@ -105,6 +111,16 @@ class VentasPorCamareroTest {
         // Ana (05:59 del 14) pasa a la jornada 14; lo de las 05:00 del 15 ya es de la 15.
         assertEquals(
             listOf(LineaResumen("Encargado", 3, Cents.of(25)), LineaResumen("Ana", 1, Cents.of(7))),
+            consulta(dia(14), dia(14)),
+        )
+    }
+
+    @Test
+    fun `solo cuentan las ventas completadas, como en el Z`() = runTest {
+        preparar()
+        e.ventas.noCompletadas += venta("c-paco", ts(14, 13), 50)
+        assertEquals(
+            listOf(LineaResumen("Encargado", 3, Cents.of(25)), LineaResumen("Sin ficha", 1, Cents.of(4))),
             consulta(dia(14), dia(14)),
         )
     }

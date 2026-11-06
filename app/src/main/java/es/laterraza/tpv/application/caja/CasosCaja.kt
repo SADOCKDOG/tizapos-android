@@ -17,7 +17,9 @@ import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.impresion.SIN_IMPRESORA_CAJA
 import es.laterraza.tpv.application.impresion.impresoraDeCaja
+import es.laterraza.tpv.application.personal.EmpleadosRepository
 import es.laterraza.tpv.application.personal.ExigirPermiso
+import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.caja.Arqueo
 import es.laterraza.tpv.domain.caja.Cierre
@@ -248,7 +250,8 @@ private const val SIN_ZONA = "Sin zona"
  *
  * - Anulaciones: líneas anuladas de las cuentas cuyas ventas son del turno (la venta solo guarda lo cobrado).
  * - Invitaciones: a precio de carta de hoy, por producto y formato; si ya no existen en la carta, 0.
- * - Por camarero: por quien abrió la cuenta de cada venta ([camareroQueAbrio]), con su id; el nombre, al imprimir.
+ * - Por camarero: por quien abrió la cuenta de cada venta ([camareroQueAbrio]), con su id; el nombre lo
+ *   guarda `CerrarTurno` en `ResumenCaja.nombres`.
  */
 suspend fun calcularResumen(
     turno: Turno,
@@ -274,7 +277,7 @@ suspend fun calcularResumen(
     }
     val zonas = catalogo.observarSala().first().zonas.associate { it.id to it.nombre }
     val zonaDeCuenta = cuentasDelTurno.associate { it.id to (zonas[it.zonaId] ?: SIN_ZONA) }
-    val camareroDeCuenta = cuentasDelTurno.associate { it.id to camareroQueAbrio(it) }
+    val camareroDeCuenta = cuentasDelTurno.associate { it.id to camareroQueAbrio(it.abiertaPor.empleadoId) }
 
     val precios = lineas.filter { it.esInvitacion }.associate { l ->
         (l.productoId to l.formatoId) to
@@ -315,6 +318,7 @@ class CerrarTurno @Inject constructor(
     private val catalogo: CatalogRepository,
     private val cuentas: OrderRepository,
     private val emisores: EmisorRepository,
+    private val empleados: EmpleadosRepository,
     private val reloj: Clock,
     private val zona: ZoneId,
     private val ids: IdGenerator,
@@ -341,8 +345,11 @@ class CerrarTurno @Inject constructor(
                 m
             }
             val numeroZ = turnos.siguienteNumeroZ()
-            val resumen = calcularResumen(turno, ts, turnos, ventas, cuentas, catalogo, auditoria)
-                .copy(emisorId = emisores.vigente()?.id)
+            val calculado = calcularResumen(turno, ts, turnos, ventas, cuentas, catalogo, auditoria)
+            // Los nombres de hoy quedan en la foto del Z: su copia no cambia aunque después se cambie una ficha.
+            val nombre = nombresParaPapel(empleados.todos())
+            val conNombre = listOf(turno.abiertoPor, actor.empleadoId) + calculado.porCamarero.map { it.nombre }
+            val resumen = calculado.copy(emisorId = emisores.vigente()?.id, nombres = conNombre.distinct().associateWith(nombre))
             check(resumen.arqueo == arqueo) { "El Z y el cierre cuentan cosas distintas" }
             val cierre = Cierre(ts, actor.empleadoId, recuento, esperado, descuadre, motivoFinal, notaLimpia, numeroZ)
             turnos.cerrar(turno.id, cierre, Json.encodeToString(ResumenCaja.serializer(), resumen))

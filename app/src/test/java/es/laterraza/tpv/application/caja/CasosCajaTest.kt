@@ -21,6 +21,9 @@ import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.caja.LineaResumen
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.personal.SIN_FICHA
+import es.laterraza.tpv.domain.personal.Empleado
+import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
@@ -361,6 +364,25 @@ class CasosCajaTest {
         assertEquals(Ejemplos.ACTOR.empleadoId, venta.empleadoId)
         e.cerrarTurno(PIN, Recuento.deTotal(Cents.of(3)), null, null)
         assertEquals(listOf(LineaResumen("emp-paco", 1, venta.total)), resumenDe(turno.id).porCamarero)
+    }
+
+    @Test
+    fun `el Z guarda los nombres de quien abrió, de quien cierra y de cada camarero`() = runTest {
+        e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO)
+        val turno = e.abrirTurno(Cents.ZERO, null)
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2, por = Actor("emp-paco", "movil-1"))
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        e.cobrar(c.id, c.version, Cents.of(50))
+        var d = e.abrirMesa(Ejemplos.I1.id, comensales = 2, por = Actor("emp-borrado", "movil-2"))
+        d = e.anadir(d.id, d.version, Ejemplos.CANA.id, "fmt-cana")
+        d = e.enviar(d.id, d.version)
+        e.cobrar(d.id, d.version, Cents.of(50))
+        e.cerrarTurno(PIN, Recuento.deTotal(Cents.of(3)), null, null)
+        assertEquals(
+            mapOf(SesionEncargado.ENCARGADO_ID to "Encargado", "emp-paco" to "Paco", "emp-borrado" to SIN_FICHA),
+            resumenDe(turno.id).nombres,
+        )
     }
 
     @Test

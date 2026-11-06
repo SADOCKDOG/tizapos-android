@@ -51,6 +51,10 @@ class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : Sale
         dao.salesBetween(desde, hasta).map { it.aDominio(dao.linesOf(it.id), dao.paymentsOf(it.id)) }
     }
 
+    override suspend fun completadasEntre(desde: Long, hasta: Long): List<Venta> = db.withTransaction {
+        dao.salesBetweenWithStatus(desde, hasta, SaleStatus.COMPLETED.value).map { it.aDominio(dao.linesOf(it.id), dao.paymentsOf(it.id)) }
+    }
+
     override suspend fun ventasDelTurno(turnoId: String): List<Venta> = db.withTransaction {
         dao.salesOfShift(turnoId, SaleStatus.COMPLETED.value).map { it.aDominio(dao.linesOf(it.id), dao.paymentsOf(it.id)) }
     }

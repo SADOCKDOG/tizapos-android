@@ -6,6 +6,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.caja.VentasPorCamarero
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.lan.AceptarEmparejamiento
 import es.laterraza.tpv.application.lan.CrearInvitacion
@@ -37,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -128,6 +131,30 @@ class VentasCamareroPantallaTest {
         compose.onNodeWithText("Hoy").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Jornada del 09/10/2025").assertExists()
+    }
+
+    @Test
+    fun `crear el ViewModel no consulta la base y abrir la pestaña sí`() {
+        preparar()
+        var consultas = 0
+        val vigiladas = object : SaleRepository by e.ventas {
+            override suspend fun completadasEntre(desde: Long, hasta: Long): List<Venta> {
+                consultas++
+                return e.ventas.completadasEntre(desde, hasta)
+            }
+        }
+        val vm = VentasCamareroViewModel(
+            casosGestion(e, ventasPorCamarero = VentasPorCamarero(vigiladas, e.cuentas, e.empleados, e.ajustes, e.reloj, e.zona)),
+        )
+        compose.waitForIdle()
+        assertEquals(0, consultas)
+        assertNull(vm.estado.value.desde)
+
+        compose.setContent { VentasCamareroPantalla(vm) }
+        compose.waitForIdle()
+        assertEquals(1, consultas)
+        compose.onNodeWithText("Jornada del 09/10/2025").assertExists()
+        compose.onNodeWithText("18,00 €").assertExists()
     }
 
     @Test

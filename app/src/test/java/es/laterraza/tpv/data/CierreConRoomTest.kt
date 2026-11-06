@@ -88,7 +88,7 @@ class CierreConRoomTest {
         val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, quien)
         val movimiento = RegistrarMovimiento(tx, turnos, exigir, permiso, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
         val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), trabajos, impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria)
-        val cerrarTurno = CerrarTurno(tx, turnos, ventas, permiso, trabajos, impresoras, ajustes, auditoria, RoomCatalogRepository(db), cuentas, RoomEmisorRepository(db), reloj, zona, ids, quien)
+        val cerrarTurno = CerrarTurno(tx, turnos, ventas, permiso, trabajos, impresoras, ajustes, auditoria, RoomCatalogRepository(db), cuentas, RoomEmisorRepository(db), es.laterraza.tpv.data.repo.RoomEmpleadosRepository(db), reloj, zona, ids, quien)
 
         var n = 0
         suspend fun cobrarMesa(vararg extra: es.laterraza.tpv.domain.cuenta.LineaCuenta) {

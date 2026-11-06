@@ -53,8 +53,8 @@ private fun titulo(desde: LocalDate, hasta: LocalDate): String =
 fun VentasCamareroPantalla(vm: VentasCamareroViewModel) {
     val v by vm.estado.collectAsStateWithLifecycle()
     var eligiendo by rememberSaveable { mutableStateOf(false) }
-    // Al volver a la pestaña, lo cobrado mientras tanto.
-    LaunchedEffect(Unit) { vm.recargar() }
+    // La consulta se hace al abrir la pestaña, no al arrancar la app.
+    LaunchedEffect(Unit) { vm.abrir() }
 
     Column(
         Modifier.padding(16.dp).verticalScroll(rememberScrollState()).widthIn(max = 720.dp),

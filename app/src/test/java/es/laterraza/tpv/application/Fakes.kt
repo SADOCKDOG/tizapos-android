@@ -184,6 +184,9 @@ class FakeCuentas(private val catalogo: CatalogRepository? = null) : OrderReposi
 
     override suspend fun cuentaDeLinea(lineaId: String): String? =
         cuentas.value.values.firstOrNull { c -> c.lineas.any { it.id == lineaId } }?.id
+
+    override suspend fun quienAbrio(cuentaIds: Collection<String>): Map<String, String> =
+        cuentaIds.mapNotNull { id -> cuentas.value[id]?.let { id to it.abiertaPor.empleadoId } }.toMap()
 }
 
 class FakeVentas : SaleRepository {
@@ -208,8 +211,14 @@ class FakeVentas : SaleRepository {
     override suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta> =
         ventas.values.filter { it.ts >= desde && it.ts < hasta }.sortedByDescending { it.ts }
 
+    /** Ventas guardadas en otro estado que «completada» (anulada, devuelta): no entran en caja. */
+    val noCompletadas = mutableSetOf<String>()
+
+    override suspend fun completadasEntre(desde: Long, hasta: Long): List<Venta> =
+        ventasEntre(desde, hasta).filter { it.id !in noCompletadas }
+
     override suspend fun ventasDelTurno(turnoId: String): List<Venta> =
-        ventas.values.filter { it.turnoId == turnoId }.sortedWith(compareBy({ it.ts }, { it.numero }))
+        ventas.values.filter { it.turnoId == turnoId && it.id !in noCompletadas }.sortedWith(compareBy({ it.ts }, { it.numero }))
 }
 
 /** Turnos en memoria con el mismo contrato que `RoomTurnosRepository`. */
@@ -675,7 +684,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val registrarMovimiento = RegistrarMovimiento(tx, turnos, exigirTurno, exigirPermiso, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
     val pedirInformeX = PedirInformeX(tx, exigirPermiso, exigirTurno, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
     val prepararCierre = PrepararCierre(turnos, ventas, cuentas)
-    val cerrarTurno = CerrarTurno(tx, turnos, ventas, exigirPermiso, trabajos, impresoras, ajustes, auditoria, catalogo, cuentas, emisores, reloj, zona, ids, quien)
+    val cerrarTurno = CerrarTurno(tx, turnos, ventas, exigirPermiso, trabajos, impresoras, ajustes, auditoria, catalogo, cuentas, emisores, empleados, reloj, zona, ids, quien)
     val reimprimirCierre = ReimprimirCierre(tx, trabajos, impresoras, ajustes, auditoria, turnos, reloj, ids, quien, exigirPermiso)
     val observarCaja = ObservarCaja(turnos, ajustes, reloj, zona)
     val cambiarAjustesCaja = CambiarAjustesCaja(tx, ajustes, sesion, auditoria, reloj, ids)

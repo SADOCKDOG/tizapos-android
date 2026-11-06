@@ -11,6 +11,7 @@ import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.caja.calcularResumen
+import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.personal.EmpleadosRepository
 import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.domain.caja.ResumenCaja
@@ -60,6 +61,26 @@ const val NO_SE_PUEDE_CALCULAR = "No se puede calcular el informe"
  */
 internal fun esFalloDeLectura(e: Throwable): Boolean =
     e is java.io.IOException || generateSequence<Class<*>>(e.javaClass) { it.superclass }.any { it.name == "android.database.SQLException" }
+
+/**
+ * Cómo se llamaba en el papel a quien abre o cierra la caja antes de la entrega 2, cuando la tablet siempre actuaba
+ * como encargado. Se sigue usando tal cual para los Z guardados entonces, sin [ResumenCaja.nombres], para que su
+ * copia salga igual que el original.
+ */
+fun nombreParaPapel(empleadoId: String): String = when (empleadoId) {
+    SesionEncargado.ENCARGADO_ID -> "Encargado"
+    SesionEncargado.CAMARERO_ID -> "Camarero"
+    else -> empleadoId
+}
+
+/**
+ * Los nombres de un Z guardado: los de su foto ([ResumenCaja.nombres]), tal como estaban las fichas al cerrar. Un Z
+ * guardado antes, sin ella, usa [nombreParaPapel] como entonces. Nunca las fichas de ahora.
+ */
+fun nombresDelZ(r: ResumenCaja): (String) -> String {
+    val nombres = r.nombres ?: return ::nombreParaPapel
+    return { id -> nombres[id] ?: nombreParaPapel(id) }
+}
 
 /** Una avería que dura: qué trabajo la sufre y desde cuándo. */
 private typealias Averia = Pair<String, Long>
@@ -385,6 +406,7 @@ class ColaImpresion @Inject constructor(
                     if (esFalloDeLectura(e)) throw e
                     return noEncontrado(t, NO_SE_PUEDE_CALCULAR)
                 }
+                // El X se calcula en vivo: los nombres, de las fichas de ahora (también de quien está de baja).
                 val quien = nombresParaPapel(empleados.todos())
                 maquetar(t) { maquetaResumen(resumen, null, emisor, zona, columnas, copia = false, quien = quien) }
             }
@@ -404,9 +426,7 @@ class ColaImpresion @Inject constructor(
                 }
                 // La cabecera es la de cuando se cerró; si ese emisor ya no existe, la vigente.
                 val emisor = resumen.emisorId?.let { emisores.emisor(it) } ?: emisores.vigente()
-                // Los nombres son los de las fichas de ahora, también los de quien está de baja.
-                val quien = nombresParaPapel(empleados.todos())
-                maquetar(t) { maquetaResumen(resumen, cierre, emisor, zona, columnas, t.esCopia, quien) }
+                maquetar(t) { maquetaResumen(resumen, cierre, emisor, zona, columnas, t.esCopia, nombresDelZ(resumen)) }
             }
             TipoTrabajo.PRUEBA -> noEncontrado(t, "Aún no se imprime")
         }

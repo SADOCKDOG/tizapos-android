@@ -44,11 +44,17 @@ data class ResumenCaja(
     /** Datos fiscales vigentes al cerrar, para que el Z reimpreso lleve la misma cabecera. Null en el informe X y en Z antiguos. */
     val emisorId: String? = null,
     /**
-     * Ventas según quién abrió la mesa o la cuenta de barra (spec §6). Aquí `nombre` es el id del empleado: el nombre
-     * se pone al imprimir, como el de quien abre y cierra. Vacía en los Z guardados antes de la entrega 2, que se
+     * Ventas según quién abrió la mesa o la cuenta de barra (spec §6). Aquí `nombre` es el id del empleado; el nombre
+     * impreso sale de [nombres] (en el Z) o de las fichas (en el X), como el de quien abre y cierra. Vacía en los Z guardados antes de la entrega 2, que se
      * reimprimen sin este bloque.
      */
     val porCamarero: List<LineaResumen> = emptyList(),
+    /**
+     * El nombre que se imprime de cada empleado del Z (quien abrió, quien cerró y los de [porCamarero]), tal como
+     * constaba en su ficha al cerrar: la copia sale igual aunque después cambie la ficha. Null en el informe X y en
+     * los Z guardados antes de la entrega 2.
+     */
+    val nombres: Map<String, String>? = null,
 )
 
 private fun textoDePago(m: MetodoPago) = when (m) {
