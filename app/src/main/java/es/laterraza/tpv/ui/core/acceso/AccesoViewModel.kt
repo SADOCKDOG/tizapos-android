@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.AlmacenPin
 import es.laterraza.tpv.application.gestion.CrearPin
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
+import es.laterraza.tpv.application.personal.MotivoSalidaTablet
 import es.laterraza.tpv.application.personal.Operador
 import es.laterraza.tpv.application.personal.SesionTablet
 import es.laterraza.tpv.application.personal.observarAjustesPermisos
@@ -160,7 +161,20 @@ class AccesoViewModel(
     }
 
     /** «Cambiar de persona»: cierra la sesión y vuelve a «¿Quién eres?». */
-    fun cambiarPersona() = lanzar { sesion.salir() }
+    fun cambiarPersona() = lanzar { sesion.salir(MotivoSalidaTablet.CAMBIO) }
+
+    /**
+     * «Salir» del TPV: cierra la sesión y luego la app ([alCerrar]). El servicio sigue en marcha y la sesión vive
+     * en memoria: sin cerrarla, al volver a abrir la app se entraría a nombre del anterior. Se cierra la app
+     * aunque fallara anotar la salida.
+     */
+    fun cerrarApp(alCerrar: () -> Unit) = lanzar {
+        try {
+            sesion.salir(MotivoSalidaTablet.SALIDA)
+        } finally {
+            alCerrar()
+        }
+    }
 
     /**
      * Cada toque en la tablet alarga la sesión. Con el tiempo ya pasado no la alarga: la cierra al momento

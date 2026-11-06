@@ -348,8 +348,9 @@ class MainActivity : ComponentActivity() {
                     alGestion = { navegacion.ir(Destino.Gestion()) },
                     alDatosFiscales = { navegacion.ir(Destino.Gestion(Pestana.DATOS_BAR)) },
                     alCambiarPersona = acceso::cambiarPersona,
-                    // Todo está ya en la base: cerrar es como salir con «Atrás», sin forzar la detención.
-                    alSalir = ::finishAndRemoveTask,
+                    // Todo está ya en la base: cerrar es como salir con «Atrás», sin forzar la detención. La sesión
+                    // de la tablet se cierra antes: el servicio sigue vivo y al volver hay que decir quién eres.
+                    alSalir = { acceso.cerrarApp(::finishAndRemoveTask) },
                 )
                 Destino.Tickets -> TicketsPantalla(
                     tickets,

@@ -124,7 +124,7 @@ class RegistroViewModelTest {
     @Test
     fun `la salida de la tablet dice el motivo con palabras`() = runTest {
         val salidas = listOf(
-            MotivoSalidaTablet.SALIDA to null,
+            MotivoSalidaTablet.SALIDA to "Cierre de la app",
             MotivoSalidaTablet.CAMBIO to "Cambio de persona",
             MotivoSalidaTablet.INACTIVIDAD to "Cierre por inactividad",
             MotivoSalidaTablet.BAJA to "Dado de baja",
@@ -199,7 +199,7 @@ class RegistroViewModelTest {
         e.reloj.ts += 1_000
         e.sesionTablet.entrar("emp-encargado", "4321")
         e.reloj.ts += 1_000
-        e.sesionTablet.salir()
+        e.sesionTablet.salir(MotivoSalidaTablet.CAMBIO)
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         val l = vm.lineas.value.filter { it.que.contains("tablet") }
@@ -208,7 +208,7 @@ class RegistroViewModelTest {
             l.map { it.que },
         )
         assertEquals(listOf("Encargado", "Paco", "Encargado", "Paco"), l.map { it.sobre })
-        assertEquals(listOf(null, "Cambio de persona", null, null), l.map { it.despues })
+        assertEquals(listOf("Cambio de persona", "Cambio de persona", null, null), l.map { it.despues })
         assertEquals("Paco", l[1].quien)
     }
 

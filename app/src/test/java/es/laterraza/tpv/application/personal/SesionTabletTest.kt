@@ -105,6 +105,20 @@ class SesionTabletTest {
     }
 
     @Test
+    fun `un PIN del encargado mal escrito queda a nombre del encargado, en la tablet y en el móvil`() = runTest {
+        e.almacenPin.pin = "4321"
+        val movil = Dispositivo("dev-1", "Móvil", "emp-encargado", Ejemplos.T0)
+        e.dispositivos.insertar(movil, sha256("token-1"))
+        val abrirMovil = AbrirSesionEmpleado(e.comprobarPin, e.sesionesLan, e.secretos, e.reloj)
+        // Gestión cerrada: antes quedaba a nombre del camarero genérico.
+        esperaError<ErrorCuenta.PinIncorrecto> { tablet.entrar("emp-encargado", "0000") }
+        esperaError<ErrorCuenta.PinIncorrecto> { abrirMovil(movil, "emp-encargado", "0000") }
+        val fallos = e.auditoria.eventos.filter { it.tipo == TipoEvento.PIN_FALLIDO }
+        assertEquals(listOf("emp-encargado", "emp-encargado"), fallos.map { it.empleadoId })
+        assertEquals(listOf("core", "dev-1"), fallos.map { it.dispositivoId })
+    }
+
+    @Test
     fun `sin PIN en su ficha da el aviso de Personal`() = runTest {
         e.empleados.flujo.value += es.laterraza.tpv.domain.personal.Empleado("emp-ana", "Ana", RolEmpleado.CAMARERO)
         val err = esperaError<ErrorCuenta.TransicionInvalida> { tablet.entrar("emp-ana", "1234") }
@@ -192,17 +206,21 @@ class SesionTabletTest {
     }
 
     @Test
-    fun `salir cierra las dos sesiones`() = runTest {
+    fun `salir cierra las dos sesiones y anota el motivo`() = runTest {
         e.almacenPin.pin = "4321"
         tablet.entrar("emp-encargado", "4321")
-        tablet.salir()
+        tablet.salir(MotivoSalidaTablet.CAMBIO)
         assertNull(tablet.operador.value)
         assertFalse(e.sesion.activa())
         esperaError<ErrorCuenta.SinPermiso> { tablet.actor() }
         val salida = e.auditoria.eventos.last()
         assertEquals(TipoEvento.TABLET_SALIDA, salida.tipo)
         assertEquals("emp-encargado", salida.empleadoId)
-        assertEquals(MotivoSalidaTablet.SALIDA, salida.datos["motivo"])
+        assertEquals(MotivoSalidaTablet.CAMBIO, salida.datos["motivo"])
+
+        tablet.entrar("emp-encargado", "4321")
+        tablet.salir(MotivoSalidaTablet.SALIDA)
+        assertEquals(MotivoSalidaTablet.SALIDA, e.auditoria.eventos.last().datos["motivo"])
     }
 
     @Test
@@ -294,7 +312,7 @@ class SesionTabletTest {
         val id = paco()
         tablet.entrar(id, "1234")
         tablet.retener()
-        tablet.salir()
+        tablet.salir(MotivoSalidaTablet.CAMBIO)
         tablet.entrar(id, "1234")
         e.reloj.ts += 10 * minuto
         tablet.comprobar()

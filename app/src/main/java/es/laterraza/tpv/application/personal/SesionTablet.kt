@@ -33,6 +33,7 @@ data class Operador(val empleadoId: String, val nombre: String, val rol: RolEmpl
 
 /** Por qué terminó una sesión de la tablet: va en `datos["motivo"]` del evento de salida. */
 object MotivoSalidaTablet {
+    /** «Salir» del TPV: cerrar la app. */
     const val SALIDA = "salida"
     const val CAMBIO = "cambio"
     const val INACTIVIDAD = "inactividad"
@@ -57,8 +58,9 @@ class ComprobarPinEmpleado @Inject constructor(
     suspend operator fun invoke(empleadoId: String, pin: String, dispositivoId: String): Operador {
         val e = empleados.empleado(empleadoId)?.takeIf { it.activo && it.id != SesionEncargado.CAMARERO_ID }
             ?: throw ErrorCuenta.NoEncontrado("ese empleado")
-        // Un solo criterio para el PIN, el rol y Gestión: esEncargado, por el id (hay un encargado).
-        if (esEncargado(e.id)) autorizarEncargado(pin) else comprobarCamarero(dispositivoId, e.id, e.nombre, pin)
+        // Un solo criterio para el PIN, el rol y Gestión: esEncargado, por el id (hay un encargado). Un fallo
+        // queda a nombre de quien se eligió y en su dispositivo, no de quien tenga Gestión abierta.
+        if (esEncargado(e.id)) autorizarEncargado(pin, Actor(e.id, dispositivoId)) else comprobarCamarero(dispositivoId, e.id, e.nombre, pin)
         return Operador(e.id, e.nombre, rolDe(e.id))
     }
 
@@ -86,7 +88,7 @@ class ComprobarPinEmpleado @Inject constructor(
  * se hace en la caja. El encargado abre a la vez la sesión de Gestión y la mantiene mientras siga aquí: sus
  * toques la alargan y [abrirGestion] la vuelve a abrir sin PIN. Se cierra tras unos minutos sin tocar nada
  * (10 de partida), pero no mientras haya un cobro o un diálogo abierto ([retener]). Solo en
- * memoria: al reiniciar la app se vuelve a pedir. La entrada, la salida y el cambio de persona van al Registro.
+ * memoria: al reiniciar la app, o al cerrarla con «Salir», se vuelve a pedir. La entrada, la salida y el cambio de persona van al Registro.
  *
  * Las órdenes del móvil no pasan por aquí: llevan su propio camarero (`por`).
  */
@@ -130,14 +132,17 @@ class SesionTablet @Inject constructor(
         return op
     }
 
-    /** «Cambiar de persona»: cierra la sesión de la tablet y la de Gestión. */
-    suspend fun salir() {
+    /**
+     * Cierra la sesión de la tablet y la de Gestión, con su [motivo] en el Registro: [MotivoSalidaTablet.CAMBIO]
+     * («Cambiar de persona») o [MotivoSalidaTablet.SALIDA] (cerrar la app).
+     */
+    suspend fun salir(motivo: String) {
         val op = synchronized(cerrojo) {
             retenidos = 0
             sesionGestion.cerrar()
             _operador.value.also { _operador.value = null }
         }
-        op?.let { anotarSalida(it, MotivoSalidaTablet.SALIDA) }
+        op?.let { anotarSalida(it, motivo) }
     }
 
     /** Un empleado dado de baja pierde la sesión si es quien está en la tablet. */

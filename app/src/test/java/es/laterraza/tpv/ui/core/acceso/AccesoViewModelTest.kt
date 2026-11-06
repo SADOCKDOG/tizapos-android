@@ -3,7 +3,11 @@ package es.laterraza.tpv.ui.core.acceso
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.gestion.CrearPin
+import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.personal.MotivoSalidaTablet
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.esperaError
 import es.laterraza.tpv.domain.personal.Permiso
 import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.ui.core.ReglaMain
@@ -84,6 +88,30 @@ class AccesoViewModelTest {
         vm.cambiarPersona()
         assertNull(vm.operador.value)
         assertNull(vm.estado.value.elegido)
+        val salida = e.auditoria.eventos.last()
+        assertEquals(TipoEvento.TABLET_SALIDA, salida.tipo)
+        assertEquals(MotivoSalidaTablet.CAMBIO, salida.datos["motivo"])
+    }
+
+    @Test
+    fun `cerrar la app cierra la sesión y al volver a abrirla pide quién eres`() = runTest {
+        vm.elegir(paco)
+        teclear("1234")
+        vm.entrar {}
+        var cerrada = false
+        vm.cerrarApp { cerrada = true }
+        assertTrue(cerrada)
+        assertNull(vm.operador.value)
+        val salida = e.auditoria.eventos.last()
+        assertEquals(TipoEvento.TABLET_SALIDA, salida.tipo)
+        assertEquals(MotivoSalidaTablet.SALIDA, salida.datos["motivo"])
+        // El servicio sigue vivo y no ha pasado el tiempo: la Activity nueva usa la misma sesión.
+        e.reloj.ts += 60_000
+        val otraVez = AccesoViewModel(e.sesionTablet, e.personal.consultar, e.ajustes, e.almacenPin, CrearPin(e.almacenPin, e.sesion, e.auditoria, e.reloj, e.ids))
+        assertNull(otraVez.operador.value)
+        assertNull(otraVez.estado.value.elegido)
+        assertEquals(listOf(SesionEncargado.ENCARGADO_ID to "Encargado", paco to "Paco"), otraVez.estado.value.empleados)
+        esperaError<ErrorCuenta.SinPermiso> { e.sesionTablet.actor() }
     }
 
     @Test

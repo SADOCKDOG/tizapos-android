@@ -219,6 +219,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             TipoEvento.TABLET_SALIDA -> {
                 sobre = d["nombre"]
                 despues = when (d["motivo"]) {
+                    MotivoSalidaTablet.SALIDA -> "Cierre de la app"
                     MotivoSalidaTablet.CAMBIO -> "Cambio de persona"
                     MotivoSalidaTablet.INACTIVIDAD -> "Cierre por inactividad"
                     MotivoSalidaTablet.BAJA -> "Dado de baja"

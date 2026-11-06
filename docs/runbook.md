@@ -494,7 +494,7 @@ identificado**, no a nombre de un «Encargado» genérico. Especificación:
    hay que esperar unos minutos. Cada fallo queda en el Registro.
 
 Arriba, en la Sala, aparece el nombre de quien está (por ejemplo **PACO ▾**). Al reiniciar la
-app se vuelve a pedir «¿Quién eres?». Un empleado dado de baja deja de salir en la lista y,
+app o al cerrarla con «Salir» se vuelve a pedir «¿Quién eres?». Un empleado dado de baja deja de salir en la lista y,
 si tenía la sesión abierta, la pierde en la tablet y en el móvil.
 
 ### Cambiar de persona
@@ -506,9 +506,12 @@ que se identifique.
 
 ### La tablet vuelve a pedir quién eres
 
-Pasa por tres motivos:
+Pasa por cuatro motivos:
 
 - **Se reinició la app.**
+- **Se cerró con «Salir»** (botón de la Sala, «¿Cerrar el TPV?» › **Cerrar**). Cierra la sesión
+  aunque no haya pasado el tiempo: al volver a abrir el TPV se pide otra vez. En el Registro
+  queda «Salida de la tablet» con el motivo «Cierre de la app».
 - **Pasó el tiempo sin tocarla.** Se fija en **Gestión › Permisos › «Cerrar la sesión de
   la tablet tras»**: 2, 5, 10, 15 o 30 minutos (por defecto 10). Cuenta desde el último
   toque (o la última tecla del teclado en pantalla). Con un **cobro o un diálogo abierto** la
@@ -521,7 +524,7 @@ Pasa por tres motivos:
   «Dado de baja»).
 
 Cada entrada y cada salida queda en el Registro («Entrada en la tablet», «Salida de la
-tablet»; con el motivo «Cambio de persona» cuando alguien se identifica encima de otro).
+tablet»; con el motivo «Cambio de persona» al tocar **Cambiar de persona**).
 
 ### Qué puede hacer cada rol
 
