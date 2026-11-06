@@ -87,7 +87,7 @@ fun Documento.lineas(columnas: Int): List<String> = bloques.mapNotNull { bl ->
     }
 }
 
-private fun cabecera(b: MutableList<Bloque>, emisor: Emisor?, columnas: Int) {
+internal fun cabecera(b: MutableList<Bloque>, emisor: Emisor?, columnas: Int) {
     cabeceraTicket(emisor, columnas).forEach { b += Bloque.Texto(it) }
     b += Bloque.Raya
 }

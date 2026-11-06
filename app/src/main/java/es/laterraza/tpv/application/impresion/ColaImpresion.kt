@@ -2,12 +2,17 @@ package es.laterraza.tpv.application.impresion
 
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
+import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.caja.TurnosRepository
+import es.laterraza.tpv.application.caja.calcularResumen
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.impresion.Bloque
 import es.laterraza.tpv.domain.impresion.CADUCIDAD_CAJON_MS
 import es.laterraza.tpv.domain.impresion.Documento
@@ -25,6 +30,7 @@ import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.comoEstado
 import es.laterraza.tpv.domain.impresion.maquetaComanda
 import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
+import es.laterraza.tpv.domain.impresion.maquetaResumen
 import es.laterraza.tpv.domain.impresion.maquetaTicket
 import es.laterraza.tpv.domain.impresion.ruta
 import es.laterraza.tpv.domain.impresion.tituloCuenta
@@ -35,6 +41,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -42,6 +50,13 @@ import javax.inject.Singleton
 
 /** El trabajo no cabe en el ancho de la impresora (p. ej., una impresora de 1 columna). */
 const val NO_SE_PUEDE_MAQUETAR = "No se puede maquetar"
+
+/** Cómo se llama en el papel a quien abre o cierra la caja: la tablet siempre actúa como encargado. */
+fun nombreParaPapel(empleadoId: String): String = when (empleadoId) {
+    SesionEncargado.ENCARGADO_ID -> "Encargado"
+    SesionEncargado.CAMARERO_ID -> "Camarero"
+    else -> empleadoId
+}
 
 /** Una avería que dura: qué trabajo la sufre y desde cuándo. */
 private typealias Averia = Pair<String, Long>
@@ -62,6 +77,8 @@ class ColaImpresion @Inject constructor(
     private val ajustes: AjustesRepository,
     private val cuentas: OrderRepository,
     private val ventas: SaleRepository,
+    private val turnos: TurnosRepository,
+    private val auditoria: AuditLog,
     private val emisores: EmisorRepository,
     private val codificador: CodificadorImpresion,
     private val puerto: PrinterPort,
@@ -350,8 +367,28 @@ class ColaImpresion @Inject constructor(
                 maquetar(t) { maquetaPrecuenta(c, tituloCuenta(c), c.precuentaTs ?: c.abiertaTs, emisor, zona, columnas) }
             }
             TipoTrabajo.CAJON -> Documento(listOf(Bloque.Cajon))
-            // La maqueta del informe X y del Z llega con la tarea 4 de la fase 4.
-            TipoTrabajo.PRUEBA, TipoTrabajo.INFORME_X, TipoTrabajo.CIERRE -> noEncontrado(t, "Aún no se imprime")
+            TipoTrabajo.INFORME_X -> {
+                val turno = turnos.turno(t.origenId) ?: return noEncontrado(t, "No se encuentra el turno")
+                val emisor = emisores.vigente()
+                // A la hora de imprimir, con lo que lleva el turno hasta ahora; no se guarda.
+                maquetar(t) {
+                    val resumen = calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria)
+                    maquetaResumen(resumen, null, emisor, zona, columnas, copia = false, quien = ::nombreParaPapel)
+                }
+            }
+            TipoTrabajo.CIERRE -> {
+                // El Z sale solo de lo guardado al cerrar: reimprimirlo nunca recalcula.
+                val cierre = turnos.turno(t.origenId)?.cerrado ?: return noEncontrado(t, "No se encuentra el cierre")
+                val json = turnos.resumenGuardado(t.origenId) ?: return noEncontrado(t, "No se encuentra el cierre")
+                val resumen = try {
+                    Json.decodeFromString(ResumenCaja.serializer(), json)
+                } catch (e: SerializationException) {
+                    return noEncontrado(t, "El cierre guardado no se puede leer")
+                }
+                val emisor = emisores.vigente()
+                maquetar(t) { maquetaResumen(resumen, cierre, emisor, zona, columnas, t.esCopia, ::nombreParaPapel) }
+            }
+            TipoTrabajo.PRUEBA -> noEncontrado(t, "Aún no se imprime")
         }
     }
 
@@ -359,7 +396,7 @@ class ColaImpresion @Inject constructor(
      * Una maqueta que lanza (p. ej., `partir` con un ancho imposible) deja el trabajo fallido
      * en vez de parar la impresora en un bucle: la impresora sigue con el siguiente.
      */
-    private suspend fun maquetar(t: TrabajoImpresion, hacer: () -> Documento): Documento? =
+    private suspend fun maquetar(t: TrabajoImpresion, hacer: suspend () -> Documento): Documento? =
         try {
             hacer()
         } catch (e: CancellationException) {

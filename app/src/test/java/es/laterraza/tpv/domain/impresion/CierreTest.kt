@@ -1,0 +1,213 @@
+package es.laterraza.tpv.domain.impresion
+
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.caja.Arqueo
+import es.laterraza.tpv.domain.caja.Cierre
+import es.laterraza.tpv.domain.caja.LineaResumen
+import es.laterraza.tpv.domain.caja.MotivoDescuadre
+import es.laterraza.tpv.domain.caja.MotivoMovimiento
+import es.laterraza.tpv.domain.caja.Movimiento
+import es.laterraza.tpv.domain.caja.Recuento
+import es.laterraza.tpv.domain.caja.ResumenCaja
+import es.laterraza.tpv.domain.emisor.Emisor
+import es.laterraza.tpv.domain.money.Cents
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+class CierreTest {
+
+    private val madrid = ZoneId.of("Europe/Madrid")
+
+    // T0 es 2025-10-09T08:53:20Z: en Madrid, las 10:53 del 9 de octubre.
+    private val apertura = Ejemplos.T0 - 3_600_000
+    private val cierreTs = Ejemplos.T0 + 4 * 3_600_000
+
+    private fun mov(id: String, motivo: MotivoMovimiento, cents: Long, nota: String? = null) =
+        Movimiento(id, "t1", Ejemplos.T0 + 600_000, motivo, Cents(cents), nota, "emp-encargado")
+
+    private fun resumen(
+        familias: List<LineaResumen> = listOf(LineaResumen("Bebidas", 3, Cents.of(40)), LineaResumen("Raciones", 2, Cents.of(35, 50))),
+        zonas: List<LineaResumen> = listOf(LineaResumen("Barra", 2, Cents.of(30)), LineaResumen("Interior", 1, Cents.of(45, 50))),
+        movimientos: List<Movimiento> = listOf(
+            mov("m1", MotivoMovimiento.CAMBIO, 2000),
+            mov("m2", MotivoMovimiento.PAGO_PROVEEDOR, 1500, "Hielo"),
+        ),
+        aperturas: List<Pair<Long, String>> = listOf(Ejemplos.T0 to "Dar cambio a un cliente"),
+    ) = ResumenCaja(
+        jornada = LocalDate.of(2025, 10, 9), abiertoTs = apertura, abiertoPor = "emp-encargado", hastaTs = cierreTs,
+        numeroTickets = 3, primerTicket = "T-000001", ultimoTicket = "T-000003",
+        total = Cents.of(75, 50),
+        iva = listOf(Triple(21, Cents.of(10), Cents.of(2, 10)), Triple(10, Cents.of(55, 45), Cents.of(7, 95))),
+        porPago = listOf(LineaResumen("Efectivo", 3, Cents.of(75, 50))),
+        porFamilia = familias, porZona = zonas,
+        invitaciones = 2 to Cents.of(3), anulaciones = 1 to Cents.of(1, 50),
+        aperturasCajon = aperturas, movimientos = movimientos,
+        arqueo = Arqueo(Cents.of(150), Cents.of(75, 50), Cents.of(20), Cents.of(15)),
+    )
+
+    private fun cierre(
+        contado: Cents = Cents.of(230, 50), motivo: MotivoDescuadre? = null, nota: String? = null, n: Int = 3,
+    ): Cierre {
+        val esperado = Cents.of(230, 50)
+        return Cierre(cierreTs, "emp-encargado", Recuento.deTotal(contado), esperado, contado - esperado, motivo, nota, n)
+    }
+
+    private fun maqueta(r: ResumenCaja, c: Cierre?, emisor: Emisor?, zona: ZoneId, columnas: Int, copia: Boolean = false) =
+        maquetaResumen(r, c, emisor, zona, columnas, copia) { if (it == "emp-encargado") "Encargado" else it }
+
+    private fun lineas(r: ResumenCaja, c: Cierre?, columnas: Int = 48, copia: Boolean = false) =
+        maqueta(r, c, Ejemplos.EMISOR, madrid, columnas, copia).lineas(columnas)
+
+    /** Ningún bloque de texto pasa del papel; el doble ancho gasta dos columnas por carácter. */
+    private fun assertCabe(d: Documento, columnas: Int) {
+        d.bloques.filterIsInstance<Bloque.Texto>().forEach {
+            val ocupa = it.texto.length * if (it.estilo.dobleAncho) 2 else 1
+            assertTrue("«${it.texto}» ocupa $ocupa de $columnas columnas", ocupa <= columnas)
+        }
+    }
+
+    @Test
+    fun `el informe X no lleva arqueo ni número de Z`() {
+        val t = lineas(resumen(), null)
+        assertTrue(t.any { it.trim() == "INFORME X" })
+        assertFalse(t.any { it.contains("CIERRE") || it.contains("Z-0") })
+        assertFalse(t.any { it.trim() == "Arqueo" || it.startsWith("Contado") || it.startsWith("Esperado") })
+    }
+
+    @Test
+    fun `el cierre lleva el número de Z y el arqueo`() {
+        val t = lineas(resumen(), cierre())
+        assertTrue(t.any { it.trim() == "CIERRE Z-0003" })
+        assertTrue(t.contains("Arqueo"))
+        assertTrue(t.contains(fila("Fondo", "150,00 €", 48)))
+        assertTrue(t.contains(fila("Esperado", "230,50 €", 48)))
+        assertTrue(t.contains(fila("Contado", "230,50 €", 48)))
+    }
+
+    @Test
+    fun `jornada, apertura y cierre con hora y quién`() {
+        val t = lineas(resumen(), cierre())
+        assertTrue(t.contains(fila("Jornada", "09/10/2025", 48)))
+        assertTrue(t.contains(fila("Apertura", "09/10 09:53 Encargado", 48)))
+        assertTrue(t.contains(fila("Cierre", "09/10 14:53 Encargado", 48)))
+    }
+
+    @Test
+    fun `el informe X dice hasta qué hora llega`() {
+        val t = lineas(resumen(), null)
+        assertTrue(t.contains(fila("Hasta", "09/10 14:53", 48)))
+    }
+
+    @Test
+    fun `ventas con total, tickets, primero, último e IVA en tres columnas`() {
+        val t = lineas(resumen(), cierre())
+        assertTrue(t.contains(fila("TOTAL", "75,50 €", 48)))
+        assertTrue(t.contains(fila("Tickets", "3", 48)))
+        assertTrue(t.contains(fila("Primero", "T-000001", 48)))
+        assertTrue(t.contains(fila("Último", "T-000003", 48)))
+        assertTrue(t.any { it.startsWith("IVA") && it.contains("Base") && it.endsWith("Cuota") })
+        assertTrue(t.any { it.startsWith("21 %") && it.contains("10,00 €") && it.endsWith("2,10 €") })
+        assertTrue(t.any { it.startsWith("10 %") && it.contains("55,45 €") && it.endsWith("7,95 €") })
+    }
+
+    @Test
+    fun `lleva todas las secciones`() {
+        val t = lineas(resumen(), cierre())
+        listOf(
+            "Por forma de pago", "Por familia", "Por zona", "Invitaciones", "Anulaciones", "Cajón sin cobro", "Entradas y salidas",
+        ).forEach { assertTrue("falta $it", t.contains(it)) }
+        assertTrue(t.contains(fila("Efectivo", "3  75,50 €", 48)))
+        assertTrue(t.contains(fila("Bebidas", "3  40,00 €", 48)))
+        assertTrue(t.contains(fila("Interior", "1  45,50 €", 48)))
+        assertTrue(t.contains(fila("2 unidades", "3,00 €", 48)))
+        assertTrue(t.contains(fila("1 unidad", "1,50 €", 48)))
+        assertTrue(t.any { it.contains("Dar cambio a un cliente") && it.startsWith("10:53") })
+        assertTrue(t.contains(fila("11:03 Cambio", "+20,00 €", 48)))
+        assertTrue(t.contains(fila("11:03 Pago a proveedor", "-15,00 €", 48)))
+        assertTrue(t.any { it.trim() == "Nota: Hielo" })
+    }
+
+    @Test
+    fun `sobran y faltan con su motivo y nota`() {
+        val sobran = lineas(resumen(), cierre(Cents.of(232, 50), MotivoDescuadre.ERROR_AL_CONTAR))
+        assertTrue(sobran.contains(fila("Sobran", "2,00 €", 48)))
+        assertTrue(sobran.contains("Motivo: Error al contar"))
+
+        val faltan = lineas(resumen(), cierre(Cents.of(228, 50), MotivoDescuadre.OTRO, "Se cayó una moneda"))
+        assertTrue(faltan.contains(fila("Faltan", "2,00 €", 48)))
+        assertTrue(faltan.contains("Motivo: Otro"))
+        assertTrue(faltan.contains("Nota: Se cayó una moneda"))
+
+        val justo = lineas(resumen(), cierre())
+        assertTrue(justo.contains(fila("Descuadre", "0,00 €", 48)))
+        assertFalse(justo.any { it.startsWith("Motivo") })
+    }
+
+    @Test
+    fun `COPIA solo si se pide`() {
+        assertTrue(lineas(resumen(), cierre(), copia = true).any { it.trim() == "COPIA" })
+        assertFalse(lineas(resumen(), cierre()).any { it.contains("COPIA") })
+    }
+
+    @Test
+    fun `la copia sale igual que el original salvo COPIA`() {
+        val original = maqueta(resumen(), cierre(), Ejemplos.EMISOR, madrid, 48).bloques
+        val copia = maqueta(resumen(), cierre(), Ejemplos.EMISOR, madrid, 48, copia = true).bloques
+        assertEquals(original, copia.drop(2))
+    }
+
+    @Test
+    fun `sin ventas ni movimientos se dice y no se rompe`() {
+        val vacio = resumen(
+            familias = emptyList(), zonas = emptyList(), movimientos = emptyList(), aperturas = emptyList(),
+        ).copy(
+            numeroTickets = 0, primerTicket = null, ultimoTicket = null, total = Cents.ZERO,
+            iva = emptyList(), porPago = emptyList(), invitaciones = 0 to Cents.ZERO, anulaciones = 0 to Cents.ZERO,
+        )
+        val t = lineas(vacio, null)
+        assertTrue(t.contains(fila("TOTAL", "0,00 €", 48)))
+        assertTrue(t.contains(fila("Primero", "-", 48)))
+        assertTrue(t.contains("Entradas y salidas"))
+    }
+
+    @Test
+    fun `ninguna línea pasa de las columnas con nombres muy largos`() {
+        val largo = "Familia con un nombre larguísimo que no cabe ni de lejos en el papel de la impresora"
+        val r = resumen(
+            familias = listOf(
+                LineaResumen(largo, 12, Cents.of(1234, 56)),
+                LineaResumen("Sinespaciosenestenombretanlargoquenocabe".repeat(3), 1, Cents.of(1)),
+            ),
+            zonas = listOf(LineaResumen(largo, 12, Cents.of(1234, 56))),
+            movimientos = listOf(
+                mov("m1", MotivoMovimiento.OTRA_SALIDA, 12345600, "Nota larguísima con muchas palabras que tiene que partirse en varias líneas del papel"),
+                mov("m2", MotivoMovimiento.RETIRADA_CAJA_FUERTE, 1),
+            ),
+            aperturas = listOf(Ejemplos.T0 to "Un motivo larguísimo para abrir el cajón sin cobrar que debe partirse en líneas"),
+        ).copy(abiertoPor = "Un empleado con un nombre larguísimo de verdad")
+        val c = cierre(Cents.of(1), MotivoDescuadre.OTRO, "Nota del descuadre larguísima con muchas palabras que tiene que partirse en varias líneas")
+            .copy(porId = "Otro empleado con un nombre larguísimo de verdad")
+        for (columnas in listOf(48, 33)) {
+            assertCabe(maqueta(r, c, Ejemplos.EMISOR, madrid, columnas), columnas)
+            assertCabe(maqueta(r, c, Ejemplos.EMISOR, madrid, columnas, copia = true), columnas)
+            assertCabe(maqueta(r, null, Ejemplos.EMISOR, madrid, columnas), columnas)
+            assertCabe(maqueta(r, c, null, madrid, columnas), columnas)
+            assertTrue(lineas(r, c, columnas).any { it.contains("larguísimo") })
+        }
+    }
+
+    @Test
+    fun `a 33 columnas todo cabe con los datos normales`() {
+        assertCabe(maqueta(resumen(), cierre(Cents.of(228, 50), MotivoDescuadre.CAMBIO_MAL_DADO), Ejemplos.EMISOR, madrid, 33), 33)
+        assertTrue(lineas(resumen(), cierre(), 33).contains(fila("TOTAL", "75,50 €", 33)))
+    }
+
+    @Test
+    fun `termina con corte`() {
+        assertEquals(Bloque.Corte, maqueta(resumen(), cierre(), Ejemplos.EMISOR, madrid, 48).bloques.last())
+    }
+}
