@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo }?.texto
 
@@ -137,6 +138,7 @@ private fun FichaZonaVista(f: FichaZona, vm: SalaGestionViewModel) {
         text = { Campo("Nombre", f.nombre, f.errores.de("nombre"), Modifier.fillMaxWidth(), alAceptar = vm::guardarZona, alCambiar = vm::cambiarNombreZona) },
         confirmButton = { Button(onClick = vm::guardarZona) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -165,6 +167,7 @@ private fun FichaMesaVista(f: FichaMesa, v: VistaSalaGestion, vm: SalaGestionVie
         },
         confirmButton = { Button(onClick = vm::guardarMesa) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -189,6 +192,7 @@ private fun FichaSerieVista(f: FichaSerie, v: VistaSalaGestion, vm: SalaGestionV
         },
         confirmButton = { Button(onClick = vm::crearSerie) { Text("Crear") } },
         dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -204,6 +208,7 @@ private fun DialogoSalaVista(d: DialogoSala, vm: SalaGestionViewModel) {
                 Button(onClick = vm::confirmarBaja, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Dar de baja") }
             },
             dismissButton = { TextButton(onClick = vm::cerrarDialogo) { Text("Cancelar") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
         is DialogoSala.NoSePuede -> AlertDialog(
             onDismissRequest = vm::cerrarDialogo,
@@ -211,6 +216,7 @@ private fun DialogoSalaVista(d: DialogoSala, vm: SalaGestionViewModel) {
             title = { Text(d.titulo) },
             text = { Column { d.vinculos.forEach { Text("• $it") }; Text(d.queHacer, Modifier.padding(top = 8.dp)) } },
             confirmButton = { Button(onClick = vm::cerrarDialogo) { Text("Entendido") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
         is DialogoSala.Descartar -> DescartarCambios(d.nombre, alSeguir = vm::cerrarDialogo, alDescartar = vm::descartar)
     }

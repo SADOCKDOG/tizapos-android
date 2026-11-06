@@ -94,6 +94,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.util.UUID
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /** Lo que la actividad sabe de la base: todavía abriéndose, lista o fallida. */
 private sealed interface Arranque {
@@ -328,6 +329,7 @@ class MainActivity : ComponentActivity() {
                         }) { Text("Volver") }
                     },
                     dismissButton = { TextButton(onClick = { confirmandoVolver = false }) { Text("Seguir aquí") } },
+                    modifier = Modifier.dialogoDeTablet(),
                 )
             }
 

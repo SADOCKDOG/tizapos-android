@@ -1,6 +1,5 @@
 package es.laterraza.tpv.data
 
-import es.laterraza.tpv.data.repo.RoomEmpleadosRepository
 import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
 import android.app.Application
@@ -85,7 +84,7 @@ class CierreConRoomTest {
         val almacen = FakeAlmacenPin().apply { pin = "1234" }
         val autorizar = AutorizarEncargado(almacen, SesionEncargado(reloj, actor), auditoria, reloj, ids)
         val exigir = ExigirTurno(turnos, ajustes, reloj, zona)
-        val permiso = ExigirPermiso(autorizar, ajustes, RoomEmpleadosRepository(db))
+        val permiso = ExigirPermiso(autorizar, ajustes)
         val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, quien)
         val movimiento = RegistrarMovimiento(tx, turnos, exigir, permiso, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
         val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), trabajos, impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria)

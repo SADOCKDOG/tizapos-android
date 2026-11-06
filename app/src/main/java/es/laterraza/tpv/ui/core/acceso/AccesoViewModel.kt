@@ -1,7 +1,6 @@
 package es.laterraza.tpv.ui.core.acceso
 
 import androidx.lifecycle.viewModelScope
-import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AlmacenPin
 import es.laterraza.tpv.application.gestion.CrearPin
@@ -9,6 +8,7 @@ import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
 import es.laterraza.tpv.application.personal.Operador
 import es.laterraza.tpv.application.personal.SesionTablet
+import es.laterraza.tpv.application.personal.observarAjustesPermisos
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.gestion.ReglasPin
@@ -78,12 +78,8 @@ class AccesoViewModel(
     /** Quien está; null pide «¿Quién eres?». */
     val operador: StateFlow<Operador?> = sesion.operador
 
-    val permisos: StateFlow<PermisosOperador> = combine(
-        sesion.operador,
-        ajustes.observar(Ajuste.CAMAREROS_COBRAN),
-        ajustes.observar(Ajuste.CAMAREROS_ABREN_CAJON),
-    ) { op, cobran, cajon ->
-        PermisosOperador(op?.rol, AjustesPermisos(camarerosCobran = cobran != NO, camarerosAbrenCajon = cajon != NO))
+    val permisos: StateFlow<PermisosOperador> = combine(sesion.operador, ajustes.observarAjustesPermisos()) { op, interruptores ->
+        PermisosOperador(op?.rol, interruptores)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PermisosOperador.NADIE)
 
     init {
@@ -166,18 +162,20 @@ class AccesoViewModel(
     /** «Cambiar de persona»: cierra la sesión y vuelve a «¿Quién eres?». */
     fun cambiarPersona() = lanzar { sesion.salir() }
 
-    /** Cada toque en la tablet alarga la sesión. */
-    fun tocar() = sesion.tocar()
+    /**
+     * Cada toque en la tablet alarga la sesión. Con el tiempo ya pasado no la alarga: la cierra al momento
+     * (vuelve «¿Quién eres?») y devuelve false para que el toque no llegue a lo de debajo.
+     */
+    fun tocar(): Boolean = sesion.tocar().also { if (!it) comprobar() }
 
     /** Si ha caducado, la cierra: la pantalla vuelve a «¿Quién eres?». */
     fun comprobar() = lanzar { sesion.comprobar() }
 
     fun retener() = sesion.retener()
 
-    fun soltar() = sesion.soltar()
-
-    private companion object {
-        /** Los interruptores se guardan como "1" o "0"; sin valor, encendidos. */
-        const val NO = "0"
+    /** Al cerrar un diálogo o salir del cobro con el tiempo ya pasado, la sesión se cierra al momento. */
+    fun soltar() {
+        sesion.soltar()
+        comprobar()
     }
 }

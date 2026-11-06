@@ -93,9 +93,11 @@ class CobroViewModel(
         VistaCobro(id, c?.takeIf { it.id == id }, t, cargada, enCurso, caja)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCobro())
 
+    /** Otro cobro empieza limpio: sin lo tecleado ni el diálogo del PIN que quedara abierto del anterior. */
     fun abrir(id: String) {
         if (cuentaId.value == id) return
         texto.value = ""
+        descartarPin()
         cuentaId.value = id
     }
 

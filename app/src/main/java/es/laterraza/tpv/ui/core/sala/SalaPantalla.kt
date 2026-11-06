@@ -77,6 +77,7 @@ import es.laterraza.tpv.ui.core.caja.DialogoInformeX
 import es.laterraza.tpv.ui.core.caja.DialogoMovimiento
 import es.laterraza.tpv.ui.core.minutosDesde
 import kotlinx.coroutines.flow.StateFlow
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /**
  * La Sala de la tablet. Arriba, el nombre de [operador] con **Cambiar de persona**; lo que [permisos] no le
@@ -288,6 +289,7 @@ fun SalaPantalla(
                 }) { Text("Cerrar") }
             },
             dismissButton = { TextButton(onClick = { confirmandoSalir = false }) { Text("Seguir") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
     }
     if (pidiendoNombre) {
@@ -307,7 +309,7 @@ private fun MenuOperador(nombre: String, alCambiarPersona: () -> Unit) {
     var abierto by remember { mutableStateOf(false) }
     Box {
         AccionBarra("${nombre.uppercase()} ▾") { abierto = true }
-        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }, modifier = Modifier.dialogoDeTablet()) {
             DropdownMenuItem(
                 text = { Text("Cambiar de persona") },
                 onClick = {
@@ -447,6 +449,7 @@ internal fun DialogoComensales(mesa: String, alElegir: (Int?) -> Unit, alCancela
             }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -469,5 +472,6 @@ internal fun DialogoNombre(alAceptar: (String) -> Unit, alCancelar: () -> Unit) 
         },
         confirmButton = { TextButton(onClick = { alAceptar(nombre) }) { Text("Abrir") } },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }

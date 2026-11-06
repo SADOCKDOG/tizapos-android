@@ -12,6 +12,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 @Composable
 fun PermisosPantalla(vm: GestionViewModel) {
@@ -67,6 +68,7 @@ fun PermisosPantalla(vm: GestionViewModel) {
             },
             confirmButton = { TextButton(onClick = { vm.cambiarPin(actual, nuevo, repetido) }, enabled = !ocupado) { Text("Guardar") } },
             dismissButton = { TextButton(onClick = { vm.limpiarErroresPin(); cambiando = false }) { Text("Cancelar") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
     }
 }

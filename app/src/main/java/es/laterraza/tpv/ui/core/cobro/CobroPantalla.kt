@@ -41,6 +41,7 @@ import es.laterraza.tpv.ui.core.acceso.RetenerSesion
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.caja.DialogoAbrirCaja
 import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 @Composable
 fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, cuentaId: String, alVolver: () -> Unit, alCobrado: (String) -> Unit) {
@@ -99,6 +100,7 @@ private fun DialogoPinCobro(errorPin: String?, ocupado: Boolean, alCobrar: (Stri
             TextButton(onClick = { alCobrar(pin) }, enabled = !ocupado && pin.length >= ReglasPin.MINIMO) { Text("Cobrar con el PIN") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 

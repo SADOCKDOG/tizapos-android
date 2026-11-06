@@ -30,6 +30,7 @@ import androidx.compose.ui.window.DialogProperties
 import es.laterraza.tpv.application.CartaGestion
 import es.laterraza.tpv.domain.carta.NOMBRE_FORMATO_MAXIMO
 import es.laterraza.tpv.domain.carta.NOMBRE_PASE_MAXIMO
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /**
  * Los diálogos de confirmación (y la lista de formatos) no se cierran tocando fuera:
@@ -60,6 +61,7 @@ fun DialogoCartaVista(d: DialogoCarta, vm: CartaGestionViewModel) {
                 ) { Text("Dar de baja") }
             },
             dismissButton = { TextButton(onClick = vm::cerrarDialogo) { Text("Cancelar") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
         is DialogoCarta.NoSePuede -> AlertDialog(
             onDismissRequest = vm::cerrarDialogo,
@@ -72,6 +74,7 @@ fun DialogoCartaVista(d: DialogoCarta, vm: CartaGestionViewModel) {
                 }
             },
             confirmButton = { Button(onClick = vm::cerrarDialogo) { Text("Entendido") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
         is DialogoCarta.Descartar -> DescartarCambios(d.nombre, alSeguir = vm::cerrarDialogo, alDescartar = vm::descartar)
         is DialogoCarta.ConfirmarRenombre -> AlertDialog(
@@ -86,6 +89,7 @@ fun DialogoCartaVista(d: DialogoCarta, vm: CartaGestionViewModel) {
             },
             confirmButton = { Button(onClick = vm::confirmarRenombre) { Text("Cambiar") } },
             dismissButton = { TextButton(onClick = vm::cerrarDialogo) { Text("Cancelar") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
     }
 }
@@ -98,6 +102,7 @@ fun DescartarCambios(nombre: String, alSeguir: () -> Unit, alDescartar: () -> Un
     text = { Text("Lo que has cambiado en «$nombre» se perderá") },
     confirmButton = { TextButton(onClick = alDescartar) { Text("Descartar") } },
     dismissButton = { Button(onClick = alSeguir) { Text("Seguir editando") } },
+    modifier = Modifier.dialogoDeTablet(),
 )
 
 /** Lista de nombres de formato maestros, con los de baja en gris. */
@@ -126,6 +131,7 @@ fun FormatosDialogo(carta: CartaGestion, vm: CartaGestionViewModel) = AlertDialo
         }
     },
     confirmButton = { Button(onClick = vm::cerrarFormatos) { Text("Cerrar") } },
+    modifier = Modifier.dialogoDeTablet(),
 )
 
 /** Pases en el orden en que salen, con los de baja en gris al final. «Sale al enviar»: se marcha solo al enviar. */
@@ -171,6 +177,7 @@ fun PasesDialogo(carta: CartaGestion, vm: CartaGestionViewModel) = AlertDialog(
         }
     },
     confirmButton = { Button(onClick = vm::cerrarPases) { Text("Cerrar") } },
+    modifier = Modifier.dialogoDeTablet(),
 )
 
 /** Minutos en espera a partir de los cuales la Sala avisa de ese pase. */
@@ -197,6 +204,7 @@ fun AvisoDialogo(a: EdicionAviso, error: String?, vm: CartaGestionViewModel) = A
             TextButton(onClick = vm::cerrarAviso) { Text("Cancelar") }
         }
     },
+    modifier = Modifier.dialogoDeTablet(),
 )
 
 /** Ficha de nombre para una familia, un formato maestro o un pase. */
@@ -236,6 +244,7 @@ fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) =
     },
     confirmButton = { Button(onClick = vm::guardarNombre) { Text("Guardar") } },
     dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
+    modifier = Modifier.dialogoDeTablet(),
 )
 
 private const val NINGUNA = ""
@@ -273,4 +282,5 @@ fun PuestosDialogo(v: VistaSalaGestion, vm: SalaGestionViewModel) = AlertDialog(
         }
     },
     confirmButton = { TextButton(onClick = vm::cerrarPuestos) { Text("Cerrar") } },
+    modifier = Modifier.dialogoDeTablet(),
 )

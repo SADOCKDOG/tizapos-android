@@ -8,10 +8,14 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.personal.Decision
+import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.domain.personal.Permiso
+import es.laterraza.tpv.domain.personal.RolEmpleado
+import es.laterraza.tpv.domain.personal.esEncargado
 import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -143,5 +147,15 @@ class ExigirPermisoTest {
         val nadie = Actor("emp-desconocido", "core")
         esperaError<ErrorCuenta.PinNecesario> { exigir(nadie, Permiso.ANULAR_ENVIADO, null) }
         esperaError<ErrorCuenta.SinPermiso> { exigir(nadie, Permiso.CERRAR_CAJA, null) }
+    }
+
+    @Test
+    fun `una ficha con rol de encargado que no es la del encargado cuenta como camarero`() = runTest {
+        e.empleados.insertar(Empleado("emp-otro", "Otro", RolEmpleado.ENCARGADO), "cod:1111")
+        val otro = Actor("emp-otro", "core")
+        prohibidos.forEach { assertEquals(it.name, Decision.NO, exigir.decision(otro, it)) }
+        conPin.forEach { assertEquals(it.name, Decision.CON_PIN, exigir.decision(otro, it)) }
+        assertTrue(esEncargado(SesionEncargado.ENCARGADO_ID))
+        assertFalse(esEncargado("emp-otro"))
     }
 }

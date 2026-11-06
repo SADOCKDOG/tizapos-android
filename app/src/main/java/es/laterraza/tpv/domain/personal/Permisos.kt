@@ -11,8 +11,29 @@ enum class Permiso {
 /** SI: se hace sin más. CON_PIN: pide el PIN del encargado en ese momento. NO: no se le ofrece. */
 enum class Decision { SI, CON_PIN, NO }
 
+/** El único encargado (decisión 6 de la spec): su ficha es esta, con el PIN de Gestión › Permisos. */
+const val ENCARGADO_ID = "emp-encargado"
+
+/**
+ * Si quien opera es el encargado. Un solo criterio para la tablet, los permisos y el móvil: el id, no el rol de
+ * la ficha. Cualquier otra ficha, aunque tenga rol de encargado, cuenta como camarero.
+ */
+fun esEncargado(empleadoId: String): Boolean = empleadoId == ENCARGADO_ID
+
+/** El rol con el que se aplica la tabla de permisos a [empleadoId]. */
+fun rolDe(empleadoId: String): RolEmpleado = if (esEncargado(empleadoId)) RolEmpleado.ENCARGADO else RolEmpleado.CAMARERO
+
 /** Los dos interruptores de Gestión › Permisos; por defecto, encendidos. */
-data class AjustesPermisos(val camarerosCobran: Boolean, val camarerosAbrenCajon: Boolean)
+data class AjustesPermisos(val camarerosCobran: Boolean, val camarerosAbrenCajon: Boolean) {
+    companion object {
+        /** Apagado es `"0"`; sin valor (o cualquier otro), encendido. */
+        private const val APAGADO = "0"
+
+        /** Los interruptores tal como se guardan en los ajustes. */
+        fun deGuardados(cobran: String?, abrenCajon: String?) =
+            AjustesPermisos(camarerosCobran = cobran != APAGADO, camarerosAbrenCajon = abrenCajon != APAGADO)
+    }
+}
 
 /** La tabla fija por rol, con los interruptores aplicados a las dos filas que dependen de ellos. */
 fun decidir(rol: RolEmpleado, permiso: Permiso, a: AjustesPermisos): Decision = when (rol) {

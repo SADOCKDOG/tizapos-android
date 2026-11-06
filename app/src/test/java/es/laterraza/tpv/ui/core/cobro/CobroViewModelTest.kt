@@ -292,4 +292,17 @@ class CobroViewModelTest {
         assertNotNull(cobrado)
         assertFalse(s.vm.pidePin.value)
     }
+
+    @Test
+    fun `abrir otro cobro descarta el diálogo del PIN que quedara abierto`() = runTest {
+        val s = CamareroSinPermiso()
+        s.lista()
+        s.vm.cobrar { }
+        s.vm.cobrar(pin = "0000") { }
+        assertTrue(s.vm.pidePin.value)
+        val otra = s.e.abrirBarra("Luis")
+        s.vm.abrir(otra.id)
+        assertFalse(s.vm.pidePin.value)
+        assertNull(s.vm.errorPin.value)
+    }
 }

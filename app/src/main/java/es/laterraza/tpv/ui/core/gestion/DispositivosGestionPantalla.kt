@@ -31,6 +31,7 @@ import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.ahoraCada
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo }?.texto
 
@@ -103,6 +104,7 @@ fun DispositivosGestionPantalla(vm: DispositivosGestionViewModel) {
             },
             confirmButton = { Button(onClick = vm::generarQr) { Text("Mostrar QR") } },
             dismissButton = { TextButton(onClick = vm::cerrarFormulario) { Text("Cancelar") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
     }
     v.qr?.let { qr ->
@@ -126,6 +128,7 @@ fun DispositivosGestionPantalla(vm: DispositivosGestionViewModel) {
                 }
             },
             confirmButton = { TextButton(onClick = vm::cancelarQr) { Text("Cancelar") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
     }
     v.reparto?.let { r ->
@@ -138,6 +141,7 @@ fun DispositivosGestionPantalla(vm: DispositivosGestionViewModel) {
             text = { Text("Empleado por defecto: ${nombres[s.empleadoId] ?: s.empleadoId}") },
             confirmButton = { Button(onClick = vm::aceptar) { Text("Aceptar") } },
             dismissButton = { TextButton(onClick = vm::rechazar) { Text("Rechazar") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
     }
     v.edicion?.let { ed ->
@@ -152,6 +156,7 @@ fun DispositivosGestionPantalla(vm: DispositivosGestionViewModel) {
             },
             confirmButton = { Button(onClick = vm::guardarEdicion) { Text("Guardar") } },
             dismissButton = { TextButton(onClick = vm::cerrarEdicion) { Text("Cancelar") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
     }
     v.revocando?.let { d ->
@@ -161,6 +166,7 @@ fun DispositivosGestionPantalla(vm: DispositivosGestionViewModel) {
             text = { Text("Ese móvil dejará de poder usarse hasta que se empareje otra vez.") },
             confirmButton = { Button(onClick = vm::confirmarRevocar) { Text("Revocar") } },
             dismissButton = { TextButton(onClick = vm::cancelarRevocar) { Text("Cancelar") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
     }
 }

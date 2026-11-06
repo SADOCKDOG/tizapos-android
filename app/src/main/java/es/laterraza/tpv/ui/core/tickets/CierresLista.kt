@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /**
  * Los Z ya cerrados, del más reciente al más antiguo. Tocar una fila enseña su resumen; Reimprimir saca otra
@@ -88,6 +89,7 @@ fun CierresLista(
                 }
             },
             dismissButton = { if (puedeReimprimir) TextButton(onClick = alCerrarDetalle) { Text("Cerrar") } },
+            modifier = Modifier.dialogoDeTablet(),
         )
     }
 }

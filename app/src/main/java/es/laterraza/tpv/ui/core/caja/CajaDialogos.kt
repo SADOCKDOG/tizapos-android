@@ -37,12 +37,12 @@ import es.laterraza.tpv.domain.caja.TipoMovimiento
 import es.laterraza.tpv.domain.caja.Turno
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.money.Cents
-import es.laterraza.tpv.ui.core.acceso.RetenerSesion
 import es.laterraza.tpv.ui.core.cobro.leerImporte
 import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 private const val LIMITE_NOTA = 80
 private val HORA = DateTimeFormatter.ofPattern("HH:mm")
@@ -76,7 +76,6 @@ fun DialogoCaja(
     ofreceInformeX: Boolean = true,
     ofreceCerrar: Boolean = true,
 ) {
-    RetenerSesion()
     val turno = estado.turno
     AlertDialog(
         onDismissRequest = alCerrar,
@@ -108,6 +107,7 @@ fun DialogoCaja(
             }
         },
         confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -122,7 +122,6 @@ fun DialogoAbrirCaja(
     alAbrir: (contado: Cents, motivo: String?) -> Unit,
     alCancelar: () -> Unit,
 ) {
-    RetenerSesion()
     var noCoincide by rememberSaveable { mutableStateOf(false) }
     var texto by rememberSaveable { mutableStateOf("") }
     var motivo by rememberSaveable { mutableStateOf("") }
@@ -140,6 +139,7 @@ fun DialogoAbrirCaja(
                     TextButton(onClick = alCancelar) { Text("Cancelar") }
                 }
             },
+            modifier = Modifier.dialogoDeTablet(),
         )
         return
     }
@@ -185,6 +185,7 @@ fun DialogoAbrirCaja(
             ) { Text("Abrir") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -200,7 +201,6 @@ fun DialogoMovimiento(
     alCancelar: () -> Unit,
     pinEnSalida: Boolean = true,
 ) {
-    RetenerSesion()
     var tipo by rememberSaveable { mutableStateOf(TipoMovimiento.ENTRADA) }
     var elegido by rememberSaveable { mutableStateOf<MotivoMovimiento?>(null) }
     var texto by rememberSaveable { mutableStateOf("") }
@@ -265,6 +265,7 @@ fun DialogoMovimiento(
             ) { Text("Apuntar") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -274,7 +275,6 @@ fun DialogoMovimiento(
  */
 @Composable
 fun DialogoInformeX(errorPin: String?, ocupado: Boolean, alPedir: (String?) -> Unit, alCancelar: () -> Unit, pidePin: Boolean = true) {
-    RetenerSesion()
     var pin by remember { mutableStateOf("") }
     LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
     AlertDialog(
@@ -290,6 +290,7 @@ fun DialogoInformeX(errorPin: String?, ocupado: Boolean, alPedir: (String?) -> U
             ) { Text("Imprimir") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -308,7 +309,6 @@ fun DialogoAbrirCajon(
     alAbrir: (motivo: MotivoCajon, nota: String?, pin: String?) -> Unit,
     alCancelar: () -> Unit,
 ) {
-    RetenerSesion()
     var pin by remember { mutableStateOf("") }
     var motivo by rememberSaveable { mutableStateOf<MotivoCajon?>(null) }
     var nota by rememberSaveable { mutableStateOf("") }
@@ -356,5 +356,6 @@ fun DialogoAbrirCajon(
             }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }

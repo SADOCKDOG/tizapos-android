@@ -13,6 +13,8 @@ import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.gestion.EstadoPin
 import es.laterraza.tpv.domain.personal.RolEmpleado
+import es.laterraza.tpv.domain.personal.esEncargado
+import es.laterraza.tpv.domain.personal.rolDe
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
@@ -55,14 +57,9 @@ class ComprobarPinEmpleado @Inject constructor(
     suspend operator fun invoke(empleadoId: String, pin: String, dispositivoId: String): Operador {
         val e = empleados.empleado(empleadoId)?.takeIf { it.activo && it.id != SesionEncargado.CAMARERO_ID }
             ?: throw ErrorCuenta.NoEncontrado("ese empleado")
-        // Un solo criterio para el PIN, el rol y Gestión: el encargado es el empleado ENCARGADO_ID (hay uno).
-        return if (e.id == SesionEncargado.ENCARGADO_ID) {
-            autorizarEncargado(pin)
-            Operador(e.id, e.nombre, RolEmpleado.ENCARGADO)
-        } else {
-            comprobarCamarero(dispositivoId, e.id, e.nombre, pin)
-            Operador(e.id, e.nombre, RolEmpleado.CAMARERO)
-        }
+        // Un solo criterio para el PIN, el rol y Gestión: esEncargado, por el id (hay un encargado).
+        if (esEncargado(e.id)) autorizarEncargado(pin) else comprobarCamarero(dispositivoId, e.id, e.nombre, pin)
+        return Operador(e.id, e.nombre, rolDe(e.id))
     }
 
     private suspend fun comprobarCamarero(dispositivoId: String, id: String, nombre: String, pin: String) = sesiones.cerrojo.withLock {
@@ -125,7 +122,7 @@ class SesionTablet @Inject constructor(
             // Un diálogo que no se soltó no deja sin caducar la sesión de quien entra.
             retenidos = 0
             _operador.value = op
-            if (esEncargado(op)) sesionGestion.abrir() else sesionGestion.cerrar()
+            if (esEncargado(op.empleadoId)) sesionGestion.abrir() else sesionGestion.cerrar()
             previo
         }
         anterior?.let { (quien, seguia) -> anotarSalida(quien, if (seguia) MotivoSalidaTablet.CAMBIO else MotivoSalidaTablet.INACTIVIDAD) }
@@ -148,20 +145,27 @@ class SesionTablet @Inject constructor(
         val op = synchronized(cerrojo) {
             _operador.value?.takeIf { it.empleadoId == empleadoId }?.also {
                 retenidos = 0
-                if (esEncargado(it)) sesionGestion.cerrar()
+                if (esEncargado(it.empleadoId)) sesionGestion.cerrar()
                 _operador.value = null
             }
         } ?: return
         anotarSalida(op, MotivoSalidaTablet.BAJA)
     }
 
-    /** Cuenta desde el último toque. Una sesión ya caducada no se alarga. Con el encargado, alarga también Gestión. */
-    fun tocar() {
-        synchronized(cerrojo) {
-            val op = _operador.value?.takeIf { vigente() } ?: return
-            ultimoToque = reloj.ahora()
-            if (esEncargado(op)) sesionGestion.tocar()
+    /**
+     * Cuenta desde el último toque; con el encargado, alarga también Gestión. Si ya ha pasado el tiempo, el toque
+     * no la alarga aunque esté retenida: la cierra (spec §3, cuenta desde el último toque) y devuelve false, y
+     * quien toca no opera con la sesión del anterior. La retención solo evita que se cierre sola mientras dura.
+     */
+    fun tocar(): Boolean = synchronized(cerrojo) {
+        val op = _operador.value ?: return true
+        if (!enTiempo()) {
+            retenidos = 0
+            return false
         }
+        ultimoToque = reloj.ahora()
+        if (esEncargado(op.empleadoId)) sesionGestion.tocar()
+        true
     }
 
     /**
@@ -169,7 +173,7 @@ class SesionTablet @Inject constructor(
      * devuelve true; si no, false y Gestión queda como estaba.
      */
     fun abrirGestion(): Boolean = synchronized(cerrojo) {
-        _operador.value?.takeIf { vigente() && esEncargado(it) } ?: return false
+        _operador.value?.takeIf { enTiempo() && esEncargado(it.empleadoId) } ?: return false
         ultimoToque = reloj.ahora()
         sesionGestion.abrir()
         true
@@ -207,11 +211,11 @@ class SesionTablet @Inject constructor(
         base.copy(empleadoId = op.empleadoId)
     }
 
-    /** Con el cerrojo tomado. */
-    private fun vigente(): Boolean =
-        _operador.value != null && (retenidos > 0 || reloj.ahora() - ultimoToque < duracionMs)
+    /** Con el cerrojo tomado. Retenida, no caduca sola; ver [tocar]. */
+    private fun vigente(): Boolean = _operador.value != null && (retenidos > 0 || enTiempo())
 
-    private fun esEncargado(op: Operador) = op.empleadoId == SesionEncargado.ENCARGADO_ID
+    /** Con el cerrojo tomado: no han pasado los minutos desde el último toque. */
+    private fun enTiempo(): Boolean = reloj.ahora() - ultimoToque < duracionMs
 
     private suspend fun anotarSalida(op: Operador, motivo: String) = anotar(TipoEvento.TABLET_SALIDA, op, mapOf("motivo" to motivo))
 

@@ -300,4 +300,60 @@ class SesionTabletTest {
         tablet.comprobar()
         assertNull(tablet.operador.value)
     }
+
+    // Ronda 1: una retención no hace bueno un toque con el tiempo ya pasado.
+
+    @Test
+    fun `con la sesión retenida y el tiempo pasado un toque no la alarga y la cierra`() = runTest {
+        val id = paco()
+        tablet.entrar(id, "1234")
+        tablet.retener() // Paco deja la tablet en Cobro
+        e.reloj.ts += 30 * minuto
+        assertEquals(id, tablet.actor().empleadoId)
+        // María toca: no sigue a nombre de Paco.
+        assertFalse(tablet.tocar())
+        esperaError<ErrorCuenta.SinPermiso> { tablet.actor() }
+        tablet.comprobar()
+        assertNull(tablet.operador.value)
+        assertEquals(MotivoSalidaTablet.INACTIVIDAD, e.auditoria.eventos.last().datos["motivo"])
+        // Lo que se suelte después ya no la resucita.
+        tablet.soltar()
+        esperaError<ErrorCuenta.SinPermiso> { tablet.actor() }
+    }
+
+    @Test
+    fun `con la sesión retenida un toque a tiempo sí la alarga`() = runTest {
+        val id = paco()
+        tablet.entrar(id, "1234")
+        tablet.retener()
+        e.reloj.ts += 9 * minuto
+        assertTrue(tablet.tocar())
+        tablet.soltar()
+        e.reloj.ts += 9 * minuto
+        tablet.comprobar()
+        assertEquals(id, tablet.operador.value?.empleadoId)
+    }
+
+    @Test
+    fun `al soltar con el tiempo pasado se cierra`() = runTest {
+        val id = paco()
+        tablet.entrar(id, "1234")
+        tablet.retener()
+        e.reloj.ts += 30 * minuto
+        tablet.soltar()
+        esperaError<ErrorCuenta.SinPermiso> { tablet.actor() }
+        tablet.comprobar()
+        assertNull(tablet.operador.value)
+    }
+
+    @Test
+    fun `una sesión retenida y pasada de tiempo no reabre Gestión`() = runTest {
+        e.almacenPin.pin = "4321"
+        tablet.entrar("emp-encargado", "4321")
+        tablet.retener()
+        e.sesion.cerrar()
+        e.reloj.ts += 30 * minuto
+        assertFalse(tablet.abrirGestion())
+        assertFalse(e.sesion.activa())
+    }
 }

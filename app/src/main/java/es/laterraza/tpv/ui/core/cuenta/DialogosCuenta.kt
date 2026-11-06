@@ -46,7 +46,7 @@ import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.gestion.ReglasPin
-import es.laterraza.tpv.ui.core.acceso.RetenerSesion
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /**
  * La ventana de cantidad: formato, «− n +» y un botón que dice lo que va a pasar.
@@ -169,6 +169,7 @@ fun DialogoCantidad(
         dismissButton = {
             TextButton(onClick = alCancelar, modifier = Modifier.height(56.dp)) { Text("Cancelar") }
         },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -242,6 +243,7 @@ fun DialogoLinea(
             }
         },
         confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -260,8 +262,6 @@ fun DialogoAnular(
     alAnular: (motivoId: String, nota: String?, pin: String?) -> Unit,
     alCancelar: () -> Unit,
 ) {
-    // En la tablet, la sesión no caduca con el diálogo abierto; en el móvil no hace nada.
-    RetenerSesion()
     var elegido by rememberSaveable { mutableStateOf<String?>(null) }
     var nota by rememberSaveable { mutableStateOf("") }
     // El PIN no se guarda en el estado de la actividad.
@@ -313,6 +313,7 @@ fun DialogoAnular(
             }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -325,7 +326,6 @@ fun DialogoInvitar(
     alInvitar: (motivo: String, pin: String?) -> Unit,
     alCancelar: () -> Unit,
 ) {
-    RetenerSesion()
     var motivo by rememberSaveable { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
@@ -353,6 +353,7 @@ fun DialogoInvitar(
             ) { Text("Invitar") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 

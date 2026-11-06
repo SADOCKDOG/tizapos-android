@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.domain.carta.Franja
 import es.laterraza.tpv.domain.carta.horaMinuto
 import java.time.DayOfWeek
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 private val LETRAS = listOf("L", "M", "X", "J", "V", "S", "D")
 private val DIAS = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
@@ -94,7 +95,7 @@ private fun CopiarDe(otras: List<Franja>, alCopiar: (String) -> Unit) {
     var abierto by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { abierto = true }) { Text("Copiar de…") }
-        DropdownMenu(abierto, { abierto = false }) {
+        DropdownMenu(abierto, { abierto = false }, modifier = Modifier.dialogoDeTablet()) {
             otras.forEach { o -> DropdownMenuItem(text = { Text(o.nombre) }, onClick = { abierto = false; alCopiar(o.id) }) }
         }
     }
@@ -156,5 +157,6 @@ private fun FichaFranja(f: Franja, errores: Map<String, String>, vm: CalendarioV
             TextButton(onClick = vm::guardarFicha, enabled = horasBien) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }

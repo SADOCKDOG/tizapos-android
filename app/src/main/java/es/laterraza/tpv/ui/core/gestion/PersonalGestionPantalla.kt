@@ -33,6 +33,7 @@ import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.ui.core.Cargando
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo }?.texto
 
@@ -116,5 +117,6 @@ private fun FichaEmpleadoDialogo(f: FichaEmpleado, vm: PersonalGestionViewModel)
         },
         confirmButton = { Button(onClick = vm::guardar) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = vm::cerrarFicha) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }

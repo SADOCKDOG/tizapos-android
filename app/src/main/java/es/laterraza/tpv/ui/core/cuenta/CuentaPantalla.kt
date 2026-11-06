@@ -65,6 +65,7 @@ import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
 import es.laterraza.tpv.ui.core.avisos.ChipsImpresoras
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 @Composable
 fun CuentaPantalla(
@@ -337,7 +338,7 @@ private fun Carta(
                             }
                         }
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.dialogoDeTablet()) {
                         if (agotado) {
                             DropdownMenuItem(text = { Text("Ya hay otra vez") }, onClick = { menu = false; alQuitarAgotado(p) })
                         } else {
@@ -401,7 +402,7 @@ private fun BotonMarchar(v: VistaCuenta, alMarchar: (String) -> Unit, modifier: 
         ) {
             Text(if (pases.size == 1) "Marchar ${pases.single().nombre.lowercase()}" else "Marchar pase")
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.dialogoDeTablet()) {
             pases.forEach { p ->
                 DropdownMenuItem(text = { Text(p.nombre) }, onClick = {
                     menu = false

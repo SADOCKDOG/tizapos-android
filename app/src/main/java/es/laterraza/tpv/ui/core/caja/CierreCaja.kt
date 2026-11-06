@@ -41,7 +41,7 @@ import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.caja.numeroZ
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.money.Cents
-import es.laterraza.tpv.ui.core.acceso.RetenerSesion
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 import es.laterraza.tpv.ui.core.cobro.leerImporte
 import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
 
@@ -84,12 +84,11 @@ fun CierreCaja(
     alTerminar: () -> Unit,
     pidePin: Boolean,
 ) {
-    RetenerSesion()
     Dialog(
         onDismissRequest = if (paso is PasoCierre.Hecho) alTerminar else alVolver,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Surface(Modifier.fillMaxSize().dialogoDeTablet(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Cierre de caja", style = MaterialTheme.typography.headlineMedium)
                 when (paso) {
