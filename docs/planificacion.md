@@ -149,6 +149,24 @@ La fase se hizo en cinco entregas.
       emulador: instalar desde cero, actualizar, cortar la descarga, cancelar,
       revocar y versiones incompatibles en los dos sentidos
 
+## Estado de la fase 4
+
+Caja y empleados. Se hace en cuatro entregas, cada una con su especificación y su PR.
+La fase **no está hecha**: queda de la entrega 2 en adelante.
+
+- [x] **Entrega 1, turno y arqueo** (base `version = 9`).
+      Plan: [2026-11-05-fase4-caja-1-turno-arqueo](superpowers/plans/2026-11-05-fase4-caja-1-turno-arqueo.md).
+      Abrir con fondo, movimientos de caja, cierre con recuento ciego y descuadre,
+      informes X y Z, jornada de negocio. Probada con la tablet como caja y la
+      impresora real: migración 8 → 9 con los tickets intactos, abrir al primer
+      cobro, entrada y salida, X, cierre con descuadre, caja de otro día y
+      reimpresión del Z
+- [ ] **Entrega 2, roles y permisos**. Qué puede hacer cada rol en la tablet y en
+      el móvil; ventas por camarero
+- [ ] **Entrega 3, fichaje**. Entrada y salida de la jornada, temporales con
+      vigencia, correcciones con motivo, exportación
+- [ ] **Entrega 4, fiado**. Cuentas de cliente, cobro «a cuenta» y saldo posterior
+
 ## Impacto de la gestión de la carta en las fases siguientes
 
 La gestión de la carta no está en ninguna fase posterior: se adelantó a la fase 1
@@ -185,7 +203,7 @@ demás:
 | NIF y datos fiscales del titular (antes decisión 3) | **Los escribe el encargado en Gestión, en Datos del bar** | Cada venta guarda el emisor vigente; un cambio no altera los tickets ya emitidos |
 | IP fijas (antes decisión 12) | **Reserva DHCP en el router** para las dos impresoras, el Core y el datáfono | Los aparatos se quedan como vienen de fábrica. Las IP concretas las elige el instalador en el router el día de instalar; en la fase 2 la app pide en Gestión la IP de cada impresora |
 | Red de la cocina (antes decisión 11) | **Cable Ethernet del router a la cocina** | Sin puente Wi-Fi: un aparato menos que pueda fallar. Hay que pasar el cable antes de instalar la impresora, y la impresora necesita IP fija |
-| Roles y permisos (antes decisión 8) | **Anular lo ya enviado a cocina e invitar: el camarero, con el PIN del encargado en el momento. Abrir el cajón sin cobrar: cualquier camarero, con motivo. Cierre de caja: solo el encargado** | Todo queda en el Registro con quién lo pidió y quién lo autorizó. El cajón sin cobro cuenta en el arqueo. Se aplica en la fase 4, con los empleados con nombre |
+| Roles y permisos (antes decisión 8) | **Anular lo ya enviado a cocina e invitar: el camarero, con el PIN del encargado en el momento. Abrir el cajón sin cobrar: cualquier camarero, con motivo. Cierre de caja: solo el encargado** | Todo queda en el Registro con quién lo pidió y quién lo autorizó. El cajón sin cobro cuenta en el arqueo. Se aplica en la fase 4, con los empleados con nombre. Nota: hoy abrir el cajón sin cobrar pide el PIN del encargado; se revisará en la entrega de roles y permisos |
 | Aviso por tiempo en espera (antes decisión 7) | **Cada pase que no sale al enviar puede llevar «Avisar tras … min»**, de 1 a 180, en Gestión › Carta › Pases; vacío, sin aviso | La mesa o la cuenta de barra con líneas en espera más de ese rato sale en rojo en la Sala, con «Segundos en espera desde hace 25 min». Solo en pantalla: el sonido y la impresión quedan para las fases 2 y 3 |
 | Pases y si salen al enviar (antes decisión 6 y parte de la 7) | **Los gestiona el encargado en Gestión › Carta › Pases** | Alta, nombre, orden, «Sale al enviar», baja y recuperación, con su apunte en el Registro. Ver [especificación](superpowers/specs/2026-10-15-gestion-pases-design.md) |
 | Carta, mesas y zonas (antes decisiones 4 y 5) | **Las da de alta el encargado en Gestión**, desde el papel | No hay nada que importar; la carta y la sala iniciales de release salen de `carta-sala.json` |

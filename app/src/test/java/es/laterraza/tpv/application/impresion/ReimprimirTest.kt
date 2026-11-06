@@ -1,5 +1,7 @@
 package es.laterraza.tpv.application.impresion
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
@@ -18,7 +20,7 @@ import org.junit.Test
 
 class ReimprimirTest {
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
 
     private suspend fun cobrada(): Venta {
         e.configurarCaja()

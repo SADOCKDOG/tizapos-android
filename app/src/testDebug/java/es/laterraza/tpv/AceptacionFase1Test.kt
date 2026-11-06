@@ -8,6 +8,7 @@ import es.laterraza.tpv.application.carta.Disponibles
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.cuenta.AnadirLinea
 import es.laterraza.tpv.application.cuenta.AnularLinea
+import es.laterraza.tpv.application.caja.ExigirTurno
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
 import es.laterraza.tpv.application.cuenta.EditorCuenta
 import es.laterraza.tpv.application.cuenta.EnviarComanda
@@ -29,6 +30,10 @@ import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomPrintJobRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
+import es.laterraza.tpv.data.repo.RoomTurnosRepository
+import es.laterraza.tpv.domain.caja.Turno
+import es.laterraza.tpv.domain.caja.jornadaDe
+import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.data.seed.DatosDeReferencia
 import es.laterraza.tpv.data.seed.Inicializador
 import es.laterraza.tpv.data.seed.SemillaDebug
@@ -121,7 +126,13 @@ class AceptacionFase1Test {
             ajustes.guardar(Ajuste.IMPRESORA_CAJA, "imp-caja")
         }
         precuenta = PedirPrecuenta(editor, impresoras, ajustes, RoomPrintJobRepository(db), reloj, ids, actor)
-        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, reloj, ids, actor)
+        val turnos = RoomTurnosRepository(db)
+        val exigir = ExigirTurno(turnos, ajustes, reloj, RelojDelSistema.ZONA_BAR)
+        runBlocking {
+            val ahora = reloj.ahora()
+            turnos.abrir(Turno("turno-1", jornadaDe(ahora, leerHora(null), RelojDelSistema.ZONA_BAR), ahora, actor.empleadoId, Cents.ZERO, null, null, null))
+        }
+        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, exigir, reloj, ids, actor)
     }
 
     @After

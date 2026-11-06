@@ -54,12 +54,19 @@ fun TicketsPantalla(vm: TicketsViewModel, alVolver: () -> Unit, alAbrirTicket: (
         }
         Column(Modifier.padding(relleno).fillMaxSize().padding(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                for ((f, texto) in listOf(Filtro.DIA to "Tickets del día", Filtro.SIN_IMPRIMIR to "Sin imprimir")) {
+                for ((f, texto) in listOf(Filtro.DIA to "Tickets del día", Filtro.SIN_IMPRIMIR to "Sin imprimir", Filtro.CIERRES to "Cierres")) {
                     if (v.filtro == f) Button(onClick = {}) { Text(texto) } else OutlinedButton(onClick = { vm.ver(f) }) { Text(texto) }
                 }
             }
             if (v.filtro == Filtro.SIN_IMPRIMIR) {
                 SinImprimirLista(v.sinImprimir, alReimprimir = vm::reimprimirTrabajo)
+                return@Column
+            }
+            if (v.filtro == Filtro.CIERRES) {
+                CierresLista(
+                    v.cierres, v.detalle, reimprimiendo,
+                    alVer = vm::verCierre, alReimprimir = vm::reimprimirCierre, alCerrarDetalle = vm::cerrarDetalle,
+                )
                 return@Column
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {

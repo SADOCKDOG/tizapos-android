@@ -1,5 +1,7 @@
 package es.laterraza.tpv.application
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
@@ -16,7 +18,7 @@ import org.junit.Test
 
 class AnularYCobrarTest {
 
-    private val e = Escenario().apply { almacenPin.pin = PIN }
+    private val e = Escenario().apply { almacenPin.pin = PIN; runBlocking { abrirCaja() } }
 
     /** Mesa I1 con 2 cañas y una ensalada, ya enviadas. */
     private suspend fun mesaEnviada(): Cuenta {

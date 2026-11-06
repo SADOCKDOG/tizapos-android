@@ -193,3 +193,42 @@ val MIGRACION_7_8 = object : Migration(7, 8) {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_devices_token_hash` ON `devices` (`token_hash`)")
     }
 }
+
+/**
+ * Turno y arqueo (fase 4): la caja gana jornada, quién abre y cierra, fondo esperado, motivo del
+ * descuadre y número de Z; tablas nuevas de movimientos, recuento y Z; y la hora de inicio de jornada.
+ * No borra nada: las ventas siguen con `shift_id` nulo. Cada CREATE es copia del `createSql` de
+ * `schemas/.../9.json`.
+ */
+val MIGRACION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `cash_shifts` ADD COLUMN `business_date` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `cash_shifts` ADD COLUMN `opened_by` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `cash_shifts` ADD COLUMN `closed_by` TEXT")
+        db.execSQL("ALTER TABLE `cash_shifts` ADD COLUMN `expected_float_cents` INTEGER")
+        db.execSQL("ALTER TABLE `cash_shifts` ADD COLUMN `float_reason` TEXT")
+        db.execSQL("ALTER TABLE `cash_shifts` ADD COLUMN `expected_cents` INTEGER")
+        db.execSQL("ALTER TABLE `cash_shifts` ADD COLUMN `discrepancy_reason` TEXT")
+        db.execSQL("ALTER TABLE `cash_shifts` ADD COLUMN `discrepancy_note` TEXT")
+        db.execSQL("ALTER TABLE `cash_shifts` ADD COLUMN `z_number` INTEGER")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_cash_shifts_z_number` ON `cash_shifts` (`z_number`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `cash_movements` (`id` TEXT NOT NULL, `shift_id` TEXT NOT NULL, `ts` INTEGER NOT NULL, " +
+                "`kind` TEXT NOT NULL, `reason` TEXT NOT NULL, `amount_cents` INTEGER NOT NULL, `note` TEXT, `by_id` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id`), FOREIGN KEY(`shift_id`) REFERENCES `cash_shifts`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_cash_movements_shift_id` ON `cash_movements` (`shift_id`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `cash_counts` (`shift_id` TEXT NOT NULL, `denomination_cents` INTEGER NOT NULL, " +
+                "`quantity` INTEGER NOT NULL, PRIMARY KEY(`shift_id`, `denomination_cents`), " +
+                "FOREIGN KEY(`shift_id`) REFERENCES `cash_shifts`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `z_reports` (`shift_id` TEXT NOT NULL, `number` INTEGER NOT NULL, `created_ts` INTEGER NOT NULL, " +
+                "`content_json` TEXT NOT NULL, PRIMARY KEY(`shift_id`), " +
+                "FOREIGN KEY(`shift_id`) REFERENCES `cash_shifts`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_z_reports_number` ON `z_reports` (`number`)")
+        db.execSQL("INSERT OR IGNORE INTO `settings` VALUES ('business_day_start', '06:00')")
+    }
+}

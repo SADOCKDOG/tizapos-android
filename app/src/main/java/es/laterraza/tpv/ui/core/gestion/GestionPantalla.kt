@@ -11,7 +11,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import android.app.Activity
 import android.content.Context
@@ -35,10 +35,10 @@ import es.laterraza.tpv.ui.core.MostrarMensaje
 import kotlinx.coroutines.delay
 
 /** Las pestañas crecen con cada bloque. */
-enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal"), DISPOSITIVOS("Dispositivos") }
+enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), CAJA("Caja"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal"), DISPOSITIVOS("Dispositivos") }
 
 @Composable
-fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, personal: PersonalGestionViewModel, dispositivos: DispositivosGestionViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
+fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, personal: PersonalGestionViewModel, dispositivos: DispositivosGestionViewModel, cajaGestion: CajaGestionViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val errores by vm.erroresPin.collectAsStateWithLifecycle()
     val ocupado by vm.verificando.collectAsStateWithLifecycle()
@@ -64,6 +64,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
     MostrarMensaje(impresoras, avisos)
     MostrarMensaje(personal, avisos)
     MostrarMensaje(dispositivos, avisos)
+    MostrarMensaje(cajaGestion, avisos)
 
     Scaffold(
         topBar = { BarraSuperior("Gestión", alVolver = alVolver) },
@@ -90,7 +91,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
                             Text(it, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
-                    TabRow(selectedTabIndex = pestana.ordinal) {
+                    ScrollableTabRow(selectedTabIndex = pestana.ordinal, edgePadding = 0.dp) {
                         Pestana.entries.forEach { p -> Tab(p == pestana, onClick = { pestana = p }, text = { Text(p.titulo) }) }
                     }
                     when (pestana) {
@@ -98,6 +99,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
                         Pestana.SALA -> SalaGestionPantalla(sala)
                         Pestana.CALENDARIO -> CalendarioPantalla(calendario)
                         Pestana.PERMISOS -> PermisosPantalla(vm)
+                        Pestana.CAJA -> CajaGestionPantalla(cajaGestion)
                         Pestana.REGISTRO -> RegistroPantalla(registro)
                         Pestana.DATOS_BAR -> EmisorGestionPantalla(emisor)
                         Pestana.IMPRESORAS -> ImpresorasGestionPantalla(impresoras)

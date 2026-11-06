@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.impresion.CAJON_NO_ABIERTO
 import es.laterraza.tpv.application.pantalla.ExtrasCaja
 import es.laterraza.tpv.application.pantalla.PuertoSala
+import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -102,20 +103,43 @@ class SalaViewModel(
     private val _abriendo = MutableStateFlow(false)
     val abriendo: StateFlow<Boolean> = _abriendo.asStateFlow()
 
-    /** [alCerrar] cierra el diálogo: tras abrir o con cualquier error que no sea del PIN. */
-    fun abrirCajon(pin: String, alCerrar: () -> Unit) {
+    private val _pideAbrirCaja = MutableStateFlow(false)
+
+    /** La pantalla enseña el diálogo de abrir la caja: se pidió desde el cajón o el cajón chocó con la caja cerrada. */
+    val pideAbrirCaja: StateFlow<Boolean> = _pideAbrirCaja.asStateFlow()
+
+    fun pedirAbrirCaja() {
+        _pideAbrirCaja.value = true
+    }
+
+    fun descartarPeticionCaja() {
+        _pideAbrirCaja.value = false
+    }
+
+    /**
+     * [alCerrar] cierra el diálogo: tras abrir o con cualquier error que no sea del PIN.
+     * Con la caja cerrada se ofrece abrirla; con la de otra jornada, el aviso sale como mensaje.
+     */
+    fun abrirCajon(pin: String, motivo: String, alCerrar: () -> Unit) {
         if (!_abriendo.compareAndSet(false, true)) return
         lanzar {
             val ex = extras ?: return@lanzar
             _errorPin.value = null
             val id = try {
-                ex.abrirCajon(pin)
+                ex.abrirCajon(pin, motivo)
             } catch (e: ErrorCuenta) {
                 if (e.esDelPin()) {
                     _errorPin.value = e.message
                     return@lanzar
                 }
                 alCerrar()
+                throw e
+            } catch (e: ErrorCaja) {
+                alCerrar()
+                if (e is ErrorCaja.CajaCerrada) {
+                    _pideAbrirCaja.value = true
+                    return@lanzar
+                }
                 throw e
             } finally {
                 _abriendo.value = false

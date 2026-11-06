@@ -151,12 +151,44 @@ borra**: el histórico tiene que mostrar que existió.
 
 ## Caja
 
-- Un solo turno abierto a la vez. Abrir un segundo devuelve error explícito.
-- Cierre: se cuenta el efectivo, se compara con el esperado y **el descuadre se
-  muestra siempre**, aunque sea cero. Un cierre sin descuadre visible no sirve
-  para detectar que el arqueo no se está haciendo.
-- Entradas y salidas de caja con motivo obligatorio.
-- Al cerrar el turno se avisa de las **cuentas que siguen abiertas**.
+Turno y arqueo (fase 4, entrega 1). Especificación:
+[turno y arqueo](superpowers/specs/2026-11-05-fase4-caja-1-turno-arqueo-design.md).
+Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar).
+
+- **Un turno por jornada**, que cuenta desde la hora de inicio de jornada (por
+  defecto 06:00, hora de Madrid). Un solo turno abierto a la vez: abrir un segundo
+  da un error explícito.
+- **Sin turno abierto de hoy no se cobra ni se abre el cajón.** Mesas, comandas,
+  precuenta y comanderas funcionan igual. Al cobrar sin caja, la tablet ofrece
+  abrirla en ese momento. Con un turno sin cerrar de otro día, no se cobra hasta
+  que el encargado lo cierre.
+- **Abrir** (cualquiera): se comprueba el fondo fijo con **Es correcto** o **No
+  coincide** (lo que hay y un motivo obligatorio).
+- **Movimientos** con motivo de lista fija (nota obligatoria con «Otro»): las
+  entradas no piden PIN, las salidas sí. Abren el cajón. **Abrir el cajón sin
+  cobrar** pide PIN del encargado y un **motivo escrito obligatorio**, y queda en
+  el turno.
+- **Informe X** (PIN del encargado): lo mismo que el Z, con la hora de impresión y
+  sin arqueo. No se guarda.
+- **Cierre** (PIN del encargado): avisa de las cuentas abiertas, **recuento ciego**
+  por billetes y monedas o por total, y después lo esperado, lo contado y **el
+  descuadre, que se muestra siempre** («Sobran», «Faltan» o «Cuadra»). Con
+  descuadre, motivo obligatorio. Dice cuánto retirar dejando el fondo fijo.
+  **Volver** desde el resultado borra el recuento.
+- **Lo esperado** = fondo + ventas en efectivo del turno + entradas − salidas.
+  **Descuadre** = contado − esperado. Las propinas quedan fuera de la caja.
+- **Inalterable:** turno cerrado, recuento y Z no se modifican. El cierre se guarda
+  entero en una sola transacción. Z correlativo (Z-0001, Z-0002…).
+- **El Z** lleva ventas, IVA, formas de pago, familias, zonas, invitaciones,
+  anulaciones, aperturas del cajón sin cobro, entradas y salidas, y el arqueo. Las
+  **anulaciones** salen de las cuentas cobradas en el turno y las **invitaciones**
+  se valoran al precio actual de la carta. Los cobros «a cuenta» salen en «Por
+  forma de pago» pero no tienen columna en la foto del cierre.
+- **Tickets › Cierres:** lista de Z con su resumen y **Reimprimir** (COPIA si el
+  original ya salió). El Z reimpreso es el guardado, con los datos del bar de
+  cuando se cerró.
+- Todo queda en el Registro: abrir, movimientos, aperturas del cajón, X, cierre y
+  reimpresiones.
 
 ## Gestión (solo gerente)
 
@@ -165,6 +197,8 @@ borra**: el histórico tiene que mostrar que existió.
 - Impresoras: IP, puesto y respaldo. **Imprimir de prueba** es la herramienta
   número uno.
 - Empleados, roles y dispositivos.
+- **Caja**: fondo fijo (en euros) y hora de inicio de la jornada; cada cambio queda en el Registro.
+- Las pestañas de Gestión se desplazan hacia los lados cuando no caben en la pantalla.
 - Proveedor de cobro con tarjeta (Comercia, SumUp de pruebas o solo manual).
 - Estado de la nube y de la cola de sincronización.
 - **Nunca** se edita a mano una venta ni un registro fiscal desde aquí.

@@ -1,5 +1,8 @@
 package es.laterraza.tpv.application
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.application.ticket.ConsultarTickets
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.money.Cents
@@ -13,7 +16,7 @@ import org.junit.Test
 
 class ConsultarTicketsTest {
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
     private val consultar = ConsultarTickets(e.ventas, e.cuentas, e.catalogo, e.reloj)
 
     private val dia = 86_400_000L
@@ -63,6 +66,10 @@ class ConsultarTicketsTest {
     fun `cada día lleva solo sus ventas y se puede ir hacia atrás y volver`() = runTest {
         val ayer = cobrarMesa()
         e.reloj.ts += dia
+        // La caja de ayer se cierra y se abre la de hoy: sin eso, hoy no se cobra.
+        e.almacenPin.pin = "1234"
+        e.cerrarTurno("1234", Recuento.deTotal(e.prepararCierre().arqueo.esperado), null, null)
+        e.abrirCaja()
         val deHoy = cobrarBarra("Ana")
 
         val hoyD = consultar.delDia()

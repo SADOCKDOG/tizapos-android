@@ -7,6 +7,7 @@ import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.caja.ExigirTurno
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.impresion.impresoraDeCaja
@@ -36,17 +37,20 @@ class CobrarEnEfectivo @Inject constructor(
     private val trabajos: PrintJobRepository,
     private val impresoras: PrinterRepository,
     private val ajustes: AjustesRepository,
+    private val exigir: ExigirTurno,
     private val reloj: Clock,
     private val ids: IdGenerator,
     private val actor: Actor,
 ) {
     /**
-     * Cobra la cuenta entera en efectivo. Número de ticket, venta (con su fila
+     * Cobra la cuenta entera en efectivo, en el turno abierto de hoy: sin caja abierta no se cobra
+     * ([es.laterraza.tpv.domain.caja.ErrorCaja]). Número de ticket, venta (con su fila
      * en la outbox, que escribe el repositorio al registrarla), cajón y ticket en la cola de impresión y cierre de la
      * cuenta van en una sola transacción: si algo falla, no queda ni una venta
      * sin cuenta cerrada ni un número gastado.
      */
     suspend operator fun invoke(cuentaId: String, version: Long, entregado: Cents): Cobro = tx.ejecutar {
+        val turno = exigir()
         val cuenta = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
         cuenta.exigirVersion(version)
         val ts = reloj.ahora()
@@ -57,7 +61,7 @@ class CobrarEnEfectivo @Inject constructor(
         val numero = ventas.siguienteNumero(SERIE_TICKETS)
         // El emisor vigente se lee dentro de la misma transacción: el ticket sale con el de este momento.
         val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
-            .copy(emisorId = emisores.vigente()?.id)
+            .copy(emisorId = emisores.vigente()?.id, turnoId = turno.id)
         ventas.registrar(venta)
         // Primero el cajón y luego el ticket (la cola respeta el orden de inserción). Solo el cobro
         // abre el cajón: reintentos y reimpresiones no lo repiten. Si la caja dice que no tiene cajón, no se pide.

@@ -48,8 +48,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.lan.EstadoServidor
 import es.laterraza.tpv.domain.cuenta.AvisoEspera
-import es.laterraza.tpv.domain.gestion.ReglasPin
-import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.avisoEspera
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
@@ -64,12 +62,21 @@ import es.laterraza.tpv.ui.core.ahoraCada
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
 import es.laterraza.tpv.ui.core.avisos.BandaCaidas
 import es.laterraza.tpv.ui.core.avisos.ChipsImpresoras
+import es.laterraza.tpv.ui.core.caja.CajaViewModel
+import es.laterraza.tpv.ui.core.caja.DialogoAbrirCaja
+import es.laterraza.tpv.ui.core.caja.DialogoAbrirCajon
+import es.laterraza.tpv.ui.core.caja.DialogoCaja
+import es.laterraza.tpv.ui.core.caja.CierreCaja
+import es.laterraza.tpv.ui.core.caja.PasoCierre
+import es.laterraza.tpv.ui.core.caja.DialogoInformeX
+import es.laterraza.tpv.ui.core.caja.DialogoMovimiento
 import es.laterraza.tpv.ui.core.minutosDesde
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun SalaPantalla(
     vm: SalaViewModel,
+    caja: CajaViewModel,
     impresion: AvisosImpresionViewModel,
     servidor: StateFlow<EstadoServidor>,
     reloj: Clock,
@@ -86,6 +93,7 @@ fun SalaPantalla(
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
     MostrarMensaje(impresion, avisos)
+    MostrarMensaje(caja, avisos)
 
     val zonaElegida by vm.zonaElegida.collectAsStateWithLifecycle()
     var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
@@ -94,9 +102,18 @@ fun SalaPantalla(
     var pidiendoCajon by rememberSaveable { mutableStateOf(false) }
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
     val abriendo by vm.abriendo.collectAsStateWithLifecycle()
+    val estadoCaja by caja.estado.collectAsStateWithLifecycle()
+    val errorPinCaja by caja.errorPin.collectAsStateWithLifecycle()
+    val ocupadoCaja by caja.ocupado.collectAsStateWithLifecycle()
+    val pasoCierre by caja.pasoCierre.collectAsStateWithLifecycle()
+    val pideAbrirCaja by vm.pideAbrirCaja.collectAsStateWithLifecycle()
+    var mostrandoCaja by rememberSaveable { mutableStateOf(false) }
+    var pidiendoMovimiento by rememberSaveable { mutableStateOf(false) }
+    var pidiendoInformeX by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(topBar = { BarraSuperior("Sala", acciones = {
             ChipsImpresoras(impresion)
+            AccionBarra("Caja") { mostrandoCaja = true }
             AccionBarra("Abrir cajón") { pidiendoCajon = true }
             AccionBarra("Tickets", onClick = alTickets)
             AccionBarra("Gestión", onClick = alGestion)
@@ -163,13 +180,79 @@ fun SalaPantalla(
     }
     if (pidiendoCajon) {
         DialogoAbrirCajon(
+            cajaCerrada = estadoCaja.turno == null,
             errorPin = errorPin,
             abriendo = abriendo,
-            alAbrir = { pin -> vm.abrirCajon(pin) { pidiendoCajon = false } },
+            alAbrirCaja = vm::pedirAbrirCaja,
+            alAbrir = { pin, motivo -> vm.abrirCajon(pin, motivo) { pidiendoCajon = false } },
             alCancelar = {
                 pidiendoCajon = false
                 vm.descartarErrorPin()
             },
+        )
+    }
+    if (mostrandoCaja) {
+        DialogoCaja(
+            estado = estadoCaja,
+            alAbrirCaja = {
+                mostrandoCaja = false
+                vm.pedirAbrirCaja()
+            },
+            alMovimiento = {
+                mostrandoCaja = false
+                pidiendoMovimiento = true
+            },
+            alInformeX = {
+                mostrandoCaja = false
+                pidiendoInformeX = true
+            },
+            alCerrarCaja = {
+                mostrandoCaja = false
+                caja.prepararCierre()
+            },
+            alCerrar = { mostrandoCaja = false },
+        )
+    }
+    if (pideAbrirCaja) {
+        DialogoAbrirCaja(
+            fondoFijo = estadoCaja.fondoFijo,
+            ocupado = ocupadoCaja,
+            alAbrir = { contado, motivo -> caja.abrir(contado, motivo) { vm.descartarPeticionCaja() } },
+            alCancelar = vm::descartarPeticionCaja,
+        )
+    }
+    if (pidiendoMovimiento) {
+        DialogoMovimiento(
+            errorPin = errorPinCaja,
+            ocupado = ocupadoCaja,
+            alRegistrar = { motivo, importe, nota, pin -> caja.movimiento(motivo, importe, nota, pin) { pidiendoMovimiento = false } },
+            alCancelar = {
+                pidiendoMovimiento = false
+                caja.descartarErrorPin()
+            },
+        )
+    }
+    if (pidiendoInformeX) {
+        DialogoInformeX(
+            errorPin = errorPinCaja,
+            ocupado = ocupadoCaja,
+            alPedir = { pin -> caja.informeX(pin) { pidiendoInformeX = false } },
+            alCancelar = {
+                pidiendoInformeX = false
+                caja.descartarErrorPin()
+            },
+        )
+    }
+    if (pasoCierre != PasoCierre.Ninguno) {
+        CierreCaja(
+            paso = pasoCierre,
+            errorPin = errorPinCaja,
+            ocupado = ocupadoCaja,
+            alCerrarIgualmente = caja::cerrarIgualmente,
+            alContar = caja::contar,
+            alCerrarCaja = caja::cerrar,
+            alVolver = caja::volver,
+            alTerminar = caja::terminarCierre,
         )
     }
     if (confirmandoSalir) {
@@ -346,23 +429,6 @@ internal fun DialogoNombre(alAceptar: (String) -> Unit, alCancelar: () -> Unit) 
             )
         },
         confirmButton = { TextButton(onClick = { alAceptar(nombre) }) { Text("Abrir") } },
-        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
-    )
-}
-
-/** Abrir el cajón sin venta pide el PIN del encargado; si falla, el diálogo sigue abierto con el error. */
-@Composable
-private fun DialogoAbrirCajon(errorPin: String?, abriendo: Boolean, alAbrir: (String) -> Unit, alCancelar: () -> Unit) {
-    // El PIN no se guarda en el estado de la actividad.
-    var pin by remember { mutableStateOf("") }
-    LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
-    AlertDialog(
-        onDismissRequest = alCancelar,
-        title = { Text("Abrir cajón") },
-        text = { CampoPinEncargado(pin, errorPin) { pin = it } },
-        confirmButton = {
-            TextButton(onClick = { alAbrir(pin) }, enabled = !abriendo && pin.length >= ReglasPin.MINIMO) { Text("Abrir") }
-        },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
     )
 }

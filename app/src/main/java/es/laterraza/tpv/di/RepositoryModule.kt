@@ -17,6 +17,7 @@ import es.laterraza.tpv.application.GestionSalaRepository
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.data.repo.RoomAgotadosRepository
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
@@ -30,6 +31,7 @@ import es.laterraza.tpv.data.repo.RoomPrinterRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
+import es.laterraza.tpv.data.repo.RoomTurnosRepository
 
 /** Une cada puerto de `application/` con su adaptador de Room. */
 @Module
@@ -48,4 +50,5 @@ abstract class RepositoryModule {
     @Binds abstract fun gestionSala(impl: RoomGestionSalaRepository): GestionSalaRepository
     @Binds abstract fun impresoras(impl: RoomPrinterRepository): PrinterRepository
     @Binds abstract fun trabajos(impl: RoomPrintJobRepository): PrintJobRepository
+    @Binds abstract fun turnos(impl: RoomTurnosRepository): TurnosRepository
 }

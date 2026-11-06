@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.cobro
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
@@ -19,7 +21,7 @@ class CobroViewModelTest {
     @get:Rule
     val main = ReglaMain()
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
     private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
 
     /** I1 con dos cañas y un secreto en ración, enviada: 21,00 €. */
@@ -140,5 +142,87 @@ class CobroViewModelTest {
         assertNull(leerImporte(""))
         assertNull(leerImporte(",5"))
         assertNull(leerImporte("1,234"))
+    }
+
+    // --- Sin caja abierta ---
+
+    /** Un escenario sin caja y con la misma cuenta de 21,00 € lista para cobrar. */
+    private class SinCaja {
+        val e = Escenario()
+        val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
+
+        suspend fun lista(): String {
+            var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+            c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+            c = e.enviar(c.id, c.version)
+            vm.abrir(c.id)
+            vm.billete(5)
+            return c.id
+        }
+    }
+
+    @Test
+    fun `cobrar sin caja pide abrirla y no cobra ni avisa de un fallo`() = runTest {
+        val s = SinCaja()
+        val id = s.lista()
+        var cobrado = false
+        s.vm.cobrar { cobrado = true }
+        assertFalse(cobrado)
+        assertTrue(s.vm.estado.value.pideCaja)
+        assertNull(s.vm.mensaje.value)
+        assertFalse(s.vm.estado.value.cobrando)
+        assertTrue(s.e.ventas.ventas.isEmpty())
+        assertEquals(EstadoCuenta.ABIERTA, s.e.cuenta(id).estado)
+    }
+
+    @Test
+    fun `al abrir la caja el cobro se repite una sola vez y hay una sola venta`() = runTest {
+        val s = SinCaja()
+        s.lista()
+        s.vm.cobrar { }
+        s.e.abrirTurno(Cents.ZERO, null)
+        val cobradas = mutableListOf<String>()
+        s.vm.cobrarTrasAbrirCaja { cobradas += it }
+        assertFalse(s.vm.estado.value.pideCaja)
+        assertEquals(1, cobradas.size)
+        assertEquals(1, s.e.ventas.ventas.size)
+        assertEquals("T-000001", s.e.ventas.ventas.getValue(cobradas.single()).ticket)
+    }
+
+    @Test
+    fun `si tras abrirla la caja sigue cerrada no vuelve a pedirla en bucle`() = runTest {
+        val s = SinCaja()
+        s.lista()
+        s.vm.cobrar { }
+        var cobrado = false
+        s.vm.cobrarTrasAbrirCaja { cobrado = true }
+        assertFalse(cobrado)
+        assertFalse(s.vm.estado.value.pideCaja)
+        assertEquals("La caja está cerrada: ábrela para cobrar", s.vm.mensaje.value)
+        assertTrue(s.e.ventas.ventas.isEmpty())
+    }
+
+    @Test
+    fun `con una caja de otra jornada enseña su aviso y no ofrece abrir otra`() = runTest {
+        val s = SinCaja()
+        s.e.abrirCaja()
+        s.lista()
+        s.e.reloj.ts += 2 * 86_400_000L
+        var cobrado = false
+        s.vm.cobrar { cobrado = true }
+        assertFalse(cobrado)
+        assertFalse(s.vm.estado.value.pideCaja)
+        assertTrue(s.vm.mensaje.value!!.startsWith("Hay una caja sin cerrar del día"))
+        assertTrue(s.e.ventas.ventas.isEmpty())
+    }
+
+    @Test
+    fun `cancelar el diálogo de abrir la caja lo quita sin cobrar`() = runTest {
+        val s = SinCaja()
+        s.lista()
+        s.vm.cobrar { }
+        s.vm.descartarPeticionCaja()
+        assertFalse(s.vm.estado.value.pideCaja)
+        assertTrue(s.e.ventas.ventas.isEmpty())
     }
 }

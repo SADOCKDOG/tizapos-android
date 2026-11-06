@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.ticket
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.domain.Ejemplos
@@ -25,7 +27,7 @@ class TicketViewModelTest {
     @get:Rule
     val main = ReglaMain()
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
     private val vm by lazy { TicketViewModel(e.ventas, e.emisores, e.trabajos, e.reimprimir) }
 
     @Test

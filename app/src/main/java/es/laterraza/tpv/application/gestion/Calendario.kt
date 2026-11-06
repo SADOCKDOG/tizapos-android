@@ -14,7 +14,10 @@ import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.Franja
 import es.laterraza.tpv.domain.carta.erroresFranja
 import es.laterraza.tpv.domain.carta.horaMinuto
+import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.money.Cents
+import java.time.LocalTime
 import javax.inject.Inject
 
 private fun Franja.resumen(): String =
@@ -126,5 +129,36 @@ class CambiarCierreGestion @Inject constructor(
                 mapOf("antes" to antes.toString(), "despues" to minutos.toString())),
         )
         sesion.fijarMinutos(minutos)
+    }
+}
+
+/** Fondo fijo de la caja y hora de inicio de la jornada: los fija el encargado y quedan en el Registro. */
+class CambiarAjustesCaja @Inject constructor(
+    private val tx: Transaccion,
+    private val ajustes: AjustesRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend fun fondoFijo(c: Cents): Unit = tx.ejecutar {
+        exigirEncargado(sesion, "cambiar el fondo de la caja")
+        if (c.value < 0) throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("fondo", "El fondo no puede ser negativo")))
+        guardar(Ajuste.FONDO_FIJO_CENTS, ajustes.valor(Ajuste.FONDO_FIJO_CENTS).orEmpty(), c.value.toString())
+    }
+
+    suspend fun inicioJornada(h: LocalTime): Unit = tx.ejecutar {
+        exigirEncargado(sesion, "cambiar el inicio de la jornada")
+        val nuevo = h.withSecond(0).withNano(0).toString()
+        guardar(Ajuste.INICIO_JORNADA, leerHora(ajustes.valor(Ajuste.INICIO_JORNADA)).toString(), nuevo)
+    }
+
+    private suspend fun guardar(clave: String, antes: String, despues: String) {
+        if (antes == despues) return
+        ajustes.guardar(clave, despues)
+        auditoria.registrar(
+            nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.AJUSTE_CAMBIADO, TipoEntidad.AJUSTE, clave,
+                mapOf("antes" to antes, "despues" to despues)),
+        )
     }
 }

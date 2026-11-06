@@ -5,6 +5,11 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.domain.caja.MotivoMovimiento
+import es.laterraza.tpv.domain.caja.TipoMovimiento
+import es.laterraza.tpv.domain.caja.numeroZ
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.caja.textoDescuadre
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -77,6 +82,11 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.DISPOSITIVO_CAMBIADO -> "Comandera cambiada"
     TipoEvento.DISPOSITIVO_REVOCADO -> "Comandera revocada"
     TipoEvento.EMPAREJAMIENTO_RECHAZADO -> "Emparejamiento rechazado"
+    TipoEvento.CAJA_ABIERTA -> "Caja abierta"
+    TipoEvento.MOVIMIENTO_CAJA -> "Movimiento de caja"
+    TipoEvento.INFORME_X -> "Informe X"
+    TipoEvento.CAJA_CERRADA -> "Caja cerrada"
+    TipoEvento.CIERRE_REIMPRESO -> "Cierre reimpreso"
     else -> tipo
 }
 
@@ -84,8 +94,15 @@ private fun nombreDeAjuste(clave: String): String = when (clave) {
     Ajuste.CAMAREROS_MARCAN_AGOTADO -> "Camareros marcan agotados"
     Ajuste.CIERRE_GESTION_MIN -> "Cierre de Gestión sin uso"
     Ajuste.IMPRESORA_CAJA -> "Impresora de caja"
+    Ajuste.FONDO_FIJO_CENTS -> "Fondo fijo"
+    Ajuste.INICIO_JORNADA -> "Inicio de jornada"
     else -> clave
 }
+
+/** Un importe guardado en céntimos, en euros; vacío o ilegible es «sin valor». */
+private fun euros(centimos: String?): String? = centimos?.toLongOrNull()?.let { Cents(it).format() }
+
+private fun zDe(numero: String?): String? = numero?.toIntOrNull()?.let(::numeroZ)
 
 private fun siNo(valor: String?): String? = when (valor) {
     null -> null
@@ -156,12 +173,29 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 } else if (ev.entidadId == Ajuste.CIERRE_GESTION_MIN) {
                     antes = antes?.let { "$it min" }
                     despues = despues?.let { "$it min" }
+                } else if (ev.entidadId == Ajuste.FONDO_FIJO_CENTS) {
+                    // Guardado en céntimos; sin fondo antes, el antes llega vacío.
+                    antes = euros(antes)
+                    despues = euros(despues)
+                } else if (ev.entidadId == Ajuste.INICIO_JORNADA) {
+                    // Ya son horas «HH:mm».
                 } else {
                     antes = siNo(antes)
                     despues = siNo(despues)
                 }
             }
             TipoEvento.PUESTO_CAMBIADO -> sobre = d["puesto"]
+            TipoEvento.CAJA_ABIERTA -> sobre = euros(d["fondo"])?.let { "Fondo $it" }
+            TipoEvento.MOVIMIENTO_CAJA -> {
+                val motivo = d["motivo"]?.let { m -> MotivoMovimiento.entries.firstOrNull { it.name == m } }
+                sobre = motivo?.let { (if (it.tipo == TipoMovimiento.ENTRADA) "Entrada" else "Salida") + " · " + it.texto }
+                despues = euros(d["importe"])
+            }
+            TipoEvento.CAJA_CERRADA -> {
+                sobre = zDe(d["numeroZ"])
+                despues = d["descuadre"]?.toLongOrNull()?.let { textoDescuadre(Cents(it)) }
+            }
+            TipoEvento.CIERRE_REIMPRESO -> sobre = zDe(d["numeroZ"])
             TipoEvento.TICKET_REIMPRESO -> sobre = d["ticket"]
             TipoEvento.EMPLEADO_CREADO, TipoEvento.EMPLEADO_PIN_CAMBIADO, TipoEvento.EMPLEADO_BAJA,
             TipoEvento.EMPLEADO_RECUPERADO, TipoEvento.EMPLEADO_PIN_FALLIDO,

@@ -38,6 +38,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -71,7 +72,7 @@ abstract class VistaModeloBase : ViewModel() {
     }
 
     /**
-     * Ejecuta un caso de uso. Un `ErrorCuenta` acaba en `mensaje`; cualquier
+     * Ejecuta un caso de uso. Un `ErrorCuenta` o un `ErrorCaja` acaba en `mensaje`; cualquier
      * otra excepción se registra y se avisa con un texto genérico, para que un
      * fallo de la base de datos no cierre la app en mitad del servicio.
      */
@@ -79,6 +80,8 @@ abstract class VistaModeloBase : ViewModel() {
         try {
             bloque()
         } catch (e: ErrorCuenta) {
+            _mensaje.value = e.message
+        } catch (e: ErrorCaja) {
             _mensaje.value = e.message
         } catch (e: CancellationException) {
             throw e

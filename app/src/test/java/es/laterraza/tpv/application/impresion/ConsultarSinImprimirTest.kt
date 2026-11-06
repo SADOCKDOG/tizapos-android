@@ -1,5 +1,7 @@
 package es.laterraza.tpv.application.impresion
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.TipoComanda
@@ -15,7 +17,7 @@ import org.junit.Test
 
 class ConsultarSinImprimirTest {
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
     private val dia = 86_400_000L
     private val hoy = Ejemplos.T0 - Ejemplos.T0 % dia
 

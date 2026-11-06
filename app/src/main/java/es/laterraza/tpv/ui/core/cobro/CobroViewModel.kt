@@ -3,6 +3,7 @@ package es.laterraza.tpv.ui.core.cobro
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
+import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.DesgloseIva
@@ -44,6 +45,8 @@ data class VistaCobro(
     val texto: String = "",
     val cargada: Boolean = false,
     val cobrando: Boolean = false,
+    /** El cobro ha chocado con la caja cerrada: la pantalla ofrece abrirla. */
+    val pideCaja: Boolean = false,
 ) {
     val total: Cents get() = cuenta?.total() ?: Cents.ZERO
     val desglose: List<DesgloseIva> get() = cuenta?.desgloseIva().orEmpty()
@@ -62,13 +65,14 @@ class CobroViewModel(
     private val cuentaId = MutableStateFlow<String?>(null)
     private val texto = MutableStateFlow("")
     private val cobrando = MutableStateFlow(false)
+    private val pideCaja = MutableStateFlow(false)
 
     private val cuenta = cuentaId.flatMapLatest { id ->
         if (id == null) flowOf(null to false) else cuentas.observarCuenta(id).map { it to true }
     }
 
-    val estado: StateFlow<VistaCobro> = combine(cuentaId, cuenta, texto, cobrando) { id, (c, cargada), t, enCurso ->
-        VistaCobro(id, c?.takeIf { it.id == id }, t, cargada, enCurso)
+    val estado: StateFlow<VistaCobro> = combine(cuentaId, cuenta, texto, cobrando, pideCaja) { id, (c, cargada), t, enCurso, caja ->
+        VistaCobro(id, c?.takeIf { it.id == id }, t, cargada, enCurso, caja)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCobro())
 
     fun abrir(id: String) {
@@ -95,7 +99,23 @@ class CobroViewModel(
         texto.value = ""
     }
 
-    fun cobrar(alCobrar: (ventaId: String) -> Unit) {
+    /** Sin caja abierta no se cobra: se ofrece abrirla (`pideCaja`) y el cobro espera a [cobrarTrasAbrirCaja]. */
+    fun cobrar(alCobrar: (ventaId: String) -> Unit) = cobrarYa(alCobrar, puedePedirCaja = true)
+
+    /**
+     * Repite el cobro una vez abierta la caja desde el diálogo. Si la caja sigue sin estar disponible
+     * avisa y no vuelve a pedirla: así no hay bucle ni se cobra dos veces.
+     */
+    fun cobrarTrasAbrirCaja(alCobrar: (ventaId: String) -> Unit) {
+        pideCaja.value = false
+        cobrarYa(alCobrar, puedePedirCaja = false)
+    }
+
+    fun descartarPeticionCaja() {
+        pideCaja.value = false
+    }
+
+    private fun cobrarYa(alCobrar: (ventaId: String) -> Unit, puedePedirCaja: Boolean) {
         val v = estado.value
         val c = v.cuenta ?: return
         if (cobrando.value) return
@@ -104,6 +124,9 @@ class CobroViewModel(
             try {
                 val cobro = cobrarEnEfectivo(c.id, c.version, v.entregado ?: Cents.ZERO)
                 alCobrar(cobro.venta.id)
+            } catch (e: ErrorCaja.CajaCerrada) {
+                if (!puedePedirCaja) throw e
+                pideCaja.value = true
             } finally {
                 cobrando.value = false
             }

@@ -2,12 +2,17 @@ package es.laterraza.tpv.application.impresion
 
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
+import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.caja.TurnosRepository
+import es.laterraza.tpv.application.caja.calcularResumen
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.impresion.Bloque
 import es.laterraza.tpv.domain.impresion.CADUCIDAD_CAJON_MS
 import es.laterraza.tpv.domain.impresion.Documento
@@ -25,6 +30,7 @@ import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.comoEstado
 import es.laterraza.tpv.domain.impresion.maquetaComanda
 import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
+import es.laterraza.tpv.domain.impresion.maquetaResumen
 import es.laterraza.tpv.domain.impresion.maquetaTicket
 import es.laterraza.tpv.domain.impresion.ruta
 import es.laterraza.tpv.domain.impresion.tituloCuenta
@@ -35,6 +41,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -42,6 +49,23 @@ import javax.inject.Singleton
 
 /** El trabajo no cabe en el ancho de la impresora (p. ej., una impresora de 1 columna). */
 const val NO_SE_PUEDE_MAQUETAR = "No se puede maquetar"
+
+/** El informe X no se ha podido calcular con los datos del turno. */
+const val NO_SE_PUEDE_CALCULAR = "No se puede calcular el informe"
+
+/**
+ * Un fallo pasajero de la base o del disco (Room lanza `android.database.SQLException` y sus hijas), que se
+ * reintenta. Se mira por nombre para que esta capa no dependa de Android.
+ */
+internal fun esFalloDeLectura(e: Throwable): Boolean =
+    e is java.io.IOException || generateSequence<Class<*>>(e.javaClass) { it.superclass }.any { it.name == "android.database.SQLException" }
+
+/** Cómo se llama en el papel a quien abre o cierra la caja: la tablet siempre actúa como encargado. */
+fun nombreParaPapel(empleadoId: String): String = when (empleadoId) {
+    SesionEncargado.ENCARGADO_ID -> "Encargado"
+    SesionEncargado.CAMARERO_ID -> "Camarero"
+    else -> empleadoId
+}
 
 /** Una avería que dura: qué trabajo la sufre y desde cuándo. */
 private typealias Averia = Pair<String, Long>
@@ -62,6 +86,8 @@ class ColaImpresion @Inject constructor(
     private val ajustes: AjustesRepository,
     private val cuentas: OrderRepository,
     private val ventas: SaleRepository,
+    private val turnos: TurnosRepository,
+    private val auditoria: AuditLog,
     private val emisores: EmisorRepository,
     private val codificador: CodificadorImpresion,
     private val puerto: PrinterPort,
@@ -350,6 +376,42 @@ class ColaImpresion @Inject constructor(
                 maquetar(t) { maquetaPrecuenta(c, tituloCuenta(c), c.precuentaTs ?: c.abiertaTs, emisor, zona, columnas) }
             }
             TipoTrabajo.CAJON -> Documento(listOf(Bloque.Cajon))
+            TipoTrabajo.INFORME_X -> {
+                val turno = turnos.turno(t.origenId) ?: return noEncontrado(t, "No se encuentra el turno")
+                val emisor = emisores.vigente()
+                // A la hora de imprimir, con lo que lleva el turno hasta ahora; no se guarda. Un fallo de lectura de la
+                // base sube a `aguantando` y el trabajo se reintenta; cualquier otro error lo deja fallido, para que un
+                // error que se repite no bloquee la impresora.
+                val resumen = try {
+                    calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (esFalloDeLectura(e)) throw e
+                    return noEncontrado(t, NO_SE_PUEDE_CALCULAR)
+                }
+                maquetar(t) {
+                    maquetaResumen(resumen, null, emisor, zona, columnas, copia = false, quien = ::nombreParaPapel)
+                }
+            }
+            TipoTrabajo.CIERRE -> {
+                // El Z sale solo de lo guardado al cerrar: reimprimirlo nunca recalcula.
+                val cierre = turnos.turno(t.origenId)?.cerrado ?: return noEncontrado(t, "No se encuentra el cierre")
+                val json = turnos.resumenGuardado(t.origenId) ?: return noEncontrado(t, "No se encuentra el cierre")
+                val resumen = try {
+                    Json.decodeFromString(ResumenCaja.serializer(), json)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Un JSON o una fecha mal formados (serialización, formato) dejan el trabajo fallido; solo un
+                    // fallo de lectura de la base se reintenta.
+                    if (esFalloDeLectura(e)) throw e
+                    return noEncontrado(t, "El cierre guardado no se puede leer")
+                }
+                // La cabecera es la de cuando se cerró; si ese emisor ya no existe, la vigente.
+                val emisor = resumen.emisorId?.let { emisores.emisor(it) } ?: emisores.vigente()
+                maquetar(t) { maquetaResumen(resumen, cierre, emisor, zona, columnas, t.esCopia, ::nombreParaPapel) }
+            }
             TipoTrabajo.PRUEBA -> noEncontrado(t, "Aún no se imprime")
         }
     }
@@ -358,7 +420,7 @@ class ColaImpresion @Inject constructor(
      * Una maqueta que lanza (p. ej., `partir` con un ancho imposible) deja el trabajo fallido
      * en vez de parar la impresora en un bucle: la impresora sigue con el siguiente.
      */
-    private suspend fun maquetar(t: TrabajoImpresion, hacer: () -> Documento): Documento? =
+    private suspend fun maquetar(t: TrabajoImpresion, hacer: suspend () -> Documento): Documento? =
         try {
             hacer()
         } catch (e: CancellationException) {

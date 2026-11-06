@@ -1,0 +1,246 @@
+package es.laterraza.tpv.ui.core.caja
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import es.laterraza.tpv.domain.caja.DENOMINACIONES
+import es.laterraza.tpv.domain.caja.MotivoDescuadre
+import es.laterraza.tpv.domain.caja.Recuento
+import es.laterraza.tpv.domain.caja.numeroZ
+import es.laterraza.tpv.domain.gestion.ReglasPin
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.cobro.leerImporte
+import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
+
+private const val LIMITE_NOTA_CIERRE = 80
+
+/** Etiqueta de la cantidad de una denominación en las pruebas: `cantidad-500`. */
+internal fun etiquetaCantidad(denominacion: Long) = "cantidad-$denominacion"
+
+internal const val ETIQUETA_TOTAL_ESCRITO = "total-escrito"
+
+/** «Sobran 5,50 €», «Faltan 5,50 €» o «Cuadra». */
+internal fun textoDescuadre(descuadre: Cents): String = when {
+    descuadre.isZero() -> "Cuadra"
+    descuadre.isPositive() -> "Sobran ${descuadre.format()}"
+    else -> "Faltan ${Cents(-descuadre.value).format()}"
+}
+
+/** Lo que se retira: «Retira 294,00 € y deja el fondo de 150,00 €», o el aviso si no llega. */
+internal fun textoRetirada(retirada: Cents, contado: Cents, fondoFijo: Cents?): String = when {
+    fondoFijo == null -> "Retira ${retirada.format()}"
+    contado < fondoFijo -> "Lo contado no llega al fondo de ${fondoFijo.format()}: no se retira nada"
+    retirada.isZero() -> "No se retira nada: queda el fondo de ${fondoFijo.format()}"
+    else -> "Retira ${retirada.format()} y deja el fondo de ${fondoFijo.format()}"
+}
+
+/**
+ * El cierre de caja a pantalla completa, por pasos: cuentas abiertas, recuento ciego y resultado con
+ * la retirada y el PIN. Antes del resultado no se enseña el importe esperado. Atrás vuelve un paso sin guardar nada.
+ */
+@Composable
+fun CierreCaja(
+    paso: PasoCierre,
+    errorPin: String?,
+    ocupado: Boolean,
+    alCerrarIgualmente: () -> Unit,
+    alContar: (Recuento) -> Unit,
+    alCerrarCaja: (pin: String, motivo: MotivoDescuadre?, nota: String?) -> Unit,
+    alVolver: () -> Unit,
+    alTerminar: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = if (paso is PasoCierre.Hecho) alTerminar else alVolver,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+    ) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Cierre de caja", style = MaterialTheme.typography.headlineMedium)
+                when (paso) {
+                    is PasoCierre.CuentasAbiertas -> PasoCuentasAbiertas(paso.nombres, alCerrarIgualmente, alVolver)
+                    PasoCierre.Recuento -> PasoRecuento(ocupado, alContar, alVolver)
+                    is PasoCierre.Resultado -> PasoResultado(paso, errorPin, ocupado, alCerrarCaja, alVolver)
+                    is PasoCierre.Hecho -> PasoHecho(paso.numeroZ, alTerminar)
+                    PasoCierre.Ninguno -> Unit
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.PasoCuentasAbiertas(nombres: List<String>, alCerrarIgualmente: () -> Unit, alVolver: () -> Unit) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Hay cuentas sin cobrar", style = MaterialTheme.typography.titleLarge)
+        Text("Si cierras ahora, no cuentan en este turno y se cobrarán en el siguiente.")
+        for (nombre in nombres) Text("· $nombre", style = MaterialTheme.typography.titleMedium)
+    }
+    BotonesDelPaso(alVolver) { Button(onClick = alCerrarIgualmente) { Text("Cerrar igualmente") } }
+}
+
+@Composable
+private fun ColumnScope.PasoRecuento(ocupado: Boolean, alContar: (Recuento) -> Unit, alVolver: () -> Unit) {
+    // Los textos se quedan aquí: al salir del paso se olvidan, y al volver desde el resultado se cuenta de nuevo.
+    var cantidades by rememberSaveable { mutableStateOf(List(DENOMINACIONES.size) { "" }) }
+    var escribiendoTotal by rememberSaveable { mutableStateOf(false) }
+    var totalEscrito by rememberSaveable { mutableStateOf("") }
+
+    val piezas = DENOMINACIONES.indices.associate { DENOMINACIONES[it] to (cantidades[it].toIntOrNull() ?: 0) }
+    val recuento = if (escribiendoTotal) {
+        leerImporte(totalEscrito)?.let(Recuento::deTotal)
+    } else {
+        Recuento.dePiezas(piezas)
+    }
+
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Cuenta lo que hay en la caja", style = MaterialTheme.typography.titleLarge)
+        if (escribiendoTotal) {
+            OutlinedTextField(
+                value = totalEscrito,
+                onValueChange = { totalEscrito = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(10) },
+                label = { Text("Total contado (€)") },
+                singleLine = true,
+                isError = totalEscrito.isNotEmpty() && recuento == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth().testTag(ETIQUETA_TOTAL_ESCRITO),
+            )
+            OutlinedButton(onClick = { escribiendoTotal = false }) { Text("Contar por billetes y monedas") }
+        } else {
+            for (par in DENOMINACIONES.indices.chunked(3)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    for (i in par) {
+                        OutlinedTextField(
+                            value = cantidades[i],
+                            onValueChange = { v -> cantidades = cantidades.toMutableList().also { it[i] = v.filter(Char::isDigit).take(4) } },
+                            label = { Text(Cents(DENOMINACIONES[i]).format()) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                            modifier = Modifier.weight(1f).testTag(etiquetaCantidad(DENOMINACIONES[i])),
+                        )
+                    }
+                }
+            }
+            OutlinedButton(onClick = { escribiendoTotal = true }) { Text("Escribir el total") }
+        }
+        Text(
+            "Total contado: ${(recuento?.total ?: Cents.ZERO).format()}",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    BotonesDelPaso(alVolver) {
+        Button(onClick = { alContar(recuento!!) }, enabled = !ocupado && recuento != null) { Text("Continuar") }
+    }
+}
+
+@Composable
+private fun ColumnScope.PasoResultado(
+    paso: PasoCierre.Resultado,
+    errorPin: String?,
+    ocupado: Boolean,
+    alCerrarCaja: (String, MotivoDescuadre?, String?) -> Unit,
+    alVolver: () -> Unit,
+) {
+    var motivo by rememberSaveable { mutableStateOf<MotivoDescuadre?>(null) }
+    var nota by rememberSaveable { mutableStateOf("") }
+    // El PIN no se guarda en el estado de la actividad; un PIN malo lo vacía para reintentar.
+    var pin by remember { mutableStateOf("") }
+    LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
+    val descuadre = paso.descuadre
+    val hayDescuadre = !descuadre.isZero()
+
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Esperado: ${paso.arqueo.esperado.format()}", style = MaterialTheme.typography.titleMedium)
+        Text("Contado: ${paso.contado.format()}", style = MaterialTheme.typography.titleMedium)
+        Text(
+            textoDescuadre(descuadre),
+            style = MaterialTheme.typography.headlineSmall,
+            color = if (hayDescuadre) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
+        if (hayDescuadre) {
+            Text("¿Por qué no cuadra?", style = MaterialTheme.typography.titleMedium)
+            for (m in MotivoDescuadre.entries) {
+                Row(
+                    Modifier.fillMaxWidth().selectable(selected = motivo == m, role = Role.RadioButton, onClick = { motivo = m }),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = motivo == m, onClick = null)
+                    Text(m.texto, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+            // La nota es opcional con cualquier motivo y obligatoria con «Otro» (spec §5.1).
+            OutlinedTextField(
+                value = nota,
+                onValueChange = { nota = it.take(LIMITE_NOTA_CIERRE) },
+                label = { Text(if (motivo?.pideNota == true) "Nota" else "Nota (opcional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Text(
+            textoRetirada(paso.retirada, paso.contado, paso.fondoFijo),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        CampoPinEncargado(pin, errorPin) { pin = it }
+    }
+    BotonesDelPaso(alVolver) {
+        val completo = pin.length >= ReglasPin.MINIMO &&
+            (!hayDescuadre || (motivo != null && (motivo?.pideNota != true || nota.isNotBlank())))
+        Button(
+            onClick = { alCerrarCaja(pin, motivo.takeIf { hayDescuadre }, nota.takeIf { hayDescuadre }) },
+            enabled = !ocupado && completo,
+        ) { Text("Cerrar caja") }
+    }
+}
+
+@Composable
+private fun ColumnScope.PasoHecho(numeroZ: Int, alTerminar: () -> Unit) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Caja cerrada · ${numeroZ(numeroZ)}", style = MaterialTheme.typography.headlineMedium)
+        Text("El Z se está imprimiendo.")
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Button(onClick = alTerminar) { Text("Listo") }
+    }
+}
+
+@Composable
+private fun BotonesDelPaso(alVolver: () -> Unit, principal: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        OutlinedButton(onClick = alVolver) { Text("Volver") }
+        principal()
+    }
+}

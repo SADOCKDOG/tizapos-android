@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.pantalla.CasosCuenta
 import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.application.pantalla.GestionCuenta
@@ -42,7 +44,7 @@ class CuentaViewModelTest {
     @get:Rule
     val main = ReglaMain()
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
     private val tic = MutableStateFlow(e.reloj.ts)
     private val puertoLocal by lazy {
         PuertoCuentaLocal(

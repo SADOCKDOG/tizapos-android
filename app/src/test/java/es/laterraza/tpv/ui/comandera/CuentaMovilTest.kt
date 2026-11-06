@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.comandera
 
+import es.laterraza.tpv.application.abrirCaja
 import android.app.Application
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.remember
@@ -72,7 +73,7 @@ class CuentaMovilTest {
 
     /** El Secreto lleva lácteos: su línea y su plato enseñan ⚠. */
     private val secreto = Ejemplos.SECRETO.copy(alergenos = setOf(Alergeno.LACTEOS))
-    private val e = Escenario(FakeCatalogo(listOf(Ejemplos.CANA, Ejemplos.ENSALADA, secreto)))
+    private val e = Escenario(FakeCatalogo(listOf(Ejemplos.CANA, Ejemplos.ENSALADA, secreto))).also { runBlocking { it.abrirCaja() } }
     private val tic = MutableStateFlow(e.reloj.ts)
 
     /** El estado solo se calcula con alguien mirando: este recolector hace de pantalla. */

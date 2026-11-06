@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.tickets
 
+import kotlinx.coroutines.runBlocking
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
@@ -8,6 +10,8 @@ import es.laterraza.tpv.application.ticket.ConsultarTickets
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.caja.MotivoDescuadre
+import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
@@ -17,6 +21,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import es.laterraza.tpv.application.impresion.SIN_IMPRESORA_CAJA
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -26,11 +32,11 @@ class TicketsViewModelTest {
     @get:Rule
     val main = ReglaMain()
 
-    private val e = Escenario()
+    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
     private val dia = 86_400_000L
 
     // FakeReloj cuenta los días en UTC: la vista usa la misma zona para que cuadren.
-    private val vm by lazy { TicketsViewModel(ConsultarTickets(e.ventas, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, e.reimprimir, e.sinImprimir, e.reimprimirFallido) }
+    private val vm by lazy { TicketsViewModel(ConsultarTickets(e.ventas, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, e.reimprimir, e.sinImprimir, e.reimprimirFallido, e.turnos, e.reimprimirCierre) }
 
     private suspend fun cobrarMesa(): Venta {
         var c = e.abrirMesa(Ejemplos.I1.id, 2)
@@ -88,7 +94,7 @@ class TicketsViewModelTest {
         val rota = object : SaleRepository by e.ventas {
             override suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta> = throw IllegalStateException("base rota")
         }
-        val roto = TicketsViewModel(ConsultarTickets(rota, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, e.reimprimir, e.sinImprimir, e.reimprimirFallido)
+        val roto = TicketsViewModel(ConsultarTickets(rota, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, e.reimprimir, e.sinImprimir, e.reimprimirFallido, e.turnos, e.reimprimirCierre)
 
         roto.recargar()
 
@@ -125,7 +131,7 @@ class TicketsViewModelTest {
             }
         }
         val caso = Reimprimir(lenta, e.ventas, e.impresoras, e.ajustes, e.trabajos, e.auditoria, e.reloj, e.ids, e.actor)
-        val lento = TicketsViewModel(ConsultarTickets(e.ventas, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, caso, e.sinImprimir, e.reimprimirFallido)
+        val lento = TicketsViewModel(ConsultarTickets(e.ventas, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, caso, e.sinImprimir, e.reimprimirFallido, e.turnos, e.reimprimirCierre)
         lento.reimprimir(venta.id)
         assertTrue(lento.reimprimiendo.value)
         lento.reimprimir(venta.id)
@@ -184,5 +190,96 @@ class TicketsViewModelTest {
         vm.ver(Filtro.SIN_IMPRIMIR)
         vm.recargar()
         assertEquals(Filtro.SIN_IMPRIMIR, vm.estado.value.filtro)
+    }
+
+    /** Cobra una mesa y cierra la caja con lo [contado]; devuelve el id del turno cerrado. */
+    private suspend fun cerrarCajaCon(contado: Cents, motivo: MotivoDescuadre? = null): String {
+        e.almacenPin.pin = "1234"
+        val turno = e.turnos.abierto()!!
+        e.reloj.ts += 3_600_000
+        e.cerrarTurno("1234", Recuento.deTotal(contado), motivo, null)
+        return turno.id
+    }
+
+    @Test
+    fun `Cierres enseña una fila por Z con número, jornada, total y descuadre`() = runTest {
+        val venta = cobrarMesa()
+        val primero = cerrarCajaCon(venta.total)
+        e.abrirCaja(Cents.of(10))
+        val segundo = cerrarCajaCon(Cents.of(8), MotivoDescuadre.ERROR_AL_CONTAR)
+        e.abrirCaja()
+        val otra = cobrarMesa()
+        val tercero = cerrarCajaCon(otra.total + Cents.of(1), MotivoDescuadre.ERROR_AL_CONTAR)
+
+        vm.entrar()
+        vm.ver(Filtro.CIERRES)
+
+        val filas = vm.estado.value.cierres
+        assertEquals(listOf("Z-0003", "Z-0002", "Z-0001"), filas.map { it.z })
+        assertEquals(listOf(tercero, segundo, primero), filas.map { it.turnoId })
+        assertEquals(FilaCierre(primero, "Z-0001", "09/10/2025", venta.total.format(), "Cuadra"), filas[2])
+        assertEquals(FilaCierre(segundo, "Z-0002", "09/10/2025", Cents.ZERO.format(), "Faltan ${Cents.of(2).format()}"), filas[1])
+        assertEquals(FilaCierre(tercero, "Z-0003", "09/10/2025", otra.total.format(), "Sobran ${Cents.of(1).format()}"), filas[0])
+    }
+
+    @Test
+    fun `tocar una fila enseña el resumen guardado, sin recalcularlo`() = runTest {
+        val venta = cobrarMesa()
+        val id = cerrarCajaCon(venta.total)
+        vm.entrar()
+        vm.ver(Filtro.CIERRES)
+
+        vm.verCierre(id)
+
+        val d = vm.estado.value.detalle!!
+        assertEquals(id, d.turnoId)
+        assertEquals("Z-0001", d.titulo)
+        val texto = d.lineas.joinToString("; ") { "${it.etiqueta} ${it.valor}" }
+        assertTrue(texto, texto.contains("Jornada 09/10/2025"))
+        assertTrue(texto, texto.contains("Total ${venta.total.format()}"))
+        assertTrue(texto, texto.contains("Descuadre Cuadra"))
+        vm.cerrarDetalle()
+        assertNull(vm.estado.value.detalle)
+    }
+
+    @Test
+    fun `Reimprimir un cierre sin impresora de caja avisa como con un ticket`() = runTest {
+        val id = cerrarCajaCon(Cents.ZERO)
+        vm.entrar()
+        vm.ver(Filtro.CIERRES)
+
+        vm.reimprimirCierre(id)
+
+        assertEquals(SIN_IMPRESORA_CAJA, vm.mensaje.value)
+        assertFalse(vm.reimprimiendo.value)
+    }
+
+    @Test
+    fun `Reimprimir un cierre que ya salió encola una copia`() = runTest {
+        e.configurarCaja()
+        val id = cerrarCajaCon(Cents.ZERO)
+        e.trabajos.actualizar(e.trabajos.flujo.value.single { it.tipo == TipoTrabajo.CIERRE }.impreso("imp-caja", e.reloj.ts))
+        vm.entrar()
+        vm.ver(Filtro.CIERRES)
+
+        vm.reimprimirCierre(id)
+
+        assertEquals("Copia del cierre enviada a la impresora", vm.mensaje.value)
+        val cierres = e.trabajos.flujo.value.filter { it.tipo == TipoTrabajo.CIERRE }
+        assertEquals(2, cierres.size)
+        assertTrue(cierres.last().esCopia)
+    }
+
+    @Test
+    fun `un cierre con el resumen ilegible sigue en la lista y el detalle avisa`() = runTest {
+        val id = cerrarCajaCon(Cents.ZERO)
+        e.turnos.guardarResumenRoto(id)
+        vm.entrar()
+        vm.ver(Filtro.CIERRES)
+
+        assertEquals("—", vm.estado.value.cierres.single().total)
+        vm.verCierre(id)
+        assertNull(vm.estado.value.detalle)
+        assertEquals("No se puede leer el resumen de este cierre", vm.mensaje.value)
     }
 }

@@ -113,6 +113,8 @@ class TrabajoTest {
         assertEquals(caja, r(trabajo(TipoTrabajo.TICKET))?.impresora)
         assertEquals(caja, r(trabajo(TipoTrabajo.PRECUENTA))?.impresora)
         assertEquals(caja, r(trabajo(TipoTrabajo.CAJON))?.impresora)
+        assertEquals(caja, r(trabajo(TipoTrabajo.INFORME_X))?.impresora)
+        assertEquals(caja, r(trabajo(TipoTrabajo.CIERRE))?.impresora)
         assertEquals(cocina, r(trabajo(TipoTrabajo.PRUEBA, origenId = cocina.id))?.impresora)
         assertFalse(r(trabajo(TipoTrabajo.COMANDA, Ejemplos.COCINA.id))!!.desviado)
         assertFalse(r(trabajo(TipoTrabajo.TICKET))!!.desviado)
