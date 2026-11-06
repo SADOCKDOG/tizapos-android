@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,17 +49,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.lan.EstadoServidor
+import es.laterraza.tpv.application.personal.Operador
 import es.laterraza.tpv.domain.cuenta.AvisoEspera
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.avisoEspera
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.sala.Mesa
+import es.laterraza.tpv.domain.personal.Permiso
 import es.laterraza.tpv.domain.sala.Pase
 import es.laterraza.tpv.ui.core.AccionBarra
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.ColoresSala
 import es.laterraza.tpv.ui.core.MostrarMensaje
+import es.laterraza.tpv.ui.core.acceso.PermisosOperador
 import es.laterraza.tpv.ui.core.ahoraCada
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
 import es.laterraza.tpv.ui.core.avisos.BandaCaidas
@@ -73,6 +78,10 @@ import es.laterraza.tpv.ui.core.caja.DialogoMovimiento
 import es.laterraza.tpv.ui.core.minutosDesde
 import kotlinx.coroutines.flow.StateFlow
 
+/**
+ * La Sala de la tablet. Arriba, el nombre de [operador] con **Cambiar de persona**; lo que [permisos] no le
+ * deja hacer no se le ofrece (Gestión, Informe X, Cerrar caja) y lo que pide el PIN del encargado lo pide.
+ */
 @Composable
 fun SalaPantalla(
     vm: SalaViewModel,
@@ -80,10 +89,13 @@ fun SalaPantalla(
     impresion: AvisosImpresionViewModel,
     servidor: StateFlow<EstadoServidor>,
     reloj: Clock,
+    operador: Operador,
+    permisos: PermisosOperador,
     alAbrirCuenta: (String) -> Unit,
     alTickets: () -> Unit,
     alGestion: () -> Unit,
     alDatosFiscales: () -> Unit,
+    alCambiarPersona: () -> Unit,
     alSalir: () -> Unit,
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
@@ -111,19 +123,22 @@ fun SalaPantalla(
     var pidiendoMovimiento by rememberSaveable { mutableStateOf(false) }
     var pidiendoInformeX by rememberSaveable { mutableStateOf(false) }
 
+    val gestion = permisos.ofrece(Permiso.ENTRAR_GESTION)
     Scaffold(topBar = { BarraSuperior("Sala", acciones = {
             ChipsImpresoras(impresion)
             AccionBarra("Caja") { mostrandoCaja = true }
-            AccionBarra("Abrir cajón") { pidiendoCajon = true }
+            if (permisos.ofrece(Permiso.CAJON_SIN_COBRO)) AccionBarra("Abrir cajón") { pidiendoCajon = true }
             AccionBarra("Tickets", onClick = alTickets)
-            AccionBarra("Gestión", onClick = alGestion)
+            if (gestion) AccionBarra("Gestión", onClick = alGestion)
+            MenuOperador(operador.nombre, alCambiarPersona)
             AccionBarra("Salir", onClick = { confirmandoSalir = true })
         }) }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         Column(Modifier.padding(relleno).fillMaxSize()) {
             if (emisor.cargado && emisor.emisor == null) {
+                // Solo quien entra en Gestión puede ir a rellenarlos; los demás ven el aviso.
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = alDatosFiscales),
+                    modifier = Modifier.fillMaxWidth().then(if (gestion) Modifier.clickable(onClick = alDatosFiscales) else Modifier),
                 ) {
                     Text(
                         "Faltan los datos fiscales del bar",
@@ -181,10 +196,11 @@ fun SalaPantalla(
     if (pidiendoCajon) {
         DialogoAbrirCajon(
             cajaCerrada = estadoCaja.turno == null,
+            pidePin = permisos.pidePin(Permiso.CAJON_SIN_COBRO),
             errorPin = errorPin,
             abriendo = abriendo,
             alAbrirCaja = vm::pedirAbrirCaja,
-            alAbrir = { pin, motivo -> vm.abrirCajon(pin, motivo) { pidiendoCajon = false } },
+            alAbrir = { motivo, nota, pin -> vm.abrirCajon(motivo, nota, pin) { pidiendoCajon = false } },
             alCancelar = {
                 pidiendoCajon = false
                 vm.descartarErrorPin()
@@ -211,6 +227,8 @@ fun SalaPantalla(
                 caja.prepararCierre()
             },
             alCerrar = { mostrandoCaja = false },
+            ofreceInformeX = permisos.ofrece(Permiso.INFORME_X),
+            ofreceCerrar = permisos.ofrece(Permiso.CERRAR_CAJA),
         )
     }
     if (pideAbrirCaja) {
@@ -230,6 +248,7 @@ fun SalaPantalla(
                 pidiendoMovimiento = false
                 caja.descartarErrorPin()
             },
+            pinEnSalida = permisos.pidePin(Permiso.SALIDA_CAJA),
         )
     }
     if (pidiendoInformeX) {
@@ -241,6 +260,7 @@ fun SalaPantalla(
                 pidiendoInformeX = false
                 caja.descartarErrorPin()
             },
+            pidePin = permisos.pidePin(Permiso.INFORME_X),
         )
     }
     if (pasoCierre != PasoCierre.Ninguno) {
@@ -253,6 +273,7 @@ fun SalaPantalla(
             alCerrarCaja = caja::cerrar,
             alVolver = caja::volver,
             alTerminar = caja::terminarCierre,
+            pidePin = permisos.pidePin(Permiso.CERRAR_CAJA),
         )
     }
     if (confirmandoSalir) {
@@ -277,6 +298,24 @@ fun SalaPantalla(
             },
             alCancelar = { pidiendoNombre = false },
         )
+    }
+}
+
+/** «PACO ▾»: al tocarlo, **Cambiar de persona** (spec §3). */
+@Composable
+private fun MenuOperador(nombre: String, alCambiarPersona: () -> Unit) {
+    var abierto by remember { mutableStateOf(false) }
+    Box {
+        AccionBarra("${nombre.uppercase()} ▾") { abierto = true }
+        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+            DropdownMenuItem(
+                text = { Text("Cambiar de persona") },
+                onClick = {
+                    abierto = false
+                    alCambiarPersona()
+                },
+            )
+        }
     }
 }
 

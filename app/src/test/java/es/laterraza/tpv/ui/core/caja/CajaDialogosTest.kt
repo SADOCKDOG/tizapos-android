@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import es.laterraza.tpv.application.caja.EstadoCaja
+import es.laterraza.tpv.domain.caja.MotivoCajon
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.Turno
 import es.laterraza.tpv.domain.money.Cents
@@ -16,6 +17,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -162,6 +164,44 @@ class CajaDialogosTest {
     }
 
     @Test
+    fun `el informe X sin PIN solo confirma y entrega null`() {
+        var pedido = false
+        var pin: String? = "sin tocar"
+        compose.setContent { DialogoInformeX(null, ocupado = false, alPedir = { pedido = true; pin = it }, alCancelar = {}, pidePin = false) }
+        compose.onNodeWithText("PIN del encargado").assertDoesNotExist()
+        compose.onNodeWithText("Imprimir").performClick()
+        assertTrue(pedido)
+        assertNull(pin)
+    }
+
+    @Test
+    fun `una salida del encargado no pide el PIN`() {
+        var recibido: List<Any?>? = null
+        compose.setContent {
+            DialogoMovimiento(null, ocupado = false, alRegistrar = { m, i, n, p -> recibido = listOf(m, i, n, p) }, alCancelar = {}, pinEnSalida = false)
+        }
+        compose.onNodeWithText("Salida").performClick()
+        compose.onNodeWithText("PIN del encargado").assertDoesNotExist()
+        compose.onNodeWithText("Importe (€)").performTextInput("10")
+        compose.onNodeWithText("Pago a proveedor").performClick()
+        compose.onNodeWithText("Apuntar").assertIsEnabled().performClick()
+        assertEquals(listOf(MotivoMovimiento.PAGO_PROVEEDOR, Cents.of(10), null, null), recibido)
+    }
+
+    @Test
+    fun `sin permiso no se ofrecen el informe X ni cerrar la caja`() {
+        compose.setContent {
+            DialogoCaja(
+                EstadoCaja(turno(), false, null), alAbrirCaja = {}, alMovimiento = {}, alInformeX = {}, alCerrarCaja = {}, alCerrar = {},
+                ofreceInformeX = false, ofreceCerrar = false,
+            )
+        }
+        compose.onNodeWithText("Movimiento de caja").assertExists()
+        compose.onNodeWithText("Informe X").assertDoesNotExist()
+        compose.onNodeWithText("Cerrar caja").assertDoesNotExist()
+    }
+
+    @Test
     fun `el informe X pide el PIN y lo entrega`() {
         var pin: String? = null
         compose.setContent { DialogoInformeX(null, ocupado = false, alPedir = { pin = it }, alCancelar = {}) }
@@ -172,22 +212,58 @@ class CajaDialogosTest {
     }
 
     @Test
-    fun `el cajón pide un motivo escrito y el PIN, y sin ellos no se puede abrir`() {
-        var recibido: Pair<String, String>? = null
+    fun `el cajón enseña los tres motivos y sin PIN abre con uno de ellos`() {
+        var recibido: List<Any?>? = null
         compose.setContent {
             DialogoAbrirCajon(
-                cajaCerrada = false, errorPin = null, abriendo = false,
-                alAbrirCaja = {}, alAbrir = { p, m -> recibido = p to m }, alCancelar = {},
+                cajaCerrada = false, pidePin = false, errorPin = null, abriendo = false,
+                alAbrirCaja = {}, alAbrir = { m, n, p -> recibido = listOf(m, n, p) }, alCancelar = {},
             )
         }
+        compose.onNodeWithText("Dar cambio").assertExists()
+        compose.onNodeWithText("Error en un cobro").assertExists()
+        compose.onNodeWithText("Otro").assertExists()
+        compose.onNodeWithText("PIN del encargado").assertDoesNotExist()
+        compose.onNodeWithText("Abrir").assertIsNotEnabled()
+        compose.onNodeWithText("Error en un cobro").performClick()
+        compose.onNodeWithText("Nota").assertDoesNotExist()
+        compose.onNodeWithText("Abrir").assertIsEnabled().performClick()
+        assertEquals(listOf(MotivoCajon.ERROR_COBRO, null, null), recibido)
+    }
+
+    @Test
+    fun `con Otro el cajón pide una nota`() {
+        var recibido: List<Any?>? = null
+        compose.setContent {
+            DialogoAbrirCajon(
+                cajaCerrada = false, pidePin = false, errorPin = null, abriendo = false,
+                alAbrirCaja = {}, alAbrir = { m, n, p -> recibido = listOf(m, n, p) }, alCancelar = {},
+            )
+        }
+        compose.onNodeWithText("Otro").performClick()
+        compose.onNodeWithText("Abrir").assertIsNotEnabled()
+        compose.onNodeWithText("Nota").performTextInput("   ")
+        compose.onNodeWithText("Abrir").assertIsNotEnabled()
+        compose.onNodeWithText("Nota").performTextInput("Cambiar el rollo")
+        compose.onNodeWithText("Abrir").assertIsEnabled().performClick()
+        assertEquals(MotivoCajon.OTRO, recibido!![0])
+        assertEquals("Cambiar el rollo", recibido!![1])
+    }
+
+    @Test
+    fun `con PIN el cajón no abre hasta escribirlo y lo entrega`() {
+        var recibido: List<Any?>? = null
+        compose.setContent {
+            DialogoAbrirCajon(
+                cajaCerrada = false, pidePin = true, errorPin = null, abriendo = false,
+                alAbrirCaja = {}, alAbrir = { m, n, p -> recibido = listOf(m, n, p) }, alCancelar = {},
+            )
+        }
+        compose.onNodeWithText("Dar cambio").performClick()
         compose.onNodeWithText("Abrir").assertIsNotEnabled()
         compose.onNodeWithText("PIN del encargado").performTextInput("1234")
-        compose.onNodeWithText("Abrir").assertIsNotEnabled()
-        compose.onNodeWithText("Motivo").performTextInput("   ")
-        compose.onNodeWithText("Abrir").assertIsNotEnabled()
-        compose.onNodeWithText("Motivo").performTextInput("Dar cambio")
         compose.onNodeWithText("Abrir").assertIsEnabled().performClick()
-        assertEquals("1234" to "Dar cambio", recibido)
+        assertEquals(listOf(MotivoCajon.DAR_CAMBIO, null, "1234"), recibido)
     }
 
     @Test
@@ -195,8 +271,8 @@ class CajaDialogosTest {
         var abrirCaja = false
         compose.setContent {
             DialogoAbrirCajon(
-                cajaCerrada = true, errorPin = null, abriendo = false,
-                alAbrirCaja = { abrirCaja = true }, alAbrir = { _, _ -> }, alCancelar = {},
+                cajaCerrada = true, pidePin = true, errorPin = null, abriendo = false,
+                alAbrirCaja = { abrirCaja = true }, alAbrir = { _, _, _ -> }, alCancelar = {},
             )
         }
         compose.onNodeWithText("PIN del encargado").assertDoesNotExist()

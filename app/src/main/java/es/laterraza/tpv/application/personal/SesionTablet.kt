@@ -38,9 +38,10 @@ object MotivoSalidaTablet {
 }
 
 /**
- * Comprueba el PIN de un empleado activo: el encargado, con el de Gestión › Permisos ([AutorizarEncargado]
- * cuenta sus fallos); los camareros, con el de su ficha. Los fallos de un camarero se cuentan por empleado
- * en [SesionesLan], así que el bloqueo es el mismo en la tablet y en el móvil. El genérico «Camarero» no entra.
+ * Comprueba el PIN de un empleado activo: el encargado ([SesionEncargado.ENCARGADO_ID]), con el de Gestión ›
+ * Permisos ([AutorizarEncargado] cuenta sus fallos); los demás, con el de su ficha, y entran como camareros.
+ * Los fallos de un camarero se cuentan por empleado en [SesionesLan], así que el bloqueo es el mismo en la
+ * tablet y en el móvil. El genérico «Camarero» no entra.
  */
 class ComprobarPinEmpleado @Inject constructor(
     private val empleados: EmpleadosRepository,
@@ -54,12 +55,14 @@ class ComprobarPinEmpleado @Inject constructor(
     suspend operator fun invoke(empleadoId: String, pin: String, dispositivoId: String): Operador {
         val e = empleados.empleado(empleadoId)?.takeIf { it.activo && it.id != SesionEncargado.CAMARERO_ID }
             ?: throw ErrorCuenta.NoEncontrado("ese empleado")
-        if (e.id == SesionEncargado.ENCARGADO_ID) {
+        // Un solo criterio para el PIN, el rol y Gestión: el encargado es el empleado ENCARGADO_ID (hay uno).
+        return if (e.id == SesionEncargado.ENCARGADO_ID) {
             autorizarEncargado(pin)
+            Operador(e.id, e.nombre, RolEmpleado.ENCARGADO)
         } else {
             comprobarCamarero(dispositivoId, e.id, e.nombre, pin)
+            Operador(e.id, e.nombre, RolEmpleado.CAMARERO)
         }
-        return Operador(e.id, e.nombre, e.rol)
     }
 
     private suspend fun comprobarCamarero(dispositivoId: String, id: String, nombre: String, pin: String) = sesiones.cerrojo.withLock {
@@ -83,8 +86,9 @@ class ComprobarPinEmpleado @Inject constructor(
 
 /**
  * Quién está en la tablet (especificación de la entrega, §3): entra con su nombre y su PIN y firma lo que
- * se hace en la caja. El encargado abre a la vez la sesión de Gestión. Se cierra tras unos minutos sin
- * tocar nada (10 de partida), pero no mientras haya un cobro o un diálogo abierto ([retener]). Solo en
+ * se hace en la caja. El encargado abre a la vez la sesión de Gestión y la mantiene mientras siga aquí: sus
+ * toques la alargan y [abrirGestion] la vuelve a abrir sin PIN. Se cierra tras unos minutos sin tocar nada
+ * (10 de partida), pero no mientras haya un cobro o un diálogo abierto ([retener]). Solo en
  * memoria: al reiniciar la app se vuelve a pedir. La entrada, la salida y el cambio de persona van al Registro.
  *
  * Las órdenes del móvil no pasan por aquí: llevan su propio camarero (`por`).
@@ -99,13 +103,11 @@ class SesionTablet @Inject constructor(
     @Named(ACTOR_CORE) private val base: Actor,
 ) : QuienOpera {
 
-    // Un cerrojo para el operador, el último toque y las retenciones: tocar no resucita una sesión recién cerrada.
+    // Un cerrojo para el operador, el último toque, las retenciones y la apertura y el cierre de Gestión:
+    // tocar no resucita una sesión recién cerrada, y nunca queda un camarero con Gestión abierta.
     private val cerrojo = Any()
     private var ultimoToque = 0L
     private var retenidos = 0
-
-    /** PROVISIONAL hasta la tarea 4: la entrada automática del encargado no caduca. */
-    private var sinCaducidad = false
 
     @Volatile private var duracionMs = MINUTOS_POR_DEFECTO * 60_000L
 
@@ -120,11 +122,12 @@ class SesionTablet @Inject constructor(
         val anterior = synchronized(cerrojo) {
             val previo = _operador.value?.let { it to vigente() }
             ultimoToque = reloj.ahora()
-            sinCaducidad = false
+            // Un diálogo que no se soltó no deja sin caducar la sesión de quien entra.
+            retenidos = 0
             _operador.value = op
+            if (esEncargado(op)) sesionGestion.abrir() else sesionGestion.cerrar()
             previo
         }
-        if (op.rol == RolEmpleado.ENCARGADO) sesionGestion.abrir() else sesionGestion.cerrar()
         anterior?.let { (quien, seguia) -> anotarSalida(quien, if (seguia) MotivoSalidaTablet.CAMBIO else MotivoSalidaTablet.INACTIVIDAD) }
         anotar(TipoEvento.TABLET_ENTRADA, op, emptyMap())
         return op
@@ -133,24 +136,43 @@ class SesionTablet @Inject constructor(
     /** «Cambiar de persona»: cierra la sesión de la tablet y la de Gestión. */
     suspend fun salir() {
         val op = synchronized(cerrojo) {
-            sinCaducidad = false
+            retenidos = 0
+            sesionGestion.cerrar()
             _operador.value.also { _operador.value = null }
         }
-        sesionGestion.cerrar()
         op?.let { anotarSalida(it, MotivoSalidaTablet.SALIDA) }
     }
 
     /** Un empleado dado de baja pierde la sesión si es quien está en la tablet. */
     suspend fun expulsar(empleadoId: String) {
         val op = synchronized(cerrojo) {
-            _operador.value?.takeIf { it.empleadoId == empleadoId }?.also { _operador.value = null }
+            _operador.value?.takeIf { it.empleadoId == empleadoId }?.also {
+                retenidos = 0
+                if (esEncargado(it)) sesionGestion.cerrar()
+                _operador.value = null
+            }
         } ?: return
         anotarSalida(op, MotivoSalidaTablet.BAJA)
     }
 
-    /** Cuenta desde el último toque. Una sesión ya caducada no se alarga. */
+    /** Cuenta desde el último toque. Una sesión ya caducada no se alarga. Con el encargado, alarga también Gestión. */
     fun tocar() {
-        synchronized(cerrojo) { if (vigente()) ultimoToque = reloj.ahora() }
+        synchronized(cerrojo) {
+            val op = _operador.value?.takeIf { vigente() } ?: return
+            ultimoToque = reloj.ahora()
+            if (esEncargado(op)) sesionGestion.tocar()
+        }
+    }
+
+    /**
+     * Con el encargado identificado y la sesión vigente, abre (o reabre) Gestión sin pedir el PIN (spec §3) y
+     * devuelve true; si no, false y Gestión queda como estaba.
+     */
+    fun abrirGestion(): Boolean = synchronized(cerrojo) {
+        _operador.value?.takeIf { vigente() && esEncargado(it) } ?: return false
+        ultimoToque = reloj.ahora()
+        sesionGestion.abrir()
+        true
     }
 
     /** Un cobro o un diálogo abierto: no caduca mientras haya alguno sin [soltar]. */
@@ -171,9 +193,11 @@ class SesionTablet @Inject constructor(
     /** Si ha caducado, la cierra (también Gestión), lo anota y emite null en [operador]. */
     suspend fun comprobar() {
         val caducado = synchronized(cerrojo) {
-            _operador.value?.takeIf { !vigente() }?.also { _operador.value = null }
+            _operador.value?.takeIf { !vigente() }?.also {
+                sesionGestion.cerrar()
+                _operador.value = null
+            }
         } ?: return
-        sesionGestion.cerrar()
         anotarSalida(caducado, MotivoSalidaTablet.INACTIVIDAD)
     }
 
@@ -183,23 +207,11 @@ class SesionTablet @Inject constructor(
         base.copy(empleadoId = op.empleadoId)
     }
 
-    /**
-     * PROVISIONAL hasta la tarea 4 («¿Quién eres?»): la tablet entra sola como encargado al arrancar, sin
-     * PIN, sin abrir Gestión, sin caducar y sin anotarlo, para que todo siga firmando como hoy. Se llama
-     * solo desde `MainActivity.ArranqueCore`; al quitarlo, borrar esta función, [sinCaducidad] y esa llamada.
-     */
-    fun entrarComoEncargadoAlArrancar() {
-        synchronized(cerrojo) {
-            if (_operador.value != null) return
-            ultimoToque = reloj.ahora()
-            sinCaducidad = true
-            _operador.value = Operador(SesionEncargado.ENCARGADO_ID, "Encargado", RolEmpleado.ENCARGADO)
-        }
-    }
-
     /** Con el cerrojo tomado. */
     private fun vigente(): Boolean =
-        _operador.value != null && (sinCaducidad || retenidos > 0 || reloj.ahora() - ultimoToque < duracionMs)
+        _operador.value != null && (retenidos > 0 || reloj.ahora() - ultimoToque < duracionMs)
+
+    private fun esEncargado(op: Operador) = op.empleadoId == SesionEncargado.ENCARGADO_ID
 
     private suspend fun anotarSalida(op: Operador, motivo: String) = anotar(TipoEvento.TABLET_SALIDA, op, mapOf("motivo" to motivo))
 

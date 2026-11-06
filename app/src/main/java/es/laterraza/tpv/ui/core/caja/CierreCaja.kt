@@ -41,6 +41,7 @@ import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.caja.numeroZ
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.acceso.RetenerSesion
 import es.laterraza.tpv.ui.core.cobro.leerImporte
 import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
 
@@ -68,7 +69,8 @@ internal fun textoRetirada(retirada: Cents, contado: Cents, fondoFijo: Cents?): 
 
 /**
  * El cierre de caja a pantalla completa, por pasos: cuentas abiertas, recuento ciego y resultado con
- * la retirada y el PIN. Antes del resultado no se enseña el importe esperado. Atrás vuelve un paso sin guardar nada.
+ * la retirada (y el PIN del encargado si [pidePin]; el encargado identificado no lo escribe y se entrega
+ * `null`). Antes del resultado no se enseña el importe esperado. Atrás vuelve un paso sin guardar nada.
  */
 @Composable
 fun CierreCaja(
@@ -77,10 +79,12 @@ fun CierreCaja(
     ocupado: Boolean,
     alCerrarIgualmente: () -> Unit,
     alContar: (Recuento) -> Unit,
-    alCerrarCaja: (pin: String, motivo: MotivoDescuadre?, nota: String?) -> Unit,
+    alCerrarCaja: (pin: String?, motivo: MotivoDescuadre?, nota: String?) -> Unit,
     alVolver: () -> Unit,
     alTerminar: () -> Unit,
+    pidePin: Boolean,
 ) {
+    RetenerSesion()
     Dialog(
         onDismissRequest = if (paso is PasoCierre.Hecho) alTerminar else alVolver,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
@@ -91,7 +95,7 @@ fun CierreCaja(
                 when (paso) {
                     is PasoCierre.CuentasAbiertas -> PasoCuentasAbiertas(paso.nombres, alCerrarIgualmente, alVolver)
                     PasoCierre.Recuento -> PasoRecuento(ocupado, alContar, alVolver)
-                    is PasoCierre.Resultado -> PasoResultado(paso, errorPin, ocupado, alCerrarCaja, alVolver)
+                    is PasoCierre.Resultado -> PasoResultado(paso, pidePin, errorPin, ocupado, alCerrarCaja, alVolver)
                     is PasoCierre.Hecho -> PasoHecho(paso.numeroZ, alTerminar)
                     PasoCierre.Ninguno -> Unit
                 }
@@ -168,9 +172,10 @@ private fun ColumnScope.PasoRecuento(ocupado: Boolean, alContar: (Recuento) -> U
 @Composable
 private fun ColumnScope.PasoResultado(
     paso: PasoCierre.Resultado,
+    pidePin: Boolean,
     errorPin: String?,
     ocupado: Boolean,
-    alCerrarCaja: (String, MotivoDescuadre?, String?) -> Unit,
+    alCerrarCaja: (String?, MotivoDescuadre?, String?) -> Unit,
     alVolver: () -> Unit,
 ) {
     var motivo by rememberSaveable { mutableStateOf<MotivoDescuadre?>(null) }
@@ -214,13 +219,13 @@ private fun ColumnScope.PasoResultado(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
-        CampoPinEncargado(pin, errorPin) { pin = it }
+        if (pidePin) CampoPinEncargado(pin, errorPin) { pin = it }
     }
     BotonesDelPaso(alVolver) {
-        val completo = pin.length >= ReglasPin.MINIMO &&
+        val completo = (!pidePin || pin.length >= ReglasPin.MINIMO) &&
             (!hayDescuadre || (motivo != null && (motivo?.pideNota != true || nota.isNotBlank())))
         Button(
-            onClick = { alCerrarCaja(pin, motivo.takeIf { hayDescuadre }, nota.takeIf { hayDescuadre }) },
+            onClick = { alCerrarCaja(pin.takeIf { pidePin }, motivo.takeIf { hayDescuadre }, nota.takeIf { hayDescuadre }) },
             enabled = !ocupado && completo,
         ) { Text("Cerrar caja") }
     }

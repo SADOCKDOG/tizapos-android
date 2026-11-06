@@ -234,13 +234,70 @@ class SesionTabletTest {
     }
 
     @Test
-    fun `al arrancar entra el encargado sin PIN, sin abrir Gestión ni caducar`() = runTest {
-        tablet.entrarComoEncargadoAlArrancar()
-        assertEquals(Ejemplos.ACTOR, tablet.actor())
+    fun `el encargado identificado no pierde Gestión mientras toca la tablet`() = runTest {
+        e.almacenPin.pin = "4321"
+        tablet.entrar("emp-encargado", "4321")
+        // Gestión aguanta 5 minutos de partida; la tablet, 10. Los toques de la tablet alargan las dos.
+        e.reloj.ts += 4 * minuto
+        tablet.tocar()
+        e.reloj.ts += 4 * minuto
+        assertTrue(e.sesion.activa())
+    }
+
+    @Test
+    fun `con el encargado identificado Gestión se vuelve a abrir sin PIN`() = runTest {
+        e.almacenPin.pin = "4321"
+        tablet.entrar("emp-encargado", "4321")
+        e.sesion.cerrar()
+        e.reloj.ts += 6 * minuto
+        assertTrue(tablet.abrirGestion())
+        assertTrue(e.sesion.activa())
+        // Caducada la tablet, ya no.
+        e.sesion.cerrar()
+        e.reloj.ts += 10 * minuto
+        assertFalse(tablet.abrirGestion())
         assertFalse(e.sesion.activa())
-        e.reloj.ts += 24 * 60 * minuto
+    }
+
+    @Test
+    fun `un camarero no abre Gestión sin PIN`() = runTest {
+        val id = paco()
+        tablet.entrar(id, "1234")
+        assertFalse(tablet.abrirGestion())
+        assertFalse(e.sesion.activa())
+    }
+
+    @Test
+    fun `Gestión se abre solo para el encargado de Permisos, no por el rol de la ficha`() = runTest {
+        // Una ficha con rol de encargado que no es la del encargado entra con su PIN, como camarero.
+        e.empleados.insertar(es.laterraza.tpv.domain.personal.Empleado("emp-otro", "Otro", RolEmpleado.ENCARGADO), e.codificadorPin.codificar("1111"))
+        val op = tablet.entrar("emp-otro", "1111")
+        assertEquals(RolEmpleado.CAMARERO, op.rol)
+        assertFalse(e.sesion.activa())
+        assertFalse(tablet.abrirGestion())
+    }
+
+    @Test
+    fun `una retención sin soltar no pasa a la siguiente persona`() = runTest {
+        e.almacenPin.pin = "4321"
+        val id = paco()
+        tablet.entrar(id, "1234")
+        tablet.retener()
+        tablet.entrar("emp-encargado", "4321")
+        e.reloj.ts += 10 * minuto
         tablet.comprobar()
-        assertEquals(Ejemplos.ACTOR, tablet.actor())
-        assertTrue(e.auditoria.eventos.isEmpty())
+        assertNull(tablet.operador.value)
+    }
+
+    @Test
+    fun `salir pone a cero las retenciones`() = runTest {
+        val id = paco()
+        tablet.entrar(id, "1234")
+        tablet.retener()
+        tablet.salir()
+        tablet.entrar(id, "1234")
+        e.reloj.ts += 10 * minuto
+        tablet.comprobar()
+        assertNull(tablet.operador.value)
     }
 }

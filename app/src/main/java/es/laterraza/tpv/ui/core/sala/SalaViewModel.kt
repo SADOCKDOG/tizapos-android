@@ -118,17 +118,17 @@ class SalaViewModel(
     }
 
     /**
+     * Abre el cajón con un motivo de la lista; [pin] es null si quien lo pide no necesita el del encargado.
      * [alCerrar] cierra el diálogo: tras abrir o con cualquier error que no sea del PIN.
      * Con la caja cerrada se ofrece abrirla; con la de otra jornada, el aviso sale como mensaje.
      */
-    fun abrirCajon(pin: String, motivo: String, alCerrar: () -> Unit) {
+    fun abrirCajon(motivo: MotivoCajon, nota: String?, pin: String?, alCerrar: () -> Unit) {
         if (!_abriendo.compareAndSet(false, true)) return
         lanzar {
             val ex = extras ?: return@lanzar
             _errorPin.value = null
             val id = try {
-                // Hasta que el diálogo ofrezca la lista de motivos (tarea 4), lo escrito va como «Otro» con su nota.
-                ex.abrirCajon(MotivoCajon.OTRO, motivo, pin)
+                ex.abrirCajon(motivo, nota, pin)
             } catch (e: ErrorCuenta) {
                 if (e.esDelPin()) {
                     _errorPin.value = e.message

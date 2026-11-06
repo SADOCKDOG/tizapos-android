@@ -23,7 +23,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** Los Z ya cerrados, del más reciente al más antiguo. Tocar una fila enseña su resumen; Reimprimir saca otra copia. */
+/**
+ * Los Z ya cerrados, del más reciente al más antiguo. Tocar una fila enseña su resumen; Reimprimir saca otra
+ * copia, solo si [puedeReimprimir] (un camarero no reimprime un Z: no se le ofrece).
+ */
 @Composable
 fun CierresLista(
     filas: List<FilaCierre>,
@@ -32,6 +35,7 @@ fun CierresLista(
     alVer: (String) -> Unit,
     alReimprimir: (String) -> Unit,
     alCerrarDetalle: () -> Unit,
+    puedeReimprimir: Boolean = true,
 ) {
     HorizontalDivider()
     if (filas.isEmpty()) {
@@ -48,8 +52,10 @@ fun CierresLista(
                 Text(f.jornada, modifier = Modifier.weight(1f))
                 Text(f.total, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(120.dp))
                 Text(f.descuadre, modifier = Modifier.width(150.dp))
-                TextButton(onClick = { alReimprimir(f.turnoId) }, enabled = !reimprimiendo, modifier = Modifier.height(56.dp)) {
-                    Text("Reimprimir")
+                if (puedeReimprimir) {
+                    TextButton(onClick = { alReimprimir(f.turnoId) }, enabled = !reimprimiendo, modifier = Modifier.height(56.dp)) {
+                        Text("Reimprimir")
+                    }
                 }
             }
             HorizontalDivider()
@@ -75,9 +81,13 @@ fun CierresLista(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { alReimprimir(detalle.turnoId) }, enabled = !reimprimiendo) { Text("Reimprimir") }
+                if (puedeReimprimir) {
+                    TextButton(onClick = { alReimprimir(detalle.turnoId) }, enabled = !reimprimiendo) { Text("Reimprimir") }
+                } else {
+                    TextButton(onClick = alCerrarDetalle) { Text("Cerrar") }
+                }
             },
-            dismissButton = { TextButton(onClick = alCerrarDetalle) { Text("Cerrar") } },
+            dismissButton = { if (puedeReimprimir) TextButton(onClick = alCerrarDetalle) { Text("Cerrar") } },
         )
     }
 }

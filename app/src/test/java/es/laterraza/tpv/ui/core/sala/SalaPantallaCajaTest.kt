@@ -1,11 +1,28 @@
 package es.laterraza.tpv.ui.core.sala
 
 import android.app.Application
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.QuienCambiable
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.personal.Operador
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.caja.MotivoCajon
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.personal.AjustesPermisos
+import es.laterraza.tpv.domain.personal.RolEmpleado
+import es.laterraza.tpv.ui.core.acceso.PermisosOperador
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.application.lan.EstadoServidor
@@ -43,9 +60,28 @@ class SalaPantallaCajaTest {
     @get:Rule(order = 2)
     val compose = createComposeRule()
 
-    private val e = Escenario().also { it.almacenPin.pin = "1234" }
+    private val quien = QuienCambiable()
+    private val e = Escenario(quien = quien).also { it.almacenPin.pin = "1234" }
+    private var cambios = 0
 
-    private fun pantalla() {
+    private val encargado = Operador(SesionEncargado.ENCARGADO_ID, "Encargado", RolEmpleado.ENCARGADO)
+    private val paco = Operador(Ejemplos.CAMARERO_TABLET.empleadoId, "Paco", RolEmpleado.CAMARERO)
+
+    /** Como camarero: los casos de uso firman con él y la pantalla oculta lo que no le toca. */
+    private fun comoCamarero(): Operador {
+        quien.actor = Ejemplos.CAMARERO_TABLET
+        return paco
+    }
+
+    private fun permisosDe(op: Operador) = PermisosOperador(
+        op.rol,
+        AjustesPermisos(
+            camarerosCobran = e.ajustes.flujo.value[Ajuste.CAMAREROS_COBRAN] != "0",
+            camarerosAbrenCajon = e.ajustes.flujo.value[Ajuste.CAMAREROS_ABREN_CAJON] != "0",
+        ),
+    )
+
+    private fun pantalla(op: Operador = encargado) {
         val sala = SalaViewModel(
             PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra),
             ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos),
@@ -58,7 +94,9 @@ class SalaPantallaCajaTest {
         compose.setContent {
             SalaPantalla(
                 sala, caja, impresion, MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
-                alAbrirCuenta = {}, alTickets = {}, alGestion = {}, alDatosFiscales = {}, alSalir = {},
+                operador = op, permisos = permisosDe(op),
+                alAbrirCuenta = {}, alTickets = {}, alGestion = {}, alDatosFiscales = {},
+                alCambiarPersona = { cambios++ }, alSalir = {},
             )
         }
     }
@@ -111,11 +149,113 @@ class SalaPantallaCajaTest {
     }
 
     @Test
-    fun `con la caja abierta Abrir cajón pide motivo y PIN`() {
-        runBlocking { e.abrirCaja(Cents.of(150)) }
+    fun `el cajón ofrece los tres motivos, pide nota con Otro y el encargado no escribe PIN`() {
+        runBlocking { e.abrirCaja(Cents.of(150)); e.configurarCaja() }
         pantalla()
         compose.onNodeWithText("Abrir cajón").performClick()
-        compose.onNodeWithText("Motivo").assertExists()
+        compose.onNodeWithText("Dar cambio").assertExists()
+        compose.onNodeWithText("Error en un cobro").assertExists()
+        compose.onNodeWithText("Otro").assertExists()
+        compose.onNodeWithText("PIN del encargado").assertDoesNotExist()
+        compose.onNodeWithText("Nota").assertDoesNotExist()
+        compose.onNodeWithText("Abrir").assertIsNotEnabled()
+        compose.onNodeWithText("Otro").performClick()
+        compose.onNodeWithText("Nota").assertExists()
+        compose.onNodeWithText("Abrir").assertIsNotEnabled()
+        compose.onNodeWithText("Nota").performTextInput("Cambio de rollo")
+        compose.onNodeWithText("Abrir").assertIsEnabled()
+        compose.onNodeWithText("Abrir").performClick()
+        compose.waitForIdle()
+        val evento = e.auditoria.eventos.last { it.tipo == TipoEvento.CAJON_ABIERTO }
+        assertEquals(MotivoCajon.OTRO.name, evento.datos["motivoCajon"])
+        assertEquals("Cambio de rollo", evento.datos["nota"])
+        compose.onNodeWithText("Dar cambio").assertDoesNotExist()
+    }
+
+    @Test
+    fun `el camarero abre el cajón sin PIN con el interruptor encendido`() {
+        runBlocking { e.abrirCaja(Cents.of(150)); e.configurarCaja() }
+        pantalla(comoCamarero())
+        compose.onNodeWithText("Abrir cajón").performClick()
+        compose.onNodeWithText("PIN del encargado").assertDoesNotExist()
+        compose.onNodeWithText("Dar cambio").performClick()
+        compose.onNodeWithText("Abrir").performClick()
+        compose.waitForIdle()
+        val evento = e.auditoria.eventos.last { it.tipo == TipoEvento.CAJON_ABIERTO }
+        assertEquals(Ejemplos.CAMARERO_TABLET.empleadoId, evento.empleadoId)
+    }
+
+    @Test
+    fun `con el interruptor apagado el camarero abre el cajón con el PIN del encargado`() {
+        runBlocking { e.abrirCaja(Cents.of(150)); e.configurarCaja(); e.ajustes.guardar(Ajuste.CAMAREROS_ABREN_CAJON, "0") }
+        pantalla(comoCamarero())
+        compose.onNodeWithText("Abrir cajón").performClick()
+        compose.onNodeWithText("Dar cambio").performClick()
+        compose.onNodeWithText("Abrir").assertIsNotEnabled()
+        compose.onNodeWithText("PIN del encargado").performTextInput("1234")
+        compose.onNodeWithText("Abrir").performClick()
+        compose.waitForIdle()
+        val evento = e.auditoria.eventos.last { it.tipo == TipoEvento.CAJON_ABIERTO }
+        assertEquals(Ejemplos.CAMARERO_TABLET.empleadoId, evento.empleadoId)
+        assertEquals(SesionEncargado.ENCARGADO_ID, evento.datos["autorizadoPor"])
+    }
+
+    @Test
+    fun `el nombre de quien está sale arriba y ofrece cambiar de persona`() {
+        pantalla(comoCamarero())
+        compose.onNodeWithText("PACO ▾").performClick()
+        compose.onNodeWithText("Cambiar de persona").performClick()
+        assertEquals(1, cambios)
+    }
+
+    @Test
+    fun `el camarero no ve Gestión, ni Informe X ni Cerrar caja`() {
+        runBlocking { e.abrirCaja(Cents.of(150)) }
+        pantalla(comoCamarero())
+        compose.onNodeWithText("Gestión").assertDoesNotExist()
+        compose.onNodeWithText("Caja").performClick()
+        compose.onNodeWithText("Movimiento de caja").assertExists()
+        compose.onNodeWithText("Informe X").assertDoesNotExist()
+        compose.onNodeWithText("Cerrar caja").assertDoesNotExist()
+    }
+
+    @Test
+    fun `el encargado ve Gestión`() {
+        pantalla()
+        compose.onNodeWithText("Gestión").assertExists()
+        compose.onNodeWithText("ENCARGADO ▾").assertExists()
+    }
+
+    @Test
+    fun `una salida de dinero pide el PIN al camarero`() {
+        runBlocking { e.abrirCaja(Cents.of(150)) }
+        pantalla(comoCamarero())
+        compose.onNodeWithText("Caja").performClick()
+        compose.onNodeWithText("Movimiento de caja").performClick()
+        compose.onNodeWithText("Salida").performClick()
         compose.onNodeWithText("PIN del encargado").assertExists()
+    }
+
+    @Test
+    fun `el encargado apunta una salida sin PIN`() {
+        runBlocking { e.abrirCaja(Cents.of(150)) }
+        pantalla()
+        compose.onNodeWithText("Caja").performClick()
+        compose.onNodeWithText("Movimiento de caja").performClick()
+        compose.onNodeWithText("Salida").performClick()
+        compose.onNodeWithText("PIN del encargado").assertDoesNotExist()
+    }
+
+    @Test
+    fun `el encargado saca el informe X sin escribir el PIN`() {
+        runBlocking { e.abrirCaja(Cents.of(150)); e.configurarCaja() }
+        pantalla()
+        // Con la impresora dada de alta, su chip también se llama «Caja»: se pulsa el botón.
+        compose.onNode(hasText("Caja") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
+        compose.onNodeWithText("Informe X").performClick()
+        compose.onNodeWithText("PIN del encargado").assertDoesNotExist()
+        compose.onNodeWithText("Imprimir").performClick()
+        compose.waitForIdle()
+        assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.INFORME_X })
     }
 }

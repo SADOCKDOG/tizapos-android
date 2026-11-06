@@ -336,7 +336,7 @@ class PermisosEnCasosTest {
     // La pantalla de la cuenta en la tablet
 
     @Test
-    fun `la cuenta de la tablet no pide PIN al encargado y sí al camarero`() {
+    fun `la cuenta de la tablet no pide PIN al encargado y sí al camarero`() = runTest {
         val sesionTablet = e.sesionTablet
         val puerto = PuertoCuentaLocal(
             e.catalogo, e.cuentas,
@@ -346,7 +346,8 @@ class PermisosEnCasosTest {
             operadorEsEncargado = { sesionTablet.operador.value?.rol == RolEmpleado.ENCARGADO },
         )
         assertFalse(puerto.autorizaSinPin())
-        sesionTablet.entrarComoEncargadoAlArrancar()
+        e.almacenPin.pin = "4321"
+        sesionTablet.entrar(SesionEncargado.ENCARGADO_ID, "4321")
         assertTrue(puerto.autorizaSinPin())
     }
 

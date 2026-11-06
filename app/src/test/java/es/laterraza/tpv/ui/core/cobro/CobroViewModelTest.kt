@@ -1,16 +1,21 @@
 package es.laterraza.tpv.ui.core.cobro
 
-import kotlinx.coroutines.runBlocking
-import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.QuienCambiable
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -224,5 +229,67 @@ class CobroViewModelTest {
         s.vm.descartarPeticionCaja()
         assertFalse(s.vm.estado.value.pideCaja)
         assertTrue(s.e.ventas.ventas.isEmpty())
+    }
+
+    // Un camarero con «Los camareros pueden cobrar» apagado (spec §7)
+
+    private class CamareroSinPermiso {
+        val quien = QuienCambiable(Ejemplos.CAMARERO_TABLET)
+        val e = Escenario(quien = quien).also {
+            it.almacenPin.pin = "4321"
+            runBlocking { it.abrirCaja(); it.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "0") }
+        }
+        val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
+
+        suspend fun lista() {
+            var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+            c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+            c = e.enviar(c.id, c.version)
+            vm.abrir(c.id)
+            vm.billete(5)
+        }
+    }
+
+    @Test
+    fun `al cobrar sin permiso pide el PIN del encargado y con él cobra`() = runTest {
+        val s = CamareroSinPermiso()
+        s.lista()
+        var cobrado: String? = null
+        s.vm.cobrar { cobrado = it }
+        assertNull(cobrado)
+        assertTrue(s.vm.pidePin.value)
+        assertNull(s.vm.errorPin.value)
+        assertNull(s.vm.mensaje.value)
+        assertTrue(s.e.ventas.ventas.isEmpty())
+
+        s.vm.cobrar(pin = "4321") { cobrado = it }
+        assertNotNull(cobrado)
+        assertFalse(s.vm.pidePin.value)
+        assertEquals(SesionEncargado.ENCARGADO_ID, s.e.auditoria.eventos.single { it.tipo == TipoEvento.COBRO_AUTORIZADO }.datos["autorizadoPor"])
+    }
+
+    @Test
+    fun `un PIN malo en el cobro deja el diálogo con el error`() = runTest {
+        val s = CamareroSinPermiso()
+        s.lista()
+        s.vm.cobrar { }
+        s.vm.cobrar(pin = "0000") { }
+        assertTrue(s.vm.pidePin.value)
+        assertEquals("PIN incorrecto", s.vm.errorPin.value)
+        assertTrue(s.e.ventas.ventas.isEmpty())
+        s.vm.descartarPin()
+        assertFalse(s.vm.pidePin.value)
+        assertNull(s.vm.errorPin.value)
+    }
+
+    @Test
+    fun `con el interruptor encendido el camarero cobra sin PIN`() = runTest {
+        val s = CamareroSinPermiso()
+        s.e.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "1")
+        s.lista()
+        var cobrado: String? = null
+        s.vm.cobrar { cobrado = it }
+        assertNotNull(cobrado)
+        assertFalse(s.vm.pidePin.value)
     }
 }

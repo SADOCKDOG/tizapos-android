@@ -136,8 +136,15 @@ private const val MARGEN_RELOJ_MS = 2 * 60_000L
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }
 
-/** La puerta de Gestión: crear o pedir el PIN, y vigilar que la sesión no lleve demasiado sin uso. */
-class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
+/**
+ * La puerta de Gestión: crear o pedir el PIN, y vigilar que la sesión no lleve demasiado sin uso.
+ * [encargadoEnTablet] abre la sesión sin PIN si el encargado está identificado en la tablet (spec §3) y dice si
+ * lo ha hecho; mientras siga identificado, Gestión no le vuelve a pedir el PIN.
+ */
+class GestionViewModel(
+    private val casos: CasosGestion,
+    private val encargadoEnTablet: () -> Boolean = { false },
+) : VistaModeloBase() {
 
     private val _paso = MutableStateFlow(PasoPin.CARGANDO)
     val paso: StateFlow<PasoPin> = _paso.asStateFlow()
@@ -191,6 +198,7 @@ class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
      */
     private suspend fun pasoInicial(): PasoPin = when {
         casos.sesion.activa() -> PasoPin.DENTRO
+        encargadoEnTablet() -> PasoPin.DENTRO
         casos.almacen.hayPin() -> PasoPin.PEDIR
         else -> PasoPin.CREAR
     }
