@@ -152,12 +152,15 @@ La fase se hizo en cinco entregas.
 ## Estado de la fase 4
 
 Caja y empleados. Se hace en cuatro entregas, cada una con su especificación y su PR.
-La fase **no está hecha**: solo está en curso la entrega 1.
+La fase **no está hecha**: queda de la entrega 2 en adelante.
 
-- [ ] **Entrega 1, turno y arqueo** (base `version = 9`) — **en curso**.
-      Especificación: [turno y arqueo](superpowers/specs/2026-11-05-fase4-caja-1-turno-arqueo-design.md).
+- [x] **Entrega 1, turno y arqueo** (base `version = 9`).
+      Plan: [2026-11-05-fase4-caja-1-turno-arqueo](superpowers/plans/2026-11-05-fase4-caja-1-turno-arqueo.md).
       Abrir con fondo, movimientos de caja, cierre con recuento ciego y descuadre,
-      informes X y Z, jornada de negocio
+      informes X y Z, jornada de negocio. Probada con la tablet como caja y la
+      impresora real: migración 8 → 9 con los tickets intactos, abrir al primer
+      cobro, entrada y salida, X, cierre con descuadre, caja de otro día y
+      reimpresión del Z
 - [ ] **Entrega 2, roles y permisos**. Qué puede hacer cada rol en la tablet y en
       el móvil; ventas por camarero
 - [ ] **Entrega 3, fichaje**. Entrada y salida de la jornada, temporales con
