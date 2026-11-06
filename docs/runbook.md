@@ -471,19 +471,132 @@ que se apaga a mitad del servicio es la avería más cara.
 
 ---
 
+## La caja del dinero: abrir, apuntar y cerrar
+
+En esta parte, «la caja» es el cajón del dinero y su turno, no la tablet. Hay **un
+turno por día de trabajo** (la jornada). Sin turno abierto de hoy **no se puede
+cobrar ni abrir el cajón**; mesas, comandas, precuentas y comanderas funcionan igual.
+Todo lo que se hace aquí queda en el Registro de Gestión.
+
+> **Aviso:** abrir el cajón, el informe X y el cierre **imprimen y abren el cajón**
+> de verdad. Avisa antes si hay clientes cerca o papel por cambiar.
+
+### Abrir la caja
+
+1. En la Sala, toca **Caja › Abrir caja**. También se abre sola la pregunta al
+   cobrar o abrir el cajón sin turno.
+2. Si el encargado ya fijó el fondo, la tablet dice «Comprueba que hay 150,00 € de
+   cambio». Cuenta lo que hay y toca **Es correcto**.
+3. Si no coincide, toca **No coincide**, escribe lo que hay de verdad y un motivo
+   (es obligatorio). Ese pasa a ser el fondo del turno y queda apuntado.
+4. Si el encargado aún no fijó el fondo, solo hay que escribir lo que hay.
+
+Abrir la caja lo puede hacer cualquiera. La jornada cuenta desde la hora de inicio
+(por defecto las 06:00): un turno abierto a las 02:00 del día 5 es del día 4. Esa hora y
+el fondo fijo se cambian en **Gestión › Caja**.
+
+### Movimientos de caja
+
+Para meter o sacar dinero que no es una venta: **Caja › Movimiento de caja**.
+
+1. Elige **Entrada** o **Salida**, escribe el importe y elige el motivo.
+2. Entradas: Cambio, Reposición de fondo, Otro. Salidas: Pago a proveedor, Retirada a
+   caja fuerte, Otro. Con «Otro» hay que escribir una nota.
+3. Toca **Apuntar**. Una **salida pide el PIN del encargado**; una entrada, no.
+   El cajón se abre.
+
+Un movimiento apuntado no se puede borrar ni cambiar. Si te equivocas, apunta otro
+que lo compense (con una nota que lo explique).
+
+**Abrir el cajón sin cobrar** (botón de la Sala) pide el PIN del encargado y un
+**motivo escrito, obligatorio**. Queda en el turno y sale en el Z.
+
+### Informe X: cómo va el día
+
+**Caja › Informe X**, con el PIN del encargado. Imprime lo mismo que el cierre,
+con la hora de **cuando se imprime**, pero sin recuento. No cierra nada y no se
+guarda: se puede pedir las veces que haga falta.
+
+### Cerrar la caja
+
+Solo el encargado, con su PIN. **Caja › Cerrar caja**:
+
+1. **Cuentas sin cobrar.** Si hay mesas o cuentas de barra abiertas, la tablet las
+   enumera. Puedes **Cerrar igualmente**: no cuentan en este turno y se cobrarán
+   en el siguiente.
+2. **Recuento ciego.** Escribe cuántos billetes y monedas hay de cada tipo, o toca
+   **Escribir el total** si ya lo sabes. Todavía **no se ve lo que debería haber**:
+   así el recuento es honesto. Toca **Continuar**.
+3. **Resultado.** Verás lo esperado (fondo + ventas en efectivo + entradas −
+   salidas), lo contado y la diferencia: **«Sobran»**, **«Faltan»** o **«Cuadra»**.
+   Si no cuadra, elige el motivo de la lista (Cambio mal dado, Venta sin cobrar,
+   Entrada o salida sin apuntar, Error al contar, Otro). Con «Otro», escribe una nota.
+4. **Retirada.** La tablet dice «Retira X € y deja el fondo de 150,00 €». Retira ese
+   dinero de la caja y deja el fondo. Si lo contado no llega al fondo, lo avisa y no
+   hay nada que retirar.
+5. Escribe el PIN del encargado y toca **Cerrar caja**. Se guarda todo de una vez y
+   sale el **Z** (Z-0001, Z-0002…).
+
+**Volver** en el resultado **borra el recuento**: hay que contar otra vez. Es a
+propósito, para que el recuento siga siendo ciego. Volver antes de cerrar no guarda
+nada. Si la tablet se reinicia en mitad del cierre, el recuento a medias se pierde;
+el turno sigue abierto.
+
+Una vez cerrado, el turno, el recuento y el Z **no se pueden cambiar**. Si algo
+estaba mal, se explica en el motivo o se corrige en el turno siguiente con un
+movimiento.
+
+Si la impresora falla al sacar el Z, el cierre **ya está guardado**: reimprímelo
+desde Tickets › Cierres.
+
+### Caja sin cerrar de otro día
+
+Si ayer no se cerró, al cobrar o abrir el cajón sale «Hay una caja sin cerrar del
+día 4: ciérrala antes». **No se cobra hasta que el encargado la cierre.**
+
+1. **Caja**: la tablet enseña solo **Cerrar caja** (no deja apuntar movimientos).
+2. Haz el cierre como siempre, con recuento y PIN del encargado. El Z es de la
+   jornada de ayer, no de hoy.
+3. Después, **Abrir caja** para el turno de hoy.
+
+### Reimprimir un cierre
+
+**Tickets › Cierres** lista los Z, del más reciente al más antiguo, con jornada, total
+y descuadre. Toca uno para ver su resumen; **Reimprimir** saca otro. La copia sale
+marcada **COPIA** si el original ya salió. Es siempre el mismo Z: no se recalcula, y
+lleva los datos del bar de **cuando se cerró**, aunque después se hayan cambiado.
+Si el Z anterior aún se está imprimiendo, espera a que termine.
+
+### Lo que cuenta el Z
+
+- **Anulaciones:** las líneas anuladas de las cuentas que se cobraron en este turno.
+- **Invitaciones:** las invitadas valoradas al **precio de la carta de hoy** (si el
+  plato ya no está en la carta, 0 €).
+- **Cobros «a cuenta»:** salen en «Por forma de pago», pero no en las sumas de
+  efectivo y tarjeta del turno.
+- Las **propinas** no pasan por la caja.
+
+---
+
 ## Los descuadres de caja no cuadran
 
 Esto **no es un fallo del sistema**: es información. Un descuadre es lo que el
-arqueo sirve para detectar.
+arqueo sirve para detectar. Se calcula así: **contado − esperado**, y el esperado es
+el fondo + las ventas en efectivo + las entradas − las salidas.
 
 | Causa habitual | Cómo se comprueba |
 |---|---|
-| Entrada de dinero sin anotar | Revisar entradas y salidas del turno |
-| Venta anulada ya cobrada | Revisar anulaciones del turno |
-| Cambio mal dado | Revisar ventas en efectivo con `cash_given` sospechoso |
-| Propinas tratadas como venta | Revisar tickets de las últimas horas |
+| Entrada o salida sin apuntar | Repasar el Z (apartado «Entradas y salidas») y el Registro |
+| Venta anulada ya cobrada | Mirar «Anulaciones» y los tickets del turno en Tickets |
+| Cambio mal dado | Mirar los tickets en efectivo del turno y lo entregado |
+| Cuenta cobrada en el turno equivocado | Una cuenta abierta antes de cerrar cuenta en el turno en el que se **cobra** |
+| Fondo de apertura distinto | El Registro dice con cuánto se abrió y el motivo |
+| Error al contar | Volver a contar en el siguiente cierre; el recuento guardado no se toca |
+| Propinas mezcladas con la venta | Las propinas van fuera de la caja |
 
-El descuadre se guarda y se puede consultar después. No se borra.
+Al cerrar, la tablet obliga a elegir un motivo si no cuadra. El descuadre y su
+motivo se guardan en el Z y se consultan en Tickets › Cierres. **No se borran ni se
+corrigen.**
 
 ---
 

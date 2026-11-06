@@ -298,6 +298,70 @@ product_allergens + is_active (bool, por defecto 1)
   `adb` (ver [runbook](runbook.md#olvido-del-pin-del-encargado)). El PIN no está
   en la base: se guarda derivado (PBKDF2 con sal) y cifrado con el Keystore.
 
+## Turno y arqueo (versión 9 de la base)
+
+Añadido el 2026-11-05 ([especificación](superpowers/specs/2026-11-05-fase4-caja-1-turno-arqueo-design.md)).
+La base pasa a `version = 9` con `MIGRACION_8_9`, que no borra nada y se prueba en
+`MigracionTest` sobre una base con ventas. Su esquema exportado es
+`app/schemas/.../9.json`.
+
+```
+cash_shifts       Turno de caja; uno por jornada. + 9 columnas
+  (ya existían) id · opened_ts · closed_ts · initial_cents
+                cash_sales_cents · card_sales_cents · qr_sales_cents
+                cash_in_cents · cash_out_cents · counted_cents
+                discrepancy_cents · notes
+  business_date        Jornada de negocio (ISO, «2026-11-05»); '' en turnos anteriores
+  opened_by            Id del empleado que abre; '' en turnos anteriores
+  closed_by            Id del empleado que cierra (nulo mientras está abierto)
+  expected_float_cents El fondo fijo que tocaba al abrir, si el contado fue otro
+  float_reason         Motivo escrito de esa diferencia
+  expected_cents       Lo que debía haber: fondo + ventas en efectivo + entradas − salidas
+  discrepancy_reason   Nombre del motivo de descuadre (lista fija)
+  discrepancy_note     Nota del descuadre; obligatoria con «Otro»
+  z_number             Número correlativo del Z (índice único; nulo si está abierto)
+
+cash_movements    Entradas y salidas de efectivo
+  id · shift_id FK → cash_shifts · ts · kind (ENTRADA | SALIDA)
+  reason (nombre del motivo) · amount_cents · note · by_id
+
+cash_counts       Recuento del cierre, por denominación
+  shift_id FK → cash_shifts · denomination_cents · quantity
+  (clave primaria compuesta; un recuento escrito solo por total no tiene filas)
+
+z_reports         El Z guardado, para reimprimirlo igual
+  shift_id FK → cash_shifts (clave primaria) · number (único)
+  created_ts · content_json
+```
+
+- **`sales.shift_id` ya está en uso.** La columna existía desde la fase 0; desde
+  la versión 9 cada venta nueva apunta al turno en el que se cobra. Las ventas
+  anteriores siguen sin turno y no entran en ningún Z.
+- **La foto del cierre.** Las columnas de totales de `cash_shifts`
+  (`cash_sales_cents`, `card_sales_cents`, `cash_in_cents`, `cash_out_cents`,
+  `counted_cents`, `discrepancy_cents`, `expected_cents`) se rellenan una sola vez, al
+  cerrar, y ya no cambian. Mientras el turno está abierto, lo esperado **se calcula**
+  de las ventas y los movimientos; no se guarda.
+- **Los cobros «a cuenta» no tienen columna en la foto del cierre.** Solo hay
+  efectivo, tarjeta (la normal y la manual, sumadas) y QR (siempre 0 por ahora); un
+  cobro «a cuenta» no suma en ninguna. Sí sale en el Z, en «Por forma de pago».
+- **Inalterables.** No hay `@Update` ni borrado para movimientos, recuento ni Z, y
+  las claves foráneas son `NO ACTION`. Un movimiento mal apuntado se contrarresta
+  con otro. El cierre (turno, recuento y Z) se escribe en **una sola transacción**:
+  se guarda entero o no se guarda.
+- **El Z guarda el resumen** en `content_json` (incluido el id de los datos del bar
+  vigentes al cerrar, `emisorId`). Reimprimir nunca recalcula: lee ese JSON.
+- **Los motivos son listas fijas del código**, guardadas por nombre: entradas
+  (Cambio, Reposición de fondo, Otro), salidas (Pago a proveedor, Retirada a caja
+  fuerte, Otro) y descuadre (Cambio mal dado, Venta sin cobrar, Entrada o salida sin
+  apuntar, Error al contar, Otro).
+- **Ajustes nuevos** en `settings`: `cash_float_cents` (fondo fijo, en céntimos; sin
+  valor hasta que el encargado lo fija) y `business_day_start` (hora de inicio de
+  jornada; la migración la deja en `06:00`).
+- **Registro:** abrir la caja, cada movimiento, el informe X, el cierre, la
+  reimpresión del cierre y los cambios de los dos ajustes quedan en `audit_events`.
+  Cada apertura del cajón sin cobro guarda también el id del turno.
+
 ## Decisiones estructurales
 
 ### 1. `sale_lines` en vez de un JSON

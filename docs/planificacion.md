@@ -149,6 +149,21 @@ La fase se hizo en cinco entregas.
       emulador: instalar desde cero, actualizar, cortar la descarga, cancelar,
       revocar y versiones incompatibles en los dos sentidos
 
+## Estado de la fase 4
+
+Caja y empleados. Se hace en cuatro entregas, cada una con su especificación y su PR.
+La fase **no está hecha**: solo está en curso la entrega 1.
+
+- [ ] **Entrega 1, turno y arqueo** (base `version = 9`) — **en curso**.
+      Especificación: [turno y arqueo](superpowers/specs/2026-11-05-fase4-caja-1-turno-arqueo-design.md).
+      Abrir con fondo, movimientos de caja, cierre con recuento ciego y descuadre,
+      informes X y Z, jornada de negocio
+- [ ] **Entrega 2, roles y permisos**. Qué puede hacer cada rol en la tablet y en
+      el móvil; ventas por camarero
+- [ ] **Entrega 3, fichaje**. Entrada y salida de la jornada, temporales con
+      vigencia, correcciones con motivo, exportación
+- [ ] **Entrega 4, fiado**. Cuentas de cliente, cobro «a cuenta» y saldo posterior
+
 ## Impacto de la gestión de la carta en las fases siguientes
 
 La gestión de la carta no está en ninguna fase posterior: se adelantó a la fase 1
