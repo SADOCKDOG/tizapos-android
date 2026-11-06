@@ -34,6 +34,7 @@ import es.laterraza.tpv.application.lan.InfoServidor
 import es.laterraza.tpv.application.personal.CasosPersonal
 import es.laterraza.tpv.application.ticket.ConsultarTickets
 import es.laterraza.tpv.application.pantalla.GestionCuenta
+import es.laterraza.tpv.ui.core.caja.CasosDeCaja
 import es.laterraza.tpv.ui.core.gestion.CasosDispositivos
 import es.laterraza.tpv.ui.core.gestion.CasosGestion
 import javax.inject.Inject
@@ -76,6 +77,7 @@ class CasosCore @Inject constructor(
     val personal: CasosPersonal,
     val infoServidor: InfoServidor,
     val dispositivos: CasosDispositivos,
+    val caja: CasosDeCaja,
 )
 
 /** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */

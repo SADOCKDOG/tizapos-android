@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.esperaError
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
@@ -69,6 +70,15 @@ class AbrirCajonTest {
         e.salud.caer("imp-caja")
         val err = esperaError<ErrorCuenta.TransicionInvalida> { e.abrirCajon("1234", "Cambio") }
         assertEquals(CAJA_NO_RESPONDE, err.message)
+        assertTrue(e.auditoria.eventos.isEmpty())
+        assertTrue(e.trabajos.flujo.value.isEmpty())
+    }
+
+    @Test
+    fun `sin motivo no abre el cajón ni gasta un intento de PIN`() = runTest {
+        e.configurarCaja()
+        esperaError<ErrorCaja.MotivoNecesario> { e.abrirCajon("9999", "") }
+        esperaError<ErrorCaja.MotivoNecesario> { e.abrirCajon("1234", "   ") }
         assertTrue(e.auditoria.eventos.isEmpty())
         assertTrue(e.trabajos.flujo.value.isEmpty())
     }

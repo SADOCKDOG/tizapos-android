@@ -10,6 +10,7 @@ import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.ExigirTurno
 import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
+import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
@@ -41,7 +42,8 @@ class AbrirCajon @Inject constructor(
     private val actor: Actor,
 ) {
     suspend operator fun invoke(pin: String, motivo: String): String {
-        // Antes que nada y antes del PIN: sin caja abierta no se abre el cajón ni se gasta un intento.
+        // Antes que nada y antes del PIN: sin motivo o sin caja abierta no se abre el cajón ni se gasta un intento.
+        val motivoLimpio = motivo.trim().takeIf { it.isNotEmpty() } ?: throw ErrorCaja.MotivoNecesario()
         val turno = exigir()
         val caja = impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(CAJON_SIN_IMPRESORA)
         if (!caja.tieneCajon) throw ErrorCuenta.TransicionInvalida(CAJA_SIN_CAJON)
@@ -53,7 +55,7 @@ class AbrirCajon @Inject constructor(
             val ev = nuevoEvento(
                 ids, ts, actor, TipoEvento.CAJON_ABIERTO, TipoEntidad.CAJON, "cajon",
                 mapOf("autorizadoPor" to autorizadoPor, "turnoId" to turno.id),
-                motivo = motivo.trim().takeIf { it.isNotEmpty() },
+                motivo = motivoLimpio,
             )
             auditoria.registrar(ev)
             trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.CAJON, ev.id, ts, actor.empleadoId)))

@@ -74,6 +74,15 @@ class SalaMovilTest {
     }
 
     @Test
+    fun `el móvil no tiene botón Caja ni Abrir cajón`() {
+        compose.setContent {
+            SalaMovil(vm, "Paco", MutableStateFlow(EstadoConexion.CONECTADO), bandas = {}, alAbrirCuenta = {}, alCerrarSesion = {})
+        }
+        compose.onNodeWithText("Caja").assertDoesNotExist()
+        compose.onNodeWithText("Abrir cajón").assertDoesNotExist()
+    }
+
+    @Test
     fun `buscando la caja no se abre cuenta de barra`() {
         compose.setContent { SalaMovil(vm, "Paco", MutableStateFlow(EstadoConexion.BUSCANDO), bandas = {}, alAbrirCuenta = {}, alCerrarSesion = {}) }
         compose.onNodeWithText("Barra").performClick()

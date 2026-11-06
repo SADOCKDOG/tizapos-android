@@ -32,13 +32,18 @@ import es.laterraza.tpv.domain.impresion.AVISO_LIMITE_PANTALLA
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
+import es.laterraza.tpv.ui.core.caja.CajaViewModel
+import es.laterraza.tpv.ui.core.caja.DialogoAbrirCaja
 
 @Composable
-fun CobroPantalla(vm: CobroViewModel, cuentaId: String, alVolver: () -> Unit, alCobrado: (String) -> Unit) {
+fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, cuentaId: String, alVolver: () -> Unit, alCobrado: (String) -> Unit) {
     LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
+    MostrarMensaje(caja, avisos)
+    val estadoCaja by caja.estado.collectAsStateWithLifecycle()
+    val ocupadoCaja by caja.ocupado.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = { BarraSuperior("Cobro en efectivo", alVolver = alVolver) },
@@ -57,6 +62,15 @@ fun CobroPantalla(vm: CobroViewModel, cuentaId: String, alVolver: () -> Unit, al
                 }
             }
         }
+    }
+    // Sin caja abierta no se cobra: al abrirla, el cobro se repite una sola vez.
+    if (v.pideCaja) {
+        DialogoAbrirCaja(
+            fondoFijo = estadoCaja.fondoFijo,
+            ocupado = ocupadoCaja,
+            alAbrir = { contado, motivo -> caja.abrir(contado, motivo) { vm.cobrarTrasAbrirCaja(alCobrado) } },
+            alCancelar = vm::descartarPeticionCaja,
+        )
     }
 }
 

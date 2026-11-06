@@ -55,6 +55,7 @@ import es.laterraza.tpv.ui.comandera.ComanderaViewModel
 import es.laterraza.tpv.ui.comandera.InstaladorAndroid
 import es.laterraza.tpv.ui.comandera.PasoComandera
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
+import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.cobro.CobroPantalla
 import es.laterraza.tpv.ui.core.cobro.CobroViewModel
 import es.laterraza.tpv.application.pantalla.ExtrasCaja
@@ -262,6 +263,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        val caja = remember { vistaModelo { CajaViewModel(casos.caja) } }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
         val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores, casos.trabajos, casos.reimprimir) } }
         val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir, casos.sinImprimir, casos.reimprimirFallido) } }
@@ -314,7 +316,7 @@ class MainActivity : ComponentActivity() {
 
         when (val d = destino) {
             Destino.Sala -> SalaPantalla(
-                sala, impresion, casos.infoServidor.estado, casos.reloj,
+                sala, caja, impresion, casos.infoServidor.estado, casos.reloj,
                 alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) },
                 alTickets = {
                     tickets.entrar()
@@ -344,6 +346,7 @@ class MainActivity : ComponentActivity() {
             )
             is Destino.Cobro -> CobroPantalla(
                 vm = cobro,
+                caja = caja,
                 cuentaId = d.cuentaId,
                 alVolver = navegacion::volver,
                 alCobrado = { navegacion.desdeLaSala(Destino.Ticket(it)) },

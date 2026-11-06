@@ -153,7 +153,7 @@ class SalaViewModelTest {
         e.almacenPin.pin = "1234"
         e.configurarCaja()
         var cerrado = false
-        vm.abrirCajon("1234") { cerrado = true }
+        vm.abrirCajon("1234", "Cambio") { cerrado = true }
         assertTrue(cerrado)
         assertNull(vm.mensaje.value)
         val trabajo = e.trabajos.flujo.value.single()
@@ -166,7 +166,7 @@ class SalaViewModelTest {
         e.almacenPin.pin = "1234"
         e.configurarCaja()
         var cerrado = false
-        vm.abrirCajon("9999") { cerrado = true }
+        vm.abrirCajon("9999", "Cambio") { cerrado = true }
         assertNotNull(vm.errorPin.value)
         assertFalse(cerrado)
         assertTrue(e.trabajos.flujo.value.isEmpty())
@@ -186,9 +186,9 @@ class SalaViewModelTest {
         }
         val abrir = AbrirCajon(lenta, e.impresoras, e.ajustes, e.trabajos, e.salud, e.auditoria, e.autorizar, e.exigirTurno, e.reloj, e.ids, e.actor)
         val lento = SalaViewModel(PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra), ExtrasCaja(ConsultarEmisor(e.emisores), abrir, e.trabajos))
-        lento.abrirCajon("1234") {}
+        lento.abrirCajon("1234", "Cambio") {}
         assertTrue(lento.abriendo.value)
-        lento.abrirCajon("1234") {}
+        lento.abrirCajon("1234", "Cambio") {}
         puerta.complete(Unit)
         assertEquals(1, e.auditoria.eventos.count { it.tipo == TipoEvento.CAJON_ABIERTO })
         assertEquals(1, e.trabajos.flujo.value.size)
@@ -198,7 +198,7 @@ class SalaViewModelTest {
     fun `abriendo se libera en cuanto existe el trabajo aunque siga pendiente`() = runTest {
         e.almacenPin.pin = "1234"
         e.configurarCaja()
-        vm.abrirCajon("1234") {}
+        vm.abrirCajon("1234", "Cambio") {}
         assertEquals(EstadoTrabajo.PENDIENTE, e.trabajos.flujo.value.single().estado)
         assertFalse(vm.abriendo.value)
     }
@@ -207,7 +207,7 @@ class SalaViewModelTest {
     fun `sin impresora de caja se cierra el diálogo y el aviso sale por mensaje`() = runTest {
         e.almacenPin.pin = "1234"
         var cerrado = false
-        vm.abrirCajon("1234") { cerrado = true }
+        vm.abrirCajon("1234", "Cambio") { cerrado = true }
         assertTrue(cerrado)
         assertEquals(CAJON_SIN_IMPRESORA, vm.mensaje.value)
         assertNull(vm.errorPin.value)
@@ -219,7 +219,7 @@ class SalaViewModelTest {
         e.almacenPin.pin = "1234"
         e.configurarCaja(conCajon = false)
         var cerrado = false
-        vm.abrirCajon("1234") { cerrado = true }
+        vm.abrirCajon("1234", "Cambio") { cerrado = true }
         assertTrue(cerrado)
         assertEquals("La impresora de caja no tiene cajón", vm.mensaje.value)
         assertNull(vm.errorPin.value)
@@ -251,5 +251,59 @@ class SalaViewModelTest {
         assertEquals(3, suscripciones)
         assertTrue(v.estado.value.cargada)
         lector.cancel()
+    }
+
+    @Test
+    fun `el motivo escrito llega al Registro con el evento del cajón`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.configurarCaja()
+        vm.abrirCajon("1234", "  Dar cambio a un cliente ") {}
+        assertEquals("Dar cambio a un cliente", e.auditoria.eventos.single { it.tipo == TipoEvento.CAJON_ABIERTO }.motivo)
+    }
+
+    @Test
+    fun `sin motivo el cajón no se abre, se cierra el diálogo y se avisa`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.configurarCaja()
+        var cerrado = false
+        vm.abrirCajon("1234", "  ") { cerrado = true }
+        assertTrue(cerrado)
+        assertEquals("Elige un motivo", vm.mensaje.value)
+        assertNull(vm.errorPin.value)
+        assertTrue(e.trabajos.flujo.value.isEmpty())
+        assertFalse(vm.abriendo.value)
+    }
+
+    @Test
+    fun `con la caja cerrada el cajón cierra su diálogo y ofrece abrirla`() = runTest {
+        val sinCaja = Escenario().also { it.almacenPin.pin = "1234"; runBlocking { it.configurarCaja() } }
+        val v = SalaViewModel(
+            PuertoSalaLocal(sinCaja.catalogo, sinCaja.cuentas, sinCaja.abrirMesa, sinCaja.abrirBarra),
+            ExtrasCaja(ConsultarEmisor(sinCaja.emisores), sinCaja.abrirCajon, sinCaja.trabajos),
+        )
+        var cerrado = false
+        v.abrirCajon("1234", "Cambio") { cerrado = true }
+        assertTrue(cerrado)
+        assertTrue(v.pideAbrirCaja.value)
+        assertNull(v.mensaje.value)
+        assertFalse(v.abriendo.value)
+        assertTrue(sinCaja.trabajos.flujo.value.isEmpty())
+        v.descartarPeticionCaja()
+        assertFalse(v.pideAbrirCaja.value)
+        v.pedirAbrirCaja()
+        assertTrue(v.pideAbrirCaja.value)
+    }
+
+    @Test
+    fun `con una caja de otra jornada el cajón cierra su diálogo y enseña el aviso`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.configurarCaja()
+        e.reloj.ts += 2 * 86_400_000L
+        var cerrado = false
+        vm.abrirCajon("1234", "Cambio") { cerrado = true }
+        assertTrue(cerrado)
+        assertFalse(vm.pideAbrirCaja.value)
+        assertTrue(vm.mensaje.value!!.startsWith("Hay una caja sin cerrar del día"))
+        assertTrue(e.trabajos.flujo.value.isEmpty())
     }
 }
