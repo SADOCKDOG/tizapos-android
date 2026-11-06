@@ -11,7 +11,7 @@ import es.laterraza.tpv.application.caja.ExigirTurno
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.impresion.impresoraDeCaja
-import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
@@ -40,7 +40,7 @@ class CobrarEnEfectivo @Inject constructor(
     private val exigir: ExigirTurno,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     /**
      * Cobra la cuenta entera en efectivo, en el turno abierto de hoy: sin caja abierta no se cobra
@@ -50,6 +50,7 @@ class CobrarEnEfectivo @Inject constructor(
      * sin cuenta cerrada ni un número gastado.
      */
     suspend operator fun invoke(cuentaId: String, version: Long, entregado: Cents): Cobro = tx.ejecutar {
+        val actor = quien.actor()
         val turno = exigir()
         val cuenta = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
         cuenta.exigirVersion(version)

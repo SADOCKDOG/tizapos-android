@@ -201,6 +201,8 @@ object TipoEvento {
     const val DISPOSITIVO_CAMBIADO = "DEVICE_UPDATED"
     const val DISPOSITIVO_REVOCADO = "DEVICE_REVOKED"
     const val EMPAREJAMIENTO_RECHAZADO = "DEVICE_PAIRING_REJECTED"
+    const val TABLET_ENTRADA = "TABLET_SIGN_IN"
+    const val TABLET_SALIDA = "TABLET_SIGN_OUT"
 }
 
 object TipoEntidad {

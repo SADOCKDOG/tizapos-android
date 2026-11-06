@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data
 
+import es.laterraza.tpv.application.personal.QuienOpera
 import android.app.Application
 import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.FakeReloj
@@ -122,7 +123,7 @@ class RepositoriosRoomTest {
 
     @Test
     fun `diez aperturas a la vez de la misma mesa dejan una sola cuenta`() = runBlocking<Unit> {
-        val abrir = AbrirCuentaMesa(tx, catalogo, cuentas, RelojDelSistema(), IdsAleatorios(), Ejemplos.ACTOR)
+        val abrir = AbrirCuentaMesa(tx, catalogo, cuentas, RelojDelSistema(), IdsAleatorios(), QuienOpera { Ejemplos.ACTOR })
 
         val resultados = withContext(Dispatchers.Default) {
             (1..10).map { async { runCatching { abrir(Ejemplos.I1.id, 2) } } }.awaitAll()

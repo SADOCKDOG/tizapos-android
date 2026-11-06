@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data
 
+import es.laterraza.tpv.application.personal.QuienOpera
 import android.app.Application
 import es.laterraza.tpv.application.FakeIds
 import es.laterraza.tpv.application.FakeReloj
@@ -63,7 +64,7 @@ class EmisorEnVentasTest {
         turnos.abrir(
             Turno("turno-1", jornadaDe(reloj.ts, leerHora(null), RelojDelSistema.ZONA_BAR), reloj.ts, Ejemplos.ACTOR.empleadoId, Cents.ZERO, null, null, null),
         )
-        val cobrar = CobrarEnEfectivo(RoomTransaccion(db), cuentas, ventas, emisores, RoomPrintJobRepository(db), RoomPrinterRepository(db), RoomAjustesRepository(db), exigir, reloj, FakeIds(), Ejemplos.ACTOR)
+        val cobrar = CobrarEnEfectivo(RoomTransaccion(db), cuentas, ventas, emisores, RoomPrintJobRepository(db), RoomPrinterRepository(db), RoomAjustesRepository(db), exigir, reloj, FakeIds(), QuienOpera { Ejemplos.ACTOR })
         val mesa = Mesa("m-e1", Ejemplos.INTERIOR.id, "E1", 4, 50)
         RoomGestionSalaRepository(db).insertarMesa(mesa)
 

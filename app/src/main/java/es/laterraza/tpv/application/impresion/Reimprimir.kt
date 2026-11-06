@@ -9,7 +9,7 @@ import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.gestion.nuevoEvento
-import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
@@ -34,9 +34,10 @@ class Reimprimir @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     suspend operator fun invoke(ventaId: String): Boolean {
+        val actor = quien.actor()
         impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
         // Se mira antes de la transacción: si ya hay algún ticket de esta venta, esto es una copia.
         val tickets = trabajos.observarDe(ventaId).first().filter { it.tipo == TipoTrabajo.TICKET }

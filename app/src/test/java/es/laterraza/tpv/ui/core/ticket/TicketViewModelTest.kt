@@ -135,7 +135,7 @@ class TicketViewModelTest {
                 return bloque()
             }
         }
-        val caso = Reimprimir(lenta, e.ventas, e.impresoras, e.ajustes, e.trabajos, e.auditoria, e.reloj, e.ids, e.actor)
+        val caso = Reimprimir(lenta, e.ventas, e.impresoras, e.ajustes, e.trabajos, e.auditoria, e.reloj, e.ids, e.quien)
         val lento = TicketViewModel(e.ventas, e.emisores, e.trabajos, caso)
         lento.abrir(venta.id)
         lento.reimprimir()

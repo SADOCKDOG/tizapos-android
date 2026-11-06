@@ -8,6 +8,7 @@ import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.gestion.AutorizarEncargado
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cambio
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -55,24 +56,24 @@ class AnularLinea @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
     private val autorizar: AutorizarEncargado,
 ) {
     suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, motivoId: String, nota: String?, pin: String?,
         por: Actor? = null, encargado: String? = null,
     ): Cuenta {
         val motivo = catalogo.motivoObligatorio(motivoId)
-        val quien = por ?: actor
+        val actor = por ?: quien.actor()
         // Un encargado con sesión en el móvil autoriza él mismo (spec de la entrega 3, §3.2).
         val autorizadoPor = encargado ?: autorizar.siHay(pin, por)
         return editor.editar(cuentaId, version) { cuenta ->
             val ts = reloj.ahora()
             val antes = cuenta.linea(lineaId)
             exigirAutorizacion(pideEncargado(antes), autorizadoPor)
-            val cambio = cuenta.anularLinea(lineaId, motivo, nota, ts, quien, ids::nuevo)
+            val cambio = cuenta.anularLinea(lineaId, motivo, nota, ts, actor, ids::nuevo)
             auditoria.registrar(
                 evento(
-                    ids, ts, quien, TipoEvento.LINEA_ANULADA, cuenta.id, motivo.id,
+                    ids, ts, actor, TipoEvento.LINEA_ANULADA, cuenta.id, motivo.id,
                     mapOf(
                         "lineaId" to antes.id,
                         "producto" to "${antes.nombre} (${antes.nombreFormato})",
@@ -95,13 +96,13 @@ class Invitar @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
     private val autorizar: AutorizarEncargado,
 ) {
     suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, motivo: String, pin: String?,
         por: Actor? = null, encargado: String? = null,
     ): Cuenta {
-        val quien = por ?: actor
+        val actor = por ?: quien.actor()
         // Un encargado con sesión en el móvil autoriza él mismo (spec de la entrega 3, §3.2).
         val autorizadoPor = encargado ?: autorizar.siHay(pin, por)
         return editor.editar(cuentaId, version) { cuenta ->
@@ -110,7 +111,7 @@ class Invitar @Inject constructor(
             val invitada = cuenta.invitar(lineaId, motivo)
             auditoria.registrar(
                 evento(
-                    ids, reloj.ahora(), quien, TipoEvento.INVITACION, cuenta.id,
+                    ids, reloj.ahora(), actor, TipoEvento.INVITACION, cuenta.id,
                     invitada.linea(lineaId).motivoInvitacion,
                     mapOf(
                         "lineaId" to antes.id,
@@ -131,23 +132,23 @@ class AnularCuenta @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
     private val autorizar: AutorizarEncargado,
 ) {
     suspend operator fun invoke(cuentaId: String, version: Long, motivoId: String, nota: String?, pin: String?,
         por: Actor? = null, encargado: String? = null,
     ): Cuenta {
         val motivo = catalogo.motivoObligatorio(motivoId)
-        val quien = por ?: actor
+        val actor = por ?: quien.actor()
         // Un encargado con sesión en el móvil autoriza él mismo (spec de la entrega 3, §3.2).
         val autorizadoPor = encargado ?: autorizar.siHay(pin, por)
         return editor.editar(cuentaId, version) { cuenta ->
             exigirAutorizacion(cuenta.anularPideEncargado(), autorizadoPor)
             val ts = reloj.ahora()
-            val cambio = cuenta.anular(motivo, nota, ts, quien, ids::nuevo)
+            val cambio = cuenta.anular(motivo, nota, ts, actor, ids::nuevo)
             auditoria.registrar(
                 evento(
-                    ids, ts, quien, TipoEvento.CUENTA_ANULADA, cuenta.id, motivo.id,
+                    ids, ts, actor, TipoEvento.CUENTA_ANULADA, cuenta.id, motivo.id,
                     mapOf(
                         "totalCents" to cuenta.total().value.toString(),
                         "lineas" to cuenta.lineasVivas.size.toString(),

@@ -403,7 +403,7 @@ class CasosCajaTest {
         e.configurarCaja()
         e.abrirTurno(Cents.ZERO, null)
         val v = Vigilada()
-        PedirInformeX(v.tx, e.autorizar, e.exigirTurno, v.trabajos, e.impresoras, e.ajustes, v.auditoria, e.reloj, e.ids, e.actor)(PIN)
+        PedirInformeX(v.tx, e.autorizar, e.exigirTurno, v.trabajos, e.impresoras, e.ajustes, v.auditoria, e.reloj, e.ids, e.quien)(PIN)
         assertEquals(listOf("trabajo" to true, "registro" to true), v.escrituras)
     }
 
@@ -414,7 +414,7 @@ class CasosCajaTest {
         e.cerrarTurno(PIN, Recuento.deTotal(Cents.ZERO), null, null)
         e.trabajos.actualizar(e.trabajos.flujo.value.single { it.tipo == TipoTrabajo.CIERRE }.impreso("imp-caja", e.reloj.ts))
         val v = Vigilada()
-        ReimprimirCierre(v.tx, v.trabajos, e.impresoras, e.ajustes, v.auditoria, e.turnos, e.reloj, e.ids, e.actor)(turno.id)
+        ReimprimirCierre(v.tx, v.trabajos, e.impresoras, e.ajustes, v.auditoria, e.turnos, e.reloj, e.ids, e.quien)(turno.id)
         assertEquals(listOf("trabajo" to true, "registro" to true), v.escrituras)
     }
 

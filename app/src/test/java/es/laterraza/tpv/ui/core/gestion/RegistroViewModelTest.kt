@@ -118,6 +118,28 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `la entrada, el cambio de persona y la salida de la tablet se leen con el nombre`() = runTest {
+        e.almacenPin.pin = "4321"
+        e.sesion.abrir()
+        val paco = e.personal.alta("Paco", "1234", "1234")
+        e.sesionTablet.entrar(paco, "1234")
+        e.reloj.ts += 1_000
+        e.sesionTablet.entrar("emp-encargado", "4321")
+        e.reloj.ts += 1_000
+        e.sesionTablet.salir()
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.filter { it.que.contains("tablet") }
+        assertEquals(
+            listOf("Salida de la tablet", "Salida de la tablet", "Entrada en la tablet", "Entrada en la tablet"),
+            l.map { it.que },
+        )
+        assertEquals(listOf("Encargado", "Paco", "Encargado", "Paco"), l.map { it.sobre })
+        assertEquals(listOf(null, "Cambio de persona", null, null), l.map { it.despues })
+        assertEquals("Paco", l[1].quien)
+    }
+
+    @Test
     fun `los eventos de formatos se leen en español`() {
         assertEquals("Formato nuevo", queEs(TipoEvento.NOMBRE_FORMATO_CREADO))
         assertEquals("Formato cambiado", queEs(TipoEvento.NOMBRE_FORMATO_CAMBIADO))

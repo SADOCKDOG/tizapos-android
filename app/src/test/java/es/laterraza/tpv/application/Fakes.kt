@@ -52,10 +52,13 @@ import es.laterraza.tpv.application.personal.BajaEmpleado
 import es.laterraza.tpv.application.personal.CambiarPinEmpleado
 import es.laterraza.tpv.application.personal.CasosPersonal
 import es.laterraza.tpv.application.personal.CodificadorPin
+import es.laterraza.tpv.application.personal.ComprobarPinEmpleado
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
 import es.laterraza.tpv.application.personal.DispositivosRepository
 import es.laterraza.tpv.application.personal.EmpleadosRepository
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.application.personal.RecuperarEmpleado
+import es.laterraza.tpv.application.personal.SesionTablet
 import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.domain.personal.RolEmpleado
@@ -604,8 +607,11 @@ class FakeSecretos : Secretos {
     override fun codigoCorto() = "K7M4Q2XP"
 }
 
-/** Todos los casos de uso cableados con los fakes, como lo hará Hilt con Room. */
-class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
+/**
+ * Todos los casos de uso cableados con los fakes, como lo hará Hilt con Room. [quien] es quien opera en la
+ * tablet: el encargado, como hacía el actor fijo; una prueba puede pasar otro (o uno sin nadie identificado).
+ */
+class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpera = QuienOpera { Ejemplos.ACTOR }) {
     val tx = FakeTransaccion()
     val reloj = FakeReloj()
     val ids = FakeIds()
@@ -632,37 +638,39 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
     val impresoras = FakeImpresoras()
 
-    val abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)
-    val abrirBarra = AbrirCuentaBarra(catalogo, cuentas, reloj, ids, actor)
+    val abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, quien)
+    val abrirBarra = AbrirCuentaBarra(catalogo, cuentas, reloj, ids, quien)
     val disponibles = Disponibles(catalogo, calendario, agotados, reloj, zona)
     val marcarAgotado = MarcarAgotado(tx, agotados, ajustes, sesion, auditoria, reloj, ids, zona)
     val quitarAgotado = QuitarAgotado(tx, agotados, ajustes, sesion, auditoria, reloj, ids)
-    val anadir = AnadirLinea(editor, catalogo, disponibles, auditoria, reloj, ids, actor)
+    val anadir = AnadirLinea(editor, catalogo, disponibles, auditoria, reloj, ids, quien)
     val anotar = AnotarLinea(editor)
-    val cambiarCantidad = CambiarCantidad(editor, catalogo, disponibles, auditoria, reloj, ids, actor)
-    val enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)
+    val cambiarCantidad = CambiarCantidad(editor, catalogo, disponibles, auditoria, reloj, ids, quien)
+    val enviar = EnviarComanda(editor, catalogo, reloj, ids, quien)
     val enviarDesdeComandera = EnviarDesdeComandera(tx, cuentas, catalogo, disponibles, trabajos, auditoria, reloj, ids)
-    val marchar = MarcharPase(editor, reloj, ids, actor)
+    val marchar = MarcharPase(editor, reloj, ids, quien)
     val servir = MarcarServida(editor)
-    val precuenta = PedirPrecuenta(editor, impresoras, ajustes, trabajos, reloj, ids, actor)
+    val precuenta = PedirPrecuenta(editor, impresoras, ajustes, trabajos, reloj, ids, quien)
     val autorizar = AutorizarEncargado(almacenPin, sesion, auditoria, reloj, ids)
-    val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
-    val invitar = Invitar(editor, auditoria, reloj, ids, actor, autorizar)
-    val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
+    val comprobarPin = ComprobarPinEmpleado(empleados, codificadorPin, autorizar, sesionesLan, auditoria, reloj, ids)
+    val sesionTablet = SesionTablet(comprobarPin, sesion, auditoria, reloj, ids, actor)
+    val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, autorizar)
+    val invitar = Invitar(editor, auditoria, reloj, ids, quien, autorizar)
+    val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, quien, autorizar)
     val emisores = FakeEmisores()
     val exigirTurno = ExigirTurno(turnos, ajustes, reloj, zona)
-    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, exigirTurno, reloj, ids, actor)
+    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, exigirTurno, reloj, ids, quien)
     val salud = SaludImpresoras()
-    val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, salud, auditoria, autorizar, exigirTurno, reloj, ids, actor)
-    val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, actor)
-    val registrarMovimiento = RegistrarMovimiento(tx, turnos, exigirTurno, autorizar, trabajos, impresoras, ajustes, auditoria, reloj, ids, actor)
-    val pedirInformeX = PedirInformeX(tx, autorizar, exigirTurno, trabajos, impresoras, ajustes, auditoria, reloj, ids, actor)
+    val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, salud, auditoria, autorizar, exigirTurno, reloj, ids, quien)
+    val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, quien)
+    val registrarMovimiento = RegistrarMovimiento(tx, turnos, exigirTurno, autorizar, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
+    val pedirInformeX = PedirInformeX(tx, autorizar, exigirTurno, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
     val prepararCierre = PrepararCierre(turnos, ventas, cuentas)
-    val cerrarTurno = CerrarTurno(tx, turnos, ventas, autorizar, trabajos, impresoras, ajustes, auditoria, catalogo, cuentas, emisores, reloj, zona, ids, actor)
-    val reimprimirCierre = ReimprimirCierre(tx, trabajos, impresoras, ajustes, auditoria, turnos, reloj, ids, actor)
+    val cerrarTurno = CerrarTurno(tx, turnos, ventas, autorizar, trabajos, impresoras, ajustes, auditoria, catalogo, cuentas, emisores, reloj, zona, ids, quien)
+    val reimprimirCierre = ReimprimirCierre(tx, trabajos, impresoras, ajustes, auditoria, turnos, reloj, ids, quien)
     val observarCaja = ObservarCaja(turnos, ajustes, reloj, zona)
     val cambiarAjustesCaja = CambiarAjustesCaja(tx, ajustes, sesion, auditoria, reloj, ids)
-    val reimprimir = Reimprimir(tx, ventas, impresoras, ajustes, trabajos, auditoria, reloj, ids, actor)
+    val reimprimir = Reimprimir(tx, ventas, impresoras, ajustes, trabajos, auditoria, reloj, ids, quien)
     val sinImprimir = ConsultarSinImprimir(trabajos, impresoras, catalogo, ajustes, cuentas, ventas, reloj)
     val reimprimirFallido = ReimprimirFallido(tx, trabajos, sinImprimir, reloj)
     val impresion = FakePrinterPort()
@@ -671,7 +679,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo()) {
         ConsultarEmpleados(empleados),
         AltaEmpleado(tx, empleados, codificadorPin, sesion, auditoria, reloj, FakeIds("emp")),
         CambiarPinEmpleado(tx, empleados, codificadorPin, sesion, auditoria, reloj, ids),
-        BajaEmpleado(tx, empleados, sesion, auditoria, reloj, ids),
+        BajaEmpleado(tx, empleados, sesion, sesionTablet, auditoria, reloj, ids),
         RecuperarEmpleado(tx, empleados, sesion, auditoria, reloj, ids),
     )
 

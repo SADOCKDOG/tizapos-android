@@ -10,8 +10,8 @@ import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.ExigirTurno
 import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.caja.ErrorCaja
-import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
@@ -39,9 +39,10 @@ class AbrirCajon @Inject constructor(
     private val exigir: ExigirTurno,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     suspend operator fun invoke(pin: String, motivo: String): String {
+        val actor = quien.actor()
         // Antes que nada y antes del PIN: sin motivo o sin caja abierta no se abre el cajón ni se gasta un intento.
         val motivoLimpio = motivo.trim().takeIf { it.isNotEmpty() } ?: throw ErrorCaja.MotivoNecesario()
         val turno = exigir()

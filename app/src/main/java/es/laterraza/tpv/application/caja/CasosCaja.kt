@@ -18,6 +18,7 @@ import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.impresion.SIN_IMPRESORA_CAJA
 import es.laterraza.tpv.application.impresion.impresoraDeCaja
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.caja.Arqueo
 import es.laterraza.tpv.domain.caja.Cierre
 import es.laterraza.tpv.domain.caja.ErrorCaja
@@ -32,7 +33,6 @@ import es.laterraza.tpv.domain.caja.arqueoDe
 import es.laterraza.tpv.domain.caja.jornadaDe
 import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.domain.caja.resumir
-import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
@@ -99,13 +99,14 @@ class AbrirTurno @Inject constructor(
     private val reloj: Clock,
     private val zona: ZoneId,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     /**
      * [contado] es lo que hay en la caja. Si hay fondo fijo y no coincide, hace falta [motivo].
      * Solo hay un turno abierto a la vez, aunque el abierto sea de otra jornada.
      */
     suspend operator fun invoke(contado: Cents, motivo: String?): Turno = tx.ejecutar {
+        val actor = quien.actor()
         if (contado.value < 0) throw ErrorCaja.ImporteNoValido()
         if (turnos.abierto() != null) throw ErrorCaja.YaAbierta()
         val ts = reloj.ahora()
@@ -150,9 +151,10 @@ class RegistrarMovimiento @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     suspend operator fun invoke(motivo: MotivoMovimiento, importe: Cents, nota: String?, pin: String?): Movimiento {
+        val actor = quien.actor()
         if (!importe.isPositive()) throw ErrorCaja.ImporteNoValido()
         val notaLimpia = nota?.trim()?.takeIf { it.isNotEmpty() }
         if (motivo.pideNota && notaLimpia == null) throw ErrorCaja.NotaNecesaria()
@@ -200,9 +202,10 @@ class PedirInformeX @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     suspend operator fun invoke(pin: String) {
+        val actor = quien.actor()
         val turno = exigir()
         impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
         val autorizadoPor = autorizar(pin)
@@ -311,9 +314,10 @@ class CerrarTurno @Inject constructor(
     private val reloj: Clock,
     private val zona: ZoneId,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     suspend operator fun invoke(pin: String, recuento: Recuento, motivo: MotivoDescuadre?, nota: String?): Turno {
+        val actor = quien.actor()
         // Sin turno abierto no se gasta un intento de PIN.
         if (turnos.abierto() == null) throw ErrorCaja.CajaCerrada()
         val autorizadoPor = autorizar(pin)
@@ -373,9 +377,10 @@ class ReimprimirCierre @Inject constructor(
     private val turnos: TurnosRepository,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     suspend operator fun invoke(turnoId: String): Boolean {
+        val actor = quien.actor()
         val turno = turnos.turno(turnoId)?.takeIf { it.cerrado != null } ?: throw ErrorCuenta.NoEncontrado("el cierre")
         impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
         val cierres = trabajos.observarDe(turnoId).first().filter { it.tipo == TipoTrabajo.CIERRE }

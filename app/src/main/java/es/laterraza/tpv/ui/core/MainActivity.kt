@@ -160,9 +160,10 @@ class MainActivity : ComponentActivity() {
         val arranque by produceState<Arranque>(Arranque.Esperando) {
             value = try {
                 app.datosListos.await()
-                Arranque.Listo(
-                    EntryPointAccessors.fromApplication(applicationContext, DependenciasCore::class.java).casos(),
-                )
+                val casos = EntryPointAccessors.fromApplication(applicationContext, DependenciasCore::class.java).casos()
+                // PROVISIONAL hasta la tarea 4 («¿Quién eres?»): la tablet entra sola como encargado.
+                casos.sesionTablet.entrarComoEncargadoAlArrancar()
+                Arranque.Listo(casos)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

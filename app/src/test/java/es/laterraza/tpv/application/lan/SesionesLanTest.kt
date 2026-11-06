@@ -14,7 +14,7 @@ class SesionesLanTest {
 
     private val e = Escenario().also { it.sesion.abrir() }
     private val autenticar = AutenticarDispositivo(e.dispositivos, e.reloj)
-    private val abrir = AbrirSesionEmpleado(e.empleados, e.codificadorPin, e.autorizar, e.sesionesLan, e.secretos, e.auditoria, e.reloj, e.ids)
+    private val abrir = AbrirSesionEmpleado(e.comprobarPin, e.sesionesLan, e.secretos, e.reloj)
     private val validar = ValidarSesion(e.sesionesLan, e.empleados, e.reloj)
     private val cerrar = CerrarSesionEmpleado(e.sesionesLan)
 

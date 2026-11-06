@@ -73,22 +73,30 @@ class CambiarPinEmpleado @Inject constructor(
     }
 }
 
-/** Nunca se borra: lo que hizo sigue firmado con su id. Sus sesiones caen en la siguiente petición. */
+/**
+ * Nunca se borra: lo que hizo sigue firmado con su id. Sus sesiones del móvil caen en la siguiente
+ * petición; la de la tablet, en el momento.
+ */
 class BajaEmpleado @Inject constructor(
     private val tx: Transaccion,
     private val empleados: EmpleadosRepository,
     private val sesion: SesionEncargado,
+    private val tablet: SesionTablet,
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(id: String): Unit = tx.ejecutar {
-        exigirEncargado(sesion, QUE)
-        if (id == SesionEncargado.ENCARGADO_ID) throw ErrorCuenta.TransicionInvalida("El encargado no se puede dar de baja")
-        val e = empleados.empleado(id)?.takeIf { it.visible() } ?: throw ErrorCuenta.NoEncontrado("ese empleado")
-        if (!e.activo) return@ejecutar
-        empleados.actualizar(e.copy(activo = false))
-        auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.EMPLEADO_BAJA, TipoEntidad.EMPLEADO, id, mapOf("nombre" to e.nombre)))
+    suspend operator fun invoke(id: String) {
+        tx.ejecutar {
+            exigirEncargado(sesion, QUE)
+            if (id == SesionEncargado.ENCARGADO_ID) throw ErrorCuenta.TransicionInvalida("El encargado no se puede dar de baja")
+            val e = empleados.empleado(id)?.takeIf { it.visible() } ?: throw ErrorCuenta.NoEncontrado("ese empleado")
+            if (!e.activo) return@ejecutar
+            empleados.actualizar(e.copy(activo = false))
+            auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.EMPLEADO_BAJA, TipoEntidad.EMPLEADO, id, mapOf("nombre" to e.nombre)))
+        }
+        // Tras la transacción: si no llega a guardarse la baja, sigue dentro.
+        tablet.expulsar(id)
     }
 }
 

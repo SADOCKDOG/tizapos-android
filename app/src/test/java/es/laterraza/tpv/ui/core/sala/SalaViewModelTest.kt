@@ -107,7 +107,7 @@ class SalaViewModelTest {
                 e.catalogo, e.cuentas,
                 AbrirCuentaMesa(e.tx, e.catalogo, object : OrderRepository by e.cuentas {
                     override suspend fun insertar(cuenta: Cuenta) = throw IllegalStateException("disco lleno")
-                }, e.reloj, e.ids, e.actor),
+                }, e.reloj, e.ids, e.quien),
                 e.abrirBarra,
             ),
             ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos),
@@ -184,7 +184,7 @@ class SalaViewModelTest {
                 return bloque()
             }
         }
-        val abrir = AbrirCajon(lenta, e.impresoras, e.ajustes, e.trabajos, e.salud, e.auditoria, e.autorizar, e.exigirTurno, e.reloj, e.ids, e.actor)
+        val abrir = AbrirCajon(lenta, e.impresoras, e.ajustes, e.trabajos, e.salud, e.auditoria, e.autorizar, e.exigirTurno, e.reloj, e.ids, e.quien)
         val lento = SalaViewModel(PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra), ExtrasCaja(ConsultarEmisor(e.emisores), abrir, e.trabajos))
         lento.abrirCajon("1234", "Cambio") {}
         assertTrue(lento.abriendo.value)

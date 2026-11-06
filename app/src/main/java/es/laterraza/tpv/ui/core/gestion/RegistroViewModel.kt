@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.personal.MotivoSalidaTablet
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.TipoMovimiento
 import es.laterraza.tpv.domain.caja.numeroZ
@@ -87,6 +88,8 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.INFORME_X -> "Informe X"
     TipoEvento.CAJA_CERRADA -> "Caja cerrada"
     TipoEvento.CIERRE_REIMPRESO -> "Cierre reimpreso"
+    TipoEvento.TABLET_ENTRADA -> "Entrada en la tablet"
+    TipoEvento.TABLET_SALIDA -> "Salida de la tablet"
     else -> tipo
 }
 
@@ -200,7 +203,16 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             TipoEvento.EMPLEADO_CREADO, TipoEvento.EMPLEADO_PIN_CAMBIADO, TipoEvento.EMPLEADO_BAJA,
             TipoEvento.EMPLEADO_RECUPERADO, TipoEvento.EMPLEADO_PIN_FALLIDO,
             TipoEvento.DISPOSITIVO_EMPAREJADO, TipoEvento.DISPOSITIVO_CAMBIADO, TipoEvento.DISPOSITIVO_REVOCADO,
-            TipoEvento.EMPAREJAMIENTO_RECHAZADO -> sobre = d["nombre"]
+            TipoEvento.EMPAREJAMIENTO_RECHAZADO, TipoEvento.TABLET_ENTRADA -> sobre = d["nombre"]
+            TipoEvento.TABLET_SALIDA -> {
+                sobre = d["nombre"]
+                despues = when (d["motivo"]) {
+                    MotivoSalidaTablet.CAMBIO -> "Cambio de persona"
+                    MotivoSalidaTablet.INACTIVIDAD -> "Sin uso"
+                    MotivoSalidaTablet.BAJA -> "Dado de baja"
+                    else -> null
+                }
+            }
             TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO -> {
                 d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }
             }
