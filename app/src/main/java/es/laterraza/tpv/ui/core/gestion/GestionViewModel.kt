@@ -11,6 +11,7 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.GestionSalaRepository
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.gestion.CambiarAjustesCaja
 import es.laterraza.tpv.application.gestion.CambiarCierreGestion
 import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
@@ -127,6 +128,7 @@ class CasosGestion @Inject constructor(
     val elegirImpresorasPuesto: ElegirImpresorasPuesto,
     val empleados: EmpleadosRepository,
     val dispositivos: DispositivosRepository,
+    val cambiarAjustesCaja: CambiarAjustesCaja,
 )
 
 /** Un desfase pequeño entre la tablet y la última venta es normal; solo se avisa por encima de esto. */

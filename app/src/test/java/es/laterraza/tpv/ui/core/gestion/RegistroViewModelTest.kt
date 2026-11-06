@@ -19,6 +19,12 @@ import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.resumen
 import es.laterraza.tpv.data.seed.DatosDeReferencia
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.caja.MotivoDescuadre
+import es.laterraza.tpv.domain.caja.MotivoMovimiento
+import es.laterraza.tpv.domain.caja.Recuento
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.domain.personal.RolEmpleado
@@ -284,5 +290,60 @@ class RegistroViewModelTest {
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         assertEquals("Paco · xiaomi", vm.lineas.value.first().quien)
+    }
+
+    @Test
+    fun `los ajustes de la caja salen con su nombre y el fondo en euros`() = runTest {
+        e.sesion.abrir()
+        e.ajustes.guardar(Ajuste.FONDO_FIJO_CENTS, "10000")
+        e.cambiarAjustesCaja.fondoFijo(Cents.of(150, 50))
+        e.reloj.ts += 60_000
+        e.cambiarAjustesCaja.inicioJornada(java.time.LocalTime.of(5, 30))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val inicio = vm.lineas.value[0]
+        assertEquals("Ajuste cambiado", inicio.que)
+        assertEquals("Inicio de jornada", inicio.sobre)
+        assertEquals("06:00", inicio.antes)
+        assertEquals("05:30", inicio.despues)
+        val fondo = vm.lineas.value[1]
+        assertEquals("Fondo fijo", fondo.sobre)
+        assertEquals("100,00 €", fondo.antes)
+        assertEquals("150,50 €", fondo.despues)
+    }
+
+    @Test
+    fun `cada acción de la caja tiene su texto y el cierre muestra el Z y el descuadre`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.configurarCaja()
+        val turno = e.abrirTurno(Cents.of(100), null)
+        e.reloj.ts += 60_000
+        e.registrarMovimiento(MotivoMovimiento.CAMBIO, Cents.of(5), null, null)
+        e.reloj.ts += 60_000
+        e.registrarMovimiento(MotivoMovimiento.PAGO_PROVEEDOR, Cents.of(3), null, "1234")
+        e.reloj.ts += 60_000
+        e.pedirInformeX("1234")
+        e.reloj.ts += 60_000
+        e.cerrarTurno("1234", Recuento.deTotal(Cents.of(100)), MotivoDescuadre.ERROR_AL_CONTAR, null)
+        e.trabajos.actualizar(e.trabajos.flujo.value.last { it.tipo == TipoTrabajo.CIERRE }.impreso("imp-caja", e.reloj.ts))
+        e.reloj.ts += 60_000
+        e.reimprimirCierre(turno.id)
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(
+            listOf("Cierre reimpreso", "Caja cerrada", "Informe X", "Movimiento de caja", "Movimiento de caja", "Caja abierta"),
+            l.map { it.que },
+        )
+        assertEquals("Z-0001", l[0].sobre)
+        assertEquals("Z-0001", l[1].sobre)
+        assertEquals("Faltan 2,00 €", l[1].despues)
+        assertEquals("Encargado · Autorizó: encargado", l[1].quien)
+        assertEquals("Salida · Pago a proveedor", l[3].sobre)
+        assertEquals("3,00 €", l[3].despues)
+        assertEquals("Entrada · Cambio", l[4].sobre)
+        assertEquals("5,00 €", l[4].despues)
+        assertEquals("Fondo 100,00 €", l[5].sobre)
     }
 }

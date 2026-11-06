@@ -64,6 +64,7 @@ import es.laterraza.tpv.application.pantalla.PuertoSalaLocal
 import es.laterraza.tpv.application.pantalla.CasosCuenta
 import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+import es.laterraza.tpv.ui.core.gestion.CajaGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.CalendarioViewModel
 import es.laterraza.tpv.ui.core.gestion.CartaGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.DispositivosGestionViewModel
@@ -266,7 +267,7 @@ class MainActivity : ComponentActivity() {
         val caja = remember { vistaModelo { CajaViewModel(casos.caja) } }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
         val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores, casos.trabajos, casos.reimprimir) } }
-        val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir, casos.sinImprimir, casos.reimprimirFallido) } }
+        val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir, casos.sinImprimir, casos.reimprimirFallido, casos.turnos, casos.reimprimirCierre) } }
         val impresion = remember {
             vistaModelo {
                 AvisosImpresionViewModel(
@@ -284,6 +285,7 @@ class MainActivity : ComponentActivity() {
         val impresorasGestion = remember { vistaModelo { ImpresorasGestionViewModel(casos.gestion) } }
         val personalGestion = remember { vistaModelo { PersonalGestionViewModel(casos.personal) } }
         val dispositivosGestion = remember { vistaModelo { DispositivosGestionViewModel(casos.dispositivos) } }
+        val cajaGestion = remember { vistaModelo { CajaGestionViewModel(casos.gestion) } }
         val zona = RelojDelSistema.ZONA_BAR
 
         val destino by navegacion.actual.collectAsStateWithLifecycle()
@@ -332,7 +334,7 @@ class MainActivity : ComponentActivity() {
                 alVolver = navegacion::volver,
                 alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
             )
-            is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
+            is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
             is Destino.Cuenta -> CuentaPantalla(
                 vm = cuenta,
                 impresion = impresion,

@@ -247,6 +247,11 @@ class FakeTurnos : TurnosRepository {
     }
 
     override suspend fun resumenGuardado(turnoId: String): String? = guardados.value.firstOrNull { it.turno.id == turnoId }?.resumenJson
+
+    /** Deja un Z cuyo contenido no se puede leer, para probar que la pantalla no se rompe. */
+    fun guardarResumenRoto(turnoId: String) {
+        guardados.value = guardados.value.map { if (it.turno.id == turnoId) it.copy(resumenJson = "{no es un resumen") else it }
+    }
 }
 
 class FakeEmisores : EmisorRepository {
