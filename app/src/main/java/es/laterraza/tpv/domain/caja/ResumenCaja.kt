@@ -41,6 +41,8 @@ data class ResumenCaja(
     val aperturasCajon: List<Pair<Long, String>>,
     val movimientos: List<Movimiento>,
     val arqueo: Arqueo,
+    /** Datos fiscales vigentes al cerrar, para que el Z reimpreso lleve la misma cabecera. Null en el informe X y en Z antiguos. */
+    val emisorId: String? = null,
 )
 
 private fun textoDePago(m: MetodoPago) = when (m) {

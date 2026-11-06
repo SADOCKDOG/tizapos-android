@@ -20,10 +20,10 @@ import es.laterraza.tpv.domain.caja.MotivoDescuadre
 import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.caja.Turno
+import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.impresion.fila
 import es.laterraza.tpv.domain.impresion.lineas
 import es.laterraza.tpv.domain.impresion.maquetaResumen
-import kotlinx.serialization.json.Json
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.TipoComanda
@@ -53,6 +53,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -430,10 +431,18 @@ class ColaImpresionTest {
         return e.cerrarTurno(pin, Recuento.deTotal(Cents.of(1)), MotivoDescuadre.ERROR_AL_CONTAR, null)
     }
 
-    private fun zEsperado(turno: Turno, json: String, copia: Boolean = false) =
+    private fun zEsperado(turno: Turno, json: String, copia: Boolean = false, emisor: Emisor? = Ejemplos.EMISOR) =
         maquetaResumen(
-            Json.decodeFromString(ResumenCaja.serializer(), json), turno.cerrado, Ejemplos.EMISOR, madrid, 48, copia, ::nombreParaPapel,
+            Json.decodeFromString(ResumenCaja.serializer(), json), turno.cerrado, emisor, madrid, 48, copia, ::nombreParaPapel,
         )
+
+    /** Unos datos fiscales nuevos, más recientes que los de [Ejemplos.EMISOR]: pasan a ser los vigentes. */
+    private suspend fun cambiarEmisor(): Emisor {
+        val nuevo = Ejemplos.EMISOR.copy(id = "emisor-2", nombreComercial = "Otro Bar", titular = "Luis Gil Ruiz", nif = "87654321X", ts = Ejemplos.T0 + 1)
+        e.emisores.insertar(nuevo)
+        assertEquals(nuevo, e.emisores.vigente())
+        return nuevo
+    }
 
     @Test
     fun `el cierre sale por la caja maquetado con el Z guardado`() = runTest {
@@ -454,6 +463,8 @@ class ColaImpresionTest {
         conImpresoras(caja, cocina)
         val turno = turnoCerrado()
         val json = e.turnos.resumenGuardado(turno.id)!!
+        // Ni los datos fiscales que cambian después del cierre: la cabecera es la del cierre.
+        val nuevo = cambiarEmisor()
         // Una venta que aparece después en el turno no debe cambiar el Z ya guardado.
         val tardia = e.ventas.ventas.values.single().let { it.copy(id = "venta-tarde", numero = 99, ts = it.ts + 1) }
         e.ventas.registrar(tardia)
@@ -465,6 +476,7 @@ class ColaImpresionTest {
         assertEquals(zEsperado(turno, json), original)
         assertEquals(zEsperado(turno, json, copia = true), copia)
         assertEquals(original.bloques, copia.bloques.drop(2))
+        assertNotEquals(zEsperado(turno, json, emisor = nuevo), original)
         assertTrue(original.lineas(48).any { it.startsWith("Tickets") && it.endsWith("1") })
     }
 
@@ -541,6 +553,59 @@ class ColaImpresionTest {
         assertTrue(t.any { it.trim() == "INFORME X" })
         assertTrue(t.contains(fila("Primero", venta.ticket, 48)))
         assertFalse(t.contains("Arqueo"))
+    }
+
+    @Test
+    fun `un Z con un emisor que ya no existe o sin emisor usa el vigente`() = runTest {
+        conImpresoras(caja, cocina)
+        val turno = turnoCerrado()
+        val nuevo = cambiarEmisor()
+        val json = e.turnos.resumenGuardado(turno.id)!!
+        val huerfano = Json.encodeToString(
+            ResumenCaja.serializer(), Json.decodeFromString(ResumenCaja.serializer(), json).copy(emisorId = "emisor-borrado"),
+        )
+        val antiguo = Json.encodeToString(
+            ResumenCaja.serializer(), Json.decodeFromString(ResumenCaja.serializer(), json).copy(emisorId = null),
+        )
+        for ((id, guardado) in listOf("pj-1" to huerfano, "pj-2" to antiguo)) {
+            val repo = object : TurnosRepository by e.turnos {
+                override suspend fun resumenGuardado(turnoId: String): String? = guardado
+            }
+            val job = lanzar(cola(turnos = repo))
+            encolarCaja(id, TipoTrabajo.CIERRE, turno.id)
+            runCurrent()
+            assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo(id).estado)
+            assertEquals(zEsperado(turno, guardado, emisor = nuevo), codificador.documentos.last())
+            job.cancel()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `el cierre guarda el emisor vigente al cerrar`() = runTest {
+        val turno = turnoCerrado()
+        val resumen = Json.decodeFromString(ResumenCaja.serializer(), e.turnos.resumenGuardado(turno.id)!!)
+        assertEquals(Ejemplos.EMISOR.id, resumen.emisorId)
+    }
+
+    @Test
+    fun `si leer la base falla al calcular el informe X se reintenta y no queda fallido`() = runTest {
+        conImpresoras(caja, cocina)
+        cobrarUnaCana()
+        val turno = e.turnos.abierto()!!
+        var fallos = 1
+        val repo = object : TurnosRepository by e.turnos {
+            override suspend fun movimientos(turnoId: String) =
+                if (fallos-- > 0) throw IllegalStateException("base bloqueada") else e.turnos.movimientos(turnoId)
+        }
+        arrancar(turnos = repo)
+        encolarCaja("pj-1", TipoTrabajo.INFORME_X, turno.id)
+        runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        assertTrue(puerto.envios.isEmpty())
+        advanceTimeBy(ESPERA_AVERIA_MS); runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(1, puerto.envios.size)
     }
 
     @Test

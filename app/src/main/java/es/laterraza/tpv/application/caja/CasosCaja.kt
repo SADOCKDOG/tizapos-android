@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CatalogRepository
+import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.OrderRepository
@@ -302,6 +303,7 @@ class CerrarTurno @Inject constructor(
     private val auditoria: AuditLog,
     private val catalogo: CatalogRepository,
     private val cuentas: OrderRepository,
+    private val emisores: EmisorRepository,
     private val reloj: Clock,
     private val zona: ZoneId,
     private val ids: IdGenerator,
@@ -327,6 +329,7 @@ class CerrarTurno @Inject constructor(
             }
             val numeroZ = turnos.siguienteNumeroZ()
             val resumen = calcularResumen(turno, ts, turnos, ventas, cuentas, catalogo, auditoria)
+                .copy(emisorId = emisores.vigente()?.id)
             check(resumen.arqueo == arqueo) { "El Z y el cierre cuentan cosas distintas" }
             val cierre = Cierre(ts, actor.empleadoId, recuento, esperado, descuadre, motivoFinal, notaLimpia, numeroZ)
             turnos.cerrar(turno.id, cierre, Json.encodeToString(ResumenCaja.serializer(), resumen))

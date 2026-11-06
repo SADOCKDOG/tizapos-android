@@ -370,9 +370,10 @@ class ColaImpresion @Inject constructor(
             TipoTrabajo.INFORME_X -> {
                 val turno = turnos.turno(t.origenId) ?: return noEncontrado(t, "No se encuentra el turno")
                 val emisor = emisores.vigente()
-                // A la hora de imprimir, con lo que lleva el turno hasta ahora; no se guarda.
+                // A la hora de imprimir, con lo que lleva el turno hasta ahora; no se guarda. Las lecturas van fuera de
+                // `maquetar`: un fallo de la base sube a `aguantando` y el trabajo se reintenta, no queda fallido.
+                val resumen = calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria)
                 maquetar(t) {
-                    val resumen = calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria)
                     maquetaResumen(resumen, null, emisor, zona, columnas, copia = false, quien = ::nombreParaPapel)
                 }
             }
@@ -385,7 +386,8 @@ class ColaImpresion @Inject constructor(
                 } catch (e: SerializationException) {
                     return noEncontrado(t, "El cierre guardado no se puede leer")
                 }
-                val emisor = emisores.vigente()
+                // La cabecera es la de cuando se cerró; si ese emisor ya no existe, la vigente.
+                val emisor = resumen.emisorId?.let { emisores.emisor(it) } ?: emisores.vigente()
                 maquetar(t) { maquetaResumen(resumen, cierre, emisor, zona, columnas, t.esCopia, ::nombreParaPapel) }
             }
             TipoTrabajo.PRUEBA -> noEncontrado(t, "Aún no se imprime")

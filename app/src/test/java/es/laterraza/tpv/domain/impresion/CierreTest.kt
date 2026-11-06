@@ -62,8 +62,10 @@ class CierreTest {
     private fun lineas(r: ResumenCaja, c: Cierre?, columnas: Int = 48, copia: Boolean = false) =
         maqueta(r, c, Ejemplos.EMISOR, madrid, columnas, copia).lineas(columnas)
 
-    /** Ningún bloque de texto pasa del papel; el doble ancho gasta dos columnas por carácter. */
+    /** Ninguna línea ya compuesta (centrada, con el doble ancho contado) pasa del papel. */
     private fun assertCabe(d: Documento, columnas: Int) {
+        d.lineas(columnas).forEach { assertTrue("«$it» ocupa ${it.length} de $columnas columnas", it.length <= columnas) }
+        // El doble ancho gasta dos columnas por carácter: `lineas` ya lo cuenta al centrar, pero el texto en sí debe caber.
         d.bloques.filterIsInstance<Bloque.Texto>().forEach {
             val ocupa = it.texto.length * if (it.estilo.dobleAncho) 2 else 1
             assertTrue("«${it.texto}» ocupa $ocupa de $columnas columnas", ocupa <= columnas)
@@ -197,6 +199,20 @@ class CierreTest {
             assertCabe(maqueta(r, null, Ejemplos.EMISOR, madrid, columnas), columnas)
             assertCabe(maqueta(r, c, null, madrid, columnas), columnas)
             assertTrue(lineas(r, c, columnas).any { it.contains("larguísimo") })
+        }
+    }
+
+    @Test
+    fun `un emisor con nombre y dirección muy largos también cabe, centrado`() {
+        val largo = "Restaurante Bar La Terraza del Puerto de la Ciudad Vieja"
+        val emisor = Ejemplos.EMISOR.copy(
+            nombreComercial = largo, titular = "Un titular con un nombre muy largo de verdad $largo",
+            direccion1 = "Calle de un nombre larguísimo $largo", direccion2 = "Sinespaciosenestadireccionquenocabe".repeat(3),
+        )
+        for (columnas in listOf(48, 33)) {
+            val d = maquetaResumen(resumen(), cierre(), emisor, madrid, columnas)
+            assertCabe(d, columnas)
+            assertTrue(d.lineas(columnas).any { it.contains("Terraza") })
         }
     }
 
