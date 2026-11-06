@@ -18,6 +18,8 @@ import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 fun PermisosPantalla(vm: GestionViewModel) {
     val permitido by vm.camarerosMarcanAgotado.collectAsState()
     val minutos by vm.minutosCierre.collectAsState()
+    val interruptores by vm.ajustesPermisos.collectAsState()
+    val minutosTablet by vm.minutosSesionTablet.collectAsState()
     val errores by vm.erroresPin.collectAsState()
     val cambiado by vm.pinCambiado.collectAsState()
     var cambiando by remember { mutableStateOf(false) }
@@ -34,6 +36,20 @@ fun PermisosPantalla(vm: GestionViewModel) {
                 FilterChip(selected = m == minutos, onClick = { vm.cambiarCierre(m) }, label = { Text("$m min") })
             }
             Text("sin uso")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Los camareros pueden cobrar", modifier = Modifier.weight(1f))
+            Switch(interruptores.camarerosCobran, vm::cambiarCamarerosCobran)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Los camareros pueden abrir el cajón sin cobrar", modifier = Modifier.weight(1f))
+            Switch(interruptores.camarerosAbrenCajon, vm::cambiarCamarerosAbrenCajon)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Cerrar la sesión de la tablet tras")
+            SesionEncargado.MINUTOS_POSIBLES.forEach { m ->
+                FilterChip(selected = m == minutosTablet, onClick = { vm.cambiarMinutosSesionTablet(m) }, label = { Text("$m min") })
+            }
         }
         Button(onClick = { vm.limpiarErroresPin(); cambiando = true }) { Text("Cambiar PIN") }
     }

@@ -99,4 +99,5 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     empleados = e.empleados,
     dispositivos = e.dispositivos,
     cambiarAjustesCaja = e.cambiarAjustesCaja,
+    cambiarAjustesPermisos = e.cambiarAjustesPermisos,
 )

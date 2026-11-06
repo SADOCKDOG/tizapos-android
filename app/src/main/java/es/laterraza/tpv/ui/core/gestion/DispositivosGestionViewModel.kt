@@ -24,6 +24,7 @@ import es.laterraza.tpv.domain.lan.CodigoEmparejamiento
 import es.laterraza.tpv.domain.lan.DatosQr
 import es.laterraza.tpv.domain.lan.huellaCorta
 import es.laterraza.tpv.domain.personal.Dispositivo
+import es.laterraza.tpv.domain.personal.ENCARGADO_ID
 import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import javax.inject.Inject
@@ -139,7 +140,7 @@ class DispositivosGestionViewModel(private val casos: CasosDispositivos) : Vista
         VistaDispositivos(d, emp, l.formulario, qr, sol, l.edicion, l.revocando, cargada = true, reparto = l.reparto)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaDispositivos())
 
-    private fun primerEmpleado(): String = estado.value.empleados.firstOrNull { it.activo }?.id ?: "emp-encargado"
+    private fun primerEmpleado(): String = estado.value.empleados.firstOrNull { it.activo }?.id ?: ENCARGADO_ID
 
     fun emparejar() = local.update { it.copy(formulario = FormularioEmparejar(empleadoId = primerEmpleado())) }
 
