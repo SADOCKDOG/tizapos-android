@@ -260,6 +260,15 @@ object Ajuste {
 
     /** Hora de inicio de la jornada de negocio (`HH:mm`); por defecto las 06:00. */
     const val INICIO_JORNADA = "business_day_start"
+
+    /** «Los camareros pueden cobrar»; valor ausente = sí. */
+    const val CAMAREROS_COBRAN = "waiters_can_charge"
+
+    /** «Los camareros pueden abrir el cajón sin cobrar»; valor ausente = sí. */
+    const val CAMAREROS_ABREN_CAJON = "waiters_can_open_drawer"
+
+    /** Minutos sin uso tras los que la tablet cierra la sesión; valor ausente = 10. */
+    const val MINUTOS_SESION_TABLET = "tablet_session_minutes"
 }
 
 data class FamiliaGestion(val familia: Familia, val activa: Boolean)
