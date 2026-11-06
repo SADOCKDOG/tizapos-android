@@ -191,6 +191,7 @@ class RegistrarMovimiento @Inject constructor(
 
 /** El informe X: lo mismo que el Z, a esta hora y sin arqueo ni cierre. No se guarda. */
 class PedirInformeX @Inject constructor(
+    private val tx: Transaccion,
     private val autorizar: AutorizarEncargado,
     private val exigir: ExigirTurno,
     private val trabajos: PrintJobRepository,
@@ -206,10 +207,13 @@ class PedirInformeX @Inject constructor(
         impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
         val autorizadoPor = autorizar(pin)
         val ts = reloj.ahora()
-        trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.INFORME_X, turno.id, ts, actor.empleadoId)))
-        auditoria.registrar(
-            nuevoEvento(ids, ts, actor, TipoEvento.INFORME_X, TipoEntidad.TURNO, turno.id, mapOf("autorizadoPor" to autorizadoPor)),
-        )
+        // El trabajo de impresión y el evento del Registro, juntos: no sale papel sin su entrada.
+        tx.ejecutar {
+            trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.INFORME_X, turno.id, ts, actor.empleadoId)))
+            auditoria.registrar(
+                nuevoEvento(ids, ts, actor, TipoEvento.INFORME_X, TipoEntidad.TURNO, turno.id, mapOf("autorizadoPor" to autorizadoPor)),
+            )
+        }
     }
 }
 
@@ -361,6 +365,7 @@ const val CIERRE_AUN_IMPRIMIENDO = "El cierre aún se está imprimiendo"
  * con los tickets: el mismo Z otra vez, como COPIA si el original ya salió. Devuelve si sale como COPIA.
  */
 class ReimprimirCierre @Inject constructor(
+    private val tx: Transaccion,
     private val trabajos: PrintJobRepository,
     private val impresoras: PrinterRepository,
     private val ajustes: AjustesRepository,
@@ -378,19 +383,22 @@ class ReimprimirCierre @Inject constructor(
         val fallido = cierres.lastOrNull()?.takeIf { it.estado == EstadoTrabajo.FALLIDO }
         val copia = fallido?.esCopia ?: cierres.any { it.estado == EstadoTrabajo.IMPRESO }
         val ts = reloj.ahora()
-        if (fallido != null) {
-            trabajos.actualizar(fallido.reencolar(ts))
-        } else {
-            trabajos.insertar(
-                listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.CIERRE, turnoId, ts, actor.empleadoId, esCopia = copia)),
+        // El trabajo de impresión y el evento del Registro, juntos: no sale papel sin su entrada.
+        tx.ejecutar {
+            if (fallido != null) {
+                trabajos.actualizar(fallido.reencolar(ts))
+            } else {
+                trabajos.insertar(
+                    listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.CIERRE, turnoId, ts, actor.empleadoId, esCopia = copia)),
+                )
+            }
+            auditoria.registrar(
+                nuevoEvento(
+                    ids, ts, actor, TipoEvento.CIERRE_REIMPRESO, TipoEntidad.TURNO, turnoId,
+                    mapOf("numeroZ" to turno.cerrado!!.numeroZ.toString(), "copia" to if (copia) "1" else "0"),
+                ),
             )
         }
-        auditoria.registrar(
-            nuevoEvento(
-                ids, ts, actor, TipoEvento.CIERRE_REIMPRESO, TipoEntidad.TURNO, turnoId,
-                mapOf("numeroZ" to turno.cerrado!!.numeroZ.toString(), "copia" to if (copia) "1" else "0"),
-            ),
-        )
         return copia
     }
 }

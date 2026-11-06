@@ -200,15 +200,14 @@ private fun ColumnScope.PasoResultado(
                     Text(m.texto, modifier = Modifier.padding(start = 8.dp))
                 }
             }
-            if (motivo?.pideNota == true) {
-                OutlinedTextField(
-                    value = nota,
-                    onValueChange = { nota = it.take(LIMITE_NOTA_CIERRE) },
-                    label = { Text("Nota") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            // La nota es opcional con cualquier motivo y obligatoria con «Otro» (spec §5.1).
+            OutlinedTextField(
+                value = nota,
+                onValueChange = { nota = it.take(LIMITE_NOTA_CIERRE) },
+                label = { Text(if (motivo?.pideNota == true) "Nota" else "Nota (opcional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         Text(
             textoRetirada(paso.retirada, paso.contado, paso.fondoFijo),
@@ -221,7 +220,7 @@ private fun ColumnScope.PasoResultado(
         val completo = pin.length >= ReglasPin.MINIMO &&
             (!hayDescuadre || (motivo != null && (motivo?.pideNota != true || nota.isNotBlank())))
         Button(
-            onClick = { alCerrarCaja(pin, motivo.takeIf { hayDescuadre }, nota.takeIf { hayDescuadre && motivo?.pideNota == true }) },
+            onClick = { alCerrarCaja(pin, motivo.takeIf { hayDescuadre }, nota.takeIf { hayDescuadre }) },
             enabled = !ocupado && completo,
         ) { Text("Cerrar caja") }
     }

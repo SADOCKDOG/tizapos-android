@@ -248,4 +248,33 @@ class CierreCajaTest {
         assertEquals(Recuento.deTotal(Cents.of(180)), cierre.recuento)
         assertTrue(cierre.numeroZ == 1)
     }
+
+    @Test
+    fun `con descuadre la nota es opcional con cualquier motivo y se guarda`() {
+        cajaConEsperado()
+        pantalla()
+        contarTotal("180")
+        compose.onNodeWithText("Venta sin cobrar").performScrollTo().performClick()
+        compose.onNodeWithText("Nota (opcional)").performScrollTo().performTextInput("Faltó apuntar una caña")
+        escribirPin("1234")
+        compose.onNodeWithText("Cerrar caja").assertIsEnabled()
+        cerrarCaja()
+        compose.onNodeWithText("Caja cerrada · Z-0001").assertExists()
+        val cierre = runBlocking { e.turnos.observarCerrados().first() }.single().cerrado!!
+        assertEquals(MotivoDescuadre.VENTA_SIN_COBRAR, cierre.motivo)
+        assertEquals("Faltó apuntar una caña", cierre.nota)
+    }
+
+    @Test
+    fun `con descuadre y un motivo normal se cierra sin nota`() {
+        cajaConEsperado()
+        pantalla()
+        contarTotal("180")
+        compose.onNodeWithText("Venta sin cobrar").performScrollTo().performClick()
+        compose.onNodeWithText("Nota (opcional)").performScrollTo().assertExists()
+        escribirPin("1234")
+        cerrarCaja()
+        val cierre = runBlocking { e.turnos.observarCerrados().first() }.single().cerrado!!
+        assertNull(cierre.nota)
+    }
 }

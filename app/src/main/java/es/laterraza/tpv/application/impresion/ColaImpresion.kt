@@ -41,7 +41,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
@@ -401,7 +400,12 @@ class ColaImpresion @Inject constructor(
                 val json = turnos.resumenGuardado(t.origenId) ?: return noEncontrado(t, "No se encuentra el cierre")
                 val resumen = try {
                     Json.decodeFromString(ResumenCaja.serializer(), json)
-                } catch (e: SerializationException) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Un JSON o una fecha mal formados (serialización, formato) dejan el trabajo fallido; solo un
+                    // fallo de lectura de la base se reintenta.
+                    if (esFalloDeLectura(e)) throw e
                     return noEncontrado(t, "El cierre guardado no se puede leer")
                 }
                 // La cabecera es la de cuando se cerró; si ese emisor ya no existe, la vigente.

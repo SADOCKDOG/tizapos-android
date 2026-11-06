@@ -3,7 +3,12 @@ package es.laterraza.tpv.application.caja
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.impresion.PrintJobRepository
+import es.laterraza.tpv.domain.impresion.TrabajoImpresion
+import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.caja.ErrorCaja
@@ -363,6 +368,54 @@ class CasosCajaTest {
         assertEquals(turno.id, job.origenId)
         assertEquals(1, e.auditoria.eventos.count { it.tipo == TipoEvento.INFORME_X })
         assertNull(e.turnos.turno(turno.id)!!.cerrado)
+    }
+
+    /** Una transacción que apunta si hay un bloque en curso, y repos que apuntan si cada escritura cayó dentro. */
+    private inner class Vigilada {
+        var abierta = false
+        val escrituras = mutableListOf<Pair<String, Boolean>>()
+        val tx = object : Transaccion {
+            override suspend fun <T> ejecutar(bloque: suspend () -> T): T {
+                abierta = true
+                try { return bloque() } finally { abierta = false }
+            }
+        }
+        val trabajos = object : PrintJobRepository by e.trabajos {
+            override suspend fun insertar(trabajos: List<TrabajoImpresion>) {
+                escrituras += "trabajo" to abierta
+                e.trabajos.insertar(trabajos)
+            }
+            override suspend fun actualizar(t: TrabajoImpresion) {
+                escrituras += "trabajo" to abierta
+                e.trabajos.actualizar(t)
+            }
+        }
+        val auditoria = object : AuditLog by e.auditoria {
+            override suspend fun registrar(evento: EventoAuditoria) {
+                escrituras += "registro" to abierta
+                e.auditoria.registrar(evento)
+            }
+        }
+    }
+
+    @Test
+    fun `el informe X escribe el trabajo y el registro en la misma transaccion`() = runTest {
+        e.configurarCaja()
+        e.abrirTurno(Cents.ZERO, null)
+        val v = Vigilada()
+        PedirInformeX(v.tx, e.autorizar, e.exigirTurno, v.trabajos, e.impresoras, e.ajustes, v.auditoria, e.reloj, e.ids, e.actor)(PIN)
+        assertEquals(listOf("trabajo" to true, "registro" to true), v.escrituras)
+    }
+
+    @Test
+    fun `reimprimir un cierre escribe el trabajo y el registro en la misma transaccion`() = runTest {
+        e.configurarCaja()
+        val turno = e.abrirTurno(Cents.ZERO, null)
+        e.cerrarTurno(PIN, Recuento.deTotal(Cents.ZERO), null, null)
+        e.trabajos.actualizar(e.trabajos.flujo.value.single { it.tipo == TipoTrabajo.CIERRE }.impreso("imp-caja", e.reloj.ts))
+        val v = Vigilada()
+        ReimprimirCierre(v.tx, v.trabajos, e.impresoras, e.ajustes, v.auditoria, e.turnos, e.reloj, e.ids, e.actor)(turno.id)
+        assertEquals(listOf("trabajo" to true, "registro" to true), v.escrituras)
     }
 
     @Test
