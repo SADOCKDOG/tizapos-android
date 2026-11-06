@@ -8,6 +8,7 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.caja.LineaResumen
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.domain.personal.Empleado
@@ -15,6 +16,7 @@ import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.domain.venta.LineaVenta
 import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
+import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -29,7 +31,7 @@ class VentasPorCamareroTest {
     private val cuentasEnBloque = object : OrderRepository by e.cuentas {
         override suspend fun cuenta(id: String) = error("lee la cuenta $id una a una")
     }
-    private val consulta = VentasPorCamarero(e.ventas, cuentasEnBloque, e.empleados, e.ajustes, e.reloj, e.zona)
+    private val consulta = VentasPorCamarero(e.ventas, cuentasEnBloque, e.empleados, e.ajustes, e.reloj, e.zona, e.exigirPermiso, e.quien)
 
     private fun ts(dia: Int, hora: Int, minuto: Int = 0) =
         ZonedDateTime.of(2025, 10, dia, hora, minuto, 0, 0, e.zona).toInstant().toEpochMilli()
@@ -130,6 +132,28 @@ class VentasPorCamareroTest {
         preparar()
         assertEquals(emptyList<LineaResumen>(), consulta(dia(20), dia(21)))
         assertEquals(emptyList<LineaResumen>(), consulta(dia(14), dia(13)))
+    }
+
+    @Test
+    fun `al encargado solo van las sin autor, las del camarero genérico y las que ya no existen`() {
+        assertEquals(SesionEncargado.ENCARGADO_ID, camareroQueAbrio(null))
+        assertEquals(SesionEncargado.ENCARGADO_ID, camareroQueAbrio(""))
+        assertEquals(SesionEncargado.ENCARGADO_ID, camareroQueAbrio(SesionEncargado.CAMARERO_ID))
+        // Las que el móvil abrió antes de esta versión ya llevaban a su camarero: siguen contando para él.
+        assertEquals("emp-paco", camareroQueAbrio("emp-paco"))
+    }
+
+    @Test
+    fun `solo el encargado ve las ventas por camarero`() = runTest {
+        preparar()
+        for (camarero in listOf(Actor("emp-paco", "core"), Ejemplos.CAMARERO_TABLET, Actor("emp-paco", "dev-1"))) {
+            val suya = VentasPorCamarero(e.ventas, cuentasEnBloque, e.empleados, e.ajustes, e.reloj, e.zona, e.exigirPermiso) { camarero }
+            esperaError<ErrorCuenta.SinPermiso> { suya(dia(14), dia(14)) }
+            // Tampoco con Gestión abierta: decide quien opera.
+            e.sesion.abrir()
+            esperaError<ErrorCuenta.SinPermiso> { suya(dia(14), dia(14)) }
+            e.sesion.cerrar()
+        }
     }
 
     @Test

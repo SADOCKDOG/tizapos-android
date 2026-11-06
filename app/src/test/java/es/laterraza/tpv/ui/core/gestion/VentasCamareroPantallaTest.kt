@@ -144,7 +144,7 @@ class VentasCamareroPantallaTest {
             }
         }
         val vm = VentasCamareroViewModel(
-            casosGestion(e, ventasPorCamarero = VentasPorCamarero(vigiladas, e.cuentas, e.empleados, e.ajustes, e.reloj, e.zona)),
+            casosGestion(e, ventasPorCamarero = VentasPorCamarero(vigiladas, e.cuentas, e.empleados, e.ajustes, e.reloj, e.zona, e.exigirPermiso, e.quien)),
         )
         compose.waitForIdle()
         assertEquals(0, consultas)

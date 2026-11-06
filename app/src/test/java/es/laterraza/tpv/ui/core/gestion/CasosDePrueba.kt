@@ -47,7 +47,7 @@ import es.laterraza.tpv.application.gestion.RecuperarZona
 fun casosGestion(
     e: Escenario,
     almacen: AlmacenPin = e.almacenPin,
-    ventasPorCamarero: VentasPorCamarero = VentasPorCamarero(e.ventas, e.cuentas, e.empleados, e.ajustes, e.reloj, e.zona),
+    ventasPorCamarero: VentasPorCamarero = VentasPorCamarero(e.ventas, e.cuentas, e.empleados, e.ajustes, e.reloj, e.zona, e.exigirPermiso, e.quien),
 ) = CasosGestion(
     almacen = almacen,
     sesion = e.sesion,

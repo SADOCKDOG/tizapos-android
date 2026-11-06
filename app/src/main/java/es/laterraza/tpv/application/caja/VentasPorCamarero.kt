@@ -7,11 +7,15 @@ import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.personal.EmpleadosRepository
+import es.laterraza.tpv.application.personal.ExigirPermiso
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.domain.caja.LineaResumen
 import es.laterraza.tpv.domain.caja.jornadaDe
 import es.laterraza.tpv.domain.caja.leerHora
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.personal.Permiso
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -27,7 +31,8 @@ internal fun camareroQueAbrio(abiertaPor: String?): String =
 /**
  * Gestión › Ventas por camarero: las ventas de las jornadas de negocio de [desde] a [hasta], ambas incluidas, por
  * quien abrió cada cuenta. Una fila por camarero con su nombre, sus tickets y su importe, del que más vende al que
- * menos. El total lo suma la pantalla. Solo cuenta las ventas completadas, como el Z.
+ * menos. El total lo suma la pantalla. Solo cuenta las ventas completadas, como el Z. Solo el encargado: a quien opera
+ * como camarero no se le ofrece y, si llega a pedirlo, [ErrorCuenta.SinPermiso].
  */
 class VentasPorCamarero @Inject constructor(
     private val ventas: SaleRepository,
@@ -36,8 +41,11 @@ class VentasPorCamarero @Inject constructor(
     private val ajustes: AjustesRepository,
     private val reloj: Clock,
     private val zona: ZoneId,
+    private val permiso: ExigirPermiso,
+    private val quien: QuienOpera,
 ) {
     suspend operator fun invoke(desde: LocalDate, hasta: LocalDate): List<LineaResumen> {
+        permiso(quien.actor(), Permiso.VENTAS_POR_CAMARERO, pin = null)
         if (desde > hasta) return emptyList()
         val inicio = leerHora(ajustes.valor(Ajuste.INICIO_JORNADA))
         // Un día de margen por cada lado (cambio de hora); la jornada de cada venta decide si entra.
