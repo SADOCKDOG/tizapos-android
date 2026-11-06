@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.application.QuienCambiable
 import kotlinx.coroutines.runBlocking
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.pantalla.CasosCuenta
@@ -44,7 +45,8 @@ class CuentaViewModelTest {
     @get:Rule
     val main = ReglaMain()
 
-    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
+    private val quien = QuienCambiable()
+    private val e = Escenario(quien = quien).also { runBlocking { it.abrirCaja() } }
     private val tic = MutableStateFlow(e.reloj.ts)
     private val puertoLocal by lazy {
         PuertoCuentaLocal(
@@ -171,6 +173,7 @@ class CuentaViewModelTest {
 
     @Test
     fun `con el PIN incorrecto el diálogo sigue abierto y el error sale en el campo`() = runTest {
+        quien.actor = Ejemplos.CAMARERO_TABLET
         abrirI1()
         vm.anadir(Ejemplos.CANA.id, "fmt-cana")
         e.almacenPin.pin = "1234"
@@ -187,6 +190,7 @@ class CuentaViewModelTest {
 
     @Test
     fun `sin PIN creado el diálogo sigue abierto y pide crearlo`() = runTest {
+        quien.actor = Ejemplos.CAMARERO_TABLET
         abrirI1()
         vm.anadir(Ejemplos.CANA.id, "fmt-cana")
         var cerrado = false

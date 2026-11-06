@@ -10,6 +10,7 @@ import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.personal.SesionTablet
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.Franja
 import es.laterraza.tpv.domain.carta.erroresFranja
@@ -129,6 +130,59 @@ class CambiarCierreGestion @Inject constructor(
                 mapOf("antes" to antes.toString(), "despues" to minutos.toString())),
         )
         sesion.fijarMinutos(minutos)
+    }
+}
+
+/**
+ * Gestión › Permisos: «Los camareros pueden cobrar», «Los camareros pueden abrir el cajón sin cobrar» (sin
+ * valor guardado, los dos encendidos) y «Cerrar la sesión de la tablet tras». Solo el encargado; cada cambio
+ * queda en el Registro y vale ya: los interruptores se leen en cada permiso y los minutos, en la sesión abierta.
+ */
+class CambiarAjustesPermisos @Inject constructor(
+    private val tx: Transaccion,
+    private val ajustes: AjustesRepository,
+    private val sesion: SesionEncargado,
+    private val tablet: SesionTablet,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend fun camarerosCobran(si: Boolean) = interruptor(Ajuste.CAMAREROS_COBRAN, si)
+
+    suspend fun camarerosAbrenCajon(si: Boolean) = interruptor(Ajuste.CAMAREROS_ABREN_CAJON, si)
+
+    suspend fun minutosSesionTablet(m: Int): Unit = tx.ejecutar {
+        exigirEncargado(sesion, "cambiar los permisos")
+        if (m !in SesionEncargado.MINUTOS_POSIBLES) {
+            throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("sesionTablet", "Elige 2, 5, 10, 15 o 30 minutos")))
+        }
+        val antes = SesionTablet.minutosDe(ajustes.valor(Ajuste.MINUTOS_SESION_TABLET))
+        if (antes == m) return@ejecutar
+        ajustes.guardar(Ajuste.MINUTOS_SESION_TABLET, m.toString())
+        registrar(Ajuste.MINUTOS_SESION_TABLET, antes.toString(), m.toString())
+        tablet.fijarMinutos(m)
+    }
+
+    private suspend fun interruptor(clave: String, si: Boolean): Unit = tx.ejecutar {
+        exigirEncargado(sesion, "cambiar los permisos")
+        // Sin valor guardado el interruptor está encendido: el «antes» del Registro es el que valía.
+        val antes = ajustes.valor(clave) ?: SI
+        val despues = if (si) SI else NO
+        if (antes == despues) return@ejecutar
+        ajustes.guardar(clave, despues)
+        registrar(clave, antes, despues)
+    }
+
+    private suspend fun registrar(clave: String, antes: String, despues: String) {
+        auditoria.registrar(
+            nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.AJUSTE_CAMBIADO, TipoEntidad.AJUSTE, clave,
+                mapOf("antes" to antes, "despues" to despues)),
+        )
+    }
+
+    private companion object {
+        const val SI = "1"
+        const val NO = "0"
     }
 }
 

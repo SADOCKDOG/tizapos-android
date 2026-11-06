@@ -1,5 +1,7 @@
 package es.laterraza.tpv
 
+import es.laterraza.tpv.data.repo.RoomEmpleadosRepository
+import es.laterraza.tpv.application.personal.ExigirPermiso
 import android.app.Application
 import es.laterraza.tpv.application.FakeAlmacenPin
 import es.laterraza.tpv.application.TipoEntidad
@@ -120,9 +122,10 @@ class AceptacionFase1Test {
         marchar = MarcharPase(editor, reloj, ids, quien)
         val almacenPin = FakeAlmacenPin().apply { pin = PIN }
         val autorizar = AutorizarEncargado(almacenPin, SesionEncargado(reloj, actor), auditoria, reloj, ids)
-        anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, autorizar)
         val impresoras = RoomPrinterRepository(db)
         val ajustes = RoomAjustesRepository(db)
+        val permiso = ExigirPermiso(autorizar, ajustes, RoomEmpleadosRepository(db))
+        anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, permiso)
         runBlocking {
             impresoras.insertar(Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = true, creadaTs = reloj.ahora()))
             ajustes.guardar(Ajuste.IMPRESORA_CAJA, "imp-caja")
@@ -134,7 +137,7 @@ class AceptacionFase1Test {
             val ahora = reloj.ahora()
             turnos.abrir(Turno("turno-1", jornadaDe(ahora, leerHora(null), RelojDelSistema.ZONA_BAR), ahora, actor.empleadoId, Cents.ZERO, null, null, null))
         }
-        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, exigir, reloj, ids, quien)
+        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria)
     }
 
     @After

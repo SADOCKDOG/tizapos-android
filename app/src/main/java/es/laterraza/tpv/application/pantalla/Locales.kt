@@ -40,7 +40,10 @@ class PuertoSalaLocal(
     override suspend fun abrirBarra(nombre: String): Cuenta = abrirCuentaBarra(nombre)
 }
 
-/** La Cuenta de la tablet: los casos de uso de siempre, contra la base. */
+/**
+ * La Cuenta de la tablet: los casos de uso de siempre, contra la base. [operadorEsEncargado] dice si quien
+ * está identificado en la tablet es el encargado: entonces anular e invitar no piden PIN.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PuertoCuentaLocal(
     private val catalogo: CatalogRepository,
@@ -48,6 +51,7 @@ class PuertoCuentaLocal(
     private val casos: CasosCuenta,
     private val gestion: GestionCuenta,
     private val tic: Flow<Long>,
+    private val operadorEsEncargado: () -> Boolean = { false },
 ) : PuertoCuenta {
 
     /** Los puestos (cocina o no) no cambian durante el servicio: se leen una vez. */
@@ -85,8 +89,8 @@ class PuertoCuentaLocal(
 
     override val avisos: Flow<String> = emptyFlow()
 
-    /** En la tablet anular e invitar piden siempre el PIN del encargado. */
-    override fun autorizaSinPin() = false
+    /** El encargado identificado en la tablet anula e invita sin PIN; un camarero necesita el del encargado. */
+    override fun autorizaSinPin() = operadorEsEncargado()
 
     override suspend fun referencia(): Referencia = Referencia(catalogo.motivosAnulacion(), catalogo.pases())
 

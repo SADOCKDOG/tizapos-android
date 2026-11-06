@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.sala
 
+import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.QuienCambiable
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.abrirCaja
 import kotlinx.coroutines.runBlocking
@@ -43,7 +45,8 @@ class SalaViewModelTest {
     @get:Rule
     val main = ReglaMain()
 
-    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
+    private val quien = QuienCambiable()
+    private val e = Escenario(quien = quien).also { runBlocking { it.abrirCaja() } }
     /** El estado solo se calcula con alguien mirando (como la pantalla): este recolector hace de pantalla. */
     private val pantalla = CoroutineScope(Dispatchers.Unconfined)
     private val vm by lazy {
@@ -163,6 +166,9 @@ class SalaViewModelTest {
 
     @Test
     fun `un PIN malo deja el diálogo abierto con el error`() = runTest {
+        // Un camarero, con «Los camareros pueden abrir el cajón sin cobrar» apagado.
+        quien.actor = Ejemplos.CAMARERO_TABLET
+        e.ajustes.guardar(Ajuste.CAMAREROS_ABREN_CAJON, "0")
         e.almacenPin.pin = "1234"
         e.configurarCaja()
         var cerrado = false
@@ -184,7 +190,7 @@ class SalaViewModelTest {
                 return bloque()
             }
         }
-        val abrir = AbrirCajon(lenta, e.impresoras, e.ajustes, e.trabajos, e.salud, e.auditoria, e.autorizar, e.exigirTurno, e.reloj, e.ids, e.quien)
+        val abrir = AbrirCajon(lenta, e.impresoras, e.ajustes, e.trabajos, e.salud, e.auditoria, e.exigirPermiso, e.exigirTurno, e.reloj, e.ids, e.quien)
         val lento = SalaViewModel(PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra), ExtrasCaja(ConsultarEmisor(e.emisores), abrir, e.trabajos))
         lento.abrirCajon("1234", "Cambio") {}
         assertTrue(lento.abriendo.value)
@@ -254,11 +260,13 @@ class SalaViewModelTest {
     }
 
     @Test
-    fun `el motivo escrito llega al Registro con el evento del cajón`() = runTest {
+    fun `el motivo escrito llega al Registro como nota de «Otro»`() = runTest {
         e.almacenPin.pin = "1234"
         e.configurarCaja()
         vm.abrirCajon("1234", "  Dar cambio a un cliente ") {}
-        assertEquals("Dar cambio a un cliente", e.auditoria.eventos.single { it.tipo == TipoEvento.CAJON_ABIERTO }.motivo)
+        val ev = e.auditoria.eventos.single { it.tipo == TipoEvento.CAJON_ABIERTO }
+        assertEquals("Otro", ev.motivo)
+        assertEquals("Dar cambio a un cliente", ev.datos["nota"])
     }
 
     @Test
@@ -268,7 +276,7 @@ class SalaViewModelTest {
         var cerrado = false
         vm.abrirCajon("1234", "  ") { cerrado = true }
         assertTrue(cerrado)
-        assertEquals("Elige un motivo", vm.mensaje.value)
+        assertEquals("Escribe una nota", vm.mensaje.value)
         assertNull(vm.errorPin.value)
         assertTrue(e.trabajos.flujo.value.isEmpty())
         assertFalse(vm.abriendo.value)

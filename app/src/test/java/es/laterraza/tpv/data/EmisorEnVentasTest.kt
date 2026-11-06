@@ -1,5 +1,11 @@
 package es.laterraza.tpv.data
 
+import es.laterraza.tpv.data.repo.RoomAuditLog
+import es.laterraza.tpv.application.FakeAlmacenPin
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.gestion.AutorizarEncargado
+import es.laterraza.tpv.data.repo.RoomEmpleadosRepository
+import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
 import android.app.Application
 import es.laterraza.tpv.application.FakeIds
@@ -64,7 +70,10 @@ class EmisorEnVentasTest {
         turnos.abrir(
             Turno("turno-1", jornadaDe(reloj.ts, leerHora(null), RelojDelSistema.ZONA_BAR), reloj.ts, Ejemplos.ACTOR.empleadoId, Cents.ZERO, null, null, null),
         )
-        val cobrar = CobrarEnEfectivo(RoomTransaccion(db), cuentas, ventas, emisores, RoomPrintJobRepository(db), RoomPrinterRepository(db), RoomAjustesRepository(db), exigir, reloj, FakeIds(), QuienOpera { Ejemplos.ACTOR })
+        val cobrar = CobrarEnEfectivo(RoomTransaccion(db), cuentas, ventas, emisores, RoomPrintJobRepository(db), RoomPrinterRepository(db), RoomAjustesRepository(db), exigir, reloj, FakeIds(), QuienOpera { Ejemplos.ACTOR },
+            ExigirPermiso(AutorizarEncargado(FakeAlmacenPin(), SesionEncargado(reloj, Ejemplos.ACTOR), RoomAuditLog(db), reloj, FakeIds()), RoomAjustesRepository(db), RoomEmpleadosRepository(db)),
+            RoomAuditLog(db),
+        )
         val mesa = Mesa("m-e1", Ejemplos.INTERIOR.id, "E1", 4, 50)
         RoomGestionSalaRepository(db).insertarMesa(mesa)
 

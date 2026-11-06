@@ -1,21 +1,28 @@
 package es.laterraza.tpv.application.cuenta
 
 import es.laterraza.tpv.application.AjustesRepository
+import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.ExigirTurno
+import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.impresion.impresoraDeCaja
+import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
+import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.personal.Permiso
 import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
 import javax.inject.Inject
@@ -41,6 +48,8 @@ class CobrarEnEfectivo @Inject constructor(
     private val reloj: Clock,
     private val ids: IdGenerator,
     private val quien: QuienOpera,
+    private val permiso: ExigirPermiso,
+    private val auditoria: AuditLog,
 ) {
     /**
      * Cobra la cuenta entera en efectivo, en el turno abierto de hoy: sin caja abierta no se cobra
@@ -48,9 +57,19 @@ class CobrarEnEfectivo @Inject constructor(
      * en la outbox, que escribe el repositorio al registrarla), cajón y ticket en la cola de impresión y cierre de la
      * cuenta van en una sola transacción: si algo falla, no queda ni una venta
      * sin cuenta cerrada ni un número gastado.
+     *
+     * Un camarero con «Los camareros pueden cobrar» apagado necesita el [pin] del encargado: se comprueba
+     * antes de la transacción (sin caja abierta no se gasta un intento) y el cobro deja en el Registro quién
+     * lo autorizó.
      */
-    suspend operator fun invoke(cuentaId: String, version: Long, entregado: Cents): Cobro = tx.ejecutar {
+    suspend operator fun invoke(cuentaId: String, version: Long, entregado: Cents, pin: String? = null): Cobro {
         val actor = quien.actor()
+        exigir()
+        val autorizadoPor = permiso(actor, Permiso.COBRAR, pin)
+        return tx.ejecutar { cobrar(actor, cuentaId, version, entregado, autorizadoPor) }
+    }
+
+    private suspend fun cobrar(actor: Actor, cuentaId: String, version: Long, entregado: Cents, autorizadoPor: String): Cobro {
         val turno = exigir()
         val cuenta = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
         cuenta.exigirVersion(version)
@@ -73,6 +92,14 @@ class CobrarEnEfectivo @Inject constructor(
             else listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.CAJON, venta.id, ts, actor.empleadoId), ticket),
         )
         cuentas.actualizar(cobrada, version)
-        Cobro(venta, venta.superaLimiteSimplificada)
+        if (autorizadoPor != actor.empleadoId) {
+            auditoria.registrar(
+                nuevoEvento(
+                    ids, ts, actor, TipoEvento.COBRO_AUTORIZADO, TipoEntidad.VENTA, venta.id,
+                    mapOf("ticket" to venta.ticket, "cuentaId" to cuenta.id, "autorizadoPor" to autorizadoPor),
+                ),
+            )
+        }
+        return Cobro(venta, venta.superaLimiteSimplificada)
     }
 }

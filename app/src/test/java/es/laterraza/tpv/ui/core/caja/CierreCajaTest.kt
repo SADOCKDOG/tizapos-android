@@ -197,17 +197,14 @@ class CierreCajaTest {
     }
 
     @Test
-    fun `un PIN malo se queda con el error y deja reintentar con el mismo recuento`() {
+    fun `el encargado identificado cierra sin que cuente el PIN escrito`() {
         cajaConEsperado()
         pantalla()
         contarTotal("187,50")
+        // El campo del PIN se quita en la tarea 4; hoy el encargado cierra aunque escriba uno malo.
         escribirPin("9999")
         cerrarCaja()
-        compose.onNodeWithText("Esperado: 187,50 €").assertExists()
-        assertNotNull(vm.errorPin.value)
-        assertNull(runBlocking { e.turnos.abierto() }?.cerrado)
-        escribirPin("1234")
-        cerrarCaja()
+        assertNull(vm.errorPin.value)
         compose.onNodeWithText("Caja cerrada · Z-0001").assertExists()
         assertNull(runBlocking { e.turnos.abierto() })
         assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.CIERRE })

@@ -12,12 +12,12 @@ import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
-import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.impresion.SIN_IMPRESORA_CAJA
 import es.laterraza.tpv.application.impresion.impresoraDeCaja
+import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.caja.Arqueo
 import es.laterraza.tpv.domain.caja.Cierre
@@ -40,6 +40,7 @@ import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.tituloCuenta
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.personal.Permiso
 import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -139,12 +140,12 @@ class AbrirTurno @Inject constructor(
     }
 }
 
-/** Entradas y salidas de efectivo. Una salida pide el PIN del encargado; una entrada, no. */
+/** Entradas y salidas de efectivo. Una salida de un camarero pide el PIN del encargado; una entrada, no. */
 class RegistrarMovimiento @Inject constructor(
     private val tx: Transaccion,
     private val turnos: TurnosRepository,
     private val exigir: ExigirTurno,
-    private val autorizar: AutorizarEncargado,
+    private val permiso: ExigirPermiso,
     private val trabajos: PrintJobRepository,
     private val impresoras: PrinterRepository,
     private val ajustes: AjustesRepository,
@@ -160,11 +161,10 @@ class RegistrarMovimiento @Inject constructor(
         if (motivo.pideNota && notaLimpia == null) throw ErrorCaja.NotaNecesaria()
         // Antes del PIN: sin caja abierta no se gasta un intento.
         exigir()
-        val autorizadoPor = if (motivo.tipo == TipoMovimiento.SALIDA) {
-            autorizar(pin?.takeIf { it.isNotEmpty() } ?: throw ErrorCuenta.PinNecesario())
-        } else {
-            null
-        }
+        val salida = motivo.tipo == TipoMovimiento.SALIDA
+        val autorizadoPor = permiso(actor, if (salida) Permiso.SALIDA_CAJA else Permiso.ENTRADA_CAJA, pin)
+            // Una entrada no necesita autorización: no se apunta.
+            .takeIf { salida }
         return tx.ejecutar {
             val turno = exigir()
             val ts = reloj.ahora()
@@ -194,7 +194,7 @@ class RegistrarMovimiento @Inject constructor(
 /** El informe X: lo mismo que el Z, a esta hora y sin arqueo ni cierre. No se guarda. */
 class PedirInformeX @Inject constructor(
     private val tx: Transaccion,
-    private val autorizar: AutorizarEncargado,
+    private val permiso: ExigirPermiso,
     private val exigir: ExigirTurno,
     private val trabajos: PrintJobRepository,
     private val impresoras: PrinterRepository,
@@ -204,11 +204,12 @@ class PedirInformeX @Inject constructor(
     private val ids: IdGenerator,
     private val quien: QuienOpera,
 ) {
-    suspend operator fun invoke(pin: String) {
+    /** Solo el encargado: a un camarero no se le ofrece ([ErrorCuenta.SinPermiso]). */
+    suspend operator fun invoke(pin: String?) {
         val actor = quien.actor()
         val turno = exigir()
         impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
-        val autorizadoPor = autorizar(pin)
+        val autorizadoPor = permiso(actor, Permiso.INFORME_X, pin)
         val ts = reloj.ahora()
         // El trabajo de impresión y el evento del Registro, juntos: no sale papel sin su entrada.
         tx.ejecutar {
@@ -303,7 +304,7 @@ class CerrarTurno @Inject constructor(
     private val tx: Transaccion,
     private val turnos: TurnosRepository,
     private val ventas: SaleRepository,
-    private val autorizar: AutorizarEncargado,
+    private val permiso: ExigirPermiso,
     private val trabajos: PrintJobRepository,
     private val impresoras: PrinterRepository,
     private val ajustes: AjustesRepository,
@@ -316,11 +317,12 @@ class CerrarTurno @Inject constructor(
     private val ids: IdGenerator,
     private val quien: QuienOpera,
 ) {
-    suspend operator fun invoke(pin: String, recuento: Recuento, motivo: MotivoDescuadre?, nota: String?): Turno {
+    /** Solo el encargado: a un camarero no se le ofrece ([ErrorCuenta.SinPermiso]). */
+    suspend operator fun invoke(pin: String?, recuento: Recuento, motivo: MotivoDescuadre?, nota: String?): Turno {
         val actor = quien.actor()
         // Sin turno abierto no se gasta un intento de PIN.
         if (turnos.abierto() == null) throw ErrorCaja.CajaCerrada()
-        val autorizadoPor = autorizar(pin)
+        val autorizadoPor = permiso(actor, Permiso.CERRAR_CAJA, pin)
         return tx.ejecutar {
             val turno = turnos.abierto() ?: throw ErrorCaja.CajaCerrada()
             val ts = reloj.ahora()
@@ -378,9 +380,12 @@ class ReimprimirCierre @Inject constructor(
     private val reloj: Clock,
     private val ids: IdGenerator,
     private val quien: QuienOpera,
+    private val permiso: ExigirPermiso,
 ) {
+    /** Solo el encargado: a un camarero no se le ofrece ([ErrorCuenta.SinPermiso]). */
     suspend operator fun invoke(turnoId: String): Boolean {
         val actor = quien.actor()
+        permiso(actor, Permiso.REIMPRIMIR_Z, null)
         val turno = turnos.turno(turnoId)?.takeIf { it.cerrado != null } ?: throw ErrorCuenta.NoEncontrado("el cierre")
         impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
         val cierres = trabajos.observarDe(turnoId).first().filter { it.tipo == TipoTrabajo.CIERRE }

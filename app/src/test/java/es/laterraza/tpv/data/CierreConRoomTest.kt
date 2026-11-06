@@ -1,5 +1,7 @@
 package es.laterraza.tpv.data
 
+import es.laterraza.tpv.data.repo.RoomEmpleadosRepository
+import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
 import android.app.Application
 import es.laterraza.tpv.application.FakeAlmacenPin
@@ -83,10 +85,11 @@ class CierreConRoomTest {
         val almacen = FakeAlmacenPin().apply { pin = "1234" }
         val autorizar = AutorizarEncargado(almacen, SesionEncargado(reloj, actor), auditoria, reloj, ids)
         val exigir = ExigirTurno(turnos, ajustes, reloj, zona)
+        val permiso = ExigirPermiso(autorizar, ajustes, RoomEmpleadosRepository(db))
         val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, quien)
-        val movimiento = RegistrarMovimiento(tx, turnos, exigir, autorizar, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
-        val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), trabajos, impresoras, ajustes, exigir, reloj, ids, quien)
-        val cerrarTurno = CerrarTurno(tx, turnos, ventas, autorizar, trabajos, impresoras, ajustes, auditoria, RoomCatalogRepository(db), cuentas, RoomEmisorRepository(db), reloj, zona, ids, quien)
+        val movimiento = RegistrarMovimiento(tx, turnos, exigir, permiso, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
+        val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), trabajos, impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria)
+        val cerrarTurno = CerrarTurno(tx, turnos, ventas, permiso, trabajos, impresoras, ajustes, auditoria, RoomCatalogRepository(db), cuentas, RoomEmisorRepository(db), reloj, zona, ids, quien)
 
         var n = 0
         suspend fun cobrarMesa(vararg extra: es.laterraza.tpv.domain.cuenta.LineaCuenta) {

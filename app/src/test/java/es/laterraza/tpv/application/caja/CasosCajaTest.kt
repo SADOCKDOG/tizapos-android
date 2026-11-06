@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.caja
 
+import es.laterraza.tpv.application.QuienCambiable
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEntidad
@@ -11,6 +12,7 @@ import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.caja.MotivoCajon
 import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.caja.MotivoDescuadre
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
@@ -43,7 +45,8 @@ class CasosCajaTest {
     private val martes10 = ZonedDateTime.of(2025, 10, 14, 10, 0, 0, 0, madrid).toInstant().toEpochMilli()
     private val dia = 86_400_000L
 
-    private val e = Escenario().also {
+    private val quien = QuienCambiable()
+    private val e = Escenario(quien = quien).also {
         it.almacenPin.pin = PIN
         it.reloj.ts = martes10
     }
@@ -186,9 +189,10 @@ class CasosCajaTest {
     }
 
     @Test
-    fun `una salida sin PIN o con PIN malo no se guarda`() = runTest {
+    fun `una salida de un camarero sin PIN o con PIN malo no se guarda`() = runTest {
         e.configurarCaja()
         val turno = e.abrirTurno(Cents.ZERO, null)
+        quien.actor = Ejemplos.CAMARERO_TABLET
         esperaError<ErrorCuenta.PinNecesario> { e.registrarMovimiento(MotivoMovimiento.PAGO_PROVEEDOR, Cents.of(35), null, null) }
         esperaError<ErrorCuenta.PinIncorrecto> { e.registrarMovimiento(MotivoMovimiento.PAGO_PROVEEDOR, Cents.of(35), null, "9999") }
         assertTrue(e.turnos.movimientos(turno.id).isEmpty())
@@ -267,9 +271,10 @@ class CasosCajaTest {
     }
 
     @Test
-    fun `cerrar con PIN malo no cierra nada`() = runTest {
+    fun `un camarero no cierra nada`() = runTest {
         val turno = e.abrirTurno(Cents.ZERO, null)
-        esperaError<ErrorCuenta.PinIncorrecto> { e.cerrarTurno("9999", Recuento.deTotal(Cents.ZERO), null, null) }
+        quien.actor = Ejemplos.CAMARERO_TABLET
+        esperaError<ErrorCuenta.SinPermiso> { e.cerrarTurno(PIN, Recuento.deTotal(Cents.ZERO), null, null) }
         assertNull(e.turnos.turno(turno.id)!!.cerrado)
         assertTrue(e.trabajos.flujo.value.isEmpty())
     }
@@ -330,7 +335,7 @@ class CasosCajaTest {
         e.cobrar(c.id, c.version, Cents.of(50))
         e.reloj.ts += 60_000
         val apertura = e.reloj.ts
-        e.abrirCajon(PIN, "Dar cambio")
+        e.abrirCajon(MotivoCajon.DAR_CAMBIO, null, null)
 
         e.cerrarTurno(PIN, Recuento.deTotal(Cents.of(1, 50)), null, null)
         val r = resumenDe(turno.id)
@@ -357,12 +362,14 @@ class CasosCajaTest {
     }
 
     @Test
-    fun `el informe X pide PIN, se encola y se registra`() = runTest {
+    fun `el informe X lo pide el encargado, se encola y se registra`() = runTest {
         e.configurarCaja()
         val turno = e.abrirTurno(Cents.ZERO, null)
-        esperaError<ErrorCuenta.PinIncorrecto> { e.pedirInformeX("9999") }
+        quien.actor = Ejemplos.CAMARERO_TABLET
+        esperaError<ErrorCuenta.SinPermiso> { e.pedirInformeX(PIN) }
         assertTrue(e.trabajos.flujo.value.isEmpty())
-        e.pedirInformeX(PIN)
+        quien.actor = Ejemplos.ACTOR
+        e.pedirInformeX(null)
         val job = e.trabajos.flujo.value.single()
         assertEquals(TipoTrabajo.INFORME_X, job.tipo)
         assertEquals(turno.id, job.origenId)
@@ -403,7 +410,7 @@ class CasosCajaTest {
         e.configurarCaja()
         e.abrirTurno(Cents.ZERO, null)
         val v = Vigilada()
-        PedirInformeX(v.tx, e.autorizar, e.exigirTurno, v.trabajos, e.impresoras, e.ajustes, v.auditoria, e.reloj, e.ids, e.quien)(PIN)
+        PedirInformeX(v.tx, e.exigirPermiso, e.exigirTurno, v.trabajos, e.impresoras, e.ajustes, v.auditoria, e.reloj, e.ids, e.quien)(PIN)
         assertEquals(listOf("trabajo" to true, "registro" to true), v.escrituras)
     }
 
@@ -414,7 +421,7 @@ class CasosCajaTest {
         e.cerrarTurno(PIN, Recuento.deTotal(Cents.ZERO), null, null)
         e.trabajos.actualizar(e.trabajos.flujo.value.single { it.tipo == TipoTrabajo.CIERRE }.impreso("imp-caja", e.reloj.ts))
         val v = Vigilada()
-        ReimprimirCierre(v.tx, v.trabajos, e.impresoras, e.ajustes, v.auditoria, e.turnos, e.reloj, e.ids, e.quien)(turno.id)
+        ReimprimirCierre(v.tx, v.trabajos, e.impresoras, e.ajustes, v.auditoria, e.turnos, e.reloj, e.ids, e.quien, e.exigirPermiso)(turno.id)
         assertEquals(listOf("trabajo" to true, "registro" to true), v.escrituras)
     }
 
@@ -478,7 +485,7 @@ class CasosCajaTest {
     @Test
     fun `abrir el cajón sin caja abierta lanza CajaCerrada antes de pedir el PIN`() = runTest {
         e.configurarCaja()
-        esperaError<ErrorCaja.CajaCerrada> { e.abrirCajon("9999", "Cambio") }
+        esperaError<ErrorCaja.CajaCerrada> { e.abrirCajon(MotivoCajon.DAR_CAMBIO, null, "9999") }
         assertTrue(e.auditoria.eventos.isEmpty())
         assertTrue(e.trabajos.flujo.value.isEmpty())
     }
@@ -487,7 +494,7 @@ class CasosCajaTest {
     fun `abrir el cajón deja el turno y el motivo en el evento`() = runTest {
         e.configurarCaja()
         val turno = e.abrirCaja()
-        e.abrirCajon(PIN, "Dar cambio")
+        e.abrirCajon(MotivoCajon.DAR_CAMBIO, null, null)
         val ev = e.auditoria.eventos.single { it.tipo == TipoEvento.CAJON_ABIERTO }
         assertEquals(turno.id, ev.datos["turnoId"])
         assertEquals("Dar cambio", ev.motivo)

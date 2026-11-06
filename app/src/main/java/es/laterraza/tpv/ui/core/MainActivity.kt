@@ -34,6 +34,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.EntryPointAccessors
+import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.personal.SesionTablet
+import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.LaTerrazaApp
 import es.laterraza.tpv.application.Rol
 import es.laterraza.tpv.application.cadaMinuto
@@ -163,6 +166,7 @@ class MainActivity : ComponentActivity() {
                 val casos = EntryPointAccessors.fromApplication(applicationContext, DependenciasCore::class.java).casos()
                 // PROVISIONAL hasta la tarea 4 («¿Quién eres?»): la tablet entra sola como encargado.
                 casos.sesionTablet.entrarComoEncargadoAlArrancar()
+                casos.sesionTablet.fijarMinutos(SesionTablet.minutosDe(casos.ajustes.valor(Ajuste.MINUTOS_SESION_TABLET)))
                 Arranque.Listo(casos)
             } catch (e: CancellationException) {
                 throw e
@@ -261,6 +265,7 @@ class MainActivity : ComponentActivity() {
                         ),
                         casos.gestionCuenta,
                         cadaMinuto(casos.reloj),
+                        operadorEsEncargado = { casos.sesionTablet.operador.value?.rol == RolEmpleado.ENCARGADO },
                     ),
                 )
             }

@@ -203,6 +203,9 @@ object TipoEvento {
     const val EMPAREJAMIENTO_RECHAZADO = "DEVICE_PAIRING_REJECTED"
     const val TABLET_ENTRADA = "TABLET_SIGN_IN"
     const val TABLET_SALIDA = "TABLET_SIGN_OUT"
+
+    /** Un cobro que necesitó el PIN del encargado (interruptor «Los camareros pueden cobrar» apagado). */
+    const val COBRO_AUTORIZADO = "CHARGE_AUTHORIZED"
 }
 
 object TipoEntidad {

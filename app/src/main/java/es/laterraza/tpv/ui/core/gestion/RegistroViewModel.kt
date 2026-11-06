@@ -90,6 +90,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.CIERRE_REIMPRESO -> "Cierre reimpreso"
     TipoEvento.TABLET_ENTRADA -> "Entrada en la tablet"
     TipoEvento.TABLET_SALIDA -> "Salida de la tablet"
+    TipoEvento.COBRO_AUTORIZADO -> "Cobro con PIN del encargado"
     else -> tipo
 }
 

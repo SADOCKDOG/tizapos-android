@@ -22,6 +22,9 @@ object Ejemplos {
     const val T0 = 1_760_000_000_000L
     val ACTOR = Actor("emp-encargado", "core")
 
+    /** El camarero genérico, identificado en la tablet: para probar lo que pide permiso. */
+    val CAMARERO_TABLET = Actor("emp-camarero", "core")
+
     /** Datos inventados: el DNI 12345678Z tiene la letra bien, pero no es de nadie del bar. */
     val EMISOR = Emisor(
         "emisor-1", "Bar de Prueba", "Ana Pérez Gómez", "12345678Z",
