@@ -17,6 +17,7 @@ import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.caja.calcularResumen
 import es.laterraza.tpv.domain.caja.MotivoDescuadre
+import es.laterraza.tpv.domain.caja.Movimiento
 import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.caja.Turno
@@ -596,7 +597,7 @@ class ColaImpresionTest {
         var fallos = 1
         val repo = object : TurnosRepository by e.turnos {
             override suspend fun movimientos(turnoId: String) =
-                if (fallos-- > 0) throw IllegalStateException("base bloqueada") else e.turnos.movimientos(turnoId)
+                if (fallos-- > 0) throw java.io.IOException("base bloqueada") else e.turnos.movimientos(turnoId)
         }
         arrancar(turnos = repo)
         encolarCaja("pj-1", TipoTrabajo.INFORME_X, turno.id)
@@ -605,6 +606,28 @@ class ColaImpresionTest {
         assertTrue(puerto.envios.isEmpty())
         advanceTimeBy(ESPERA_AVERIA_MS); runCurrent()
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(1, puerto.envios.size)
+    }
+
+    @Test
+    fun `un error que se repite al calcular el informe X lo deja fallido y la cola sigue`() = runTest {
+        conImpresoras(caja, cocina)
+        cobrarUnaCana()
+        val turno = e.turnos.abierto()!!
+        val repo = object : TurnosRepository by e.turnos {
+            override suspend fun movimientos(turnoId: String): List<Movimiento> = throw IllegalStateException("dato inconsistente")
+        }
+        arrancar(turnos = repo)
+        encolarCaja("pj-1", TipoTrabajo.INFORME_X, turno.id)
+        encolarCaja("pj-2", TipoTrabajo.CAJON, "venta-1")
+        runCurrent()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
+        assertEquals(NO_SE_PUEDE_CALCULAR, trabajos.trabajo("pj-1").ultimoError)
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-2").estado)
+        assertEquals(1, puerto.envios.size)
+        // Y no se reintenta: pasado el tiempo de espera de las averías sigue igual.
+        advanceTimeBy(ESPERA_AVERIA_MS * 2); runCurrent()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
         assertEquals(1, puerto.envios.size)
     }
 

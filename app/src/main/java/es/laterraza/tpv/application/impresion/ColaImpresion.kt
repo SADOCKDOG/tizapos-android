@@ -51,6 +51,16 @@ import javax.inject.Singleton
 /** El trabajo no cabe en el ancho de la impresora (p. ej., una impresora de 1 columna). */
 const val NO_SE_PUEDE_MAQUETAR = "No se puede maquetar"
 
+/** El informe X no se ha podido calcular con los datos del turno. */
+const val NO_SE_PUEDE_CALCULAR = "No se puede calcular el informe"
+
+/**
+ * Un fallo pasajero de la base o del disco (Room lanza `android.database.SQLException` y sus hijas), que se
+ * reintenta. Se mira por nombre para que esta capa no dependa de Android.
+ */
+internal fun esFalloDeLectura(e: Throwable): Boolean =
+    e is java.io.IOException || generateSequence<Class<*>>(e.javaClass) { it.superclass }.any { it.name == "android.database.SQLException" }
+
 /** Cómo se llama en el papel a quien abre o cierra la caja: la tablet siempre actúa como encargado. */
 fun nombreParaPapel(empleadoId: String): String = when (empleadoId) {
     SesionEncargado.ENCARGADO_ID -> "Encargado"
@@ -370,9 +380,17 @@ class ColaImpresion @Inject constructor(
             TipoTrabajo.INFORME_X -> {
                 val turno = turnos.turno(t.origenId) ?: return noEncontrado(t, "No se encuentra el turno")
                 val emisor = emisores.vigente()
-                // A la hora de imprimir, con lo que lleva el turno hasta ahora; no se guarda. Las lecturas van fuera de
-                // `maquetar`: un fallo de la base sube a `aguantando` y el trabajo se reintenta, no queda fallido.
-                val resumen = calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria)
+                // A la hora de imprimir, con lo que lleva el turno hasta ahora; no se guarda. Un fallo de lectura de la
+                // base sube a `aguantando` y el trabajo se reintenta; cualquier otro error lo deja fallido, para que un
+                // error que se repite no bloquee la impresora.
+                val resumen = try {
+                    calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (esFalloDeLectura(e)) throw e
+                    return noEncontrado(t, NO_SE_PUEDE_CALCULAR)
+                }
                 maquetar(t) {
                     maquetaResumen(resumen, null, emisor, zona, columnas, copia = false, quien = ::nombreParaPapel)
                 }

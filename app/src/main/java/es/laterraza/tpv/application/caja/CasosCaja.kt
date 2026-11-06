@@ -4,8 +4,8 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CatalogRepository
-import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
