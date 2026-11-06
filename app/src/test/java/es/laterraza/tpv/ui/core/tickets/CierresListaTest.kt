@@ -79,4 +79,18 @@ class CierresListaTest {
         compose.onAllNodesWithText("Arqueo").assertCountEquals(0)
         assertEquals(null, vm.estado.value.detalle)
     }
+
+    // Con la ventana de tablet: en la de Robolectric por defecto (320 px) el botón queda fuera de la pantalla.
+    @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp")
+    @Test
+    fun `pulsar Reimprimir en una fila no abre además su detalle`() {
+        runBlocking { e.configurarCaja() }
+        pantalla()
+        runBlocking { e.trabajos.actualizar(e.trabajos.flujo.value.single().impreso("imp-caja", e.reloj.ts)) }
+        compose.onNodeWithText("Reimprimir", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(null, vm.estado.value.detalle)
+        compose.onAllNodesWithText("Arqueo").assertCountEquals(0)
+        assertEquals("Copia del cierre enviada a la impresora", vm.mensaje.value)
+    }
 }

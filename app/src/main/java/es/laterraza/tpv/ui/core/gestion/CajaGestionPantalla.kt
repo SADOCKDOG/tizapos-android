@@ -41,7 +41,7 @@ fun CajaGestionPantalla(vm: CajaGestionViewModel) {
                 isError = v.errores.any { it.campo == "inicio" },
                 supportingText = v.errores.firstOrNull { it.campo == "inicio" }?.let { { Text(it.texto) } }
                     ?: { Text("HH:mm. Antes de esta hora, las ventas son del día anterior") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 modifier = Modifier.weight(1f, fill = false).widthIn(max = 360.dp),
             )
             Button(onClick = vm::guardarInicio, modifier = Modifier.padding(top = 6.dp)) { Text("Guardar") }

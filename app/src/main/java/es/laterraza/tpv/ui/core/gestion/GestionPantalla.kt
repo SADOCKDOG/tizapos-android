@@ -11,7 +11,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import android.app.Activity
 import android.content.Context
@@ -91,7 +91,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
                             Text(it, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
-                    TabRow(selectedTabIndex = pestana.ordinal) {
+                    ScrollableTabRow(selectedTabIndex = pestana.ordinal, edgePadding = 0.dp) {
                         Pestana.entries.forEach { p -> Tab(p == pestana, onClick = { pestana = p }, text = { Text(p.titulo) }) }
                     }
                     when (pestana) {
