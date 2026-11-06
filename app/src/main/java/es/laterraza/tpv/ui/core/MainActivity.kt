@@ -71,6 +71,7 @@ import es.laterraza.tpv.application.pantalla.CasosCuenta
 import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import es.laterraza.tpv.ui.core.gestion.CajaGestionViewModel
+import es.laterraza.tpv.ui.core.gestion.VentasCamareroViewModel
 import es.laterraza.tpv.ui.core.gestion.CalendarioViewModel
 import es.laterraza.tpv.ui.core.gestion.CartaGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.DispositivosGestionViewModel
@@ -295,6 +296,7 @@ class MainActivity : ComponentActivity() {
         val personalGestion = remember { vistaModelo { PersonalGestionViewModel(casos.personal) } }
         val dispositivosGestion = remember { vistaModelo { DispositivosGestionViewModel(casos.dispositivos) } }
         val cajaGestion = remember { vistaModelo { CajaGestionViewModel(casos.gestion) } }
+        val ventasCamarero = remember { vistaModelo { VentasCamareroViewModel(casos.gestion) } }
         val acceso = remember {
             vistaModelo { AccesoViewModel(casos.sesionTablet, casos.personal.consultar, casos.ajustes, casos.gestion.almacen, casos.gestion.crearPin) }
         }
@@ -355,7 +357,7 @@ class MainActivity : ComponentActivity() {
                     alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
                     reimprimirCierres = permisos.ofrece(Permiso.REIMPRIMIR_Z),
                 )
-                is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
+                is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
                 is Destino.Cuenta -> CuentaPantalla(
                     vm = cuenta,
                     impresion = impresion,

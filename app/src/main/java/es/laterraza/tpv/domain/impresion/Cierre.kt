@@ -22,7 +22,8 @@ private val TITULO = Estilo(negrita = true)
 /**
  * El informe X ([cierre] nulo) o el Z de un turno cerrado (spec §4.3 y §5.3). Se maqueta solo a partir de
  * [r] y [cierre], sin recalcular nada: el Z reimpreso sale igual que el original, salvo «COPIA» si [copia].
- * [quien] da el nombre que se imprime de un empleado a partir de su id.
+ * [quien] da el nombre que se imprime de un empleado a partir de su id: el de quien abre y cierra y los del bloque
+ * «Por camarero».
  */
 fun maquetaResumen(
     r: ResumenCaja,
@@ -62,6 +63,11 @@ fun maquetaResumen(
     lineasPorGrupo("Por forma de pago", r.porPago, ::seccion, ::par, ::linea)
     lineasPorGrupo("Por familia", r.porFamilia, ::seccion, ::par, ::linea)
     lineasPorGrupo("Por zona", r.porZona, ::seccion, ::par, ::linea)
+    // Los Z guardados antes de la entrega 2 no traen este bloque y se reimprimen igual que entonces; un turno sin
+    // ventas tampoco lo lleva («Por zona» ya dice que no hay).
+    if (r.porCamarero.isNotEmpty()) {
+        lineasPorGrupo("Por camarero", r.porCamarero.map { it.copy(nombre = quien(it.nombre)) }, ::seccion, ::par, ::linea)
+    }
 
     seccion("Invitaciones")
     par(unidades(r.invitaciones.first), r.invitaciones.second.format())

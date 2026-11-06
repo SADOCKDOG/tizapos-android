@@ -18,6 +18,9 @@ import es.laterraza.tpv.domain.caja.MotivoDescuadre
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.caja.ResumenCaja
+import es.laterraza.tpv.domain.caja.LineaResumen
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
@@ -344,6 +347,36 @@ class CasosCajaTest {
         assertEquals(listOf(apertura to "Dar cambio"), r.aperturasCajon)
         assertEquals(listOf("Interior"), r.porZona.map { it.nombre })
         assertEquals(setOf("fam-bebidas", "fam-varios"), r.porFamilia.map { it.nombre }.toSet())
+    }
+
+    @Test
+    fun `una mesa abierta por Paco en el móvil y cobrada por el encargado en la tablet cuenta para Paco`() = runTest {
+        val turno = e.abrirTurno(Cents.ZERO, null)
+        val paco = Actor("emp-paco", "movil-1")
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2, por = paco)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = 2)
+        c = e.enviar(c.id, c.version)
+        val venta = e.cobrar(c.id, c.version, Cents.of(50)).venta
+        // El cobro queda a nombre de quien cobró; la venta, para quien abrió la mesa.
+        assertEquals(Ejemplos.ACTOR.empleadoId, venta.empleadoId)
+        e.cerrarTurno(PIN, Recuento.deTotal(Cents.of(3)), null, null)
+        assertEquals(listOf(LineaResumen("emp-paco", 1, venta.total)), resumenDe(turno.id).porCamarero)
+    }
+
+    @Test
+    fun `una mesa abierta antes de esta versión cuenta para el encargado`() = runTest {
+        val turno = e.abrirTurno(Cents.ZERO, null)
+        // Antes, la tablet sin sesión de Gestión firmaba con el camarero genérico.
+        quien.actor = Actor(SesionEncargado.CAMARERO_ID, "core")
+        val vieja = cuentaEnviada()
+        quien.actor = Ejemplos.ACTOR
+        val v1 = e.cobrar(vieja.id, vieja.version, Cents.of(50)).venta
+        val v2 = cobrarCana()
+        e.cerrarTurno(PIN, Recuento.deTotal(Cents.of(3)), null, null)
+        assertEquals(
+            listOf(LineaResumen(SesionEncargado.ENCARGADO_ID, 2, v1.total + v2.total)),
+            resumenDe(turno.id).porCamarero,
+        )
     }
 
     @Test

@@ -25,6 +25,24 @@ private fun Empleado.visible() = id != SesionEncargado.CAMARERO_ID
 
 private val ORDEN = compareByDescending<Empleado> { it.activo }.thenBy { it.nombre.lowercase() }
 
+/** Lo que se pone en el papel o en la pantalla en lugar del nombre de quien ya no tiene ficha. */
+const val SIN_FICHA = "Sin ficha"
+
+/**
+ * El nombre de un empleado a partir de su id, para el papel y para Gestión: el de su ficha en [fichas], aunque esté
+ * de baja. Sin ficha, «Encargado» o «Camarero» para los dos de partida y [SIN_FICHA] para cualquier otro.
+ */
+fun nombresParaPapel(fichas: List<Empleado>): (String) -> String {
+    val nombres = fichas.associate { it.id to it.nombre }
+    return { id ->
+        nombres[id] ?: when (id) {
+            SesionEncargado.ENCARGADO_ID -> "Encargado"
+            SesionEncargado.CAMARERO_ID -> "Camarero"
+            else -> SIN_FICHA
+        }
+    }
+}
+
 class ConsultarEmpleados @Inject constructor(private val empleados: EmpleadosRepository) {
     operator fun invoke(): Flow<List<Empleado>> = empleados.observar().map { l -> l.filter { it.visible() }.sortedWith(ORDEN) }
 

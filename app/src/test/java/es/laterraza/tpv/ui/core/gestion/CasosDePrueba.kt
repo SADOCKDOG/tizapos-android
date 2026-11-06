@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.AlmacenPin
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.caja.VentasPorCamarero
 import es.laterraza.tpv.application.gestion.CambiarCierreGestion
 import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
@@ -100,4 +101,5 @@ fun casosGestion(e: Escenario, almacen: AlmacenPin = e.almacenPin) = CasosGestio
     dispositivos = e.dispositivos,
     cambiarAjustesCaja = e.cambiarAjustesCaja,
     cambiarAjustesPermisos = e.cambiarAjustesPermisos,
+    ventasPorCamarero = VentasPorCamarero(e.ventas, e.cuentas, e.empleados, e.ajustes, e.reloj, e.zona),
 )

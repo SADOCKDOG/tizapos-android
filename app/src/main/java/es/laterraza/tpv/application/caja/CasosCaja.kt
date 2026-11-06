@@ -248,6 +248,7 @@ private const val SIN_ZONA = "Sin zona"
  *
  * - Anulaciones: líneas anuladas de las cuentas cuyas ventas son del turno (la venta solo guarda lo cobrado).
  * - Invitaciones: a precio de carta de hoy, por producto y formato; si ya no existen en la carta, 0.
+ * - Por camarero: por quien abrió la cuenta de cada venta ([camareroQueAbrio]), con su id; el nombre, al imprimir.
  */
 suspend fun calcularResumen(
     turno: Turno,
@@ -273,6 +274,7 @@ suspend fun calcularResumen(
     }
     val zonas = catalogo.observarSala().first().zonas.associate { it.id to it.nombre }
     val zonaDeCuenta = cuentasDelTurno.associate { it.id to (zonas[it.zonaId] ?: SIN_ZONA) }
+    val camareroDeCuenta = cuentasDelTurno.associate { it.id to camareroQueAbrio(it) }
 
     val precios = lineas.filter { it.esInvitacion }.associate { l ->
         (l.productoId to l.formatoId) to
@@ -290,6 +292,7 @@ suspend fun calcularResumen(
         aperturasCajon = aperturas,
         familiaDe = { familias[it] ?: SIN_FAMILIA },
         zonaDe = { zonaDeCuenta[it] ?: SIN_ZONA },
+        camareroDe = { camareroDeCuenta[it] ?: camareroQueAbrio(null) },
         hastaTs = hastaTs,
         anulaciones = anulaciones,
         precioDeCarta = { precios[it.productoId to it.formatoId] ?: Cents.ZERO },
