@@ -558,7 +558,7 @@ con el valor de antes y el de después.
 
 | Ajuste | Qué hace | Por defecto |
 |---|---|---|
-| Los camareros pueden cobrar | Apagado: al pulsar **Cobrar**, el camarero necesita el PIN del encargado. No gasta ningún intento | Sí |
+| Los camareros pueden cobrar | Apagado: al pulsar **Cobrar**, el camarero necesita el PIN del encargado. Sin caja abierta no se comprueba el PIN, y tampoco en lo marcado «No» | Sí |
 | Los camareros pueden abrir el cajón sin cobrar | Apagado: **Abrir cajón** pide el PIN del encargado | Sí |
 | Cerrar la sesión de la tablet tras | 2, 5, 10, 15 o 30 minutos sin tocar la tablet. Se aplica al momento | 10 min |
 
@@ -584,7 +584,7 @@ en el turno, y el Z lo cuenta en las aperturas del cajón sin cobro.
   y de los camareros, y la copia sale con ellos aunque después se renombre una ficha. Un Z
   anterior a esta versión se reimprime como siempre, sin ese bloque.
 - **Gestión › Ventas por camarero** (solo encargado): al entrar enseña la jornada de hoy.
-  **Día anterior**, **Hoy** y **Día siguiente** mueven el día; **Elegir fechas** abre un
+  **Día anterior**, **Hoy** (vuelve a la jornada en curso) y **Día siguiente** mueven el día; **Elegir fechas** abre un
   calendario para un día o un rango de jornadas. Sale una tabla Camarero · Tickets · Importe con
   el **Total**, o «No hay ventas en esas fechas».
 
@@ -681,8 +681,10 @@ Si ayer no se cerró, al cobrar o abrir el cajón sale «Hay una caja sin cerrar
 día 4: ciérrala antes». **No se cobra hasta que el encargado la cierre.**
 
 1. **Caja**: la tablet enseña solo **Cerrar caja** (no deja apuntar movimientos).
-2. Haz el cierre como siempre, con recuento y PIN del encargado. El Z es de la
-   jornada de ayer, no de hoy.
+   Un camarero no ve ni ese botón: el encargado tiene que identificarse
+   (**Cambiar de persona**).
+2. Haz el cierre como siempre, con recuento. El encargado identificado no escribe
+   PIN. El Z es de la jornada de ayer, no de hoy.
 3. Después, **Abrir caja** para el turno de hoy.
 
 ### Reimprimir un cierre

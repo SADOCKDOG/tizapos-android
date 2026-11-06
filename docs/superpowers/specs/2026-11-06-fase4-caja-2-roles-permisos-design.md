@@ -104,7 +104,7 @@ camarero y la caja aplica estos permisos.
 
 - Cada fila de la tabla de permisos, para camarero y encargado, en la tablet y en las órdenes del móvil.
 - Los dos interruptores, y el PIN del encargado cuando están desactivados.
-- La sesión: entrar, cambiar de persona, caducar sin interrumpir un cobro, reinicio, baja.
+- La sesión: entrar, cambiar de persona, caducar con un cobro o un diálogo abierto (no caduca mientras se usa; abandonado, el siguiente toque cierra la sesión), reinicio, baja.
 - El autor de cada acción en la venta, la cuenta, las líneas y el Registro.
 - Ventas por camarero con mesas abiertas en el móvil y en la tablet, y en un rango de jornadas.
 - Bloque «Por camarero» en el X y el Z; un Z guardado sin ese bloque se reimprime igual.

@@ -62,7 +62,8 @@ private object SinSesion : UsoDeSesion {
 val LocalUsoDeSesion = staticCompositionLocalOf<UsoDeSesion> { SinSesion }
 
 /**
- * Mientras esté en pantalla, la sesión de la tablet no caduca sola (spec §7: el cierre espera a que termine).
+ * Mientras esté en pantalla, la sesión de la tablet no caduca mientras se usa; si se abandona todo el tiempo,
+ * el siguiente toque la cierra (spec §3 y §7).
  * La usa la pantalla de cobro; los diálogos y los menús llevan [dialogoDeTablet].
  */
 @Composable
@@ -89,7 +90,7 @@ private fun Modifier.toquesDeSesion(uso: UsoDeSesion): Modifier = pointerInput(u
 
 /**
  * Para todo diálogo y menú de la tablet, que se abren en otra ventana y la raíz no ve sus toques: mientras está
- * abierto la sesión no caduca sola, y sus toques cuentan como uso (spec §3: el cierre no interrumpe un diálogo).
+ * abierto la sesión no caduca sola, y sus toques cuentan como uso (spec §3: no caduca mientras se usa; abandonado, el siguiente toque la cierra).
  * Fuera de la tablet no hace nada.
  */
 fun Modifier.dialogoDeTablet(): Modifier = composed {

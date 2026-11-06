@@ -378,8 +378,9 @@ La base **sigue en `version = 9`**: no hay migración ni columnas nuevas.
   Los tres cambios quedan en `audit_events` (`AJUSTE_CAMBIADO`) con el valor de antes y
   el de después.
 - **Quién abrió la cuenta** ya estaba en `orders.opened_by_employee_id`; las ventas por
-  camarero salen de ahí, de las ventas completadas. Una cuenta del camarero genérico
-  anterior a esta versión, sin autor o que ya no existe cuenta para `emp-encargado`.
+  camarero salen de ahí, de las ventas completadas. Cuentan para `emp-encargado` las
+  cuentas del camarero genérico anteriores a esta versión, las que no tienen autor y las
+  que ya no existen.
 - **El resumen del Z** (`content_json` de `z_reports`) gana dos campos, ambos opcionales al
   leerlos, de modo que un Z guardado antes se lee igual y se reimprime sin cambios:
   - `porCamarero`: lista de líneas (id del empleado, tickets, importe), de mayor a menor
