@@ -11,6 +11,9 @@ import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
 import es.laterraza.tpv.application.pantalla.Referencia
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.personal.Operador
+import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Franja
@@ -48,6 +51,8 @@ class CuentaViewModelTest {
     private val quien = QuienCambiable()
     private val e = Escenario(quien = quien).also { runBlocking { it.abrirCaja() } }
     private val tic = MutableStateFlow(e.reloj.ts)
+    /** Quien está identificado en la tablet: el encargado, como [quien]. */
+    private val operador = MutableStateFlow<Operador?>(Operador(SesionEncargado.ENCARGADO_ID, "Encargado", RolEmpleado.ENCARGADO))
     private val puertoLocal by lazy {
         PuertoCuentaLocal(
             e.catalogo, e.cuentas,
@@ -57,6 +62,8 @@ class CuentaViewModelTest {
             ),
             GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
             tic,
+            quien = quien,
+            operador = operador,
         )
     }
     private val vm by lazy {
@@ -308,24 +315,25 @@ class CuentaViewModelTest {
     @Test
     fun `sin permiso no se ofrece el menú`() = runTest {
         e.ajustes.guardar(Ajuste.CAMAREROS_MARCAN_AGOTADO, "0")
+        operador.value = Operador("emp-paco", "Paco", RolEmpleado.CAMARERO)
         abrirI1()
         assertFalse(vm.estado.value.puedeMarcarAgotado)
     }
 
     @Test
-    fun `al salir o caducar la sesión el permiso se pierde al instante, sin esperar al tic`() = runTest {
+    fun `el permiso sigue a quien está en la tablet al instante, sin esperar al tic`() = runTest {
         e.ajustes.guardar(Ajuste.CAMAREROS_MARCAN_AGOTADO, "0")
+        operador.value = Operador("emp-paco", "Paco", RolEmpleado.CAMARERO)
         abrirI1()
         assertFalse(vm.estado.value.puedeMarcarAgotado)
+        // La sesión de Gestión no cuenta: decide quien está identificado.
         e.sesion.abrir()
+        assertFalse(vm.estado.value.puedeMarcarAgotado)
+        operador.value = Operador(SesionEncargado.ENCARGADO_ID, "Encargado", RolEmpleado.ENCARGADO)
         assertTrue(vm.estado.value.puedeMarcarAgotado)
         e.sesion.cerrar()
-        assertFalse(vm.estado.value.puedeMarcarAgotado)
-
-        e.sesion.abrir()
         assertTrue(vm.estado.value.puedeMarcarAgotado)
-        e.reloj.ts += 5 * 60_000
-        assertFalse(e.sesion.activa()) // quien pregunta por la caducidad la anota
+        operador.value = null
         assertFalse(vm.estado.value.puedeMarcarAgotado)
     }
 

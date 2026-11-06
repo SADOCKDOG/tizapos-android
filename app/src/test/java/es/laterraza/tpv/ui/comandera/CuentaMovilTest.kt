@@ -1,5 +1,8 @@
 package es.laterraza.tpv.ui.comandera
 
+import es.laterraza.tpv.domain.personal.RolEmpleado
+import es.laterraza.tpv.application.personal.Operador
+import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.abrirCaja
 import android.app.Application
 import androidx.compose.material3.SnackbarHostState
@@ -118,6 +121,8 @@ class CuentaMovilTest {
         ),
         GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
         tic,
+        quien = e.quien,
+        operador = MutableStateFlow(Operador(SesionEncargado.ENCARGADO_ID, "Encargado", RolEmpleado.ENCARGADO)),
     )
 
     @Test

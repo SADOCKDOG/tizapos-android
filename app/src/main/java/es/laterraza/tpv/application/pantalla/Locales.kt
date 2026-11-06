@@ -8,10 +8,13 @@ import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.application.impresion.AbrirCajon
 import es.laterraza.tpv.application.impresion.PrintJobRepository
+import es.laterraza.tpv.application.personal.Operador
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.sala.Pase
+import es.laterraza.tpv.domain.personal.esEncargado
 import es.laterraza.tpv.domain.sala.PlanoSala
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /** Lo que solo tiene la caja en la Sala: emisor, cajón y su cola de impresión. */
 class ExtrasCaja(val consultarEmisor: ConsultarEmisor, val abrirCajon: AbrirCajon, val trabajos: PrintJobRepository)
@@ -41,8 +45,9 @@ class PuertoSalaLocal(
 }
 
 /**
- * La Cuenta de la tablet: los casos de uso de siempre, contra la base. [operadorEsEncargado] dice si quien
- * está identificado en la tablet es el encargado: entonces anular e invitar no piden PIN.
+ * La Cuenta de la tablet: los casos de uso de siempre, contra la base. [quien] firma lo que se hace y
+ * [operador] es quien está identificado en la tablet: con el encargado, anular e invitar no piden PIN y
+ * siempre se ofrece marcar agotado; con un camarero, según el interruptor. La sesión de Gestión no cuenta.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PuertoCuentaLocal(
@@ -51,7 +56,8 @@ class PuertoCuentaLocal(
     private val casos: CasosCuenta,
     private val gestion: GestionCuenta,
     private val tic: Flow<Long>,
-    private val operadorEsEncargado: () -> Boolean = { false },
+    private val quien: QuienOpera,
+    private val operador: StateFlow<Operador?>,
 ) : PuertoCuenta {
 
     /** Los puestos (cocina o no) no cambian durante el servicio: se leen una vez. */
@@ -68,8 +74,8 @@ class PuertoCuentaLocal(
                 gestion.calendario.observar(),
                 gestion.agotados.observarVigentes(ahora),
                 gestion.ajustes.observar(Ajuste.CAMAREROS_MARCAN_AGOTADO),
-                // Al salir o caducar la sesión del encargado el permiso se pierde al instante.
-                gestion.sesion.estaActiva,
+                // Sigue a quien está en la tablet: al cambiar de persona o caducar, cambia al instante.
+                operador.map(::esElEncargado),
             ) { carta, cal, agotados, permiso, encargado ->
                 cartaVigente(
                     carta,
@@ -90,7 +96,7 @@ class PuertoCuentaLocal(
     override val avisos: Flow<String> = emptyFlow()
 
     /** El encargado identificado en la tablet anula e invita sin PIN; un camarero necesita el del encargado. */
-    override fun autorizaSinPin() = operadorEsEncargado()
+    override fun autorizaSinPin() = esElEncargado(operador.value)
 
     override suspend fun referencia(): Referencia = Referencia(catalogo.motivosAnulacion(), catalogo.pases())
 
@@ -119,11 +125,16 @@ class PuertoCuentaLocal(
     override suspend fun anularCuenta(c: Cuenta, motivoId: String, nota: String?, pin: String?): Cuenta =
         casos.anularCuenta(c.id, c.version, motivoId, nota, pin)
 
+    /** A nombre de quien está en la tablet y con su rol, igual que una orden del móvil. */
     override suspend fun marcarAgotado(p: Producto) {
-        gestion.marcarAgotado(p.id, p.nombre)
+        val actor = quien.actor()
+        gestion.marcarAgotado(p.id, p.nombre, por = actor, esEncargado = esEncargado(actor.empleadoId))
     }
 
     override suspend fun quitarAgotado(p: Producto) {
-        gestion.quitarAgotado(p.id, p.nombre)
+        val actor = quien.actor()
+        gestion.quitarAgotado(p.id, p.nombre, por = actor, esEncargado = esEncargado(actor.empleadoId))
     }
+
+    private fun esElEncargado(op: Operador?): Boolean = op != null && esEncargado(op.empleadoId)
 }

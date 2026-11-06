@@ -23,9 +23,9 @@ import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
-import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -335,20 +335,74 @@ class PermisosEnCasosTest {
 
     // La pantalla de la cuenta en la tablet
 
+    /** La cuenta de la tablet tal como la monta la app: firma y decide quien está identificado. */
+    private fun puertoTablet() = PuertoCuentaLocal(
+        e.catalogo, e.cuentas,
+        CasosCuenta(e.anadir, e.anotar, e.enviar, e.marchar, e.servir, e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad),
+        GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
+        MutableStateFlow(e.reloj.ts),
+        quien = e.sesionTablet,
+        operador = e.sesionTablet.operador,
+    )
+
+    /** Paco, camarero con PIN 1234, identificado en la tablet. El alta la hace el encargado en Gestión. */
+    private suspend fun entraPaco(): String {
+        e.sesion.abrir()
+        val id = e.personal.alta("Paco", "1234", "1234")
+        e.sesion.cerrar()
+        e.sesionTablet.entrar(id, "1234")
+        return id
+    }
+
     @Test
     fun `la cuenta de la tablet no pide PIN al encargado y sí al camarero`() = runTest {
-        val sesionTablet = e.sesionTablet
-        val puerto = PuertoCuentaLocal(
-            e.catalogo, e.cuentas,
-            CasosCuenta(e.anadir, e.anotar, e.enviar, e.marchar, e.servir, e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad),
-            GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
-            MutableStateFlow(e.reloj.ts),
-            operadorEsEncargado = { sesionTablet.operador.value?.rol == RolEmpleado.ENCARGADO },
-        )
+        val puerto = puertoTablet()
         assertFalse(puerto.autorizaSinPin())
         e.almacenPin.pin = "4321"
-        sesionTablet.entrar(SesionEncargado.ENCARGADO_ID, "4321")
+        e.sesionTablet.entrar(SesionEncargado.ENCARGADO_ID, "4321")
         assertTrue(puerto.autorizaSinPin())
+    }
+
+    @Test
+    fun `un camarero identificado marca y quita un agotado a su nombre con el interruptor encendido`() = runTest {
+        e.ajustes.guardar(Ajuste.CAMAREROS_MARCAN_AGOTADO, "1")
+        val paco = entraPaco()
+        val puerto = puertoTablet()
+        assertTrue(puerto.observarCarta().first().puedeMarcarAgotado)
+
+        puerto.marcarAgotado(Ejemplos.SECRETO)
+        assertEquals(paco, e.agotados.todos.value.single().marcadoPor)
+        assertEquals(paco, eventos(TipoEvento.AGOTADO_MARCADO).single().empleadoId)
+
+        puerto.quitarAgotado(Ejemplos.SECRETO)
+        assertEquals(paco, e.agotados.todos.value.single().quitadoPor)
+        assertEquals(paco, eventos(TipoEvento.AGOTADO_QUITADO).single().empleadoId)
+    }
+
+    @Test
+    fun `con el interruptor apagado al camarero identificado no se le ofrece marcar agotado`() = runTest {
+        e.ajustes.guardar(Ajuste.CAMAREROS_MARCAN_AGOTADO, "0")
+        entraPaco()
+        // Aunque Gestión siga abierta (por ejemplo, la abrió el encargado antes), decide quien está en la tablet.
+        e.sesion.abrir()
+        val puerto = puertoTablet()
+        assertFalse(puerto.observarCarta().first().puedeMarcarAgotado)
+        esperaError<ErrorCuenta.SinPermiso> { puerto.marcarAgotado(Ejemplos.SECRETO) }
+        assertTrue(e.agotados.todos.value.isEmpty())
+    }
+
+    @Test
+    fun `el encargado identificado marca un agotado aunque haya salido de Gestión`() = runTest {
+        e.ajustes.guardar(Ajuste.CAMAREROS_MARCAN_AGOTADO, "0")
+        e.almacenPin.pin = "4321"
+        e.sesionTablet.entrar(SesionEncargado.ENCARGADO_ID, "4321")
+        e.sesion.cerrar() // sale de Gestión; sigue identificado en la tablet
+        val puerto = puertoTablet()
+        assertTrue(puerto.observarCarta().first().puedeMarcarAgotado)
+
+        puerto.marcarAgotado(Ejemplos.SECRETO)
+        assertEquals(SesionEncargado.ENCARGADO_ID, e.agotados.todos.value.single().marcadoPor)
+        assertEquals(SesionEncargado.ENCARGADO_ID, eventos(TipoEvento.AGOTADO_MARCADO).single().empleadoId)
     }
 
     private companion object {

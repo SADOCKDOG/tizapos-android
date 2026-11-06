@@ -37,7 +37,6 @@ import dagger.hilt.android.EntryPointAccessors
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.personal.SesionTablet
 import es.laterraza.tpv.domain.personal.Permiso
-import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.LaTerrazaApp
 import es.laterraza.tpv.application.Rol
 import es.laterraza.tpv.application.cadaMinuto
@@ -268,7 +267,8 @@ class MainActivity : ComponentActivity() {
                         ),
                         casos.gestionCuenta,
                         cadaMinuto(casos.reloj),
-                        operadorEsEncargado = { casos.sesionTablet.operador.value?.rol == RolEmpleado.ENCARGADO },
+                        quien = casos.sesionTablet,
+                        operador = casos.sesionTablet.operador,
                     ),
                 )
             }
