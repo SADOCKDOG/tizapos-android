@@ -152,7 +152,8 @@ La fase se hizo en cinco entregas.
 ## Estado de la fase 4
 
 Caja y empleados. Se hace en cuatro entregas, cada una con su especificación y su PR.
-La fase **no está hecha**: queda de la entrega 2 en adelante.
+La fase **no está hecha**: quedan la entrega 3 (fichaje) y la 4 (fiado). Entregas 1 y 2
+hechas; la entrega 3 queda en curso, con la prueba en el bar pendiente.
 
 - [x] **Entrega 1, turno y arqueo** (base `version = 9`).
       Plan: [2026-11-05-fase4-caja-1-turno-arqueo](superpowers/plans/2026-11-05-fase4-caja-1-turno-arqueo.md).
@@ -169,7 +170,7 @@ La fase **no está hecha**: queda de la entrega 2 en adelante.
       (cobrar y abrir el cajón sin cobrar), motivos del cajón, PIN del encargado
       cuando falta el permiso y ventas por camarero (X, Z y Gestión). Pendientes:
       las pruebas en el bar con la tablet y la impresora reales
-- [ ] **Entrega 3, fichaje**. Entrada y salida de la jornada, temporales con
+- [ ] **Entrega 3, fichaje** (en curso). Entrada y salida de la jornada, temporales con
       vigencia, correcciones con motivo, exportación
 - [ ] **Entrega 4, fiado**. Cuentas de cliente, cobro «a cuenta» y saldo posterior
 

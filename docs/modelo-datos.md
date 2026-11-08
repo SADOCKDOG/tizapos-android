@@ -393,6 +393,42 @@ La base **sigue en `version = 9`**: no hay migración ni columnas nuevas.
   con PIN del encargado (`CHARGE_AUTHORIZED`, con ticket, cuenta y `autorizadoPor`). La
   apertura del cajón guarda además el motivo de la lista y la nota.
 
+## Fichaje (versión 10 de la base)
+
+Añadido el 2026-11-08 ([especificación](superpowers/specs/2026-11-08-fase4-caja-3-fichaje-design.md)).
+La base pasa a `version = 10` con `MIGRACION_9_10`, que no borra nada y se prueba en
+`MigracionTest` sobre una base con empleados y ventas. Su esquema exportado es
+`app/schemas/.../10.json`.
+
+```
+employees         + valid_from (TEXT, ISO yyyy-MM-dd) · valid_to (TEXT, nulo = indefinido)
+                  Las filas anteriores quedan con valid_from = día de la migración y
+                  valid_to nulo, de modo que los empleados ya existentes quedan
+                  indefinidos desde el día de la instalación.
+
+work_periods      Tramos de trabajo, como versiones
+  id · employee_id FK → employees · business_date (jornada de negocio, ISO)
+  clock_in · clock_out (nulo = abierto)
+  origin (FICHADO | ANADIDO) · clock_suspect (bool)
+  replaces_id (nulo en la original) · superseded (bool)
+  status (VIGENTE | ANULADO) · reason (nombre del motivo) · note
+  corrected_by · corrected_ts
+  índices por employee_id y por business_date
+```
+
+- **Los fichajes no se borran nunca.** Corregir o anular un tramo inserta una fila
+  nueva y marca la anterior como sustituida; nada se borra. La única escritura sobre
+  una fila existente es rellenar `clock_out` al cerrar un tramo abierto y marcar
+  `superseded` al sustituirlo.
+- **La vigencia se cuenta por jornada de negocio**, con «Desde» por defecto hoy y
+  «Hasta» opcional (vacío = indefinido). Fuera de ella no aparece en «¿Quién eres?»,
+  ni en Fichar, ni en la lista del móvil, y pierde la sesión de la tablet y del móvil.
+- **Los motivos son una lista fija del código**, guardada por nombre: «Olvidó
+  fichar», «Fichó a otra hora», «Fichaje por error», «Otro» (nota obligatoria).
+- **Conservación 4 años (RD-ley 8/2019).** Los fichajes no se borran nunca, lo que
+  cubre la conservación de 4 años. La referencia legal hay que comprobarla en el BOE
+  (anotado en el runbook).
+
 ## Decisiones estructurales
 
 ### 1. `sale_lines` en vez de un JSON

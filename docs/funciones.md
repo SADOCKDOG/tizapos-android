@@ -187,6 +187,21 @@ Paso a paso en el [runbook](runbook.md#quién-usa-la-tablet-identificarse-permis
   (solo encargado) las suma por día o por rango de jornadas.
 - Quien se da de baja con la sesión abierta la pierde en la tablet y en el móvil.
 
+## Fichaje
+
+Fase 4, entrega 3. Especificación:
+[fichaje](superpowers/specs/2026-11-08-fase4-caja-3-fichaje-design.md).
+Paso a paso en el [runbook](runbook.md#fichaje-entrar-salir-y-corregir).
+
+- **Botón Fichar en la tablet**, con nombre y PIN de la ficha: en «¿Quién eres?» y en la Sala (**PACO ▾ › Fichar**). El encargado no ficha. Fichar no abre la sesión de la tablet.
+- **Varias entradas y salidas por jornada**; un tramo es de la jornada de negocio de su entrada (hora de inicio de jornada, 06:00 por defecto). Fichar dos veces seguidas: la segunda es la salida.
+- **Salida olvidada:** queda «Sin salida»; al fichar la entrada siguiente avisa «Tu salida del 07/11 quedó sin fichar: díselo al encargado». Al entrar sin tramo abierto, aviso «No has fichado la entrada» con **Fichar ahora** y **Seguir sin fichar**, sin bloquear.
+- **Vigencia de temporales** en la ficha (**Desde** por defecto hoy, **Hasta** vacío = indefinido), con alta rápida («Indefinido», «Solo hoy», «Fin de semana»). Fuera de ella no sale en listas, ni ficha, y pierde la sesión.
+- **Gestión › Fichajes** (solo el encargado): empleado y día o rango, tramos con duración y total del día, marcas «Corregido», «Añadido», «Anulado», historial al tocar un corregido.
+- **Corregir, anular y añadir** con motivo de lista fija («Olvidó fichar», «Fichó a otra hora», «Fichaje por error», «Otro» con nota obligatoria), sin solapes, sin horas futuras y salida posterior. Nada se borra: corrección es una versión nueva y la anterior queda sustituida.
+- **Exportar**: imprimir en la impresora de caja (por empleado y jornada, tramos, total del día y del periodo y marcas) y guardar CSV en Descargas (`fichajes_2026-11.csv` o `fichajes_2026-11-01_2026-11-30.csv`, `;`, UTF-8 con BOM). Cada exportación va al Registro.
+- Todo al Registro: fichar, corregir, anular, añadir, cambiar vigencia y exportar.
+
 ## Inventario
 
 - Productos de stock de **cocina y de barra**, con unidad (kg, l, ud.).

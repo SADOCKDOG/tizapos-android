@@ -818,6 +818,68 @@ espera también se ponen a cero.
 
 ---
 
+## Fichaje: entrar, salir y corregir
+
+Desde la fase 4, entrega 3, los camareros **fichan** entrada y salida en la tablet, con su nombre y PIN. El encargado **no ficha** (es el titular). El móvil no ficha y las comanderas no cambian. Especificación: [fichaje](superpowers/specs/2026-11-08-fase4-caja-3-fichaje-design.md).
+
+### Fichar
+
+1. En «¿Quién eres?» pulsa **Fichar**, o en la Sala **PACO ▾ › Fichar**. Solo sale quien puede fichar: camareros en activo y dentro de su vigencia; el encargado no sale.
+2. Elige el nombre y escribe el PIN (el mismo de la tablet y del móvil).
+3. Sin tramo abierto, el botón dice **Fichar entrada**; con uno abierto, **Fichar salida · desde las HH:mm**.
+4. Al confirmar se ve «Entrada fichada a las HH:mm · NOMBRE» (o «Salida fichada…») unos 3 segundos y se vuelve donde se estaba. **Fichar no abre la sesión** de la tablet: se puede fichar y luego entrar, o al revés.
+
+**Salida pendiente:** si el camarero dejó un tramo abierto de otro día, al fichar la entrada nueva sale «Tu salida del 07/11 quedó sin fichar: díselo al encargado». El tramo viejo sigue «Sin salida».
+
+**Varias entradas y salidas por jornada:** un tramo de 20:00 a 02:00 es de la jornada de su entrada (hora de inicio de jornada, 06:00 por defecto en **Gestión › Caja**).
+
+### El aviso al entrar
+
+Si un camarero entra en la tablet sin un tramo abierto de hoy, ve «No has fichado la entrada», con **Fichar ahora** (abre Fichar con él elegido) y **Seguir sin fichar**. No bloquea. El encargado nunca ve el aviso.
+
+### Temporales y vigencia
+
+En la ficha del empleado (**Gestión › Personal**) hay **Desde** (por defecto hoy) y **Hasta** (opcional; vacío = indefinido). **Alta rápida de un temporal:** nombre, PIN y Hasta, con «Indefinido», «Solo hoy», «Fin de semana» y «Elegir fecha». La vigencia se cuenta por jornada de negocio: «hasta el 08/11» trabaja hasta el inicio de la jornada del 09/11. La lista muestra «Indefinido», «Hasta el 08/11», «Vencido el 01/11» o «Desde el 10/11»; los vencidos van al final y se pueden ocultar.
+
+Fuera de su vigencia no aparece en «¿Quién eres?», ni en Fichar, ni en la lista del móvil, y si tenía sesión en la tablet o en el móvil, la pierde. El encargado puede cambiar Desde y Hasta cuando quiera; cada cambio va al Registro con el antes y el después.
+
+### Corregir, anular y añadir
+
+En **Gestión › Fichajes** (solo el encargado): elige empleado (o todos) y día o rango de jornadas. La lista agrupa por jornada, con entrada, salida («Sin salida» destacado), duración y total del día. Las marcas «Corregido», «Añadido» y «Anulado» (tachado, sin sumar) aparecen en cada tramo; al tocar un corregido se ve su historial.
+
+- **Corregir** la entrada y/o la salida (también pone la que falta).
+- **Anular** un fichaje por error: queda tachado y no suma.
+- **Añadir** un tramo para quien olvidó fichar: queda marcado «Añadido por el encargado».
+
+Siempre con **motivo de lista fija**: «Olvidó fichar», «Fichó a otra hora», «Fichaje por error» y «Otro» (nota obligatoria). Se hacen en diálogos con teclado de hora; los errores del dominio se muestran y no se guarda nada si la salida es anterior a la entrada, hay horas futuras o se solapa con otro tramo vigente.
+
+**Nada se borra:** corregir o anular **crea una versión nueva** y la anterior queda sustituida. En el Registro quedan «Fichaje corregido», «Fichaje anulado», «Fichaje añadido», «Entrada fichada», «Salida fichada» y «Vigencia cambiada».
+
+### Exportar y sacar el CSV de la tablet
+
+**Gestión › Fichajes › Exportar**: un empleado o todos, un mes o un rango de jornadas.
+
+- **Imprimir** en la impresora de caja: por empleado y jornada, tramos con entrada y salida, total del día y del periodo, y marcas «Corregido», «Añadido», «Anulado», «Sin salida» y «En curso». No abre el cajón. Si no hay impresora de caja, sale «Sin impresora configurada».
+- **Guardar CSV** en la carpeta **Descargas** de la tablet: `fichajes_2026-11.csv` si es un mes entero, `fichajes_2026-11-01_2026-11-30.csv` si no. Separador `;`, UTF-8 con BOM, una fila por tramo vigente o anulado. Al guardar avisa «Guardado en Descargas: fichajes_2026-11.csv».
+
+Cada exportación va al Registro: «Fichajes exportados» (CSV o Papel).
+
+Para sacar el CSV de la tablet:
+
+1. Conecta la tablet por USB al portátil (Quick Share, cable, etc.).
+2. Abre la carpeta Descargas de la tablet y copia el fichero `fichajes_*.csv`.
+3. Ábrelo en el portátil con Excel (importar, separador `;`, origen UTF-8) o con un editor de texto. Las tildes salen intactas por el BOM.
+
+En Android 9 o anterior (API 26–28) sale «Exportar CSV necesita Android 10 o superior». La tablet y el Xiaomi del bar son API 29 o más.
+
+**Conservación 4 años.** Los fichajes no se borran nunca, lo que cubre la conservación de 4 años (RD-ley 8/2019; referencia a comprobar en el BOE).
+
+### Al instalar encima: esquema 9 → 10
+
+Instalar encima conserva empleados, ventas y Z. Los empleados que ya existen quedan **desde el día de la instalación, indefinidos**; ninguno pierde su ficha. Se prueba instalando encima de la caja de pruebas, que está en esquema 9.
+
+---
+
 ## Contacto
 
 | Situación | Dónde |
