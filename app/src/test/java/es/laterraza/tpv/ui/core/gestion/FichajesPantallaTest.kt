@@ -274,4 +274,42 @@ class FichajesPantallaTest {
         compose.onNodeWithText("Jornada del 08/11/2026").assertExists()
         compose.onNodeWithText("Total del día: 6 h 30 min").assertExists()
     }
+
+    @Test
+    fun `exportar deja elegir y al guardar avisa con el nombre del fichero`() {
+        preparar()
+        e.sesion.abrir()
+        pantalla()
+        compose.onNodeWithText("Exportar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Exportar fichajes").assertExists()
+        compose.onNodeWithText("Del 08/11/2026 al 08/11/2026").assertExists()
+        compose.onNodeWithText("Este mes").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Del 01/11/2026 al 30/11/2026").assertExists()
+        compose.onNodeWithText("Guardar CSV").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Guardado en Descargas: fichajes_2026-11.csv").assertExists()
+    }
+
+    @Test
+    @Config(sdk = [28], application = Application::class, qualifiers = "w1280dp-h1600dp")
+    fun `en un Android antiguo el diálogo avisa que el CSV necesita Android 10`() {
+        preparar()
+        e.sesion.abrir()
+        pantalla()
+        compose.onNodeWithText("Exportar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Exportar CSV necesita Android 10 o superior").assertExists()
+    }
+
+    @Test
+    fun `en Android 10 el diálogo no avisa del antiguo`() {
+        preparar()
+        e.sesion.abrir()
+        pantalla()
+        compose.onNodeWithText("Exportar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Exportar CSV necesita Android 10 o superior").assertDoesNotExist()
+    }
 }

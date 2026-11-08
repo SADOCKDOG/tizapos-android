@@ -7,7 +7,6 @@ import android.provider.MediaStore
 import es.laterraza.tpv.application.personal.GuardarDescarga
 import es.laterraza.tpv.application.personal.NECESITA_ANDROID_10
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
-import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +17,7 @@ import kotlinx.coroutines.withContext
  * final: Android puede añadir « (1)» si ya había uno. En API 26–28 lanza un error claro.
  */
 @Singleton
-class GuardarDescargaMediaStore @Inject constructor(
+class GuardarDescargaMediaStore(
     contexto: Context,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : GuardarDescarga {

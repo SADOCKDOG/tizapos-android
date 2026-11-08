@@ -467,4 +467,84 @@ class FichajesViewModelTest {
         )
         assertTrue(e.tramos.flujo.value.isEmpty())
     }
+
+    // --- Exportar ---
+
+    @Test
+    fun `exportar abre el diálogo con las fechas y el empleado que se están mirando`() {
+        val vm = abierto()
+        vm.elegirEmpleado("emp-paco")
+        vm.exportar()
+        val d = vm.estado.value.exportar!!
+        assertEquals("emp-paco", d.empleadoId)
+        assertEquals(dia8, d.desde)
+        assertEquals(dia8, d.hasta)
+        assertNull(d.guardado)
+        assertNull(d.error)
+
+        vm.cerrarExportar()
+        assertNull(vm.estado.value.exportar)
+    }
+
+    @Test
+    fun `en el diálogo se puede elegir un mes entero o un rango`() {
+        val vm = abierto()
+        vm.exportar()
+        vm.mesExportar()
+        var d = vm.estado.value.exportar!!
+        assertEquals(LocalDate.of(2026, 11, 1), d.desde)
+        assertEquals(LocalDate.of(2026, 11, 30), d.hasta)
+
+        vm.elegirRangoExportar(LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 1))
+        d = vm.estado.value.exportar!!
+        assertEquals(LocalDate.of(2026, 11, 1), d.desde)
+        assertEquals(LocalDate.of(2026, 11, 3), d.hasta)
+    }
+
+    @Test
+    fun `guardar el CSV avisa con el nombre final y deja el diálogo abierto`() {
+        val vm = abierto()
+        vm.exportar()
+        vm.guardarCsv()
+        assertEquals("Guardado en Descargas: fichajes_2026-11-08_2026-11-08.csv", vm.mensaje.value)
+        val d = vm.estado.value.exportar!!
+        assertEquals("fichajes_2026-11-08_2026-11-08.csv", d.guardado)
+        assertNull(d.error)
+        assertTrue(e.descargas.ficheros.isNotEmpty())
+    }
+
+    @Test
+    fun `imprimir avisa y cierra el diálogo`() = runBlocking {
+        e.configurarCaja()
+        val vm = abierto()
+        vm.exportar()
+        vm.imprimir()
+        assertEquals("Imprimiendo el resumen de fichajes", vm.mensaje.value)
+        assertNull(vm.estado.value.exportar)
+        assertTrue(e.trabajos.flujo.value.any { it.tipo == es.laterraza.tpv.domain.impresion.TipoTrabajo.FICHAJES })
+    }
+
+    @Test
+    fun `si al guardar falla, el error queda en el diálogo y no se guarda nada`() = runBlocking {
+        e.descargas.fallo = es.laterraza.tpv.domain.cuenta.ErrorCuenta.TransicionInvalida(
+            es.laterraza.tpv.application.personal.NECESITA_ANDROID_10,
+        )
+        val vm = abierto()
+        vm.exportar()
+        vm.guardarCsv()
+        val d = vm.estado.value.exportar!!
+        assertEquals("Exportar CSV necesita Android 10 o superior", d.error)
+        assertNull(d.guardado)
+        assertTrue(e.descargas.ficheros.isEmpty())
+    }
+
+    @Test
+    fun `si al imprimir no hay impresora, el error queda en el diálogo y no se cierra`() {
+        val vm = abierto()
+        vm.exportar()
+        vm.imprimir()
+        val d = vm.estado.value.exportar!!
+        assertEquals("Sin impresora configurada", d.error)
+        assertTrue(e.trabajos.flujo.value.none { it.tipo == es.laterraza.tpv.domain.impresion.TipoTrabajo.FICHAJES })
+    }
 }

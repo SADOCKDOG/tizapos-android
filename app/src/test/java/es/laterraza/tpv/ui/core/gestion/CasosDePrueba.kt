@@ -116,4 +116,5 @@ fun casosGestion(
     corregirTramo = e.corregirTramo,
     anularTramo = e.anularTramo,
     anadirTramo = e.anadirTramo,
+    exportarFichajes = e.exportarFichajes,
 )

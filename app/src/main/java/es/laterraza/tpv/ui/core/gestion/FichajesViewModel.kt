@@ -23,6 +23,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -80,6 +81,16 @@ data class DialogoTramo(
 /** Una versión del historial de un tramo, de la original a la vigente. */
 data class LineaHistorial(val titulo: String, val horas: String, val detalle: String?)
 
+/** El diálogo de exportar: empleado o todos, un mes o un rango, y el aviso de lo hecho. */
+data class DialogoExportar(
+    val empleadoId: String? = null,
+    val desde: LocalDate? = null,
+    val hasta: LocalDate? = null,
+    /** Nombre final del CSV guardado, o null si aún no se ha guardado. */
+    val guardado: String? = null,
+    val error: String? = null,
+)
+
 data class VistaFichajes(
     /** Las jornadas elegidas; null hasta que se abre la pestaña. */
     val desde: LocalDate? = null,
@@ -93,6 +104,7 @@ data class VistaFichajes(
     val inicioJornada: LocalTime = LocalTime.of(6, 0),
     val dialogo: DialogoTramo? = null,
     val historial: List<LineaHistorial>? = null,
+    val exportar: DialogoExportar? = null,
 )
 
 private val HORA = DateTimeFormatter.ofPattern("HH:mm")
@@ -395,4 +407,61 @@ class FichajesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     }
 
     fun cerrarHistorial() = _estado.update { it.copy(historial = null) }
+
+    /** Abre el diálogo de exportar con las fechas y el empleado que se están mirando. */
+    fun exportar() {
+        val v = _estado.value
+        _estado.update { it.copy(exportar = DialogoExportar(empleadoId = v.empleadoId, desde = v.desde, hasta = v.hasta)) }
+    }
+
+    fun cerrarExportar() = _estado.update { it.copy(exportar = null) }
+
+    fun cambiarExportar(d: DialogoExportar) = _estado.update { it.copy(exportar = d.copy(guardado = null, error = null)) }
+
+    /** En el diálogo: un mes entero (el de la jornada de hoy). */
+    fun mesExportar() = lanzar {
+        val d = _estado.value.exportar ?: return@lanzar
+        val mes = YearMonth.from(casos.jornada.hoy())
+        _estado.update { it.copy(exportar = d.copy(desde = mes.atDay(1), hasta = mes.atEndOfMonth(), guardado = null, error = null)) }
+    }
+
+    /** En el diálogo: un rango, en cualquier orden. */
+    fun elegirRangoExportar(una: LocalDate, otra: LocalDate) {
+        val d = _estado.value.exportar ?: return
+        _estado.update { it.copy(exportar = d.copy(desde = minOf(una, otra), hasta = maxOf(una, otra), guardado = null, error = null)) }
+    }
+
+    /** Guarda el CSV en Descargas y deja «Guardado en Descargas: fichajes_2026-11.csv». */
+    fun guardarCsv() {
+        val d = _estado.value.exportar ?: return
+        val desde = d.desde
+        val hasta = d.hasta
+        if (desde == null || hasta == null) return
+        lanzar {
+            try {
+                val nombre = casos.exportarFichajes.guardarCsv(d.empleadoId, desde, hasta)
+                _estado.update { it.copy(exportar = it.exportar?.copy(guardado = nombre, error = null)) }
+                avisar("Guardado en Descargas: $nombre")
+            } catch (e: ErrorCuenta) {
+                _estado.update { it.copy(exportar = it.exportar?.copy(error = e.message)) }
+            }
+        }
+    }
+
+    /** Encola el resumen a papel por la impresora de caja. */
+    fun imprimir() {
+        val d = _estado.value.exportar ?: return
+        val desde = d.desde
+        val hasta = d.hasta
+        if (desde == null || hasta == null) return
+        lanzar {
+            try {
+                casos.exportarFichajes.imprimir(d.empleadoId, desde, hasta)
+                avisar("Imprimiendo el resumen de fichajes")
+                cerrarExportar()
+            } catch (e: ErrorCuenta) {
+                _estado.update { it.copy(exportar = it.exportar?.copy(error = e.message)) }
+            }
+        }
+    }
 }

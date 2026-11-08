@@ -54,6 +54,7 @@ import es.laterraza.tpv.application.personal.AnadirTramo
 import es.laterraza.tpv.application.personal.AnularTramo
 import es.laterraza.tpv.application.personal.ConsultarTramos
 import es.laterraza.tpv.application.personal.CorregirTramo
+import es.laterraza.tpv.application.personal.ExportarFichajes
 import es.laterraza.tpv.application.personal.JornadaDeNegocio
 import es.laterraza.tpv.application.personal.MARGEN_RELOJ_MS
 import es.laterraza.tpv.application.gestion.OrdenarZona
@@ -147,6 +148,7 @@ class CasosGestion @Inject constructor(
     val corregirTramo: CorregirTramo,
     val anularTramo: AnularTramo,
     val anadirTramo: AnadirTramo,
+    val exportarFichajes: ExportarFichajes,
 )
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }

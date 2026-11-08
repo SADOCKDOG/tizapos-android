@@ -450,7 +450,7 @@ class ColaImpresion @Inject constructor(
                 val quien = nombresParaPapel(empleados.todos())
                 val hoy = try { jornada?.hoy() ?: java.time.LocalDate.now() } catch (_: Exception) { java.time.LocalDate.now() }
                 val tituloPeriodo = if (empleadoId == null) "Todos" else quien(empleadoId)
-                maquetar(t) { maquetaFichajes(lista, desdeCh, hastaCh, quien, "Todos", zona, columnas, hoy) }
+                maquetar(t) { maquetaFichajes(lista, desdeCh, hastaCh, quien, tituloPeriodo, zona, columnas, hoy) }
             }
             TipoTrabajo.PRUEBA -> noEncontrado(t, "Aún no se imprime")
         }

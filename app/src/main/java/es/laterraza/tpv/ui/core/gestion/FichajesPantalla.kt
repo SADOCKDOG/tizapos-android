@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.application.personal.NECESITA_ANDROID_10
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.personal.MotivoCorreccion
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
@@ -92,6 +94,7 @@ fun FichajesPantalla(vm: FichajesViewModel) {
                     OutlinedButton(onClick = vm::diaSiguiente) { Text("Día siguiente") }
                     OutlinedButton(onClick = { eligiendo = true }) { Text("Elegir fechas") }
                     Button(onClick = vm::anadir) { Text("Añadir tramo") }
+                    Button(onClick = vm::exportar) { Text("Exportar") }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(v.empleadoId == null, onClick = { vm.elegirEmpleado(null) }, label = { Text("Todos") })
@@ -113,6 +116,7 @@ fun FichajesPantalla(vm: FichajesViewModel) {
     }
     v.dialogo?.let { DialogoTramoPantalla(it, v, vm) }
     v.historial?.let { HistorialDialogo(it, vm::cerrarHistorial) }
+    v.exportar?.let { DialogoExportarPantalla(it, v, vm) }
 }
 
 @Composable
@@ -255,6 +259,54 @@ private fun HorasDelDialogo(d: DialogoTramo, inicio: LocalTime, vm: FichajesView
         "Márcalo si salió pasada la medianoche (por ejemplo, de 20:00 a 02:00).",
         style = MaterialTheme.typography.bodySmall,
     )
+}
+
+/** Gestión › Fichajes › Exportar (spec §6): empleado o todos y un mes o un rango, con Imprimir y Guardar CSV. */
+@Composable
+private fun DialogoExportarPantalla(d: DialogoExportar, v: VistaFichajes, vm: FichajesViewModel) {
+    var eligiendo by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = vm::cerrarExportar,
+        title = { Text("Exportar fichajes") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("¿De quién?", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(d.empleadoId == null, onClick = { vm.cambiarExportar(d.copy(empleadoId = null)) }, label = { Text("Todos") })
+                    v.empleados.forEach { e ->
+                        FilterChip(d.empleadoId == e.id, onClick = { vm.cambiarExportar(d.copy(empleadoId = e.id)) }, label = { Text(e.nombre) })
+                    }
+                }
+                Text(
+                    "Del ${d.desde?.format(FECHA)} al ${d.hasta?.format(FECHA)}",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = vm::mesExportar) { Text("Este mes") }
+                    OutlinedButton(onClick = { eligiendo = true }) { Text("Elegir fechas") }
+                }
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    Text(NECESITA_ANDROID_10, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (d.guardado != null) Text("Guardado en Descargas: ${d.guardado}", style = MaterialTheme.typography.bodyMedium)
+                d.error?.let { TextoError(it) }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = vm::imprimir) { Text("Imprimir") }
+                Button(onClick = vm::guardarCsv) { Text("Guardar CSV") }
+            }
+        },
+        dismissButton = { TextButton(onClick = vm::cerrarExportar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+    if (eligiendo) {
+        ElegirFechas(d.desde, d.hasta, alCancelar = { eligiendo = false }) { a, b ->
+            eligiendo = false
+            vm.elegirRangoExportar(a, b)
+        }
+    }
 }
 
 @Composable
