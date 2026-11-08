@@ -35,10 +35,10 @@ import es.laterraza.tpv.ui.core.MostrarMensaje
 import kotlinx.coroutines.delay
 
 /** Las pestañas crecen con cada bloque. */
-enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), CAJA("Caja"), VENTAS_CAMARERO("Ventas por camarero"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal"), DISPOSITIVOS("Dispositivos") }
+enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), CAJA("Caja"), VENTAS_CAMARERO("Ventas por camarero"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal"), FICHAJES("Fichajes"), DISPOSITIVOS("Dispositivos") }
 
 @Composable
-fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, personal: PersonalGestionViewModel, dispositivos: DispositivosGestionViewModel, cajaGestion: CajaGestionViewModel, ventasCamarero: VentasCamareroViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
+fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, personal: PersonalGestionViewModel, dispositivos: DispositivosGestionViewModel, cajaGestion: CajaGestionViewModel, ventasCamarero: VentasCamareroViewModel, fichajes: FichajesViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val errores by vm.erroresPin.collectAsStateWithLifecycle()
     val ocupado by vm.verificando.collectAsStateWithLifecycle()
@@ -66,6 +66,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
     MostrarMensaje(dispositivos, avisos)
     MostrarMensaje(cajaGestion, avisos)
     MostrarMensaje(ventasCamarero, avisos)
+    MostrarMensaje(fichajes, avisos)
 
     Scaffold(
         topBar = { BarraSuperior("Gestión", alVolver = alVolver) },
@@ -106,6 +107,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
                         Pestana.DATOS_BAR -> EmisorGestionPantalla(emisor)
                         Pestana.IMPRESORAS -> ImpresorasGestionPantalla(impresoras)
                         Pestana.PERSONAL -> PersonalGestionPantalla(personal)
+                        Pestana.FICHAJES -> FichajesPantalla(fichajes)
                         Pestana.DISPOSITIVOS -> DispositivosGestionPantalla(dispositivos)
                     }
                 }

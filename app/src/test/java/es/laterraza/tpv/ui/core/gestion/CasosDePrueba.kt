@@ -3,6 +3,7 @@ package es.laterraza.tpv.ui.core.gestion
 import es.laterraza.tpv.application.AlmacenPin
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.caja.VentasPorCamarero
+import es.laterraza.tpv.application.personal.ConsultarTramos
 import es.laterraza.tpv.application.gestion.CambiarCierreGestion
 import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
@@ -43,11 +44,15 @@ import es.laterraza.tpv.application.gestion.OrdenarZona
 import es.laterraza.tpv.application.gestion.RecuperarMesa
 import es.laterraza.tpv.application.gestion.RecuperarZona
 
-/** Los casos de Gestión con los fakes del [Escenario]; [almacen] permite meter uno que espere y [ventasPorCamarero], uno vigilado. */
+/**
+ * Los casos de Gestión con los fakes del [Escenario]; [almacen] permite meter uno que espere, y [ventasPorCamarero] y
+ * [consultarTramos], uno vigilado.
+ */
 fun casosGestion(
     e: Escenario,
     almacen: AlmacenPin = e.almacenPin,
     ventasPorCamarero: VentasPorCamarero = VentasPorCamarero(e.ventas, e.cuentas, e.empleados, e.ajustes, e.reloj, e.zona, e.exigirPermiso, e.quien),
+    consultarTramos: ConsultarTramos = e.consultarTramos,
 ) = CasosGestion(
     almacen = almacen,
     sesion = e.sesion,
@@ -106,4 +111,9 @@ fun casosGestion(
     cambiarAjustesCaja = e.cambiarAjustesCaja,
     cambiarAjustesPermisos = e.cambiarAjustesPermisos,
     ventasPorCamarero = ventasPorCamarero,
+    jornada = e.jornada,
+    consultarTramos = consultarTramos,
+    corregirTramo = e.corregirTramo,
+    anularTramo = e.anularTramo,
+    anadirTramo = e.anadirTramo,
 )

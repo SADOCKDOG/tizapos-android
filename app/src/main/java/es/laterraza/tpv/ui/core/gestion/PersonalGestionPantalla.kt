@@ -194,7 +194,7 @@ private fun CamposVigencia(f: FichaEmpleado, vm: PersonalGestionViewModel) {
 /** Un solo día; el calendario no deja aceptar sin elegirlo. Trabaja con medianoches en UTC. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ElegirDia(inicial: LocalDate?, alCancelar: () -> Unit, alElegir: (LocalDate) -> Unit) {
+internal fun ElegirDia(inicial: LocalDate?, alCancelar: () -> Unit, alElegir: (LocalDate) -> Unit) {
     val estado = rememberDatePickerState(initialSelectedDateMillis = inicial?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli())
     val elegido = estado.selectedDateMillis
     DatePickerDialog(

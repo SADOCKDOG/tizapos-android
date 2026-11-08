@@ -100,7 +100,7 @@ private fun Fila(nombre: String, tickets: String, importe: String, negrita: Bool
 /** Un día (solo el primero) o un rango; el calendario no deja aceptar sin elegir al menos un día. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ElegirFechas(
+internal fun ElegirFechas(
     desde: LocalDate?,
     hasta: LocalDate?,
     alCancelar: () -> Unit,

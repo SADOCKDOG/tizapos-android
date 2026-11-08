@@ -199,7 +199,7 @@ class VentasCamareroPantallaTest {
                 GestionViewModel(casos, e.sesionTablet::abrirGestion), CartaGestionViewModel(casos), SalaGestionViewModel(casos),
                 CalendarioViewModel(casos), RegistroViewModel(casos), EmisorGestionViewModel(casos), ImpresorasGestionViewModel(casos),
                 PersonalGestionViewModel(e.personal), DispositivosGestionViewModel(dispositivos), CajaGestionViewModel(casos),
-                VentasCamareroViewModel(casos), alVolver = {},
+                VentasCamareroViewModel(casos), FichajesViewModel(casos), alVolver = {},
             )
         }
         compose.waitForIdle()
