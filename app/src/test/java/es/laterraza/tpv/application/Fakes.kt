@@ -56,6 +56,7 @@ import es.laterraza.tpv.application.personal.CambiosDeTramo
 import es.laterraza.tpv.application.personal.ConsultarTramos
 import es.laterraza.tpv.application.personal.CorregirTramo
 import es.laterraza.tpv.application.personal.EstadoFichaje
+import es.laterraza.tpv.application.personal.ExportarFichajes
 import es.laterraza.tpv.application.personal.Fichar
 import es.laterraza.tpv.application.personal.JornadaDeNegocio
 import es.laterraza.tpv.application.personal.TramosRepository
@@ -643,6 +644,24 @@ class FakeTramos : TramosRepository {
         flujo.map { delRango(it, empleadoId, desde, hasta) }
 }
 
+/** La carpeta Descargas: guarda lo que se escribe; [renombrar] imita el « (1)» que añade Android a un nombre repetido. */
+class FakeDescargas : GuardarDescarga {
+    data class Fichero(val nombre: String, val mime: String, val contenido: ByteArray)
+
+    val ficheros = mutableListOf<Fichero>()
+    var renombrar: (String) -> String = { it }
+
+    /** Si no es null, lo lanza en lugar de guardar. */
+    var fallo: Exception? = null
+
+    override suspend fun guardar(nombre: String, mime: String, contenido: ByteArray): String {
+        fallo?.let { throw it }
+        val final = renombrar(nombre)
+        ficheros += Fichero(final, mime, contenido)
+        return final
+    }
+}
+
 /** «cod:<pin>»: basta para comprobar que el caso guarda el hash y no el PIN. */
 class FakeCodificadorPin : CodificadorPin {
     override fun codificar(pin: String) = "cod:$pin"
@@ -741,6 +760,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val anularTramo = AnularTramo(tx, cambiosDeTramo)
     val anadirTramo = AnadirTramo(tx, empleados, cambiosDeTramo)
     val consultarTramos = ConsultarTramos(tramos)
+    val descargas = FakeDescargas()
     val exigirPermiso = ExigirPermiso(autorizar, ajustes)
     val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, exigirPermiso)
     val invitar = Invitar(editor, auditoria, reloj, ids, quien, exigirPermiso)
@@ -763,6 +783,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val sinImprimir = ConsultarSinImprimir(trabajos, impresoras, catalogo, ajustes, cuentas, ventas, reloj)
     val reimprimirFallido = ReimprimirFallido(tx, trabajos, sinImprimir, reloj)
     val impresion = FakePrinterPort()
+    val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
     val codificador = FakeCodificador()
     val personal = CasosPersonal(
         ConsultarEmpleados(empleados, jornada),
