@@ -130,7 +130,7 @@ class TicketsViewModelTest {
                 return bloque()
             }
         }
-        val caso = Reimprimir(lenta, e.ventas, e.impresoras, e.ajustes, e.trabajos, e.auditoria, e.reloj, e.ids, e.actor)
+        val caso = Reimprimir(lenta, e.ventas, e.impresoras, e.ajustes, e.trabajos, e.auditoria, e.reloj, e.ids, e.quien, e.exigirPermiso)
         val lento = TicketsViewModel(ConsultarTickets(e.ventas, e.cuentas, e.catalogo, e.reloj), ZoneOffset.UTC, caso, e.sinImprimir, e.reimprimirFallido, e.turnos, e.reimprimirCierre)
         lento.reimprimir(venta.id)
         assertTrue(lento.reimprimiendo.value)

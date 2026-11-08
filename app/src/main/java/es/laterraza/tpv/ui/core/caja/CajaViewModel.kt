@@ -144,10 +144,10 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
     }
 
     /**
-     * Cierra la caja con el PIN del encargado. Un PIN malo deja reintentar con el mismo recuento;
+     * Cierra la caja; [pin] es null si quien cierra es el encargado identificado. Un PIN malo deja reintentar con el mismo recuento;
      * cualquier otro fallo (por ejemplo, la caja ya cerrada desde otra tablet) avisa y vuelve al estado de la caja.
      */
-    fun cerrar(pin: String, motivo: MotivoDescuadre?, nota: String?) {
+    fun cerrar(pin: String?, motivo: MotivoDescuadre?, nota: String?) {
         if (_paso.value !is PasoCierre.Resultado) return
         val recuento = contado ?: return
         accion(alFallar = ::terminarCierre) {
@@ -191,7 +191,7 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
             alTerminar()
         }
 
-    fun informeX(pin: String, alTerminar: () -> Unit = {}) = accion(alTerminar) {
+    fun informeX(pin: String?, alTerminar: () -> Unit = {}) = accion(alTerminar) {
         casos.pedirInformeX(pin)
         alTerminar()
     }

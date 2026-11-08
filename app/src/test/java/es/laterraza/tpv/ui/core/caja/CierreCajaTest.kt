@@ -75,6 +75,7 @@ class CierreCajaTest {
                     alCerrarCaja = vm::cerrar,
                     alVolver = vm::volver,
                     alTerminar = vm::terminarCierre,
+                    pidePin = false,
                 )
             }
         }
@@ -87,10 +88,6 @@ class CierreCajaTest {
         compose.onNodeWithTag(ETIQUETA_TOTAL_ESCRITO).performTextInput(texto)
         compose.onNodeWithText("Continuar").performClick()
         compose.waitForIdle()
-    }
-
-    private fun escribirPin(pin: String) {
-        compose.onNodeWithText("PIN del encargado").performScrollTo().performTextInput(pin)
     }
 
     private fun cerrarCaja() {
@@ -153,7 +150,6 @@ class CierreCajaTest {
         pantalla()
         contarTotal("193")
         compose.onNodeWithText("Sobran 5,50 €").assertExists()
-        escribirPin("1234")
         compose.onNodeWithText("Cerrar caja").assertIsNotEnabled()
         compose.onNodeWithText("Error al contar").performScrollTo().performClick()
         compose.onNodeWithText("Cerrar caja").assertIsEnabled()
@@ -171,7 +167,6 @@ class CierreCajaTest {
         compose.onNodeWithText("Cuadra").assertExists()
         compose.onNodeWithText("Cambio mal dado").assertDoesNotExist()
         compose.onNodeWithText("Retira 37,50 € y deja el fondo de 150,00 €").assertExists()
-        escribirPin("1234")
         compose.onNodeWithText("Cerrar caja").assertIsEnabled()
     }
 
@@ -197,17 +192,13 @@ class CierreCajaTest {
     }
 
     @Test
-    fun `un PIN malo se queda con el error y deja reintentar con el mismo recuento`() {
+    fun `el encargado identificado cierra sin campo de PIN`() {
         cajaConEsperado()
         pantalla()
         contarTotal("187,50")
-        escribirPin("9999")
+        compose.onNodeWithText("PIN del encargado").assertDoesNotExist()
         cerrarCaja()
-        compose.onNodeWithText("Esperado: 187,50 €").assertExists()
-        assertNotNull(vm.errorPin.value)
-        assertNull(runBlocking { e.turnos.abierto() }?.cerrado)
-        escribirPin("1234")
-        cerrarCaja()
+        assertNull(vm.errorPin.value)
         compose.onNodeWithText("Caja cerrada · Z-0001").assertExists()
         assertNull(runBlocking { e.turnos.abierto() })
         assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.CIERRE })
@@ -237,7 +228,6 @@ class CierreCajaTest {
         contarTotal("180")
         compose.onNodeWithText("Faltan 7,50 €").assertExists()
         compose.onNodeWithText("Venta sin cobrar").performScrollTo().performClick()
-        escribirPin("1234")
         cerrarCaja()
         compose.onNodeWithText("Caja cerrada · Z-0001").assertExists()
         compose.onNodeWithText("Listo").performClick()
@@ -256,7 +246,6 @@ class CierreCajaTest {
         contarTotal("180")
         compose.onNodeWithText("Venta sin cobrar").performScrollTo().performClick()
         compose.onNodeWithText("Nota (opcional)").performScrollTo().performTextInput("Faltó apuntar una caña")
-        escribirPin("1234")
         compose.onNodeWithText("Cerrar caja").assertIsEnabled()
         cerrarCaja()
         compose.onNodeWithText("Caja cerrada · Z-0001").assertExists()
@@ -272,7 +261,6 @@ class CierreCajaTest {
         contarTotal("180")
         compose.onNodeWithText("Venta sin cobrar").performScrollTo().performClick()
         compose.onNodeWithText("Nota (opcional)").performScrollTo().assertExists()
-        escribirPin("1234")
         cerrarCaja()
         val cierre = runBlocking { e.turnos.observarCerrados().first() }.single().cerrado!!
         assertNull(cierre.nota)

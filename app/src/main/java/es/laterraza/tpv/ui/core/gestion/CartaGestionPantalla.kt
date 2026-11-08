@@ -54,6 +54,7 @@ import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.CargaCarta
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.nombre
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 @Composable
 fun CartaGestionPantalla(vm: CartaGestionViewModel) {
@@ -260,6 +261,7 @@ private fun FichaPlato(
         },
         confirmButton = { TextButton(onClick = vm::guardar) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -297,7 +299,7 @@ internal fun Elegir(etiqueta: String, opciones: List<Pair<String, String>>, eleg
             label = { Text(etiqueta) }, isError = error != null, supportingText = error?.let { { Text(it) } },
             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
         )
-        ExposedDropdownMenu(abierto, { abierto = false }) {
+        ExposedDropdownMenu(abierto, { abierto = false }, modifier = Modifier.dialogoDeTablet()) {
             opciones.forEach { (id, nombre) -> DropdownMenuItem(text = { Text(nombre) }, onClick = { alElegir(id); abierto = false }) }
         }
     }

@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data
 
+import es.laterraza.tpv.application.personal.QuienOpera
 import android.app.Application
 import android.database.sqlite.SQLiteFullException
 import es.laterraza.tpv.application.FakeIds
@@ -47,7 +48,7 @@ class EnvioConTrabajosTest {
 
     private fun enviar(trabajos: PrintJobRepository) = EnviarComanda(
         EditorCuenta(RoomTransaccion(db), cuentas, trabajos, FakeIds("pj")),
-        RoomCatalogRepository(db), FakeReloj(), FakeIds(), Ejemplos.ACTOR,
+        RoomCatalogRepository(db), FakeReloj(), FakeIds(), QuienOpera { Ejemplos.ACTOR },
     )
 
     @Test

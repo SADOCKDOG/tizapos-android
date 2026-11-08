@@ -84,6 +84,9 @@ interface OrderRepository {
 
     /** Id de la cuenta a la que pertenece la línea [lineaId], esté viva o cerrada; null si no existe. */
     suspend fun cuentaDeLinea(lineaId: String): String?
+
+    /** Quién abrió cada una de [cuentaIds] (id de cuenta → id de empleado), vivas o cerradas, leídas de una vez. Las que no existen no salen. */
+    suspend fun quienAbrio(cuentaIds: Collection<String>): Map<String, String>
 }
 
 interface SaleRepository {
@@ -101,6 +104,9 @@ interface SaleRepository {
 
     /** Las ventas con `desde <= ts < hasta`, de la más reciente a la más antigua. */
     suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta>
+
+    /** Como [ventasEntre], pero solo las completadas: las mismas que cuenta el Z ([ventasDelTurno]). */
+    suspend fun completadasEntre(desde: Long, hasta: Long): List<Venta>
 
     /** Las ventas completadas del turno, de la más antigua a la más reciente. */
     suspend fun ventasDelTurno(turnoId: String): List<Venta>
@@ -201,6 +207,11 @@ object TipoEvento {
     const val DISPOSITIVO_CAMBIADO = "DEVICE_UPDATED"
     const val DISPOSITIVO_REVOCADO = "DEVICE_REVOKED"
     const val EMPAREJAMIENTO_RECHAZADO = "DEVICE_PAIRING_REJECTED"
+    const val TABLET_ENTRADA = "TABLET_SIGN_IN"
+    const val TABLET_SALIDA = "TABLET_SIGN_OUT"
+
+    /** Un cobro que necesitó el PIN del encargado (interruptor «Los camareros pueden cobrar» apagado). */
+    const val COBRO_AUTORIZADO = "CHARGE_AUTHORIZED"
 }
 
 object TipoEntidad {
@@ -260,6 +271,15 @@ object Ajuste {
 
     /** Hora de inicio de la jornada de negocio (`HH:mm`); por defecto las 06:00. */
     const val INICIO_JORNADA = "business_day_start"
+
+    /** «Los camareros pueden cobrar»; valor ausente = sí. */
+    const val CAMAREROS_COBRAN = "waiters_can_charge"
+
+    /** «Los camareros pueden abrir el cajón sin cobrar»; valor ausente = sí. */
+    const val CAMAREROS_ABREN_CAJON = "waiters_can_open_drawer"
+
+    /** Minutos sin uso tras los que la tablet cierra la sesión; valor ausente = 10. */
+    const val MINUTOS_SESION_TABLET = "tablet_session_minutes"
 }
 
 data class FamiliaGestion(val familia: Familia, val activa: Boolean)

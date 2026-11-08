@@ -35,9 +35,9 @@ import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
 
-/** Lo cobrado en un día, para consultar. Tocar una fila abre el ticket. */
+/** Lo cobrado en un día, para consultar. Tocar una fila abre el ticket. [reimprimirCierres]: si se ofrece reimprimir un Z. */
 @Composable
-fun TicketsPantalla(vm: TicketsViewModel, alVolver: () -> Unit, alAbrirTicket: (String) -> Unit) {
+fun TicketsPantalla(vm: TicketsViewModel, alVolver: () -> Unit, alAbrirTicket: (String) -> Unit, reimprimirCierres: Boolean = true) {
     LaunchedEffect(Unit) { vm.recargar() }
     val v by vm.estado.collectAsStateWithLifecycle()
     val reimprimiendo by vm.reimprimiendo.collectAsStateWithLifecycle()
@@ -66,6 +66,7 @@ fun TicketsPantalla(vm: TicketsViewModel, alVolver: () -> Unit, alAbrirTicket: (
                 CierresLista(
                     v.cierres, v.detalle, reimprimiendo,
                     alVer = vm::verCierre, alReimprimir = vm::reimprimirCierre, alCerrarDetalle = vm::cerrarDetalle,
+                    puedeReimprimir = reimprimirCierres,
                 )
                 return@Column
             }

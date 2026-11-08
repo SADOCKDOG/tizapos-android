@@ -57,7 +57,13 @@ class CierreTest {
     }
 
     private fun maqueta(r: ResumenCaja, c: Cierre?, emisor: Emisor?, zona: ZoneId, columnas: Int, copia: Boolean = false) =
-        maquetaResumen(r, c, emisor, zona, columnas, copia) { if (it == "emp-encargado") "Encargado" else it }
+        maquetaResumen(r, c, emisor, zona, columnas, copia) {
+            when (it) {
+                "emp-encargado" -> "Encargado"
+                "emp-paco" -> "Paco"
+                else -> it
+            }
+        }
 
     private fun lineas(r: ResumenCaja, c: Cierre?, columnas: Int = 48, copia: Boolean = false) =
         maqueta(r, c, Ejemplos.EMISOR, madrid, columnas, copia).lineas(columnas)
@@ -134,6 +140,28 @@ class CierreTest {
     }
 
     @Test
+    fun `el bloque Por camarero va tras Por zona, con el nombre, los tickets y el importe`() {
+        val r = resumen().copy(
+            porCamarero = listOf(LineaResumen("emp-paco", 2, Cents.of(45, 50)), LineaResumen("emp-encargado", 1, Cents.of(30))),
+        )
+        val t = lineas(r, cierre())
+        val zona = t.indexOf("Por zona")
+        val camarero = t.indexOf("Por camarero")
+        assertTrue(zona >= 0 && camarero > zona)
+        assertTrue(camarero < t.indexOf("Invitaciones"))
+        assertEquals(fila("Paco", "2  45,50 €", 48), t[camarero + 1])
+        assertEquals(fila("Encargado", "1  30,00 €", 48), t[camarero + 2])
+        // También en el informe X.
+        assertTrue(lineas(r, null).contains(fila("Paco", "2  45,50 €", 48)))
+    }
+
+    @Test
+    fun `sin líneas por camarero no hay bloque, como en los Z de antes`() {
+        assertFalse(lineas(resumen(), cierre()).any { it.contains("Por camarero") })
+        assertFalse(lineas(resumen(), null).any { it.contains("Por camarero") })
+    }
+
+    @Test
     fun `sobran y faltan con su motivo y nota`() {
         val sobran = lineas(resumen(), cierre(Cents.of(232, 50), MotivoDescuadre.ERROR_AL_CONTAR))
         assertTrue(sobran.contains(fila("Sobran", "2,00 €", 48)))
@@ -190,7 +218,10 @@ class CierreTest {
                 mov("m2", MotivoMovimiento.RETIRADA_CAJA_FUERTE, 1),
             ),
             aperturas = listOf(Ejemplos.T0 to "Un motivo larguísimo para abrir el cajón sin cobrar que debe partirse en líneas"),
-        ).copy(abiertoPor = "Un empleado con un nombre larguísimo de verdad")
+        ).copy(
+            abiertoPor = "Un empleado con un nombre larguísimo de verdad",
+            porCamarero = listOf(LineaResumen("Un camarero con un nombre larguísimo que no cabe en el papel", 123, Cents.of(123456, 78))),
+        )
         val c = cierre(Cents.of(1), MotivoDescuadre.OTRO, "Nota del descuadre larguísima con muchas palabras que tiene que partirse en varias líneas")
             .copy(porId = "Otro empleado con un nombre larguísimo de verdad")
         for (columnas in listOf(48, 33)) {

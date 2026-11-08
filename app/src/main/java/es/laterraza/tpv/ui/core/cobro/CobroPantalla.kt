@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -19,24 +20,33 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.impresion.AVISO_LIMITE_PANTALLA
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
+import es.laterraza.tpv.ui.core.acceso.RetenerSesion
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.caja.DialogoAbrirCaja
+import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 @Composable
 fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, cuentaId: String, alVolver: () -> Unit, alCobrado: (String) -> Unit) {
+    // Un cobro a medias no se corta porque la sesión de la tablet lleve un rato sin toques (spec §7).
+    RetenerSesion()
     LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
@@ -63,6 +73,9 @@ fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, cuentaId: String, alV
             }
         }
     }
+    val pidePin by vm.pidePin.collectAsStateWithLifecycle()
+    val errorPin by vm.errorPin.collectAsStateWithLifecycle()
+    if (pidePin) DialogoPinCobro(errorPin, ocupado = v.cobrando, alCobrar = { vm.cobrar(it, alCobrado) }, alCancelar = vm::descartarPin)
     // Sin caja abierta no se cobra: al abrirla, el cobro se repite una sola vez.
     if (v.pideCaja) {
         DialogoAbrirCaja(
@@ -72,6 +85,23 @@ fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, cuentaId: String, alV
             alCancelar = vm::descartarPeticionCaja,
         )
     }
+}
+
+/** Un camarero sin permiso para cobrar: el PIN del encargado en ese momento. Un PIN malo deja el diálogo abierto. */
+@Composable
+private fun DialogoPinCobro(errorPin: String?, ocupado: Boolean, alCobrar: (String) -> Unit, alCancelar: () -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("Hace falta el encargado") },
+        text = { CampoPinEncargado(pin, errorPin) { pin = it } },
+        confirmButton = {
+            TextButton(onClick = { alCobrar(pin) }, enabled = !ocupado && pin.length >= ReglasPin.MINIMO) { Text("Cobrar con el PIN") }
+        },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
 }
 
 /** Izquierda: el total en grande, el IVA desglosado y el aviso de los 3.000 €. */
@@ -132,7 +162,7 @@ private fun Entregado(v: VistaCobro, vm: CobroViewModel, alCobrado: (String) -> 
             color = if (entregado != null && cambio == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         )
         Button(
-            onClick = { vm.cobrar(alCobrado) },
+            onClick = { vm.cobrar(alCobrar = alCobrado) },
             enabled = v.puedeCobrar,
             modifier = Modifier.fillMaxWidth().height(72.dp),
         ) { Text("Cobrar", style = MaterialTheme.typography.titleLarge) }

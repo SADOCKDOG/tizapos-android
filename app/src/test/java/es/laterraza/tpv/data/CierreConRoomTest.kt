@@ -1,5 +1,7 @@
 package es.laterraza.tpv.data
 
+import es.laterraza.tpv.application.personal.ExigirPermiso
+import es.laterraza.tpv.application.personal.QuienOpera
 import android.app.Application
 import es.laterraza.tpv.application.FakeAlmacenPin
 import es.laterraza.tpv.application.FakeIds
@@ -70,6 +72,7 @@ class CierreConRoomTest {
         val zona = RelojDelSistema.ZONA_BAR
         val ids = FakeIds("t")
         val actor = Ejemplos.ACTOR
+        val quien = QuienOpera { actor }
         val tx = RoomTransaccion(db)
         val turnos = RoomTurnosRepository(db)
         val ajustes = RoomAjustesRepository(db)
@@ -81,10 +84,11 @@ class CierreConRoomTest {
         val almacen = FakeAlmacenPin().apply { pin = "1234" }
         val autorizar = AutorizarEncargado(almacen, SesionEncargado(reloj, actor), auditoria, reloj, ids)
         val exigir = ExigirTurno(turnos, ajustes, reloj, zona)
-        val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, actor)
-        val movimiento = RegistrarMovimiento(tx, turnos, exigir, autorizar, trabajos, impresoras, ajustes, auditoria, reloj, ids, actor)
-        val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), trabajos, impresoras, ajustes, exigir, reloj, ids, actor)
-        val cerrarTurno = CerrarTurno(tx, turnos, ventas, autorizar, trabajos, impresoras, ajustes, auditoria, RoomCatalogRepository(db), cuentas, RoomEmisorRepository(db), reloj, zona, ids, actor)
+        val permiso = ExigirPermiso(autorizar, ajustes)
+        val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, quien)
+        val movimiento = RegistrarMovimiento(tx, turnos, exigir, permiso, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
+        val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), trabajos, impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria)
+        val cerrarTurno = CerrarTurno(tx, turnos, ventas, permiso, trabajos, impresoras, ajustes, auditoria, RoomCatalogRepository(db), cuentas, RoomEmisorRepository(db), es.laterraza.tpv.data.repo.RoomEmpleadosRepository(db), reloj, zona, ids, quien)
 
         var n = 0
         suspend fun cobrarMesa(vararg extra: es.laterraza.tpv.domain.cuenta.LineaCuenta) {

@@ -58,6 +58,11 @@ class RoomOrderRepository @Inject constructor(
 
     override suspend fun cuentaDeLinea(lineaId: String): String? = dao.orderOfLine(lineaId)
 
+    // SQLite no admite más de 999 parámetros por consulta en las versiones antiguas: se pregunta por lotes.
+    override suspend fun quienAbrio(cuentaIds: Collection<String>): Map<String, String> = db.withTransaction {
+        cuentaIds.distinct().chunked(LOTE_IDS).flatMap { dao.openedBy(it) }.associate { it.id to it.empleadoId }
+    }
+
     override suspend fun abiertas(): List<Cuenta> = db.withTransaction {
         val lineas = dao.openLines().groupBy { it.orderId }
         dao.openOrders().map { it.aDominio(lineas[it.id].orEmpty()) }
@@ -87,3 +92,6 @@ class RoomOrderRepository @Inject constructor(
         }
     }
 }
+
+/** Ids por consulta en [RoomOrderRepository.quienAbrio]: por debajo del límite de 999 parámetros de SQLite. */
+private const val LOTE_IDS = 500

@@ -122,7 +122,7 @@ class ActorPorLlamadaTest {
             var primera = true
             override suspend fun cuenta(id: String) = if (primera) { primera = false; null } else e.cuentas.cuenta(id)
         }
-        val caso = es.laterraza.tpv.application.cuenta.AbrirCuentaBarra(e.catalogo, ciega, e.reloj, e.ids, e.actor)
+        val caso = es.laterraza.tpv.application.cuenta.AbrirCuentaBarra(e.catalogo, ciega, e.reloj, e.ids, e.quien)
         assertEquals(ganadora.id, caso("Luis", id = "barra-1").id)
         assertEquals(1, e.cuentas.cuentas.value.size)
     }

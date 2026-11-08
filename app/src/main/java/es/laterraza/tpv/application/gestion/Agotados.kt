@@ -20,7 +20,10 @@ import javax.inject.Inject
 suspend fun puedeMarcarAgotado(sesion: SesionEncargado, ajustes: AjustesRepository): Boolean =
     sesion.activa() || ajustes.valor(Ajuste.CAMAREROS_MARCAN_AGOTADO) == "1"
 
-/** Desde la red, la sesión de encargado de la tablet no cuenta: decide el rol del empleado del móvil. */
+/**
+ * Con [por] (una orden del móvil o la cuenta de la tablet) decide el rol de ese empleado y la sesión de Gestión no
+ * cuenta; sin él (desde Gestión), la sesión del encargado.
+ */
 private suspend fun exigirPermisoAgotado(sesion: SesionEncargado, ajustes: AjustesRepository, por: Actor?, esEncargado: Boolean) {
     val puede = if (por == null) puedeMarcarAgotado(sesion, ajustes)
     else esEncargado || ajustes.valor(Ajuste.CAMAREROS_MARCAN_AGOTADO) == "1"

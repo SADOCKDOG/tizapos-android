@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.caja
 
+import es.laterraza.tpv.application.QuienCambiable
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEvento
@@ -27,7 +28,8 @@ class CajaViewModelTest {
     @get:Rule
     val main = ReglaMain()
 
-    private val e = Escenario().also { it.almacenPin.pin = "1234" }
+    private val quien = QuienCambiable()
+    private val e = Escenario(quien = quien).also { it.almacenPin.pin = "1234" }
     private val vm by lazy { CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno)) }
 
     private fun conFondoFijo() = runBlocking { e.ajustes.guardar(Ajuste.FONDO_FIJO_CENTS, "15000") }
@@ -82,6 +84,7 @@ class CajaViewModelTest {
 
     @Test
     fun `una salida con el PIN malo deja el error bajo el campo y no termina`() = runTest {
+        quien.actor = Ejemplos.CAMARERO_TABLET
         runBlocking { e.abrirCaja(); e.configurarCaja() }
         var hecho = false
         vm.movimiento(MotivoMovimiento.PAGO_PROVEEDOR, Cents.of(20), null, "9999") { hecho = true }
@@ -111,14 +114,20 @@ class CajaViewModelTest {
     }
 
     @Test
-    fun `el informe X con el PIN encola el trabajo y con uno malo se queda bajo el campo`() = runTest {
+    fun `el informe X del encargado se encola sin PIN y a un camarero se le avisa`() = runTest {
         runBlocking { e.abrirCaja(); e.configurarCaja() }
         var hecho = false
-        vm.informeX("9999") { hecho = true }
-        assertFalse(hecho)
-        assertNotNull(vm.errorPin.value)
+        vm.informeX("") { hecho = true }
+        assertTrue(hecho)
+        assertNull(vm.errorPin.value)
+        assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.INFORME_X })
+
+        quien.actor = Ejemplos.CAMARERO_TABLET
+        hecho = false
         vm.informeX("1234") { hecho = true }
         assertTrue(hecho)
+        assertNull(vm.errorPin.value)
+        assertEquals("No tienes permiso para sacar el informe X", vm.mensaje.value)
         assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.INFORME_X })
     }
 
@@ -214,16 +223,21 @@ class CajaViewModelTest {
     }
 
     @Test
-    fun `cerrar con el PIN malo deja reintentar con el mismo recuento y con el bueno cierra`() = runTest {
+    fun `un camarero no cierra la caja y el encargado la cierra sin PIN`() = runTest {
         abrirConFondo()
+        quien.actor = Ejemplos.CAMARERO_TABLET
         vm.prepararCierre()
         vm.contar(Recuento.deTotal(Cents.of(150)))
-        vm.cerrar("9999", null, null)
-        assertNotNull(vm.errorPin.value)
-        assertNull(vm.mensaje.value)
-        assertTrue(vm.pasoCierre.value is PasoCierre.Resultado)
-        assertNull(runBlocking { e.turnos.abierto() }?.cerrado)
         vm.cerrar("1234", null, null)
+        assertNull(vm.errorPin.value)
+        assertEquals("No tienes permiso para cerrar la caja", vm.mensaje.value)
+        assertEquals(PasoCierre.Ninguno, vm.pasoCierre.value)
+        assertNull(runBlocking { e.turnos.abierto() }?.cerrado)
+
+        quien.actor = Ejemplos.ACTOR
+        vm.prepararCierre()
+        vm.contar(Recuento.deTotal(Cents.of(150)))
+        vm.cerrar("", null, null)
         assertNull(vm.errorPin.value)
         assertEquals(PasoCierre.Hecho(1), vm.pasoCierre.value)
         assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.CIERRE })

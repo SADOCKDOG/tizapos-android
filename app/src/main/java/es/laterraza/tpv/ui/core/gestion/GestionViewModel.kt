@@ -12,6 +12,7 @@ import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.GestionSalaRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.gestion.CambiarAjustesCaja
+import es.laterraza.tpv.application.gestion.CambiarAjustesPermisos
 import es.laterraza.tpv.application.gestion.CambiarCierreGestion
 import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
 import es.laterraza.tpv.application.gestion.CambiarPermisoAgotado
@@ -44,6 +45,10 @@ import es.laterraza.tpv.application.gestion.GuardarMesa
 import es.laterraza.tpv.application.gestion.GuardarZona
 import es.laterraza.tpv.application.gestion.OrdenarMesa
 import es.laterraza.tpv.application.personal.DispositivosRepository
+import es.laterraza.tpv.application.personal.SesionTablet
+import es.laterraza.tpv.application.caja.VentasPorCamarero
+import es.laterraza.tpv.application.personal.observarAjustesPermisos
+import es.laterraza.tpv.domain.personal.AjustesPermisos
 import es.laterraza.tpv.application.personal.EmpleadosRepository
 import es.laterraza.tpv.application.gestion.OrdenarZona
 import es.laterraza.tpv.application.gestion.RecuperarMesa
@@ -129,6 +134,8 @@ class CasosGestion @Inject constructor(
     val empleados: EmpleadosRepository,
     val dispositivos: DispositivosRepository,
     val cambiarAjustesCaja: CambiarAjustesCaja,
+    val cambiarAjustesPermisos: CambiarAjustesPermisos,
+    val ventasPorCamarero: VentasPorCamarero,
 )
 
 /** Un desfase pequeño entre la tablet y la última venta es normal; solo se avisa por encima de esto. */
@@ -136,8 +143,15 @@ private const val MARGEN_RELOJ_MS = 2 * 60_000L
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }
 
-/** La puerta de Gestión: crear o pedir el PIN, y vigilar que la sesión no lleve demasiado sin uso. */
-class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
+/**
+ * La puerta de Gestión: crear o pedir el PIN, y vigilar que la sesión no lleve demasiado sin uso.
+ * [encargadoEnTablet] abre la sesión sin PIN si el encargado está identificado en la tablet (spec §3) y dice si
+ * lo ha hecho; mientras siga identificado, Gestión no le vuelve a pedir el PIN.
+ */
+class GestionViewModel(
+    private val casos: CasosGestion,
+    private val encargadoEnTablet: () -> Boolean = { false },
+) : VistaModeloBase() {
 
     private val _paso = MutableStateFlow(PasoPin.CARGANDO)
     val paso: StateFlow<PasoPin> = _paso.asStateFlow()
@@ -191,6 +205,7 @@ class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
      */
     private suspend fun pasoInicial(): PasoPin = when {
         casos.sesion.activa() -> PasoPin.DENTRO
+        encargadoEnTablet() -> PasoPin.DENTRO
         casos.almacen.hayPin() -> PasoPin.PEDIR
         else -> PasoPin.CREAR
     }
@@ -258,6 +273,21 @@ class GestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     fun cambiarPermiso(permitido: Boolean) = lanzar { casos.cambiarPermisoAgotado(permitido) }
+
+    /** «Los camareros pueden cobrar» y «… abrir el cajón sin cobrar»; sin valor guardado, los dos encendidos. */
+    val ajustesPermisos: StateFlow<AjustesPermisos> = casos.ajustes.observarAjustesPermisos()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AjustesPermisos(camarerosCobran = true, camarerosAbrenCajon = true))
+
+    fun cambiarCamarerosCobran(si: Boolean) = lanzar { casos.cambiarAjustesPermisos.camarerosCobran(si) }
+
+    fun cambiarCamarerosAbrenCajon(si: Boolean) = lanzar { casos.cambiarAjustesPermisos.camarerosAbrenCajon(si) }
+
+    /** «Cerrar la sesión de la tablet tras», en minutos; la sesión abierta lo usa en cuanto se cambia. */
+    val minutosSesionTablet: StateFlow<Int> = casos.ajustes.observar(Ajuste.MINUTOS_SESION_TABLET)
+        .map { SesionTablet.minutosDe(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SesionTablet.MINUTOS_POR_DEFECTO)
+
+    fun cambiarMinutosSesionTablet(minutos: Int) = lanzar { casos.cambiarAjustesPermisos.minutosSesionTablet(minutos) }
 
     private val _pinCambiado = MutableStateFlow(0)
 

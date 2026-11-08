@@ -19,6 +19,8 @@ import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.resumen
 import es.laterraza.tpv.data.seed.DatosDeReferencia
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.application.personal.MotivoSalidaTablet
+import es.laterraza.tpv.domain.caja.MotivoCajon
 import es.laterraza.tpv.domain.caja.MotivoDescuadre
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.Recuento
@@ -64,7 +66,78 @@ class RegistroViewModelTest {
         e.anularLinea(c.id, c.version, c.lineas.single().id, Ejemplos.ERROR_AL_PEDIR.id, null, pin = "1234")
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
-        assertEquals("Encargado · Autorizó: encargado", vm.lineas.value.single { it.que == "Línea anulada" }.quien)
+        // Es el mismo que la pidió: no se repite como autorizante.
+        assertEquals("Encargado", vm.lineas.value.single { it.que == "Línea anulada" }.quien)
+    }
+
+    @Test
+    fun `un camarero con el PIN del encargado enseña quién autorizó`() = runTest {
+        e.empleados.insertar(Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO), "cod:1234")
+        e.auditoria.registrar(
+            EventoAuditoria("ev-1", e.reloj.ts, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.LINEA_ANULADA, TipoEntidad.CUENTA, "c1", null,
+                mapOf("autorizadoPor" to "emp-encargado")),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals("Paco · Autorizó: encargado", vm.lineas.value.single().quien)
+    }
+
+    @Test
+    fun `los ajustes de permisos salen con el texto de la pantalla y la sesión de la tablet en minutos`() = runTest {
+        e.sesion.abrir()
+        e.cambiarAjustesPermisos.camarerosCobran(false)
+        e.reloj.ts += 60_000
+        e.cambiarAjustesPermisos.camarerosAbrenCajon(false)
+        e.reloj.ts += 60_000
+        e.cambiarAjustesPermisos.minutosSesionTablet(30)
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(listOf("Ajuste cambiado", "Ajuste cambiado", "Ajuste cambiado"), l.map { it.que })
+        assertEquals("Minutos de la sesión de la tablet", l[0].sobre)
+        assertEquals("10 min", l[0].antes)
+        assertEquals("30 min", l[0].despues)
+        assertEquals("Los camareros pueden abrir el cajón sin cobrar", l[1].sobre)
+        assertEquals("Sí", l[1].antes)
+        assertEquals("No", l[1].despues)
+        assertEquals("Los camareros pueden cobrar", l[2].sobre)
+        assertEquals("Sí", l[2].antes)
+        assertEquals("No", l[2].despues)
+    }
+
+    @Test
+    fun `el cajón enseña el motivo de la lista y la nota`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.configurarCaja()
+        e.abrirTurno(Cents.of(100), null)
+        e.reloj.ts += 60_000
+        e.abrirCajon(MotivoCajon.DAR_CAMBIO, null, null)
+        e.reloj.ts += 60_000
+        e.abrirCajon(MotivoCajon.OTRO, "Cambiar el rollo", null)
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val cajones = vm.lineas.value.filter { it.que == "Cajón abierto" }
+        assertEquals(listOf("Otro · Cambiar el rollo", "Dar cambio"), cajones.map { it.sobre })
+        assertEquals(listOf("Encargado", "Encargado"), cajones.map { it.quien })
+    }
+
+    @Test
+    fun `la salida de la tablet dice el motivo con palabras`() = runTest {
+        val salidas = listOf(
+            MotivoSalidaTablet.SALIDA to "Cierre de la app",
+            MotivoSalidaTablet.CAMBIO to "Cambio de persona",
+            MotivoSalidaTablet.INACTIVIDAD to "Cierre por inactividad",
+            MotivoSalidaTablet.BAJA to "Dado de baja",
+        )
+        salidas.forEachIndexed { i, (motivo, _) ->
+            e.auditoria.registrar(
+                EventoAuditoria("ev-$i", e.reloj.ts + i, "emp-encargado", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.TABLET_SALIDA,
+                    TipoEntidad.EMPLEADO, "emp-encargado", null, mapOf("nombre" to "Encargado", "motivo" to motivo)),
+            )
+        }
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals(salidas.map { it.second }.reversed(), vm.lineas.value.map { it.despues })
     }
 
     @Test
@@ -115,6 +188,28 @@ class RegistroViewModelTest {
             .map { it.get(null) as String }
         assertEquals(true, tipos.size >= 33)
         tipos.forEach { assertNotEquals(it, queEs(it)) }
+    }
+
+    @Test
+    fun `la entrada, el cambio de persona y la salida de la tablet se leen con el nombre`() = runTest {
+        e.almacenPin.pin = "4321"
+        e.sesion.abrir()
+        val paco = e.personal.alta("Paco", "1234", "1234")
+        e.sesionTablet.entrar(paco, "1234")
+        e.reloj.ts += 1_000
+        e.sesionTablet.entrar("emp-encargado", "4321")
+        e.reloj.ts += 1_000
+        e.sesionTablet.salir(MotivoSalidaTablet.CAMBIO)
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.filter { it.que.contains("tablet") }
+        assertEquals(
+            listOf("Salida de la tablet", "Salida de la tablet", "Entrada en la tablet", "Entrada en la tablet"),
+            l.map { it.que },
+        )
+        assertEquals(listOf("Encargado", "Paco", "Encargado", "Paco"), l.map { it.sobre })
+        assertEquals(listOf("Cambio de persona", "Cambio de persona", null, null), l.map { it.despues })
+        assertEquals("Paco", l[1].quien)
     }
 
     @Test
@@ -339,7 +434,7 @@ class RegistroViewModelTest {
         assertEquals("Z-0001", l[0].sobre)
         assertEquals("Z-0001", l[1].sobre)
         assertEquals("Faltan 2,00 €", l[1].despues)
-        assertEquals("Encargado · Autorizó: encargado", l[1].quien)
+        assertEquals("Encargado", l[1].quien)
         assertEquals("Salida · Pago a proveedor", l[3].sobre)
         assertEquals("3,00 €", l[3].despues)
         assertEquals("Entrada · Cambio", l[4].sobre)

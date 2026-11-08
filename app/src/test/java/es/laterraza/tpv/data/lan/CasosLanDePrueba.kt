@@ -45,7 +45,7 @@ fun casosLanDe(e: Escenario, apk: FuenteApk = FuenteApkDePrueba()): CasosLan {
         PedirEmparejamiento(e.emparejamientos, e.ids, e.reloj),
         ConsultarEmparejamiento(e.emparejamientos, e.reloj),
         AutenticarDispositivo(e.dispositivos, e.reloj),
-        AbrirSesionEmpleado(e.empleados, e.codificadorPin, e.autorizar, e.sesionesLan, e.secretos, e.auditoria, e.reloj, e.ids),
+        AbrirSesionEmpleado(e.comprobarPin, e.sesionesLan, e.secretos, e.reloj),
         ValidarSesion(e.sesionesLan, e.empleados, e.reloj),
         CerrarSesionEmpleado(e.sesionesLan),
         ConsultarEmpleados(e.empleados),

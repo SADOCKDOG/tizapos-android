@@ -9,11 +9,13 @@ import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.gestion.nuevoEvento
-import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.application.personal.ExigirPermiso
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
+import es.laterraza.tpv.domain.personal.Permiso
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -34,9 +36,13 @@ class Reimprimir @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
+    private val permiso: ExigirPermiso,
 ) {
     suspend operator fun invoke(ventaId: String): Boolean {
+        val actor = quien.actor()
+        // Hoy lo pueden todos (spec §5); pasa por la tabla como el resto.
+        permiso(actor, Permiso.REIMPRIMIR_TICKET, null)
         impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
         // Se mira antes de la transacción: si ya hay algún ticket de esta venta, esto es una copia.
         val tickets = trabajos.observarDe(ventaId).first().filter { it.tipo == TipoTrabajo.TICKET }

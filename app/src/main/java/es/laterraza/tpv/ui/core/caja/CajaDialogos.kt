@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.application.caja.EstadoCaja
 import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.domain.caja.ErrorCaja
+import es.laterraza.tpv.domain.caja.MotivoCajon
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.TipoMovimiento
 import es.laterraza.tpv.domain.caja.Turno
@@ -41,6 +42,7 @@ import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 private const val LIMITE_NOTA = 80
 private val HORA = DateTimeFormatter.ofPattern("HH:mm")
@@ -60,7 +62,8 @@ private fun soloImporte(texto: String) = texto.filter { it.isDigit() || it == ',
 
 /**
  * El botón **Caja** de la Sala: el estado y lo que se puede hacer. Con la caja de otra jornada solo se
- * puede cerrarla, con el aviso de la spec §6.
+ * puede cerrarla, con el aviso de la spec §6. [ofreceInformeX] y [ofreceCerrar] falsos (un camarero) quitan
+ * esos botones: lo que no puede hacer no se le ofrece.
  */
 @Composable
 fun DialogoCaja(
@@ -70,6 +73,8 @@ fun DialogoCaja(
     alInformeX: () -> Unit,
     alCerrarCaja: () -> Unit,
     alCerrar: () -> Unit,
+    ofreceInformeX: Boolean = true,
+    ofreceCerrar: Boolean = true,
 ) {
     val turno = estado.turno
     AlertDialog(
@@ -86,17 +91,23 @@ fun DialogoCaja(
                 }
                 when {
                     turno == null -> Button(onClick = alAbrirCaja, modifier = Modifier.fillMaxWidth()) { Text("Abrir caja") }
-                    estado.deOtraJornada ->
+                    estado.deOtraJornada -> if (ofreceCerrar) {
                         OutlinedButton(onClick = alCerrarCaja, modifier = Modifier.fillMaxWidth()) { Text("Cerrar caja") }
+                    }
                     else -> {
                         OutlinedButton(onClick = alMovimiento, modifier = Modifier.fillMaxWidth()) { Text("Movimiento de caja") }
-                        OutlinedButton(onClick = alInformeX, modifier = Modifier.fillMaxWidth()) { Text("Informe X") }
-                        OutlinedButton(onClick = alCerrarCaja, modifier = Modifier.fillMaxWidth()) { Text("Cerrar caja") }
+                        if (ofreceInformeX) {
+                            OutlinedButton(onClick = alInformeX, modifier = Modifier.fillMaxWidth()) { Text("Informe X") }
+                        }
+                        if (ofreceCerrar) {
+                            OutlinedButton(onClick = alCerrarCaja, modifier = Modifier.fillMaxWidth()) { Text("Cerrar caja") }
+                        }
                     }
                 }
             }
         },
         confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -128,6 +139,7 @@ fun DialogoAbrirCaja(
                     TextButton(onClick = alCancelar) { Text("Cancelar") }
                 }
             },
+            modifier = Modifier.dialogoDeTablet(),
         )
         return
     }
@@ -173,12 +185,13 @@ fun DialogoAbrirCaja(
             ) { Text("Abrir") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
 /**
  * **Movimiento de caja**: entrada o salida, importe, motivo de la lista y nota con «Otro».
- * Una salida pide el PIN del encargado.
+ * Una salida pide el PIN del encargado si [pinEnSalida] (un camarero); el encargado no lo escribe.
  */
 @Composable
 fun DialogoMovimiento(
@@ -186,6 +199,7 @@ fun DialogoMovimiento(
     ocupado: Boolean,
     alRegistrar: (motivo: MotivoMovimiento, importe: Cents, nota: String?, pin: String?) -> Unit,
     alCancelar: () -> Unit,
+    pinEnSalida: Boolean = true,
 ) {
     var tipo by rememberSaveable { mutableStateOf(TipoMovimiento.ENTRADA) }
     var elegido by rememberSaveable { mutableStateOf<MotivoMovimiento?>(null) }
@@ -196,7 +210,7 @@ fun DialogoMovimiento(
     LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
     val motivo = elegido?.takeIf { it.tipo == tipo }
     val importe = leerImporte(texto)?.takeIf { it.isPositive() }
-    val pidePin = tipo == TipoMovimiento.SALIDA
+    val pidePin = tipo == TipoMovimiento.SALIDA && pinEnSalida
     AlertDialog(
         onDismissRequest = alCancelar,
         title = { Text("Movimiento de caja") },
@@ -251,40 +265,53 @@ fun DialogoMovimiento(
             ) { Text("Apuntar") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
-/** **Informe X**: pide el PIN del encargado; si falla, el diálogo sigue abierto con el error. */
+/**
+ * **Informe X**: con [pidePin], el PIN del encargado (si falla, el diálogo sigue abierto con el error); el
+ * encargado identificado solo confirma y se entrega `null`.
+ */
 @Composable
-fun DialogoInformeX(errorPin: String?, ocupado: Boolean, alPedir: (String) -> Unit, alCancelar: () -> Unit) {
+fun DialogoInformeX(errorPin: String?, ocupado: Boolean, alPedir: (String?) -> Unit, alCancelar: () -> Unit, pidePin: Boolean = true) {
     var pin by remember { mutableStateOf("") }
     LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
     AlertDialog(
         onDismissRequest = alCancelar,
         title = { Text("Informe X") },
-        text = { CampoPinEncargado(pin, errorPin) { pin = it } },
+        text = {
+            if (pidePin) CampoPinEncargado(pin, errorPin) { pin = it } else Text("Se imprime el informe X del turno, sin cerrar la caja.")
+        },
         confirmButton = {
-            TextButton(onClick = { alPedir(pin) }, enabled = !ocupado && pin.length >= ReglasPin.MINIMO) { Text("Imprimir") }
+            TextButton(
+                onClick = { alPedir(pin.takeIf { pidePin }) },
+                enabled = !ocupado && (!pidePin || pin.length >= ReglasPin.MINIMO),
+            ) { Text("Imprimir") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
 /**
- * Abrir el cajón sin venta pide el PIN del encargado y un motivo escrito (la spec §4.2 no da lista para
- * el cajón). Con la caja cerrada ofrece abrirla antes. Si el PIN falla, el diálogo sigue abierto.
+ * Abrir el cajón sin venta: un motivo de la lista (spec §5) y, con «Otro», una nota obligatoria. Con
+ * [pidePin] (un camarero con el interruptor apagado) también el PIN del encargado; si falla, el diálogo sigue
+ * abierto. Con la caja cerrada ofrece abrirla antes.
  */
 @Composable
 fun DialogoAbrirCajon(
     cajaCerrada: Boolean,
+    pidePin: Boolean,
     errorPin: String?,
     abriendo: Boolean,
     alAbrirCaja: () -> Unit,
-    alAbrir: (pin: String, motivo: String) -> Unit,
+    alAbrir: (motivo: MotivoCajon, nota: String?, pin: String?) -> Unit,
     alCancelar: () -> Unit,
 ) {
     var pin by remember { mutableStateOf("") }
-    var motivo by rememberSaveable { mutableStateOf("") }
+    var motivo by rememberSaveable { mutableStateOf<MotivoCajon?>(null) }
+    var nota by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
     AlertDialog(
         onDismissRequest = alCancelar,
@@ -294,14 +321,25 @@ fun DialogoAbrirCajon(
                 Text("La caja está cerrada: ábrela para abrir el cajón")
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = motivo,
-                        onValueChange = { motivo = it.take(LIMITE_NOTA) },
-                        label = { Text("Motivo") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    CampoPinEncargado(pin, errorPin) { pin = it }
+                    for (m in MotivoCajon.entries) {
+                        Row(
+                            Modifier.fillMaxWidth().selectable(selected = motivo == m, role = Role.RadioButton, onClick = { motivo = m }),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = motivo == m, onClick = null)
+                            Text(m.texto, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                    if (motivo?.pideNota == true) {
+                        OutlinedTextField(
+                            value = nota,
+                            onValueChange = { nota = it.take(LIMITE_NOTA) },
+                            label = { Text("Nota") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (pidePin) CampoPinEncargado(pin, errorPin) { pin = it }
                 }
             }
         },
@@ -309,12 +347,15 @@ fun DialogoAbrirCajon(
             if (cajaCerrada) {
                 Button(onClick = alAbrirCaja) { Text("Abrir caja") }
             } else {
+                val m = motivo
+                val completo = m != null && (!m.pideNota || nota.isNotBlank()) && (!pidePin || pin.length >= ReglasPin.MINIMO)
                 TextButton(
-                    onClick = { alAbrir(pin, motivo.trim()) },
-                    enabled = !abriendo && pin.length >= ReglasPin.MINIMO && motivo.isNotBlank(),
+                    onClick = { alAbrir(m!!, nota.trim().takeIf { m.pideNota }, pin.takeIf { pidePin }) },
+                    enabled = !abriendo && completo,
                 ) { Text("Abrir") }
             }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }

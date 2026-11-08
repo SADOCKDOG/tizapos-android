@@ -61,6 +61,14 @@ enum class MotivoDescuadre(val texto: String, val pideNota: Boolean) {
     OTRO("Otro", true),
 }
 
+/** Motivo de abrir el cajón sin cobrar: lista fija, sin texto libre (spec §5). */
+@Serializable
+enum class MotivoCajon(val texto: String, val pideNota: Boolean) {
+    DAR_CAMBIO("Dar cambio", false),
+    ERROR_COBRO("Error en un cobro", false),
+    OTRO("Otro", true),
+}
+
 /** Billetes y monedas del recuento, en céntimos, de mayor a menor. */
 val DENOMINACIONES: List<Long> = listOf(50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1)
 

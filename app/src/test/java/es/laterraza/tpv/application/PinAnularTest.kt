@@ -17,9 +17,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+/** El PIN del encargado cuando anula o invita un camarero identificado en la tablet. */
 class PinAnularTest {
 
-    private val e = Escenario()
+    private val e = Escenario(quien = QuienCambiable(Ejemplos.CAMARERO_TABLET))
     private val bueno = "1234"
 
     @Before
@@ -61,7 +62,7 @@ class PinAnularTest {
         e.anularLinea(c.id, c.version, c.lineas.single().id, Ejemplos.ERROR_AL_PEDIR.id, null, pin = bueno)
         assertEquals(EstadoLinea.ANULADA, e.cuenta(c.id).lineas.single().estado)
         val ev = e.auditoria.eventos.single()
-        assertEquals(Ejemplos.ACTOR.empleadoId, ev.empleadoId)
+        assertEquals(Ejemplos.CAMARERO_TABLET.empleadoId, ev.empleadoId)
         assertEquals(SesionEncargado.ENCARGADO_ID, ev.datos["autorizadoPor"])
         assertFalse(ev.datos.values.any { it == bueno })
         assertFalse(e.sesion.activa())

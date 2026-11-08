@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data
 
+import es.laterraza.tpv.application.personal.QuienOpera
 import android.app.Application
 import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.FakeReloj
@@ -122,7 +123,7 @@ class RepositoriosRoomTest {
 
     @Test
     fun `diez aperturas a la vez de la misma mesa dejan una sola cuenta`() = runBlocking<Unit> {
-        val abrir = AbrirCuentaMesa(tx, catalogo, cuentas, RelojDelSistema(), IdsAleatorios(), Ejemplos.ACTOR)
+        val abrir = AbrirCuentaMesa(tx, catalogo, cuentas, RelojDelSistema(), IdsAleatorios(), QuienOpera { Ejemplos.ACTOR })
 
         val resultados = withContext(Dispatchers.Default) {
             (1..10).map { async { runCatching { abrir(Ejemplos.I1.id, 2) } } }.awaitAll()
@@ -282,6 +283,26 @@ class RepositoriosRoomTest {
         assertNull(db.sales().findById("venta-2"))
         assertEquals(1, db.sales().countSales())
         assertEquals(1, db.outbox().countByType("sale"))
+    }
+
+    @Test
+    fun `las completadas de un intervalo dejan fuera las ventas en otro estado`() = runBlocking<Unit> {
+        ventas.registrar(ventaDePrueba(id = "venta-1", numero = 1))
+        val segunda = ventaDePrueba(id = "venta-2", numero = 2)
+        ventas.registrar(segunda.copy(lineas = segunda.lineas.map { it.copy(id = "v2-${it.id}") }))
+        db.openHelper.writableDatabase.execSQL("UPDATE sales SET status = 'voided' WHERE id = 'venta-2'")
+        assertEquals(setOf("venta-1", "venta-2"), ventas.ventasEntre(Ejemplos.T0, Ejemplos.T0 + 1).map { it.id }.toSet())
+        assertEquals(listOf("venta-1"), ventas.completadasEntre(Ejemplos.T0, Ejemplos.T0 + 1).map { it.id })
+        assertEquals(emptyList<Venta>(), ventas.completadasEntre(Ejemplos.T0 + 1, Ejemplos.T0 + 2))
+    }
+
+    @Test
+    fun `quién abrió cada cuenta se lee de una vez, también con más ids de los que caben en una consulta`() = runBlocking<Unit> {
+        cuentas.insertar(Ejemplos.mesaI1())
+        cuentas.insertar(Ejemplos.barra().copy(abiertaPor = es.laterraza.tpv.domain.cuenta.Actor("emp-paco", "movil-1")))
+        val ids = listOf("cuenta-1", "cuenta-b") + (1..2500).map { "no-existe-$it" }
+        assertEquals(mapOf("cuenta-1" to Ejemplos.ACTOR.empleadoId, "cuenta-b" to "emp-paco"), cuentas.quienAbrio(ids))
+        assertEquals(emptyMap<String, String>(), cuentas.quienAbrio(emptyList()))
     }
 
     // --- Catálogo y auditoría ---

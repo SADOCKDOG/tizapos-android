@@ -13,6 +13,7 @@ import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.impresion.SIN_IMPRESORA_CAJA
 import es.laterraza.tpv.application.impresion.impresoraDeCaja
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cambio
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -33,7 +34,7 @@ class AnadirLinea @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     suspend operator fun invoke(
         cuentaId: String,
@@ -43,6 +44,7 @@ class AnadirLinea @Inject constructor(
         cantidad: Int = 1,
         nota: String? = null,
     ): Cuenta {
+        val actor = quien.actor()
         val producto = catalogo.producto(productoId) ?: throw ErrorCuenta.NoEncontrado("el producto $productoId")
         disponibles.comprobar(producto)
         val formato = producto.formatos.firstOrNull { it.id == formatoId }
@@ -69,10 +71,11 @@ class CambiarCantidad @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
-    suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, cantidad: Int): Cuenta =
-        editor.editar(cuentaId, version) { cuenta ->
+    suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, cantidad: Int): Cuenta {
+        val actor = quien.actor()
+        return editor.editar(cuentaId, version) { cuenta ->
             val antes = cuenta.linea(lineaId)
             // Bajar la cantidad se permite siempre; subirla pide lo mismo que añadir.
             if (cantidad > antes.cantidad) {
@@ -99,6 +102,7 @@ class CambiarCantidad @Inject constructor(
             )
             Cambio(cambiada)
         }
+    }
 }
 
 /**
@@ -127,9 +131,10 @@ class EnviarComanda @Inject constructor(
     private val catalogo: CatalogRepository,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     suspend operator fun invoke(cuentaId: String, version: Long): Cuenta {
+        val actor = quien.actor()
         val pases = catalogo.pases()
         val puestos = catalogo.puestos()
         return editor.editar(cuentaId, version) {
@@ -142,11 +147,13 @@ class MarcharPase @Inject constructor(
     private val editor: EditorCuenta,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     /** [por] es el empleado del móvil cuando la orden llega por la red; si no, el de la tablet. */
-    suspend operator fun invoke(cuentaId: String, version: Long, paseId: String, por: Actor? = null): Cuenta =
-        editor.editar(cuentaId, version) { it.marcharPase(paseId, reloj.ahora(), por ?: actor, ids::nuevo) }
+    suspend operator fun invoke(cuentaId: String, version: Long, paseId: String, por: Actor? = null): Cuenta {
+        val actor = por ?: quien.actor()
+        return editor.editar(cuentaId, version) { it.marcharPase(paseId, reloj.ahora(), actor, ids::nuevo) }
+    }
 }
 
 class MarcarServida @Inject constructor(private val editor: EditorCuenta) {
@@ -168,14 +175,15 @@ class PedirPrecuenta @Inject constructor(
     private val trabajos: PrintJobRepository,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     suspend operator fun invoke(cuentaId: String, version: Long, por: Actor? = null): Precuenta {
+        val actor = por ?: quien.actor()
         impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
         val ts = reloj.ahora()
         return Precuenta(
             editor.editar(cuentaId, version) { c ->
-                trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.PRECUENTA, c.id, ts, (por ?: actor).empleadoId)))
+                trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.PRECUENTA, c.id, ts, actor.empleadoId)))
                 Cambio(c.pedirPrecuenta(ts))
             },
         )

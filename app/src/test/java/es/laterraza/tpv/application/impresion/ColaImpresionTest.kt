@@ -16,6 +16,13 @@ import es.laterraza.tpv.application.FakeTransaccion
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.caja.calcularResumen
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.personal.SIN_FICHA
+import es.laterraza.tpv.application.personal.nombresParaPapel
+import es.laterraza.tpv.domain.caja.LineaResumen
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.personal.Empleado
+import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.domain.caja.Cierre
 import es.laterraza.tpv.domain.caja.MotivoDescuadre
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
@@ -217,7 +224,7 @@ class ColaImpresionTest {
         cat: CatalogRepository = catalogo,
         turnos: TurnosRepository = e.turnos,
     ) = ColaImpresion(
-        tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, codificador, p, salud,
+        tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, e.empleados, codificador, p, salud,
         RelojVirtual(testScheduler), madrid,
     )
 
@@ -434,10 +441,14 @@ class ColaImpresionTest {
         return e.cerrarTurno(pin, Recuento.deTotal(Cents.of(1)), MotivoDescuadre.ERROR_AL_CONTAR, null)
     }
 
-    private fun zEsperado(turno: Turno, json: String, copia: Boolean = false, emisor: Emisor? = Ejemplos.EMISOR) =
-        maquetaResumen(
-            Json.decodeFromString(ResumenCaja.serializer(), json), turno.cerrado, emisor, madrid, 48, copia, ::nombreParaPapel,
-        )
+    /** Los nombres que pone la cola en el informe X: los de las fichas de ahora. */
+    private fun nombres() = nombresParaPapel(e.empleados.flujo.value)
+
+    /** Un Z se maqueta con los nombres guardados al cerrar; uno de antes, con la función de entonces. */
+    private fun zEsperado(turno: Turno, json: String, copia: Boolean = false, emisor: Emisor? = Ejemplos.EMISOR): Documento {
+        val resumen = Json.decodeFromString(ResumenCaja.serializer(), json)
+        return maquetaResumen(resumen, turno.cerrado, emisor, madrid, 48, copia, nombresDelZ(resumen))
+    }
 
     /** Unos datos fiscales nuevos, más recientes que los de [Ejemplos.EMISOR]: pasan a ser los vigentes. */
     private suspend fun cambiarEmisor(): Emisor {
@@ -608,7 +619,7 @@ class ColaImpresionTest {
             ts = 1760461200000, porId = "encargado", recuento = Recuento.deTotal(Cents(15800)), esperado = Cents(15850),
             descuadre = Cents(-50), motivo = MotivoDescuadre.ERROR_AL_CONTAR, nota = null, numeroZ = 1,
         )
-        val lineas = maquetaResumen(resumen, cierre, Ejemplos.EMISOR, madrid, 48, false, ::nombreParaPapel).lineas(48)
+        val lineas = maquetaResumen(resumen, cierre, Ejemplos.EMISOR, madrid, 48, false, nombresDelZ(resumen)).lineas(48)
         assertTrue(lineas.any { it.trim() == "CIERRE Z-0001" })
 
         // Y sale por la cola igual que cualquier otro Z guardado.
@@ -624,6 +635,125 @@ class ColaImpresionTest {
         assertEquals(zEsperado(turno, zGuardadoDeEjemplo), codificador.documentos.last())
     }
 
+    /**
+     * Un Z guardado por la entrega 1, sin `porCamarero` ni `nombres`. Lo abrió un id sin ficha, para ver que sale tal
+     * cual, como entonces. Debe reimprimirse igual que entonces.
+     */
+    private val zGuardadoDeAntes = """
+        {"jornada":"2025-10-09","abiertoTs":1759996400000,"abiertoPor":"emp-sin-ficha","hastaTs":1760014400000,
+         "numeroTickets":1,"primerTicket":"T-000001","ultimoTicket":"T-000001","total":250,
+         "iva":[{"first":10,"second":227,"third":23}],
+         "porPago":[{"nombre":"Efectivo","tickets":1,"importe":250}],
+         "porFamilia":[{"nombre":"Bebidas","tickets":1,"importe":250}],
+         "porZona":[{"nombre":"Interior","tickets":1,"importe":250}],
+         "invitaciones":{"first":0,"second":0},
+         "anulaciones":{"first":0,"second":0},
+         "aperturasCajon":[],
+         "movimientos":[{"id":"mov-1","turnoId":"turno-z","ts":1760000000000,"motivo":"CAMBIO","importe":500,"nota":null,"porId":"emp-encargado"}],
+         "arqueo":{"fondo":0,"ventasEfectivo":250,"entradas":500,"salidas":0},
+         "emisorId":"emisor-1"}
+    """.trimIndent()
+
+    /** Cómo ponía los nombres la cola antes de esta entrega: la tablet solo conocía al encargado y al camarero genérico. */
+    private fun nombreDeAntes(id: String) = when (id) {
+        SesionEncargado.ENCARGADO_ID -> "Encargado"
+        SesionEncargado.CAMARERO_ID -> "Camarero"
+        else -> id
+    }
+
+    @Test
+    fun `un Z guardado sin porCamarero ni nombres se reimprime igual que antes y sin el bloque`() = runTest {
+        conImpresoras(caja, cocina)
+        val turno = turnoCerrado()
+        // Aunque la ficha del encargado se llame ahora de otra forma.
+        e.empleados.actualizar(Empleado(SesionEncargado.ENCARGADO_ID, "David", RolEmpleado.ENCARGADO))
+        val repo = object : TurnosRepository by e.turnos {
+            override suspend fun resumenGuardado(turnoId: String): String? = zGuardadoDeAntes
+        }
+        arrancar(turnos = repo)
+        encolarCaja("pj-1", TipoTrabajo.CIERRE, turno.id, copia = true)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        val resumen = Json.decodeFromString(ResumenCaja.serializer(), zGuardadoDeAntes)
+        assertEquals(emptyList<LineaResumen>(), resumen.porCamarero)
+        assertNull(resumen.nombres)
+        val antes = maquetaResumen(resumen, turno.cerrado, Ejemplos.EMISOR, madrid, 48, true, ::nombreDeAntes)
+        val doc = codificador.documentos.last()
+        assertEquals(antes, doc)
+        assertEquals(antes.lineas(48), doc.lineas(48))
+        assertFalse(doc.lineas(48).any { it.contains("Por camarero") })
+        assertTrue(doc.lineas(48).any { it.startsWith("Apertura") && it.endsWith("emp-sin-ficha") })
+        assertTrue(doc.lineas(48).any { it.startsWith("Cierre") && it.endsWith("Encargado") })
+    }
+
+    @Test
+    fun `la copia de un Z sale con los nombres del cierre aunque después se renombren las fichas`() = runTest {
+        conImpresoras(caja, cocina)
+        e.almacenPin.pin = pin
+        e.configurarCaja()
+        e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO)
+        val dePaco = cobrarMesaDe(Actor("emp-paco", "movil-1"))
+        val turno = e.cerrarTurno(pin, Recuento.deTotal(Cents.of(10)), MotivoDescuadre.ERROR_AL_CONTAR, null)
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.CIERRE, turno.id)
+        runCurrent()
+        val original = codificador.documentos.last()
+
+        e.empleados.actualizar(Empleado("emp-paco", "Francisco", RolEmpleado.CAMARERO))
+        e.empleados.actualizar(Empleado(SesionEncargado.ENCARGADO_ID, "David", RolEmpleado.ENCARGADO))
+        encolarCaja("pj-2", TipoTrabajo.CIERRE, turno.id, copia = true)
+        runCurrent()
+        val copia = codificador.documentos.last()
+        assertEquals(original.bloques, copia.bloques.drop(2))
+        val t = copia.lineas(48)
+        assertTrue(t.contains(fila("Paco", "1  ${dePaco.total.format()}", 48)))
+        assertTrue(t.any { it.startsWith("Apertura") && it.endsWith("Encargado") })
+        assertTrue(t.any { it.startsWith("Cierre") && it.endsWith("Encargado") })
+        assertFalse(t.any { it.contains("Francisco") || it.contains("David") })
+    }
+
+    /** Una caña en la I1 abierta por [por] y cobrada por el encargado en la tablet. */
+    private suspend fun cobrarMesaDe(por: Actor): Venta {
+        if (e.emisores.vigente() == null) e.emisores.insertar(Ejemplos.EMISOR)
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2, por = por)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        return e.cobrar(c.id, c.version, Cents.of(5)).venta
+    }
+
+    @Test
+    fun `el informe X lleva el bloque Por camarero con el nombre de la ficha`() = runTest {
+        conImpresoras(caja, cocina)
+        e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO)
+        val venta = cobrarMesaDe(Actor("emp-paco", "movil-1"))
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.INFORME_X, e.turnos.abierto()!!.id)
+        runCurrent()
+        val t = codificador.documentos.last().lineas(48)
+        val bloque = t.indexOf("Por camarero")
+        assertTrue(bloque > t.indexOf("Por zona"))
+        assertEquals(fila("Paco", "1  ${venta.total.format()}", 48), t[bloque + 1])
+    }
+
+    @Test
+    fun `el Z pone el nombre de la ficha aunque esté de baja y un texto si no hay ficha`() = runTest {
+        conImpresoras(caja, cocina)
+        e.almacenPin.pin = pin
+        e.configurarCaja()
+        e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO)
+        val dePaco = cobrarMesaDe(Actor("emp-paco", "movil-1"))
+        val sinFicha = cobrarMesaDe(Actor("emp-borrado", "movil-2"))
+        val turno = e.cerrarTurno(pin, Recuento.deTotal(Cents.of(10)), MotivoDescuadre.ERROR_AL_CONTAR, null)
+        e.empleados.actualizar(Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO, activo = false))
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.CIERRE, turno.id)
+        runCurrent()
+        val t = codificador.documentos.last().lineas(48)
+        assertTrue(t.contains(fila("Paco", "1  ${dePaco.total.format()}", 48)))
+        assertTrue(t.contains(fila(SIN_FICHA, "1  ${sinFicha.total.format()}", 48)))
+        assertTrue(t.any { it.startsWith("Cierre") && it.endsWith("Encargado") })
+    }
+
     @Test
     fun `el informe X se calcula en el momento del turno abierto y sin arqueo`() = runTest {
         conImpresoras(caja, cocina)
@@ -637,7 +767,7 @@ class ColaImpresionTest {
         val resumen = calcularResumen(turno, Ejemplos.T0, e.turnos, e.ventas, e.cuentas, catalogo, e.auditoria)
         assertEquals(1, resumen.numeroTickets)
         val doc = codificador.documentos.last()
-        assertEquals(maquetaResumen(resumen, null, Ejemplos.EMISOR, madrid, 48, false, ::nombreParaPapel), doc)
+        assertEquals(maquetaResumen(resumen, null, Ejemplos.EMISOR, madrid, 48, false, nombres()), doc)
         val t = doc.lineas(48)
         assertTrue(t.any { it.trim() == "INFORME X" })
         assertTrue(t.contains(fila("Primero", venta.ticket, 48)))

@@ -1,5 +1,6 @@
 package es.laterraza.tpv
 
+import es.laterraza.tpv.application.personal.ExigirPermiso
 import android.app.Application
 import es.laterraza.tpv.application.FakeAlmacenPin
 import es.laterraza.tpv.application.TipoEntidad
@@ -11,6 +12,7 @@ import es.laterraza.tpv.application.cuenta.AnularLinea
 import es.laterraza.tpv.application.caja.ExigirTurno
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
 import es.laterraza.tpv.application.cuenta.EditorCuenta
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.application.cuenta.EnviarComanda
 import es.laterraza.tpv.application.cuenta.MarcharPase
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
@@ -85,6 +87,7 @@ class AceptacionFase1Test {
     private val reloj = RelojDelSistema(RelojDelSistema.ZONA_BAR, Clock.fixed(Instant.parse("2025-10-09T12:00:00Z"), ZoneOffset.UTC))
     private val ids = IdsAleatorios()
     private val actor = Actor(DatosDeReferencia.ENCARGADO_ID, DatosDeReferencia.DISPOSITIVO_CORE)
+    private val quien = QuienOpera { actor }
 
     private lateinit var catalogo: RoomCatalogRepository
     private lateinit var cuentas: RoomOrderRepository
@@ -112,27 +115,28 @@ class AceptacionFase1Test {
         val editor = EditorCuenta(tx, cuentas, RoomPrintJobRepository(db), IdsAleatorios())
         val disponibles = Disponibles(catalogo, RoomCalendarioRepository(db), RoomAgotadosRepository(db), reloj, RelojDelSistema.ZONA_BAR)
 
-        abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, actor)
-        anadir = AnadirLinea(editor, catalogo, disponibles, auditoria, reloj, ids, actor)
-        enviar = EnviarComanda(editor, catalogo, reloj, ids, actor)
-        marchar = MarcharPase(editor, reloj, ids, actor)
+        abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, quien)
+        anadir = AnadirLinea(editor, catalogo, disponibles, auditoria, reloj, ids, quien)
+        enviar = EnviarComanda(editor, catalogo, reloj, ids, quien)
+        marchar = MarcharPase(editor, reloj, ids, quien)
         val almacenPin = FakeAlmacenPin().apply { pin = PIN }
         val autorizar = AutorizarEncargado(almacenPin, SesionEncargado(reloj, actor), auditoria, reloj, ids)
-        anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, actor, autorizar)
         val impresoras = RoomPrinterRepository(db)
         val ajustes = RoomAjustesRepository(db)
+        val permiso = ExigirPermiso(autorizar, ajustes)
+        anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, permiso)
         runBlocking {
             impresoras.insertar(Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = true, creadaTs = reloj.ahora()))
             ajustes.guardar(Ajuste.IMPRESORA_CAJA, "imp-caja")
         }
-        precuenta = PedirPrecuenta(editor, impresoras, ajustes, RoomPrintJobRepository(db), reloj, ids, actor)
+        precuenta = PedirPrecuenta(editor, impresoras, ajustes, RoomPrintJobRepository(db), reloj, ids, quien)
         val turnos = RoomTurnosRepository(db)
         val exigir = ExigirTurno(turnos, ajustes, reloj, RelojDelSistema.ZONA_BAR)
         runBlocking {
             val ahora = reloj.ahora()
             turnos.abrir(Turno("turno-1", jornadaDe(ahora, leerHora(null), RelojDelSistema.ZONA_BAR), ahora, actor.empleadoId, Cents.ZERO, null, null, null))
         }
-        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, exigir, reloj, ids, actor)
+        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria)
     }
 
     @After

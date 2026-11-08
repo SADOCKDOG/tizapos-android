@@ -17,7 +17,6 @@ import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.personal.Dispositivo
-import es.laterraza.tpv.domain.personal.RolEmpleado
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -70,10 +69,11 @@ class CasosLan @Inject constructor(
 ) {
     suspend fun nombreDe(empleadoId: String): String = repoEmpleados.empleado(empleadoId)?.nombre ?: empleadoId
 
-    suspend fun esEncargado(id: String): Boolean = repoEmpleados.empleado(id)?.rol == RolEmpleado.ENCARGADO
+    /** El mismo criterio que la tablet y los permisos: el encargado es `emp-encargado`, no el rol de la ficha. */
+    fun esEncargado(id: String): Boolean = es.laterraza.tpv.domain.personal.esEncargado(id)
 
     /** El id del empleado si es encargado: autoriza él mismo sin PIN (spec de la entrega 3, §3.2). */
-    suspend fun encargadoDe(actor: Actor): String? = actor.empleadoId.takeIf { esEncargado(it) }
+    fun encargadoDe(actor: Actor): String? = actor.empleadoId.takeIf { esEncargado(it) }
 }
 
 /** Las peticiones de la API local son diminutas; más de esto no es de una comandera. */

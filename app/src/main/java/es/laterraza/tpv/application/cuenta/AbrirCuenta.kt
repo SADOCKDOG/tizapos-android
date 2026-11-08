@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.carta.ErrorCampo
@@ -19,7 +20,7 @@ class AbrirCuentaMesa @Inject constructor(
     private val cuentas: OrderRepository,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     /**
      * Abre la cuenta de una mesa libre. La comprobación de que está libre y el
@@ -33,7 +34,7 @@ class AbrirCuentaMesa @Inject constructor(
             throw ErrorCuenta.TransicionInvalida("Esta mesa ya no está en la sala.")
         }
         if (cuentas.abiertaDeMesa(mesaId) != null) throw ErrorCuenta.MesaOcupada(mesa.nombre)
-        Cuenta.deMesa(ids.nuevo(), mesa, comensales, reloj.ahora(), por ?: actor).also { cuentas.insertar(it) }
+        Cuenta.deMesa(ids.nuevo(), mesa, comensales, reloj.ahora(), por ?: quien.actor()).also { cuentas.insertar(it) }
     }
 }
 
@@ -42,7 +43,7 @@ class AbrirCuentaBarra @Inject constructor(
     private val cuentas: OrderRepository,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     /**
      * [id] lo manda el móvil y lo repite al reintentar tras un fallo de red. Como viene de fuera, se valida
@@ -56,7 +57,7 @@ class AbrirCuentaBarra @Inject constructor(
             cuentas.cuenta(id)?.let { return reutilizable(it) }
         }
         val zona = catalogo.zonaBarra() ?: throw ErrorCuenta.NoEncontrado("la zona de barra")
-        val nueva = Cuenta.deBarra(id ?: ids.nuevo(), zona.id, nombre, reloj.ahora(), por ?: actor)
+        val nueva = Cuenta.deBarra(id ?: ids.nuevo(), zona.id, nombre, reloj.ahora(), por ?: quien.actor())
         try {
             cuentas.insertar(nueva)
         } catch (e: ErrorCuenta.IdRepetido) {

@@ -46,6 +46,7 @@ import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.gestion.ReglasPin
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /**
  * La ventana de cantidad: formato, «− n +» y un botón que dice lo que va a pasar.
@@ -168,6 +169,7 @@ fun DialogoCantidad(
         dismissButton = {
             TextButton(onClick = alCancelar, modifier = Modifier.height(56.dp)) { Text("Cancelar") }
         },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -241,6 +243,7 @@ fun DialogoLinea(
             }
         },
         confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -310,6 +313,7 @@ fun DialogoAnular(
             }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 
@@ -349,6 +353,7 @@ fun DialogoInvitar(
             ) { Text("Invitar") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 

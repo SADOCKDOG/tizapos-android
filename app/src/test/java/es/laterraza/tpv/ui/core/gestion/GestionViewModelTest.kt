@@ -3,6 +3,7 @@ package es.laterraza.tpv.ui.core.gestion
 import es.laterraza.tpv.application.AlmacenPin
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.domain.gestion.EstadoPin
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.CompletableDeferred
@@ -185,6 +186,46 @@ class GestionViewModelTest {
         assertEquals(PasoPin.CARGANDO, vmNuevo.paso.value)
         puerta.complete(Unit)
         assertEquals(PasoPin.PEDIR, vmNuevo.paso.value)
+    }
+
+    // Con alguien identificado en la tablet (spec §3)
+
+    private val vmTablet by lazy { GestionViewModel(casosGestion(e), e.sesionTablet::abrirGestion) }
+
+    @Test
+    fun `con el encargado identificado en la tablet entra sin PIN`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.sesionTablet.entrar(SesionEncargado.ENCARGADO_ID, "1234")
+        e.sesion.cerrar() // salió de Gestión antes
+        assertEquals(PasoPin.DENTRO, vmTablet.paso.value)
+        vmTablet.salir()
+        vmTablet.reabrir()
+        assertEquals(PasoPin.DENTRO, vmTablet.paso.value)
+    }
+
+    @Test
+    fun `con el encargado identificado Gestión no caduca antes que la tablet`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.sesionTablet.entrar(SesionEncargado.ENCARGADO_ID, "1234")
+        assertEquals(PasoPin.DENTRO, vmTablet.paso.value)
+        e.reloj.ts += 6 * 60_000
+        vmTablet.comprobarSesion()
+        assertEquals(PasoPin.DENTRO, vmTablet.paso.value)
+        assertTrue(e.sesion.activa())
+        // Caducada la tablet (10 minutos sin tocar), ya pide el PIN.
+        e.reloj.ts += 10 * 60_000
+        vmTablet.comprobarSesion()
+        assertEquals(PasoPin.PEDIR, vmTablet.paso.value)
+    }
+
+    @Test
+    fun `con un camarero identificado Gestión pide el PIN`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.sesion.abrir()
+        val paco = e.personal.alta("Paco", "5678", "5678")
+        e.sesion.cerrar()
+        e.sesionTablet.entrar(paco, "5678")
+        assertEquals(PasoPin.PEDIR, vmTablet.paso.value)
     }
 
     @Test

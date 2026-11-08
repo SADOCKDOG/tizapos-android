@@ -9,6 +9,8 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.personal.Dispositivo
+import es.laterraza.tpv.domain.personal.Empleado
+import es.laterraza.tpv.domain.personal.RolEmpleado
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -24,6 +26,7 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -95,6 +98,26 @@ class RutasOrdenesTest {
         val bueno = client.post("/lan/v1/cuentas/${c.id}/lineas/$l/anular") { json(cuerpo("0000"), token, sesion) }
         assertEquals(HttpStatusCode.OK, bueno.status)
         assertTrue(e.auditoria.eventos.none { ev -> ev.datos.values.any { it.contains("0000") || it.contains("9999") } })
+    }
+
+    @Test
+    fun `una ficha con rol de encargado que no es la del encargado entra en el móvil como camarero`() = prueba { token, _ ->
+        e.empleados.insertar(Empleado("emp-otro", "Otro", RolEmpleado.ENCARGADO), e.codificadorPin.codificar("1111"))
+        val s = client.post("/lan/v1/session") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody("""{"empleadoId":"emp-otro","pin":"1111"}""")
+        }
+        val dto = JSON_LAN.decodeFromString(SesionDto.serializer(), s.bodyAsText())
+        assertEquals("CAMARERO", dto.rol)
+        assertFalse(casos.esEncargado("emp-otro"))
+        assertTrue(casos.esEncargado(SesionEncargado.ENCARGADO_ID))
+        // Invitar le pide el PIN del encargado, como a cualquier camarero.
+        val c = mesaEnviada(token, dto.token)
+        val r = client.post("/lan/v1/cuentas/${c.id}/lineas/${c.lineas.first().id}/invitar") {
+            json("""{"version":${c.version},"motivo":"Cumpleaños"}""", token, dto.token)
+        }
+        assertTrue(r.status != HttpStatusCode.OK)
     }
 
     @Test

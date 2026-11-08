@@ -43,6 +43,18 @@ data class ResumenCaja(
     val arqueo: Arqueo,
     /** Datos fiscales vigentes al cerrar, para que el Z reimpreso lleve la misma cabecera. Null en el informe X y en Z antiguos. */
     val emisorId: String? = null,
+    /**
+     * Ventas según quién abrió la mesa o la cuenta de barra (spec §6). Aquí `nombre` es el id del empleado; el nombre
+     * impreso sale de [nombres] (en el Z) o de las fichas (en el X), como el de quien abre y cierra. Vacía en los Z guardados antes de la entrega 2, que se
+     * reimprimen sin este bloque.
+     */
+    val porCamarero: List<LineaResumen> = emptyList(),
+    /**
+     * El nombre que se imprime de cada empleado del Z (quien abrió, quien cerró y los de [porCamarero]), tal como
+     * constaba en su ficha al cerrar: la copia sale igual aunque después cambie la ficha. Null en el informe X y en
+     * los Z guardados antes de la entrega 2.
+     */
+    val nombres: Map<String, String>? = null,
 )
 
 private fun textoDePago(m: MetodoPago) = when (m) {
@@ -71,6 +83,7 @@ fun arqueoDe(turno: Turno, ventas: List<Venta>, movimientos: List<Movimiento>): 
  * Una `Venta` solo guarda lo cobrado: no trae las líneas anuladas ni el precio de carta de las
  * invitadas (se guardan con precio 0). Por eso [anulaciones] y [precioDeCarta] (precio unitario de
  * carta de la línea) vienen de fuera y son obligatorios: así no puede salir un Z con ceros silenciosos.
+ * [camareroDe] da el id del empleado que abrió la cuenta de cada venta, no el de quien la cobró.
  */
 fun resumir(
     turno: Turno,
@@ -79,6 +92,7 @@ fun resumir(
     aperturasCajon: List<Pair<Long, String>>,
     familiaDe: (productoId: String) -> String,
     zonaDe: (cuentaId: String) -> String,
+    camareroDe: (cuentaId: String) -> String,
     hastaTs: Long,
     anulaciones: Pair<Int, Cents>,
     precioDeCarta: (LineaVenta) -> Cents,
@@ -105,6 +119,11 @@ fun resumir(
         .map { (nombre, vs) -> LineaResumen(nombre, vs.size, suma(vs.map { it.total })) }
         .sortedBy { it.nombre }
 
+    // Del que más vende al que menos; a igual importe, por id, para que el orden no dependa de las ventas.
+    val porCamarero = ordenadas.groupBy { camareroDe(it.cuentaId) }
+        .map { (id, vs) -> LineaResumen(id, vs.size, suma(vs.map { it.total })) }
+        .sortedWith(compareByDescending<LineaResumen> { it.importe.value }.thenBy { it.nombre })
+
     val invitadas = ordenadas.flatMap { it.lineas }.filter { it.esInvitacion }
     val invitaciones = invitadas.sumOf { it.cantidad } to suma(invitadas.map { precioDeCarta(it) * it.cantidad })
 
@@ -118,5 +137,6 @@ fun resumir(
         invitaciones = invitaciones, anulaciones = anulaciones,
         aperturasCajon = aperturasCajon, movimientos = movimientos,
         arqueo = arqueoDe(turno, ventas, movimientos),
+        porCamarero = porCamarero,
     )
 }

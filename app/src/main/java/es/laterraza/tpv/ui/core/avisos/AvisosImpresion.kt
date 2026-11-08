@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.impresion.AvisoImpresora
 import es.laterraza.tpv.application.impresion.Tono
 import es.laterraza.tpv.ui.core.ColoresSala
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 private fun colorDe(t: Tono): Color = when (t) {
     Tono.BIEN -> ColoresSala.lista
@@ -87,6 +88,7 @@ private fun DialogoImpresora(a: AvisoImpresora, alCerrar: () -> Unit, alReintent
                 TextButton(onClick = alCerrar) { Text("Cerrar") }
             }
         },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }
 

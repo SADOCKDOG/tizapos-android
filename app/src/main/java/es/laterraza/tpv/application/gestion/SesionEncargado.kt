@@ -79,7 +79,7 @@ class SesionEncargado(private val reloj: Clock, private val base: Actor) {
         /** El ajuste guardado como minutos; sin valor o con uno fuera de la lista, los de partida. */
         fun minutosDe(valor: String?): Int = valor?.toIntOrNull()?.takeIf { it in MINUTOS_POSIBLES } ?: MINUTOS_POR_DEFECTO
 
-        const val ENCARGADO_ID = "emp-encargado"
+        const val ENCARGADO_ID = es.laterraza.tpv.domain.personal.ENCARGADO_ID
         const val CAMARERO_ID = "emp-camarero"
     }
 }

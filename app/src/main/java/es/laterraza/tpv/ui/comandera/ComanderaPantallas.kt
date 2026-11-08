@@ -1,7 +1,6 @@
 package es.laterraza.tpv.ui.comandera
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
@@ -20,7 +17,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -37,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -49,7 +44,6 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import es.laterraza.tpv.data.lan.cliente.CanalEventos
 import es.laterraza.tpv.data.lan.cliente.ImpresorasRemotas
-import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.lan.ResultadoVersion
 import es.laterraza.tpv.domain.lan.huellaCorta
 import es.laterraza.tpv.ui.core.MostrarMensaje
@@ -243,43 +237,17 @@ private fun ConfirmarHuellaPantalla(p: PasoComandera.ConfirmarHuella, vm: Comand
 
 @Composable
 private fun QuienEres(p: PasoComandera.QuienEres, vm: ComanderaViewModel) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("¿Quién eres?", style = MaterialTheme.typography.headlineSmall)
-        LazyColumn(Modifier.weight(1f)) {
-            items(p.empleados, key = { it.id }) { e ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { vm.elegir(e.id) }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = e.id == p.elegido, onClick = { vm.elegir(e.id) })
-                    Text(e.nombre, style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
-        Text(
-            "PIN: " + "•".repeat(p.pin.length),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-        p.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        val filas = listOf("123", "456", "789")
-        filas.forEach { fila ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                fila.forEach { c ->
-                    OutlinedButton(onClick = { vm.teclear(c) }, modifier = Modifier.weight(1f).height(56.dp)) { Text(c.toString()) }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = vm::borrar, modifier = Modifier.weight(1f).height(56.dp)) { Text("Borrar") }
-            OutlinedButton(onClick = { vm.teclear('0') }, modifier = Modifier.weight(1f).height(56.dp)) { Text("0") }
-            Button(
-                onClick = vm::entrar,
-                enabled = p.elegido != null && p.pin.length >= ReglasPin.MINIMO && !p.entrando,
-                modifier = Modifier.weight(1f).height(56.dp),
-            ) { Text("Entrar") }
-        }
-    }
+    QuienEresComun(
+        empleados = p.empleados.map { it.id to it.nombre },
+        elegido = p.elegido,
+        pin = p.pin,
+        error = p.error,
+        entrando = p.entrando,
+        alElegir = vm::elegir,
+        alTeclear = vm::teclear,
+        alBorrar = vm::borrar,
+        alEntrar = vm::entrar,
+    )
 }
 
 /** Ya identificado: la Sala y, al tocar una mesa, su Cuenta (spec de la entrega 2, §6). */

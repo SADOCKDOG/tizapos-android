@@ -7,7 +7,10 @@ import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
@@ -31,6 +34,7 @@ class ResumenCajaTest {
 
     private val familia = { p: String -> if (p == "cana") "Bebidas" else "Comida" }
     private val zona = { c: String -> if (c == "c1") "Interior" else "Barra" }
+    private val camarero = { c: String -> if (c == "c1") "emp-paco" else "emp-encargado" }
 
     private val v1 = venta(1, "c1", 2000, listOf(linea("l1", "cana", 250, 2), linea("l2", "plato", 1500)))
     private val v2 = venta(2, "c2", 3000, listOf(linea("l3", "cana", 250), linea("l4", "copa", 0, 1, invitada = true)))
@@ -41,7 +45,7 @@ class ResumenCajaTest {
     private val carta = Cents(400)
 
     private fun resumen(ventas: List<Venta>, movs: List<Movimiento>, cajon: List<Pair<Long, String>> = emptyList()) =
-        resumir(turno, ventas, movs, cajon, familia, zona, hastaTs = 9000, anulaciones = anuladas, precioDeCarta = { carta })
+        resumir(turno, ventas, movs, cajon, familia, zona, camarero, hastaTs = 9000, anulaciones = anuladas, precioDeCarta = { carta })
 
     @Test fun `dos ventas, una invitación, una entrada y una salida`() {
         val r = resumen(listOf(v2, v1), listOf(entrada, salida), listOf(3000L to "Cambio para el vecino"))
@@ -66,12 +70,12 @@ class ResumenCajaTest {
 
     @Test fun `las invitaciones se valoran por unidad a precio de carta`() {
         val v = venta(4, "c1", 5000, listOf(linea("l6", "copa", 0, 3, invitada = true), linea("l7", "cana", 250)))
-        val r = resumir(turno, listOf(v), emptyList(), emptyList(), familia, zona, 9000, 0 to Cents.ZERO, { Cents(400) })
+        val r = resumir(turno, listOf(v), emptyList(), emptyList(), familia, zona, camarero, 9000, 0 to Cents.ZERO, { Cents(400) })
         assertEquals(3 to Cents(1200), r.invitaciones)
     }
 
     @Test fun `las anulaciones pasadas llegan al resumen`() {
-        val r = resumir(turno, emptyList(), emptyList(), emptyList(), familia, zona, 9000, 2 to Cents(600), { Cents.ZERO })
+        val r = resumir(turno, emptyList(), emptyList(), emptyList(), familia, zona, camarero, 9000, 2 to Cents(600), { Cents.ZERO })
         assertEquals(2 to Cents(600), r.anulaciones)
     }
 
@@ -106,6 +110,46 @@ class ResumenCajaTest {
         assertEquals(0 to Cents.ZERO, r.invitaciones)
         assertEquals(anuladas, r.anulaciones)
         assertEquals(Arqueo(Cents(15000), Cents.ZERO, Cents.ZERO, Cents.ZERO), r.arqueo)
+    }
+
+    @Test fun `por camarero cuenta para quien abrió la cuenta, del importe mayor al menor`() {
+        // v1 (c1, 20,00 €) la abrió Paco; v2 (c2, 2,50 €) y v3 (c2, 1,00 €), el encargado. El que cobra no cuenta.
+        val v3 = venta(3, "c2", 4000, listOf(linea("l9", "cana", 100)))
+        val r = resumen(listOf(v3, v2, v1), emptyList())
+        assertEquals(
+            listOf(LineaResumen("emp-paco", 1, Cents(2000)), LineaResumen("emp-encargado", 2, Cents(350))),
+            r.porCamarero,
+        )
+    }
+
+    @Test fun `por camarero con el mismo importe sale en orden de id`() {
+        val a = venta(1, "c1", 2000, listOf(linea("a", "cana", 250)))
+        val b = venta(2, "c2", 3000, listOf(linea("b", "cana", 250)))
+        val r = resumen(listOf(b, a), emptyList())
+        assertEquals(listOf("emp-encargado", "emp-paco"), r.porCamarero.map { it.nombre })
+    }
+
+    @Test fun `sin ventas no hay líneas por camarero`() {
+        assertEquals(emptyList<LineaResumen>(), resumen(emptyList(), emptyList()).porCamarero)
+    }
+
+    @Test fun `un resumen guardado sin porCamarero se lee con la lista vacía`() {
+        val r = resumen(listOf(v1, v2), emptyList())
+        val json = Json.encodeToString(ResumenCaja.serializer(), r)
+        val sinBloque = JsonObject(Json.parseToJsonElement(json).jsonObject - "porCamarero").toString()
+        assertFalse(sinBloque.contains("porCamarero"))
+        assertEquals(r.copy(porCamarero = emptyList()), Json.decodeFromString(ResumenCaja.serializer(), sinBloque))
+    }
+
+    @Test fun `ida y vuelta por JSON con los nombres del cierre`() {
+        val r = resumen(listOf(v1, v2), emptyList()).copy(nombres = mapOf("emp-paco" to "Paco", "emp-encargado" to "Encargado"))
+        assertEquals(r, Json.decodeFromString(ResumenCaja.serializer(), Json.encodeToString(ResumenCaja.serializer(), r)))
+    }
+
+    @Test fun `un resumen guardado sin nombres los lee como null`() {
+        val json = Json.encodeToString(ResumenCaja.serializer(), resumen(listOf(v1), emptyList()))
+        assertFalse(json.contains("nombres"))
+        assertNull(Json.decodeFromString(ResumenCaja.serializer(), json).nombres)
     }
 
     @Test fun `ida y vuelta por JSON`() {

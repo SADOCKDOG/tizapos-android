@@ -25,6 +25,24 @@ private fun Empleado.visible() = id != SesionEncargado.CAMARERO_ID
 
 private val ORDEN = compareByDescending<Empleado> { it.activo }.thenBy { it.nombre.lowercase() }
 
+/** Lo que se pone en el papel o en la pantalla en lugar del nombre de quien ya no tiene ficha. */
+const val SIN_FICHA = "Sin ficha"
+
+/**
+ * El nombre de un empleado a partir de su id, para el papel y para Gestión: el de su ficha en [fichas], aunque esté
+ * de baja. Sin ficha, «Encargado» o «Camarero» para los dos de partida y [SIN_FICHA] para cualquier otro.
+ */
+fun nombresParaPapel(fichas: List<Empleado>): (String) -> String {
+    val nombres = fichas.associate { it.id to it.nombre }
+    return { id ->
+        nombres[id] ?: when (id) {
+            SesionEncargado.ENCARGADO_ID -> "Encargado"
+            SesionEncargado.CAMARERO_ID -> "Camarero"
+            else -> SIN_FICHA
+        }
+    }
+}
+
 class ConsultarEmpleados @Inject constructor(private val empleados: EmpleadosRepository) {
     operator fun invoke(): Flow<List<Empleado>> = empleados.observar().map { l -> l.filter { it.visible() }.sortedWith(ORDEN) }
 
@@ -73,22 +91,30 @@ class CambiarPinEmpleado @Inject constructor(
     }
 }
 
-/** Nunca se borra: lo que hizo sigue firmado con su id. Sus sesiones caen en la siguiente petición. */
+/**
+ * Nunca se borra: lo que hizo sigue firmado con su id. Sus sesiones del móvil caen en la siguiente
+ * petición; la de la tablet, en el momento.
+ */
 class BajaEmpleado @Inject constructor(
     private val tx: Transaccion,
     private val empleados: EmpleadosRepository,
     private val sesion: SesionEncargado,
+    private val tablet: SesionTablet,
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(id: String): Unit = tx.ejecutar {
-        exigirEncargado(sesion, QUE)
-        if (id == SesionEncargado.ENCARGADO_ID) throw ErrorCuenta.TransicionInvalida("El encargado no se puede dar de baja")
-        val e = empleados.empleado(id)?.takeIf { it.visible() } ?: throw ErrorCuenta.NoEncontrado("ese empleado")
-        if (!e.activo) return@ejecutar
-        empleados.actualizar(e.copy(activo = false))
-        auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.EMPLEADO_BAJA, TipoEntidad.EMPLEADO, id, mapOf("nombre" to e.nombre)))
+    suspend operator fun invoke(id: String) {
+        tx.ejecutar {
+            exigirEncargado(sesion, QUE)
+            if (id == SesionEncargado.ENCARGADO_ID) throw ErrorCuenta.TransicionInvalida("El encargado no se puede dar de baja")
+            val e = empleados.empleado(id)?.takeIf { it.visible() } ?: throw ErrorCuenta.NoEncontrado("ese empleado")
+            if (!e.activo) return@ejecutar
+            empleados.actualizar(e.copy(activo = false))
+            auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.EMPLEADO_BAJA, TipoEntidad.EMPLEADO, id, mapOf("nombre" to e.nombre)))
+        }
+        // Tras la transacción: si no llega a guardarse la baja, sigue dentro.
+        tablet.expulsar(id)
     }
 }
 

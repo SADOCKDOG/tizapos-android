@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /** El QR con el enlace al APK, o la razón de que no se pueda abrir. */
 @Composable
@@ -35,5 +36,6 @@ fun DialogoReparto(r: RepartoMostrado, ahora: Long, alCerrar: () -> Unit, alRein
             if (r is RepartoMostrado.Fallo) TextButton(onClick = alReintentar) { Text("Reintentar") }
         },
         dismissButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }

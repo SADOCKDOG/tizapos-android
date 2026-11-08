@@ -5,16 +5,19 @@ import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
 import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.DesgloseIva
 import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.domain.venta.desgloseIva
 import es.laterraza.tpv.ui.core.VistaModeloBase
+import es.laterraza.tpv.ui.core.esDelPin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -67,6 +70,21 @@ class CobroViewModel(
     private val cobrando = MutableStateFlow(false)
     private val pideCaja = MutableStateFlow(false)
 
+    private val _pidePin = MutableStateFlow(false)
+
+    /** Quien cobra necesita el PIN del encargado (un camarero sin permiso): la pantalla lo pide. */
+    val pidePin: StateFlow<Boolean> = _pidePin.asStateFlow()
+
+    private val _errorPin = MutableStateFlow<String?>(null)
+
+    /** El error del PIN, bajo su campo: el diálogo sigue abierto. */
+    val errorPin: StateFlow<String?> = _errorPin.asStateFlow()
+
+    fun descartarPin() {
+        _pidePin.value = false
+        _errorPin.value = null
+    }
+
     private val cuenta = cuentaId.flatMapLatest { id ->
         if (id == null) flowOf(null to false) else cuentas.observarCuenta(id).map { it to true }
     }
@@ -75,9 +93,11 @@ class CobroViewModel(
         VistaCobro(id, c?.takeIf { it.id == id }, t, cargada, enCurso, caja)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCobro())
 
+    /** Otro cobro empieza limpio: sin lo tecleado ni el diálogo del PIN que quedara abierto del anterior. */
     fun abrir(id: String) {
         if (cuentaId.value == id) return
         texto.value = ""
+        descartarPin()
         cuentaId.value = id
     }
 
@@ -99,8 +119,11 @@ class CobroViewModel(
         texto.value = ""
     }
 
-    /** Sin caja abierta no se cobra: se ofrece abrirla (`pideCaja`) y el cobro espera a [cobrarTrasAbrirCaja]. */
-    fun cobrar(alCobrar: (ventaId: String) -> Unit) = cobrarYa(alCobrar, puedePedirCaja = true)
+    /**
+     * Sin caja abierta no se cobra: se ofrece abrirla (`pideCaja`) y el cobro espera a [cobrarTrasAbrirCaja].
+     * Si hace falta el PIN del encargado y no llega [pin], se pide (`pidePin`) sin gastar un intento.
+     */
+    fun cobrar(pin: String? = null, alCobrar: (ventaId: String) -> Unit) = cobrarYa(alCobrar, puedePedirCaja = true, pin)
 
     /**
      * Repite el cobro una vez abierta la caja desde el diálogo. Si la caja sigue sin estar disponible
@@ -115,15 +138,23 @@ class CobroViewModel(
         pideCaja.value = false
     }
 
-    private fun cobrarYa(alCobrar: (ventaId: String) -> Unit, puedePedirCaja: Boolean) {
+    private fun cobrarYa(alCobrar: (ventaId: String) -> Unit, puedePedirCaja: Boolean, pin: String? = null) {
         val v = estado.value
         val c = v.cuenta ?: return
         if (cobrando.value) return
         cobrando.value = true
         lanzar {
             try {
-                val cobro = cobrarEnEfectivo(c.id, c.version, v.entregado ?: Cents.ZERO)
+                val cobro = cobrarEnEfectivo(c.id, c.version, v.entregado ?: Cents.ZERO, pin)
+                descartarPin()
                 alCobrar(cobro.venta.id)
+            } catch (e: ErrorCuenta.PinNecesario) {
+                _errorPin.value = null
+                _pidePin.value = true
+            } catch (e: ErrorCuenta) {
+                if (!e.esDelPin()) throw e
+                _errorPin.value = e.message
+                _pidePin.value = true
             } catch (e: ErrorCaja.CajaCerrada) {
                 if (!puedePedirCaja) throw e
                 pideCaja.value = true

@@ -5,10 +5,13 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.personal.MotivoSalidaTablet
+import es.laterraza.tpv.domain.caja.MotivoCajon
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.TipoMovimiento
 import es.laterraza.tpv.domain.caja.numeroZ
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.personal.ENCARGADO_ID
 import es.laterraza.tpv.ui.core.caja.textoDescuadre
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import java.time.Instant
@@ -87,6 +90,9 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.INFORME_X -> "Informe X"
     TipoEvento.CAJA_CERRADA -> "Caja cerrada"
     TipoEvento.CIERRE_REIMPRESO -> "Cierre reimpreso"
+    TipoEvento.TABLET_ENTRADA -> "Entrada en la tablet"
+    TipoEvento.TABLET_SALIDA -> "Salida de la tablet"
+    TipoEvento.COBRO_AUTORIZADO -> "Cobro con PIN del encargado"
     else -> tipo
 }
 
@@ -96,6 +102,9 @@ private fun nombreDeAjuste(clave: String): String = when (clave) {
     Ajuste.IMPRESORA_CAJA -> "Impresora de caja"
     Ajuste.FONDO_FIJO_CENTS -> "Fondo fijo"
     Ajuste.INICIO_JORNADA -> "Inicio de jornada"
+    Ajuste.CAMAREROS_COBRAN -> "Los camareros pueden cobrar"
+    Ajuste.CAMAREROS_ABREN_CAJON -> "Los camareros pueden abrir el cajón sin cobrar"
+    Ajuste.MINUTOS_SESION_TABLET -> "Minutos de la sesión de la tablet"
     else -> clave
 }
 
@@ -140,7 +149,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         nombresDispositivo: Map<String, String>,
     ): LineaRegistro {
         val empleado = when (ev.empleadoId) {
-            SesionEncargado.ENCARGADO_ID -> "Encargado"
+            ENCARGADO_ID -> "Encargado"
             SesionEncargado.CAMARERO_ID -> "Camarero"
             EMPLEADO_ADB -> "Técnico (adb)"
             else -> nombresEmpleado[ev.empleadoId] ?: ev.empleadoId
@@ -148,7 +157,9 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         // Lo hecho desde una comandera lleva también el nombre del móvil.
         val firma = nombresDispositivo[ev.dispositivoId]?.let { "$empleado · $it" } ?: empleado
         val d = ev.datos
-        val quien = if (d["autorizadoPor"] == SesionEncargado.ENCARGADO_ID) "$firma · Autorizó: encargado" else firma
+        // Si quien autoriza es quien lo pidió (el encargado actuando él mismo), no se repite; solo se enseña en la presentación.
+        val autorizoElEncargado = d["autorizadoPor"] == ENCARGADO_ID && ev.empleadoId != ENCARGADO_ID
+        val quien = if (autorizoElEncargado) "$firma · Autorizó: encargado" else firma
         var sobre = d["producto"] ?: d["nombre"]
         var antes = d["antes"]
         var despues = d["despues"]
@@ -170,7 +181,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 sobre = nombreDeAjuste(ev.entidadId)
                 if (ev.entidadId == Ajuste.IMPRESORA_CAJA) {
                     // Antes y después ya son nombres de impresora.
-                } else if (ev.entidadId == Ajuste.CIERRE_GESTION_MIN) {
+                } else if (ev.entidadId == Ajuste.CIERRE_GESTION_MIN || ev.entidadId == Ajuste.MINUTOS_SESION_TABLET) {
                     antes = antes?.let { "$it min" }
                     despues = despues?.let { "$it min" }
                 } else if (ev.entidadId == Ajuste.FONDO_FIJO_CENTS) {
@@ -197,10 +208,24 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             }
             TipoEvento.CIERRE_REIMPRESO -> sobre = zDe(d["numeroZ"])
             TipoEvento.TICKET_REIMPRESO -> sobre = d["ticket"]
+            TipoEvento.CAJON_ABIERTO -> {
+                val motivo = d["motivoCajon"]?.let { m -> MotivoCajon.entries.firstOrNull { it.name == m } }?.texto ?: ev.motivo
+                sobre = listOfNotNull(motivo, d["nota"]).joinToString(" · ").ifEmpty { null }
+            }
             TipoEvento.EMPLEADO_CREADO, TipoEvento.EMPLEADO_PIN_CAMBIADO, TipoEvento.EMPLEADO_BAJA,
             TipoEvento.EMPLEADO_RECUPERADO, TipoEvento.EMPLEADO_PIN_FALLIDO,
             TipoEvento.DISPOSITIVO_EMPAREJADO, TipoEvento.DISPOSITIVO_CAMBIADO, TipoEvento.DISPOSITIVO_REVOCADO,
-            TipoEvento.EMPAREJAMIENTO_RECHAZADO -> sobre = d["nombre"]
+            TipoEvento.EMPAREJAMIENTO_RECHAZADO, TipoEvento.TABLET_ENTRADA -> sobre = d["nombre"]
+            TipoEvento.TABLET_SALIDA -> {
+                sobre = d["nombre"]
+                despues = when (d["motivo"]) {
+                    MotivoSalidaTablet.SALIDA -> "Cierre de la app"
+                    MotivoSalidaTablet.CAMBIO -> "Cambio de persona"
+                    MotivoSalidaTablet.INACTIVIDAD -> "Cierre por inactividad"
+                    MotivoSalidaTablet.BAJA -> "Dado de baja"
+                    else -> null
+                }
+            }
             TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO -> {
                 d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }
             }

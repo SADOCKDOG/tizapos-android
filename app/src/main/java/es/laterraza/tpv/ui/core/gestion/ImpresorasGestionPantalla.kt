@@ -30,6 +30,7 @@ import es.laterraza.tpv.domain.impresion.COLUMNAS_POSIBLES
 import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.impresion.ResultadoPrueba
 import es.laterraza.tpv.ui.core.Cargando
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo }?.texto
 
@@ -120,5 +121,6 @@ private fun FichaImpresoraDialogo(f: FichaImpresora, vm: ImpresorasGestionViewMo
         },
         confirmButton = { Button(onClick = vm::guardar) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = vm::cerrarFicha) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
     )
 }

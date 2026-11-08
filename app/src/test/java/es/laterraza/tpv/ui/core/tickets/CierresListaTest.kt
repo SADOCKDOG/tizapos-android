@@ -46,7 +46,7 @@ class CierresListaTest {
         )
     }
 
-    private fun pantalla() {
+    private fun pantalla(puedeReimprimir: Boolean = true) {
         runBlocking {
             e.abrirCaja(Cents.of(10))
             e.reloj.ts += 3_600_000
@@ -55,7 +55,7 @@ class CierresListaTest {
         vm.ver(Filtro.CIERRES)
         compose.setContent {
             val v = vm.estado.collectAsState().value
-            CierresLista(v.cierres, v.detalle, false, vm::verCierre, vm::reimprimirCierre, vm::cerrarDetalle)
+            CierresLista(v.cierres, v.detalle, false, vm::verCierre, vm::reimprimirCierre, vm::cerrarDetalle, puedeReimprimir)
         }
         compose.waitForIdle()
     }
@@ -92,5 +92,17 @@ class CierresListaTest {
         assertEquals(null, vm.estado.value.detalle)
         compose.onAllNodesWithText("Arqueo").assertCountEquals(0)
         assertEquals("Copia del cierre enviada a la impresora", vm.mensaje.value)
+    }
+
+    @Test
+    fun `a un camarero no se le ofrece reimprimir un Z`() {
+        pantalla(puedeReimprimir = false)
+        compose.onNodeWithText("Z-0001").assertExists()
+        compose.onNodeWithText("Reimprimir").assertDoesNotExist()
+        compose.onNodeWithText("Z-0001").performClick()
+        compose.onNodeWithText("Arqueo").assertExists()
+        compose.onNodeWithText("Reimprimir").assertDoesNotExist()
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.onAllNodesWithText("Arqueo").assertCountEquals(0)
     }
 }

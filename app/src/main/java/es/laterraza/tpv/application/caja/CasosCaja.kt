@@ -12,12 +12,15 @@ import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
-import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.impresion.SIN_IMPRESORA_CAJA
 import es.laterraza.tpv.application.impresion.impresoraDeCaja
+import es.laterraza.tpv.application.personal.EmpleadosRepository
+import es.laterraza.tpv.application.personal.ExigirPermiso
+import es.laterraza.tpv.application.personal.nombresParaPapel
+import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.caja.Arqueo
 import es.laterraza.tpv.domain.caja.Cierre
 import es.laterraza.tpv.domain.caja.ErrorCaja
@@ -32,7 +35,6 @@ import es.laterraza.tpv.domain.caja.arqueoDe
 import es.laterraza.tpv.domain.caja.jornadaDe
 import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.domain.caja.resumir
-import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
@@ -40,6 +42,7 @@ import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.tituloCuenta
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.personal.Permiso
 import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -99,13 +102,14 @@ class AbrirTurno @Inject constructor(
     private val reloj: Clock,
     private val zona: ZoneId,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     /**
      * [contado] es lo que hay en la caja. Si hay fondo fijo y no coincide, hace falta [motivo].
      * Solo hay un turno abierto a la vez, aunque el abierto sea de otra jornada.
      */
     suspend operator fun invoke(contado: Cents, motivo: String?): Turno = tx.ejecutar {
+        val actor = quien.actor()
         if (contado.value < 0) throw ErrorCaja.ImporteNoValido()
         if (turnos.abierto() != null) throw ErrorCaja.YaAbierta()
         val ts = reloj.ahora()
@@ -138,31 +142,31 @@ class AbrirTurno @Inject constructor(
     }
 }
 
-/** Entradas y salidas de efectivo. Una salida pide el PIN del encargado; una entrada, no. */
+/** Entradas y salidas de efectivo. Una salida de un camarero pide el PIN del encargado; una entrada, no. */
 class RegistrarMovimiento @Inject constructor(
     private val tx: Transaccion,
     private val turnos: TurnosRepository,
     private val exigir: ExigirTurno,
-    private val autorizar: AutorizarEncargado,
+    private val permiso: ExigirPermiso,
     private val trabajos: PrintJobRepository,
     private val impresoras: PrinterRepository,
     private val ajustes: AjustesRepository,
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
     suspend operator fun invoke(motivo: MotivoMovimiento, importe: Cents, nota: String?, pin: String?): Movimiento {
+        val actor = quien.actor()
         if (!importe.isPositive()) throw ErrorCaja.ImporteNoValido()
         val notaLimpia = nota?.trim()?.takeIf { it.isNotEmpty() }
         if (motivo.pideNota && notaLimpia == null) throw ErrorCaja.NotaNecesaria()
         // Antes del PIN: sin caja abierta no se gasta un intento.
         exigir()
-        val autorizadoPor = if (motivo.tipo == TipoMovimiento.SALIDA) {
-            autorizar(pin?.takeIf { it.isNotEmpty() } ?: throw ErrorCuenta.PinNecesario())
-        } else {
-            null
-        }
+        val salida = motivo.tipo == TipoMovimiento.SALIDA
+        val autorizadoPor = permiso(actor, if (salida) Permiso.SALIDA_CAJA else Permiso.ENTRADA_CAJA, pin)
+            // Una entrada no necesita autorización: no se apunta.
+            .takeIf { salida }
         return tx.ejecutar {
             val turno = exigir()
             val ts = reloj.ahora()
@@ -192,7 +196,7 @@ class RegistrarMovimiento @Inject constructor(
 /** El informe X: lo mismo que el Z, a esta hora y sin arqueo ni cierre. No se guarda. */
 class PedirInformeX @Inject constructor(
     private val tx: Transaccion,
-    private val autorizar: AutorizarEncargado,
+    private val permiso: ExigirPermiso,
     private val exigir: ExigirTurno,
     private val trabajos: PrintJobRepository,
     private val impresoras: PrinterRepository,
@@ -200,12 +204,14 @@ class PedirInformeX @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
-    suspend operator fun invoke(pin: String) {
+    /** Solo el encargado: a un camarero no se le ofrece ([ErrorCuenta.SinPermiso]). */
+    suspend operator fun invoke(pin: String?) {
+        val actor = quien.actor()
         val turno = exigir()
         impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
-        val autorizadoPor = autorizar(pin)
+        val autorizadoPor = permiso(actor, Permiso.INFORME_X, pin)
         val ts = reloj.ahora()
         // El trabajo de impresión y el evento del Registro, juntos: no sale papel sin su entrada.
         tx.ejecutar {
@@ -244,6 +250,8 @@ private const val SIN_ZONA = "Sin zona"
  *
  * - Anulaciones: líneas anuladas de las cuentas cuyas ventas son del turno (la venta solo guarda lo cobrado).
  * - Invitaciones: a precio de carta de hoy, por producto y formato; si ya no existen en la carta, 0.
+ * - Por camarero: por quien abrió la cuenta de cada venta ([camareroQueAbrio]), con su id; el nombre lo
+ *   guarda `CerrarTurno` en `ResumenCaja.nombres`.
  */
 suspend fun calcularResumen(
     turno: Turno,
@@ -269,6 +277,7 @@ suspend fun calcularResumen(
     }
     val zonas = catalogo.observarSala().first().zonas.associate { it.id to it.nombre }
     val zonaDeCuenta = cuentasDelTurno.associate { it.id to (zonas[it.zonaId] ?: SIN_ZONA) }
+    val camareroDeCuenta = cuentasDelTurno.associate { it.id to camareroQueAbrio(it.abiertaPor.empleadoId) }
 
     val precios = lineas.filter { it.esInvitacion }.associate { l ->
         (l.productoId to l.formatoId) to
@@ -286,6 +295,7 @@ suspend fun calcularResumen(
         aperturasCajon = aperturas,
         familiaDe = { familias[it] ?: SIN_FAMILIA },
         zonaDe = { zonaDeCuenta[it] ?: SIN_ZONA },
+        camareroDe = { camareroDeCuenta[it] ?: camareroQueAbrio(null) },
         hastaTs = hastaTs,
         anulaciones = anulaciones,
         precioDeCarta = { precios[it.productoId to it.formatoId] ?: Cents.ZERO },
@@ -300,7 +310,7 @@ class CerrarTurno @Inject constructor(
     private val tx: Transaccion,
     private val turnos: TurnosRepository,
     private val ventas: SaleRepository,
-    private val autorizar: AutorizarEncargado,
+    private val permiso: ExigirPermiso,
     private val trabajos: PrintJobRepository,
     private val impresoras: PrinterRepository,
     private val ajustes: AjustesRepository,
@@ -308,15 +318,18 @@ class CerrarTurno @Inject constructor(
     private val catalogo: CatalogRepository,
     private val cuentas: OrderRepository,
     private val emisores: EmisorRepository,
+    private val empleados: EmpleadosRepository,
     private val reloj: Clock,
     private val zona: ZoneId,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
 ) {
-    suspend operator fun invoke(pin: String, recuento: Recuento, motivo: MotivoDescuadre?, nota: String?): Turno {
+    /** Solo el encargado: a un camarero no se le ofrece ([ErrorCuenta.SinPermiso]). */
+    suspend operator fun invoke(pin: String?, recuento: Recuento, motivo: MotivoDescuadre?, nota: String?): Turno {
+        val actor = quien.actor()
         // Sin turno abierto no se gasta un intento de PIN.
         if (turnos.abierto() == null) throw ErrorCaja.CajaCerrada()
-        val autorizadoPor = autorizar(pin)
+        val autorizadoPor = permiso(actor, Permiso.CERRAR_CAJA, pin)
         return tx.ejecutar {
             val turno = turnos.abierto() ?: throw ErrorCaja.CajaCerrada()
             val ts = reloj.ahora()
@@ -332,8 +345,11 @@ class CerrarTurno @Inject constructor(
                 m
             }
             val numeroZ = turnos.siguienteNumeroZ()
-            val resumen = calcularResumen(turno, ts, turnos, ventas, cuentas, catalogo, auditoria)
-                .copy(emisorId = emisores.vigente()?.id)
+            val calculado = calcularResumen(turno, ts, turnos, ventas, cuentas, catalogo, auditoria)
+            // Los nombres de hoy quedan en la foto del Z: su copia no cambia aunque después se cambie una ficha.
+            val nombre = nombresParaPapel(empleados.todos())
+            val conNombre = listOf(turno.abiertoPor, actor.empleadoId) + calculado.porCamarero.map { it.nombre }
+            val resumen = calculado.copy(emisorId = emisores.vigente()?.id, nombres = conNombre.distinct().associateWith(nombre))
             check(resumen.arqueo == arqueo) { "El Z y el cierre cuentan cosas distintas" }
             val cierre = Cierre(ts, actor.empleadoId, recuento, esperado, descuadre, motivoFinal, notaLimpia, numeroZ)
             turnos.cerrar(turno.id, cierre, Json.encodeToString(ResumenCaja.serializer(), resumen))
@@ -373,9 +389,13 @@ class ReimprimirCierre @Inject constructor(
     private val turnos: TurnosRepository,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val actor: Actor,
+    private val quien: QuienOpera,
+    private val permiso: ExigirPermiso,
 ) {
+    /** Solo el encargado: a un camarero no se le ofrece ([ErrorCuenta.SinPermiso]). */
     suspend operator fun invoke(turnoId: String): Boolean {
+        val actor = quien.actor()
+        permiso(actor, Permiso.REIMPRIMIR_Z, null)
         val turno = turnos.turno(turnoId)?.takeIf { it.cerrado != null } ?: throw ErrorCuenta.NoEncontrado("el cierre")
         impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
         val cierres = trabajos.observarDe(turnoId).first().filter { it.tipo == TipoTrabajo.CIERRE }
