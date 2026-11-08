@@ -773,6 +773,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
         CambiarVigencia(tx, empleados, sesion, auditoria, reloj, ids),
         fichar,
         estadoFichaje,
+        jornada,
     )
 
     /** Da de alta una impresora de caja y la deja configurada, para poder pedir precuentas. */

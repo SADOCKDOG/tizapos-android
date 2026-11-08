@@ -247,4 +247,5 @@ class CasosPersonal @Inject constructor(
     val cambiarVigencia: CambiarVigencia,
     val fichar: Fichar,
     val estadoFichaje: EstadoFichaje,
+    val jornada: JornadaDeNegocio,
 )
