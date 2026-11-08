@@ -4,6 +4,8 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.personal.ComprobarPinEmpleado
 import es.laterraza.tpv.application.personal.DispositivosRepository
 import es.laterraza.tpv.application.personal.EmpleadosRepository
+import es.laterraza.tpv.application.personal.JornadaDeNegocio
+import es.laterraza.tpv.application.personal.puedeEntrarEn
 import es.laterraza.tpv.domain.gestion.EstadoPin
 import es.laterraza.tpv.domain.personal.Dispositivo
 import java.util.concurrent.ConcurrentHashMap
@@ -63,17 +65,21 @@ class AbrirSesionEmpleado @Inject constructor(
     }
 }
 
-/** La sesión de la cabecera `X-Sesion`: de este dispositivo, sin caducar y con el empleado aún activo. */
+/**
+ * La sesión de la cabecera `X-Sesion`: de este dispositivo, sin caducar y con el empleado aún activo y dentro de su
+ * vigencia en la jornada en curso.
+ */
 class ValidarSesion @Inject constructor(
     private val sesiones: SesionesLan,
     private val empleados: EmpleadosRepository,
+    private val jornada: JornadaDeNegocio,
     private val reloj: Clock,
 ) {
     suspend operator fun invoke(dispositivo: Dispositivo, token: String?): SesionLan {
         val s = token?.let { sesiones.sesiones[it] } ?: throw ErrorLan.SesionCaducada()
         val valida = s.dispositivoId == dispositivo.id &&
             reloj.ahora() < s.expiraTs &&
-            empleados.empleado(s.empleadoId)?.activo == true
+            empleados.empleado(s.empleadoId)?.puedeEntrarEn(jornada.hoy()) == true
         if (!valida) {
             if (s.dispositivoId == dispositivo.id) sesiones.sesiones.remove(s.token)
             throw ErrorLan.SesionCaducada()

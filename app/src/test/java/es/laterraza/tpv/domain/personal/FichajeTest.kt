@@ -167,6 +167,11 @@ class FichajeTest {
     }
 
     @Test
+    fun `una salida fichada antes de la entrada (reloj atrasado) no resta minutos`() {
+        assertEquals(0L, tramo(entrada = 90 * min, salida = 0).minutos())
+    }
+
+    @Test
     fun `abierto solo si no tiene salida y está vigente`() {
         assertTrue(tramo(entrada = 0, salida = null).abierto)
         assertFalse(tramo(entrada = 0, salida = 1).abierto)

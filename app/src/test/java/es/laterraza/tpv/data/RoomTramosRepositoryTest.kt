@@ -83,9 +83,16 @@ class RoomTramosRepositoryTest {
         assertEquals(t, repo.abierto("emp-paco"))
         assertNull(repo.abierto("emp-ana"))
 
-        repo.cerrar("t1", 14 * hora)
+        repo.cerrar("t1", 14 * hora, relojSospechoso = false)
         assertEquals(t.copy(salida = 14 * hora), repo.tramo("t1"))
         assertNull(repo.abierto("emp-paco"))
+    }
+
+    @Test
+    fun `cerrar con el reloj sospechoso lo apunta en el tramo`() = runTest {
+        repo.insertar(tramo("t1"))
+        repo.cerrar("t1", 11 * hora, relojSospechoso = true)
+        assertEquals(tramo("t1").copy(salida = 11 * hora, relojSospechoso = true), repo.tramo("t1"))
     }
 
     @Test
@@ -165,7 +172,7 @@ class RoomTramosRepositoryTest {
     @Test(expected = IllegalStateException::class)
     fun `cerrar un tramo ya cerrado falla`() = runTest {
         repo.insertar(tramo("t", salida = 12 * hora))
-        repo.cerrar("t", 13 * hora)
+        repo.cerrar("t", 13 * hora, relojSospechoso = false)
     }
 
     @Test(expected = IllegalStateException::class)

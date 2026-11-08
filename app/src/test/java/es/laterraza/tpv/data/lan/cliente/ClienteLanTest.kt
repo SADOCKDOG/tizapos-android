@@ -81,7 +81,7 @@ class ClienteLanTest {
 
     @Test
     fun `emparejar, entrar con PIN y preguntar quién soy`() = runTest {
-        val inv = CrearInvitacion(e.emparejamientos, e.empleados, e.secretos, e.sesion, e.reloj)("Móvil", "emp-encargado")
+        val inv = CrearInvitacion(e.emparejamientos, e.empleados, e.jornada, e.secretos, e.sesion, e.reloj)("Móvil", "emp-encargado")
         val c = cliente()
         val id = c.pedirEmparejamiento(inv.codigo, "Xiaomi")
         assertEquals("pendiente", c.estadoEmparejamiento(id, inv.codigo).estado)

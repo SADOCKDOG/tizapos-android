@@ -93,6 +93,14 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.TABLET_ENTRADA -> "Entrada en la tablet"
     TipoEvento.TABLET_SALIDA -> "Salida de la tablet"
     TipoEvento.COBRO_AUTORIZADO -> "Cobro con PIN del encargado"
+    // Fichaje: solo el nombre del evento; cómo se leen sus datos lo pone la tarea 6.
+    TipoEvento.FICHAJE_ENTRADA -> "Entrada fichada"
+    TipoEvento.FICHAJE_SALIDA -> "Salida fichada"
+    TipoEvento.TRAMO_CORREGIDO -> "Fichaje corregido"
+    TipoEvento.TRAMO_ANULADO -> "Fichaje anulado"
+    TipoEvento.TRAMO_ANADIDO -> "Fichaje añadido"
+    TipoEvento.EMPLEADO_VIGENCIA -> "Vigencia cambiada"
+    TipoEvento.FICHAJES_EXPORTADOS -> "Fichajes exportados"
     else -> tipo
 }
 

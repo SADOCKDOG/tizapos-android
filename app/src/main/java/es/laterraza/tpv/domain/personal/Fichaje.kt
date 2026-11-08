@@ -33,7 +33,8 @@ data class Tramo(
 ) {
     val abierto: Boolean get() = salida == null && estado == EstadoTramo.VIGENTE
 
-    fun minutos(): Long = if (estado == EstadoTramo.ANULADO || salida == null) 0 else (salida - entrada) / 60_000
+    /** Una salida anterior a la entrada (reloj atrasado al fichar) cuenta 0, no resta. */
+    fun minutos(): Long = if (estado == EstadoTramo.ANULADO || salida == null) 0 else ((salida - entrada) / 60_000).coerceAtLeast(0)
 }
 
 sealed interface ErrorTramo {

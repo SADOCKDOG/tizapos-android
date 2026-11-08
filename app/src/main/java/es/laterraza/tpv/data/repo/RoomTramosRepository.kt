@@ -52,8 +52,8 @@ class RoomTramosRepository @Inject constructor(db: PosDatabase) : TramosReposito
 
     override suspend fun insertar(t: Tramo) = dao.insertWorkPeriod(t.aEntidad())
 
-    override suspend fun cerrar(id: String, salida: Long) {
-        check(dao.closeWorkPeriod(id, salida) == 1) { "El tramo $id no está abierto" }
+    override suspend fun cerrar(id: String, salida: Long, relojSospechoso: Boolean) {
+        check(dao.closeWorkPeriod(id, salida, relojSospechoso) == 1) { "El tramo $id no está abierto" }
     }
 
     override suspend fun marcarSustituido(id: String) {

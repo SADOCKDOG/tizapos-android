@@ -16,7 +16,7 @@ class DispositivosCasosTest {
 
     private val e = Escenario().also { it.sesion.abrir() }
     private val renombrar = RenombrarDispositivo(e.tx, e.dispositivos, e.sesion, e.auditoria, e.reloj, e.ids)
-    private val cambiarEmpleado = CambiarEmpleadoDispositivo(e.tx, e.dispositivos, e.empleados, e.sesion, e.auditoria, e.reloj, e.ids)
+    private val cambiarEmpleado = CambiarEmpleadoDispositivo(e.tx, e.dispositivos, e.empleados, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
     private val revocar = RevocarDispositivo(e.tx, e.dispositivos, e.sesion, e.auditoria, e.reloj, e.ids)
 
     private suspend fun movil(): Dispositivo =

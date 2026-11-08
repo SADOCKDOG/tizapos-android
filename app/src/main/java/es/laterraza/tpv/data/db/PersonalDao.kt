@@ -52,8 +52,11 @@ interface PersonalDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertWorkPeriod(row: WorkPeriodEntity)
 
-    @Query("UPDATE work_periods SET clock_out = :clockOut WHERE id = :id AND clock_out IS NULL AND superseded = 0 AND status = 'VIGENTE'")
-    suspend fun closeWorkPeriod(id: String, clockOut: Long): Int
+    @Query(
+        "UPDATE work_periods SET clock_out = :clockOut, clock_suspect = (clock_suspect OR :suspect) " +
+            "WHERE id = :id AND clock_out IS NULL AND superseded = 0 AND status = 'VIGENTE'",
+    )
+    suspend fun closeWorkPeriod(id: String, clockOut: Long, suspect: Boolean): Int
 
     @Query("UPDATE work_periods SET superseded = 1 WHERE id = :id AND superseded = 0")
     suspend fun supersedeWorkPeriod(id: String): Int

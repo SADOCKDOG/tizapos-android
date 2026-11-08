@@ -9,7 +9,7 @@ import kotlinx.coroutines.test.runTest
 class EmparejamientoCodigoTest {
 
     private val e = Escenario().also { it.sesion.abrir() }
-    private val crear = CrearInvitacion(e.emparejamientos, e.empleados, e.secretos, e.sesion, e.reloj)
+    private val crear = CrearInvitacion(e.emparejamientos, e.empleados, e.jornada, e.secretos, e.sesion, e.reloj)
     private val pedir = PedirEmparejamiento(e.emparejamientos, e.ids, e.reloj)
 
     @Test

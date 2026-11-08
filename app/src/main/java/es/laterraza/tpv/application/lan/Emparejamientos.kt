@@ -11,6 +11,8 @@ import es.laterraza.tpv.application.gestion.exigirEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.application.personal.DispositivosRepository
 import es.laterraza.tpv.application.personal.EmpleadosRepository
+import es.laterraza.tpv.application.personal.JornadaDeNegocio
+import es.laterraza.tpv.application.personal.puedeEntrarEn
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.lan.CodigoEmparejamiento
@@ -146,6 +148,7 @@ class Emparejamientos @Inject constructor() {
 class CrearInvitacion @Inject constructor(
     private val emparejamientos: Emparejamientos,
     private val empleados: EmpleadosRepository,
+    private val jornada: JornadaDeNegocio,
     private val secretos: Secretos,
     private val sesion: SesionEncargado,
     private val reloj: Clock,
@@ -153,7 +156,7 @@ class CrearInvitacion @Inject constructor(
     suspend operator fun invoke(nombre: String, empleadoId: String): Invitacion {
         exigirEncargado(sesion, "emparejar comanderas")
         errorNombreDispositivo(nombre)?.let { throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("nombre", it))) }
-        empleados.empleado(empleadoId)?.takeIf { it.activo && it.id != SesionEncargado.CAMARERO_ID }
+        empleados.empleado(empleadoId)?.takeIf { it.puedeEntrarEn(jornada.hoy()) }
             ?: throw ErrorCuenta.TransicionInvalida("Elige un empleado activo")
         return Invitacion(secretos.nuevo(16), nombre.trim(), empleadoId, reloj.ahora() + VIGENCIA_EMPAREJAMIENTO_MS, secretos.codigoCorto())
             .also { emparejamientos.invitar(it) }
