@@ -298,7 +298,12 @@ class MainActivity : ComponentActivity() {
         val cajaGestion = remember { vistaModelo { CajaGestionViewModel(casos.gestion) } }
         val ventasCamarero = remember { vistaModelo { VentasCamareroViewModel(casos.gestion) } }
         val acceso = remember {
-            vistaModelo { AccesoViewModel(casos.sesionTablet, casos.personal.consultar, casos.ajustes, casos.gestion.almacen, casos.gestion.crearPin) }
+            vistaModelo {
+                AccesoViewModel(
+                    casos.sesionTablet, casos.personal.consultar, casos.ajustes, casos.gestion.almacen, casos.gestion.crearPin,
+                    casos.personal.fichar, casos.personal.estadoFichaje, RelojDelSistema.ZONA_BAR,
+                )
+            }
         }
         val zona = RelojDelSistema.ZONA_BAR
 
@@ -348,6 +353,7 @@ class MainActivity : ComponentActivity() {
                     alGestion = { navegacion.ir(Destino.Gestion()) },
                     alDatosFiscales = { navegacion.ir(Destino.Gestion(Pestana.DATOS_BAR)) },
                     alCambiarPersona = acceso::cambiarPersona,
+                    alFichar = { acceso.abrirFichar() },
                     // Todo está ya en la base: cerrar es como salir con «Atrás», sin forzar la detención. La sesión
                     // de la tablet se cierra antes: el servicio sigue vivo y al volver hay que decir quién eres.
                     alSalir = { acceso.cerrarApp(::finishAndRemoveTask) },

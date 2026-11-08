@@ -69,7 +69,7 @@ class AccesoPantallaTest {
     }
     private var cobrado = false
     private val vm by lazy {
-        AccesoViewModel(e.sesionTablet, e.personal.consultar, e.ajustes, e.almacenPin, CrearPin(e.almacenPin, e.sesion, e.auditoria, e.reloj, e.ids))
+        accesoDePrueba(e)
     }
     private var entradas = 0
 
@@ -108,6 +108,9 @@ class AccesoPantallaTest {
         compose.onNodeWithText(nombre).performClick()
         pin.forEach { compose.onNodeWithText(it.toString()).performClick() }
         compose.onNodeWithText("Entrar").performClick()
+        compose.waitForIdle()
+        // Sin la entrada fichada sale el aviso, que retiene la sesión como todo diálogo: aquí se sigue sin fichar.
+        compose.onNodeWithText("Seguir sin fichar").performClick()
         compose.waitForIdle()
     }
 

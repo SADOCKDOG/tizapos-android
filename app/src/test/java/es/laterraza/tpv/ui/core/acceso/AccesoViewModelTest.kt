@@ -11,6 +11,8 @@ import es.laterraza.tpv.esperaError
 import es.laterraza.tpv.domain.personal.Permiso
 import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.ui.core.ReglaMain
+import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -24,7 +26,10 @@ class AccesoViewModelTest {
 
     @get:Rule val main = ReglaMain()
 
-    private val e = Escenario().also { it.almacenPin.pin = "4321" }
+    private val e = Escenario().also {
+        it.almacenPin.pin = "4321"
+        it.reloj.ts = ts(it, "2026-11-08T12:03")
+    }
 
     /** Paco, camarero con PIN 1234. */
     private val paco: String = runBlocking {
@@ -33,7 +38,7 @@ class AccesoViewModelTest {
     }
 
     private val vm by lazy {
-        AccesoViewModel(e.sesionTablet, e.personal.consultar, e.ajustes, e.almacenPin, CrearPin(e.almacenPin, e.sesion, e.auditoria, e.reloj, e.ids))
+        accesoDePrueba(e)
     }
 
     private fun teclear(pin: String) = pin.forEach(vm::teclear)
@@ -107,7 +112,7 @@ class AccesoViewModelTest {
         assertEquals(MotivoSalidaTablet.SALIDA, salida.datos["motivo"])
         // El servicio sigue vivo y no ha pasado el tiempo: la Activity nueva usa la misma sesión.
         e.reloj.ts += 60_000
-        val otraVez = AccesoViewModel(e.sesionTablet, e.personal.consultar, e.ajustes, e.almacenPin, CrearPin(e.almacenPin, e.sesion, e.auditoria, e.reloj, e.ids))
+        val otraVez = accesoDePrueba(e)
         assertNull(otraVez.operador.value)
         assertNull(otraVez.estado.value.elegido)
         assertEquals(listOf(SesionEncargado.ENCARGADO_ID to "Encargado", paco to "Paco"), otraVez.estado.value.empleados)
@@ -187,4 +192,152 @@ class AccesoViewModelTest {
         assertEquals(listOf("repetido"), vm.erroresPin.value.map { it.campo })
         assertNull(vm.operador.value)
     }
+
+    // Fichar (spec §3)
+
+    @Test
+    fun `fichar enseña solo a quien puede fichar, sin el encargado`() = runTest {
+        vm.abrirFichar()
+        val f = vm.fichar.value!!
+        assertEquals(listOf(paco to "Paco"), f.empleados)
+        assertNull(f.elegido)
+        assertEquals("Fichar entrada", f.textoBoton())
+    }
+
+    @Test
+    fun `fichar la entrada no abre la sesión y deja el mensaje con la hora y el nombre`() = runTest {
+        vm.abrirFichar()
+        vm.elegirFichar(paco)
+        "1234".forEach(vm::teclearFichar)
+        vm.confirmarFichar()
+        val f = vm.fichar.value!!
+        assertEquals("Entrada fichada a las 12:03 · PACO", f.hecho)
+        assertNull(f.salidaPendiente)
+        assertEquals("", f.pin)
+        assertNull(vm.operador.value)
+        assertEquals(TipoEvento.FICHAJE_ENTRADA, e.auditoria.eventos.last().tipo)
+        vm.cerrarFichar()
+        assertNull(vm.fichar.value)
+        assertNull(vm.operador.value)
+    }
+
+    @Test
+    fun `con un tramo abierto el botón dice desde cuándo y se ficha la salida`() = runTest {
+        e.fichar(paco, "1234")
+        e.reloj.ts = ts(e, "2026-11-08T18:30")
+        vm.abrirFichar()
+        vm.elegirFichar(paco)
+        assertEquals("Fichar salida · desde las 12:03", vm.fichar.value!!.textoBoton())
+        "1234".forEach(vm::teclearFichar)
+        vm.confirmarFichar()
+        assertEquals("Salida fichada a las 18:30 · PACO", vm.fichar.value!!.hecho)
+        assertNull(e.estadoFichaje(paco))
+    }
+
+    @Test
+    fun `una salida pendiente de otra jornada se avisa`() = runTest {
+        // Paco se dio de alta hoy: su vigencia empieza antes para poder fichar ayer.
+        e.sesion.abrir()
+        e.personal.cambiarVigencia(paco, LocalDate.of(2026, 11, 1), null)
+        e.sesion.cerrar()
+        e.reloj.ts = ts(e, "2026-11-07T20:00")
+        e.fichar(paco, "1234")
+        e.reloj.ts = ts(e, "2026-11-08T12:03")
+        vm.abrirFichar()
+        vm.elegirFichar(paco)
+        assertEquals("Fichar entrada", vm.fichar.value!!.textoBoton())
+        "1234".forEach(vm::teclearFichar)
+        vm.confirmarFichar()
+        val f = vm.fichar.value!!
+        assertEquals("Entrada fichada a las 12:03 · PACO", f.hecho)
+        assertEquals("Tu salida del 07/11 quedó sin fichar: díselo al encargado", f.salidaPendiente)
+    }
+
+    @Test
+    fun `un PIN malo al fichar da el mismo error que al entrar`() = runTest {
+        vm.abrirFichar()
+        vm.elegirFichar(paco)
+        "9999".forEach(vm::teclearFichar)
+        vm.confirmarFichar()
+        val f = vm.fichar.value!!
+        assertEquals("PIN incorrecto", f.error)
+        assertEquals("", f.pin)
+        assertNull(f.hecho)
+        assertFalse(f.fichando)
+        assertNull(e.estadoFichaje(paco))
+    }
+
+    @Test
+    fun `quien sale de su vigencia con la lista abierta ve por qué y desaparece de la lista`() = runTest {
+        vm.abrirFichar()
+        vm.elegirFichar(paco)
+        e.sesion.abrir()
+        e.personal.cambiarVigencia(paco, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 7))
+        e.sesion.cerrar()
+        "1234".forEach(vm::teclearFichar)
+        vm.confirmarFichar()
+        val f = vm.fichar.value!!
+        assertEquals("PACO no está en sus fechas de trabajo", f.error)
+        assertNull(f.hecho)
+        assertNull(f.elegido)
+        assertEquals(emptyList<Pair<String, String>>(), f.empleados)
+    }
+
+    @Test
+    fun `un camarero que entra sin tramo abierto ve el aviso y fichar ahora lo deja elegido`() = runTest {
+        vm.elegir(paco)
+        teclear("1234")
+        vm.entrar {}
+        assertTrue(vm.avisoSinFichar.value)
+        vm.ficharAhora()
+        assertFalse(vm.avisoSinFichar.value)
+        assertEquals(paco, vm.fichar.value!!.elegido)
+        assertEquals(paco, vm.operador.value?.empleadoId)
+    }
+
+    @Test
+    fun `seguir sin fichar quita el aviso sin cerrar la sesión`() = runTest {
+        vm.elegir(paco)
+        teclear("1234")
+        vm.entrar {}
+        vm.seguirSinFichar()
+        assertFalse(vm.avisoSinFichar.value)
+        assertNull(vm.fichar.value)
+        assertEquals(paco, vm.operador.value?.empleadoId)
+    }
+
+    @Test
+    fun `con la entrada fichada no hay aviso al entrar`() = runTest {
+        e.fichar(paco, "1234")
+        vm.elegir(paco)
+        teclear("1234")
+        vm.entrar {}
+        assertFalse(vm.avisoSinFichar.value)
+    }
+
+    @Test
+    fun `el encargado nunca ve el aviso`() = runTest {
+        vm.elegir(SesionEncargado.ENCARGADO_ID)
+        teclear("4321")
+        vm.entrar {}
+        assertEquals(SesionEncargado.ENCARGADO_ID, vm.operador.value?.empleadoId)
+        assertFalse(vm.avisoSinFichar.value)
+    }
+
+    @Test
+    fun `al cambiar de persona el aviso se va`() = runTest {
+        vm.elegir(paco)
+        teclear("1234")
+        vm.entrar {}
+        vm.cambiarPersona()
+        assertFalse(vm.avisoSinFichar.value)
+    }
 }
+
+/** El ViewModel de «¿Quién eres?» con los casos del [e]scenario. */
+internal fun accesoDePrueba(e: Escenario) = AccesoViewModel(
+    e.sesionTablet, e.personal.consultar, e.ajustes, e.almacenPin, CrearPin(e.almacenPin, e.sesion, e.auditoria, e.reloj, e.ids),
+    e.fichar, e.estadoFichaje, e.zona,
+)
+
+internal fun ts(e: Escenario, texto: String): Long = LocalDateTime.parse(texto).atZone(e.zona).toInstant().toEpochMilli()

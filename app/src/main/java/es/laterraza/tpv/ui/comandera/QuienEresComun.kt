@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +26,7 @@ import es.laterraza.tpv.domain.gestion.ReglasPin
 /**
  * «¿Quién eres?»: la lista de empleados (id y nombre) y el teclado del PIN. La comparten el móvil y la tablet.
  * El PIN se enseña con puntos; «Entrar» espera a que haya alguien elegido y un PIN de longitud válida.
+ * «Fichar» la usa con su [titulo] y el [textoBoton] de fichar, que es largo y va en su fila ([botonAparte]).
  */
 @Composable
 fun QuienEresComun(
@@ -37,9 +39,12 @@ fun QuienEresComun(
     alTeclear: (Char) -> Unit,
     alBorrar: () -> Unit,
     alEntrar: () -> Unit,
+    titulo: String = "¿Quién eres?",
+    textoBoton: String = "Entrar",
+    botonAparte: Boolean = false,
 ) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("¿Quién eres?", style = MaterialTheme.typography.headlineSmall)
+        Text(titulo, style = MaterialTheme.typography.headlineSmall)
         LazyColumn(Modifier.weight(1f)) {
             items(empleados, key = { it.first }) { (id, nombre) ->
                 Row(
@@ -65,14 +70,18 @@ fun QuienEresComun(
                 }
             }
         }
+        val listo = elegido != null && pin.length >= ReglasPin.MINIMO && !entrando
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = alBorrar, modifier = Modifier.weight(1f).height(56.dp)) { Text("Borrar") }
             OutlinedButton(onClick = { alTeclear('0') }, modifier = Modifier.weight(1f).height(56.dp)) { Text("0") }
-            Button(
-                onClick = alEntrar,
-                enabled = elegido != null && pin.length >= ReglasPin.MINIMO && !entrando,
-                modifier = Modifier.weight(1f).height(56.dp),
-            ) { Text("Entrar") }
+            if (botonAparte) {
+                Spacer(Modifier.weight(1f))
+            } else {
+                Button(onClick = alEntrar, enabled = listo, modifier = Modifier.weight(1f).height(56.dp)) { Text(textoBoton) }
+            }
+        }
+        if (botonAparte) {
+            Button(onClick = alEntrar, enabled = listo, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(textoBoton) }
         }
     }
 }

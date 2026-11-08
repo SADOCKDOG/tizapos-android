@@ -237,7 +237,7 @@ class RecuperarEmpleado @Inject constructor(
     }
 }
 
-/** Lo que usa Gestión › Personal. */
+/** Lo que usan Gestión › Personal y, en la tablet, «¿Quién eres?» y Fichar. */
 class CasosPersonal @Inject constructor(
     val consultar: ConsultarEmpleados,
     val alta: AltaEmpleado,
@@ -245,4 +245,6 @@ class CasosPersonal @Inject constructor(
     val baja: BajaEmpleado,
     val recuperar: RecuperarEmpleado,
     val cambiarVigencia: CambiarVigencia,
+    val fichar: Fichar,
+    val estadoFichaje: EstadoFichaje,
 )
