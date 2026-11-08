@@ -20,7 +20,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /** La migración 1 → 2 con datos dentro, sin destructive fallback. */
 @RunWith(RobolectricTestRunner::class)
@@ -349,7 +350,7 @@ class MigracionTest {
             close()
         }
 
-        val db = ayudante.runMigrationsAndValidate(nombre, 10, true, migracion9a10 { LocalDate.of(2026, 11, 8) })
+        val db = ayudante.runMigrationsAndValidate(nombre, 10, true, migracion9a10(alas(2026, 11, 8, 12, 0), { madrid }))
 
         fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
         assertEquals(
@@ -368,5 +369,57 @@ class MigracionTest {
         assertEquals(listOf("turno:1:9000:{\"z\":1}"), texto("SELECT shift_id || ':' || number || ':' || created_ts || ':' || content_json FROM z_reports"))
         assertEquals(listOf("turno:9000:16800:1"), texto("SELECT id || ':' || closed_ts || ':' || counted_cents || ':' || z_number FROM cash_shifts"))
         db.close()
+    }
+
+    private val madrid = ZoneId.of("Europe/Madrid")
+
+    /** Un reloj fijo en la hora local de Madrid dada. */
+    private fun alas(anio: Int, mes: Int, dia: Int, hora: Int, minuto: Int): () -> Long {
+        val ts = LocalDateTime.of(anio, mes, dia, hora, minuto).atZone(madrid).toInstant().toEpochMilli()
+        return { ts }
+    }
+
+    /** Migra de la 9 a la 10 una base con un empleado y, si se da, la hora de inicio de jornada; devuelve su `valid_from`. */
+    private fun desdeTrasMigrar(ahora: () -> Long, inicioJornada: String?): String {
+        ayudante.createDatabase(nombre, 9).apply {
+            execSQL("INSERT INTO employees (id, name, role, pin_hash, is_active) VALUES ('emp-paco', 'Paco', 'CAMARERO', 'hash', 1)")
+            if (inicioJornada != null) execSQL("INSERT INTO settings (`key`, value) VALUES ('business_day_start', '$inicioJornada')")
+            close()
+        }
+        val db = ayudante.runMigrationsAndValidate(nombre, 10, true, migracion9a10(ahora, { madrid }))
+        val desde = db.query("SELECT valid_from FROM employees").use { c -> c.moveToFirst(); c.getString(0) }
+        db.close()
+        return desde
+    }
+
+    @Test
+    fun `de la 9 a la 10 a las 03 00 del día 9 con inicio a las 06 00 quedan desde el 8`() {
+        assertEquals("2026-11-08", desdeTrasMigrar(alas(2026, 11, 9, 3, 0), "06:00"))
+    }
+
+    @Test
+    fun `de la 9 a la 10 a las 10 00 del día 9 quedan desde el 9`() {
+        assertEquals("2026-11-09", desdeTrasMigrar(alas(2026, 11, 9, 10, 0), "06:00"))
+    }
+
+    @Test
+    fun `de la 9 a la 10 se respeta otra hora de inicio guardada`() {
+        // Con inicio a las 04:00, las 05:00 ya son del día 9; con las 06:00 por defecto serían del 8.
+        assertEquals("2026-11-09", desdeTrasMigrar(alas(2026, 11, 9, 5, 0), "04:00"))
+    }
+
+    @Test
+    fun `de la 9 a la 10 con el inicio a las 08 00 las 07 00 aún son del día anterior`() {
+        assertEquals("2026-11-08", desdeTrasMigrar(alas(2026, 11, 9, 7, 0), "08:00"))
+    }
+
+    @Test
+    fun `de la 9 a la 10 sin ajuste usa las 06 00`() {
+        assertEquals("2026-11-08", desdeTrasMigrar(alas(2026, 11, 9, 5, 59), null))
+    }
+
+    @Test
+    fun `de la 9 a la 10 con un ajuste ilegible usa las 06 00`() {
+        assertEquals("2026-11-09", desdeTrasMigrar(alas(2026, 11, 9, 6, 0), "las seis"))
     }
 }
