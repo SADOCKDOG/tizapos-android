@@ -12,7 +12,7 @@ interface EmpleadosRepository {
     suspend fun empleado(id: String): Empleado?
     suspend fun insertar(e: Empleado, pinHash: String)
 
-    /** Nombre, rol y activo; el PIN se cambia con [cambiarPin]. */
+    /** Nombre, rol, activo y vigencia; el PIN se cambia con [cambiarPin]. */
     suspend fun actualizar(e: Empleado)
     suspend fun cambiarPin(id: String, pinHash: String)
     suspend fun pinHash(id: String): String?

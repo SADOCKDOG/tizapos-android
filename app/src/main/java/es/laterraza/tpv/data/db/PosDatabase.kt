@@ -76,6 +76,8 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         CashMovementEntity::class,
         CashCountEntity::class,
         ZReportEntity::class,
+        // Fichaje (versión 10)
+        WorkPeriodEntity::class,
     ],
     // Versión 4: la cuenta guarda el nombre de su mesa (ver `MIGRACION_3_4`).
     // Versión 5: datos del bar en `issuer_versions` y emisor de cada venta (ver `MIGRACION_4_5`).
@@ -83,8 +85,9 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
     // Versión 7: impresoras y cola de impresión (ver `MIGRACION_6_7`).
     // Versión 8: comanderas emparejadas en `devices` (ver `MIGRACION_7_8`).
     // Versión 9: turno y arqueo; movimientos, recuento y Z de la caja (ver `MIGRACION_8_9`).
+    // Versión 10: vigencia de los empleados y tramos de trabajo en `work_periods` (ver `MIGRACION_9_10`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -138,7 +141,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // motivo del comentario de esta clase. La diferencia es que
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10)
                     .build()
                     .also { instancia = it }
             }

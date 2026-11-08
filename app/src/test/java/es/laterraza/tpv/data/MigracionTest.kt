@@ -13,12 +13,14 @@ import es.laterraza.tpv.data.db.MIGRACION_6_7
 import es.laterraza.tpv.data.db.MIGRACION_7_8
 import es.laterraza.tpv.data.db.MIGRACION_8_9
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.migracion9a10
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 
 /** La migración 1 → 2 con datos dentro, sin destructive fallback. */
 @RunWith(RobolectricTestRunner::class)
@@ -323,6 +325,48 @@ class MigracionTest {
             ),
         )
         assertEquals(listOf("venta:turno-cerrado"), texto("SELECT id || ':' || shift_id FROM sales"))
+        db.close()
+    }
+
+    @Test
+    fun `de la 9 a la 10 da vigencia desde hoy a los empleados, crea los tramos y no toca ventas ni Z`() {
+        ayudante.createDatabase(nombre, 9).apply {
+            execSQL(
+                "INSERT INTO employees (id, name, role, pin_hash, is_active) VALUES " +
+                    "('emp-encargado', 'Encargado', 'ENCARGADO', NULL, 1), ('emp-paco', 'Paco', 'CAMARERO', 'hash', 1), " +
+                    "('emp-luis', 'Luis', 'CAMARERO', 'hash-luis', 0)",
+            )
+            execSQL(
+                "INSERT INTO cash_shifts (id, opened_ts, closed_ts, initial_cents, cash_sales_cents, card_sales_cents, qr_sales_cents, " +
+                    "cash_in_cents, cash_out_cents, counted_cents, discrepancy_cents, notes, business_date, opened_by, closed_by, z_number) " +
+                    "VALUES ('turno', 1000, 9000, 15000, 1800, 0, 0, 0, 0, 16800, 0, NULL, '2026-11-07', 'emp-encargado', 'emp-encargado', 1)",
+            )
+            execSQL(
+                "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, employee_id, device_id, shift_id, fiscal_record_id, sync_state, issuer_id) " +
+                    "VALUES ('venta','T-1',2000,'cobrada','serie',1,1636,164,1800,'EMITIDA','emp-paco','d','turno',NULL,'PENDIENTE',NULL)",
+            )
+            execSQL("INSERT INTO z_reports (shift_id, number, created_ts, content_json) VALUES ('turno', 1, 9000, '{\"z\":1}')")
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 10, true, migracion9a10 { LocalDate.of(2026, 11, 8) })
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(
+            listOf(
+                "emp-encargado:Encargado:ENCARGADO:NULL:1:2026-11-08:NULL",
+                "emp-luis:Luis:CAMARERO:hash-luis:0:2026-11-08:NULL",
+                "emp-paco:Paco:CAMARERO:hash:1:2026-11-08:NULL",
+            ),
+            texto(
+                "SELECT id || ':' || name || ':' || role || ':' || COALESCE(pin_hash, 'NULL') || ':' || is_active || ':' || " +
+                    "valid_from || ':' || COALESCE(valid_to, 'NULL') FROM employees ORDER BY id",
+            ),
+        )
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM work_periods"))
+        assertEquals(listOf("venta:turno:1800:emp-paco"), texto("SELECT id || ':' || shift_id || ':' || total_cents || ':' || employee_id FROM sales"))
+        assertEquals(listOf("turno:1:9000:{\"z\":1}"), texto("SELECT shift_id || ':' || number || ':' || created_ts || ':' || content_json FROM z_reports"))
+        assertEquals(listOf("turno:9000:16800:1"), texto("SELECT id || ':' || closed_ts || ':' || counted_cents || ':' || z_number FROM cash_shifts"))
         db.close()
     }
 }
