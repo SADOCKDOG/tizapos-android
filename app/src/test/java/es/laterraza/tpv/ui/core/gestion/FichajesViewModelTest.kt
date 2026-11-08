@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.personal.ConsultarTramos
 import es.laterraza.tpv.application.personal.TramosRepository
@@ -21,6 +22,8 @@ import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZonedDateTime
 
 /** Gestión › Fichajes: filtros, lista por jornada y empleado, marcas, historial y los diálogos de corregir, anular y añadir. */
 class FichajesViewModelTest {
@@ -325,5 +328,143 @@ class FichajesViewModelTest {
         vm.abrir()
         assertEquals(dia7, vm.estado.value.desde)
         assertEquals(2, vm.bloque(dia7, "Paco").filas.size)
+    }
+
+    @Test
+    fun `cerrar la pestaña borra el diálogo y el historial abiertos`() {
+        val vm = abierto()
+        vm.corregir("t1")
+        vm.verHistorial("t1")
+        assertNotNull(vm.estado.value.dialogo)
+        assertNotNull(vm.estado.value.historial)
+        vm.cerrar()
+        assertNull(vm.estado.value.dialogo)
+        assertNull(vm.estado.value.historial)
+    }
+
+    // --- Otro inicio de jornada ---
+
+    @Test
+    fun `con la jornada a las 8, las 7 son de la madrugada del día siguiente`() = runBlocking {
+        e.ajustes.guardar(Ajuste.INICIO_JORNADA, "08:00")
+        e.reloj.ts = ts("2026-11-09T12:00")
+        e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO)
+        e.sesion.abrir()
+        val vm = FichajesViewModel(casosGestion(e)).also { it.abrir() }
+        assertEquals(LocalDate.of(2026, 11, 9), vm.estado.value.desde)
+        assertEquals(LocalTime.of(8, 0), vm.estado.value.inicioJornada)
+        vm.diaAnterior()
+
+        vm.anadir()
+        vm.cambiar(vm.estado.value.dialogo!!.copy(empleadoId = "emp-paco", entrada = "07:00", salida = "07:45", motivo = MotivoCorreccion.OLVIDO))
+        vm.guardar()
+        assertNull(vm.estado.value.dialogo)
+        vm.anadir()
+        vm.cambiar(vm.estado.value.dialogo!!.copy(empleadoId = "emp-paco", entrada = "09:00", salida = "10:00", motivo = MotivoCorreccion.OLVIDO))
+        vm.guardar()
+        assertNull(vm.estado.value.dialogo)
+
+        val tramos = e.tramos.flujo.value.sortedBy { it.entrada }
+        assertEquals(listOf(ts("2026-11-08T09:00"), ts("2026-11-09T07:00")), tramos.map { it.entrada })
+        assertEquals(listOf(dia8, dia8), tramos.map { it.jornada })
+        val paco = vm.bloque(dia8, "Paco")
+        assertEquals(listOf("09:00", "07:00 del 09/11"), paco.filas.map { it.entrada })
+        assertEquals("1 h 45 min", paco.total)
+    }
+
+    // --- Cambio de hora (Europe/Madrid) ---
+
+    private val dia24oct = LocalDate.of(2026, 10, 24)
+
+    /** El 25/10/2026 a las 03:00 (verano) se vuelve a las 02:00 (invierno): la hora 02:00–03:00 se repite. */
+    private fun repetida(hora: String, segunda: Boolean): Long {
+        val z = ZonedDateTime.ofLocal(LocalDateTime.parse("2026-10-25T$hora"), e.zona, null)
+        return (if (segunda) z.withLaterOffsetAtOverlap() else z.withEarlierOffsetAtOverlap()).toInstant().toEpochMilli()
+    }
+
+    /** Paco entró el 24/10 a las 22:00 (verano) y salió a las 02:30 de la segunda vez (invierno): 5 h 30 min. */
+    private fun nocheDeOctubre(): FichajesViewModel = runBlocking {
+        e.reloj.ts = ts("2026-10-26T12:00")
+        e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO)
+        e.tramos.insertar(tramo("t1", "emp-paco", dia24oct, "2026-10-24T22:00", null).copy(salida = repetida("02:30", segunda = true)))
+        e.sesion.abrir()
+        FichajesViewModel(casosGestion(e)).also {
+            it.abrir()
+            it.elegirDia(dia24oct)
+        }
+    }
+
+    @Test
+    fun `un tramo que cruza el cambio de hora de octubre cuenta las horas reales`() {
+        val vm = nocheDeOctubre()
+        val fila = vm.fila("t1")
+        assertEquals("02:30 del 25/10", fila.salida)
+        assertEquals("5 h 30 min", fila.duracion)
+        assertEquals("5 h 30 min", vm.bloque(dia24oct, "Paco").total)
+    }
+
+    @Test
+    fun `corregir solo el motivo o la entrada conserva la salida de la hora repetida`() {
+        val vm = nocheDeOctubre()
+        vm.corregir("t1")
+        assertTrue(vm.estado.value.dialogo!!.diaSiguiente)
+        vm.cambiar(vm.estado.value.dialogo!!.copy(motivo = MotivoCorreccion.OTRA_HORA))
+        vm.guardar()
+        assertNull(vm.estado.value.dialogo)
+        val primera = e.tramos.flujo.value.single { !it.sustituido }
+        assertEquals(ts("2026-10-24T22:00"), primera.entrada)
+        assertEquals(repetida("02:30", segunda = true), primera.salida)
+
+        vm.corregir(primera.id)
+        vm.cambiar(vm.estado.value.dialogo!!.copy(entrada = "21:00", motivo = MotivoCorreccion.OTRA_HORA))
+        vm.guardar()
+        assertNull(vm.estado.value.dialogo)
+        val segunda = e.tramos.flujo.value.single { !it.sustituido }
+        assertEquals(ts("2026-10-24T21:00"), segunda.entrada)
+        assertEquals(repetida("02:30", segunda = true), segunda.salida)
+        assertEquals("6 h 30 min", vm.fila(segunda.id).duracion)
+    }
+
+    @Test
+    fun `una hora repetida que se cambia toma el desfase del original, y en un tramo añadido el primero`() {
+        val vm = nocheDeOctubre()
+        vm.corregir("t1")
+        vm.cambiar(vm.estado.value.dialogo!!.copy(salida = "02:45", motivo = MotivoCorreccion.OTRA_HORA))
+        vm.guardar()
+        assertNull(vm.estado.value.dialogo)
+        assertEquals(repetida("02:45", segunda = true), e.tramos.flujo.value.single { !it.sustituido && it.empleadoId == "emp-paco" }.salida)
+
+        e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-ana", "Ana", RolEmpleado.CAMARERO)
+        vm.anadir()
+        vm.cambiar(
+            vm.estado.value.dialogo!!.copy(
+                empleadoId = "emp-ana", jornada = dia24oct, entrada = "23:00", salida = "02:30", diaSiguiente = true,
+                motivo = MotivoCorreccion.OLVIDO,
+            ),
+        )
+        vm.guardar()
+        assertNull(vm.estado.value.dialogo)
+        assertEquals(repetida("02:30", segunda = false), e.tramos.flujo.value.single { it.empleadoId == "emp-ana" }.salida)
+    }
+
+    @Test
+    fun `una hora que no existe por el cambio de marzo no se guarda`() = runBlocking {
+        e.reloj.ts = ts("2026-03-30T12:00")
+        e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO)
+        e.sesion.abrir()
+        val vm = FichajesViewModel(casosGestion(e)).also { it.abrir() }
+        vm.anadir()
+        vm.cambiar(
+            vm.estado.value.dialogo!!.copy(
+                empleadoId = "emp-paco", jornada = LocalDate.of(2026, 3, 28), entrada = "23:00", salida = "02:30",
+                diaSiguiente = true, motivo = MotivoCorreccion.OLVIDO,
+            ),
+        )
+        vm.guardar()
+        assertEquals(
+            "Esa hora no existe ese día (cambio de hora)",
+            vm.estado.value.dialogo!!.errores.single { it.campo == "salida" }.texto,
+        )
+        assertTrue(e.tramos.flujo.value.isEmpty())
     }
 }

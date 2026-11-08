@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -55,7 +56,9 @@ enum class TipoDialogoTramo { CORREGIR, ANULAR, ANADIR }
 /**
  * El diálogo de corregir, anular o añadir. Las horas se escriben «HH:mm»: la entrada es de [jornada] (antes de la hora
  * de inicio de jornada, la madrugada del día siguiente) y la salida, del mismo día que la entrada o, con
- * [diaSiguiente], del siguiente (un tramo de 20:00 a 02:00).
+ * [diaSiguiente], del siguiente (un tramo de 20:00 a 02:00). Una hora que no se toca conserva su instante; una
+ * hora tocada que cae en la que se repite en octubre toma el desfase del original, y una que no existe (marzo) no
+ * se guarda.
  */
 data class DialogoTramo(
     val tipo: TipoDialogoTramo,
@@ -70,6 +73,8 @@ data class DialogoTramo(
     /** Al anular: a quién y qué horas («Paco · 17:00–19:30»). */
     val resumen: String? = null,
     val errores: List<ErrorCampo> = emptyList(),
+    /** Al corregir, el tramo tal como estaba: una hora que no se toca conserva su instante. */
+    val original: Tramo? = null,
 )
 
 /** Una versión del historial de un tramo, de la original a la vigente. */
@@ -95,6 +100,8 @@ private val DIA_MES = DateTimeFormatter.ofPattern("dd/MM")
 private val FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
 internal const val CAMPO_GENERAL = "general"
+
+private const val HORA_INEXISTENTE = "Esa hora no existe ese día (cambio de hora)"
 
 /** «4 h 05 min». */
 internal fun textoMinutos(minutos: Long): String = "${minutos / 60} h ${(minutos % 60).toString().padStart(2, '0')} min"
@@ -123,6 +130,8 @@ class FichajesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     fun cerrar() {
         carga?.cancel()
         carga = null
+        // Al volver, nada de un diálogo o un historial de un tramo que quizá ya cambió.
+        _estado.update { it.copy(dialogo = null, historial = null) }
     }
 
     fun hoy() {
@@ -242,8 +251,9 @@ class FichajesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 dialogo = DialogoTramo(
                     TipoDialogoTramo.CORREGIR, tramoId = t.id, empleadoId = t.empleadoId, jornada = t.jornada,
                     entrada = momento(t.entrada).format(HORA), salida = salida?.let { s -> momento(s).format(HORA) }.orEmpty(),
-                    diaSiguiente = salida != null && momento(salida).toLocalDate() > momento(t.entrada).toLocalDate(),
+                    diaSiguiente = diaSiguiente(t),
                     resumen = "${nombre(t.empleadoId)} · ${horas(t)}",
+                    original = t,
                 ),
             )
         }
@@ -275,9 +285,18 @@ class FichajesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     private fun errores(lista: List<ErrorCampo>) = _estado.update { it.copy(dialogo = it.dialogo?.copy(errores = lista)) }
 
-    /** El instante de una hora de [jornada]: antes de la hora de inicio es la madrugada del día siguiente. */
-    private fun instante(jornada: LocalDate, hora: LocalTime, inicio: LocalTime): ZonedDateTime =
-        (if (hora < inicio) jornada.plusDays(1) else jornada).atTime(hora).atZone(casos.zona)
+    private fun diaSiguiente(t: Tramo): Boolean =
+        t.salida?.let { momento(it).toLocalDate() > momento(t.entrada).toLocalDate() } == true
+
+    /**
+     * El instante de una hora local escrita. En la hora que se repite al pasar al horario de invierno, el desfase de
+     * [referencia] (el instante original de esa hora) o, sin él, el primero; null si la hora no existe (marzo).
+     */
+    private fun resolver(local: LocalDateTime, referencia: Long?): ZonedDateTime? {
+        val desfases = casos.zona.rules.getValidOffsets(local)
+        if (desfases.isEmpty()) return null
+        return ZonedDateTime.ofLocal(local, casos.zona, referencia?.let { momento(it).offset })
+    }
 
     /**
      * Comprueba lo que se puede comprobar aquí (motivo, horas bien escritas, a quién) y llama al caso. Los errores
@@ -289,22 +308,32 @@ class FichajesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         val inicio = _estado.value.inicioJornada
         val mal = mutableListOf<ErrorCampo>()
         if (d.tipo == TipoDialogoTramo.ANADIR && d.empleadoId == null) mal += ErrorCampo("empleado", "Elige a quién")
+        val original = d.original
         var entrada: ZonedDateTime? = null
         var salida: ZonedDateTime? = null
         if (d.tipo != TipoDialogoTramo.ANULAR) {
             val hEntrada = horaEscrita(d.entrada)
-            if (hEntrada == null) mal += ErrorCampo("entrada", MENSAJE_HORA) else entrada = instante(d.jornada, hEntrada, inicio)
+            when {
+                hEntrada == null -> mal += ErrorCampo("entrada", MENSAJE_HORA)
+                // Sin tocar: el instante de siempre, también en la hora que se repite.
+                original != null && d.entrada == momento(original.entrada).format(HORA) -> entrada = momento(original.entrada)
+                else -> {
+                    val dia = if (hEntrada < inicio) d.jornada.plusDays(1) else d.jornada
+                    entrada = resolver(dia.atTime(hEntrada), original?.entrada)
+                    if (entrada == null) mal += ErrorCampo("entrada", HORA_INEXISTENTE)
+                }
+            }
+            val salidaOriginal = original?.salida
             when {
                 d.salida.isBlank() && d.tipo == TipoDialogoTramo.ANADIR -> mal += ErrorCampo("salida", "Escribe la hora de salida")
                 d.salida.isBlank() -> Unit // Corregir puede dejarlo sin salida.
-                else -> {
-                    val hSalida = horaEscrita(d.salida)
-                    if (hSalida == null) {
-                        mal += ErrorCampo("salida", MENSAJE_HORA)
-                    } else if (entrada != null) {
-                        val dia = entrada.toLocalDate().let { if (d.diaSiguiente) it.plusDays(1) else it }
-                        salida = dia.atTime(hSalida).atZone(casos.zona)
-                    }
+                horaEscrita(d.salida) == null -> mal += ErrorCampo("salida", MENSAJE_HORA)
+                salidaOriginal != null && d.salida == momento(salidaOriginal).format(HORA) && d.diaSiguiente == diaSiguiente(original) ->
+                    salida = momento(salidaOriginal)
+                entrada != null -> {
+                    val dia = entrada.toLocalDate().let { if (d.diaSiguiente) it.plusDays(1) else it }
+                    salida = resolver(dia.atTime(horaEscrita(d.salida)), salidaOriginal)
+                    if (salida == null) mal += ErrorCampo("salida", HORA_INEXISTENTE)
                 }
             }
         }
