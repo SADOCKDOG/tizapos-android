@@ -182,11 +182,11 @@ class VentasCamareroPantallaTest {
         val casos = casos()
         val dispositivos = CasosDispositivos(
             ConsultarDispositivos(e.dispositivos),
-            ConsultarEmpleados(e.empleados),
+            ConsultarEmpleados(e.empleados, e.jornada),
             RenombrarDispositivo(e.tx, e.dispositivos, e.sesion, e.auditoria, e.reloj, e.ids),
-            CambiarEmpleadoDispositivo(e.tx, e.dispositivos, e.empleados, e.sesion, e.auditoria, e.reloj, e.ids),
+            CambiarEmpleadoDispositivo(e.tx, e.dispositivos, e.empleados, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
             RevocarDispositivo(e.tx, e.dispositivos, e.sesion, e.auditoria, e.reloj, e.ids),
-            CrearInvitacion(e.emparejamientos, e.empleados, e.secretos, e.sesion, e.reloj),
+            CrearInvitacion(e.emparejamientos, e.empleados, e.jornada, e.secretos, e.sesion, e.reloj),
             AceptarEmparejamiento(e.tx, e.emparejamientos, e.dispositivos, e.secretos, e.sesion, e.auditoria, e.reloj, e.ids),
             RechazarEmparejamiento(e.emparejamientos, e.sesion, e.auditoria, e.reloj, e.ids),
             e.emparejamientos,
@@ -199,7 +199,7 @@ class VentasCamareroPantallaTest {
                 GestionViewModel(casos, e.sesionTablet::abrirGestion), CartaGestionViewModel(casos), SalaGestionViewModel(casos),
                 CalendarioViewModel(casos), RegistroViewModel(casos), EmisorGestionViewModel(casos), ImpresorasGestionViewModel(casos),
                 PersonalGestionViewModel(e.personal), DispositivosGestionViewModel(dispositivos), CajaGestionViewModel(casos),
-                VentasCamareroViewModel(casos), alVolver = {},
+                VentasCamareroViewModel(casos), FichajesViewModel(casos), alVolver = {},
             )
         }
         compose.waitForIdle()

@@ -80,8 +80,9 @@ import kotlinx.coroutines.flow.StateFlow
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /**
- * La Sala de la tablet. Arriba, el nombre de [operador] con **Cambiar de persona**; lo que [permisos] no le
- * deja hacer no se le ofrece (Gestión, Informe X, Cerrar caja) y lo que pide el PIN del encargado lo pide.
+ * La Sala de la tablet. Arriba, el nombre de [operador] con **Cambiar de persona** y **Fichar**; lo que
+ * [permisos] no le deja hacer no se le ofrece (Gestión, Informe X, Cerrar caja) y lo que pide el PIN del encargado
+ * lo pide.
  */
 @Composable
 fun SalaPantalla(
@@ -97,6 +98,7 @@ fun SalaPantalla(
     alGestion: () -> Unit,
     alDatosFiscales: () -> Unit,
     alCambiarPersona: () -> Unit,
+    alFichar: () -> Unit,
     alSalir: () -> Unit,
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
@@ -131,7 +133,7 @@ fun SalaPantalla(
             if (permisos.ofrece(Permiso.CAJON_SIN_COBRO)) AccionBarra("Abrir cajón") { pidiendoCajon = true }
             AccionBarra("Tickets", onClick = alTickets)
             if (gestion) AccionBarra("Gestión", onClick = alGestion)
-            MenuOperador(operador.nombre, alCambiarPersona)
+            MenuOperador(operador.nombre, alCambiarPersona, alFichar)
             AccionBarra("Salir", onClick = { confirmandoSalir = true })
         }) }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         Column(Modifier.padding(relleno).fillMaxSize()) {
@@ -303,9 +305,9 @@ fun SalaPantalla(
     }
 }
 
-/** «PACO ▾»: al tocarlo, **Cambiar de persona** (spec §3). */
+/** «PACO ▾»: al tocarlo, **Cambiar de persona** y **Fichar** (spec §3; fichar no cambia quién está). */
 @Composable
-private fun MenuOperador(nombre: String, alCambiarPersona: () -> Unit) {
+private fun MenuOperador(nombre: String, alCambiarPersona: () -> Unit, alFichar: () -> Unit) {
     var abierto by remember { mutableStateOf(false) }
     Box {
         AccionBarra("${nombre.uppercase()} ▾") { abierto = true }
@@ -315,6 +317,13 @@ private fun MenuOperador(nombre: String, alCambiarPersona: () -> Unit) {
                 onClick = {
                     abierto = false
                     alCambiarPersona()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Fichar") },
+                onClick = {
+                    abierto = false
+                    alFichar()
                 },
             )
         }

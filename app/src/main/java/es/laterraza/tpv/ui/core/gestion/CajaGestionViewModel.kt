@@ -26,6 +26,12 @@ private data class EdicionCaja(val fondo: String? = null, val inicio: String? = 
 
 private val HORA_VALIDA = Regex("""([01]\d|2[0-3]):[0-5]\d""")
 
+/** Lo que se dice si una hora no se entiende; lo comparten Caja y Fichajes. */
+internal const val MENSAJE_HORA = "Escribe la hora como HH:mm, por ejemplo 06:00"
+
+/** Una hora escrita como «HH:mm», o null si no lo es: en Gestión una hora mal escrita es un error, no un valor por defecto. */
+internal fun horaEscrita(texto: String): LocalTime? = texto.trim().takeIf { HORA_VALIDA.matches(it) }?.let(LocalTime::parse)
+
 private const val CAMPO_FONDO = "fondo"
 private const val CAMPO_INICIO = "inicio"
 
@@ -76,13 +82,12 @@ class CajaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase() 
     }
 
     fun guardarInicio() {
-        val texto = estado.value.inicio.trim()
         // `leerHora` da 06:00 a lo que no entiende: aquí un valor malo es un error, no un cambio en silencio.
-        if (!HORA_VALIDA.matches(texto)) {
-            error(CAMPO_INICIO, "Escribe la hora como HH:mm, por ejemplo 06:00")
+        val hora = horaEscrita(estado.value.inicio)
+        if (hora == null) {
+            error(CAMPO_INICIO, MENSAJE_HORA)
             return
         }
-        val hora: LocalTime = leerHora(texto)
         lanzar {
             try {
                 val antes = leerHora(casos.ajustes.valor(Ajuste.INICIO_JORNADA))

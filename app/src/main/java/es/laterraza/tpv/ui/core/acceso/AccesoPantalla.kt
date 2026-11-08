@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -179,6 +182,16 @@ fun TabletIdentificada(vm: AccesoViewModel, alEntrar: () -> Unit, contenido: @Co
                     contenido(op)
                 }
             }
+            // Fichar se abre desde «¿Quién eres?» o desde la Sala; al cerrarse se sigue donde se estaba.
+            val aviso by vm.avisoSinFichar.collectAsStateWithLifecycle()
+            val fichar by vm.fichar.collectAsStateWithLifecycle()
+            if (aviso && operador != null) AvisoSinFichar(alFicharAhora = vm::ficharAhora, alSeguir = vm::seguirSinFichar)
+            fichar?.let {
+                FicharDialogo(
+                    it, alElegir = vm::elegirFichar, alTeclear = vm::teclearFichar, alBorrar = vm::borrarFichar,
+                    alFichar = vm::confirmarFichar, alCerrar = vm::cerrarFichar,
+                )
+            }
         }
     }
 }
@@ -202,17 +215,21 @@ fun AccesoPantalla(vm: AccesoViewModel, alEntrar: () -> Unit) {
                 }
                 TextButton(onClick = vm::cargar) { Text("Volver") }
             } else {
-                QuienEresComun(
-                    empleados = v.empleados,
-                    elegido = v.elegido,
-                    pin = v.pin,
-                    error = v.error,
-                    entrando = v.entrando,
-                    alElegir = vm::elegir,
-                    alTeclear = vm::teclear,
-                    alBorrar = vm::borrar,
-                    alEntrar = { vm.entrar(alEntrar) },
-                )
+                Box(Modifier.weight(1f)) {
+                    QuienEresComun(
+                        empleados = v.empleados,
+                        elegido = v.elegido,
+                        pin = v.pin,
+                        error = v.error,
+                        entrando = v.entrando,
+                        alElegir = vm::elegir,
+                        alTeclear = vm::teclear,
+                        alBorrar = vm::borrar,
+                        alEntrar = { vm.entrar(alEntrar) },
+                    )
+                }
+                // Fichar no abre la sesión: es aparte de Entrar (spec §3).
+                OutlinedButton(onClick = { vm.abrirFichar() }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Fichar") }
             }
         }
     }

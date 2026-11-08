@@ -2,7 +2,11 @@ package es.laterraza.tpv.data.db
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.domain.caja.jornadaDe
+import es.laterraza.tpv.domain.caja.leerHora
 import java.text.Normalizer
+import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 
@@ -232,3 +236,36 @@ val MIGRACION_8_9 = object : Migration(8, 9) {
         db.execSQL("INSERT OR IGNORE INTO `settings` VALUES ('business_day_start', '06:00')")
     }
 }
+
+/**
+ * Fichaje (fase 4, entrega 3): los empleados ganan vigencia y se crea la tabla de tramos `work_periods`, vacía.
+ * No borra nada. Los empleados que ya había quedan vigentes desde la jornada de negocio en curso al migrar, y sin
+ * «Hasta»: a las 03:00 con inicio a las 06:00, la jornada es la del día anterior y tienen que poder seguir entrando.
+ * El reloj y la zona se inyectan para las pruebas. El CREATE y los índices son copia del `createSql` de
+ * `schemas/.../10.json`.
+ */
+fun migracion9a10(ahora: () -> Long, zona: () -> ZoneId): Migration = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // La hora de inicio de jornada guardada; si falta o no se puede leer, leerHora da las 06:00.
+        val inicio = runCatching {
+            db.query("SELECT `value` FROM `settings` WHERE `key` = ?", arrayOf<Any>(Ajuste.INICIO_JORNADA))
+                .use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull()
+        val jornada = jornadaDe(ahora(), leerHora(inicio), zona())
+        db.execSQL("ALTER TABLE `employees` ADD COLUMN `valid_from` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("UPDATE `employees` SET `valid_from` = ?", arrayOf<Any>(jornada.toString()))
+        db.execSQL("ALTER TABLE `employees` ADD COLUMN `valid_to` TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `work_periods` (`id` TEXT NOT NULL, `employee_id` TEXT NOT NULL, `business_date` TEXT NOT NULL, " +
+                "`clock_in` INTEGER NOT NULL, `clock_out` INTEGER, `origin` TEXT NOT NULL, `clock_suspect` INTEGER NOT NULL, " +
+                "`replaces_id` TEXT, `superseded` INTEGER NOT NULL, `status` TEXT NOT NULL, `reason` TEXT, `note` TEXT, " +
+                "`corrected_by` TEXT, `corrected_ts` INTEGER, PRIMARY KEY(`id`), " +
+                "FOREIGN KEY(`employee_id`) REFERENCES `employees`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_work_periods_employee_id` ON `work_periods` (`employee_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_work_periods_business_date` ON `work_periods` (`business_date`)")
+    }
+}
+
+/** La de la app: la hora del sistema y su zona en el momento de migrar. */
+val MIGRACION_9_10: Migration = migracion9a10(System::currentTimeMillis, ZoneId::systemDefault)

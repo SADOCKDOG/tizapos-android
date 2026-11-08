@@ -49,6 +49,18 @@ import es.laterraza.tpv.application.lan.Emparejamientos
 import es.laterraza.tpv.application.lan.Secretos
 import es.laterraza.tpv.application.lan.SesionesLan
 import es.laterraza.tpv.application.personal.AltaEmpleado
+import es.laterraza.tpv.application.personal.AnadirTramo
+import es.laterraza.tpv.application.personal.AnularTramo
+import es.laterraza.tpv.application.personal.CambiarVigencia
+import es.laterraza.tpv.application.personal.CambiosDeTramo
+import es.laterraza.tpv.application.personal.ConsultarTramos
+import es.laterraza.tpv.application.personal.CorregirTramo
+import es.laterraza.tpv.application.personal.EstadoFichaje
+import es.laterraza.tpv.application.personal.ExportarFichajes
+import es.laterraza.tpv.application.personal.Fichar
+import es.laterraza.tpv.application.personal.GuardarDescarga
+import es.laterraza.tpv.application.personal.JornadaDeNegocio
+import es.laterraza.tpv.application.personal.TramosRepository
 import es.laterraza.tpv.application.personal.BajaEmpleado
 import es.laterraza.tpv.application.personal.CambiarPinEmpleado
 import es.laterraza.tpv.application.personal.CasosPersonal
@@ -64,6 +76,7 @@ import es.laterraza.tpv.application.personal.SesionTablet
 import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.domain.personal.RolEmpleado
+import es.laterraza.tpv.domain.personal.Tramo
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Agotado
@@ -100,6 +113,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 import java.time.ZoneId
 
 // Fakes en memoria. No deshacen nada si falla una transacción: eso se prueba
@@ -582,6 +596,73 @@ class FakeEmpleados : EmpleadosRepository {
     override suspend fun pinHash(id: String): String? = hashes[id]
 }
 
+/** Los tramos en memoria, con las mismas reglas de escritura que Room: cerrar un abierto y sustituir una vez. */
+class FakeTramos : TramosRepository {
+    val flujo = MutableStateFlow<List<Tramo>>(emptyList())
+
+    private fun cambiar(id: String, cambio: (Tramo) -> Tramo) {
+        flujo.value = flujo.value.map { if (it.id == id) cambio(it) else it }
+    }
+
+    override suspend fun insertar(t: Tramo) {
+        check(flujo.value.none { it.id == t.id }) { "tramo repetido" }
+        flujo.value = flujo.value + t
+    }
+
+    override suspend fun cerrar(id: String, salida: Long, relojSospechoso: Boolean) {
+        check(flujo.value.any { it.id == id && it.abierto && !it.sustituido }) { "El tramo $id no está abierto" }
+        cambiar(id) { it.copy(salida = salida, relojSospechoso = it.relojSospechoso || relojSospechoso) }
+    }
+
+    override suspend fun marcarSustituido(id: String) {
+        check(flujo.value.any { it.id == id && !it.sustituido }) { "El tramo $id no existe o ya está sustituido" }
+        cambiar(id) { it.copy(sustituido = true) }
+    }
+
+    override suspend fun tramo(id: String): Tramo? = flujo.value.firstOrNull { it.id == id }
+
+    override suspend fun abierto(empleadoId: String): Tramo? =
+        flujo.value.filter { it.empleadoId == empleadoId && it.abierto && !it.sustituido }.maxWithOrNull(compareBy<Tramo>({ it.entrada }, { it.id }))
+
+    private fun delRango(l: List<Tramo>, empleadoId: String?, desde: LocalDate, hasta: LocalDate) =
+        l.filter { !it.sustituido && it.jornada in desde..hasta && (empleadoId == null || it.empleadoId == empleadoId) }
+            .sortedWith(compareBy<Tramo>({ it.entrada }, { it.id }))
+
+    override suspend fun vigentes(empleadoId: String?, desde: LocalDate, hasta: LocalDate): List<Tramo> =
+        delRango(flujo.value, empleadoId, desde, hasta)
+
+    override suspend fun historial(id: String): List<Tramo> {
+        val todos = flujo.value
+        val dado = todos.firstOrNull { it.id == id } ?: return emptyList()
+        val atras = generateSequence(dado) { t -> t.sustituyeA?.let { a -> todos.firstOrNull { it.id == a } } }.toList()
+        val adelante = generateSequence(todos.firstOrNull { it.sustituyeA == dado.id }) { t -> todos.firstOrNull { it.sustituyeA == t.id } }.toList()
+        return atras.asReversed() + adelante
+    }
+
+    override suspend fun ultimoTs(): Long? = flujo.value.maxOfOrNull { maxOf(it.entrada, it.salida ?: it.entrada, it.corregidoTs ?: it.entrada) }
+
+    override fun observar(empleadoId: String?, desde: LocalDate, hasta: LocalDate): Flow<List<Tramo>> =
+        flujo.map { delRango(it, empleadoId, desde, hasta) }
+}
+
+/** La carpeta Descargas: guarda lo que se escribe; [renombrar] imita el « (1)» que añade Android a un nombre repetido. */
+class FakeDescargas : GuardarDescarga {
+    data class Fichero(val nombre: String, val mime: String, val contenido: ByteArray)
+
+    val ficheros = mutableListOf<Fichero>()
+    var renombrar: (String) -> String = { it }
+
+    /** Si no es null, lo lanza en lugar de guardar. */
+    var fallo: Exception? = null
+
+    override suspend fun guardar(nombre: String, mime: String, contenido: ByteArray): String {
+        fallo?.let { throw it }
+        val final = renombrar(nombre)
+        ficheros += Fichero(final, mime, contenido)
+        return final
+    }
+}
+
 /** «cod:<pin>»: basta para comprobar que el caso guarda el hash y no el PIN. */
 class FakeCodificadorPin : CodificadorPin {
     override fun codificar(pin: String) = "cod:$pin"
@@ -651,6 +732,8 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val secretos = FakeSecretos()
     val emparejamientos = Emparejamientos()
     val sesionesLan = SesionesLan()
+    val tramos = FakeTramos()
+    val jornada = JornadaDeNegocio(ajustes, reloj, zona)
     val trabajos = FakeTrabajos()
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
     val impresoras = FakeImpresoras()
@@ -669,8 +752,16 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val servir = MarcarServida(editor)
     val precuenta = PedirPrecuenta(editor, impresoras, ajustes, trabajos, reloj, ids, quien)
     val autorizar = AutorizarEncargado(almacenPin, sesion, auditoria, reloj, ids)
-    val comprobarPin = ComprobarPinEmpleado(empleados, codificadorPin, autorizar, sesionesLan, auditoria, reloj, ids)
-    val sesionTablet = SesionTablet(comprobarPin, sesion, auditoria, reloj, ids, actor)
+    val comprobarPin = ComprobarPinEmpleado(empleados, codificadorPin, autorizar, sesionesLan, jornada, auditoria, reloj, ids)
+    val sesionTablet = SesionTablet(comprobarPin, empleados, jornada, sesion, auditoria, reloj, ids, actor)
+    val fichar = Fichar(tx, tramos, comprobarPin, jornada, ventas, auditoria, reloj, ids, actor)
+    val estadoFichaje = EstadoFichaje(tramos, jornada)
+    val cambiosDeTramo = CambiosDeTramo(tramos, empleados, jornada, sesion, auditoria, reloj, zona, ids)
+    val corregirTramo = CorregirTramo(tx, cambiosDeTramo)
+    val anularTramo = AnularTramo(tx, cambiosDeTramo)
+    val anadirTramo = AnadirTramo(tx, empleados, cambiosDeTramo)
+    val consultarTramos = ConsultarTramos(tramos)
+    val descargas = FakeDescargas()
     val exigirPermiso = ExigirPermiso(autorizar, ajustes)
     val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, exigirPermiso)
     val invitar = Invitar(editor, auditoria, reloj, ids, quien, exigirPermiso)
@@ -693,13 +784,18 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val sinImprimir = ConsultarSinImprimir(trabajos, impresoras, catalogo, ajustes, cuentas, ventas, reloj)
     val reimprimirFallido = ReimprimirFallido(tx, trabajos, sinImprimir, reloj)
     val impresion = FakePrinterPort()
+    val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
     val codificador = FakeCodificador()
     val personal = CasosPersonal(
-        ConsultarEmpleados(empleados),
-        AltaEmpleado(tx, empleados, codificadorPin, sesion, auditoria, reloj, FakeIds("emp")),
+        ConsultarEmpleados(empleados, jornada),
+        AltaEmpleado(tx, empleados, codificadorPin, jornada, sesion, auditoria, reloj, FakeIds("emp")),
         CambiarPinEmpleado(tx, empleados, codificadorPin, sesion, auditoria, reloj, ids),
         BajaEmpleado(tx, empleados, sesion, sesionTablet, auditoria, reloj, ids),
         RecuperarEmpleado(tx, empleados, sesion, auditoria, reloj, ids),
+        CambiarVigencia(tx, empleados, sesion, auditoria, reloj, ids),
+        fichar,
+        estadoFichaje,
+        jornada,
     )
 
     /** Da de alta una impresora de caja y la deja configurada, para poder pedir precuentas. */

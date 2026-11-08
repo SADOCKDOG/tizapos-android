@@ -30,11 +30,18 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.domain.personal.RolEmpleado
+import es.laterraza.tpv.domain.personal.EstadoTramo
+import es.laterraza.tpv.domain.personal.MotivoCorreccion
+import es.laterraza.tpv.domain.personal.OrigenTramo
+import es.laterraza.tpv.domain.personal.Tramo
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
 
 class RegistroViewModelTest {
 
@@ -128,6 +135,7 @@ class RegistroViewModelTest {
             MotivoSalidaTablet.CAMBIO to "Cambio de persona",
             MotivoSalidaTablet.INACTIVIDAD to "Cierre por inactividad",
             MotivoSalidaTablet.BAJA to "Dado de baja",
+            MotivoSalidaTablet.VENCIDO to "Fuera de sus fechas",
         )
         salidas.forEachIndexed { i, (motivo, _) ->
             e.auditoria.registrar(
@@ -440,5 +448,81 @@ class RegistroViewModelTest {
         assertEquals("Entrada · Cambio", l[4].sobre)
         assertEquals("5,00 €", l[4].despues)
         assertEquals("Fondo 100,00 €", l[5].sobre)
+    }
+
+    // --- Fichaje ---
+
+    private fun ts(texto: String) = LocalDateTime.parse(texto).atZone(e.zona).toInstant().toEpochMilli()
+
+    @Test
+    fun `las correcciones de fichajes dicen a quién, el motivo, la nota, el antes y el después`() = runTest {
+        e.reloj.ts = ts("2026-11-08T20:00")
+        e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO)
+        e.tramos.insertar(
+            Tramo(
+                "t1", "emp-paco", LocalDate.of(2026, 11, 8), ts("2026-11-08T12:00"), ts("2026-11-08T16:00"), OrigenTramo.FICHADO,
+                relojSospechoso = false, sustituyeA = null, sustituido = false, estado = EstadoTramo.VIGENTE, motivo = null,
+                nota = null, corregidoPor = null, corregidoTs = null,
+            ),
+        )
+        e.sesion.abrir()
+        val corregido = e.corregirTramo("t1", ts("2026-11-08T12:30"), ts("2026-11-08T16:00"), MotivoCorreccion.OTRA_HORA, null)
+        e.reloj.ts += 60_000
+        e.anularTramo(corregido, MotivoCorreccion.OTRO, "Era una prueba")
+        e.reloj.ts += 60_000
+        e.anadirTramo("emp-paco", ts("2026-11-08T09:00"), ts("2026-11-08T11:00"), MotivoCorreccion.OLVIDO, null)
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(listOf("Fichaje añadido", "Fichaje anulado", "Fichaje corregido"), l.map { it.que })
+        assertEquals(listOf("Encargado", "Encargado", "Encargado"), l.map { it.quien })
+        assertEquals("Paco · Olvidó fichar", l[0].sobre)
+        assertNull(l[0].antes)
+        assertEquals("08/11 09:00–11:00", l[0].despues)
+        assertEquals("Paco · Otro · Era una prueba", l[1].sobre)
+        assertEquals("08/11 12:30–16:00", l[1].antes)
+        assertEquals("Anulado", l[1].despues)
+        assertEquals("Paco · Fichó a otra hora", l[2].sobre)
+        assertEquals("08/11 12:00–16:00", l[2].antes)
+        assertEquals("08/11 12:30–16:00", l[2].despues)
+    }
+
+    @Test
+    fun `el cambio de vigencia dice el antes y el después`() = runTest {
+        e.sesion.abrir()
+        val paco = e.personal.alta("Paco", "1234", "1234")
+        e.reloj.ts += 60_000
+        e.personal.cambiarVigencia(paco, LocalDate.of(2025, 10, 9), LocalDate.of(2025, 10, 12))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.first()
+        assertEquals("Vigencia cambiada", l.que)
+        assertEquals("Paco", l.sobre)
+        assertEquals("Desde el 09/10/2025 · Indefinido", l.antes)
+        assertEquals("Desde el 09/10/2025 · Hasta el 12/10/2025", l.despues)
+    }
+
+    @Test
+    fun `fichar dice quién, la salida pendiente y el aviso de reloj`() = runTest {
+        e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO)
+        e.auditoria.registrar(
+            EventoAuditoria("ev-1", e.reloj.ts, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.FICHAJE_ENTRADA,
+                TipoEntidad.TRAMO, "t1", null, mapOf("nombre" to "Paco", "jornada" to "2025-10-09", "salidaPendiente" to "2025-10-08")),
+        )
+        e.auditoria.registrar(
+            EventoAuditoria("ev-2", e.reloj.ts + 1, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.FICHAJE_SALIDA,
+                TipoEntidad.TRAMO, "t1", null, mapOf("nombre" to "Paco", "jornada" to "2025-10-09", "relojSospechoso" to "1")),
+        )
+        e.auditoria.registrar(
+            EventoAuditoria("ev-3", e.reloj.ts + 2, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.FICHAJE_ENTRADA,
+                TipoEntidad.TRAMO, "t2", null, mapOf("nombre" to "Paco", "jornada" to "2025-10-09")),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(listOf("Entrada fichada", "Salida fichada", "Entrada fichada"), l.map { it.que })
+        assertEquals(listOf("Paco", "Paco", "Paco"), l.map { it.sobre })
+        assertEquals(listOf(null, "Hora de la tablet dudosa", "Salida del 08/10 sin fichar"), l.map { it.despues })
     }
 }

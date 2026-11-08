@@ -14,7 +14,7 @@ import org.junit.Test
 class EmparejamientoTest {
 
     private val e = Escenario().also { it.sesion.abrir() }
-    private val crear = CrearInvitacion(e.emparejamientos, e.empleados, e.secretos, e.sesion, e.reloj)
+    private val crear = CrearInvitacion(e.emparejamientos, e.empleados, e.jornada, e.secretos, e.sesion, e.reloj)
     private val pedir = PedirEmparejamiento(e.emparejamientos, e.ids, e.reloj)
     private val consultar = ConsultarEmparejamiento(e.emparejamientos, e.reloj)
     private val aceptar = AceptarEmparejamiento(e.tx, e.emparejamientos, e.dispositivos, e.secretos, e.sesion, e.auditoria, e.reloj, e.ids)

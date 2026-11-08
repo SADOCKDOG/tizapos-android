@@ -22,7 +22,10 @@ import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.domain.caja.LineaResumen
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.personal.Empleado
+import es.laterraza.tpv.domain.personal.EstadoTramo
+import es.laterraza.tpv.domain.personal.OrigenTramo
 import es.laterraza.tpv.domain.personal.RolEmpleado
+import es.laterraza.tpv.domain.personal.Tramo
 import es.laterraza.tpv.domain.caja.Cierre
 import es.laterraza.tpv.domain.caja.MotivoDescuadre
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
@@ -70,6 +73,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -225,7 +230,7 @@ class ColaImpresionTest {
         turnos: TurnosRepository = e.turnos,
     ) = ColaImpresion(
         tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, e.empleados, codificador, p, salud,
-        RelojVirtual(testScheduler), madrid,
+        RelojVirtual(testScheduler), madrid, tramos = e.tramos, jornada = e.jornada,
     )
 
     private fun TestScope.lanzar(cola: ColaImpresion): Job {
@@ -1419,5 +1424,54 @@ class ColaImpresionTest {
             salud.estado.value.estados,
         )
         assertTrue(salud.caidas().isEmpty())
+    }
+
+    /** Un tramo de Paco el 7 (20:00–02:00 en Madrid) y otro el 8 (12:00–16:00). */
+    private fun fichaje(id: String, jornada: LocalDate, entrada: String, salida: String) = runBlocking {
+        fun ts(texto: String) = LocalDateTime.parse(texto).atZone(madrid).toInstant().toEpochMilli()
+        e.tramos.insertar(
+            Tramo(
+                id = id, empleadoId = "emp-paco", jornada = jornada, entrada = ts(entrada), salida = ts(salida),
+                origen = OrigenTramo.FICHADO, relojSospechoso = false, sustituyeA = null, sustituido = false,
+                estado = EstadoTramo.VIGENTE, motivo = null, nota = null, corregidoPor = null, corregidoTs = null,
+            ),
+        )
+    }
+
+    @Test
+    fun `el resumen de fichajes de un empleado sale por la caja maquetado al imprimir`() = runTest {
+        conImpresoras(caja)
+        runBlocking { e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO) }
+        fichaje("tf-1", LocalDate.of(2026, 11, 7), "2026-11-07T20:00", "2026-11-08T02:00")
+        fichaje("tf-2", LocalDate.of(2026, 11, 8), "2026-11-08T12:00", "2026-11-08T16:00")
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.FICHAJES, "emp-paco|2026-11-07|2026-11-08")
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(caja.id, trabajos.trabajo("pj-1").impresoEnId)
+        val doc = codificador.documentos.last()
+        val t = textos(doc)
+        assertTrue(t.contains(fila("Periodo", "Paco", 48)))
+        assertTrue(t.contains("Paco"))
+        assertTrue(t.contains(fila("  20:00–02:00", "360 min", 48)))
+        assertTrue(t.contains(fila("  12:00–16:00", "240 min", 48)))
+        assertTrue(t.contains(fila("Total periodo", "600 min", 48)))
+    }
+
+    @Test
+    fun `el resumen de fichajes con asterisco dice Todos y el de un origen malo queda fallido`() = runTest {
+        conImpresoras(caja)
+        runBlocking { e.empleados.flujo.value = e.empleados.flujo.value + Empleado("emp-paco", "Paco", RolEmpleado.CAMARERO) }
+        fichaje("tf-1", LocalDate.of(2026, 11, 8), "2026-11-08T12:00", "2026-11-08T16:00")
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.FICHAJES, "*|2026-11-08|2026-11-08")
+        encolarCaja("pj-2", TipoTrabajo.FICHAJES, "sin-formato")
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        val t = textos(codificador.documentos.last())
+        assertTrue(t.contains(fila("Periodo", "Todos", 48)))
+        val malo = trabajos.trabajo("pj-2")
+        assertEquals(EstadoTrabajo.FALLIDO, malo.estado)
+        assertEquals("No se encuentra el informe", malo.ultimoError)
     }
 }

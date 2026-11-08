@@ -38,10 +38,14 @@ object MotivoSalidaTablet {
     const val CAMBIO = "cambio"
     const val INACTIVIDAD = "inactividad"
     const val BAJA = "baja"
+
+    /** Quedó fuera de su vigencia (spec §4): lo expulsa [SesionTablet.comprobar]. */
+    const val VENCIDO = "vencido"
 }
 
 /**
- * Comprueba el PIN de un empleado activo: el encargado ([SesionEncargado.ENCARGADO_ID]), con el de Gestión ›
+ * Comprueba el PIN de un empleado que puede entrar ([puedeEntrarEn]: activo y, salvo el encargado, dentro de su
+ * vigencia en la jornada en curso): el encargado ([SesionEncargado.ENCARGADO_ID]), con el de Gestión ›
  * Permisos ([AutorizarEncargado] cuenta sus fallos); los demás, con el de su ficha, y entran como camareros.
  * Los fallos de un camarero se cuentan por empleado en [SesionesLan], así que el bloqueo es el mismo en la
  * tablet y en el móvil. El genérico «Camarero» no entra.
@@ -51,12 +55,13 @@ class ComprobarPinEmpleado @Inject constructor(
     private val codificador: CodificadorPin,
     private val autorizarEncargado: AutorizarEncargado,
     private val sesiones: SesionesLan,
+    private val jornada: JornadaDeNegocio,
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
     suspend operator fun invoke(empleadoId: String, pin: String, dispositivoId: String): Operador {
-        val e = empleados.empleado(empleadoId)?.takeIf { it.activo && it.id != SesionEncargado.CAMARERO_ID }
+        val e = empleados.empleado(empleadoId)?.takeIf { it.puedeEntrarEn(jornada.hoy()) }
             ?: throw ErrorCuenta.NoEncontrado("ese empleado")
         // Un solo criterio para el PIN, el rol y Gestión: esEncargado, por el id (hay un encargado). Un fallo
         // queda a nombre de quien se eligió y en su dispositivo, no de quien tenga Gestión abierta.
@@ -95,6 +100,8 @@ class ComprobarPinEmpleado @Inject constructor(
 @Singleton
 class SesionTablet @Inject constructor(
     private val comprobar: ComprobarPinEmpleado,
+    private val empleados: EmpleadosRepository,
+    private val jornada: JornadaDeNegocio,
     private val sesionGestion: SesionEncargado,
     private val auditoria: AuditLog,
     private val reloj: Clock,
@@ -199,15 +206,32 @@ class SesionTablet @Inject constructor(
         duracionMs = minutos * 60_000L
     }
 
-    /** Si ha caducado, la cierra (también Gestión), lo anota y emite null en [operador]. */
+    /**
+     * Si ha caducado, la cierra (también Gestión), lo anota y emite null en [operador]. Si sigue en tiempo pero quien
+     * está ha quedado fuera de su vigencia (o ya no está activo), la cierra igual con [MotivoSalidaTablet.VENCIDO].
+     */
     suspend fun comprobar() {
         val caducado = synchronized(cerrojo) {
             _operador.value?.takeIf { !vigente() }?.also {
                 sesionGestion.cerrar()
                 _operador.value = null
             }
+        }
+        if (caducado != null) {
+            anotarSalida(caducado, MotivoSalidaTablet.INACTIVIDAD)
+            return
+        }
+        val op = _operador.value ?: return
+        if (empleados.empleado(op.empleadoId)?.puedeEntrarEn(jornada.hoy()) == true) return
+        // Solo si sigue siendo el mismo: mientras se leía la ficha pudo entrar otro.
+        val vencido = synchronized(cerrojo) {
+            _operador.value?.takeIf { it == op }?.also {
+                retenidos = 0
+                sesionGestion.cerrar()
+                _operador.value = null
+            }
         } ?: return
-        anotarSalida(caducado, MotivoSalidaTablet.INACTIVIDAD)
+        anotarSalida(vencido, MotivoSalidaTablet.VENCIDO)
     }
 
     /** Quien está, con el dispositivo de la tablet. Sin sesión (o caducada) no se opera. */

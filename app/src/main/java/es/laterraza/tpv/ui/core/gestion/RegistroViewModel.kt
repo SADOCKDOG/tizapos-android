@@ -12,15 +12,19 @@ import es.laterraza.tpv.domain.caja.TipoMovimiento
 import es.laterraza.tpv.domain.caja.numeroZ
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.ENCARGADO_ID
+import es.laterraza.tpv.domain.personal.MotivoCorreccion
 import es.laterraza.tpv.ui.core.caja.textoDescuadre
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import java.time.Instant
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 
 data class LineaRegistro(val cuando: String, val quien: String, val que: String, val sobre: String?, val antes: String?, val despues: String?)
+
+private val DIA_MES = DateTimeFormatter.ofPattern("dd/MM")
 
 /** Quien firma el evento del receptor de adb (el mismo texto que usa `BorrarPinReceiver`). */
 private const val EMPLEADO_ADB = "adb"
@@ -93,6 +97,13 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.TABLET_ENTRADA -> "Entrada en la tablet"
     TipoEvento.TABLET_SALIDA -> "Salida de la tablet"
     TipoEvento.COBRO_AUTORIZADO -> "Cobro con PIN del encargado"
+    TipoEvento.FICHAJE_ENTRADA -> "Entrada fichada"
+    TipoEvento.FICHAJE_SALIDA -> "Salida fichada"
+    TipoEvento.TRAMO_CORREGIDO -> "Fichaje corregido"
+    TipoEvento.TRAMO_ANULADO -> "Fichaje anulado"
+    TipoEvento.TRAMO_ANADIDO -> "Fichaje añadido"
+    TipoEvento.EMPLEADO_VIGENCIA -> "Vigencia cambiada"
+    TipoEvento.FICHAJES_EXPORTADOS -> "Fichajes exportados"
     else -> tipo
 }
 
@@ -223,8 +234,21 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                     MotivoSalidaTablet.CAMBIO -> "Cambio de persona"
                     MotivoSalidaTablet.INACTIVIDAD -> "Cierre por inactividad"
                     MotivoSalidaTablet.BAJA -> "Dado de baja"
+                    MotivoSalidaTablet.VENCIDO -> "Fuera de sus fechas"
                     else -> null
                 }
+            }
+            // Antes y después ya vienen escritos («08/11 12:00–16:00», «Anulado»); sobre: a quién, el motivo y la nota.
+            TipoEvento.TRAMO_CORREGIDO, TipoEvento.TRAMO_ANULADO, TipoEvento.TRAMO_ANADIDO -> {
+                val motivo = ev.motivo?.let { m -> MotivoCorreccion.entries.firstOrNull { it.name == m }?.texto ?: m }
+                sobre = listOfNotNull(d["nombre"], motivo, d["nota"]).joinToString(" · ").ifEmpty { null }
+            }
+            TipoEvento.FICHAJE_ENTRADA, TipoEvento.FICHAJE_SALIDA -> {
+                val pendiente = d["salidaPendiente"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                despues = listOfNotNull(
+                    pendiente?.let { "Salida del ${it.format(DIA_MES)} sin fichar" },
+                    "Hora de la tablet dudosa".takeIf { d["relojSospechoso"] == "1" },
+                ).joinToString(" · ").ifEmpty { null }
             }
             TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO -> {
                 d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }

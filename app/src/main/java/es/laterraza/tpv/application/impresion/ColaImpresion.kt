@@ -13,6 +13,9 @@ import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.caja.calcularResumen
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.personal.EmpleadosRepository
+import es.laterraza.tpv.application.personal.JornadaDeNegocio
+import es.laterraza.tpv.application.personal.TramosRepository
+import es.laterraza.tpv.application.personal.nombreCsv
 import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.impresion.Bloque
@@ -31,6 +34,7 @@ import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.comoEstado
 import es.laterraza.tpv.domain.impresion.maquetaComanda
+import es.laterraza.tpv.domain.impresion.maquetaFichajes
 import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
 import es.laterraza.tpv.domain.impresion.maquetaResumen
 import es.laterraza.tpv.domain.impresion.maquetaTicket
@@ -54,6 +58,13 @@ const val NO_SE_PUEDE_MAQUETAR = "No se puede maquetar"
 
 /** El informe X no se ha podido calcular con los datos del turno. */
 const val NO_SE_PUEDE_CALCULAR = "No se puede calcular el informe"
+
+/** `empleadoId|desde|hasta` de un trabajo de fichajes, con `*` para todos. */
+internal fun parseOrigenFichajes(origenId: String): Triple<String?, String, String>? {
+    val partes = origenId.split("|")
+    if (partes.size != 3) return null
+    return Triple(partes[0].takeIf { it != "*" }, partes[1], partes[2])
+}
 
 /**
  * Un fallo pasajero de la base o del disco (Room lanza `android.database.SQLException` y sus hijas), que se
@@ -110,6 +121,8 @@ class ColaImpresion @Inject constructor(
     private val salud: SaludImpresoras,
     private val reloj: Clock,
     private val zona: ZoneId,
+    private val tramos: TramosRepository? = null,
+    private val jornada: JornadaDeNegocio? = null,
 ) {
     private class Contexto(
         val impresoras: List<Impresora>,
@@ -427,6 +440,17 @@ class ColaImpresion @Inject constructor(
                 // La cabecera es la de cuando se cerró; si ese emisor ya no existe, la vigente.
                 val emisor = resumen.emisorId?.let { emisores.emisor(it) } ?: emisores.vigente()
                 maquetar(t) { maquetaResumen(resumen, cierre, emisor, zona, columnas, t.esCopia, nombresDelZ(resumen)) }
+            }
+            TipoTrabajo.FICHAJES -> {
+                val repo = tramos ?: return noEncontrado(t, "No se encuentra el informe")
+                val (empleadoId, desde, hasta) = parseOrigenFichajes(t.origenId) ?: return noEncontrado(t, "No se encuentra el informe")
+                val desdeCh = try { java.time.LocalDate.parse(desde) } catch (_: Exception) { return noEncontrado(t, "No se encuentra el informe") }
+                val hastaCh = try { java.time.LocalDate.parse(hasta) } catch (_: Exception) { return noEncontrado(t, "No se encuentra el informe") }
+                val lista = try { repo.vigentes(empleadoId?.takeIf { it != "*" }, desdeCh, hastaCh) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (esFalloDeLectura(e)) throw e; return noEncontrado(t, NO_SE_PUEDE_CALCULAR) }
+                val quien = nombresParaPapel(empleados.todos())
+                val hoy = try { jornada?.hoy() ?: java.time.LocalDate.now() } catch (_: Exception) { java.time.LocalDate.now() }
+                val tituloPeriodo = if (empleadoId == null) "Todos" else quien(empleadoId)
+                maquetar(t) { maquetaFichajes(lista, desdeCh, hastaCh, quien, tituloPeriodo, zona, columnas, hoy) }
             }
             TipoTrabajo.PRUEBA -> noEncontrado(t, "Aún no se imprime")
         }

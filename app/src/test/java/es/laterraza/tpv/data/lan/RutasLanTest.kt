@@ -39,7 +39,7 @@ class RutasLanTest {
 
     @Test
     fun `emparejar por la red`() = prueba {
-        val inv = CrearInvitacion(e.emparejamientos, e.empleados, e.secretos, e.sesion, e.reloj)("Móvil", "emp-encargado")
+        val inv = CrearInvitacion(e.emparejamientos, e.empleados, e.jornada, e.secretos, e.sesion, e.reloj)("Móvil", "emp-encargado")
         val r = client.post("/lan/v1/pair") {
             contentType(ContentType.Application.Json)
             setBody("""{"codigo":"${inv.codigo}","modelo":"Xiaomi"}""")

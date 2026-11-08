@@ -72,4 +72,8 @@ data class EmployeeEntity(
     @ColumnInfo(name = "role") val role: String,
     @ColumnInfo(name = "pin_hash") val pinHash: String? = null,
     @ColumnInfo(name = "is_active") val isActive: Boolean = true,
+    /** Primera jornada de negocio en la que trabaja, ISO `yyyy-MM-dd` (versión 10). `''` = desde siempre. */
+    @ColumnInfo(name = "valid_from", defaultValue = "''") val validFrom: String = "",
+    /** Última jornada en la que trabaja, ISO `yyyy-MM-dd`; null = indefinido (versión 10). */
+    @ColumnInfo(name = "valid_to") val validTo: String? = null,
 )

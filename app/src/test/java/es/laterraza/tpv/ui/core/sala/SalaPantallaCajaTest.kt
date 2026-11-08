@@ -63,6 +63,7 @@ class SalaPantallaCajaTest {
     private val quien = QuienCambiable()
     private val e = Escenario(quien = quien).also { it.almacenPin.pin = "1234" }
     private var cambios = 0
+    private var fichajes = 0
 
     private val encargado = Operador(SesionEncargado.ENCARGADO_ID, "Encargado", RolEmpleado.ENCARGADO)
     private val paco = Operador(Ejemplos.CAMARERO_TABLET.empleadoId, "Paco", RolEmpleado.CAMARERO)
@@ -96,7 +97,7 @@ class SalaPantallaCajaTest {
                 sala, caja, impresion, MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
                 operador = op, permisos = permisosDe(op),
                 alAbrirCuenta = {}, alTickets = {}, alGestion = {}, alDatosFiscales = {},
-                alCambiarPersona = { cambios++ }, alSalir = {},
+                alCambiarPersona = { cambios++ }, alFichar = { fichajes++ }, alSalir = {},
             )
         }
     }
@@ -206,6 +207,15 @@ class SalaPantallaCajaTest {
         compose.onNodeWithText("PACO ▾").performClick()
         compose.onNodeWithText("Cambiar de persona").performClick()
         assertEquals(1, cambios)
+    }
+
+    @Test
+    fun `el menú del nombre ofrece fichar`() {
+        pantalla(comoCamarero())
+        compose.onNodeWithText("PACO ▾").performClick()
+        compose.onNodeWithText("Fichar").performClick()
+        assertEquals(1, fichajes)
+        assertEquals(0, cambios)
     }
 
     @Test

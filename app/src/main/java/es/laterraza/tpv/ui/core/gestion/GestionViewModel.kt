@@ -50,6 +50,13 @@ import es.laterraza.tpv.application.caja.VentasPorCamarero
 import es.laterraza.tpv.application.personal.observarAjustesPermisos
 import es.laterraza.tpv.domain.personal.AjustesPermisos
 import es.laterraza.tpv.application.personal.EmpleadosRepository
+import es.laterraza.tpv.application.personal.AnadirTramo
+import es.laterraza.tpv.application.personal.AnularTramo
+import es.laterraza.tpv.application.personal.ConsultarTramos
+import es.laterraza.tpv.application.personal.CorregirTramo
+import es.laterraza.tpv.application.personal.ExportarFichajes
+import es.laterraza.tpv.application.personal.JornadaDeNegocio
+import es.laterraza.tpv.application.personal.MARGEN_RELOJ_MS
 import es.laterraza.tpv.application.gestion.OrdenarZona
 import es.laterraza.tpv.application.gestion.RecuperarMesa
 import es.laterraza.tpv.application.gestion.RecuperarZona
@@ -136,10 +143,13 @@ class CasosGestion @Inject constructor(
     val cambiarAjustesCaja: CambiarAjustesCaja,
     val cambiarAjustesPermisos: CambiarAjustesPermisos,
     val ventasPorCamarero: VentasPorCamarero,
+    val jornada: JornadaDeNegocio,
+    val consultarTramos: ConsultarTramos,
+    val corregirTramo: CorregirTramo,
+    val anularTramo: AnularTramo,
+    val anadirTramo: AnadirTramo,
+    val exportarFichajes: ExportarFichajes,
 )
-
-/** Un desfase pequeño entre la tablet y la última venta es normal; solo se avisa por encima de esto. */
-private const val MARGEN_RELOJ_MS = 2 * 60_000L
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }
 

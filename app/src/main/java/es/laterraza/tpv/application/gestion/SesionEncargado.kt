@@ -80,6 +80,6 @@ class SesionEncargado(private val reloj: Clock, private val base: Actor) {
         fun minutosDe(valor: String?): Int = valor?.toIntOrNull()?.takeIf { it in MINUTOS_POSIBLES } ?: MINUTOS_POR_DEFECTO
 
         const val ENCARGADO_ID = es.laterraza.tpv.domain.personal.ENCARGADO_ID
-        const val CAMARERO_ID = "emp-camarero"
+        const val CAMARERO_ID = es.laterraza.tpv.domain.personal.CAMARERO_GENERICO_ID
     }
 }

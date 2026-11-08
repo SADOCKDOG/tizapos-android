@@ -209,6 +209,13 @@ object TipoEvento {
     const val EMPAREJAMIENTO_RECHAZADO = "DEVICE_PAIRING_REJECTED"
     const val TABLET_ENTRADA = "TABLET_SIGN_IN"
     const val TABLET_SALIDA = "TABLET_SIGN_OUT"
+    const val EMPLEADO_VIGENCIA = "EMPLOYEE_VALIDITY_CHANGED"
+    const val FICHAJE_ENTRADA = "CLOCK_IN"
+    const val FICHAJE_SALIDA = "CLOCK_OUT"
+    const val TRAMO_CORREGIDO = "WORK_PERIOD_CORRECTED"
+    const val TRAMO_ANULADO = "WORK_PERIOD_VOIDED"
+    const val TRAMO_ANADIDO = "WORK_PERIOD_ADDED"
+    const val FICHAJES_EXPORTADOS = "WORK_PERIODS_EXPORTED"
 
     /** Un cobro que necesitó el PIN del encargado (interruptor «Los camareros pueden cobrar» apagado). */
     const val COBRO_AUTORIZADO = "CHARGE_AUTHORIZED"
@@ -233,6 +240,7 @@ object TipoEntidad {
     const val EMPLEADO = "employee"
     const val DISPOSITIVO = "device"
     const val TURNO = "cash_shift"
+    const val TRAMO = "work_period"
 }
 
 interface CalendarioRepository {

@@ -70,5 +70,6 @@ class ConsultarSinImprimir @Inject constructor(
         TipoTrabajo.PRUEBA -> "Prueba"
         TipoTrabajo.INFORME_X -> "Informe X"
         TipoTrabajo.CIERRE -> "Cierre de caja"
+        TipoTrabajo.FICHAJES -> "Fichajes"
     }
 }

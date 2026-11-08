@@ -4,7 +4,7 @@ import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.TipoComanda
 import es.laterraza.tpv.domain.sala.Puesto
 
-enum class TipoTrabajo { COMANDA, ANULACION, PRECUENTA, TICKET, PRUEBA, CAJON, INFORME_X, CIERRE }
+enum class TipoTrabajo { COMANDA, ANULACION, PRECUENTA, TICKET, PRUEBA, CAJON, INFORME_X, CIERRE, FICHAJES }
 
 enum class EstadoTrabajo { PENDIENTE, IMPRESO, FALLIDO }
 
@@ -66,7 +66,7 @@ data class TrabajoImpresion(
             creadoPor = c.empleadoId,
         )
 
-        /** Ticket, precuenta, cajón, informe X o cierre: salen siempre por la impresora de caja, sin puesto. */
+        /** Ticket, precuenta, cajón, informe X, cierre o fichajes: salen siempre por la impresora de caja, sin puesto. */
         fun deCaja(id: String, tipo: TipoTrabajo, origenId: String, ts: Long, creadoPor: String, esCopia: Boolean = false) =
             TrabajoImpresion(
                 id = id, tipo = tipo, origenId = origenId, puestoId = null, esCopia = esCopia,
@@ -118,7 +118,7 @@ fun ruta(t: TrabajoImpresion, impresoras: List<Impresora>, puestos: Map<String, 
                 else -> principal?.let { Ruta(it, false) }
             }
         }
-        TipoTrabajo.TICKET, TipoTrabajo.PRECUENTA, TipoTrabajo.CAJON, TipoTrabajo.INFORME_X, TipoTrabajo.CIERRE -> caja?.let { Ruta(it, false) }
+        TipoTrabajo.TICKET, TipoTrabajo.PRECUENTA, TipoTrabajo.CAJON, TipoTrabajo.INFORME_X, TipoTrabajo.CIERRE, TipoTrabajo.FICHAJES -> caja?.let { Ruta(it, false) }
         TipoTrabajo.PRUEBA -> activas[t.origenId]?.let { Ruta(it, false) }
     }
 }

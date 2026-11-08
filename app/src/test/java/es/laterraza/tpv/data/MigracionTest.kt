@@ -13,12 +13,15 @@ import es.laterraza.tpv.data.db.MIGRACION_6_7
 import es.laterraza.tpv.data.db.MIGRACION_7_8
 import es.laterraza.tpv.data.db.MIGRACION_8_9
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.migracion9a10
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /** La migración 1 → 2 con datos dentro, sin destructive fallback. */
 @RunWith(RobolectricTestRunner::class)
@@ -324,5 +327,99 @@ class MigracionTest {
         )
         assertEquals(listOf("venta:turno-cerrado"), texto("SELECT id || ':' || shift_id FROM sales"))
         db.close()
+    }
+
+    @Test
+    fun `de la 9 a la 10 da vigencia desde hoy a los empleados, crea los tramos y no toca ventas ni Z`() {
+        ayudante.createDatabase(nombre, 9).apply {
+            execSQL(
+                "INSERT INTO employees (id, name, role, pin_hash, is_active) VALUES " +
+                    "('emp-encargado', 'Encargado', 'ENCARGADO', NULL, 1), ('emp-paco', 'Paco', 'CAMARERO', 'hash', 1), " +
+                    "('emp-luis', 'Luis', 'CAMARERO', 'hash-luis', 0)",
+            )
+            execSQL(
+                "INSERT INTO cash_shifts (id, opened_ts, closed_ts, initial_cents, cash_sales_cents, card_sales_cents, qr_sales_cents, " +
+                    "cash_in_cents, cash_out_cents, counted_cents, discrepancy_cents, notes, business_date, opened_by, closed_by, z_number) " +
+                    "VALUES ('turno', 1000, 9000, 15000, 1800, 0, 0, 0, 0, 16800, 0, NULL, '2026-11-07', 'emp-encargado', 'emp-encargado', 1)",
+            )
+            execSQL(
+                "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, employee_id, device_id, shift_id, fiscal_record_id, sync_state, issuer_id) " +
+                    "VALUES ('venta','T-1',2000,'cobrada','serie',1,1636,164,1800,'EMITIDA','emp-paco','d','turno',NULL,'PENDIENTE',NULL)",
+            )
+            execSQL("INSERT INTO z_reports (shift_id, number, created_ts, content_json) VALUES ('turno', 1, 9000, '{\"z\":1}')")
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 10, true, migracion9a10(alas(2026, 11, 8, 12, 0), { madrid }))
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(
+            listOf(
+                "emp-encargado:Encargado:ENCARGADO:NULL:1:2026-11-08:NULL",
+                "emp-luis:Luis:CAMARERO:hash-luis:0:2026-11-08:NULL",
+                "emp-paco:Paco:CAMARERO:hash:1:2026-11-08:NULL",
+            ),
+            texto(
+                "SELECT id || ':' || name || ':' || role || ':' || COALESCE(pin_hash, 'NULL') || ':' || is_active || ':' || " +
+                    "valid_from || ':' || COALESCE(valid_to, 'NULL') FROM employees ORDER BY id",
+            ),
+        )
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM work_periods"))
+        assertEquals(listOf("venta:turno:1800:emp-paco"), texto("SELECT id || ':' || shift_id || ':' || total_cents || ':' || employee_id FROM sales"))
+        assertEquals(listOf("turno:1:9000:{\"z\":1}"), texto("SELECT shift_id || ':' || number || ':' || created_ts || ':' || content_json FROM z_reports"))
+        assertEquals(listOf("turno:9000:16800:1"), texto("SELECT id || ':' || closed_ts || ':' || counted_cents || ':' || z_number FROM cash_shifts"))
+        db.close()
+    }
+
+    private val madrid = ZoneId.of("Europe/Madrid")
+
+    /** Un reloj fijo en la hora local de Madrid dada. */
+    private fun alas(anio: Int, mes: Int, dia: Int, hora: Int, minuto: Int): () -> Long {
+        val ts = LocalDateTime.of(anio, mes, dia, hora, minuto).atZone(madrid).toInstant().toEpochMilli()
+        return { ts }
+    }
+
+    /** Migra de la 9 a la 10 una base con un empleado y, si se da, la hora de inicio de jornada; devuelve su `valid_from`. */
+    private fun desdeTrasMigrar(ahora: () -> Long, inicioJornada: String?): String {
+        ayudante.createDatabase(nombre, 9).apply {
+            execSQL("INSERT INTO employees (id, name, role, pin_hash, is_active) VALUES ('emp-paco', 'Paco', 'CAMARERO', 'hash', 1)")
+            if (inicioJornada != null) execSQL("INSERT INTO settings (`key`, value) VALUES ('business_day_start', '$inicioJornada')")
+            close()
+        }
+        val db = ayudante.runMigrationsAndValidate(nombre, 10, true, migracion9a10(ahora, { madrid }))
+        val desde = db.query("SELECT valid_from FROM employees").use { c -> c.moveToFirst(); c.getString(0) }
+        db.close()
+        return desde
+    }
+
+    @Test
+    fun `de la 9 a la 10 a las 03 00 del día 9 con inicio a las 06 00 quedan desde el 8`() {
+        assertEquals("2026-11-08", desdeTrasMigrar(alas(2026, 11, 9, 3, 0), "06:00"))
+    }
+
+    @Test
+    fun `de la 9 a la 10 a las 10 00 del día 9 quedan desde el 9`() {
+        assertEquals("2026-11-09", desdeTrasMigrar(alas(2026, 11, 9, 10, 0), "06:00"))
+    }
+
+    @Test
+    fun `de la 9 a la 10 se respeta otra hora de inicio guardada`() {
+        // Con inicio a las 04:00, las 05:00 ya son del día 9; con las 06:00 por defecto serían del 8.
+        assertEquals("2026-11-09", desdeTrasMigrar(alas(2026, 11, 9, 5, 0), "04:00"))
+    }
+
+    @Test
+    fun `de la 9 a la 10 con el inicio a las 08 00 las 07 00 aún son del día anterior`() {
+        assertEquals("2026-11-08", desdeTrasMigrar(alas(2026, 11, 9, 7, 0), "08:00"))
+    }
+
+    @Test
+    fun `de la 9 a la 10 sin ajuste usa las 06 00`() {
+        assertEquals("2026-11-08", desdeTrasMigrar(alas(2026, 11, 9, 5, 59), null))
+    }
+
+    @Test
+    fun `de la 9 a la 10 con un ajuste ilegible usa las 06 00`() {
+        assertEquals("2026-11-09", desdeTrasMigrar(alas(2026, 11, 9, 6, 0), "las seis"))
     }
 }

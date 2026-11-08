@@ -53,6 +53,7 @@ class CambiarEmpleadoDispositivo @Inject constructor(
     private val tx: Transaccion,
     private val dispositivos: DispositivosRepository,
     private val empleados: EmpleadosRepository,
+    private val jornada: JornadaDeNegocio,
     private val sesion: SesionEncargado,
     private val auditoria: AuditLog,
     private val reloj: Clock,
@@ -61,7 +62,7 @@ class CambiarEmpleadoDispositivo @Inject constructor(
     suspend operator fun invoke(id: String, empleadoId: String): Unit = tx.ejecutar {
         exigirEncargado(sesion, QUE)
         val d = dispositivos.activo(id)
-        val e = empleados.empleado(empleadoId)?.takeIf { it.activo && it.id != SesionEncargado.CAMARERO_ID }
+        val e = empleados.empleado(empleadoId)?.takeIf { it.puedeEntrarEn(jornada.hoy()) }
             ?: throw ErrorCuenta.TransicionInvalida("Elige un empleado activo")
         if (d.empleadoPorDefectoId == empleadoId) return@ejecutar
         val antes = empleados.empleado(d.empleadoPorDefectoId)?.nombre ?: d.empleadoPorDefectoId

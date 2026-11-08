@@ -6,6 +6,8 @@ import es.laterraza.tpv.application.AlmacenPin
 import es.laterraza.tpv.application.gestion.CrearPin
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.personal.ConsultarEmpleados
+import es.laterraza.tpv.application.personal.EstadoFichaje
+import es.laterraza.tpv.application.personal.Fichar
 import es.laterraza.tpv.application.personal.MotivoSalidaTablet
 import es.laterraza.tpv.application.personal.Operador
 import es.laterraza.tpv.application.personal.SesionTablet
@@ -18,13 +20,20 @@ import es.laterraza.tpv.domain.personal.Decision
 import es.laterraza.tpv.domain.personal.Permiso
 import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.domain.personal.decidir
+import es.laterraza.tpv.domain.personal.esEncargado
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.VistaModeloBase
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -57,6 +66,31 @@ data class EstadoAcceso(
 }
 
 /**
+ * «Fichar» (spec §3): quien puede fichar (id y nombre), el elegido, su PIN a medias y, al terminar, el mensaje
+ * ([hecho]) con el aviso de una salida de otra jornada sin fichar ([salidaPendiente]).
+ */
+data class EstadoFicharUi(
+    val empleados: List<Pair<String, String>> = emptyList(),
+    val elegido: String? = null,
+    val pin: String = "",
+    val error: String? = null,
+    val fichando: Boolean = false,
+    /** La hora («12:03») de la entrada del tramo abierto del elegido, o null si no tiene ninguno. */
+    val abiertoDesde: String? = null,
+    val hecho: String? = null,
+    val salidaPendiente: String? = null,
+) {
+    /** «Fichar entrada» o, con un tramo abierto, «Fichar salida · desde las 12:03». */
+    fun textoBoton(): String = abiertoDesde?.let { "Fichar salida · desde las $it" } ?: "Fichar entrada"
+
+    override fun toString() =
+        "EstadoFicharUi(empleados=${empleados.size}, elegido=$elegido, pin=***, error=$error, fichando=$fichando, hecho=$hecho)"
+}
+
+private val HORA = DateTimeFormatter.ofPattern("HH:mm")
+private val DIA = DateTimeFormatter.ofPattern("dd/MM")
+
+/**
  * La sesión de la tablet en pantalla (spec §3): quién eres, cambiar de persona, los toques que la alargan y
  * la caducidad. Con nadie identificado se vuelve a pedir; lo abierto sigue en la base.
  */
@@ -66,6 +100,9 @@ class AccesoViewModel(
     ajustes: AjustesRepository,
     private val almacen: AlmacenPin,
     private val crearPin: CrearPin,
+    private val ficharCon: Fichar,
+    private val estadoFichaje: EstadoFichaje,
+    private val zona: ZoneId,
 ) : VistaModeloBase() {
 
     private val _estado = MutableStateFlow(EstadoAcceso())
@@ -75,6 +112,16 @@ class AccesoViewModel(
 
     /** Los errores al crear el PIN del encargado, por campo. */
     val erroresPin: StateFlow<List<ErrorCampo>> = _erroresPin.asStateFlow()
+
+    private val _fichar = MutableStateFlow<EstadoFicharUi?>(null)
+
+    /** El diálogo de «Fichar», o null si está cerrado. */
+    val fichar: StateFlow<EstadoFicharUi?> = _fichar.asStateFlow()
+
+    private val _avisoSinFichar = MutableStateFlow(false)
+
+    /** Un camarero acaba de entrar sin un tramo abierto: «No has fichado la entrada». Nunca para el encargado. */
+    val avisoSinFichar: StateFlow<Boolean> = _avisoSinFichar.asStateFlow()
 
     /** Quien está; null pide «¿Quién eres?». */
     val operador: StateFlow<Operador?> = sesion.operador
@@ -86,7 +133,12 @@ class AccesoViewModel(
     init {
         // Cada vez que no queda nadie (al arrancar, al salir, al caducar) se vuelve a leer la lista.
         viewModelScope.launch {
-            sesion.operador.collect { if (it == null) cargar() }
+            sesion.operador.collect {
+                if (it == null) {
+                    _avisoSinFichar.value = false
+                    cargar()
+                }
+            }
         }
     }
 
@@ -121,7 +173,7 @@ class AccesoViewModel(
         // El PIN sale del estado en cuanto se envía, salga bien o mal.
         _estado.value = v.copy(pin = "", error = null, entrando = true)
         lanzar {
-            try {
+            val op = try {
                 sesion.entrar(id, v.pin)
             } catch (e: ErrorCuenta) {
                 _estado.value = _estado.value.copy(error = e.message)
@@ -130,6 +182,8 @@ class AccesoViewModel(
                 _estado.value = _estado.value.copy(entrando = false)
             }
             alEntrar()
+            // Fichar y trabajar son independientes: el aviso no impide entrar (spec §3).
+            if (!esEncargado(op.empleadoId)) _avisoSinFichar.value = estadoFichaje(op.empleadoId) == null
         }
     }
 
@@ -159,6 +213,93 @@ class AccesoViewModel(
             alEntrar()
         }
     }
+
+    /** «Fichar», desde «¿Quién eres?» o desde la Sala: la lista de quien puede fichar, con [elegido] ya marcado. */
+    fun abrirFichar(elegido: String? = null) = lanzar {
+        val lista = empleados.puedenFichar().map { it.id to it.nombre }
+        _fichar.value = EstadoFicharUi(lista)
+        elegido?.takeIf { id -> lista.any { it.first == id } }?.let(::elegirFichar)
+    }
+
+    /** Elige quién ficha y mira si tiene un tramo abierto, para el texto del botón. */
+    fun elegirFichar(id: String) {
+        val f = _fichar.value ?: return
+        if (f.fichando || f.hecho != null) return
+        _fichar.value = f.copy(elegido = id, pin = "", error = null, abiertoDesde = null)
+        lanzar {
+            val desde = estadoFichaje(id)?.let { hora(it.entrada) }
+            // Si entretanto se eligió a otro, su estado no se pisa.
+            _fichar.update { it?.takeIf { a -> a.elegido == id && a.hecho == null }?.copy(abiertoDesde = desde) ?: it }
+        }
+    }
+
+    fun teclearFichar(cifra: Char) {
+        val f = _fichar.value ?: return
+        if (f.fichando || f.hecho != null || !cifra.isDigit() || f.pin.length >= ReglasPin.MAXIMO) return
+        _fichar.value = f.copy(pin = f.pin + cifra, error = null)
+    }
+
+    fun borrarFichar() {
+        val f = _fichar.value ?: return
+        if (f.fichando || f.hecho != null) return
+        _fichar.value = f.copy(pin = f.pin.dropLast(1))
+    }
+
+    /**
+     * Ficha la entrada o la salida con el PIN, sin abrir la sesión. Bien, deja el mensaje en [EstadoFicharUi.hecho];
+     * mal, el error en pantalla con el PIN vacío (el PIN incorrecto y el bloqueo, como al entrar). Quien ha quedado
+     * fuera de su vigencia con la lista abierta sale de ella con el motivo.
+     */
+    fun confirmarFichar() {
+        val f = _fichar.value ?: return
+        val id = f.elegido ?: return
+        if (f.fichando || f.hecho != null || f.pin.length < ReglasPin.MINIMO) return
+        val nombre = f.empleados.firstOrNull { it.first == id }?.second.orEmpty().uppercase()
+        // El PIN sale del estado en cuanto se envía, salga bien o mal.
+        _fichar.value = f.copy(pin = "", error = null, fichando = true)
+        lanzar {
+            try {
+                val r = ficharCon(id, f.pin)
+                val hora = hora(if (r.esEntrada) r.tramo.entrada else r.tramo.salida ?: r.tramo.entrada)
+                val texto = (if (r.esEntrada) "Entrada" else "Salida") + " fichada a las $hora · $nombre"
+                val pendiente = r.salidaPendiente?.let { "Tu salida del ${it.format(DIA)} quedó sin fichar: díselo al encargado" }
+                _fichar.update { it?.copy(hecho = texto, salidaPendiente = pendiente) }
+            } catch (e: ErrorCuenta.NoEncontrado) {
+                // Fichar da lo mismo para una baja que para una vigencia vencida; la lista solo tenía gente vigente.
+                val lista = empleados.puedenFichar().map { it.id to it.nombre }
+                _fichar.update {
+                    it?.copy(empleados = lista, elegido = null, abiertoDesde = null, error = "$nombre no está en sus fechas de trabajo")
+                }
+            } catch (e: ErrorCuenta) {
+                _fichar.update { it?.copy(error = e.message) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // La pantalla de acceso no enseña `mensaje`: el fallo se ve en el diálogo y [lanzar] lo registra.
+                _fichar.update { it?.copy(error = MENSAJE_FALLO_INESPERADO) }
+                throw e
+            } finally {
+                _fichar.update { it?.copy(fichando = false) }
+            }
+        }
+    }
+
+    /** Cierra «Fichar» (al cancelar o pasados unos segundos del mensaje): se vuelve a donde se estaba. */
+    fun cerrarFichar() {
+        _fichar.value = null
+    }
+
+    /** «Fichar ahora» desde el aviso: abre Fichar con quien acaba de entrar ya elegido. */
+    fun ficharAhora() {
+        _avisoSinFichar.value = false
+        abrirFichar(sesion.operador.value?.empleadoId)
+    }
+
+    fun seguirSinFichar() {
+        _avisoSinFichar.value = false
+    }
+
+    private fun hora(ts: Long): String = Instant.ofEpochMilli(ts).atZone(zona).format(HORA)
 
     /** «Cambiar de persona»: cierra la sesión y vuelve a «¿Quién eres?». */
     fun cambiarPersona() = lanzar { sesion.salir(MotivoSalidaTablet.CAMBIO) }
