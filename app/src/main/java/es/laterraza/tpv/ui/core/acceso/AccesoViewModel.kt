@@ -241,6 +241,7 @@ class AccesoViewModel(
 
     fun borrarFichar() {
         val f = _fichar.value ?: return
+        if (f.fichando || f.hecho != null) return
         _fichar.value = f.copy(pin = f.pin.dropLast(1))
     }
 

@@ -31,7 +31,7 @@ const val MENSAJE_FICHAJE_MS = 3_000L
 /**
  * «Fichar» (spec §3): la lista de quien puede fichar y el teclado del PIN, con el botón «Fichar entrada» o
  * «Fichar salida · desde las 12:03». Al terminar, el mensaje ([EstadoFicharUi.hecho]) se ve unos segundos y
- * [alCerrar] vuelve a donde se estaba. Cuenta sus toques y retiene la sesión de la tablet mientras está abierto.
+ * [alCerrar] vuelve a donde se estaba; con una salida pendiente, se queda hasta «Aceptar». Cuenta sus toques y retiene la sesión de la tablet mientras está abierto.
  */
 @Composable
 fun FicharDialogo(
@@ -43,7 +43,8 @@ fun FicharDialogo(
     alCerrar: () -> Unit,
 ) {
     val cerrar by rememberUpdatedState(alCerrar)
-    if (estado.hecho != null) {
+    // Con una salida pendiente el aviso no se cierra solo: queda hasta «Aceptar».
+    if (estado.hecho != null && estado.salidaPendiente == null) {
         LaunchedEffect(estado.hecho) {
             delay(MENSAJE_FICHAJE_MS)
             cerrar()

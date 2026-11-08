@@ -197,7 +197,27 @@ class FicharDialogoTest {
         }
         compose.onNodeWithText("Entrada fichada a las 12:03 · PACO").assertExists()
         compose.onNodeWithText("Tu salida del 07/11 quedó sin fichar: díselo al encargado").assertExists()
+        // No se cierra solo: queda hasta «Aceptar».
+        compose.mainClock.advanceTimeBy(MENSAJE_FICHAJE_MS + 2_000)
+        compose.waitForIdle()
+        assertEquals(false, cerrado)
+        compose.onNodeWithText("Tu salida del 07/11 quedó sin fichar: díselo al encargado").assertExists()
         compose.onNodeWithText("Aceptar").performClick()
+        assertEquals(true, cerrado)
+    }
+
+    @Test
+    fun `el mensaje sin salida pendiente se cierra solo`() {
+        var cerrado = false
+        compose.setContent {
+            FicharDialogo(
+                EstadoFicharUi(hecho = "Salida fichada a las 18:30 · PACO"),
+                alElegir = {}, alTeclear = {}, alBorrar = {}, alFichar = {}, alCerrar = { cerrado = true },
+            )
+        }
+        compose.onNodeWithText("Salida fichada a las 18:30 · PACO").assertExists()
+        compose.mainClock.advanceTimeBy(MENSAJE_FICHAJE_MS + 2_000)
+        compose.waitForIdle()
         assertEquals(true, cerrado)
     }
 }

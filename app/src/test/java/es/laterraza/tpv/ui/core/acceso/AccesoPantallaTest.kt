@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import es.laterraza.tpv.application.Escenario
@@ -110,8 +111,11 @@ class AccesoPantallaTest {
         compose.onNodeWithText("Entrar").performClick()
         compose.waitForIdle()
         // Sin la entrada fichada sale el aviso, que retiene la sesión como todo diálogo: aquí se sigue sin fichar.
-        compose.onNodeWithText("Seguir sin fichar").performClick()
-        compose.waitForIdle()
+        // Ya fichado o como encargado no sale.
+        if (compose.onAllNodesWithText("Seguir sin fichar").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("Seguir sin fichar").performClick()
+            compose.waitForIdle()
+        }
     }
 
     private fun entrarComoPaco() = entrarComo("Paco", "1234")
