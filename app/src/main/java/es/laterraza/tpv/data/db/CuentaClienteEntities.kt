@@ -1,0 +1,101 @@
+package es.laterraza.tpv.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * La ficha de un cliente «a cuenta» (versión 11). Es persistente: vive de unos
+ * días a otros y no se cierra nunca; su saldo baja al saldar. La baja es lógica
+ * ([active] = 0): la ficha y sus movimientos no se borran nunca.
+ *
+ * [nickname] es el apodo opcional; [createdTs] es el instante del alta y
+ * [createdBy] el empleado que lo dio de alta.
+ */
+@Entity(tableName = "client_accounts")
+data class ClientAccountEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "nickname") val nickname: String?,
+    @ColumnInfo(name = "active") val active: Boolean,
+    @ColumnInfo(name = "created_ts") val createdTs: Long,
+    @ColumnInfo(name = "created_by") val createdBy: String,
+)
+
+/**
+ * Un movimiento de la cuenta de cliente (versión 11): el alta de una deuda
+ * (cobro «a cuenta») o un pago posterior que la liquida. Es inmutable: un error
+ * se corrige con otro movimiento, no editando.
+ *
+ * [type] lleva el `name` de `TipoMovimientoFiado` (`ALTA` o `PAGO`) como texto;
+ * el importe ([amountCents]) es siempre mayor que cero: el signo lo da el tipo,
+ * no el número. [saleId] es nulo en el alta de cliente sin venta, si la hubiese;
+ * con venta para el `ALTA` y el `PAGO` de deuda. [deviceId] es nulo si el
+ * movimiento no lo aporta el dispositivo.
+ */
+@Entity(
+    tableName = "account_movements",
+    foreignKeys = [
+        ForeignKey(
+            entity = ClientAccountEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["client_id"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
+        ForeignKey(
+            entity = SaleEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sale_id"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
+    ],
+    indices = [Index(value = ["client_id"]), Index(value = ["sale_id"])],
+)
+data class AccountMovementEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "client_id") val clientId: String,
+    @ColumnInfo(name = "type") val type: String,
+    @ColumnInfo(name = "amount_cents") val amountCents: Long,
+    @ColumnInfo(name = "sale_id") val saleId: String?,
+    @ColumnInfo(name = "ts") val ts: Long,
+    @ColumnInfo(name = "employee_id") val employeeId: String,
+    @ColumnInfo(name = "device_id") val deviceId: String?,
+)
+
+/** Acceso a las fichas de cliente y a sus movimientos (versión 11). */
+@Dao
+interface CuentaClienteDao {
+    @Query("SELECT * FROM client_accounts ORDER BY active DESC, name")
+    fun observeClientAccounts(): Flow<List<ClientAccountEntity>>
+
+    @Query("SELECT * FROM client_accounts ORDER BY active DESC, name")
+    suspend fun clientAccounts(): List<ClientAccountEntity>
+
+    @Query("SELECT * FROM client_accounts WHERE id = :id")
+    suspend fun clientAccount(id: String): ClientAccountEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertClientAccount(row: ClientAccountEntity)
+
+    @Query("UPDATE client_accounts SET name = :name, nickname = :nickname, active = :active WHERE id = :id")
+    suspend fun updateClientAccount(id: String, name: String, nickname: String?, active: Boolean)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAccountMovement(row: AccountMovementEntity)
+
+    @Query("SELECT * FROM account_movements WHERE client_id = :clientId ORDER BY ts, id")
+    suspend fun accountMovements(clientId: String): List<AccountMovementEntity>
+
+    @Query("SELECT * FROM account_movements WHERE client_id = :clientId ORDER BY ts, id")
+    fun observeAccountMovements(clientId: String): Flow<List<AccountMovementEntity>>
+
+    @Query("SELECT * FROM account_movements WHERE id = :id")
+    suspend fun accountMovement(id: String): AccountMovementEntity?
+}
