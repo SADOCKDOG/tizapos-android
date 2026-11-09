@@ -157,22 +157,29 @@ hechas; la entrega 3 queda en curso, con la prueba en el bar pendiente.
 
 - [x] **Entrega 1, turno y arqueo** (base `version = 9`).
       Plan: [2026-11-05-fase4-caja-1-turno-arqueo](superpowers/plans/2026-11-05-fase4-caja-1-turno-arqueo.md).
+      Especificación: [2026-11-05-fase4-caja-1-turno-arqueo-design](superpowers/specs/2026-11-05-fase4-caja-1-turno-arqueo-design.md).
       Abrir con fondo, movimientos de caja, cierre con recuento ciego y descuadre,
       informes X y Z, jornada de negocio. Probada con la tablet como caja y la
       impresora real: migración 8 → 9 con los tickets intactos, abrir al primer
       cobro, entrada y salida, X, cierre con descuadre, caja de otro día y
       reimpresión del Z
 - [x] **Entrega 2, roles y permisos** (sin cambios de esquema, sigue en `version = 9`).
+      Plan: [2026-11-06-fase4-caja-2-roles-permisos](superpowers/plans/2026-11-06-fase4-caja-2-roles-permisos.md).
       Especificación: [2026-11-06-fase4-caja-2-roles-permisos-design](superpowers/specs/2026-11-06-fase4-caja-2-roles-permisos-design.md).
       «¿Quién eres?» en la tablet con sesión y cierre por inactividad, permisos por
       rol con dos interruptores (cobrar y abrir el cajón sin cobrar), motivos del
       cajón, PIN del encargado cuando falta el permiso y ventas por camarero (X, Z
       y Gestión). Fusionada en PR #23, release en la tablet real 2026-11-08.
-- [x] **Entrega 3, fichaje** (base `version = 10`). Entrada y salida de la jornada,
-      temporales con vigencia, correcciones con motivo, exportación a papel y CSV.
-      Fusionada en PR #24 (6aec8ec) y validada en el bar 2026-11-08/09.
-- [ ] **Entrega 4, fiado** (en curso; plan y spec aprobados 2026-11-09). Cuentas de
-      cliente, cobro «a cuenta» y saldo posterior
+- [x] **Entrega 3, fichaje** (base `version = 10`).
+      Plan: [2026-11-08-fase4-caja-3-fichaje](superpowers/plans/2026-11-08-fase4-caja-3-fichaje.md).
+      Especificación: [2026-11-08-fase4-caja-3-fichaje-design](superpowers/specs/2026-11-08-fase4-caja-3-fichaje-design.md).
+      Entrada y salida de la jornada, temporales con vigencia, correcciones con
+      motivo, exportación a papel y CSV. Fusionada en PR #24 (6aec8ec) y validada
+      en el bar 2026-11-08/09.
+- [ ] **Entrega 4, fiado** (en curso; plan y spec aprobados 2026-11-09).
+      Plan: [2026-11-09-fase4-caja-4-fiado](superpowers/plans/2026-11-09-fase4-caja-4-fiado.md).
+      Especificación: [2026-11-09-fase4-caja-4-fiado-design](superpowers/specs/2026-11-09-fase4-caja-4-fiado-design.md).
+      Cuentas de cliente, cobro «a cuenta» y saldo posterior
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
