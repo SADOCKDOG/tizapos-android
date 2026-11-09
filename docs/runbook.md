@@ -880,6 +880,56 @@ Instalar encima conserva empleados, ventas y Z. Los empleados que ya existen que
 
 ---
 
+## Fiado: cobrar «a cuenta» y saldar el saldo
+
+Desde la fase 4, entrega 4, un cliente del bar puede pagar **«a cuenta»**: su
+consumo queda apuntado como deuda y se cobra más tarde. Especificación:
+[fiado](superpowers/specs/2026-11-09-fase4-caja-4-fiado-design.md).
+
+### Dar de alta a un cliente
+
+1. En **Gestión › Clientes › Añadir cliente**: escribe el **nombre** (obligatorio)
+   y, si quieres, un **apodo** (opcional, por ejemplo «El del coche»).
+2. No se puede repetir un nombre, aunque la ficha esté dada de baja.
+3. El alta queda en el Registro («Cliente dado de alta»).
+
+### Cobrar «a cuenta»
+
+1. En el cobro de la cuenta (mesa o barra), elige **A cuenta** junto a efectivo,
+   tarjeta y mixto, y **elige el cliente** de la lista de clientes activos.
+2. Si no hay ningún cliente dado de alta, la tablet avisa que hay que darlo de
+   alta en **Gestión › Clientes** y no cobra. Un cliente dado de baja tampoco
+   puede recibir cobros «a cuenta» nuevos.
+3. Al confirmar se cierra la cuenta como al cobrar, sale el ticket con la línea
+   **«A cuenta»** y el nombre del cliente, y **el cajón no se abre**. Necesita
+   turno abierto y el permiso **COBRAR** (con el PIN del encargado si el camarero
+   no lo tiene, igual que en efectivo).
+4. En el cierre, «A cuenta» **no suma** en efectivo ni en tarjeta; sale en el Z
+   en «Por forma de pago». En el Registro queda «Cobro a cuenta».
+
+### Saldar el saldo
+
+El saldo se salda desde **Gestión › Clientes** (o desde la Sala si el saldo es
+mayor que cero):
+
+1. Toca **Ver ficha** en la fila del cliente: se ve el **saldo pendiente** y la
+   lista de movimientos (fecha, tipo, importe, venta vinculada y empleado).
+2. Toca **Saldar** y escribe el **importe** que se salda, o toca **Todo** para el
+   saldo entero; los parciales dejan el resto pendiente.
+3. Elige **Efectivo** o **Tarjeta**. Con efectivo escribe lo que **entrega** el
+   cliente: la tablet calcula el **cambio** y **abre el cajón**. Con tarjeta no
+   pide nada.
+4. Al confirmar se genera una **venta normal** por el importe saldado (con su
+   número, su ticket y su registro fiscal) y se apunta el pago. Las ventas
+   anteriores no se tocan. En el Registro queda «Pago del fiado».
+5. Un pago **mayor que el saldo se rechaza**: no se regala ni genera saldo a
+   favor. Un cliente dado de baja **sí puede saldar** su saldo.
+
+> **Aviso para probar:** saldar en efectivo **abre el cajón** de verdad y genera
+> un ticket. Avisa antes.
+
+---
+
 ## Contacto
 
 | Situación | Dónde |

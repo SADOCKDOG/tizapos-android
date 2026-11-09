@@ -9,11 +9,15 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.QuienCambiable
 import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.application.cuenta.CobrarACuenta
+import es.laterraza.tpv.application.cuenta.ConsultarClientes
+import es.laterraza.tpv.application.FakeCuentasCliente
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.caja.CasosDeCaja
+import es.laterraza.tpv.ui.core.cuenta.CobroACuentaViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -43,6 +47,13 @@ class CobroPantallaTest {
         runBlocking { it.abrirCaja(); it.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "0") }
     }
     private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
+    private val fichas = FakeCuentasCliente()
+    private val aCuenta by lazy {
+        CobroACuentaViewModel(
+            ConsultarClientes(fichas),
+            CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, e.auditoria),
+        )
+    }
     private var cobrada: String? = null
 
     private fun pantalla() {
@@ -52,7 +63,7 @@ class CobroPantallaTest {
             e.enviar(c.id, c.version).id
         }
         val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno))
-        compose.setContent { CobroPantalla(vm, caja, cuentaId, alVolver = {}, alCobrado = { cobrada = it }) }
+        compose.setContent { CobroPantalla(vm, caja, aCuenta, cuentaId, alVolver = {}, alCobrado = { cobrada = it }) }
         compose.waitForIdle()
     }
 

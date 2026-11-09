@@ -11,6 +11,7 @@ import es.laterraza.tpv.data.db.MIGRACION_4_5
 import es.laterraza.tpv.data.db.MIGRACION_5_6
 import es.laterraza.tpv.data.db.MIGRACION_6_7
 import es.laterraza.tpv.data.db.MIGRACION_7_8
+import es.laterraza.tpv.data.db.MIGRACION_10_11
 import es.laterraza.tpv.data.db.MIGRACION_8_9
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.migracion9a10
@@ -421,5 +422,35 @@ class MigracionTest {
     @Test
     fun `de la 9 a la 10 con un ajuste ilegible usa las 06 00`() {
         assertEquals("2026-11-09", desdeTrasMigrar(alas(2026, 11, 9, 6, 0), "las seis"))
+    }
+
+    @Test
+    fun `de la 10 a la 11 crea las cuentas de cliente vacías y conserva empleados y ventas`() {
+        ayudante.createDatabase(nombre, 10).apply {
+            execSQL(
+                "INSERT INTO employees (id, name, role, pin_hash, is_active, valid_from, valid_to) VALUES " +
+                    "('emp-encargado', 'Encargado', 'ENCARGADO', NULL, 1, '2026-11-08', NULL), ('emp-paco', 'Paco', 'CAMARERO', 'hash', 1, '2026-11-08', NULL)",
+            )
+            execSQL(
+                "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, employee_id, device_id, shift_id, fiscal_record_id, sync_state, issuer_id) " +
+                    "VALUES ('venta','T-1',2000,'cobrada','serie',1,1636,164,1800,'EMITIDA','emp-paco','d',NULL,NULL,'PENDIENTE',NULL)",
+            )
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 11, true, MIGRACION_10_11)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(
+            listOf(
+                "emp-encargado:Encargado:ENCARGADO:2026-11-08:NULL",
+                "emp-paco:Paco:CAMARERO:2026-11-08:NULL",
+            ),
+            texto("SELECT id || ':' || name || ':' || role || ':' || valid_from || ':' || COALESCE(valid_to, 'NULL') FROM employees ORDER BY id"),
+        )
+        assertEquals(listOf("venta:T-1:1800:emp-paco"), texto("SELECT id || ':' || ticket_number || ':' || total_cents || ':' || employee_id FROM sales"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM client_accounts"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM account_movements"))
+        db.close()
     }
 }

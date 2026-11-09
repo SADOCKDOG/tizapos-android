@@ -269,3 +269,26 @@ fun migracion9a10(ahora: () -> Long, zona: () -> ZoneId): Migration = object : M
 
 /** La de la app: la hora del sistema y su zona en el momento de migrar. */
 val MIGRACION_9_10: Migration = migracion9a10(System::currentTimeMillis, ZoneId::systemDefault)
+
+/**
+ * Fiado (fase 4, entrega 4): las fichas de clientes «a cuenta» y sus movimientos, las dos vacías. No borra nada:
+ * empleados, ventas y fichajes quedan como estaban. Cada CREATE y los índices son copia del `createSql` de
+ * `schemas/.../11.json`.
+ */
+val MIGRACION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `client_accounts` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `nickname` TEXT, " +
+                "`active` INTEGER NOT NULL, `created_ts` INTEGER NOT NULL, `created_by` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `account_movements` (`id` TEXT NOT NULL, `client_id` TEXT NOT NULL, `type` TEXT NOT NULL, " +
+                "`amount_cents` INTEGER NOT NULL, `sale_id` TEXT, `ts` INTEGER NOT NULL, `employee_id` TEXT NOT NULL, " +
+                "`device_id` TEXT, PRIMARY KEY(`id`), " +
+                "FOREIGN KEY(`client_id`) REFERENCES `client_accounts`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , " +
+                "FOREIGN KEY(`sale_id`) REFERENCES `sales`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_account_movements_client_id` ON `account_movements` (`client_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_account_movements_sale_id` ON `account_movements` (`sale_id`)")
+    }
+}

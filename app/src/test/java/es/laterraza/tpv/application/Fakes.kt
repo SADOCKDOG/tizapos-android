@@ -39,7 +39,15 @@ import es.laterraza.tpv.application.cuenta.EditorCuenta
 import es.laterraza.tpv.application.cuenta.EnviarComanda
 import es.laterraza.tpv.application.cuenta.EnviarDesdeComandera
 import es.laterraza.tpv.application.cuenta.Invitar
+import es.laterraza.tpv.application.cuenta.AltaCliente
+import es.laterraza.tpv.application.cuenta.BajaCliente
+import es.laterraza.tpv.application.cuenta.ConsultarClientes
+import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
 import es.laterraza.tpv.application.cuenta.MarcarServida
+import es.laterraza.tpv.application.cuenta.RecuperarCliente
+import es.laterraza.tpv.application.cuenta.SaldarCliente
+import es.laterraza.tpv.domain.cuenta.CuentaCliente
+import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.application.cuenta.MarcharPase
 import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.MarcarAgotado
@@ -351,6 +359,40 @@ class FakeCodificador : CodificadorImpresion {
         documentos += documento
         this.columnas = columnas
         return byteArrayOf(1, 2, 3)
+    }
+}
+
+/** Cuentas de cliente en memoria, el mismo contrato que Room (ver `ClientesTest`). */
+class FakeCuentasCliente : CuentasClienteRepository {
+    private val fichas = MutableStateFlow<List<CuentaCliente>>(emptyList())
+    private val movs = MutableStateFlow<List<MovimientoFiado>>(emptyList())
+
+    /** Los movimientos guardados, tal cual se insertaron. */
+    val guardados: List<MovimientoFiado> get() = movs.value
+
+    override fun observar() = fichas
+    override suspend fun todos() = fichas.value
+    override suspend fun cliente(id: String) = fichas.value.firstOrNull { it.id == id }
+
+    override suspend fun insertar(cliente: CuentaCliente, creadoTs: Long, creadoPor: String) {
+        fichas.value = fichas.value + cliente
+    }
+
+    override suspend fun actualizar(cliente: CuentaCliente) {
+        fichas.value = fichas.value.map { if (it.id == cliente.id) cliente else it }
+    }
+
+    override suspend fun insertarMovimiento(movimiento: MovimientoFiado) {
+        movs.value = movs.value + movimiento
+    }
+
+    override suspend fun movimientos(clienteId: String) = movs.value.filter { it.clienteId == clienteId }
+
+    override fun observarMovimientos(clienteId: String) = movs.map { l -> l.filter { it.clienteId == clienteId } }
+
+    /** Baja lógica, para las pruebas: no borra la ficha. */
+    fun darDeBaja(id: String) {
+        fichas.value = fichas.value.map { if (it.id == id) it.copy(activa = false) else it }
     }
 }
 
@@ -733,6 +775,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val emparejamientos = Emparejamientos()
     val sesionesLan = SesionesLan()
     val tramos = FakeTramos()
+    val clientes = FakeCuentasCliente()
     val jornada = JornadaDeNegocio(ajustes, reloj, zona)
     val trabajos = FakeTrabajos()
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
@@ -785,6 +828,11 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val reimprimirFallido = ReimprimirFallido(tx, trabajos, sinImprimir, reloj)
     val impresion = FakePrinterPort()
     val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
+    val altaCliente = AltaCliente(tx, clientes, auditoria, reloj, ids, quien)
+    val consultarClientes = ConsultarClientes(clientes)
+    val saldarCliente = SaldarCliente(tx, clientes, ventas, emisores, trabajos, impresoras, ajustes, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
+    val bajaCliente = BajaCliente(tx, clientes)
+    val recuperarCliente = RecuperarCliente(tx, clientes)
     val codificador = FakeCodificador()
     val personal = CasosPersonal(
         ConsultarEmpleados(empleados, jornada),

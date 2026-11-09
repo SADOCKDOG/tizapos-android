@@ -78,6 +78,9 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         ZReportEntity::class,
         // Fichaje (versión 10)
         WorkPeriodEntity::class,
+        // Fiado (versión 11)
+        ClientAccountEntity::class,
+        AccountMovementEntity::class,
     ],
     // Versión 4: la cuenta guarda el nombre de su mesa (ver `MIGRACION_3_4`).
     // Versión 5: datos del bar en `issuer_versions` y emisor de cada venta (ver `MIGRACION_4_5`).
@@ -86,8 +89,9 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
     // Versión 8: comanderas emparejadas en `devices` (ver `MIGRACION_7_8`).
     // Versión 9: turno y arqueo; movimientos, recuento y Z de la caja (ver `MIGRACION_8_9`).
     // Versión 10: vigencia de los empleados y tramos de trabajo en `work_periods` (ver `MIGRACION_9_10`).
+    // Versión 11: cuentas de cliente y sus movimientos del fiado (ver `MIGRACION_10_11`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -103,6 +107,7 @@ abstract class PosDatabase : RoomDatabase() {
     abstract fun printers(): PrinterDao
     abstract fun printJobs(): PrintJobDao
     abstract fun personal(): PersonalDao
+    abstract fun cuentasCliente(): CuentaClienteDao
 
     companion object {
         const val NOMBRE_BASE = "terraza.db"
@@ -141,7 +146,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // motivo del comentario de esta clase. La diferencia es que
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11)
                     .build()
                     .also { instancia = it }
             }

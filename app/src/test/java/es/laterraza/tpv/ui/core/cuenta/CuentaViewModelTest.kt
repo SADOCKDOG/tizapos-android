@@ -1,6 +1,25 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import android.app.Application
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import es.laterraza.tpv.application.QuienCambiable
+import es.laterraza.tpv.application.cuenta.AltaCliente
+import es.laterraza.tpv.application.cuenta.CobrarACuenta
+import es.laterraza.tpv.application.cuenta.ConsultarClientes
+import es.laterraza.tpv.application.FakeCuentasCliente
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.ui.core.ReglaActividadCompose
+import es.laterraza.tpv.ui.core.caja.CajaViewModel
+import es.laterraza.tpv.ui.core.caja.CasosDeCaja
+import es.laterraza.tpv.ui.core.cobro.CobroPantalla
+import es.laterraza.tpv.ui.core.cobro.CobroViewModel
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlinx.coroutines.runBlocking
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.pantalla.CasosCuenta
@@ -613,5 +632,102 @@ class CuentaViewModelTest {
     @Test
     fun `en la tablet la conexión es siempre conectado`() {
         assertEquals(EstadoConexion.CONECTADO, puertoLocal.conexion.value)
+    }
+}
+
+/** El diálogo de «A cuenta» de la pantalla de cobro (spec §4 de fiado), con Robolectric y Compose. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp")
+class CobroACuentaPantallaTest {
+
+    @get:Rule(order = 0)
+    val main = ReglaMain()
+
+    @get:Rule(order = 1)
+    val actividad = ReglaActividadCompose()
+
+    @get:Rule(order = 2)
+    val compose = createComposeRule()
+
+    /** Los casos de fiado cableados con fakes en memoria, como en [es.laterraza.tpv.application.cuenta.ClientesTest]. */
+    private inner class Mundo(conCaja: Boolean = true) {
+        val quien = QuienCambiable()
+        val e = Escenario(quien = quien).also { if (conCaja) runBlocking { it.abrirCaja() } }
+        val fichas = FakeCuentasCliente()
+        val alta = AltaCliente(e.tx, fichas, e.auditoria, e.reloj, e.ids, quien)
+        val vm = CobroViewModel(e.cuentas, e.cobrar)
+        val aCuenta = CobroACuentaViewModel(
+            ConsultarClientes(fichas),
+            CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria),
+        )
+        var cobrada: String? = null
+
+        /** Una mesa con una caña enviada, lista para cobrar (I1, con la caja como diga [conCaja]). */
+        fun pantalla() {
+            val cuentaId = runBlocking {
+                var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+                c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+                e.enviar(c.id, c.version).id
+            }
+            val caja = CajaViewModel(
+                CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno),
+            )
+            compose.setContent { CobroPantalla(vm, caja, aCuenta, cuentaId, alVolver = {}, alCobrado = { cobrada = it }) }
+            compose.waitForIdle()
+        }
+    }
+
+    @Test
+    fun `sin clientes activos avisa que hay que dar de alta y no cobra`() {
+        val m = Mundo()
+        m.pantalla()
+        compose.onNodeWithText("A cuenta").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Primero hay que dar de alta un cliente en Gestión").assertIsDisplayed()
+        compose.onNodeWithText("Cobrar a cuenta").assertIsNotEnabled()
+        assertNull(m.cobrada)
+        assertTrue(m.e.ventas.ventas.isEmpty())
+        assertTrue(m.fichas.guardados.isEmpty())
+    }
+
+    @Test
+    fun `con cliente activo confirma, cobra a cuenta y cierra`() {
+        val m = Mundo()
+        runBlocking { m.alta("Paco") }
+        m.pantalla()
+        compose.onNodeWithText("A cuenta").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Paco · saldo 0,00 €").assertIsDisplayed()
+        compose.onNodeWithText("Paco · saldo 0,00 €").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cobrar a cuenta").performClick()
+        compose.waitForIdle()
+
+        assert(m.cobrada != null) { "debió cobrar" }
+        val venta = m.e.ventas.ventas.getValue(m.cobrada!!)
+        assertEquals(MetodoPago.A_CUENTA, venta.pago.metodo)
+        assertEquals(Cents.of(1, 50), venta.total)
+        assertEquals(EstadoCuenta.COBRADA, runBlocking { m.e.cuenta(venta.cuentaId) }.estado)
+        assertEquals(Cents.of(1, 50), m.fichas.guardados.single().importe)
+        // El diálogo se cierra con el cobro.
+        compose.onNodeWithText("Paco · saldo 1,50 €").assertDoesNotExist()
+    }
+
+    @Test
+    fun `sin turno el error del dominio queda en el diálogo y no cobra`() {
+        val m = Mundo(conCaja = false)
+        runBlocking { m.alta("Paco") }
+        m.pantalla()
+        compose.onNodeWithText("A cuenta").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Paco · saldo 0,00 €").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cobrar a cuenta").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("La caja está cerrada: ábrela para cobrar").assertIsDisplayed()
+        assertNull(m.cobrada)
+        assertTrue(m.e.ventas.ventas.isEmpty())
     }
 }

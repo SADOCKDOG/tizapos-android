@@ -89,6 +89,41 @@ No genera registro fiscal. Su validez está pendiente del asesor (decisión abie
 **El paso 4 es una sola transacción.** Una cuenta cerrada sin venta, o una venta
 con la cuenta aún abierta, es un descuadre que alguien tiene que corregir a mano.
 
+### Cobrar «a cuenta» (fiado)
+
+- En el cobro de la cuenta (mesa o barra), **A cuenta** es un método más junto a
+  efectivo, tarjeta y mixto. Antes de confirmar hay que **elegir el cliente** de la
+  lista de clientes activos de Gestión; si no hay ninguno, se avisa que hay que
+  darlo de alta en **Gestión › Clientes** y no se cobra.
+- Al confirmar, en **una sola transacción**: se inserta la venta con el método
+  «A cuenta» (con su número de la serie `T` y su fila en la outbox, como el resto),
+  se cierra la cuenta de mesa, se crea el movimiento **ALTA** de la deuda del
+  cliente y se hace cola el ticket. Si algo falla, no queda venta sin cuenta
+  cerrada ni número gastado.
+- El ticket lleva la línea **«A cuenta»** con el nombre del cliente y **no** lleva
+  «Entregado» ni «Cambio». **No abre el cajón**.
+- Necesita **turno abierto** y el permiso **COBRAR** (con el PIN del encargado si
+  el camarero no lo tiene, igual que en efectivo).
+- **Gestión › Clientes** (solo el encargado): alta con nombre y, opcionalmente, un
+  apodo; baja lógica que no borra nada (un cliente de baja no puede recibir cobros
+  «a cuenta» nuevos, pero sí saldar su saldo y consultar su historial); la lista
+  con el saldo y el último movimiento de cada uno, y la ficha con el saldo y la
+  lista de movimientos (fecha, tipo, importe, venta vinculada y empleado).
+- **Saldar el saldo** desde la ficha del cliente: el importe que se salda (con
+  atajo **«Todo»**, parciales personalizados) y el método (**efectivo** o
+  **tarjeta**). La liquidación **genera una venta normal** (con su número, su
+  ticket y su registro fiscal) por el importe saldado y un movimiento **PAGO**
+  vinculado a ella; las ventas anteriores no se tocan. En efectivo pide el importe
+  entregado, calcula el cambio y abre el cajón; con tarjeta no pide nada.
+- Un pago **mayor que el saldo se rechaza** (no se regala ni genera saldo a
+  favor); un saldo **negativo no puede existir**. Al saldar todo, el saldo queda a
+  cero y el cliente deja de listar como deudor.
+- En el cierre, «A cuenta» **no suma** en efectivo ni en tarjeta; sale en el Z en
+  «Por forma de pago». Las ventas de liquidación sí suman en su método (efectivo
+  o tarjeta) del turno en que se cobra.
+- Todo queda en el Registro: el alta del cliente, cada cobro «a cuenta» (con
+  ticket, cuenta y cliente) y cada pago del saldo.
+
 ### Tarjeta
 
 - Antes de llamar al datáfono se guarda el intento en `card_payment_attempts`.
@@ -265,6 +300,8 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
 - **Permisos**: PIN del encargado, los interruptores de los camareros (marcar agotado, cobrar, abrir
   el cajón sin cobrar) y el tiempo sin uso de la tablet.
 - **Ventas por camarero**: tickets e importe por quien abrió la cuenta, por día o por rango.
+- **Clientes**: los clientes «a cuenta», con su saldo y sus movimientos; alta, baja
+  lógica y saldar el saldo (ver [Cobrar «a cuenta»](#cobrar--a-cuenta-fiado)).
 - Las pestañas de Gestión se desplazan hacia los lados cuando no caben en la pantalla.
 - Proveedor de cobro con tarjeta (Comercia, SumUp de pruebas o solo manual).
 - Estado de la nube y de la cola de sincronización.
