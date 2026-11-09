@@ -219,6 +219,9 @@ object TipoEvento {
 
     /** Un cobro que necesitó el PIN del encargado (interruptor «Los camareros pueden cobrar» apagado). */
     const val COBRO_AUTORIZADO = "CHARGE_AUTHORIZED"
+    const val CLIENTE_DADO_DE_ALTA = "CLIENTE_DADO_DE_ALTA"
+    const val COBRO_A_CUENTA = "COBRO_A_CUENTA"
+    const val PAGO_FIADO = "PAGO_FIADO"
 }
 
 object TipoEntidad {
@@ -238,6 +241,7 @@ object TipoEntidad {
     const val CAJON = "cash_drawer"
     const val VENTA = "sale"
     const val EMPLEADO = "employee"
+    const val CLIENTE = "client"
     const val DISPOSITIVO = "device"
     const val TURNO = "cash_shift"
     const val TRAMO = "work_period"
