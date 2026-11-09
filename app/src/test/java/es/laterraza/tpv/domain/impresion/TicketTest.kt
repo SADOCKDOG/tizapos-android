@@ -7,6 +7,8 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.emisor.SIN_DATOS_FISCALES
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -156,5 +158,18 @@ class TicketTest {
     @Test
     fun `el ticket termina cortando`() = runTest {
         assertEquals(Bloque.Corte, maquetaTicket(cobrarUnaCana(), emisor, zona, 48).bloques.last())
+    }
+
+    @Test
+    fun `el ticket a cuenta lleva A cuenta y el nombre del cliente, sin entregado ni cambio`() = runTest {
+        val venta = cobrarUnaCana().copy(
+            pago = Pago(MetodoPago.A_CUENTA, Cents(150), Cents(500), Cents(350)),
+            clienteNombre = "Pepe",
+        )
+        val t = maquetaTicket(venta, emisor, zona, 48).lineas(48)
+        assertTrue(t.contains(fila("A cuenta", "Pepe", 48)))
+        assertFalse(t.any { it.contains("Entregado") })
+        assertFalse(t.any { it.contains("Cambio") })
+        assertCabe(t)
     }
 }

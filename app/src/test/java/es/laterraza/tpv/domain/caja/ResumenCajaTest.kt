@@ -101,6 +101,18 @@ class ResumenCajaTest {
         assertEquals(listOf("Efectivo", "Tarjeta"), r.porPago.map { it.nombre })
     }
 
+    @Test fun `a cuenta sale en por pago y no entra en el arqueo`() {
+        val cuenta = venta(7, "c1", 7000, listOf(linea("l10", "cana", 1000)))
+            .let { it.copy(pago = Pago(MetodoPago.A_CUENTA, Cents(1000), null, null)) }
+        val r = resumen(listOf(cuenta, v1), emptyList())
+        assertEquals(
+            listOf(LineaResumen("Efectivo", 1, Cents(2000)), LineaResumen("A cuenta", 1, Cents(1000))),
+            r.porPago,
+        )
+        assertEquals(Cents(2000), r.arqueo.ventasEfectivo)
+        assertEquals(Cents(3000), r.total)
+    }
+
     @Test fun `sin ventas todo son ceros y tickets nulos`() {
         val r = resumen(emptyList(), emptyList())
         assertEquals(0, r.numeroTickets)

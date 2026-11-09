@@ -5,6 +5,7 @@ import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.emisor.cabeceraTicket
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.DesgloseIva
+import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.domain.venta.desgloseIva
 import java.time.Instant
@@ -41,8 +42,13 @@ fun maquetaTicket(venta: Venta, emisor: Emisor?, zona: ZoneId, columnas: Int, co
     venta.lineas.forEach { b += filaProducto(it.cantidad, it.nombre, it.nombreFormato, it.esInvitacion, it.importe, columnas) }
     pie(b, venta.total, venta.desglose, columnas)
     b += Bloque.Raya
-    venta.pago.entregado?.let { b += Bloque.Texto(fila("Entregado", it.format(), columnas)) }
-    venta.pago.cambio?.let { b += Bloque.Texto(fila("Cambio", it.format(), columnas)) }
+    if (venta.pago.metodo == MetodoPago.A_CUENTA) {
+        // «A cuenta» no lleva entregado ni cambio, aunque los trajera: se cobra después.
+        b += Bloque.Texto(fila("A cuenta", venta.clienteNombre.orEmpty(), columnas))
+    } else {
+        venta.pago.entregado?.let { b += Bloque.Texto(fila("Entregado", it.format(), columnas)) }
+        venta.pago.cambio?.let { b += Bloque.Texto(fila("Cambio", it.format(), columnas)) }
+    }
     if (venta.superaLimiteSimplificada) {
         b += Bloque.Salto
         b += Bloque.Texto(AVISO_LIMITE_PAPEL)

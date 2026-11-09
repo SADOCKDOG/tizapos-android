@@ -181,7 +181,7 @@ class CobrarACuenta @Inject constructor(
         val pago = Pago(MetodoPago.A_CUENTA, cuenta.total(), null, null)
         val numero = ventas.siguienteNumero(SERIE_TICKETS)
         val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
-            .copy(emisorId = emisores.vigente()?.id, turnoId = turno.id)
+            .copy(emisorId = emisores.vigente()?.id, turnoId = turno.id, clienteNombre = cliente.nombre)
         ventas.registrar(venta)
         clientes.insertarMovimiento(
             MovimientoFiado(

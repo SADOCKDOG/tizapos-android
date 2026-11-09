@@ -58,6 +58,8 @@ data class Venta(
     val emisorId: String? = null,
     /** Turno de caja en que se cobró; null en las ventas anteriores a la caja. */
     val turnoId: String? = null,
+    /** Nombre del cliente en una venta «a cuenta», tal como constaba al cobrar; null en el resto. */
+    val clienteNombre: String? = null,
 ) {
     val ticket: String get() = numeroDeTicket(serieId, numero)
     val total: Cents get() = lineas.fold(Cents.ZERO) { acc, l -> acc + l.importe }
