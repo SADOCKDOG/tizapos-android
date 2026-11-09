@@ -117,4 +117,10 @@ fun casosGestion(
     anularTramo = e.anularTramo,
     anadirTramo = e.anadirTramo,
     exportarFichajes = e.exportarFichajes,
+    altaCliente = e.altaCliente,
+    consultarClientes = e.consultarClientes,
+    saldarCliente = e.saldarCliente,
+    bajaCliente = e.bajaCliente,
+    recuperarCliente = e.recuperarCliente,
+    cuentasCliente = e.clientes,
 )

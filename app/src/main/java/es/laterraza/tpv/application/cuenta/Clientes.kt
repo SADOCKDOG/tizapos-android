@@ -112,6 +112,39 @@ class AltaCliente @Inject constructor(
     }
 }
 
+/**
+ * Da de baja una ficha de cliente (baja lógica): la ficha y sus movimientos no se
+ * borran, y ya no puede recibir cobros «a cuenta» nuevos, pero sí puede saldar
+ * su saldo y consultar su historial. No deja evento en el Registro: el alta, el
+ * cobro «a cuenta» y cada pago del saldo sí quedan.
+ */
+class BajaCliente @Inject constructor(
+    private val tx: Transaccion,
+    private val clientes: CuentasClienteRepository,
+) {
+    suspend operator fun invoke(clienteId: String) {
+        tx.ejecutar {
+            val cliente = clientes.cliente(clienteId)
+                ?: throw ErrorCuenta.NoEncontrado("el cliente $clienteId")
+            clientes.actualizar(cliente.copy(activa = false))
+        }
+    }
+}
+
+/** Recupera una ficha dada de baja: vuelve a poder recibir cobros «a cuenta». */
+class RecuperarCliente @Inject constructor(
+    private val tx: Transaccion,
+    private val clientes: CuentasClienteRepository,
+) {
+    suspend operator fun invoke(clienteId: String) {
+        tx.ejecutar {
+            val cliente = clientes.cliente(clienteId)
+                ?: throw ErrorCuenta.NoEncontrado("el cliente $clienteId")
+            clientes.actualizar(cliente.copy(activa = true))
+        }
+    }
+}
+
 /** Una ficha de cliente con su saldo pendiente (ya calculado). */
 data class ClienteConSaldo(val cliente: CuentaCliente, val saldo: Cents)
 

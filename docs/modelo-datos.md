@@ -429,6 +429,49 @@ work_periods      Tramos de trabajo, como versiones
   cubre la conservación de 4 años. La referencia legal hay que comprobarla en el BOE
   (anotado en el runbook).
 
+## Fiado (versión 11 de la base)
+
+Añadido el 2026-11-09 ([especificación](superpowers/specs/2026-11-09-fase4-caja-4-fiado-design.md)).
+La base pasa a `version = 11` con `MIGRACION_10_11`, que no borra nada y se prueba
+en `MigracionTest`. Su esquema exportado es `app/schemas/.../11.json`.
+
+```
+client_accounts     La ficha del cliente «a cuenta»
+  id (PK) · name · nickname (opcional) · active (0/1)
+  · created_ts (instante del alta) · created_by (empleado que lo dio de alta)
+
+account_movements   Los movimientos de la cuenta de cliente
+  id (PK) · client_id FK → client_accounts · type (ALTA | PAGO)
+  · amount_cents (siempre > 0) · sale_id FK → sales (nulo en el alta sin venta,
+    con venta para el ALTA y el PAGO de deuda) · ts
+  · employee_id · device_id
+  índices por client_id y por sale_id
+```
+
+- **La cuenta de cliente no es la `Cuenta` de mesa del día.** Es una ficha
+  persistente que vive de unos días a otros y no se cierra nunca: su saldo baja al
+  saldar. La **baja es lógica** (`active = 0`): la ficha y sus movimientos no se
+  borran nunca, y un cliente de baja no puede recibir cobros «a cuenta» nuevos,
+  pero sí saldar su saldo y consultar su historial.
+- **El saldo no se guarda:** se calcula de los movimientos (suma de altas menos
+  pagos), como el esperado del turno. Un pago mayor que el saldo pendiente se
+  rechaza: no se regala ni genera saldo a favor, y un saldo negativo no puede
+  existir (el dominio lo impide por construcción).
+- **Los movimientos son inalterables:** un error se corrige con otro movimiento,
+  no editando uno antiguo. Las claves foráneas son `NO ACTION`.
+- **Cobrar «a cuenta»** crea la venta con `MetodoPago.A_CUENTA` y el movimiento
+  **ALTA** vinculado a ella, en la misma transacción que cierra la cuenta de
+  mesa; **saldar** crea una venta normal (efectivo o tarjeta) y el movimiento
+  **PAGO** vinculado a ella. Las ventas anteriores no se tocan.
+- **En el Z:** «A cuenta» sale en «Por forma de pago» con su importe, como ya lo
+  hace `ResumenCaja`. **No tiene columna en la foto del cierre**: no suma en
+  efectivo ni en tarjeta del recuento. Las ventas de liquidación sí suman en su
+  método (efectivo o tarjeta) del turno en que se cobra.
+- **Registro:** el alta del cliente (`CLIENTE_DADO_DE_ALTA`, con nombre y apodo),
+  cada cobro «a cuenta» (`COBRO_A_CUENTA`, con ticket, cuenta y cliente) y cada
+  pago del saldo (`PAGO_FIADO`, con ticket, importe y método), con el actor y,
+  si hubo autorización del encargado, quién autorizó.
+
 ## Decisiones estructurales
 
 ### 1. `sale_lines` en vez de un JSON

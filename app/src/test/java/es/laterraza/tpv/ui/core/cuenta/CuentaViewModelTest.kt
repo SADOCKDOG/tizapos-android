@@ -10,7 +10,7 @@ import es.laterraza.tpv.application.QuienCambiable
 import es.laterraza.tpv.application.cuenta.AltaCliente
 import es.laterraza.tpv.application.cuenta.CobrarACuenta
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
-import es.laterraza.tpv.application.cuenta.FakeCuentasCliente
+import es.laterraza.tpv.application.FakeCuentasCliente
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.caja.CajaViewModel

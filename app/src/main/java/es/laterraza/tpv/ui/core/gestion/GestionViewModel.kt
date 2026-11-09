@@ -60,6 +60,12 @@ import es.laterraza.tpv.application.personal.MARGEN_RELOJ_MS
 import es.laterraza.tpv.application.gestion.OrdenarZona
 import es.laterraza.tpv.application.gestion.RecuperarMesa
 import es.laterraza.tpv.application.gestion.RecuperarZona
+import es.laterraza.tpv.application.cuenta.AltaCliente
+import es.laterraza.tpv.application.cuenta.BajaCliente
+import es.laterraza.tpv.application.cuenta.ConsultarClientes
+import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
+import es.laterraza.tpv.application.cuenta.RecuperarCliente
+import es.laterraza.tpv.application.cuenta.SaldarCliente
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.impresion.BajaImpresora
 import es.laterraza.tpv.application.impresion.ConsultarImpresoras
@@ -149,6 +155,12 @@ class CasosGestion @Inject constructor(
     val anularTramo: AnularTramo,
     val anadirTramo: AnadirTramo,
     val exportarFichajes: ExportarFichajes,
+    val altaCliente: AltaCliente,
+    val consultarClientes: ConsultarClientes,
+    val saldarCliente: SaldarCliente,
+    val bajaCliente: BajaCliente,
+    val recuperarCliente: RecuperarCliente,
+    val cuentasCliente: CuentasClienteRepository,
 )
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }

@@ -73,6 +73,7 @@ import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import es.laterraza.tpv.ui.core.gestion.CajaGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.VentasCamareroViewModel
 import es.laterraza.tpv.ui.core.gestion.FichajesViewModel
+import es.laterraza.tpv.ui.core.gestion.ClientesViewModel
 import es.laterraza.tpv.ui.core.gestion.CalendarioViewModel
 import es.laterraza.tpv.ui.core.gestion.CartaGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.DispositivosGestionViewModel
@@ -301,6 +302,7 @@ class MainActivity : ComponentActivity() {
         val cajaGestion = remember { vistaModelo { CajaGestionViewModel(casos.gestion) } }
         val ventasCamarero = remember { vistaModelo { VentasCamareroViewModel(casos.gestion) } }
         val fichajes = remember { vistaModelo { FichajesViewModel(casos.gestion) } }
+        val clientes = remember { vistaModelo { ClientesViewModel(casos.gestion) } }
         val acceso = remember {
             vistaModelo {
                 AccesoViewModel(
@@ -368,7 +370,7 @@ class MainActivity : ComponentActivity() {
                     alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
                     reimprimirCierres = permisos.ofrece(Permiso.REIMPRIMIR_Z),
                 )
-                is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
+                is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, clientes, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
                 is Destino.Cuenta -> CuentaPantalla(
                     vm = cuenta,
                     impresion = impresion,

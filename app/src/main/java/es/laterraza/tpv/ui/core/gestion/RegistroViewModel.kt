@@ -104,6 +104,9 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.TRAMO_ANADIDO -> "Fichaje añadido"
     TipoEvento.EMPLEADO_VIGENCIA -> "Vigencia cambiada"
     TipoEvento.FICHAJES_EXPORTADOS -> "Fichajes exportados"
+    TipoEvento.CLIENTE_DADO_DE_ALTA -> "Cliente dado de alta"
+    TipoEvento.COBRO_A_CUENTA -> "Cobro a cuenta"
+    TipoEvento.PAGO_FIADO -> "Pago del fiado"
     else -> tipo
 }
 
@@ -252,6 +255,22 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             }
             TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO -> {
                 d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }
+            }
+            // El alta ya trae el nombre en «sobre»; los cobros, el ticket y el importe.
+            TipoEvento.COBRO_A_CUENTA -> {
+                sobre = d["ticket"]
+                despues = euros(d["importe"])
+            }
+            TipoEvento.PAGO_FIADO -> {
+                sobre = d["ticket"]
+                despues = listOfNotNull(
+                    euros(d["importe"]),
+                    when (d["metodo"]) {
+                        "EFECTIVO" -> "Efectivo"
+                        "TARJETA" -> "Tarjeta"
+                        else -> null
+                    },
+                ).joinToString(" · ").ifEmpty { null }
             }
         }
         return LineaRegistro(hora(ev.ts), quien, queEs(ev.tipo), sobre, antes, despues)

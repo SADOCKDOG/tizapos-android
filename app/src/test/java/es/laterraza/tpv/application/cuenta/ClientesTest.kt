@@ -2,6 +2,7 @@ package es.laterraza.tpv.application.cuenta
 
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.FakeCuentasCliente
 import es.laterraza.tpv.application.QuienCambiable
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.abrirCaja
@@ -26,40 +27,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-
-/** Cuentas de cliente en memoria, el mismo contrato que Room. */
-class FakeCuentasCliente : CuentasClienteRepository {
-    private val fichas = MutableStateFlow<List<CuentaCliente>>(emptyList())
-    private val movs = MutableStateFlow<List<MovimientoFiado>>(emptyList())
-
-    /** Los movimientos guardados, tal cual se insertaron. */
-    val guardados: List<MovimientoFiado> get() = movs.value
-
-    override fun observar() = fichas
-    override suspend fun todos() = fichas.value
-    override suspend fun cliente(id: String) = fichas.value.firstOrNull { it.id == id }
-
-    override suspend fun insertar(cliente: CuentaCliente, creadoTs: Long, creadoPor: String) {
-        fichas.value = fichas.value + cliente
-    }
-
-    override suspend fun actualizar(cliente: CuentaCliente) {
-        fichas.value = fichas.value.map { if (it.id == cliente.id) cliente else it }
-    }
-
-    override suspend fun insertarMovimiento(movimiento: MovimientoFiado) {
-        movs.value = movs.value + movimiento
-    }
-
-    override suspend fun movimientos(clienteId: String) = movs.value.filter { it.clienteId == clienteId }
-
-    override fun observarMovimientos(clienteId: String) = movs.map { l -> l.filter { it.clienteId == clienteId } }
-
-    /** Baja lógica, para las pruebas: no borra la ficha. */
-    fun darDeBaja(id: String) {
-        fichas.value = fichas.value.map { if (it.id == id) it.copy(activa = false) else it }
-    }
-}
 
 class ClientesTest {
 
