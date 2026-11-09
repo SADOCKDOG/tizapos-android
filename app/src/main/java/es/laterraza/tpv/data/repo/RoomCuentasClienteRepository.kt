@@ -2,6 +2,7 @@ package es.laterraza.tpv.data.repo
 
 import es.laterraza.tpv.data.db.AccountMovementEntity
 import es.laterraza.tpv.data.db.ClientAccountEntity
+import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
@@ -38,18 +39,18 @@ private fun AccountMovementEntity.aDominio() = MovimientoFiado(
  * nombre, el apodo y la baja lógica; los movimientos no se editan nunca. Las
  * transacciones las abre el caso de uso.
  */
-class RoomCuentasClienteRepository @Inject constructor(db: PosDatabase) {
+class RoomCuentasClienteRepository @Inject constructor(db: PosDatabase) : CuentasClienteRepository {
     private val dao = db.cuentasCliente()
 
     /** Todas las fichas, activas primero y después por nombre. */
-    fun observar(): Flow<List<CuentaCliente>> =
+    override fun observar(): Flow<List<CuentaCliente>> =
         dao.observeClientAccounts().map { l -> l.map { it.aDominio() } }
 
-    suspend fun todos(): List<CuentaCliente> = dao.clientAccounts().map { it.aDominio() }
+    override suspend fun todos(): List<CuentaCliente> = dao.clientAccounts().map { it.aDominio() }
 
-    suspend fun cliente(id: String): CuentaCliente? = dao.clientAccount(id)?.aDominio()
+    override suspend fun cliente(id: String): CuentaCliente? = dao.clientAccount(id)?.aDominio()
 
-    suspend fun insertar(cliente: CuentaCliente, creadoTs: Long, creadoPor: String) =
+    override suspend fun insertar(cliente: CuentaCliente, creadoTs: Long, creadoPor: String) =
         dao.insertClientAccount(
             ClientAccountEntity(
                 id = cliente.id,
@@ -62,10 +63,10 @@ class RoomCuentasClienteRepository @Inject constructor(db: PosDatabase) {
         )
 
     /** Solo nombre, apodo y baja lógica: el alta no cambia. */
-    suspend fun actualizar(cliente: CuentaCliente) =
+    override suspend fun actualizar(cliente: CuentaCliente) =
         dao.updateClientAccount(cliente.id, cliente.nombre, cliente.apodo, cliente.activa)
 
-    suspend fun insertarMovimiento(movimiento: MovimientoFiado) =
+    override suspend fun insertarMovimiento(movimiento: MovimientoFiado) =
         dao.insertAccountMovement(
             AccountMovementEntity(
                 id = movimiento.id,
@@ -80,9 +81,9 @@ class RoomCuentasClienteRepository @Inject constructor(db: PosDatabase) {
         )
 
     /** Los movimientos de un cliente, en el orden en que se dieron. */
-    suspend fun movimientos(clienteId: String): List<MovimientoFiado> =
+    override suspend fun movimientos(clienteId: String): List<MovimientoFiado> =
         dao.accountMovements(clienteId).map { it.aDominio() }
 
-    fun observarMovimientos(clienteId: String): Flow<List<MovimientoFiado>> =
+    override fun observarMovimientos(clienteId: String): Flow<List<MovimientoFiado>> =
         dao.observeAccountMovements(clienteId).map { l -> l.map { it.aDominio() } }
 }

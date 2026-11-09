@@ -16,7 +16,9 @@ import es.laterraza.tpv.application.cuenta.AnotarLinea
 import es.laterraza.tpv.application.cuenta.AnularCuenta
 import es.laterraza.tpv.application.cuenta.AnularLinea
 import es.laterraza.tpv.application.cuenta.CambiarCantidad
+import es.laterraza.tpv.application.cuenta.CobrarACuenta
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
+import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.application.cuenta.EnviarComanda
 import es.laterraza.tpv.application.cuenta.Invitar
 import es.laterraza.tpv.application.cuenta.MarcarServida
@@ -65,6 +67,8 @@ class CasosCore @Inject constructor(
     val invitar: Invitar,
     val anularCuenta: AnularCuenta,
     val cobrar: CobrarEnEfectivo,
+    val cobrarACuenta: CobrarACuenta,
+    val consultarClientes: ConsultarClientes,
     val tickets: ConsultarTickets,
     val gestionCuenta: GestionCuenta,
     val gestion: CasosGestion,

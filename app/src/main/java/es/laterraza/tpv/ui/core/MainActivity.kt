@@ -67,6 +67,7 @@ import es.laterraza.tpv.application.pantalla.ExtrasCaja
 import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
 import es.laterraza.tpv.application.pantalla.PuertoSalaLocal
 import es.laterraza.tpv.application.pantalla.CasosCuenta
+import es.laterraza.tpv.ui.core.cuenta.CobroACuentaViewModel
 import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
 import es.laterraza.tpv.ui.core.gestion.CajaGestionViewModel
@@ -276,6 +277,7 @@ class MainActivity : ComponentActivity() {
         }
         val caja = remember { vistaModelo { CajaViewModel(casos.caja) } }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
+        val aCuenta = remember { vistaModelo { CobroACuentaViewModel(casos.consultarClientes, casos.cobrarACuenta) } }
         val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores, casos.trabajos, casos.reimprimir) } }
         val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir, casos.sinImprimir, casos.reimprimirFallido, casos.turnos, casos.reimprimirCierre) } }
         val impresion = remember {
@@ -381,6 +383,7 @@ class MainActivity : ComponentActivity() {
                 is Destino.Cobro -> CobroPantalla(
                     vm = cobro,
                     caja = caja,
+                    aCuenta = aCuenta,
                     cuentaId = d.cuentaId,
                     alVolver = navegacion::volver,
                     alCobrado = { navegacion.desdeLaSala(Destino.Ticket(it)) },

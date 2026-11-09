@@ -41,10 +41,12 @@ import es.laterraza.tpv.ui.core.acceso.RetenerSesion
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.caja.DialogoAbrirCaja
 import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
+import es.laterraza.tpv.ui.core.cuenta.CobroACuentaViewModel
+import es.laterraza.tpv.ui.core.cuenta.DialogoCobroACuenta
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 @Composable
-fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, cuentaId: String, alVolver: () -> Unit, alCobrado: (String) -> Unit) {
+fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, aCuenta: CobroACuentaViewModel, cuentaId: String, alVolver: () -> Unit, alCobrado: (String) -> Unit) {
     // Un cobro a medias no se corta porque la sesión de la tablet lleve un rato sin toques (spec §7).
     RetenerSesion()
     LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
@@ -54,6 +56,7 @@ fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, cuentaId: String, alV
     MostrarMensaje(caja, avisos)
     val estadoCaja by caja.estado.collectAsStateWithLifecycle()
     val ocupadoCaja by caja.ocupado.collectAsStateWithLifecycle()
+    var mostrarACuenta by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = { BarraSuperior("Cobro en efectivo", alVolver = alVolver) },
@@ -68,7 +71,7 @@ fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, cuentaId: String, alV
                 }
                 else -> Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                     Total(v, Modifier.weight(1f).fillMaxHeight())
-                    Entregado(v, vm, alCobrado, Modifier.weight(1f).fillMaxHeight())
+                    Entregado(v, vm, alCobrado, Modifier.weight(1f).fillMaxHeight()) { aCuenta.preparar(); mostrarACuenta = true }
                 }
             }
         }
@@ -76,6 +79,16 @@ fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, cuentaId: String, alV
     val pidePin by vm.pidePin.collectAsStateWithLifecycle()
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
     if (pidePin) DialogoPinCobro(errorPin, ocupado = v.cobrando, alCobrar = { vm.cobrar(it, alCobrado) }, alCancelar = vm::descartarPin)
+    // El diálogo «A cuenta» se cierra al cobrar (el ticket es quien sigue), como el resto del cobro.
+    if (mostrarACuenta) v.cuenta?.let { c ->
+        DialogoCobroACuenta(
+            vm = aCuenta,
+            cuentaId = c.id,
+            version = c.version,
+            alCobrado = { mostrarACuenta = false; alCobrado(it) },
+            alCancelar = { mostrarACuenta = false },
+        )
+    }
     // Sin caja abierta no se cobra: al abrirla, el cobro se repite una sola vez.
     if (v.pideCaja) {
         DialogoAbrirCaja(
@@ -128,7 +141,7 @@ private fun Total(v: VistaCobro, modifier: Modifier) {
 
 /** Derecha: lo entregado, los billetes rápidos, el cambio y el botón de cobrar. */
 @Composable
-private fun Entregado(v: VistaCobro, vm: CobroViewModel, alCobrado: (String) -> Unit, modifier: Modifier) {
+private fun Entregado(v: VistaCobro, vm: CobroViewModel, alCobrado: (String) -> Unit, modifier: Modifier, alACuenta: () -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = v.texto,
@@ -166,5 +179,11 @@ private fun Entregado(v: VistaCobro, vm: CobroViewModel, alCobrado: (String) -> 
             enabled = v.puedeCobrar,
             modifier = Modifier.fillMaxWidth().height(72.dp),
         ) { Text("Cobrar", style = MaterialTheme.typography.titleLarge) }
+        OutlinedButton(
+            // «A cuenta» no pide entregado ni cambio: la deuda es el total.
+            onClick = alACuenta,
+            enabled = v.cuenta?.estado?.viva == true && !v.cobrando,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+        ) { Text("A cuenta", style = MaterialTheme.typography.titleMedium) }
     }
 }
