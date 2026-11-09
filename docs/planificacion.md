@@ -162,17 +162,17 @@ hechas; la entrega 3 queda en curso, con la prueba en el bar pendiente.
       impresora real: migración 8 → 9 con los tickets intactos, abrir al primer
       cobro, entrada y salida, X, cierre con descuadre, caja de otro día y
       reimpresión del Z
-- [ ] **Entrega 2, roles y permisos** (en curso; sin cambios de esquema, sigue en
-      `version = 9`).
+- [x] **Entrega 2, roles y permisos** (sin cambios de esquema, sigue en `version = 9`).
       Especificación: [2026-11-06-fase4-caja-2-roles-permisos-design](superpowers/specs/2026-11-06-fase4-caja-2-roles-permisos-design.md).
-      Hecho en la rama `feat/roles-permisos`: «¿Quién eres?» en la tablet con
-      sesión y cierre por inactividad, permisos por rol con dos interruptores
-      (cobrar y abrir el cajón sin cobrar), motivos del cajón, PIN del encargado
-      cuando falta el permiso y ventas por camarero (X, Z y Gestión). Pendientes:
-      las pruebas en el bar con la tablet y la impresora reales
-- [ ] **Entrega 3, fichaje** (en curso). Entrada y salida de la jornada, temporales con
-      vigencia, correcciones con motivo, exportación
-- [ ] **Entrega 4, fiado**. Cuentas de cliente, cobro «a cuenta» y saldo posterior
+      «¿Quién eres?» en la tablet con sesión y cierre por inactividad, permisos por
+      rol con dos interruptores (cobrar y abrir el cajón sin cobrar), motivos del
+      cajón, PIN del encargado cuando falta el permiso y ventas por camarero (X, Z
+      y Gestión). Fusionada en PR #23, release en la tablet real 2026-11-08.
+- [x] **Entrega 3, fichaje** (base `version = 10`). Entrada y salida de la jornada,
+      temporales con vigencia, correcciones con motivo, exportación a papel y CSV.
+      Fusionada en PR #24 (6aec8ec) y validada en el bar 2026-11-08/09.
+- [ ] **Entrega 4, fiado** (en curso; plan y spec aprobados 2026-11-09). Cuentas de
+      cliente, cobro «a cuenta» y saldo posterior
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
