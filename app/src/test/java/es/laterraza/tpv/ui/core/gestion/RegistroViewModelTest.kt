@@ -593,4 +593,27 @@ class RegistroViewModelTest {
         assertEquals(listOf("Paco", "Paco", "Paco"), l.map { it.sobre })
         assertEquals(listOf(null, "Hora de la tablet dudosa", "Salida del 08/10 sin fichar"), l.map { it.despues })
     }
+
+    @Test
+    fun `fichajes exportados enseña el formato, las fechas y el fichero`() = runTest {
+        e.auditoria.registrar(
+            EventoAuditoria("ev-1", e.reloj.ts, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.FICHAJES_EXPORTADOS,
+                TipoEntidad.TRAMO, "*", null,
+                mapOf("formato" to "CSV", "desde" to "2026-11-01", "hasta" to "2026-11-30", "empleadoId" to "*", "nombre" to "Todos",
+                    "fichero" to "fichajes_2026-11.csv")),
+        )
+        e.auditoria.registrar(
+            EventoAuditoria("ev-2", e.reloj.ts + 1, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.FICHAJES_EXPORTADOS,
+                TipoEntidad.TRAMO, "emp-paco", null,
+                mapOf("formato" to "Papel", "desde" to "2026-11-08", "hasta" to "2026-11-08", "empleadoId" to "emp-paco", "nombre" to "Paco")),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(listOf("Fichajes exportados", "Fichajes exportados"), l.map { it.que })
+        assertEquals("Paco", l[0].sobre)
+        assertEquals("Papel · 08/11", l[0].despues)
+        assertEquals("Todos", l[1].sobre)
+        assertEquals("CSV · 01/11–30/11 · fichajes_2026-11.csv", l[1].despues)
+    }
 }

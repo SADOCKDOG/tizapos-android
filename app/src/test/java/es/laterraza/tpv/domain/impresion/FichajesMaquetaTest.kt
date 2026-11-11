@@ -31,9 +31,10 @@ class FichajesMaquetaTest {
         sustituido: Boolean = false,
         estado: EstadoTramo = EstadoTramo.VIGENTE,
         motivo: MotivoCorreccion? = null,
+        relojSospechoso: Boolean = false,
     ) = Tramo(
         id = id, empleadoId = empleadoId, jornada = jornada, entrada = ts(entrada), salida = salida?.let(::ts),
-        origen = origen, relojSospechoso = false, sustituyeA = if (motivo != null) "antiguo" else null,
+        origen = origen, relojSospechoso = relojSospechoso, sustituyeA = if (motivo != null) "antiguo" else null,
         sustituido = sustituido, estado = estado, motivo = motivo, nota = null, corregidoPor = null, corregidoTs = null,
     )
 
@@ -45,12 +46,12 @@ class FichajesMaquetaTest {
         maquetaFichajes(tramos, dia7, dia8, nombre, periodo, zona, columnas = 48, hoy = dia8)
 
     @Test
-    fun `empieza por el título, el periodo y acaba en salto y corte`() {
+    fun `empieza por el título, el empleado y acaba en salto y corte`() {
         val d = maqueta(listOf(tramo("t1", "emp-paco", dia8, "2026-11-08T12:00", "2026-11-08T16:00")), periodo = "Paco")
         assertEquals("FICHAJES", textos(d).first())
         assertEquals(listOf(Bloque.Salto, Bloque.Corte), d.bloques.takeLast(2))
         val t = textos(d)
-        assertTrue(t.contains(fila("Periodo", "Paco", 48)))
+        assertTrue(t.contains(fila("Empleado", "Paco", 48)))
         assertTrue(t.contains(fila("Desde", "07/11/2026", 48)))
         assertTrue(t.contains(fila("Hasta", "08/11/2026", 48)))
     }
@@ -78,12 +79,50 @@ class FichajesMaquetaTest {
         assertTrue(t.contains(fila("  10:00–11:00", "60 min", 48)))
         assertTrue(t.contains(fila("  20:00–02:00", "360 min", 48)))
         assertTrue(t.contains(fila("  17:00–19:30", "150 min", 48)))
-        assertTrue(t.contains(fila("  Total día", "60 min", 48)))
-        assertTrue(t.contains(fila("  Total día", "360 min", 48)))
-        assertTrue(t.contains(fila("  Total día", "150 min", 48)))
-        assertTrue(t.contains(fila("Total Todos", "60 min", 48)))
-        assertTrue(t.contains(fila("Total Todos", "510 min", 48)))
-        assertTrue(t.contains(fila("Total periodo", "570 min", 48)))
+        assertTrue(t.contains(fila("  Total día", "1 h 00 min", 48)))
+        assertTrue(t.contains(fila("  Total día", "6 h 00 min", 48)))
+        assertTrue(t.contains(fila("  Total día", "2 h 30 min", 48)))
+        // El total de cada empleado lleva su nombre, no el título del informe.
+        assertTrue(t.contains(fila("Total Íñigo", "1 h 00 min", 48)))
+        assertTrue(t.contains(fila("Total Paco", "8 h 30 min", 48)))
+        assertTrue(t.none { it.startsWith("Total Todos") })
+        assertTrue(t.contains(fila("Total periodo", "9 h 30 min", 48)))
+    }
+
+    @Test
+    fun `la cabecera dice Todos o el nombre del empleado, nunca Periodo`() {
+        val todos = textos(maqueta(listOf(tramo("t1", "emp-paco", dia8, "2026-11-08T12:00", "2026-11-08T16:00"))))
+        assertTrue(todos.contains(fila("Empleado", "Todos", 48)))
+        assertTrue(todos.none { it.startsWith("Periodo") })
+    }
+
+    @Test
+    fun `los totales van en horas y minutos`() {
+        val t = textos(maqueta(listOf(tramo("t1", "emp-paco", dia8, "2026-11-08T10:00", "2026-11-08T17:30"))))
+        assertTrue(t.contains(fila("  Total día", "7 h 30 min", 48)))
+        assertTrue(t.contains(fila("Total Paco", "7 h 30 min", 48)))
+        assertTrue(t.contains(fila("Total periodo", "7 h 30 min", 48)))
+    }
+
+    @Test
+    fun `un tramo con aviso de reloj sale como Reloj dudoso`() {
+        val t = textos(maqueta(listOf(tramo("t1", "emp-paco", dia8, "2026-11-08T12:00", "2026-11-08T14:00", relojSospechoso = true))))
+        assertTrue(t.contains(fila("  12:00–14:00 (Reloj dudoso)", "120 min", 48)))
+    }
+
+    @Test
+    fun `un anulado que antes fue corregido sale solo como Anulado, y sin salida si estaba abierto`() {
+        val t = textos(
+            maqueta(
+                listOf(
+                    tramo("t1", "emp-paco", dia8, "2026-11-08T12:00", "2026-11-08T14:00", estado = EstadoTramo.ANULADO, motivo = MotivoCorreccion.ERROR),
+                    tramo("t2", "emp-paco", dia8, "2026-11-08T15:00", null, estado = EstadoTramo.ANULADO, motivo = MotivoCorreccion.ERROR),
+                ),
+            ),
+        )
+        assertTrue(t.contains(fila("  12:00–14:00 (Anulado)", "0 min", 48)))
+        assertTrue(t.contains(fila("  15:00–Sin salida (Anulado)", "", 48)))
+        assertTrue(t.none { it.contains("Corregido") })
     }
 
     @Test
@@ -102,7 +141,7 @@ class FichajesMaquetaTest {
         assertTrue(t.contains(fila("  12:00–14:00", "120 min", 48)))
         assertTrue(t.contains(fila("  15:00–16:00 (Añadido/Corregido)", "60 min", 48)))
         assertTrue(t.contains(fila("  17:00–18:00 (Anulado)", "0 min", 48)))
-        assertTrue(t.contains(fila("  Total día", "180 min", 48)))
+        assertTrue(t.contains(fila("  Total día", "3 h 00 min", 48)))
     }
 
     @Test
@@ -116,6 +155,6 @@ class FichajesMaquetaTest {
         val t = textos(d)
         assertTrue(t.contains(fila("  20:00–Sin salida", "", 48)))
         assertTrue(t.contains(fila("  18:00–En curso", "", 48)))
-        assertTrue(t.contains(fila("  Total día", "0 min", 48)))
+        assertTrue(t.contains(fila("  Total día", "0 h 00 min", 48)))
     }
 }

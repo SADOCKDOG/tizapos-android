@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.impresion.textoHorasMinutos
 import es.laterraza.tpv.domain.personal.CAMARERO_GENERICO_ID
 import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.domain.personal.EstadoTramo
@@ -89,6 +90,8 @@ data class DialogoExportar(
     /** Nombre final del CSV guardado, o null si aún no se ha guardado. */
     val guardado: String? = null,
     val error: String? = null,
+    /** Imprimiendo o guardando: los botones se desactivan y una segunda pulsación no hace nada. */
+    val ocupado: Boolean = false,
 )
 
 data class VistaFichajes(
@@ -116,7 +119,7 @@ internal const val CAMPO_GENERAL = "general"
 private const val HORA_INEXISTENTE = "Esa hora no existe ese día (cambio de hora)"
 
 /** «4 h 05 min». */
-internal fun textoMinutos(minutos: Long): String = "${minutos / 60} h ${(minutos % 60).toString().padStart(2, '0')} min"
+internal fun textoMinutos(minutos: Long): String = textoHorasMinutos(minutos)
 
 /**
  * Gestión › Fichajes (spec §5): los tramos de un empleado o de todos en un día o un rango de jornadas, y corregir,
@@ -416,11 +419,14 @@ class FichajesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     fun cerrarExportar() = _estado.update { it.copy(exportar = null) }
 
-    fun cambiarExportar(d: DialogoExportar) = _estado.update { it.copy(exportar = d.copy(guardado = null, error = null)) }
+    fun cambiarExportar(d: DialogoExportar) = _estado.update {
+        if (it.exportar?.ocupado == true) it else it.copy(exportar = d.copy(guardado = null, error = null, ocupado = false))
+    }
 
     /** En el diálogo: un mes entero (el de la jornada de hoy). */
     fun mesExportar() = lanzar {
         val d = _estado.value.exportar ?: return@lanzar
+        if (d.ocupado) return@lanzar
         val mes = YearMonth.from(casos.jornada.hoy())
         _estado.update { it.copy(exportar = d.copy(desde = mes.atDay(1), hasta = mes.atEndOfMonth(), guardado = null, error = null)) }
     }
@@ -428,6 +434,7 @@ class FichajesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     /** En el diálogo: un rango, en cualquier orden. */
     fun elegirRangoExportar(una: LocalDate, otra: LocalDate) {
         val d = _estado.value.exportar ?: return
+        if (d.ocupado) return
         _estado.update { it.copy(exportar = d.copy(desde = minOf(una, otra), hasta = maxOf(una, otra), guardado = null, error = null)) }
     }
 
@@ -436,7 +443,8 @@ class FichajesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         val d = _estado.value.exportar ?: return
         val desde = d.desde
         val hasta = d.hasta
-        if (desde == null || hasta == null) return
+        if (desde == null || hasta == null || d.ocupado) return
+        ocuparExportar()
         lanzar {
             try {
                 val nombre = casos.exportarFichajes.guardarCsv(d.empleadoId, desde, hasta)
@@ -444,6 +452,8 @@ class FichajesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 avisar("Guardado en Descargas: $nombre")
             } catch (e: ErrorCuenta) {
                 _estado.update { it.copy(exportar = it.exportar?.copy(error = e.message)) }
+            } finally {
+                liberarExportar()
             }
         }
     }
@@ -453,7 +463,8 @@ class FichajesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         val d = _estado.value.exportar ?: return
         val desde = d.desde
         val hasta = d.hasta
-        if (desde == null || hasta == null) return
+        if (desde == null || hasta == null || d.ocupado) return
+        ocuparExportar()
         lanzar {
             try {
                 casos.exportarFichajes.imprimir(d.empleadoId, desde, hasta)
@@ -461,7 +472,14 @@ class FichajesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 cerrarExportar()
             } catch (e: ErrorCuenta) {
                 _estado.update { it.copy(exportar = it.exportar?.copy(error = e.message)) }
+            } finally {
+                liberarExportar()
             }
         }
     }
+
+    // Se marca antes de lanzar el trabajo, en el mismo hilo: una segunda pulsación ya ve el diálogo ocupado.
+    private fun ocuparExportar() = _estado.update { it.copy(exportar = it.exportar?.copy(ocupado = true, error = null, guardado = null)) }
+
+    private fun liberarExportar() = _estado.update { it.copy(exportar = it.exportar?.copy(ocupado = false)) }
 }

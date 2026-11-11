@@ -547,4 +547,44 @@ class FichajesViewModelTest {
         assertEquals("Sin impresora configurada", d.error)
         assertTrue(e.trabajos.flujo.value.none { it.tipo == es.laterraza.tpv.domain.impresion.TipoTrabajo.FICHAJES })
     }
+
+    @Test
+    fun `mientras guarda el CSV el diálogo está ocupado y una segunda pulsación no guarda otra vez`() = runBlocking {
+        val suelta = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var llamadas = 0
+        e.descargas.alGuardar = { llamadas++; suelta.await() }
+        val vm = abierto()
+        vm.exportar()
+        vm.guardarCsv()
+        assertTrue(vm.estado.value.exportar!!.ocupado)
+        vm.guardarCsv()
+        vm.imprimir()
+        suelta.complete(Unit)
+        assertEquals(1, llamadas)
+        assertEquals(1, e.descargas.ficheros.size)
+        assertEquals(false, vm.estado.value.exportar!!.ocupado)
+        assertEquals("fichajes_2026-11-08_2026-11-08.csv", vm.estado.value.exportar!!.guardado)
+    }
+
+    @Test
+    fun `una segunda pulsación de Imprimir no encola otro papel`() = runBlocking {
+        e.configurarCaja()
+        val vm = abierto()
+        vm.exportar()
+        vm.imprimir()
+        vm.imprimir()
+        assertEquals(1, e.trabajos.flujo.value.count { it.tipo == es.laterraza.tpv.domain.impresion.TipoTrabajo.FICHAJES })
+    }
+
+    @Test
+    fun `si el guardado falla el diálogo vuelve a estar libre y dice por qué`() = runBlocking {
+        e.descargas.fallo = java.io.IOException("Disco lleno")
+        val vm = abierto()
+        vm.exportar()
+        vm.guardarCsv()
+        val d = vm.estado.value.exportar!!
+        assertEquals(false, d.ocupado)
+        assertEquals("No se pudo guardar el CSV: Disco lleno", d.error)
+        assertNull(vm.mensaje.value)
+    }
 }

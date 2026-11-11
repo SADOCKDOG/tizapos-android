@@ -165,6 +165,51 @@ class ExportarFichajesTest {
         assertTrue(e.auditoria.eventos.none { it.tipo == TipoEvento.FICHAJES_EXPORTADOS })
     }
 
+    @Test
+    fun `el fichero se escribe fuera de la transacción y el evento después de guardarlo`() = runTest {
+        preparar()
+        var dentro: Boolean? = null
+        var eventosAlGuardar: Int? = null
+        e.descargas.alGuardar = {
+            dentro = e.tx.estaDentro()
+            eventosAlGuardar = e.auditoria.eventos.count { it.tipo == TipoEvento.FICHAJES_EXPORTADOS }
+        }
+        e.exportarFichajes.guardarCsv(null, noviembre.first, noviembre.second)
+        assertEquals(false, dentro)
+        assertEquals(0, eventosAlGuardar)
+        assertEquals(1, e.auditoria.eventos.count { it.tipo == TipoEvento.FICHAJES_EXPORTADOS })
+    }
+
+    @Test
+    fun `un fallo de escritura que no es de la app sale como error con su motivo y no deja evento`() = runTest {
+        preparar()
+        e.descargas.fallo = java.io.IOException("Disco lleno")
+        val error = runCatching { e.exportarFichajes.guardarCsv(null, noviembre.first, noviembre.second) }.exceptionOrNull()
+        assertTrue(error is ErrorCuenta.TransicionInvalida)
+        assertEquals("No se pudo guardar el CSV: Disco lleno", error?.message)
+        assertTrue(e.auditoria.eventos.none { it.tipo == TipoEvento.FICHAJES_EXPORTADOS })
+    }
+
+    @Test
+    fun `un tramo corregido dos veces exporta la original de la primera versión y los datos de la última`() = runTest {
+        preparar()
+        e.tramos.insertar(tramo("t1", "emp-paco", dia8, "2026-11-08T12:00", "2026-11-08T16:00"))
+        val segunda = e.corregirTramo("t1", ts("2026-11-08T12:30"), ts("2026-11-08T16:00"), MotivoCorreccion.OTRA_HORA, null)
+        e.reloj.ts += 60_000
+        e.corregirTramo(segunda, ts("2026-11-08T13:00"), ts("2026-11-08T17:00"), MotivoCorreccion.OTRO, "Otra vez")
+
+        e.exportarFichajes.guardarCsv(null, dia8, dia8)
+
+        val f = filas(e.descargas.ficheros.single().contenido)
+        assertEquals(2, f.size)
+        val c = f[1].split(";")
+        assertEquals("08/11/2026 13:00", c[2])
+        assertEquals("08/11/2026 17:00", c[3])
+        assertEquals("08/11/2026 12:00", c[6])
+        assertEquals("08/11/2026 16:00", c[7])
+        assertEquals("Otra vez", c[9])
+    }
+
     // --- Imprimir ---
 
     @Test

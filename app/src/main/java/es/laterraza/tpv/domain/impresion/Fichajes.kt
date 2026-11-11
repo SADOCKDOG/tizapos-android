@@ -9,10 +9,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private val FECHA_PAPEL = DateTimeFormatter.ofPattern("dd/MM/yyyy")
-private val FECHA_HORA_PAPEL = DateTimeFormatter.ofPattern("dd/MM HH:mm")
 private val HORA_PAPEL = DateTimeFormatter.ofPattern("HH:mm")
 private val GRANDE_PAPEL = Estilo(negrita = true, dobleAlto = true, dobleAncho = true, centrado = true)
 private val SUBRAYADO = Estilo(negrita = true)
+
+/** «7 h 30 min»: los totales de los fichajes, en el papel y en la pantalla. */
+fun textoHorasMinutos(minutos: Long): String = "${minutos / 60} h ${(minutos % 60).toString().padStart(2, '0')} min"
 
 /**
  * El resumen de fichajes a papel (spec §6): por empleado y jornada, los tramos con su
@@ -25,7 +27,7 @@ fun maquetaFichajes(
     desde: LocalDate,
     hasta: LocalDate,
     nombre: (String) -> String,
-    nombrePeriodo: String,
+    empleadoOTodos: String,
     zona: ZoneId,
     columnas: Int,
     hoy: LocalDate,
@@ -33,12 +35,11 @@ fun maquetaFichajes(
     val b = mutableListOf<Bloque>()
     fun linea(texto: String) { b += Bloque.Texto(texto) }
     fun par(izq: String, der: String) = linea(fila(izq, der, columnas))
-    fun hora(ts: Long) = FECHA_HORA_PAPEL.format(Instant.ofEpochMilli(ts).atZone(zona))
     fun horaDelDia(ts: Long) = HORA_PAPEL.format(Instant.ofEpochMilli(ts).atZone(zona))
 
     b += Bloque.Texto("FICHAJES", GRANDE_PAPEL)
     b += Bloque.Salto
-    par("Periodo", nombrePeriodo)
+    par("Empleado", empleadoOTodos)
     par("Desde", FECHA_PAPEL.format(desde))
     par("Hasta", FECHA_PAPEL.format(hasta))
 
@@ -61,28 +62,31 @@ fun maquetaFichajes(
             var totalDia = 0L
             for (t in deJornada.sortedWith(compareBy<Tramo> { it.entrada }.thenBy { it.id })) {
                 val entrada = horaDelDia(t.entrada)
+                val anulado = t.estado == EstadoTramo.ANULADO
                 val salida = when {
-                    t.salida == null && t.jornada < hoy -> "Sin salida"
+                    t.salida == null && (anulado || t.jornada < hoy) -> "Sin salida"
                     t.salida == null -> "En curso"
                     else -> horaDelDia(t.salida)
                 }
                 val minutos = if (t.salida == null) "" else t.minutos().toString() + " min"
                 val marcas = buildList {
                     if (t.origen == OrigenTramo.ANADIDO) add("Añadido")
-                    if (t.sustituyeA != null) add("Corregido")
-                    if (t.estado == EstadoTramo.ANULADO) add("Anulado")
+                    // Toda anulación sustituye a una versión anterior: un anulado sale solo como «Anulado».
+                    if (t.sustituyeA != null && !anulado) add("Corregido")
+                    if (anulado) add("Anulado")
+                    if (t.relojSospechoso) add("Reloj dudoso")
                 }
                 val marca = if (marcas.isEmpty()) "" else " (${marcas.joinToString("/")})"
                 par("  $entrada–$salida$marca", minutos)
                 if (t.estado == EstadoTramo.VIGENTE) totalDia += t.minutos()
             }
-            par("  Total día", "$totalDia min")
+            par("  Total día", textoHorasMinutos(totalDia))
             totalEmpleado += totalDia
         }
-        par("Total $nombrePeriodo", "$totalEmpleado min")
+        par("Total ${nombre(empleadoId)}", textoHorasMinutos(totalEmpleado))
         totalPeriodo += totalEmpleado
     }
-    par("Total periodo", "$totalPeriodo min")
+    par("Total periodo", textoHorasMinutos(totalPeriodo))
     b += Bloque.Raya
     b += Bloque.Salto
     b += Bloque.Corte

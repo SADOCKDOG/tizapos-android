@@ -1552,11 +1552,12 @@ class ColaImpresionTest {
         assertEquals(caja.id, trabajos.trabajo("pj-1").impresoEnId)
         val doc = codificador.documentos.last()
         val t = textos(doc)
-        assertTrue(t.contains(fila("Periodo", "Paco", 48)))
+        assertTrue(t.contains(fila("Empleado", "Paco", 48)))
         assertTrue(t.contains("Paco"))
         assertTrue(t.contains(fila("  20:00–02:00", "360 min", 48)))
         assertTrue(t.contains(fila("  12:00–16:00", "240 min", 48)))
-        assertTrue(t.contains(fila("Total periodo", "600 min", 48)))
+        assertTrue(t.contains(fila("Total Paco", "10 h 00 min", 48)))
+        assertTrue(t.contains(fila("Total periodo", "10 h 00 min", 48)))
     }
 
     @Test
@@ -1570,7 +1571,7 @@ class ColaImpresionTest {
         runCurrent()
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
         val t = textos(codificador.documentos.last())
-        assertTrue(t.contains(fila("Periodo", "Todos", 48)))
+        assertTrue(t.contains(fila("Empleado", "Todos", 48)))
         val malo = trabajos.trabajo("pj-2")
         assertEquals(EstadoTrabajo.FALLIDO, malo.estado)
         assertEquals("No se encuentra el informe", malo.ultimoError)

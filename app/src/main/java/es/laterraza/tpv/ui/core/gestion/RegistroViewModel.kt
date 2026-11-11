@@ -257,6 +257,17 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 val motivo = ev.motivo?.let { m -> MotivoCorreccion.entries.firstOrNull { it.name == m }?.texto ?: m }
                 sobre = listOfNotNull(d["nombre"], motivo, d["nota"]).joinToString(" · ").ifEmpty { null }
             }
+            // Qué se entregó: el formato, las fechas y, si fue CSV, el fichero que quedó en Descargas.
+            TipoEvento.FICHAJES_EXPORTADOS -> {
+                val desde = d["desde"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val hasta = d["hasta"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val fechas = when {
+                    desde == null || hasta == null -> null
+                    desde == hasta -> desde.format(DIA_MES)
+                    else -> "${desde.format(DIA_MES)}–${hasta.format(DIA_MES)}"
+                }
+                despues = listOfNotNull(d["formato"], fechas, d["fichero"]).joinToString(" · ").ifEmpty { null }
+            }
             TipoEvento.FICHAJE_ENTRADA, TipoEvento.FICHAJE_SALIDA -> {
                 val pendiente = d["salidaPendiente"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                 despues = listOfNotNull(

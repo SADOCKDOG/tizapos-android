@@ -167,6 +167,9 @@ class FakeTransaccion(vararg participantes: Deshacible) : Transaccion {
         participantes += fakes
     }
 
+    /** Si quien llama está ahora mismo dentro de una transacción de esta. */
+    suspend fun estaDentro(): Boolean = currentCoroutineContext()[Clave]?.de === this
+
     override suspend fun <T> ejecutar(bloque: suspend () -> T): T {
         if (currentCoroutineContext()[Clave]?.de === this) return bloque()
         return cerrojo.withLock {
@@ -812,7 +815,11 @@ class FakeDescargas : GuardarDescarga {
     /** Si no es null, lo lanza en lugar de guardar. */
     var fallo: Exception? = null
 
+    /** Si no es null, se ejecuta al empezar a guardar (para mirar el estado o para detener el guardado). */
+    var alGuardar: (suspend () -> Unit)? = null
+
     override suspend fun guardar(nombre: String, mime: String, contenido: ByteArray): String {
+        alGuardar?.invoke()
         fallo?.let { throw it }
         val final = renombrar(nombre)
         ficheros += Fichero(final, mime, contenido)

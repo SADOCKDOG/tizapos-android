@@ -26,6 +26,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Mensaje si la tablet no puede guardar en Descargas (API 29 o más). */
 const val NECESITA_ANDROID_10 = "Exportar CSV necesita Android 10 o superior"
@@ -113,32 +114,48 @@ class ExportarFichajes @Inject constructor(
         return byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + texto.toByteArray(Charsets.UTF_8)
     }
 
-    /** Guarda el CSV en Descargas y devuelve el nombre final. Si no se puede guardar, no deja evento. */
-    suspend fun guardarCsv(empleadoId: String?, desde: LocalDate, hasta: LocalDate): String = tx.ejecutar {
+    /**
+     * Guarda el CSV en Descargas y devuelve el nombre final. Los datos se leen en una transacción, el fichero se
+     * escribe fuera de ella y el evento del Registro se anota después, en la suya: si no se puede guardar, no
+     * queda ningún evento y el error dice por qué.
+     */
+    suspend fun guardarCsv(empleadoId: String?, desde: LocalDate, hasta: LocalDate): String {
         exigirEncargado(sesion, QUE)
         val nombre = nombreCsv(desde, hasta)
-        val vigentes = tramos.vigentes(empleadoId, desde, hasta)
-        val historial = vigentes.filter { it.sustituyeA != null }
-            .associate { it.id to tramos.historial(it.id) }
         val nombreDe = nombresParaPapel(empleados.todos())
-        val bytes = csv(vigentes, historial, nombreDe, jornada.hoy())
-        // Primero se guarda: si falla, no queda nada en el Registro.
-        val final = descargas.guardar(nombre, "text/csv", bytes)
+        val bytes = tx.ejecutar {
+            val vigentes = tramos.vigentes(empleadoId, desde, hasta)
+            val historial = vigentes.filter { it.sustituyeA != null }
+                .associate { it.id to tramos.historial(it.id) }
+            csv(vigentes, historial, nombreDe, jornada.hoy())
+        }
+        val final = try {
+            descargas.guardar(nombre, "text/csv", bytes)
+        } catch (e: ErrorCuenta) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val motivo = e.message?.takeIf { it.isNotBlank() }
+            throw ErrorCuenta.TransicionInvalida(if (motivo == null) "No se pudo guardar el CSV" else "No se pudo guardar el CSV: $motivo")
+        }
         val ts = reloj.ahora()
         val idEmpleado = empleadoId ?: "*"
         val nombreEmpleado = empleadoId?.let { nombreDe(it) } ?: "Todos"
-        auditoria.registrar(
-            nuevoEvento(ids, ts, sesion.actor(), TipoEvento.FICHAJES_EXPORTADOS, TipoEntidad.TRAMO, idEmpleado,
-                mapOf(
-                    "formato" to "CSV",
-                    "desde" to desde.toString(),
-                    "hasta" to hasta.toString(),
-                    "empleadoId" to idEmpleado,
-                    "nombre" to nombreEmpleado,
-                    "fichero" to final,
-                )),
-        )
-        final
+        tx.ejecutar {
+            auditoria.registrar(
+                nuevoEvento(ids, ts, sesion.actor(), TipoEvento.FICHAJES_EXPORTADOS, TipoEntidad.TRAMO, idEmpleado,
+                    mapOf(
+                        "formato" to "CSV",
+                        "desde" to desde.toString(),
+                        "hasta" to hasta.toString(),
+                        "empleadoId" to idEmpleado,
+                        "nombre" to nombreEmpleado,
+                        "fichero" to final,
+                    )),
+            )
+        }
+        return final
     }
 
     /** Encola el resumen a papel por la impresora de caja y deja su evento. */

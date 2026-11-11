@@ -453,7 +453,7 @@ class ColaImpresion @Inject constructor(
                 val (empleadoId, desde, hasta) = parseOrigenFichajes(t.origenId) ?: return noEncontrado(t, "No se encuentra el informe")
                 val desdeCh = try { java.time.LocalDate.parse(desde) } catch (_: Exception) { return noEncontrado(t, "No se encuentra el informe") }
                 val hastaCh = try { java.time.LocalDate.parse(hasta) } catch (_: Exception) { return noEncontrado(t, "No se encuentra el informe") }
-                val lista = try { repo.vigentes(empleadoId?.takeIf { it != "*" }, desdeCh, hastaCh) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (esFalloDeLectura(e)) throw e; return noEncontrado(t, NO_SE_PUEDE_CALCULAR) }
+                val lista = try { repo.vigentes(empleadoId, desdeCh, hastaCh) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (esFalloDeLectura(e)) throw e; return noEncontrado(t, NO_SE_PUEDE_CALCULAR) }
                 val quien = nombresParaPapel(empleados.todos())
                 val hoy = try { jornada?.hoy() ?: java.time.LocalDate.now() } catch (_: Exception) { java.time.LocalDate.now() }
                 val tituloPeriodo = if (empleadoId == null) "Todos" else quien(empleadoId)
