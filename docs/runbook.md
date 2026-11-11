@@ -389,7 +389,7 @@ La TM-U220IIB es de impacto: si imprime muy claro, toca **cambiar la cinta**.
 
 | Situación | Qué hacer |
 |---|---|
-| El datáfono no conecta | Cobrar en el datáfono a mano y registrar **tarjeta (manual)** |
+| El datáfono no conecta | Cobrar en el datáfono a mano y registrar **tarjeta (manual)** (ver [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)) |
 | La app dice "resultado desconocido" | **No volver a cobrar.** Esperar a que la app consulte el estado; si no lo resuelve, mirar el último recibo del datáfono |
 | El cliente dice que se le ha cobrado dos veces | Revisar los intentos de esa cuenta y los recibos del datáfono antes de devolver nada |
 
@@ -597,6 +597,33 @@ en el turno, y el Z lo cuenta en las aperturas del cajón sin cobro.
 
 ---
 
+## Cobrar con tarjeta (manual)
+
+Hasta la fase 6 el terminal de tarjeta de Comercia **no está integrado** con la app: se cobra en el
+terminal y después se apunta en el TPV. La forma de pago se llama **«Tarjeta (manual)»**. La
+«Tarjeta» sin «manual» **no se ofrece en ninguna pantalla** hasta la fase 6.
+
+1. **Cobra primero en el terminal** de Comercia y espera a que salga aprobado, con el comprobante en
+   la mano.
+2. En el cobro de la cuenta (mesa o barra), toca **Tarjeta (manual)**, junto a **Cobrar** (efectivo) y
+   **A cuenta**. La tablet pregunta «¿Cobrado en el terminal de tarjeta?»: **Sí, cobrado** lo apunta;
+   **No** vuelve sin hacer nada.
+3. Se cierra la cuenta como en efectivo y sale el ticket con **«Pagado con tarjeta»**. **No abre el
+   cajón** y no pide entregado ni cambio.
+
+Necesita la **caja abierta de la jornada** y los mismos permisos que cobrar: el interruptor «Los
+camareros pueden cobrar» y, si está apagado, el PIN del encargado. En el Registro queda «Cobro con
+tarjeta (manual)», con quién lo pidió y, si hubo PIN, quién lo autorizó.
+
+**Al cerrar la caja**, la tarjeta manual sale en el X y en el Z en su **propia línea «Tarjeta (manual)»**
+de «Por forma de pago» y **no entra en el esperado del cajón** (no es dinero que esté en él). El
+encargado **compara ese importe con el cierre del terminal de Comercia**: si no coinciden, falta
+apuntar un cobro o hay uno apuntado de más, y se explica en el motivo del cierre.
+
+> **Aviso para probar:** cobrar imprime el ticket. Avisa antes.
+
+---
+
 ## La caja del dinero: abrir, apuntar y cerrar
 
 En esta parte, «la caja» es el cajón del dinero y su turno, no la tablet. Hay **un
@@ -657,8 +684,8 @@ Solo el encargado (al camarero no se le ofrece). **Caja › Cerrar caja**:
 2. **Recuento ciego.** Escribe cuántos billetes y monedas hay de cada tipo, o toca
    **Escribir el total** si ya lo sabes. Todavía **no se ve lo que debería haber**:
    así el recuento es honesto. Toca **Continuar**.
-3. **Resultado.** Verás lo esperado (fondo + ventas en efectivo + entradas −
-   salidas), lo contado y la diferencia: **«Sobran»**, **«Faltan»** o **«Cuadra»**.
+3. **Resultado.** Verás lo esperado (fondo + ventas en efectivo + cobros de fiado en
+   efectivo + entradas − salidas), lo contado y la diferencia: **«Sobran»**, **«Faltan»** o **«Cuadra»**.
    Si no cuadra, elige el motivo de la lista (Cambio mal dado, Venta sin cobrar,
    Entrada o salida sin apuntar, Error al contar, Otro). Con «Otro», escribe una nota.
 4. **Retirada.** La tablet dice «Retira X € y deja el fondo de 150,00 €». Retira ese
@@ -708,6 +735,13 @@ Si el Z anterior aún se está imprimiendo, espera a que termine.
   plato ya no está en la carta, 0 €).
 - **Cobros «a cuenta»:** salen en «Por forma de pago», pero no en las sumas de
   efectivo y tarjeta del turno.
+- **Tarjeta (manual):** sale en «Por forma de pago» en su propia línea, **fuera del esperado**. Se
+  compara con el cierre del terminal de Comercia (ver
+  [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)).
+- **Cobros de fiado:** el bloque **«Cobros de fiado»** da el número y el importe por forma de pago
+  de los justificantes del turno. Solo sale si hubo cobros; sin ellos, el papel es el de siempre. Su
+  **efectivo suma al esperado** del cajón; la tarjeta manual, no. No suman en «Ventas» ni en el IVA.
+  Va en el X y en el Z; los Z guardados antes se reimprimen igual.
 - Las **propinas** no pasan por la caja.
 
 ---
@@ -716,13 +750,14 @@ Si el Z anterior aún se está imprimiendo, espera a que termine.
 
 Esto **no es un fallo del sistema**: es información. Un descuadre es lo que el
 arqueo sirve para detectar. Se calcula así: **contado − esperado**, y el esperado es
-el fondo + las ventas en efectivo + las entradas − las salidas.
+el fondo + las ventas en efectivo + los cobros de fiado en efectivo + las entradas − las salidas.
 
 | Causa habitual | Cómo se comprueba |
 |---|---|
 | Entrada o salida sin apuntar | Repasar el Z (apartado «Entradas y salidas») y el Registro |
 | Venta anulada ya cobrada | Mirar «Anulaciones» y los tickets del turno en Tickets |
 | Cambio mal dado | Mirar los tickets en efectivo del turno y lo entregado |
+| Fiado cobrado en efectivo | Mirar «Cobros de fiado» en el X o el Z: su efectivo está en el esperado |
 | Cuenta cobrada en el turno equivocado | Una cuenta abierta antes de cerrar cuenta en el turno en el que se **cobra** |
 | Fondo de apertura distinto | El Registro solo muestra «Fondo X», es decir, lo contado al abrir; no muestra el fondo fijo ni el motivo |
 | Error al contar | Volver a contar en el siguiente cierre; el recuento guardado no se toca |
@@ -859,15 +894,19 @@ Siempre con **motivo de lista fija**: «Olvidó fichar», «Fichó a otra hora»
 
 **Gestión › Fichajes › Exportar**: un empleado o todos, un mes o un rango de jornadas.
 
-- **Imprimir** en la impresora de caja: por empleado y jornada, tramos con entrada y salida, total del día y del periodo, y marcas «Corregido», «Añadido», «Anulado», «Sin salida» y «En curso». No abre el cajón. Si no hay impresora de caja, sale «Sin impresora configurada».
+- **Imprimir** en la impresora de caja: por empleado y jornada, tramos con entrada y salida, total del día, **total por empleado** («Total NOMBRE») y total del periodo, y marcas «Corregido», «Añadido», «Anulado», «Sin salida», «En curso» y «Reloj dudoso». Las duraciones y los totales salen en **horas y minutos** («7 h 30 min», «45 min»). La cabecera dice «Empleado: NOMBRE» o «Empleado: Todos». No abre el cajón. Si no hay impresora de caja, sale «Sin impresora configurada».
 - **Guardar CSV** en la carpeta **Descargas** de la tablet: `fichajes_2026-11.csv` si es un mes entero, `fichajes_2026-11-01_2026-11-30.csv` si no. Separador `;`, UTF-8 con BOM, una fila por tramo vigente o anulado. Al guardar avisa «Guardado en Descargas: fichajes_2026-11.csv».
 
-Cada exportación va al Registro: «Fichajes exportados» (CSV o Papel).
+Mientras Imprimir o Guardar CSV trabajan, los botones se bloquean: una segunda pulsación no hace nada, así que no salen dos papeles ni dos ficheros.
+
+Cada exportación va al Registro: «Fichajes exportados», con el **formato** (CSV o Papel), las **fechas** del rango (una sola si es un día) y el **fichero** si fue CSV.
 
 Para sacar el CSV de la tablet:
 
-1. Conecta la tablet por USB al portátil (Quick Share, cable, etc.).
-2. Abre la carpeta Descargas de la tablet y copia el fichero `fichajes_*.csv`.
+1. Conecta la tablet al portátil **con un cable USB** y desbloquéala. Si la tablet pregunta para qué
+   es la conexión, elige **Transferencia de archivos**.
+2. En el portátil, abre la tablet en el explorador de archivos, entra en el almacenamiento interno,
+   carpeta **Download** (Descargas), y copia el fichero `fichajes_*.csv`.
 3. Ábrelo en el portátil con Excel (importar, separador `;`, origen UTF-8) o con un editor de texto. Las tildes salen intactas por el BOM.
 
 En Android 9 o anterior (API 26–28) sale «Exportar CSV necesita Android 10 o superior». La tablet y el Xiaomi del bar son API 29 o más.
@@ -876,7 +915,7 @@ En Android 9 o anterior (API 26–28) sale «Exportar CSV necesita Android 10 o 
 
 ### Al instalar encima: esquema 9 → 10
 
-Instalar encima conserva empleados, ventas y Z. Los empleados que ya existen quedan **desde el día de la instalación, indefinidos**; ninguno pierde su ficha. Se prueba instalando encima de la caja de pruebas, que está en esquema 9.
+Instalar encima conserva empleados, ventas y Z. Los empleados que ya existen quedan **desde la jornada de negocio en curso al migrar, indefinidos** (el día anterior si se instala antes de la hora de inicio de la jornada); ninguno pierde su ficha. Se prueba instalando encima de la caja de pruebas, que está en esquema 9.
 
 ---
 
@@ -891,42 +930,88 @@ consumo queda apuntado como deuda y se cobra más tarde. Especificación:
 1. En **Gestión › Clientes › Añadir cliente**: escribe el **nombre** (obligatorio)
    y, si quieres, un **apodo** (opcional, por ejemplo «El del coche»).
 2. No se puede repetir un nombre, aunque la ficha esté dada de baja.
-3. El alta queda en el Registro («Cliente dado de alta»).
+3. El alta queda en el Registro («Cliente dado de alta»), solo con el id del cliente.
+4. Dar de alta, dar de baja, recuperar, **cambiar nombre** y **anonimizar** exigen al **encargado**
+   (identificado en la tablet o con su PIN) y quedan en el Registro («Cliente dado de baja», «Cliente
+   recuperado», «Cliente renombrado», «Cliente anonimizado»).
 
 ### Cobrar «a cuenta»
 
 1. En el cobro de la cuenta (mesa o barra), elige **A cuenta** junto a efectivo,
-   tarjeta y mixto, y **elige el cliente** de la lista de clientes activos.
+   **Tarjeta (manual)**, y **elige el cliente** de la lista de clientes activos. La lista
+   enseña solo el nombre y el apodo: **el camarero no ve ningún saldo**. Un cliente con
+   «Saldo por revisar» sale desactivado y no se le puede fiar.
 2. Si no hay ningún cliente dado de alta, la tablet avisa que hay que darlo de
    alta en **Gestión › Clientes** y no cobra. Un cliente dado de baja tampoco
    puede recibir cobros «a cuenta» nuevos.
 3. Al confirmar se cierra la cuenta como al cobrar, sale el ticket con la línea
-   **«A cuenta»** y el nombre del cliente, y **el cajón no se abre**. Necesita
+   **«A cuenta: NOMBRE»**, y **el cajón no se abre**. Necesita
    turno abierto y el permiso **COBRAR** (con el PIN del encargado si el camarero
    no lo tiene, igual que en efectivo).
 4. En el cierre, «A cuenta» **no suma** en efectivo ni en tarjeta; sale en el Z
-   en «Por forma de pago». En el Registro queda «Cobro a cuenta».
+   en «Por forma de pago». En el Registro queda «Cobro a cuenta», con el **id** del cliente
+   (la tablet lo enseña con su nombre actual).
 
-### Saldar el saldo
+### Saldar el saldo (cobrar fiado)
 
-El saldo se salda desde **Gestión › Clientes** (o desde la Sala si el saldo es
-mayor que cero):
+Saldar es un **cobro con justificante, no una venta**: no crea ticket ni lleva IVA (el IVA ya se
+facturó al fiar) y **no entra en la serie T**. Cada pago lleva un número de justificante
+**`P-000001`, `P-000002`…**, propio y correlativo. Se hace desde dos sitios:
 
-1. Toca **Ver ficha** en la fila del cliente: se ve el **saldo pendiente** y la
-   lista de movimientos (fecha, tipo, importe, venta vinculada y empleado).
-2. Toca **Saldar** y escribe el **importe** que se salda, o toca **Todo** para el
-   saldo entero; los parciales dejan el resto pendiente.
-3. Elige **Efectivo** o **Tarjeta**. Con efectivo escribe lo que **entrega** el
-   cliente: la tablet calcula el **cambio** y **abre el cajón**. Con tarjeta no
-   pide nada.
-4. Al confirmar se genera una **venta normal** por el importe saldado (con su
-   número, su ticket y su registro fiscal) y se apunta el pago. Las ventas
-   anteriores no se tocan. En el Registro queda «Pago del fiado».
-5. Un pago **mayor que el saldo se rechaza**: no se regala ni genera saldo a
-   favor. Un cliente dado de baja **sí puede saldar** su saldo.
+- **Desde la Sala:** botón **Cobrar fiado**, para quien pueda cobrar (el camarero con el interruptor
+  «Los camareros pueden cobrar» encendido; si está apagado, con el PIN del encargado). La lista
+  enseña solo nombres y apodos; al elegir un cliente se ve **su** saldo y nada más. Salen los clientes
+  activos y los dados de baja que aún deben algo.
+- **Desde Gestión › Clientes** (encargado): **Ver ficha** y **Saldar**.
 
-> **Aviso para probar:** saldar en efectivo **abre el cajón** de verdad y genera
-> un ticket. Avisa antes.
+En los dos, el mismo diálogo:
+
+1. Escribe el **importe**, o toca **Todo** para el saldo entero; los parciales dejan el resto pendiente.
+   Un importe **mayor que el saldo se rechaza** y la tablet dice cuál es el saldo. Un cliente dado de
+   baja **sí puede saldar**.
+2. Elige **Efectivo** o **Tarjeta (manual)**. Con efectivo escribe lo que **entrega** el cliente: la
+   tablet calcula el **cambio** y **abre el cajón**. Con tarjeta, cobra antes en el terminal de Comercia
+   (ver [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)); no abre el cajón.
+3. Necesita la **caja abierta de hoy**: sin ella, la tablet ofrece abrirla y repite el cobro. Si hay una
+   caja sin cerrar de otro día, no se salda hasta cerrarla.
+4. Al confirmar sale el **justificante** en la impresora de caja («Justificante de pago (no es factura)»,
+   con número, fecha, cliente, importe, forma de pago, saldo pendiente y quién cobró) y la tablet avisa
+   «Justificante P-000001 impreso». En el Registro queda «Pago del fiado».
+
+**En la caja:** el pago entra en el turno abierto de hoy aunque la deuda sea de otro día. El **efectivo
+suma al esperado** del cajón; la tarjeta manual, no. El X y el Z llevan el bloque **«Cobros de fiado»**
+(solo si hay cobros). No suman en «Ventas» ni en el IVA.
+
+**Reimprimir un justificante:** en la **ficha** del cliente, cada pago lista su número (`P-000001`) y
+tiene el botón **Reimprimir**. Sale una **COPIA** igual que el original, aunque después cambie el
+nombre del cliente. Si el original aún se está imprimiendo, espera. Si la impresora falló al cobrar, el
+pago **ya está guardado**: reimprime desde la ficha. Hace falta el permiso de reimprimir tickets.
+
+> **Aviso para probar:** saldar en efectivo **abre el cajón** de verdad y siempre **imprime** el
+> justificante. Avisa antes.
+
+### Saldo por revisar
+
+Si el libro de un cliente no cuadra (los pagos suman más que las deudas), la tablet no se cae: enseña
+**«Saldo por revisar»** en su ficha y en las listas. Mientras tanto **no se le puede fiar ni se le puede
+saldar**. Hay que revisar sus movimientos con el encargado (Registro y ficha) antes de seguir.
+
+### Anonimizar a un cliente
+
+Para atender una petición de borrado de datos (RGPD). En **Gestión › Clientes › ficha › Anonimizar**
+(solo el encargado, con confirmación):
+
+- Solo se puede con el **saldo a 0**. Con saldo pendiente o «por revisar», la tablet no lo deja.
+- El nombre pasa a **«Cliente 0001»** (el siguiente número libre) y el apodo se borra. La ficha, el
+  libro y los justificantes siguen cuadrando, y no cambia si estaba activa o de baja.
+- **También se limpia el nombre y el apodo** de los apuntes de alta antiguos del Registro. Es la
+  **única escritura permitida sobre el Registro**, confirmada por el usuario: los eventos siguen
+  existiendo y no cambian el id, la fecha, el autor ni el tipo. Queda «Cliente anonimizado», con
+  cuántos eventos se limpiaron.
+- Anonimizar una ficha ya anonimizada no hace nada.
+- **Las copias ya impresas o encoladas conservan el nombre:** el ticket «A cuenta: NOMBRE» y el
+  justificante guardan el nombre en su trabajo de impresión para que una copia salga igual que el
+  original. Anonimizar no lo toca.
 
 ---
 
