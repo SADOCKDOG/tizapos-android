@@ -8,6 +8,7 @@ import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.cuenta.pendiente
 import es.laterraza.tpv.domain.cuenta.saldoDe
+import es.laterraza.tpv.domain.impresion.numeroJustificante
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
@@ -51,7 +52,7 @@ data class AltaClienteDialogo(
 
 /**
  * El diálogo de saldar: el importe a saldar (con atajo «Todo»), el método
- * (efectivo o tarjeta) y, con efectivo, lo entregado. El cambio sale solo.
+ * (efectivo o tarjeta manual) y, con efectivo, lo entregado. El cambio sale solo.
  */
 data class SaldarDialogo(
     val clienteId: String,
@@ -237,7 +238,7 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     /**
      * Salda el importe escrito con el método elegido: en efectivo pide lo
-     * entregado (el cambio sale solo) y abre el cajón; con tarjeta no pide nada.
+     * entregado (el cambio sale solo) y abre el cajón; con tarjeta manual no pide nada.
      * Los errores del dominio (más que el saldo, sin turno…) quedan en el diálogo.
      */
     fun guardarSaldar() {
@@ -259,8 +260,10 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         guardando = true
         lanzar {
             try {
-                casos.saldarCliente(d.clienteId, importe!!, d.metodo, entregado)
-                avisar("Saldo saldado")
+                val numero = casos.saldarCliente(d.clienteId, importe!!, d.metodo, entregado)
+                // Con efectivo se recuerda el cambio que hay que dar.
+                val cambio = entregado?.let { it - importe }?.takeIf { it.isPositive() }
+                avisar("Cobrado con el justificante ${numeroJustificante(numero)}" + (cambio?.let { " · cambio ${it.format()}" } ?: ""))
                 cerrarSaldar()
             } catch (e: ErrorCuenta) {
                 _estado.update { it.copy(saldar = it.saldar?.copy(errores = listOf(ErrorCampo(CAMPO_GENERAL, e.message ?: MENSAJE_FALLO_INESPERADO)))) }

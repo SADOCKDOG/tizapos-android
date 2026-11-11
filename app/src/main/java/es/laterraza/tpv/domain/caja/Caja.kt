@@ -132,9 +132,11 @@ data class Arqueo(
     @Serializable(with = CentsSerializer::class) val ventasEfectivo: Cents,
     @Serializable(with = CentsSerializer::class) val entradas: Cents,
     @Serializable(with = CentsSerializer::class) val salidas: Cents,
+    /** Lo cobrado en efectivo de deudas de fiado en el turno: no es venta, pero entra en el cajón. 0 en los Z de antes. */
+    @Serializable(with = CentsSerializer::class) val efectivoFiado: Cents = Cents.ZERO,
 ) {
-    /** Fondo + ventas en efectivo + entradas − salidas. */
-    val esperado: Cents get() = fondo + ventasEfectivo + entradas - salidas
+    /** Fondo + ventas en efectivo + cobros de fiado en efectivo + entradas − salidas. */
+    val esperado: Cents get() = fondo + ventasEfectivo + efectivoFiado + entradas - salidas
 
     /** Contado − esperado: positivo sobra, negativo falta. */
     fun descuadre(contado: Cents): Cents = contado - esperado

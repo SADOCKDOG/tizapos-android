@@ -80,6 +80,21 @@ class RoomCuentasClienteRepositoryTest {
     }
 
     @Test
+    fun `los pagos de un turno salen todos, de cualquier cliente, sin altas ni pagos de otros turnos`() = runBlocking<Unit> {
+        repo.insertar(CuentaCliente("cli-ana", "Ana"), Ejemplos.T0, "emp-encargado")
+        repo.insertarMovimiento(alta("m-alta", Cents.of(10), Ejemplos.T0))
+        val p1 = pago("m-p1", Cents.of(2), Ejemplos.T0 + 1_000, justificante = 1)
+        val p2 = pago("m-p2", Cents.of(3), Ejemplos.T0 + 2_000, justificante = 2).copy(clienteId = "cli-ana", formaPago = MetodoPago.EFECTIVO)
+        val otroTurno = pago("m-p3", Cents.of(1), Ejemplos.T0 + 3_000, justificante = 3).copy(turnoId = "turno-2")
+        // Un pago anterior al esquema 12: sin forma, turno ni justificante.
+        val antiguo = MovimientoFiado("m-viejo", "cli-paco", TipoMovimientoFiado.PAGO, Cents.of(1), null, Ejemplos.T0, "emp-encargado")
+        listOf(p1, p2, otroTurno, antiguo).forEach { repo.insertarMovimiento(it) }
+
+        assertEquals(listOf(p1, p2), repo.pagosDelTurno("turno-1"))
+        assertEquals(listOf(otroTurno), repo.pagosDelTurno("turno-2"))
+    }
+
+    @Test
     fun `un pago con la hora anterior a su alta no rompe el saldo`() = runBlocking<Unit> {
         // El reloj retrocedió entre el alta y el pago.
         repo.insertarMovimiento(alta("m-alta", Cents.of(10), Ejemplos.T0))

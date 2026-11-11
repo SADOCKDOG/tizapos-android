@@ -11,6 +11,7 @@ import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.caja.calcularResumen
+import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.personal.EmpleadosRepository
 import es.laterraza.tpv.application.personal.JornadaDeNegocio
@@ -19,6 +20,7 @@ import es.laterraza.tpv.application.personal.nombreCsv
 import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.impresion.Bloque
+import es.laterraza.tpv.domain.impresion.DatosJustificante
 import es.laterraza.tpv.domain.impresion.CADUCIDAD_CAJON_MS
 import es.laterraza.tpv.domain.impresion.Documento
 import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
@@ -35,6 +37,7 @@ import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.comoEstado
 import es.laterraza.tpv.domain.impresion.maquetaComanda
 import es.laterraza.tpv.domain.impresion.maquetaFichajes
+import es.laterraza.tpv.domain.impresion.maquetaJustificante
 import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
 import es.laterraza.tpv.domain.impresion.maquetaResumen
 import es.laterraza.tpv.domain.impresion.maquetaTicket
@@ -116,6 +119,7 @@ class ColaImpresion @Inject constructor(
     private val auditoria: AuditLog,
     private val emisores: EmisorRepository,
     private val empleados: EmpleadosRepository,
+    private val clientes: CuentasClienteRepository,
     private val codificador: CodificadorImpresion,
     private val puerto: PrinterPort,
     private val salud: SaludImpresoras,
@@ -412,7 +416,7 @@ class ColaImpresion @Inject constructor(
                 // base sube a `aguantando` y el trabajo se reintenta; cualquier otro error lo deja fallido, para que un
                 // error que se repite no bloquee la impresora.
                 val resumen = try {
-                    calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria)
+                    calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria, clientes)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -451,6 +455,12 @@ class ColaImpresion @Inject constructor(
                 val hoy = try { jornada?.hoy() ?: java.time.LocalDate.now() } catch (_: Exception) { java.time.LocalDate.now() }
                 val tituloPeriodo = if (empleadoId == null) "Todos" else quien(empleadoId)
                 maquetar(t) { maquetaFichajes(lista, desdeCh, hastaCh, quien, tituloPeriodo, zona, columnas, hoy) }
+            }
+            TipoTrabajo.JUSTIFICANTE -> {
+                // Sale solo de los datos fijados al guardar el pago: la copia nunca recalcula el saldo ni relee las fichas.
+                val d = DatosJustificante.leer(t.textoExtra) ?: return noEncontrado(t, "No se encuentra el justificante")
+                val emisor = d.emisorId?.let { emisores.emisor(it) } ?: emisores.vigente()
+                maquetar(t) { maquetaJustificante(d, emisor, zona, columnas, copia = t.esCopia) }
             }
             TipoTrabajo.PRUEBA -> noEncontrado(t, "Aún no se imprime")
         }

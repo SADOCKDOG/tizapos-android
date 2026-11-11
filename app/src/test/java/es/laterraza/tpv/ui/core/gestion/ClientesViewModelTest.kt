@@ -123,7 +123,7 @@ class ClientesViewModelTest {
     }
 
     @Test
-    fun `saldar parte en efectivo deja el resto y genera la venta`() = runBlocking {
+    fun `saldar parte en efectivo deja el resto, no crea venta y dice el justificante y el cambio`() = runBlocking {
         val paco = e.altaCliente("Paco")
         deuda(paco.id, Cents.of(1, 50))
         e.abrirCaja()
@@ -136,16 +136,16 @@ class ClientesViewModelTest {
         vm.cambiarSaldar(d.copy(importe = "0,50", entregado = "1"))
         vm.guardarSaldar()
         assertNull(vm.estado.value.saldar)
-        assertEquals("Saldo saldado", vm.mensaje.value)
+        assertEquals("Cobrado con el justificante P-000001 · cambio 0,50 €", vm.mensaje.value)
         assertEquals(EstadoSaldo.Correcto(Cents.of(1)), vm.estado.value.ficha!!.saldo)
-        val venta = e.ventas.ventas.values.single()
-        assertEquals(MetodoPago.EFECTIVO, venta.pago.metodo)
-        assertEquals(Cents.of(0, 50), venta.pago.importe)
-        assertEquals(Cents.of(0, 50), venta.pago.cambio)
+        assertTrue(e.ventas.ventas.isEmpty())
+        val pago = e.clientes.guardados.single { it.tipo == TipoMovimientoFiado.PAGO }
+        assertEquals(MetodoPago.EFECTIVO, pago.formaPago)
+        assertEquals(Cents.of(0, 50), pago.importe)
     }
 
     @Test
-    fun `saldar todo con tarjeta deja el saldo a cero`() = runBlocking {
+    fun `saldar todo con tarjeta manual deja el saldo a cero`() = runBlocking {
         val paco = e.altaCliente("Paco")
         deuda(paco.id, Cents.of(1, 50))
         e.abrirCaja()
@@ -156,13 +156,15 @@ class ClientesViewModelTest {
         vm.todoSaldar()
         var d = vm.estado.value.saldar!!
         assertEquals("1,50", d.importe)
-        vm.cambiarSaldar(d.copy(metodo = MetodoPago.TARJETA))
+        vm.cambiarSaldar(d.copy(metodo = MetodoPago.TARJETA_MANUAL))
         vm.guardarSaldar()
         assertNull(vm.estado.value.saldar)
+        assertEquals("Cobrado con el justificante P-000001", vm.mensaje.value)
         assertEquals(EstadoSaldo.Correcto(Cents.ZERO), vm.estado.value.ficha!!.saldo)
-        val venta = e.ventas.ventas.values.single()
-        assertEquals(MetodoPago.TARJETA, venta.pago.metodo)
-        assertEquals(Cents.of(1, 50), venta.pago.importe)
+        assertTrue(e.ventas.ventas.isEmpty())
+        val pago = e.clientes.guardados.single { it.tipo == TipoMovimientoFiado.PAGO }
+        assertEquals(MetodoPago.TARJETA_MANUAL, pago.formaPago)
+        assertEquals(Cents.of(1, 50), pago.importe)
     }
 
     @Test
@@ -177,7 +179,7 @@ class ClientesViewModelTest {
         vm.guardarSaldar()
         val general = vm.estado.value.saldar!!.errores.single { it.campo == "general" }.texto
         assertTrue(general, general.startsWith("El pago (2,00 €) supera el saldo pendiente (1,50 €)"))
-        assertTrue(e.ventas.ventas.isEmpty())
+        assertTrue(e.clientes.guardados.none { it.tipo == TipoMovimientoFiado.PAGO })
         assertEquals(EstadoSaldo.Correcto(Cents.of(1, 50)), vm.estado.value.ficha!!.saldo)
     }
 

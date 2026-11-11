@@ -46,7 +46,7 @@ private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo
 /**
  * Gestión › Clientes: la lista de clientes «a cuenta» con su saldo y su último
  * movimiento, el alta a mano, la baja lógica y la ficha con los movimientos.
- * Saldar se hace desde la ficha, en efectivo (con cambio) o con tarjeta.
+ * Saldar se hace desde la ficha, en efectivo (con cambio) o con tarjeta (manual), y saca un justificante de pago.
  */
 @Composable
 fun ClientesPantalla(vm: ClientesViewModel) {
@@ -184,7 +184,7 @@ private fun FichaDialogo(f: FichaCliente, vm: ClientesViewModel) {
     )
 }
 
-/** Saldar el saldo: todo o parcial, en efectivo (con entregado y cambio) o con tarjeta. */
+/** Saldar el saldo: todo o parcial, en efectivo (con entregado y cambio) o con tarjeta (manual). */
 @Composable
 private fun SaldarDialogo(d: SaldarDialogo, vm: ClientesViewModel) {
     val importe = leerImporte(d.importe)
@@ -210,7 +210,11 @@ private fun SaldarDialogo(d: SaldarDialogo, vm: ClientesViewModel) {
                 Text("¿Cómo paga?", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(d.metodo == MetodoPago.EFECTIVO, onClick = { vm.cambiarSaldar(d.copy(metodo = MetodoPago.EFECTIVO)) }, label = { Text("Efectivo") })
-                    FilterChip(d.metodo == MetodoPago.TARJETA, onClick = { vm.cambiarSaldar(d.copy(metodo = MetodoPago.TARJETA)) }, label = { Text("Tarjeta") })
+                    FilterChip(
+                        d.metodo == MetodoPago.TARJETA_MANUAL,
+                        onClick = { vm.cambiarSaldar(d.copy(metodo = MetodoPago.TARJETA_MANUAL)) },
+                        label = { Text("Tarjeta (manual)") },
+                    )
                 }
                 if (d.metodo == MetodoPago.EFECTIVO) {
                     OutlinedTextField(

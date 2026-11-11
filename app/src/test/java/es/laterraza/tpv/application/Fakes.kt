@@ -47,8 +47,10 @@ import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.RecuperarCliente
 import es.laterraza.tpv.application.cuenta.SaldarCliente
+import es.laterraza.tpv.application.cuenta.ReimprimirJustificante
 import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.application.cuenta.MarcharPase
 import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.MarcarAgotado
@@ -467,6 +469,9 @@ class FakeCuentasCliente : CuentasClienteRepository, Deshacible {
     override suspend fun movimientos(clienteId: String) = movs.value.filter { it.clienteId == clienteId }
 
     override fun observarMovimientos(clienteId: String) = movs.map { l -> l.filter { it.clienteId == clienteId } }
+
+    override suspend fun pagosDelTurno(turnoId: String) =
+        movs.value.filter { it.tipo == TipoMovimientoFiado.PAGO && it.turnoId == turnoId }
 
     /** Como Room: uno más que el mayor entre el contador y el libro, y lo reserva. */
     override suspend fun siguienteJustificante(): Long {
@@ -918,8 +923,8 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, quien)
     val registrarMovimiento = RegistrarMovimiento(tx, turnos, exigirTurno, exigirPermiso, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
     val pedirInformeX = PedirInformeX(tx, exigirPermiso, exigirTurno, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
-    val prepararCierre = PrepararCierre(turnos, ventas, cuentas)
-    val cerrarTurno = CerrarTurno(tx, turnos, ventas, exigirPermiso, trabajos, impresoras, ajustes, auditoria, catalogo, cuentas, emisores, empleados, reloj, zona, ids, quien)
+    val prepararCierre = PrepararCierre(turnos, ventas, cuentas, clientes)
+    val cerrarTurno = CerrarTurno(tx, turnos, ventas, exigirPermiso, trabajos, impresoras, ajustes, auditoria, catalogo, cuentas, emisores, empleados, clientes, reloj, zona, ids, quien)
     val reimprimirCierre = ReimprimirCierre(tx, trabajos, impresoras, ajustes, auditoria, turnos, reloj, ids, quien, exigirPermiso)
     val observarCaja = ObservarCaja(turnos, ajustes, reloj, zona)
     val cambiarAjustesCaja = CambiarAjustesCaja(tx, ajustes, sesion, auditoria, reloj, ids)
@@ -931,7 +936,8 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
     val altaCliente = AltaCliente(tx, clientes, auditoria, reloj, ids, quien)
     val consultarClientes = ConsultarClientes(clientes)
-    val saldarCliente = SaldarCliente(tx, clientes, ventas, emisores, trabajos, impresoras, ajustes, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
+    val saldarCliente = SaldarCliente(tx, clientes, trabajos, impresoras, ajustes, emisores, empleados, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
+    val reimprimirJustificante = ReimprimirJustificante(tx, clientes, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien, exigirPermiso)
     val bajaCliente = BajaCliente(tx, clientes)
     val recuperarCliente = RecuperarCliente(tx, clientes)
     val codificador = FakeCodificador()

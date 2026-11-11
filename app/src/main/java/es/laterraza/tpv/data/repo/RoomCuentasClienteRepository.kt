@@ -38,7 +38,7 @@ private fun AccountMovementEntity.aDominio() = MovimientoFiado(
 )
 
 /**
- * Repositorio Room de las cuentas de cliente y sus movimientos (versión 11).
+ * Repositorio Room de las cuentas de cliente y sus movimientos (versión 12).
  *
  * El dominio ([CuentaCliente]) no guarda cuándo ni quién dio de alta la ficha:
  * por eso [insertar] recibe además el instante y el empleado del alta, que se
@@ -101,6 +101,9 @@ class RoomCuentasClienteRepository @Inject constructor(private val db: PosDataba
 
     override fun observarMovimientos(clienteId: String): Flow<List<MovimientoFiado>> =
         dao.observeAccountMovements(clienteId).map { l -> l.map { it.aDominio() } }
+
+    override suspend fun pagosDelTurno(turnoId: String): List<MovimientoFiado> =
+        dao.paymentsOfShift(turnoId).map { it.aDominio() }
 
     /**
      * El siguiente número de justificante: uno más que el mayor entre el contador

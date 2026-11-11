@@ -45,7 +45,9 @@ fun detalleDeCierre(turno: Turno, r: ResumenCaja, zona: ZoneId): DetalleCierre {
         l += LineaDetalle("IVA")
         r.iva.forEach { (tipo, base, cuota) -> l += LineaDetalle("$tipo %", "base ${base.format()} · cuota ${cuota.format()}") }
     }
-    listOf("Por forma de pago" to r.porPago, "Por familia" to r.porFamilia, "Por zona" to r.porZona).forEach { (titulo, filas) ->
+    listOf(
+        "Por forma de pago" to r.porPago, "Por familia" to r.porFamilia, "Por zona" to r.porZona, "Cobros de fiado" to r.cobrosFiado,
+    ).forEach { (titulo, filas) ->
         if (filas.isNotEmpty()) {
             l += LineaDetalle(titulo)
             filas.forEach { l += lineaDe(it) }
@@ -67,6 +69,7 @@ fun detalleDeCierre(turno: Turno, r: ResumenCaja, zona: ZoneId): DetalleCierre {
     l += LineaDetalle("Arqueo")
     l += LineaDetalle("Fondo", r.arqueo.fondo.format())
     l += LineaDetalle("Ventas en efectivo", r.arqueo.ventasEfectivo.format())
+    if (r.arqueo.efectivoFiado.isPositive()) l += LineaDetalle("Cobros de fiado en efectivo", r.arqueo.efectivoFiado.format())
     l += LineaDetalle("Entradas", r.arqueo.entradas.format())
     l += LineaDetalle("Salidas", r.arqueo.salidas.format())
     l += LineaDetalle("Esperado", cierre.esperado.format())

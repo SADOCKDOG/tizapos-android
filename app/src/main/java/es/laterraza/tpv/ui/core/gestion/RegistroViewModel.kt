@@ -108,6 +108,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.COBRO_A_CUENTA -> "Cobro a cuenta"
     TipoEvento.COBRO_TARJETA_MANUAL -> "Cobro con tarjeta (manual)"
     TipoEvento.PAGO_FIADO -> "Pago del fiado"
+    TipoEvento.JUSTIFICANTE_REIMPRESO -> "Justificante reimpreso"
     else -> tipo
 }
 
@@ -262,17 +263,20 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 sobre = d["ticket"]
                 despues = euros(d["importe"])
             }
+            // Los pagos de ahora llevan su justificante; los de antes, el ticket de la venta de liquidación.
             TipoEvento.PAGO_FIADO -> {
-                sobre = d["ticket"]
+                sobre = d["justificante"] ?: d["ticket"]
                 despues = listOfNotNull(
                     euros(d["importe"]),
                     when (d["metodo"]) {
                         "EFECTIVO" -> "Efectivo"
                         "TARJETA" -> "Tarjeta"
+                        "TARJETA_MANUAL" -> "Tarjeta (manual)"
                         else -> null
                     },
                 ).joinToString(" · ").ifEmpty { null }
             }
+            TipoEvento.JUSTIFICANTE_REIMPRESO -> sobre = d["justificante"]
         }
         return LineaRegistro(hora(ev.ts), quien, queEs(ev.tipo), sobre, antes, despues)
     }

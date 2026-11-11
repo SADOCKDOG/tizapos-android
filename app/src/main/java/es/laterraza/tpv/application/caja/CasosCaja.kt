@@ -12,6 +12,7 @@ import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
 import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
@@ -230,11 +231,12 @@ class PrepararCierre @Inject constructor(
     private val turnos: TurnosRepository,
     private val ventas: SaleRepository,
     private val cuentas: OrderRepository,
+    private val clientes: CuentasClienteRepository,
 ) {
     /** Sirve también para el turno abierto de otra jornada: es el modo de desbloquear. */
     suspend operator fun invoke(): PreparacionCierre {
         val turno = turnos.abierto() ?: throw ErrorCaja.CajaCerrada()
-        val arqueo = arqueoDe(turno, ventas.ventasDelTurno(turno.id), turnos.movimientos(turno.id))
+        val arqueo = arqueoDe(turno, ventas.ventasDelTurno(turno.id), turnos.movimientos(turno.id), clientes.pagosDelTurno(turno.id))
         val abiertas = cuentas.abiertas().sortedBy { it.abiertaTs }.map { tituloCuenta(it) }
         return PreparacionCierre(abiertas, arqueo)
     }
@@ -246,7 +248,8 @@ private const val SIN_ZONA = "Sin zona"
 /**
  * El resumen del turno hasta [hastaTs], con los mismos datos que usa `TurnosRepository.cerrar`
  * para sus totales (las ventas completadas del turno y sus movimientos), de modo que el Z y la foto
- * del turno coinciden.
+ * del turno coinciden. Los cobros de fiado del turno salen del libro de clientes ([clientes]): no son
+ * ventas, así que la foto del turno no los tiene, pero sí el esperado.
  *
  * - Anulaciones: líneas anuladas de las cuentas cuyas ventas son del turno (la venta solo guarda lo cobrado).
  * - Invitaciones: a precio de carta de hoy, por producto y formato; si ya no existen en la carta, 0.
@@ -261,6 +264,7 @@ suspend fun calcularResumen(
     cuentas: OrderRepository,
     catalogo: CatalogRepository,
     auditoria: AuditLog,
+    clientes: CuentasClienteRepository,
 ): ResumenCaja {
     val delTurno = ventas.ventasDelTurno(turno.id)
     val movimientos = turnos.movimientos(turno.id)
@@ -299,6 +303,7 @@ suspend fun calcularResumen(
         hastaTs = hastaTs,
         anulaciones = anulaciones,
         precioDeCarta = { precios[it.productoId to it.formatoId] ?: Cents.ZERO },
+        pagosFiado = clientes.pagosDelTurno(turno.id),
     )
 }
 
@@ -319,6 +324,7 @@ class CerrarTurno @Inject constructor(
     private val cuentas: OrderRepository,
     private val emisores: EmisorRepository,
     private val empleados: EmpleadosRepository,
+    private val clientes: CuentasClienteRepository,
     private val reloj: Clock,
     private val zona: ZoneId,
     private val ids: IdGenerator,
@@ -333,7 +339,7 @@ class CerrarTurno @Inject constructor(
         return tx.ejecutar {
             val turno = turnos.abierto() ?: throw ErrorCaja.CajaCerrada()
             val ts = reloj.ahora()
-            val arqueo = arqueoDe(turno, ventas.ventasDelTurno(turno.id), turnos.movimientos(turno.id))
+            val arqueo = arqueoDe(turno, ventas.ventasDelTurno(turno.id), turnos.movimientos(turno.id), clientes.pagosDelTurno(turno.id))
             val esperado = arqueo.esperado
             val descuadre = arqueo.descuadre(recuento.total)
             val notaLimpia = nota?.trim()?.takeIf { it.isNotEmpty() }
@@ -345,7 +351,7 @@ class CerrarTurno @Inject constructor(
                 m
             }
             val numeroZ = turnos.siguienteNumeroZ()
-            val calculado = calcularResumen(turno, ts, turnos, ventas, cuentas, catalogo, auditoria)
+            val calculado = calcularResumen(turno, ts, turnos, ventas, cuentas, catalogo, auditoria, clientes)
             // Los nombres de hoy quedan en la foto del Z: su copia no cambia aunque después se cambie una ficha.
             val nombre = nombresParaPapel(empleados.todos())
             val conNombre = listOf(turno.abiertoPor, actor.empleadoId) + calculado.porCamarero.map { it.nombre }

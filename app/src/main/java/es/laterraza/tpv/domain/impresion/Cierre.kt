@@ -68,6 +68,11 @@ fun maquetaResumen(
     if (r.porCamarero.isNotEmpty()) {
         lineasPorGrupo("Por camarero", r.porCamarero.map { it.copy(nombre = quien(it.nombre)) }, ::seccion, ::par, ::linea)
     }
+    // Cobros de deudas de fiado, fuera de «Ventas»: número e importe por forma de pago. Sin cobros no hay bloque, y
+    // así los Z guardados antes se reimprimen igual que entonces.
+    if (r.cobrosFiado.isNotEmpty()) {
+        lineasPorGrupo("Cobros de fiado", r.cobrosFiado, ::seccion, ::par, ::linea)
+    }
 
     seccion("Invitaciones")
     par(unidades(r.invitaciones.first), r.invitaciones.second.format())

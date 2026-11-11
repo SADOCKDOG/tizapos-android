@@ -1,5 +1,6 @@
 package es.laterraza.tpv.domain.caja
 
+import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.LineaVenta
 import es.laterraza.tpv.domain.venta.MetodoPago
@@ -55,9 +56,18 @@ data class ResumenCaja(
      * los Z guardados antes de la entrega 2.
      */
     val nombres: Map<String, String>? = null,
-)
+    /**
+     * Cobros de deudas de fiado en el turno, por forma de pago: número de pagos e importe (spec §4). No son ventas:
+     * no suman en «Ventas» ni en el IVA. Vacía si no hubo y en los Z guardados antes, que se reimprimen sin el bloque.
+     */
+    val cobrosFiado: List<LineaResumen> = emptyList(),
+) {
+    /** La parte en efectivo de [cobrosFiado], que suma al esperado del cajón. */
+    val efectivoFiado: Cents get() = arqueo.efectivoFiado
+}
 
-private fun textoDePago(m: MetodoPago) = when (m) {
+/** Cómo se llama cada forma de pago en el papel y en las pantallas de caja. */
+fun textoDePago(m: MetodoPago) = when (m) {
     MetodoPago.EFECTIVO -> "Efectivo"
     MetodoPago.TARJETA -> "Tarjeta"
     MetodoPago.TARJETA_MANUAL -> "Tarjeta (manual)"
@@ -67,14 +77,21 @@ private fun textoDePago(m: MetodoPago) = when (m) {
 private fun suma(xs: List<Cents>): Cents = xs.fold(Cents.ZERO) { a, c -> a + c }
 
 /**
- * El arqueo del turno: su fondo, las ventas en efectivo y las entradas y salidas. Lo usan a la vez
- * el cierre y el Z, para que no puedan contar cosas distintas.
+ * El arqueo del turno: su fondo, las ventas en efectivo, los cobros de fiado en efectivo ([pagosFiado], los pagos
+ * del libro de clientes que entraron en el turno) y las entradas y salidas. Lo usan a la vez el cierre y el Z, para
+ * que no puedan contar cosas distintas. Tarjeta, tarjeta manual y «a cuenta» no entran en el cajón.
  */
-fun arqueoDe(turno: Turno, ventas: List<Venta>, movimientos: List<Movimiento>): Arqueo = Arqueo(
+fun arqueoDe(
+    turno: Turno,
+    ventas: List<Venta>,
+    movimientos: List<Movimiento>,
+    pagosFiado: List<MovimientoFiado> = emptyList(),
+): Arqueo = Arqueo(
     fondo = turno.fondo,
     ventasEfectivo = suma(ventas.filter { it.pago.metodo == MetodoPago.EFECTIVO }.map { it.total }),
     entradas = suma(movimientos.filter { it.motivo.tipo == TipoMovimiento.ENTRADA }.map { it.importe }),
     salidas = suma(movimientos.filter { it.motivo.tipo == TipoMovimiento.SALIDA }.map { it.importe }),
+    efectivoFiado = suma(pagosFiado.filter { it.formaPago == MetodoPago.EFECTIVO }.map { it.importe }),
 )
 
 /**
@@ -84,6 +101,8 @@ fun arqueoDe(turno: Turno, ventas: List<Venta>, movimientos: List<Movimiento>): 
  * invitadas (se guardan con precio 0). Por eso [anulaciones] y [precioDeCarta] (precio unitario de
  * carta de la línea) vienen de fuera y son obligatorios: así no puede salir un Z con ceros silenciosos.
  * [camareroDe] da el id del empleado que abrió la cuenta de cada venta, no el de quien la cobró.
+ * [pagosFiado] son los pagos de deudas de fiado que entraron en el turno: van en su propio bloque y su efectivo
+ * en el arqueo, nunca en las ventas.
  */
 fun resumir(
     turno: Turno,
@@ -96,6 +115,7 @@ fun resumir(
     hastaTs: Long,
     anulaciones: Pair<Int, Cents>,
     precioDeCarta: (LineaVenta) -> Cents,
+    pagosFiado: List<MovimientoFiado> = emptyList(),
 ): ResumenCaja {
     val ordenadas = ventas.sortedWith(compareBy({ it.ts }, { it.numero }))
 
@@ -124,6 +144,12 @@ fun resumir(
         .map { (id, vs) -> LineaResumen(id, vs.size, suma(vs.map { it.total })) }
         .sortedWith(compareByDescending<LineaResumen> { it.importe.value }.thenBy { it.nombre })
 
+    // Los pagos guardados antes del esquema 12 no tienen forma de pago ni turno: no llegan aquí, y si llegaran no cuentan.
+    val cobrosFiado = pagosFiado.filter { it.formaPago != null }
+        .groupBy { it.formaPago!! }
+        .toSortedMap()
+        .map { (m, ps) -> LineaResumen(textoDePago(m), ps.size, suma(ps.map { it.importe })) }
+
     val invitadas = ordenadas.flatMap { it.lineas }.filter { it.esInvitacion }
     val invitaciones = invitadas.sumOf { it.cantidad } to suma(invitadas.map { precioDeCarta(it) * it.cantidad })
 
@@ -136,7 +162,8 @@ fun resumir(
         iva = iva, porPago = porPago, porFamilia = porFamilia, porZona = porZona,
         invitaciones = invitaciones, anulaciones = anulaciones,
         aperturasCajon = aperturasCajon, movimientos = movimientos,
-        arqueo = arqueoDe(turno, ventas, movimientos),
+        arqueo = arqueoDe(turno, ventas, movimientos, pagosFiado),
         porCamarero = porCamarero,
+        cobrosFiado = cobrosFiado,
     )
 }

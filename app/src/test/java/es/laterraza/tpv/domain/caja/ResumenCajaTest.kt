@@ -1,5 +1,7 @@
 package es.laterraza.tpv.domain.caja
 
+import es.laterraza.tpv.domain.cuenta.MovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.domain.venta.LineaVenta
@@ -172,6 +174,86 @@ class ResumenCajaTest {
 
     @Test fun `ida y vuelta por JSON de un turno vacío`() {
         val r = resumen(emptyList(), emptyList())
+        assertEquals(r, Json.decodeFromString(ResumenCaja.serializer(), Json.encodeToString(ResumenCaja.serializer(), r)))
+    }
+
+    private fun pagoFiado(id: String, cents: Long, forma: MetodoPago, justificante: Long) = MovimientoFiado(
+        id = id, clienteId = "cli-1", tipo = TipoMovimientoFiado.PAGO, importe = Cents(cents), ventaId = null, ts = 5000,
+        empleadoId = "emp-1", formaPago = forma, turnoId = "t1", justificante = justificante,
+    )
+
+    private val fiadoEfectivo1 = pagoFiado("p1", 1000, MetodoPago.EFECTIVO, 1)
+    private val fiadoEfectivo2 = pagoFiado("p2", 500, MetodoPago.EFECTIVO, 2)
+    private val fiadoTarjeta = pagoFiado("p3", 700, MetodoPago.TARJETA_MANUAL, 3)
+
+    private fun conFiado(ventas: List<Venta>, pagos: List<MovimientoFiado>) =
+        resumir(turno, ventas, emptyList(), emptyList(), familia, zona, camarero, 9000, anuladas, { carta }, pagosFiado = pagos)
+
+    @Test fun `los cobros de fiado salen por forma de pago con su número e importe`() {
+        val r = conFiado(listOf(v1), listOf(fiadoTarjeta, fiadoEfectivo1, fiadoEfectivo2))
+        assertEquals(
+            listOf(LineaResumen("Efectivo", 2, Cents(1500)), LineaResumen("Tarjeta (manual)", 1, Cents(700))),
+            r.cobrosFiado,
+        )
+    }
+
+    @Test fun `el esperado del cajón suma solo el efectivo de los cobros de fiado`() {
+        val r = conFiado(listOf(v1), listOf(fiadoEfectivo1, fiadoTarjeta))
+        assertEquals(Cents(1000), r.arqueo.efectivoFiado)
+        assertEquals(Cents(1000), r.efectivoFiado)
+        // Fondo 150 € + ventas en efectivo 20 € + fiado en efectivo 10 €; la tarjeta manual no entra.
+        assertEquals(Cents(18000), r.arqueo.esperado)
+        assertEquals(r.arqueo, arqueoDe(turno, listOf(v1), emptyList(), listOf(fiadoEfectivo1, fiadoTarjeta)))
+    }
+
+    @Test fun `los cobros de fiado no tocan ventas, tickets ni IVA, y la venta a cuenta sigue en por pago`() {
+        val aCuenta = venta(7, "c1", 7000, listOf(linea("l10", "cana", 1000)))
+            .let { it.copy(pago = Pago(MetodoPago.A_CUENTA, Cents(1000), null, null)) }
+        val sin = resumen(listOf(v1, aCuenta), emptyList())
+        val con = conFiado(listOf(v1, aCuenta), listOf(fiadoEfectivo1, fiadoTarjeta))
+        assertEquals(sin.total, con.total)
+        assertEquals(sin.numeroTickets, con.numeroTickets)
+        assertEquals(sin.iva, con.iva)
+        assertEquals(sin.porPago, con.porPago)
+        assertEquals(sin.porFamilia, con.porFamilia)
+        assertEquals(sin.porZona, con.porZona)
+        assertEquals(sin.porCamarero, con.porCamarero)
+        assertEquals(sin.arqueo.ventasEfectivo, con.arqueo.ventasEfectivo)
+        assertEquals(LineaResumen("A cuenta", 1, Cents(1000)), con.porPago.single { it.nombre == "A cuenta" })
+    }
+
+    @Test fun `la tarjeta manual sale en por pago y no entra en el esperado`() {
+        val manual = venta(8, "c1", 8000, listOf(linea("l11", "cana", 1200)))
+            .let { it.copy(pago = Pago(MetodoPago.TARJETA_MANUAL, Cents(1200), null, null)) }
+        val r = resumen(listOf(v1, manual), emptyList())
+        assertEquals(
+            listOf(LineaResumen("Efectivo", 1, Cents(2000)), LineaResumen("Tarjeta (manual)", 1, Cents(1200))),
+            r.porPago,
+        )
+        assertEquals(Cents(2000), r.arqueo.ventasEfectivo)
+        assertEquals(Cents(17000), r.arqueo.esperado)
+        assertEquals(Cents(3200), r.total)
+    }
+
+    @Test fun `sin cobros de fiado el bloque está vacío y no suma nada`() {
+        val r = resumen(listOf(v1), emptyList())
+        assertEquals(emptyList<LineaResumen>(), r.cobrosFiado)
+        assertEquals(Cents.ZERO, r.arqueo.efectivoFiado)
+    }
+
+    @Test fun `un Z guardado antes, sin cobros de fiado, se lee con el bloque vacío y el mismo esperado`() {
+        val r = resumen(listOf(v1, v2), listOf(entrada, salida))
+        val json = Json.encodeToString(ResumenCaja.serializer(), r)
+        assertFalse(json.contains("cobrosFiado"))
+        assertFalse(json.contains("efectivoFiado"))
+        val leido = Json.decodeFromString(ResumenCaja.serializer(), json)
+        assertEquals(r, leido)
+        assertEquals(emptyList<LineaResumen>(), leido.cobrosFiado)
+        assertEquals(r.arqueo.esperado, leido.arqueo.esperado)
+    }
+
+    @Test fun `ida y vuelta por JSON con cobros de fiado`() {
+        val r = conFiado(listOf(v1), listOf(fiadoEfectivo1, fiadoTarjeta))
         assertEquals(r, Json.decodeFromString(ResumenCaja.serializer(), Json.encodeToString(ResumenCaja.serializer(), r)))
     }
 

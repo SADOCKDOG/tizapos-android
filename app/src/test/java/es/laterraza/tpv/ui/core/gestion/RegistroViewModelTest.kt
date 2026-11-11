@@ -129,6 +129,35 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `el pago de un fiado enseña el justificante, el importe y la forma, y su reimpresión el justificante`() = runTest {
+        e.configurarCaja()
+        e.abrirTurno(Cents.ZERO, null)
+        val paco = e.altaCliente("Paco")
+        e.clientes.insertarMovimiento(
+            es.laterraza.tpv.domain.cuenta.MovimientoFiado(
+                "alta", paco.id, es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado.ALTA, Cents.of(10), null, e.reloj.ts, "emp-encargado",
+            ),
+        )
+        e.reloj.ts += 60_000
+        e.saldarCliente(paco.id, Cents.of(4), es.laterraza.tpv.domain.venta.MetodoPago.TARJETA_MANUAL, null)
+        e.reloj.ts += 60_000
+        e.saldarCliente(paco.id, Cents.of(1), es.laterraza.tpv.domain.venta.MetodoPago.EFECTIVO, Cents.of(1))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val pagos = vm.lineas.value.filter { it.que == "Pago del fiado" }
+        assertEquals(listOf("P-000002", "P-000001"), pagos.map { it.sobre })
+        assertEquals(listOf("1,00 € · Efectivo", "4,00 € · Tarjeta (manual)"), pagos.map { it.despues })
+
+        e.trabajos.flujo.value = e.trabajos.flujo.value.map { it.impreso("imp-caja", e.reloj.ts) }
+        e.reloj.ts += 60_000
+        e.reimprimirJustificante(paco.id, 1L)
+        vm.recargar()
+        val reimpreso = vm.lineas.value.first()
+        assertEquals("Justificante reimpreso", reimpreso.que)
+        assertEquals("P-000001", reimpreso.sobre)
+    }
+
+    @Test
     fun `la salida de la tablet dice el motivo con palabras`() = runTest {
         val salidas = listOf(
             MotivoSalidaTablet.SALIDA to "Cierre de la app",

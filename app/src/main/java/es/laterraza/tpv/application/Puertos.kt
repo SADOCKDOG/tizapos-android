@@ -223,6 +223,7 @@ object TipoEvento {
     const val COBRO_A_CUENTA = "COBRO_A_CUENTA"
     const val COBRO_TARJETA_MANUAL = "COBRO_TARJETA_MANUAL"
     const val PAGO_FIADO = "PAGO_FIADO"
+    const val JUSTIFICANTE_REIMPRESO = "JUSTIFICANTE_REIMPRESO"
 }
 
 object TipoEntidad {
