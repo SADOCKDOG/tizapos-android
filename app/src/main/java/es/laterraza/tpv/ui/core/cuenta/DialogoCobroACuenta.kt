@@ -46,6 +46,7 @@ fun DialogoCobroACuenta(
     val elegido by vm.clienteElegido.collectAsStateWithLifecycle()
     val cobrando by vm.cobrando.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
+    val errorClientes by vm.errorClientes.collectAsStateWithLifecycle()
     val pidePin by vm.pidePin.collectAsStateWithLifecycle()
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
     // El PIN no se guarda en el estado de la actividad.
@@ -61,7 +62,11 @@ fun DialogoCobroACuenta(
                 when (val lista = clientes) {
                     null -> Text("Cargando clientes…")
                     else -> {
-                        if (lista.isEmpty()) {
+                        val sinLeer = errorClientes
+                        if (sinLeer != null) {
+                            // La lista no se ha podido leer: no es lo mismo que no haber clientes.
+                            Text(sinLeer, color = MaterialTheme.colorScheme.error)
+                        } else if (lista.isEmpty()) {
                             Text(
                                 "Primero hay que dar de alta un cliente en Gestión",
                                 color = MaterialTheme.colorScheme.error,

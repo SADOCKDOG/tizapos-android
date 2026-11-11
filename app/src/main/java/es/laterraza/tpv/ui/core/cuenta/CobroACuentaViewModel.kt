@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.cuenta.CobrarACuenta
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
@@ -12,8 +13,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+
+/** El aviso del diálogo «A cuenta» cuando la lista de clientes no se puede leer. */
+const val NO_SE_LEEN_LOS_CLIENTES = "No se han podido leer los clientes: avisa al encargado"
 
 /**
  * Un cliente que se ofrece al cobrar «a cuenta»: solo su nombre y su apodo, nunca su saldo (spec §5, el camarero no
@@ -36,13 +41,26 @@ class CobroACuentaViewModel(
     private val cobrarAcuenta: CobrarACuenta,
 ) : VistaModeloBase() {
 
-    /** Los clientes activos, sin saldos; null mientras no llegan. */
+    private val _errorClientes = MutableStateFlow<String?>(null)
+
+    /** La lista no se ha podido leer: el diálogo lo dice en lugar de pedir un alta. */
+    val errorClientes: StateFlow<String?> = _errorClientes.asStateFlow()
+
+    /**
+     * Los clientes activos, sin saldos; null mientras no llegan. Un fallo al leerlos (la base, un libro con un valor
+     * extraño) no cierra la app: la lista queda vacía y [errorClientes] lo dice en el diálogo.
+     */
     val clientes: StateFlow<List<ClienteParaFiar>?> =
         consultarClientes()
             .map { l -> l.map { ClienteParaFiar(it.cliente.id, it.cliente.nombre, it.cliente.apodo, it.saldo == EstadoSaldo.PorRevisar) } }
+            .catch { e ->
+                Log.e("CobroACuentaViewModel", "No se han podido leer los clientes", e)
+                _errorClientes.value = NO_SE_LEEN_LOS_CLIENTES
+                emit(emptyList())
+            }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val _clienteElegido = MutableStateFlow<String?>(null)
+    private val _clienteElegido =MutableStateFlow<String?>(null)
     val clienteElegido: StateFlow<String?> = _clienteElegido.asStateFlow()
 
     private val _cobrando = MutableStateFlow(false)
