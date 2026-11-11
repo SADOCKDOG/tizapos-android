@@ -118,6 +118,10 @@ interface CuentaClienteDao {
     @Query("SELECT * FROM account_movements WHERE client_id = :clientId ORDER BY ts, rowid")
     fun observeAccountMovements(clientId: String): Flow<List<AccountMovementEntity>>
 
+    /** El libro entero, de todos los clientes: las listas con saldo cambian al fiar o saldar. */
+    @Query("SELECT * FROM account_movements ORDER BY ts, rowid")
+    fun observeAllAccountMovements(): Flow<List<AccountMovementEntity>>
+
     /** Los pagos que entraron en el turno de caja [shiftId], de todos los clientes, en el orden en que se dieron. */
     @Query("SELECT * FROM account_movements WHERE shift_id = :shiftId AND type = 'PAGO' ORDER BY ts, rowid")
     suspend fun paymentsOfShift(shiftId: String): List<AccountMovementEntity>

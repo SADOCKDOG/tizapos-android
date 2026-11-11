@@ -42,8 +42,8 @@ import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 
 /**
  * Puerto de las cuentas de cliente (fiado). Lo implementa `data/repo`, en
@@ -72,6 +72,12 @@ interface CuentasClienteRepository {
     suspend fun movimientos(clienteId: String): List<MovimientoFiado>
 
     fun observarMovimientos(clienteId: String): Flow<List<MovimientoFiado>>
+
+    /**
+     * El libro entero, de todos los clientes, en el orden en que se dio. Para las listas con saldo, que tienen que
+     * cambiar al fiar o saldar aunque no cambie ninguna ficha.
+     */
+    fun observarTodosLosMovimientos(): Flow<List<MovimientoFiado>>
 
     /** Los pagos de deudas que entraron en el turno de caja [turnoId], de todos los clientes, en el orden en que se dieron. */
     suspend fun pagosDelTurno(turnoId: String): List<MovimientoFiado>
@@ -178,7 +184,7 @@ class RecuperarCliente @Inject constructor(
 
 /**
  * Cambia el nombre y el apodo de una ficha, con las reglas del alta (nombre no vacío y sin repetir). Solo el
- * encargado. El Registro guarda el id, no el nombre de antes ni el de después. Lo ya impreso (tickets «a cuenta»,
+ * encargado, y nunca en una ficha anonimizada. El Registro guarda el id, no el nombre de antes ni el de después. Lo ya impreso (tickets «a cuenta»,
  * justificantes) no cambia: sus copias salen con el nombre del original.
  */
 class RenombrarCliente @Inject constructor(
@@ -194,6 +200,11 @@ class RenombrarCliente @Inject constructor(
         val apodoLimpio = apodo?.trim()?.takeIf { it.isNotEmpty() }
         tx.ejecutar {
             val cliente = clientes.fichaParaGestion(sesion, clienteId, "cambiar el nombre de un cliente")
+            // Una ficha anonimizada no vuelve a tener nombre: anonimizar otra vez no haría nada y quedaría con datos
+            // personales sin forma de borrarlos.
+            if (auditoria.clienteAnonimizado(cliente.id)) {
+                throw ErrorCuenta.TransicionInvalida("Una ficha anonimizada no se puede renombrar")
+            }
             if (limpio.isEmpty()) throw ErrorCuenta.TransicionInvalida("El cliente necesita un nombre")
             if (clientes.nombreOcupado(limpio, salvo = cliente.id)) {
                 throw ErrorCuenta.TransicionInvalida("Ya existe un cliente con ese nombre: $limpio")
@@ -204,6 +215,13 @@ class RenombrarCliente @Inject constructor(
         }
     }
 }
+
+/**
+ * Si la ficha [clienteId] ya se anonimizó. La marca es su evento `CLIENTE_ANONIMIZADO` en el Registro, no el texto
+ * del nombre: un cliente dado de alta como «Cliente 0003» no está anonimizado.
+ */
+suspend fun AuditLog.clienteAnonimizado(clienteId: String): Boolean =
+    eventosDe(TipoEntidad.CLIENTE, clienteId).any { it.tipo == TipoEvento.CLIENTE_ANONIMIZADO }
 
 /** Cómo se llama una ficha anonimizada: «Cliente 0001». Solo para elegir el número siguiente. */
 private val ANONIMO = Regex("""Cliente (\d{4,})""")
@@ -242,8 +260,7 @@ class AnonimizarCliente @Inject constructor(
             }
             // La marca de «ya anonimizada» es su evento en el Registro, no el texto del nombre: un cliente dado de
             // alta como «Cliente 0003» sí se anonimiza. Una ya anonimizada no cambia de número ni deja otro evento.
-            val eventos = auditoria.eventosDe(TipoEntidad.CLIENTE, cliente.id)
-            if (eventos.any { it.tipo == TipoEvento.CLIENTE_ANONIMIZADO }) return@ejecutar
+            if (auditoria.clienteAnonimizado(cliente.id)) return@ejecutar
             val ultimo = clientes.todos().mapNotNull { ANONIMO.matchEntire(it.nombre)?.groupValues?.get(1)?.toIntOrNull() }.maxOrNull() ?: 0
             clientes.actualizar(cliente.copy(nombre = "Cliente " + (ultimo + 1).toString().padStart(4, '0'), apodo = null))
             // Las altas antiguas guardaban el nombre y el apodo: se quitan de esos eventos, que siguen existiendo.
@@ -276,10 +293,11 @@ class ConsultarClientes @Inject constructor(
 
     /** Según cambian las fichas y los movimientos. */
     operator fun invoke(): Flow<List<ClienteConSaldo>> =
-        clientes.observar().map { fichas ->
+        combine(clientes.observar(), clientes.observarTodosLosMovimientos()) { fichas, libro ->
+            val porCliente = libro.groupBy { it.clienteId }
             fichas
                 .filter { it.activa }
-                .map { ClienteConSaldo(it, saldoDe(it.id, clientes.movimientos(it.id))) }
+                .map { ClienteConSaldo(it, saldoDe(it.id, porCliente[it.id].orEmpty())) }
         }
 }
 

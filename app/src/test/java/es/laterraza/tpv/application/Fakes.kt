@@ -480,6 +480,8 @@ class FakeCuentasCliente : CuentasClienteRepository, Deshacible {
 
     override fun observarMovimientos(clienteId: String) = movs.map { l -> l.filter { it.clienteId == clienteId } }
 
+    override fun observarTodosLosMovimientos() = movs
+
     override suspend fun pagosDelTurno(turnoId: String) =
         movs.value.filter { it.tipo == TipoMovimientoFiado.PAGO && it.turnoId == turnoId }
 

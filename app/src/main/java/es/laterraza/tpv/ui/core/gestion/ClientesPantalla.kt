@@ -182,8 +182,11 @@ private fun FichaDialogo(f: FichaCliente, vm: ClientesViewModel, alSaldar: () ->
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = vm::pedirRenombrar) { Text("Cambiar nombre") }
-                TextButton(onClick = vm::pedirAnonimizar) { Text("Anonimizar") }
+                // Una ficha anonimizada no vuelve a tener nombre ni se anonimiza otra vez.
+                if (!f.anonimizada) {
+                    TextButton(onClick = vm::pedirRenombrar) { Text("Cambiar nombre") }
+                    TextButton(onClick = vm::pedirAnonimizar) { Text("Anonimizar") }
+                }
                 if (f.saldo.pendiente?.isPositive() == true) Button(onClick = alSaldar) { Text("Saldar") }
                 TextButton(onClick = vm::cerrarFicha) { Text("Cerrar") }
             }

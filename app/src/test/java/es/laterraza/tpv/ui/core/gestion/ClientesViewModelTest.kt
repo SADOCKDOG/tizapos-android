@@ -186,6 +186,47 @@ class ClientesViewModelTest {
     }
 
     @Test
+    fun `una ficha anonimizada se marca y ya no ofrece renombrar ni anonimizar`() = runBlocking {
+        val paco = e.nuevoCliente("Paco", "El del coche")
+        val vm = abierto()
+        vm.verFicha(paco.id)
+        assertFalse(vm.estado.value.ficha!!.anonimizada)
+        vm.pedirAnonimizar()
+        vm.anonimizar()
+        assertTrue(vm.estado.value.ficha!!.anonimizada)
+
+        vm.pedirRenombrar()
+        assertNull(vm.estado.value.renombrar)
+        vm.pedirAnonimizar()
+        assertFalse(vm.estado.value.confirmarAnonimizar)
+
+        // Al volver a abrirla, sigue marcada.
+        vm.cerrarFicha()
+        vm.verFicha(paco.id)
+        assertTrue(vm.estado.value.ficha!!.anonimizada)
+    }
+
+    @Test
+    fun `la lista se refresca al saldar y al fiar, sin reabrir la pestaña`() = runBlocking {
+        val paco = e.nuevoCliente("Paco")
+        deuda(paco.id, Cents.of(3))
+        val vm = abierto()
+        assertEquals(EstadoSaldo.Correcto(Cents.of(3)), vm.estado.value.clientes.single().saldo)
+
+        // Fiar desde la Sala: otra deuda en el libro.
+        e.reloj.ts += 1
+        deuda(paco.id, Cents.of(2))
+        assertEquals(EstadoSaldo.Correcto(Cents.of(5)), vm.estado.value.clientes.single().saldo)
+
+        // Saldar desde la ficha o desde la Sala.
+        e.abrirCaja()
+        e.saldarCliente(paco.id, Cents.of(4), MetodoPago.TARJETA_MANUAL, null)
+        val fila = vm.estado.value.clientes.single()
+        assertEquals(EstadoSaldo.Correcto(Cents.of(1)), fila.saldo)
+        assertTrue(fila.ultimoMovimiento!!, fila.ultimoMovimiento!!.startsWith("Pago 4,00 €"))
+    }
+
+    @Test
     fun `cambiar el nombre desde la ficha la actualiza y el duplicado queda en el diálogo`() = runBlocking {
         val paco = e.nuevoCliente("Paco")
         e.nuevoCliente("Ana")

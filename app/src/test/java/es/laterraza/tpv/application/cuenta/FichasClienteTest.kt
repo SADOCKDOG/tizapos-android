@@ -190,6 +190,21 @@ class FichasClienteTest {
     }
 
     @Test
+    fun `una ficha anonimizada no se puede renombrar, para que no vuelva a tener un nombre real`() = runTest {
+        val paco = e.nuevoCliente("Paco")
+        e.sesion.abrir()
+        e.anonimizarCliente(paco.id)
+        val err = esperaError<ErrorCuenta.TransicionInvalida> { e.renombrarCliente(paco.id, "Francisco", "Paquito") }
+        assertEquals("Una ficha anonimizada no se puede renombrar", err.message)
+        val ficha = e.clientes.cliente(paco.id)!!
+        assertEquals("Cliente 0001", ficha.nombre)
+        assertNull(ficha.apodo)
+        assertTrue(eventos(TipoEvento.CLIENTE_RENOMBRADO).isEmpty())
+        assertTrue(e.auditoria.clienteAnonimizado(paco.id))
+        assertFalse(e.auditoria.clienteAnonimizado("otro"))
+    }
+
+    @Test
     fun `con saldo pendiente o por revisar no se anonimiza ni se cambia nada`() = runTest {
         val paco = e.nuevoCliente("Paco", apodo = "El del coche")
         deuda(paco, Cents.of(3))

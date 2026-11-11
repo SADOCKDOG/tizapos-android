@@ -88,4 +88,21 @@ class ClientesPantallaTest {
         compose.waitForIdle()
         assertTrue(e.trabajos.flujo.value.last().esCopia)
     }
+
+    @Test
+    fun `la ficha de un cliente anonimizado no ofrece Cambiar nombre ni Anonimizar`() {
+        val paco = runBlocking { e.nuevoCliente("Paco") }
+        pantalla()
+        compose.onNodeWithText("Ver ficha").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cambiar nombre").assertExists()
+        compose.onNodeWithText("Anonimizar").performClick()
+        compose.waitForIdle()
+        // La confirmación tiene su propio «Anonimizar»: es el último.
+        compose.onAllNodesWithText("Anonimizar").onLast().performClick()
+        compose.waitForIdle()
+        assertEquals("Cliente 0001", runBlocking { e.clientes.cliente(paco.id)!!.nombre })
+        compose.onNodeWithText("Cambiar nombre").assertDoesNotExist()
+        compose.onNodeWithText("Anonimizar").assertDoesNotExist()
+    }
 }

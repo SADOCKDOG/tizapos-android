@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.cuenta.clienteAnonimizado
 import es.laterraza.tpv.domain.caja.textoDePago
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.CuentaCliente
@@ -41,6 +42,8 @@ data class FichaCliente(
     val cliente: CuentaCliente,
     val saldo: EstadoSaldo,
     val movimientos: List<LineaMovimiento>,
+    /** Ya anonimizada: no se puede volver a poner un nombre ni anonimizar otra vez. */
+    val anonimizada: Boolean = false,
 )
 
 /** El diálogo de alta de un cliente: nombre y, opcionalmente, un apodo. */
@@ -104,12 +107,13 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         _estado.update { it.copy(ficha = null, alta = null, renombrar = null, confirmarAnonimizar = false) }
     }
 
+    /** Las fichas y el libro entero: la lista cambia al fiar o saldar (en la Sala o en la ficha), no solo al tocar una ficha. */
     private suspend fun mirar() {
-        casos.cuentasCliente.observar().collect { fichas ->
-            _estado.update {
-                it.copy(clientes = fichas.map { fila(it, casos.cuentasCliente.movimientos(it.id)) })
-            }
-        }
+        val cuentas = casos.cuentasCliente
+        combine(cuentas.observar(), cuentas.observarTodosLosMovimientos()) { fichas, libro ->
+            val porCliente = libro.groupBy { it.clienteId }
+            fichas.map { fila(it, porCliente[it.id].orEmpty()) }
+        }.collect { filas -> _estado.update { it.copy(clientes = filas) } }
     }
 
     private fun fila(cliente: CuentaCliente, movimientos: List<MovimientoFiado>): FilaCliente {
@@ -180,7 +184,8 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             combine(ficha, casos.cuentasCliente.observarMovimientos(clienteId)) { c, m -> c to m }.collect { (cliente, movimientos) ->
                 if (cliente == null) return@collect
                 val lineas = movimientos.map { linea(it, nombres) }
-                _estado.update { it.copy(ficha = FichaCliente(cliente, saldoDe(clienteId, movimientos), lineas)) }
+                val anonimizada = casos.auditoria.clienteAnonimizado(clienteId)
+                _estado.update { it.copy(ficha = FichaCliente(cliente, saldoDe(clienteId, movimientos), lineas, anonimizada)) }
             }
         }
     }
@@ -219,8 +224,9 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     // --- Cambiar el nombre ---
 
+    /** Una ficha anonimizada no se renombra: no vuelve a tener un nombre real. */
     fun pedirRenombrar() {
-        val f = ficha() ?: return
+        val f = ficha()?.takeUnless { it.anonimizada } ?: return
         _estado.update { it.copy(renombrar = RenombrarDialogo(f.cliente.nombre, f.cliente.apodo.orEmpty())) }
     }
 
@@ -252,9 +258,9 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     // --- Anonimizar ---
 
-    /** Pide confirmar: anonimizar no se puede deshacer. */
+    /** Pide confirmar: anonimizar no se puede deshacer. Una ficha ya anonimizada no lo ofrece. */
     fun pedirAnonimizar() {
-        if (ficha() == null) return
+        if (ficha()?.anonimizada != false) return
         _estado.update { it.copy(confirmarAnonimizar = true) }
     }
 
@@ -266,6 +272,8 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         _estado.update { it.copy(confirmarAnonimizar = false) }
         lanzar {
             casos.anonimizarCliente(f.cliente.id)
+            // La ficha se marca ya: su nuevo nombre puede llegar antes que el evento del Registro.
+            _estado.update { v -> v.copy(ficha = v.ficha?.let { if (it.cliente.id == f.cliente.id) it.copy(anonimizada = true) else it }) }
             avisar("Cliente anonimizado")
         }
     }

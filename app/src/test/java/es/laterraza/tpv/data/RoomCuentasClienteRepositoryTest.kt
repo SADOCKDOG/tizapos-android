@@ -95,6 +95,17 @@ class RoomCuentasClienteRepositoryTest {
     }
 
     @Test
+    fun `el libro entero se observa, de todos los clientes, en el orden en que se dieron`() = runBlocking<Unit> {
+        repo.insertar(CuentaCliente("cli-ana", "Ana"), Ejemplos.T0, "emp-encargado")
+        val a = alta("m-alta", Cents.of(10), Ejemplos.T0)
+        val p = pago("m-pago", Cents.of(3), Ejemplos.T0 + 2_000, justificante = 1).copy(clienteId = "cli-ana")
+        val b = alta("m-alta-2", Cents.of(1), Ejemplos.T0 + 1_000)
+        listOf(a, p, b).forEach { repo.insertarMovimiento(it) }
+
+        assertEquals(listOf(a, b, p), repo.observarTodosLosMovimientos().first())
+    }
+
+    @Test
     fun `un pago con la hora anterior a su alta no rompe el saldo`() = runBlocking<Unit> {
         // El reloj retrocedió entre el alta y el pago.
         repo.insertarMovimiento(alta("m-alta", Cents.of(10), Ejemplos.T0))
