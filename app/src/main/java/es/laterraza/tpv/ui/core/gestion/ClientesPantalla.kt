@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.CuentaCliente
+import es.laterraza.tpv.domain.cuenta.pendiente
+import es.laterraza.tpv.domain.cuenta.texto
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
@@ -94,9 +96,9 @@ private fun TarjetaCliente(fila: FilaCliente, vm: ClientesViewModel) {
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                "Saldo: ${fila.saldo.format()}",
+                "Saldo: ${fila.saldo.texto()}",
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (fila.saldo.isPositive()) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (fila.saldo.pendiente?.isPositive() != false) FontWeight.Bold else FontWeight.Normal,
             )
             Text(
                 fila.ultimoMovimiento ?: "Sin movimientos",
@@ -153,7 +155,7 @@ private fun FichaDialogo(f: FichaCliente, vm: ClientesViewModel) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Saldo pendiente: ${f.saldo.format()}",
+                    "Saldo pendiente: ${f.saldo.texto()}",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -174,7 +176,7 @@ private fun FichaDialogo(f: FichaCliente, vm: ClientesViewModel) {
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (f.saldo.isPositive()) Button(onClick = vm::pedirSaldar) { Text("Saldar") }
+                if (f.saldo.pendiente?.isPositive() == true) Button(onClick = vm::pedirSaldar) { Text("Saldar") }
                 TextButton(onClick = vm::cerrarFicha) { Text("Cerrar") }
             }
         },

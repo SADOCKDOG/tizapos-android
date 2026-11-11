@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.domain.cuenta.texto
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
@@ -63,7 +64,7 @@ fun DialogoCobroACuenta(
                             )
                         } else {
                             lista.forEach { c ->
-                                val texto = "${c.cliente.nombre} · saldo ${c.saldo.format()}"
+                                val texto = "${c.cliente.nombre} · saldo ${c.saldo.texto()}"
                                 if (c.cliente.id == elegido) {
                                     Button(onClick = { vm.elegirCliente(c.cliente.id) }, modifier = Modifier.fillMaxWidth()) {
                                         Text(texto)

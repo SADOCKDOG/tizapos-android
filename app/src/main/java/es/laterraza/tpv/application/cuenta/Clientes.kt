@@ -20,9 +20,10 @@ import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoSaldo
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
-import es.laterraza.tpv.domain.cuenta.saldo
+import es.laterraza.tpv.domain.cuenta.estadoSaldo
 import es.laterraza.tpv.domain.cuenta.saldoDe
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
@@ -64,6 +65,13 @@ interface CuentasClienteRepository {
     suspend fun movimientos(clienteId: String): List<MovimientoFiado>
 
     fun observarMovimientos(clienteId: String): Flow<List<MovimientoFiado>>
+
+    /**
+     * El siguiente número de justificante de pago, correlativo y sin repetir. Se
+     * pide dentro de la transacción del pago: si el pago no se guarda, el número
+     * vuelve a quedar libre.
+     */
+    suspend fun siguienteJustificante(): Long
 }
 
 /** Da de alta una ficha «a cuenta» en Gestión. */
@@ -145,8 +153,8 @@ class RecuperarCliente @Inject constructor(
     }
 }
 
-/** Una ficha de cliente con su saldo pendiente (ya calculado). */
-data class ClienteConSaldo(val cliente: CuentaCliente, val saldo: Cents)
+/** Una ficha de cliente con su saldo pendiente (ya calculado), o «por revisar» si su libro no cuadra. */
+data class ClienteConSaldo(val cliente: CuentaCliente, val saldo: EstadoSaldo)
 
 /** Los clientes «a cuenta» que se pueden ofrecer: solo los activos, con su saldo. */
 class ConsultarClientes @Inject constructor(
@@ -303,9 +311,10 @@ class SaldarCliente @Inject constructor(
         if (!importe.isPositive()) {
             throw ErrorCuenta.TransicionInvalida("El importe a saldar tiene que ser mayor que cero")
         }
-        val pendiente = saldo(clientes.movimientos(clienteId))
-        if (pendiente.value < 0) {
-            throw ErrorCuenta.TransicionInvalida("El saldo de «${cliente.nombre}» no puede ser negativo")
+        val pendiente = when (val estado = estadoSaldo(clientes.movimientos(clienteId))) {
+            is EstadoSaldo.Correcto -> estado.saldo
+            EstadoSaldo.PorRevisar ->
+                throw ErrorCuenta.TransicionInvalida("El saldo de «${cliente.nombre}» está por revisar: no se puede saldar")
         }
         if (importe > pendiente) {
             throw ErrorCuenta.TransicionInvalida(

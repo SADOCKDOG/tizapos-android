@@ -117,18 +117,62 @@ import es.laterraza.tpv.domain.sala.SalaGestion
 import es.laterraza.tpv.domain.sala.MesaGestion
 import es.laterraza.tpv.domain.sala.Zona
 import es.laterraza.tpv.domain.venta.Venta
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Fakes en memoria. No deshacen nada si falla una transacción: eso se prueba
-// contra Room en RepositoriosRoomTest. Aquí se prueban las reglas.
+// Fakes en memoria. Los que participan en el fiado y el cobro (ventas, cuentas,
+// libro de clientes y trabajos de impresión) se deshacen como en Room si falla la
+// transacción; los demás, no. La atomicidad de verdad se prueba contra Room en
+// RepositoriosRoomTest y RoomCuentasClienteRepositoryTest.
 
-class FakeTransaccion : Transaccion {
-    override suspend fun <T> ejecutar(bloque: suspend () -> T): T = bloque()
+/** Un fake que sabe hacerse una foto de su estado: devuelve cómo volver a ella. */
+fun interface Deshacible {
+    fun instantanea(): () -> Unit
+}
+
+/**
+ * Transacción en memoria que se comporta como la de Room: una sola a la vez (las
+ * demás esperan), la de dentro se une a la de fuera y, si el bloque de fuera
+ * lanza, los fakes de [participantes] vuelven a como estaban al empezar. Sin
+ * participantes, solo ejecuta el bloque.
+ */
+class FakeTransaccion(vararg participantes: Deshacible) : Transaccion {
+    private val participantes = participantes.toMutableList()
+    private val cerrojo = Mutex()
+
+    /** Marca la corrutina que ya está dentro de esta transacción. */
+    private inner class Dentro : AbstractCoroutineContextElement(Clave) {
+        val de: FakeTransaccion get() = this@FakeTransaccion
+    }
+    private object Clave : CoroutineContext.Key<Dentro>
+
+    /** Añade fakes que se deshacen con esta transacción. */
+    fun participan(vararg fakes: Deshacible) {
+        participantes += fakes
+    }
+
+    override suspend fun <T> ejecutar(bloque: suspend () -> T): T {
+        if (currentCoroutineContext()[Clave]?.de === this) return bloque()
+        return cerrojo.withLock {
+            val restaurar = participantes.map { it.instantanea() }
+            try {
+                withContext(Dentro()) { bloque() }
+            } catch (e: Throwable) {
+                restaurar.forEach { it() }
+                throw e
+            }
+        }
+    }
 }
 
 class FakeReloj(var ts: Long = Ejemplos.T0) : Clock {
@@ -173,9 +217,19 @@ class FakeCatalogo(
     override suspend fun zonaBarra() = zonas.firstOrNull { !it.tieneMesas }
 }
 
-class FakeCuentas(private val catalogo: CatalogRepository? = null) : OrderRepository {
+class FakeCuentas(private val catalogo: CatalogRepository? = null) : OrderRepository, Deshacible {
     val cuentas = MutableStateFlow<Map<String, Cuenta>>(emptyMap())
     val comandas = mutableListOf<ComandaPuesto>()
+
+    override fun instantanea(): () -> Unit {
+        val c = cuentas.value
+        val k = comandas.toList()
+        return {
+            cuentas.value = c
+            comandas.clear()
+            comandas += k
+        }
+    }
 
     override fun observarAbiertas(): Flow<List<Cuenta>> =
         cuentas.map { m -> m.values.filter { it.estado.viva }.sortedBy { it.abiertaTs } }
@@ -211,9 +265,20 @@ class FakeCuentas(private val catalogo: CatalogRepository? = null) : OrderReposi
         cuentaIds.mapNotNull { id -> cuentas.value[id]?.let { id to it.abiertaPor.empleadoId } }.toMap()
 }
 
-class FakeVentas : SaleRepository {
+class FakeVentas : SaleRepository, Deshacible {
     val ventas = mutableMapOf<String, Venta>()
     private val siguiente = mutableMapOf("T" to 1L)
+
+    override fun instantanea(): () -> Unit {
+        val v = ventas.toMap()
+        val n = siguiente.toMap()
+        return {
+            ventas.clear()
+            ventas += v
+            siguiente.clear()
+            siguiente += n
+        }
+    }
 
     override suspend fun siguienteNumero(serieId: String): Long {
         val n = siguiente[serieId] ?: throw ErrorCuenta.NoEncontrado("la serie $serieId")
@@ -363,9 +428,21 @@ class FakeCodificador : CodificadorImpresion {
 }
 
 /** Cuentas de cliente en memoria, el mismo contrato que Room (ver `ClientesTest`). */
-class FakeCuentasCliente : CuentasClienteRepository {
+class FakeCuentasCliente : CuentasClienteRepository, Deshacible {
     private val fichas = MutableStateFlow<List<CuentaCliente>>(emptyList())
     private val movs = MutableStateFlow<List<MovimientoFiado>>(emptyList())
+    private var ultimoJustificante = 0L
+
+    override fun instantanea(): () -> Unit {
+        val f = fichas.value
+        val m = movs.value
+        val j = ultimoJustificante
+        return {
+            fichas.value = f
+            movs.value = m
+            ultimoJustificante = j
+        }
+    }
 
     /** Los movimientos guardados, tal cual se insertaron. */
     val guardados: List<MovimientoFiado> get() = movs.value
@@ -390,14 +467,30 @@ class FakeCuentasCliente : CuentasClienteRepository {
 
     override fun observarMovimientos(clienteId: String) = movs.map { l -> l.filter { it.clienteId == clienteId } }
 
+    /** Como Room: uno más que el mayor entre el contador y el libro, y lo reserva. */
+    override suspend fun siguienteJustificante(): Long {
+        ultimoJustificante = maxOf(ultimoJustificante, movs.value.mapNotNull { it.justificante }.maxOrNull() ?: 0L) + 1
+        return ultimoJustificante
+    }
+
     /** Baja lógica, para las pruebas: no borra la ficha. */
     fun darDeBaja(id: String) {
         fichas.value = fichas.value.map { if (it.id == id) it.copy(activa = false) else it }
     }
 }
 
-class FakeTrabajos : PrintJobRepository {
+class FakeTrabajos : PrintJobRepository, Deshacible {
     val flujo = MutableStateFlow<List<TrabajoImpresion>>(emptyList())
+
+    override fun instantanea(): () -> Unit {
+        val t = flujo.value
+        val c = comandasImpresas.toMap()
+        return {
+            flujo.value = t
+            comandasImpresas.clear()
+            comandasImpresas += c
+        }
+    }
 
     /** Lo que devuelve [datosComanda], por id de comanda. */
     val datos = mutableMapOf<String, DatosComanda>()
@@ -778,6 +871,12 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val clientes = FakeCuentasCliente()
     val jornada = JornadaDeNegocio(ajustes, reloj, zona)
     val trabajos = FakeTrabajos()
+
+    init {
+        // Como en Room: si falla la transacción, ventas, cuentas, libro de clientes y trabajos vuelven atrás.
+        tx.participan(ventas, cuentas, clientes, trabajos)
+    }
+
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
     val impresoras = FakeImpresoras()
 

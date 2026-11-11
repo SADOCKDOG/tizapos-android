@@ -292,3 +292,23 @@ val MIGRACION_10_11 = object : Migration(10, 11) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_account_movements_sale_id` ON `account_movements` (`sale_id`)")
     }
 }
+
+/**
+ * Correcciones del fiado (fase 4): no borra nada, solo añade columnas que quedan a NULL en lo que ya había.
+ * - `account_movements`: forma de pago, turno y número de justificante de los pagos, con sus índices.
+ * - `sales`: id del cliente en las ventas «a cuenta».
+ * - `print_jobs`: texto fijado al crear el original (el nombre del cliente del ticket «a cuenta»).
+ * El contador de justificantes vive en `settings` y no hace falta crearlo: sin fila, el primero es el 1.
+ * Los ALTER añaden columnas con el mismo tipo que el `createSql` de `schemas/.../12.json`; cada índice es copia del suyo.
+ */
+val MIGRACION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `account_movements` ADD COLUMN `payment_method` TEXT")
+        db.execSQL("ALTER TABLE `account_movements` ADD COLUMN `shift_id` TEXT")
+        db.execSQL("ALTER TABLE `account_movements` ADD COLUMN `receipt_number` INTEGER")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_account_movements_shift_id` ON `account_movements` (`shift_id`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_account_movements_receipt_number` ON `account_movements` (`receipt_number`)")
+        db.execSQL("ALTER TABLE `sales` ADD COLUMN `client_id` TEXT")
+        db.execSQL("ALTER TABLE `print_jobs` ADD COLUMN `extra_text` TEXT")
+    }
+}

@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.domain.cuenta.EstadoSaldo
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.money.Cents
@@ -57,9 +58,9 @@ class ClientesViewModelTest {
         vm.abrir()
         assertEquals(listOf("Paco", "Ana"), vm.estado.value.clientes.map { it.cliente.nombre })
         val fila = vm.estado.value.clientes.single { it.cliente.id == paco.id }
-        assertEquals(Cents.of(1, 50), fila.saldo)
+        assertEquals(EstadoSaldo.Correcto(Cents.of(1, 50)), fila.saldo)
         assertEquals("Alta 1,50 € · 08/11/2026 20:00", fila.ultimoMovimiento)
-        assertEquals(Cents.ZERO, vm.estado.value.clientes.single { it.cliente.id == ana.id }.saldo)
+        assertEquals(EstadoSaldo.Correcto(Cents.ZERO), vm.estado.value.clientes.single { it.cliente.id == ana.id }.saldo)
         assertNull(vm.estado.value.clientes.single { it.cliente.id == ana.id }.ultimoMovimiento)
     }
 
@@ -112,7 +113,7 @@ class ClientesViewModelTest {
         val vm = abierto()
         vm.verFicha(paco.id)
         val f = vm.estado.value.ficha!!
-        assertEquals(Cents.of(1, 50), f.saldo)
+        assertEquals(EstadoSaldo.Correcto(Cents.of(1, 50)), f.saldo)
         val m = f.movimientos.single()
         assertEquals("Alta de deuda · 1,50 €", m.titulo)
         assertEquals("08/11/2026 20:00 · Encargado", m.detalle)
@@ -136,7 +137,7 @@ class ClientesViewModelTest {
         vm.guardarSaldar()
         assertNull(vm.estado.value.saldar)
         assertEquals("Saldo saldado", vm.mensaje.value)
-        assertEquals(Cents.of(1), vm.estado.value.ficha!!.saldo)
+        assertEquals(EstadoSaldo.Correcto(Cents.of(1)), vm.estado.value.ficha!!.saldo)
         val venta = e.ventas.ventas.values.single()
         assertEquals(MetodoPago.EFECTIVO, venta.pago.metodo)
         assertEquals(Cents.of(0, 50), venta.pago.importe)
@@ -158,7 +159,7 @@ class ClientesViewModelTest {
         vm.cambiarSaldar(d.copy(metodo = MetodoPago.TARJETA))
         vm.guardarSaldar()
         assertNull(vm.estado.value.saldar)
-        assertEquals(Cents.ZERO, vm.estado.value.ficha!!.saldo)
+        assertEquals(EstadoSaldo.Correcto(Cents.ZERO), vm.estado.value.ficha!!.saldo)
         val venta = e.ventas.ventas.values.single()
         assertEquals(MetodoPago.TARJETA, venta.pago.metodo)
         assertEquals(Cents.of(1, 50), venta.pago.importe)
@@ -177,7 +178,7 @@ class ClientesViewModelTest {
         val general = vm.estado.value.saldar!!.errores.single { it.campo == "general" }.texto
         assertTrue(general, general.startsWith("El pago (2,00 €) supera el saldo pendiente (1,50 €)"))
         assertTrue(e.ventas.ventas.isEmpty())
-        assertEquals(Cents.of(1, 50), vm.estado.value.ficha!!.saldo)
+        assertEquals(EstadoSaldo.Correcto(Cents.of(1, 50)), vm.estado.value.ficha!!.saldo)
     }
 
     @Test

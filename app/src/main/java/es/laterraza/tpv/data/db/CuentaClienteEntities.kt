@@ -39,6 +39,12 @@ data class ClientAccountEntity(
  * no el número. [saleId] es nulo en el alta de cliente sin venta, si la hubiese;
  * con venta para el `ALTA` y el `PAGO` de deuda. [deviceId] es nulo si el
  * movimiento no lo aporta el dispositivo.
+ *
+ * Versión 12: el `PAGO` guarda [paymentMethod] (`EFECTIVO` o `TARJETA_MANUAL`,
+ * el `name` de `MetodoPago`), [shiftId] (el turno de caja en que entró el
+ * dinero, sin clave foránea, como `sales.order_id`) y [receiptNumber] (el número
+ * del justificante, único). Las tres son NULL en las altas y en los pagos
+ * anteriores a la versión 12.
  */
 @Entity(
     tableName = "account_movements",
@@ -56,7 +62,14 @@ data class ClientAccountEntity(
             onDelete = ForeignKey.NO_ACTION,
         ),
     ],
-    indices = [Index(value = ["client_id"]), Index(value = ["sale_id"])],
+    indices = [
+        Index(value = ["client_id"]),
+        Index(value = ["sale_id"]),
+        // El resumen de caja buscará los cobros de fiado de un turno.
+        Index(value = ["shift_id"]),
+        // Dos pagos no pueden compartir justificante; los NULL no chocan entre sí.
+        Index(value = ["receipt_number"], unique = true),
+    ],
 )
 data class AccountMovementEntity(
     @PrimaryKey @ColumnInfo(name = "id") val id: String,
@@ -67,9 +80,18 @@ data class AccountMovementEntity(
     @ColumnInfo(name = "ts") val ts: Long,
     @ColumnInfo(name = "employee_id") val employeeId: String,
     @ColumnInfo(name = "device_id") val deviceId: String?,
+    @ColumnInfo(name = "payment_method") val paymentMethod: String? = null,
+    @ColumnInfo(name = "shift_id") val shiftId: String? = null,
+    @ColumnInfo(name = "receipt_number") val receiptNumber: Long? = null,
 )
 
-/** Acceso a las fichas de cliente y a sus movimientos (versión 11). */
+/**
+ * Acceso a las fichas de cliente y a sus movimientos (versión 11).
+ *
+ * Los movimientos salen por hora y, con la misma hora, en el orden en que se
+ * guardaron (`rowid`): el saldo ya no depende del orden, pero la ficha sí lo
+ * enseña.
+ */
 @Dao
 interface CuentaClienteDao {
     @Query("SELECT * FROM client_accounts ORDER BY active DESC, name")
@@ -90,11 +112,15 @@ interface CuentaClienteDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAccountMovement(row: AccountMovementEntity)
 
-    @Query("SELECT * FROM account_movements WHERE client_id = :clientId ORDER BY ts, id")
+    @Query("SELECT * FROM account_movements WHERE client_id = :clientId ORDER BY ts, rowid")
     suspend fun accountMovements(clientId: String): List<AccountMovementEntity>
 
-    @Query("SELECT * FROM account_movements WHERE client_id = :clientId ORDER BY ts, id")
+    @Query("SELECT * FROM account_movements WHERE client_id = :clientId ORDER BY ts, rowid")
     fun observeAccountMovements(clientId: String): Flow<List<AccountMovementEntity>>
+
+    /** El justificante más alto guardado en el libro; null si aún no hay ninguno. */
+    @Query("SELECT MAX(receipt_number) FROM account_movements")
+    suspend fun maxReceiptNumber(): Long?
 
     @Query("SELECT * FROM account_movements WHERE id = :id")
     suspend fun accountMovement(id: String): AccountMovementEntity?

@@ -30,6 +30,11 @@ data class TrabajoImpresion(
     val creadoTs: Long,
     val impresoTs: Long? = null,
     val creadoPor: String,
+    /**
+     * Texto que el papel saca de fuera del origen, fijado al crear el original: el nombre del cliente de un
+     * ticket «a cuenta», para que la copia salga igual aunque la ficha cambie después. Null en el resto.
+     */
+    val textoExtra: String? = null,
 ) {
     fun impreso(impresoraId: String, ts: Long) =
         copy(estado = EstadoTrabajo.IMPRESO, impresoEnId = impresoraId, impresoTs = ts, ultimoError = null)
@@ -67,10 +72,18 @@ data class TrabajoImpresion(
         )
 
         /** Ticket, precuenta, cajón, informe X, cierre o fichajes: salen siempre por la impresora de caja, sin puesto. */
-        fun deCaja(id: String, tipo: TipoTrabajo, origenId: String, ts: Long, creadoPor: String, esCopia: Boolean = false) =
+        fun deCaja(
+            id: String,
+            tipo: TipoTrabajo,
+            origenId: String,
+            ts: Long,
+            creadoPor: String,
+            esCopia: Boolean = false,
+            textoExtra: String? = null,
+        ) =
             TrabajoImpresion(
                 id = id, tipo = tipo, origenId = origenId, puestoId = null, esCopia = esCopia,
-                siguienteIntentoTs = ts, creadoTs = ts, creadoPor = creadoPor,
+                siguienteIntentoTs = ts, creadoTs = ts, creadoPor = creadoPor, textoExtra = textoExtra,
             )
     }
 }

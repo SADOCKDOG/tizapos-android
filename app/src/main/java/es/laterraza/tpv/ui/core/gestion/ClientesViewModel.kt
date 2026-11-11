@@ -3,8 +3,10 @@ package es.laterraza.tpv.ui.core.gestion
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoSaldo
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.cuenta.pendiente
 import es.laterraza.tpv.domain.cuenta.saldoDe
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
@@ -22,7 +24,7 @@ import kotlinx.coroutines.flow.update
 /** Una fila de la lista de Gestión › Clientes: la ficha con su saldo y su último movimiento. */
 data class FilaCliente(
     val cliente: CuentaCliente,
-    val saldo: Cents,
+    val saldo: EstadoSaldo,
     /** «Alta 1,50 € · 08/11 20:00», o null si aún no tiene movimientos. */
     val ultimoMovimiento: String?,
 )
@@ -36,7 +38,7 @@ data class LineaMovimiento(
 /** La ficha de un cliente: su saldo y sus movimientos, del más antiguo al más reciente. */
 data class FichaCliente(
     val cliente: CuentaCliente,
-    val saldo: Cents,
+    val saldo: EstadoSaldo,
     val movimientos: List<LineaMovimiento>,
 )
 
@@ -216,8 +218,10 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     /** Abre el diálogo de saldar del cliente de la ficha, con el saldo entero puesto. */
     fun pedirSaldar() {
         val f = ficha() ?: return
+        // Con el saldo por revisar no se salda: primero hay que revisar el libro.
+        val saldo = f.saldo.pendiente ?: return
         _estado.update {
-            it.copy(saldar = SaldarDialogo(f.cliente.id, f.saldo, importe = editable(f.saldo)))
+            it.copy(saldar = SaldarDialogo(f.cliente.id, saldo, importe = editable(saldo)))
         }
     }
 

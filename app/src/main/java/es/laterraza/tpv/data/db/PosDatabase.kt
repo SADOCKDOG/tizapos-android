@@ -90,8 +90,10 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
     // Versión 9: turno y arqueo; movimientos, recuento y Z de la caja (ver `MIGRACION_8_9`).
     // Versión 10: vigencia de los empleados y tramos de trabajo en `work_periods` (ver `MIGRACION_9_10`).
     // Versión 11: cuentas de cliente y sus movimientos del fiado (ver `MIGRACION_10_11`).
+    // Versión 12: forma de pago, turno y justificante de los pagos de fiado, cliente de la venta «a cuenta» y
+    // texto fijado del trabajo de impresión (ver `MIGRACION_11_12`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -146,7 +148,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // motivo del comentario de esta clase. La diferencia es que
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12)
                     .build()
                     .also { instancia = it }
             }

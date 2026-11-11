@@ -1,14 +1,16 @@
 package es.laterraza.tpv.domain.cuenta
 
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.MetodoPago
 
 /**
  * Fiado de la fase 4: la cuenta de cliente del bar, sus movimientos y su saldo.
  *
  * No es la [Cuenta] de mesa del día: es una ficha persistente del cliente que
  * vive de unos días a otros, con las deudas que el bar quiera llevar. El saldo
- * no se guarda: se calcula de los movimientos (suma de altas menos pagos) y
- * nunca puede ser negativo.
+ * no se guarda: se calcula de los movimientos (suma de altas menos pagos). Al
+ * escribir, un pago nunca puede dejarlo negativo; al leer, un libro que dé
+ * negativo queda «por revisar» en lugar de romper la app.
  */
 enum class TipoMovimientoFiado { ALTA, PAGO }
 
@@ -33,6 +35,11 @@ data class CuentaCliente(
  * Un movimiento de la cuenta de cliente: el alta de una deuda (cobro «a cuenta»)
  * o un pago posterior que la liquida. Es inmutable: un error se corrige con otro
  * movimiento, no editando. El importe es siempre mayor que cero.
+ *
+ * Solo los pagos llevan [formaPago] (efectivo o tarjeta manual), [turnoId] (el
+ * turno de caja en que entró el dinero) y [justificante] (su número
+ * correlativo, `P-000001`…). Los pagos guardados antes del esquema 12 no tienen
+ * ninguno de los tres y se siguen leyendo.
  */
 data class MovimientoFiado(
     val id: String,
@@ -43,10 +50,22 @@ data class MovimientoFiado(
     val ts: Long,
     val empleadoId: String,
     val dispositivoId: String? = null,
+    val formaPago: MetodoPago? = null,
+    val turnoId: String? = null,
+    val justificante: Long? = null,
 ) {
     init {
         if (!importe.isPositive()) {
             throw ErrorCuenta.TransicionInvalida("El importe del movimiento tiene que ser mayor que cero")
+        }
+        if (tipo == TipoMovimientoFiado.ALTA && (formaPago != null || turnoId != null || justificante != null)) {
+            throw ErrorCuenta.TransicionInvalida("Solo los pagos llevan forma de pago, turno y justificante")
+        }
+        if (formaPago == MetodoPago.A_CUENTA) {
+            throw ErrorCuenta.TransicionInvalida("Una deuda no se paga «a cuenta»")
+        }
+        if (justificante != null && justificante <= 0) {
+            throw ErrorCuenta.TransicionInvalida("El número de justificante tiene que ser mayor que cero")
         }
     }
 }
@@ -55,31 +74,35 @@ data class MovimientoFiado(
 fun movimientosDe(clienteId: String, movimientos: List<MovimientoFiado>): List<MovimientoFiado> =
     movimientos.filter { it.clienteId == clienteId }
 
-/**
- * Saldo pendiente de unos movimientos: suma de altas menos pagos.
- *
- * Un pago mayor que el saldo pendiente se rechaza: no se regala ni genera saldo
- * a favor. Comprueba en el orden en que llegan los movimientos, así que un pago
- * no puede dejar nunca el saldo negativo.
- */
-fun saldo(movimientos: List<MovimientoFiado>): Cents {
-    var acumulado = Cents.ZERO
-    for (m in movimientos) {
-        when (m.tipo) {
-            TipoMovimientoFiado.ALTA -> acumulado += m.importe
-            TipoMovimientoFiado.PAGO -> {
-                if (m.importe > acumulado) {
-                    throw ErrorCuenta.TransicionInvalida(
-                        "El pago (${m.importe.format()}) supera el saldo pendiente (${acumulado.format()})",
-                    )
-                }
-                acumulado -= m.importe
-            }
-        }
-    }
-    return acumulado
+/** El saldo leído de un libro: correcto, o «por revisar» si los movimientos no cuadran. */
+sealed interface EstadoSaldo {
+    data class Correcto(val saldo: Cents) : EstadoSaldo
+    data object PorRevisar : EstadoSaldo
 }
 
-/** Saldo pendiente de un cliente, calculado de sus movimientos. */
-fun saldoDe(clienteId: String, movimientos: List<MovimientoFiado>): Cents =
-    saldo(movimientosDe(clienteId, movimientos))
+/** El saldo pendiente si el libro cuadra; null si está por revisar. */
+val EstadoSaldo.pendiente: Cents?
+    get() = (this as? EstadoSaldo.Correcto)?.saldo
+
+/** Para la pantalla: el importe («1,50 €») o «por revisar». */
+fun EstadoSaldo.texto(): String = pendiente?.format() ?: "por revisar"
+
+/**
+ * Suma de altas menos pagos, sin depender del orden por hora: el reloj de la
+ * tablet puede retroceder y dejar un pago con hora anterior a su alta.
+ * [EstadoSaldo.PorRevisar] si da negativo. Nunca lanza: se usa al leer un libro
+ * guardado, y un libro incoherente no puede cerrar la app.
+ */
+fun estadoSaldo(movimientos: List<MovimientoFiado>): EstadoSaldo {
+    val total = movimientos.fold(0L) { acc, m ->
+        when (m.tipo) {
+            TipoMovimientoFiado.ALTA -> acc + m.importe.value
+            TipoMovimientoFiado.PAGO -> acc - m.importe.value
+        }
+    }
+    return if (total < 0) EstadoSaldo.PorRevisar else EstadoSaldo.Correcto(Cents(total))
+}
+
+/** Saldo pendiente de un cliente, calculado de sus movimientos. Nunca lanza. */
+fun saldoDe(clienteId: String, movimientos: List<MovimientoFiado>): EstadoSaldo =
+    estadoSaldo(movimientosDe(clienteId, movimientos))

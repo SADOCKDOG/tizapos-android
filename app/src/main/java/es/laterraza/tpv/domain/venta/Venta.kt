@@ -58,8 +58,13 @@ data class Venta(
     val emisorId: String? = null,
     /** Turno de caja en que se cobró; null en las ventas anteriores a la caja. */
     val turnoId: String? = null,
-    /** Nombre del cliente en una venta «a cuenta», tal como constaba al cobrar; null en el resto. */
+    /**
+     * Nombre del cliente en una venta «a cuenta», solo en memoria: no se guarda en la base. El nombre impreso
+     * viaja en el trabajo de impresión ([es.laterraza.tpv.domain.impresion.TrabajoImpresion.textoExtra]).
+     */
     val clienteNombre: String? = null,
+    /** Id de la ficha del cliente en una venta «a cuenta» (esquema 12); null en el resto y en las anteriores. */
+    val clienteId: String? = null,
 ) {
     val ticket: String get() = numeroDeTicket(serieId, numero)
     val total: Cents get() = lineas.fold(Cents.ZERO) { acc, l -> acc + l.importe }

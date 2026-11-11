@@ -292,6 +292,9 @@ object Ajuste {
 
     /** Minutos sin uso tras los que la tablet cierra la sesión; valor ausente = 10. */
     const val MINUTOS_SESION_TABLET = "tablet_session_minutes"
+
+    /** Último número de justificante de pago de fiado dado (`P-000001`…); valor ausente = ninguno. No se edita a mano. */
+    const val ULTIMO_JUSTIFICANTE = "last_payment_receipt"
 }
 
 data class FamiliaGestion(val familia: Familia, val activa: Boolean)

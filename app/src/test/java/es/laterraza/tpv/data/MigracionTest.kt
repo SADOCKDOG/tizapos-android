@@ -1,6 +1,9 @@
 package es.laterraza.tpv.data
 
 import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.platform.app.InstrumentationRegistry
@@ -12,10 +15,17 @@ import es.laterraza.tpv.data.db.MIGRACION_5_6
 import es.laterraza.tpv.data.db.MIGRACION_6_7
 import es.laterraza.tpv.data.db.MIGRACION_7_8
 import es.laterraza.tpv.data.db.MIGRACION_10_11
+import es.laterraza.tpv.data.db.MIGRACION_11_12
 import es.laterraza.tpv.data.db.MIGRACION_8_9
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.migracion9a10
+import es.laterraza.tpv.data.repo.RoomCuentasClienteRepository
+import es.laterraza.tpv.domain.cuenta.EstadoSaldo
+import es.laterraza.tpv.domain.cuenta.estadoSaldo
+import es.laterraza.tpv.domain.money.Cents
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -452,5 +462,65 @@ class MigracionTest {
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM client_accounts"))
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM account_movements"))
         db.close()
+    }
+
+    @Test
+    fun `de la 11 a la 12 conserva clientes, altas, pagos y ventas a cuenta, con lo nuevo a null`() {
+        ayudante.createDatabase(nombre, 11).apply {
+            execSQL("INSERT INTO client_accounts (id, name, nickname, active, created_ts, created_by) VALUES ('cli-paco', 'Paco', 'El del coche', 1, 1000, 'emp-encargado')")
+            execSQL(
+                "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, employee_id, device_id, shift_id, fiscal_record_id, sync_state, issuer_id) VALUES " +
+                    "('venta-fiada','T-000001',2000,'cuenta-1','T',1,1364,136,1500,'completed','emp-paco','d',NULL,NULL,'pending',NULL), " +
+                    "('venta-liquidacion','T-000002',3000,'cli-paco','T',2,500,0,500,'completed','emp-encargado','d',NULL,NULL,'pending',NULL)",
+            )
+            execSQL(
+                "INSERT INTO sale_payments (id, sale_id, method, amount_cents, cash_given_cents, cash_change_cents) VALUES " +
+                    "('venta-fiada-1','venta-fiada','A_CUENTA',1500,NULL,NULL), ('venta-liquidacion-1','venta-liquidacion','EFECTIVO',500,1000,500)",
+            )
+            execSQL(
+                "INSERT INTO account_movements (id, client_id, type, amount_cents, sale_id, ts, employee_id, device_id) VALUES " +
+                    "('m-alta','cli-paco','ALTA',1500,'venta-fiada',2000,'emp-paco','d'), ('m-pago','cli-paco','PAGO',500,'venta-liquidacion',3000,'emp-encargado','d')",
+            )
+            execSQL(
+                "INSERT INTO print_jobs (id, kind, source_id, station_id, is_copy, status, attempts, next_attempt_ts, last_error, diverted, printed_on_printer_id, created_ts, printed_ts, created_by_employee_id) " +
+                    "VALUES ('pj-1','TICKET','venta-fiada',NULL,0,'IMPRESO',1,2000,NULL,0,'imp-caja',2000,2001,'emp-paco')",
+            )
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 12, true, MIGRACION_11_12)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(listOf("cli-paco:Paco:El del coche:1"), texto("SELECT id || ':' || name || ':' || nickname || ':' || active FROM client_accounts"))
+        assertEquals(
+            listOf("m-alta:ALTA:1500:venta-fiada:NULL:NULL:NULL", "m-pago:PAGO:500:venta-liquidacion:NULL:NULL:NULL"),
+            texto(
+                "SELECT id || ':' || type || ':' || amount_cents || ':' || sale_id || ':' || COALESCE(payment_method, 'NULL') || ':' || " +
+                    "COALESCE(shift_id, 'NULL') || ':' || COALESCE(receipt_number, 'NULL') FROM account_movements ORDER BY id",
+            ),
+        )
+        assertEquals(
+            listOf("venta-fiada:T-000001:1500:NULL", "venta-liquidacion:T-000002:500:NULL"),
+            texto("SELECT id || ':' || ticket_number || ':' || total_cents || ':' || COALESCE(client_id, 'NULL') FROM sales ORDER BY id"),
+        )
+        assertEquals(listOf("A_CUENTA", "EFECTIVO"), texto("SELECT method FROM sale_payments ORDER BY sale_id"))
+        assertEquals(listOf("pj-1:TICKET:IMPRESO:NULL"), texto("SELECT id || ':' || kind || ':' || status || ':' || COALESCE(extra_text, 'NULL') FROM print_jobs"))
+        db.close()
+
+        // Con la app: el libro se lee sin errores y el primer justificante es el 1.
+        val contexto = ApplicationProvider.getApplicationContext<Context>()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).build()
+        try {
+            runBlocking {
+                val repo = RoomCuentasClienteRepository(room)
+                val movimientos = repo.movimientos("cli-paco")
+                assertEquals(listOf("m-alta", "m-pago"), movimientos.map { it.id })
+                assertNull(movimientos.last().formaPago)
+                assertEquals(EstadoSaldo.Correcto(Cents.of(10)), estadoSaldo(movimientos))
+                assertEquals(1L, repo.siguienteJustificante())
+            }
+        } finally {
+            room.close()
+        }
     }
 }
