@@ -184,7 +184,8 @@ class SaldarViewModel(
                 val numero = saldarCaso(cliente.id, importe, v.metodo, entregado, pin)
                 val cambio = entregado?.let { it - importe }?.takeIf { it.isPositive() }
                 _estado.value = VistaSaldar()
-                avisar("Justificante ${numeroJustificante(numero)} impreso" + (cambio?.let { " · cambio ${it.format()}" } ?: ""))
+                // Encolado, no impreso: con la impresora caída aún no ha salido (se reimprime desde la ficha).
+                avisar("Justificante ${numeroJustificante(numero)} enviado a la impresora" + (cambio?.let { " · cambio ${it.format()}" } ?: ""))
             } catch (e: ErrorCuenta.PinNecesario) {
                 _estado.update { it.copy(pidePin = true, errorPin = null) }
             } catch (e: ErrorCuenta) {

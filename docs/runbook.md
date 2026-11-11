@@ -894,7 +894,7 @@ Siempre con **motivo de lista fija**: «Olvidó fichar», «Fichó a otra hora»
 
 **Gestión › Fichajes › Exportar**: un empleado o todos, un mes o un rango de jornadas.
 
-- **Imprimir** en la impresora de caja: por empleado y jornada, tramos con entrada y salida, total del día, **total por empleado** («Total NOMBRE») y total del periodo, y marcas «Corregido», «Añadido», «Anulado», «Sin salida», «En curso» y «Reloj dudoso». Las duraciones y los totales salen en **horas y minutos** («7 h 30 min», «45 min»). La cabecera dice «Empleado: NOMBRE» o «Empleado: Todos». No abre el cajón. Si no hay impresora de caja, sale «Sin impresora configurada».
+- **Imprimir** en la impresora de caja: por empleado y jornada, tramos con entrada y salida, total del día, **total por empleado** («Total NOMBRE») y total del periodo, y marcas «Corregido», «Añadido», «Anulado», «Sin salida», «En curso» y «Reloj dudoso». Las duraciones y los totales salen en **horas y minutos** («7 h 30 min», «45 min»). La cabecera dice «Empleado» a la izquierda y, a la derecha, el nombre o «Todos» (sin dos puntos). No abre el cajón. Si no hay impresora de caja, sale «Sin impresora configurada».
 - **Guardar CSV** en la carpeta **Descargas** de la tablet: `fichajes_2026-11.csv` si es un mes entero, `fichajes_2026-11-01_2026-11-30.csv` si no. Separador `;`, UTF-8 con BOM, una fila por tramo vigente o anulado. Al guardar avisa «Guardado en Descargas: fichajes_2026-11.csv».
 
 Mientras Imprimir o Guardar CSV trabajan, los botones se bloquean: una segunda pulsación no hace nada, así que no salen dos papeles ni dos ficheros.
@@ -976,7 +976,9 @@ En los dos, el mismo diálogo:
    caja sin cerrar de otro día, no se salda hasta cerrarla.
 4. Al confirmar sale el **justificante** en la impresora de caja («Justificante de pago (no es factura)»,
    con número, fecha, cliente, importe, forma de pago, saldo pendiente y quién cobró) y la tablet avisa
-   «Justificante P-000001 impreso». En el Registro queda «Pago del fiado».
+   «Justificante P-000001 enviado a la impresora» (con efectivo, también el cambio: « · cambio 3,00 €»).
+   Que lo envíe no quiere decir que haya salido: si la impresora está caída, reimprímelo desde la ficha.
+   En el Registro queda «Pago del fiado».
 
 **En la caja:** el pago entra en el turno abierto de hoy aunque la deuda sea de otro día. El **efectivo
 suma al esperado** del cajón; la tarjeta manual, no. El X y el Z llevan el bloque **«Cobros de fiado»**
@@ -1009,6 +1011,9 @@ Para atender una petición de borrado de datos (RGPD). En **Gestión › Cliente
   existiendo y no cambian el id, la fecha, el autor ni el tipo. Queda «Cliente anonimizado», con
   cuántos eventos se limpiaron.
 - Anonimizar una ficha ya anonimizada no hace nada.
+- **Una ficha anonimizada no se puede renombrar:** su ficha ya no ofrece «Cambiar nombre» ni
+  «Anonimizar», y la tablet lo rechaza («Una ficha anonimizada no se puede renombrar»). Así no vuelve a
+  tener un nombre real que luego no se podría borrar.
 - **Las copias ya impresas o encoladas conservan el nombre:** el ticket «A cuenta: NOMBRE» y el
   justificante guardan el nombre en su trabajo de impresión para que una copia salga igual que el
   original. Anonimizar no lo toca.

@@ -119,7 +119,7 @@ class SalaPantallaFiadoTest {
         assertEquals(Cents.of(3), pago.importe)
         assertEquals(Ejemplos.CAMARERO_TABLET.empleadoId, pago.empleadoId)
         compose.onNodeWithText("Saldo pendiente: 3,00 €").assertDoesNotExist()
-        compose.onNodeWithText("Justificante P-000001 impreso · cambio 2,00 €").assertExists()
+        compose.onNodeWithText("Justificante P-000001 enviado a la impresora · cambio 2,00 €").assertExists()
     }
 
     @Test

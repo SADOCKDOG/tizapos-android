@@ -82,7 +82,7 @@ class SaldarViewModelTest {
         assertEquals(Cents.of(3), vm.estado.value.cambio)
         vm.saldar()
         assertFalse(vm.estado.value.abierto)
-        assertEquals("Justificante P-000001 impreso · cambio 3,00 €", vm.mensaje.value)
+        assertEquals("Justificante P-000001 enviado a la impresora · cambio 3,00 €", vm.mensaje.value)
         val pago = pagos().single()
         assertEquals(MetodoPago.EFECTIVO, pago.formaPago)
         assertEquals(Cents.of(2), pago.importe)
@@ -133,7 +133,7 @@ class SaldarViewModelTest {
         assertEquals("3", vm.estado.value.importe)
         vm.cambiarMetodo(MetodoPago.TARJETA_MANUAL)
         vm.saldar()
-        assertEquals("Justificante P-000001 impreso", vm.mensaje.value)
+        assertEquals("Justificante P-000001 enviado a la impresora", vm.mensaje.value)
         assertEquals(MetodoPago.TARJETA_MANUAL, pagos().single().formaPago)
         assertTrue(e.ventas.ventas.isEmpty())
     }
@@ -181,7 +181,7 @@ class SaldarViewModelTest {
         vm.saldarTrasAbrirCaja()
         assertFalse(vm.estado.value.pideCaja)
         assertEquals(1, pagos().size)
-        assertEquals("Justificante P-000001 impreso", vm.mensaje.value)
+        assertEquals("Justificante P-000001 enviado a la impresora", vm.mensaje.value)
     }
 
     @Test
