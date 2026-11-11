@@ -298,7 +298,7 @@ private fun DialogoExportarPantalla(d: DialogoExportar, v: VistaFichajes, vm: Fi
                 Button(onClick = vm::guardarCsv, enabled = !d.ocupado) { Text("Guardar CSV") }
             }
         },
-        dismissButton = { TextButton(onClick = vm::cerrarExportar) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = vm::cerrarExportar, enabled = !d.ocupado) { Text("Cancelar") } },
         modifier = Modifier.dialogoDeTablet(),
     )
     if (eligiendo) {

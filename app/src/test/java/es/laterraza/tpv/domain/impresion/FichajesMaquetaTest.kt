@@ -76,14 +76,14 @@ class FichajesMaquetaTest {
         // Orden por nombre dentro del periodo y por jornada dentro del empleado.
         assertEquals(listOf("Paco", "Íñigo"), t.filter { it == "Íñigo" || it == "Paco" })
         assertTrue(t.contains("08/11/2026"))
-        assertTrue(t.contains(fila("  10:00–11:00", "60 min", 48)))
-        assertTrue(t.contains(fila("  20:00–02:00", "360 min", 48)))
-        assertTrue(t.contains(fila("  17:00–19:30", "150 min", 48)))
-        assertTrue(t.contains(fila("  Total día", "1 h 00 min", 48)))
-        assertTrue(t.contains(fila("  Total día", "6 h 00 min", 48)))
+        assertTrue(t.contains(fila("  10:00–11:00", "1 h", 48)))
+        assertTrue(t.contains(fila("  20:00–02:00", "6 h", 48)))
+        assertTrue(t.contains(fila("  17:00–19:30", "2 h 30 min", 48)))
+        assertTrue(t.contains(fila("  Total día", "1 h", 48)))
+        assertTrue(t.contains(fila("  Total día", "6 h", 48)))
         assertTrue(t.contains(fila("  Total día", "2 h 30 min", 48)))
         // El total de cada empleado lleva su nombre, no el título del informe.
-        assertTrue(t.contains(fila("Total Íñigo", "1 h 00 min", 48)))
+        assertTrue(t.contains(fila("Total Íñigo", "1 h", 48)))
         assertTrue(t.contains(fila("Total Paco", "8 h 30 min", 48)))
         assertTrue(t.none { it.startsWith("Total Todos") })
         assertTrue(t.contains(fila("Total periodo", "9 h 30 min", 48)))
@@ -105,9 +105,21 @@ class FichajesMaquetaTest {
     }
 
     @Test
+    fun `las duraciones usan una sola forma, con horas y minutos, solo horas, solo minutos o cero`() {
+        assertEquals("7 h 30 min", textoHorasMinutos(450))
+        assertEquals("2 h", textoHorasMinutos(120))
+        assertEquals("45 min", textoHorasMinutos(45))
+        assertEquals("1 h 05 min", textoHorasMinutos(65))
+        assertEquals("0 min", textoHorasMinutos(0))
+        val t = textos(maqueta(listOf(tramo("t1", "emp-paco", dia8, "2026-11-08T12:00", "2026-11-08T12:45"))))
+        assertTrue(t.contains(fila("  12:00–12:45", "45 min", 48)))
+        assertTrue(t.contains(fila("  Total día", "45 min", 48)))
+    }
+
+    @Test
     fun `un tramo con aviso de reloj sale como Reloj dudoso`() {
         val t = textos(maqueta(listOf(tramo("t1", "emp-paco", dia8, "2026-11-08T12:00", "2026-11-08T14:00", relojSospechoso = true))))
-        assertTrue(t.contains(fila("  12:00–14:00 (Reloj dudoso)", "120 min", 48)))
+        assertTrue(t.contains(fila("  12:00–14:00 (Reloj dudoso)", "2 h", 48)))
     }
 
     @Test
@@ -138,10 +150,10 @@ class FichajesMaquetaTest {
             ),
         )
         val t = textos(d)
-        assertTrue(t.contains(fila("  12:00–14:00", "120 min", 48)))
-        assertTrue(t.contains(fila("  15:00–16:00 (Añadido/Corregido)", "60 min", 48)))
+        assertTrue(t.contains(fila("  12:00–14:00", "2 h", 48)))
+        assertTrue(t.contains(fila("  15:00–16:00 (Añadido/Corregido)", "1 h", 48)))
         assertTrue(t.contains(fila("  17:00–18:00 (Anulado)", "0 min", 48)))
-        assertTrue(t.contains(fila("  Total día", "3 h 00 min", 48)))
+        assertTrue(t.contains(fila("  Total día", "3 h", 48)))
     }
 
     @Test
@@ -155,6 +167,6 @@ class FichajesMaquetaTest {
         val t = textos(d)
         assertTrue(t.contains(fila("  20:00–Sin salida", "", 48)))
         assertTrue(t.contains(fila("  18:00–En curso", "", 48)))
-        assertTrue(t.contains(fila("  Total día", "0 h 00 min", 48)))
+        assertTrue(t.contains(fila("  Total día", "0 min", 48)))
     }
 }

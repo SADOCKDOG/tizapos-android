@@ -4,7 +4,6 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
-import es.laterraza.tpv.domain.impresion.textoHorasMinutos
 import es.laterraza.tpv.domain.personal.CAMARERO_GENERICO_ID
 import es.laterraza.tpv.domain.personal.Empleado
 import es.laterraza.tpv.domain.personal.EstadoTramo
@@ -119,7 +118,7 @@ internal const val CAMPO_GENERAL = "general"
 private const val HORA_INEXISTENTE = "Esa hora no existe ese día (cambio de hora)"
 
 /** «4 h 05 min». */
-internal fun textoMinutos(minutos: Long): String = textoHorasMinutos(minutos)
+internal fun textoMinutos(minutos: Long): String = "${minutos / 60} h ${(minutos % 60).toString().padStart(2, '0')} min"
 
 /**
  * Gestión › Fichajes (spec §5): los tramos de un empleado o de todos en un día o un rango de jornadas, y corregir,

@@ -170,8 +170,12 @@ class FakeTransaccion(vararg participantes: Deshacible) : Transaccion {
     /** Si quien llama está ahora mismo dentro de una transacción de esta. */
     suspend fun estaDentro(): Boolean = currentCoroutineContext()[Clave]?.de === this
 
+    /** Si no es null, se ejecuta al abrir cada transacción de fuera (para detener una a medias en una prueba). */
+    var antesDeEntrar: (suspend () -> Unit)? = null
+
     override suspend fun <T> ejecutar(bloque: suspend () -> T): T {
         if (currentCoroutineContext()[Clave]?.de === this) return bloque()
+        antesDeEntrar?.invoke()
         return cerrojo.withLock {
             val restaurar = participantes.map { it.instantanea() }
             try {

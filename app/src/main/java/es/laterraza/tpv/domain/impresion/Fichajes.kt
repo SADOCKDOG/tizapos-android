@@ -13,8 +13,16 @@ private val HORA_PAPEL = DateTimeFormatter.ofPattern("HH:mm")
 private val GRANDE_PAPEL = Estilo(negrita = true, dobleAlto = true, dobleAncho = true, centrado = true)
 private val SUBRAYADO = Estilo(negrita = true)
 
-/** «7 h 30 min»: los totales de los fichajes, en el papel y en la pantalla. */
-fun textoHorasMinutos(minutos: Long): String = "${minutos / 60} h ${(minutos % 60).toString().padStart(2, '0')} min"
+/** Duraciones del papel, de tramos y de totales: «7 h 30 min», «2 h», «45 min» y «0 min». */
+fun textoHorasMinutos(minutos: Long): String {
+    val horas = minutos / 60
+    val sueltos = minutos % 60
+    return when {
+        horas == 0L -> "$sueltos min"
+        sueltos == 0L -> "$horas h"
+        else -> "$horas h ${sueltos.toString().padStart(2, '0')} min"
+    }
+}
 
 /**
  * El resumen de fichajes a papel (spec §6): por empleado y jornada, los tramos con su
@@ -68,7 +76,7 @@ fun maquetaFichajes(
                     t.salida == null -> "En curso"
                     else -> horaDelDia(t.salida)
                 }
-                val minutos = if (t.salida == null) "" else t.minutos().toString() + " min"
+                val minutos = if (t.salida == null) "" else textoHorasMinutos(t.minutos())
                 val marcas = buildList {
                     if (t.origen == OrigenTramo.ANADIDO) add("Añadido")
                     // Toda anulación sustituye a una versión anterior: un anulado sale solo como «Anulado».

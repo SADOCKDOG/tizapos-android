@@ -567,13 +567,19 @@ class FichajesViewModelTest {
     }
 
     @Test
-    fun `una segunda pulsación de Imprimir no encola otro papel`() = runBlocking {
+    fun `una segunda pulsación de Imprimir mientras trabaja no encola otro papel`() = runBlocking {
         e.configurarCaja()
+        val suelta = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var llamadas = 0
         val vm = abierto()
         vm.exportar()
+        e.tx.antesDeEntrar = { llamadas++; if (llamadas == 1) suelta.await() }
         vm.imprimir()
+        assertTrue(vm.estado.value.exportar!!.ocupado)
         vm.imprimir()
+        suelta.complete(Unit)
         assertEquals(1, e.trabajos.flujo.value.count { it.tipo == es.laterraza.tpv.domain.impresion.TipoTrabajo.FICHAJES })
+        assertNull(vm.estado.value.exportar)
     }
 
     @Test

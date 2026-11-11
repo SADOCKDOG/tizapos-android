@@ -1554,10 +1554,10 @@ class ColaImpresionTest {
         val t = textos(doc)
         assertTrue(t.contains(fila("Empleado", "Paco", 48)))
         assertTrue(t.contains("Paco"))
-        assertTrue(t.contains(fila("  20:00–02:00", "360 min", 48)))
-        assertTrue(t.contains(fila("  12:00–16:00", "240 min", 48)))
-        assertTrue(t.contains(fila("Total Paco", "10 h 00 min", 48)))
-        assertTrue(t.contains(fila("Total periodo", "10 h 00 min", 48)))
+        assertTrue(t.contains(fila("  20:00–02:00", "6 h", 48)))
+        assertTrue(t.contains(fila("  12:00–16:00", "4 h", 48)))
+        assertTrue(t.contains(fila("Total Paco", "10 h", 48)))
+        assertTrue(t.contains(fila("Total periodo", "10 h", 48)))
     }
 
     @Test
