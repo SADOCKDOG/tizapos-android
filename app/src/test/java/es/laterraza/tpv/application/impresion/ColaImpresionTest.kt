@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.impresion
 
+import es.laterraza.tpv.application.nuevoCliente
 import kotlinx.coroutines.runBlocking
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Ajuste
@@ -1015,7 +1016,7 @@ class ColaImpresionTest {
     fun `el informe X lleva los cobros de fiado del turno`() = runTest {
         conImpresoras(caja, cocina)
         val turno = e.turnos.abierto()!!
-        val paco = e.altaCliente("Paco")
+        val paco = e.nuevoCliente("Paco")
         e.clientes.insertarMovimiento(
             MovimientoFiado("alta", paco.id, TipoMovimientoFiado.ALTA, Cents.of(10), "v", Ejemplos.T0, "emp-encargado"),
         )
@@ -1034,7 +1035,7 @@ class ColaImpresionTest {
     fun `el ticket a cuenta lleva el nombre de la ficha al cobrar y la copia sale igual tras renombrar o anonimizar`() = runTest {
         conImpresoras(caja, cocina)
         e.configurarCaja()
-        val paco = e.altaCliente("Paco")
+        val paco = e.nuevoCliente("Paco")
         val c = cuentaEnviada()
         val venta = e.cobrarACuenta(c.id, c.version, paco.id).venta
         // La venta leída de la base guarda el id, no el nombre.

@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
@@ -132,7 +133,7 @@ class RegistroViewModelTest {
     fun `el pago de un fiado enseña el justificante, el importe y la forma, y su reimpresión el justificante`() = runTest {
         e.configurarCaja()
         e.abrirTurno(Cents.ZERO, null)
-        val paco = e.altaCliente("Paco")
+        val paco = e.nuevoCliente("Paco")
         e.clientes.insertarMovimiento(
             es.laterraza.tpv.domain.cuenta.MovimientoFiado(
                 "alta", paco.id, es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado.ALTA, Cents.of(10), null, e.reloj.ts, "emp-encargado",
@@ -160,7 +161,7 @@ class RegistroViewModelTest {
     @Test
     fun `los eventos de un cliente guardan solo su id y enseñan el nombre actual de la ficha, también tras anonimizar`() = runTest {
         e.abrirTurno(Cents.ZERO, null)
-        val paco = e.altaCliente("Paco", "El del coche")
+        val paco = e.nuevoCliente("Paco", "El del coche")
         var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
         c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
         c = e.enviar(c.id, c.version)

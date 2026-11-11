@@ -32,6 +32,8 @@ data class VistaSaldar(
     val abierto: Boolean = false,
     /** Los clientes para elegir, sin saldos; null si el diálogo se abrió para un cliente concreto. */
     val clientes: List<OpcionCliente>? = null,
+    /** La lista de la Sala aún no ha llegado: no es lo mismo que no haber clientes. */
+    val cargando: Boolean = false,
     val cliente: OpcionCliente? = null,
     /** El saldo del cliente elegido; null mientras no hay cliente. */
     val saldo: EstadoSaldo? = null,
@@ -74,12 +76,22 @@ class SaldarViewModel(
     private val _estado = MutableStateFlow(VistaSaldar())
     val estado: StateFlow<VistaSaldar> = _estado.asStateFlow()
 
-    /** Sala › Cobrar fiado: la lista de clientes, solo con sus nombres. */
+    /**
+     * Sala › Cobrar fiado: la lista de clientes, solo con sus nombres. Salen las fichas activas y las de baja que
+     * aún deben algo (pueden saldar); una de baja sin deuda no tiene nada que hacer aquí. El saldo se lee para
+     * filtrar, pero no llega a la pantalla.
+     */
     fun abrirEnSala() {
-        _estado.value = VistaSaldar(abierto = true, clientes = emptyList())
+        _estado.value = VistaSaldar(abierto = true, clientes = emptyList(), cargando = true)
         lanzar {
-            val lista = clientes.todos().map { OpcionCliente(it.id, it.nombre, it.apodo) }
-            _estado.update { if (it.abierto && it.cliente == null) it.copy(clientes = lista) else it }
+            try {
+                val lista = clientes.todos()
+                    .filter { it.activa || estadoSaldo(clientes.movimientos(it.id)).pendiente?.isPositive() == true }
+                    .map { OpcionCliente(it.id, it.nombre, it.apodo) }
+                _estado.update { if (it.abierto && it.cliente == null) it.copy(clientes = lista) else it }
+            } finally {
+                _estado.update { it.copy(cargando = false) }
+            }
         }
     }
 
@@ -97,7 +109,7 @@ class SaldarViewModel(
 
     /** En la Sala: vuelve a la lista para elegir otro cliente. */
     fun otroCliente() = _estado.update {
-        VistaSaldar(abierto = true, clientes = it.clientes)
+        VistaSaldar(abierto = true, clientes = it.clientes, cargando = it.cargando)
     }
 
     private fun cargar(clienteId: String) = lanzar {

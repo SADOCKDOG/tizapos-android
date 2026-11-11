@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.domain.cuenta.EstadoSaldo
@@ -49,8 +50,8 @@ class ClientesViewModelTest {
     @Test
     fun `crear el ViewModel no consulta nada y abrir la pestaña lista con saldo y último movimiento`() = runBlocking {
         e.reloj.ts = ts("2026-11-08T20:00")
-        val paco = e.altaCliente("Paco")
-        val ana = e.altaCliente("Ana")
+        val paco = e.nuevoCliente("Paco")
+        val ana = e.nuevoCliente("Ana")
         deuda(paco.id, Cents.of(1, 50))
         e.sesion.abrir()
 
@@ -110,7 +111,7 @@ class ClientesViewModelTest {
     @Test
     fun `la ficha enseña el saldo y los movimientos con fecha, tipo, importe y empleado`() = runBlocking {
         e.reloj.ts = ts("2026-11-08T20:00")
-        val paco = e.altaCliente("Paco")
+        val paco = e.nuevoCliente("Paco")
         deuda(paco.id, Cents.of(1, 50), ventaId = "v-1")
         val vm = abierto()
         vm.verFicha(paco.id)
@@ -136,7 +137,7 @@ class ClientesViewModelTest {
     @Test
     fun `la ficha lista los pagos con su justificante y Reimprimir saca una copia`() = runBlocking {
         e.reloj.ts = ts("2026-11-08T20:00")
-        val paco = e.altaCliente("Paco")
+        val paco = e.nuevoCliente("Paco")
         deuda(paco.id, Cents.of(1, 50))
         val numero = pagoImpreso(paco.id)
         val vm = abierto()
@@ -158,7 +159,7 @@ class ClientesViewModelTest {
 
     @Test
     fun `anonimizar con saldo pendiente avisa y no cambia nada`() = runBlocking {
-        val paco = e.altaCliente("Paco", "El del coche")
+        val paco = e.nuevoCliente("Paco", "El del coche")
         deuda(paco.id, Cents.of(1, 50))
         val vm = abierto()
         vm.verFicha(paco.id)
@@ -173,7 +174,7 @@ class ClientesViewModelTest {
 
     @Test
     fun `anonimizar con saldo 0 deja Cliente NNNN en la lista y en la ficha`() = runBlocking {
-        val paco = e.altaCliente("Paco", "El del coche")
+        val paco = e.nuevoCliente("Paco", "El del coche")
         val vm = abierto()
         vm.verFicha(paco.id)
         vm.pedirAnonimizar()
@@ -186,8 +187,8 @@ class ClientesViewModelTest {
 
     @Test
     fun `cambiar el nombre desde la ficha la actualiza y el duplicado queda en el diálogo`() = runBlocking {
-        val paco = e.altaCliente("Paco")
-        e.altaCliente("Ana")
+        val paco = e.nuevoCliente("Paco")
+        e.nuevoCliente("Ana")
         val vm = abierto()
         vm.verFicha(paco.id)
         vm.pedirRenombrar()
@@ -207,7 +208,7 @@ class ClientesViewModelTest {
 
     @Test
     fun `sin la sesión del encargado la baja no se hace y lo dice`() = runBlocking {
-        val paco = e.altaCliente("Paco")
+        val paco = e.nuevoCliente("Paco")
         val vm = abierto()
         e.sesion.cerrar()
         vm.darDeBaja(paco.id)
@@ -221,7 +222,7 @@ class ClientesViewModelTest {
         vm.nuevo()
         vm.cerrar()
         assertNull(vm.estado.value.alta)
-        runBlocking { e.altaCliente("Paco") }
+        runBlocking { e.nuevoCliente("Paco") }
         assertTrue(vm.estado.value.clientes.isEmpty())
     }
 }

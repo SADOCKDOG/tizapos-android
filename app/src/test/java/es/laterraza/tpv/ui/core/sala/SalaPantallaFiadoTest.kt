@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.sala
 
+import es.laterraza.tpv.application.nuevoCliente
 import android.app.Application
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -62,7 +63,7 @@ class SalaPantallaFiadoTest {
     private fun pagos() = e.clientes.guardados.filter { it.tipo == TipoMovimientoFiado.PAGO }
 
     private fun conDeuda(nombre: String, importe: Cents) = runBlocking {
-        val c = e.altaCliente(nombre)
+        val c = e.nuevoCliente(nombre)
         e.clientes.insertarMovimiento(MovimientoFiado("alta-$nombre", c.id, TipoMovimientoFiado.ALTA, importe, null, Ejemplos.T0, "emp-encargado"))
         c
     }

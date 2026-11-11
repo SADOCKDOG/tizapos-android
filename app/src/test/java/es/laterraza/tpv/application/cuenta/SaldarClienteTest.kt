@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.cuenta
 
+import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.Escenario
@@ -39,7 +40,7 @@ class SaldarClienteTest {
 
     /** Da de alta a «Paco» y le fía una mesa con dos cañas: 3,00 € de deuda, con su venta «a cuenta». */
     private suspend fun Escenario.conDeuda(nombre: String = "Paco"): CuentaCliente {
-        val cliente = altaCliente(nombre)
+        val cliente = nuevoCliente(nombre)
         var c = abrirMesa(Ejemplos.I1.id, comensales = 2)
         c = anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
         c = anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
@@ -208,7 +209,7 @@ class SaldarClienteTest {
     @Test
     fun `un cliente con el saldo por revisar no puede saldar`() = runTest {
         val e = escenario()
-        val cliente = e.altaCliente("Paco")
+        val cliente = e.nuevoCliente("Paco")
         e.clientes.insertarMovimiento(
             MovimientoFiado("m-raro", cliente.id, TipoMovimientoFiado.PAGO, Cents.of(1), null, Ejemplos.T0, "emp-encargado"),
         )
@@ -241,7 +242,7 @@ class SaldarClienteTest {
     @Test
     fun `con la caja cerrada se pide abrirla y no se guarda nada`() = runTest {
         val e = escenario(conCaja = false)
-        val cliente = e.altaCliente("Paco")
+        val cliente = e.nuevoCliente("Paco")
         e.clientes.insertarMovimiento(
             MovimientoFiado("m-alta", cliente.id, TipoMovimientoFiado.ALTA, Cents.of(3), "venta-antigua", Ejemplos.T0, "emp-encargado"),
         )
@@ -355,7 +356,7 @@ class SaldarClienteTest {
     fun `reimprimir un justificante que no es de ese cliente se rechaza`() = runTest {
         val e = escenario().also { it.configurarCaja() }
         val paco = e.conDeuda("Paco")
-        val ana = e.altaCliente("Ana")
+        val ana = e.nuevoCliente("Ana")
         e.saldarCliente(paco.id, Cents.of(3), MetodoPago.TARJETA_MANUAL, null)
         esperaError<ErrorCuenta.NoEncontrado> { e.reimprimirJustificante(ana.id, 1L) }
         esperaError<ErrorCuenta.NoEncontrado> { e.reimprimirJustificante(paco.id, 2L) }

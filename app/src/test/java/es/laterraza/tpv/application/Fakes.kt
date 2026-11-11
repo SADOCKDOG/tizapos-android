@@ -556,6 +556,19 @@ class FakeAuditoria : AuditLog {
         eventos.filter { it.tipoEntidad == tipoEntidad && it.entidadId == entidadId }
 
     override suspend fun recientes(limite: Int) = eventos.sortedByDescending { it.ts }.take(limite)
+
+    override suspend fun quitarDatosPersonales(tipoEntidad: String, entidadId: String, claves: Set<String>): Int {
+        var cambiados = 0
+        eventos.replaceAll { ev ->
+            if (ev.tipoEntidad != tipoEntidad || ev.entidadId != entidadId || ev.datos.keys.none { it in claves }) {
+                ev
+            } else {
+                cambiados++
+                ev.copy(datos = ev.datos - claves)
+            }
+        }
+        return cambiados
+    }
 }
 
 /** Por defecto, una franja de 24 horas con cocina todos los días: las pruebas de pedir no cambian. */
@@ -937,7 +950,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val reimprimirFallido = ReimprimirFallido(tx, trabajos, sinImprimir, reloj)
     val impresion = FakePrinterPort()
     val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
-    val altaCliente = AltaCliente(tx, clientes, auditoria, reloj, ids, quien)
+    val altaCliente = AltaCliente(tx, clientes, sesion, auditoria, reloj, ids)
     val consultarClientes = ConsultarClientes(clientes)
     val saldarCliente = SaldarCliente(tx, clientes, trabajos, impresoras, ajustes, emisores, empleados, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
     val reimprimirJustificante = ReimprimirJustificante(tx, clientes, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien, exigirPermiso)
@@ -967,6 +980,21 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
 
     suspend fun cuenta(id: String): Cuenta = cuentas.cuenta(id)!!
 }
+
+/** Hace [bloque] con la sesión del encargado abierta, y la deja como estaba (abierta o cerrada). */
+suspend fun <T> Escenario.comoEncargado(bloque: suspend () -> T): T {
+    val abierta = sesion.activa()
+    if (!abierta) sesion.abrir()
+    try {
+        return bloque()
+    } finally {
+        if (!abierta) sesion.cerrar()
+    }
+}
+
+/** Da de alta un cliente como lo hace el encargado en Gestión, sin cambiar la sesión de la prueba. */
+suspend fun Escenario.nuevoCliente(nombre: String, apodo: String? = null): CuentaCliente =
+    comoEncargado { altaCliente(nombre, apodo) }
 
 /**
  * Abre un turno de la jornada actual directamente en el repositorio, sin pasar por `AbrirTurno`:

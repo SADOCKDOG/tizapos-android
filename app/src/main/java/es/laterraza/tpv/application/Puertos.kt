@@ -128,9 +128,17 @@ interface AuditLog {
 
     /** Los últimos [limite] eventos, del más reciente al más antiguo. */
     suspend fun recientes(limite: Int): List<EventoAuditoria>
+
+    /**
+     * La **única** escritura sobre eventos ya guardados, para el derecho de supresión (RGPD): quita las [claves] de
+     * los datos de los eventos de la entidad ([tipoEntidad], [entidadId]). Cada evento sigue existiendo con su id,
+     * su fecha, su autor y su tipo; solo pierde esos datos personales. Se llama dentro de la transacción que
+     * anonimiza, y ese caso de uso deja su propio evento. Devuelve cuántos eventos ha cambiado.
+     */
+    suspend fun quitarDatosPersonales(tipoEntidad: String, entidadId: String, claves: Set<String>): Int
 }
 
-/** Evento de auditoría. Solo se añaden; nunca se cambian ni se borran. */
+/** Evento de auditoría. Solo se añaden; nunca se cambian ni se borran, salvo [AuditLog.quitarDatosPersonales]. */
 data class EventoAuditoria(
     val id: String,
     val ts: Long,

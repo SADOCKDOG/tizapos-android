@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.FakeCuentasCliente
 import es.laterraza.tpv.application.QuienCambiable
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.application.comoEncargado
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.EstadoSaldo
@@ -39,7 +40,10 @@ class ClientesTest {
             if (conCaja) runBlocking { it.abrirCaja() }
         }
         val fichas = FakeCuentasCliente().also { e.tx.participan(it) }
-        val alta = AltaCliente(e.tx, fichas, e.auditoria, e.reloj, e.ids, quien)
+        private val altaCaso = AltaCliente(e.tx, fichas, e.sesion, e.auditoria, e.reloj, e.ids)
+
+        /** El alta es de Gestión: como el encargado. */
+        suspend fun alta(nombre: String, apodo: String? = null) = e.comoEncargado { altaCaso(nombre, apodo) }
         val consultar = ConsultarClientes(fichas)
         val cobrarACuenta = CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria)
         val saldar = SaldarCliente(e.tx, fichas, e.trabajos, e.impresoras, e.ajustes, e.emisores, e.empleados, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria)

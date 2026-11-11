@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.QuienCambiable
@@ -9,6 +10,9 @@ import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.EstadoSaldo
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.cuenta.estadoSaldo
+import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
+import kotlinx.coroutines.CompletableDeferred
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.ui.core.ReglaMain
@@ -30,7 +34,7 @@ class SaldarViewModelTest {
     private val vm by lazy { SaldarViewModel(e.clientes, e.saldarCliente) }
 
     private fun cliente(nombre: String, deuda: Cents? = null, apodo: String? = null): CuentaCliente = runBlocking {
-        val c = e.altaCliente(nombre, apodo)
+        val c = e.nuevoCliente(nombre, apodo)
         deuda?.let {
             e.clientes.insertarMovimiento(MovimientoFiado("alta-$nombre", c.id, TipoMovimientoFiado.ALTA, it, null, Ejemplos.T0, "emp-encargado"))
         }
@@ -83,6 +87,39 @@ class SaldarViewModelTest {
         assertEquals(MetodoPago.EFECTIVO, pago.formaPago)
         assertEquals(Cents.of(2), pago.importe)
         assertEquals(Ejemplos.CAMARERO_TABLET.empleadoId, pago.empleadoId)
+        // Queda el resto de la deuda y no se crea ninguna venta.
+        assertEquals(EstadoSaldo.Correcto(Cents.of(1)), runBlocking { estadoSaldo(e.clientes.movimientos(paco.id)) })
+        assertTrue(e.ventas.ventas.isEmpty())
+    }
+
+    @Test
+    fun `la Sala lista las fichas activas y las de baja con deuda, no las de baja sin deuda`() {
+        val activa = cliente("Ana")
+        val bajaConDeuda = cliente("Luis", Cents.of(3))
+        val bajaSinDeuda = cliente("Eva")
+        e.clientes.darDeBaja(bajaConDeuda.id)
+        e.clientes.darDeBaja(bajaSinDeuda.id)
+        vm.abrirEnSala()
+        assertFalse(vm.estado.value.cargando)
+        assertEquals(listOf(activa.id, bajaConDeuda.id), vm.estado.value.clientes!!.map { it.id })
+    }
+
+    @Test
+    fun `mientras carga la lista no dice que no hay clientes`() {
+        val puerta = CompletableDeferred<Unit>()
+        val lento = object : CuentasClienteRepository by e.clientes {
+            override suspend fun todos(): List<CuentaCliente> {
+                puerta.await()
+                return e.clientes.todos()
+            }
+        }
+        cliente("Ana")
+        val conEspera = SaldarViewModel(lento, e.saldarCliente)
+        conEspera.abrirEnSala()
+        assertTrue(conEspera.estado.value.cargando)
+        puerta.complete(Unit)
+        assertFalse(conEspera.estado.value.cargando)
+        assertEquals(listOf("Ana"), conEspera.estado.value.clientes!!.map { it.nombre })
     }
 
     @Test

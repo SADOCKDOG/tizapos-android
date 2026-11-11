@@ -65,7 +65,7 @@ fun DialogoSaldar(vm: SaldarViewModel, caja: CajaViewModel) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (cliente == null) {
-                    ListaClientes(v.clientes.orEmpty(), vm::elegir)
+                    if (v.cargando) Text("Cargando clientes…") else ListaClientes(v.clientes.orEmpty(), vm::elegir)
                 } else {
                     Campos(v, vm)
                     if (v.pidePin) CampoPinEncargado(pin, v.errorPin) { pin = it }

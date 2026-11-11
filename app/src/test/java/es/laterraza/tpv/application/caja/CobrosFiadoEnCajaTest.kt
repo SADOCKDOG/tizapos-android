@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.caja
 
+import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.cuenta.CobrarACuenta
 import es.laterraza.tpv.domain.Ejemplos
@@ -44,7 +45,7 @@ class CobrosFiadoEnCajaTest {
 
     /** Fía 6,00 € (cuatro cañas) a «Paco» en el turno abierto. */
     private suspend fun fiarAPaco(): CuentaCliente {
-        val paco = e.altaCliente("Paco")
+        val paco = e.nuevoCliente("Paco")
         val c = cuentaEnviada(4)
         cobrarACuenta(c.id, c.version, paco.id)
         return paco

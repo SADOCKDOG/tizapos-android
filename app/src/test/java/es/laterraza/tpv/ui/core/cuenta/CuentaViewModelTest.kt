@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.application.comoEncargado
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -654,7 +655,10 @@ class CobroACuentaPantallaTest {
         val quien = QuienCambiable()
         val e = Escenario(quien = quien).also { if (conCaja) runBlocking { it.abrirCaja() } }
         val fichas = FakeCuentasCliente()
-        val alta = AltaCliente(e.tx, fichas, e.auditoria, e.reloj, e.ids, quien)
+        private val altaCaso = AltaCliente(e.tx, fichas, e.sesion, e.auditoria, e.reloj, e.ids)
+
+        /** El alta es de Gestión: como el encargado. */
+        suspend fun alta(nombre: String) = e.comoEncargado { altaCaso(nombre) }
         val vm = CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual)
         val aCuenta = CobroACuentaViewModel(
             ConsultarClientes(fichas),

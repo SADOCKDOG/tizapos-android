@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.nuevoCliente
 import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -58,7 +59,7 @@ class ClientesPantallaTest {
     fun `Saldar desde la ficha abre el diálogo común, que con la caja cerrada ofrece abrirla, y la ficha lista el justificante`() {
         runBlocking {
             e.configurarCaja()
-            val paco = e.altaCliente("Paco")
+            val paco = e.nuevoCliente("Paco")
             e.clientes.insertarMovimiento(MovimientoFiado("alta", paco.id, TipoMovimientoFiado.ALTA, Cents.of(3), null, Ejemplos.T0, "emp-encargado"))
         }
         pantalla()

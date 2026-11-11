@@ -1,6 +1,8 @@
 package es.laterraza.tpv.application.cuenta
 
+import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.abrirCaja
@@ -48,7 +50,7 @@ class FichasClienteTest {
 
     @Test
     fun `el alta deja el Registro solo con el id del cliente`() = runTest {
-        val paco = e.altaCliente("Paco", apodo = "El del coche")
+        val paco = e.nuevoCliente("Paco", apodo = "El del coche")
         val ev = eventos(TipoEvento.CLIENTE_DADO_DE_ALTA).single()
         assertEquals(TipoEntidad.CLIENTE, ev.tipoEntidad)
         assertEquals(paco.id, ev.entidadId)
@@ -56,8 +58,20 @@ class FichasClienteTest {
     }
 
     @Test
-    fun `la baja y la recuperación exigen al encargado y quedan en el Registro por id`() = runTest {
+    fun `el alta exige al encargado`() = runTest {
+        esperaError<ErrorCuenta.SinPermiso> { e.altaCliente("Paco") }
+        assertTrue(e.clientes.todos().isEmpty())
+        assertTrue(eventos(TipoEvento.CLIENTE_DADO_DE_ALTA).isEmpty())
+
+        e.sesion.abrir()
         val paco = e.altaCliente("Paco")
+        assertEquals(ENCARGADO_ID, eventos(TipoEvento.CLIENTE_DADO_DE_ALTA).single().empleadoId)
+        assertEquals(paco, e.clientes.cliente(paco.id))
+    }
+
+    @Test
+    fun `la baja y la recuperación exigen al encargado y quedan en el Registro por id`() = runTest {
+        val paco = e.nuevoCliente("Paco")
         esperaError<ErrorCuenta.SinPermiso> { e.bajaCliente(paco.id) }
         assertTrue(e.clientes.cliente(paco.id)!!.activa)
 
@@ -82,8 +96,8 @@ class FichasClienteTest {
 
     @Test
     fun `renombrar exige al encargado, valida el nombre y queda en el Registro por id`() = runTest {
-        val paco = e.altaCliente("Paco")
-        e.altaCliente("Ana")
+        val paco = e.nuevoCliente("Paco")
+        e.nuevoCliente("Ana")
         esperaError<ErrorCuenta.SinPermiso> { e.renombrarCliente(paco.id, "Francisco", null) }
         assertEquals("Paco", e.clientes.cliente(paco.id)!!.nombre)
 
@@ -107,8 +121,8 @@ class FichasClienteTest {
 
     @Test
     fun `anonimizar con saldo 0 cambia el nombre por Cliente NNNN, quita el apodo y deja el libro`() = runTest {
-        val paco = e.altaCliente("Paco", apodo = "El del coche")
-        val ana = e.altaCliente("Ana")
+        val paco = e.nuevoCliente("Paco", apodo = "El del coche")
+        val ana = e.nuevoCliente("Ana")
         deuda(paco, Cents.of(3))
         e.saldarCliente(paco.id, Cents.of(3), MetodoPago.TARJETA_MANUAL, null)
         val libro = e.clientes.movimientos(paco.id)
@@ -136,15 +150,55 @@ class FichasClienteTest {
     }
 
     @Test
+    fun `anonimizar quita el nombre y el apodo de las altas antiguas del Registro, que siguen existiendo`() = runTest {
+        val paco = e.nuevoCliente("Paco", apodo = "El del coche")
+        val ana = e.nuevoCliente("Ana")
+        // Altas como las guardaba el código anterior, con el nombre y el apodo en los datos.
+        val antigua = EventoAuditoria(
+            "ev-antiguo", Ejemplos.T0, "emp-encargado", "core", TipoEvento.CLIENTE_DADO_DE_ALTA, TipoEntidad.CLIENTE, paco.id,
+            null, mapOf("nombre" to "Paco", "apodo" to "El del coche"),
+        )
+        val deAna = antigua.copy(id = "ev-ana", entidadId = ana.id, datos = mapOf("nombre" to "Ana"))
+        e.auditoria.registrar(antigua)
+        e.auditoria.registrar(deAna)
+
+        e.sesion.abrir()
+        e.anonimizarCliente(paco.id)
+        val dePaco = e.auditoria.eventosDe(TipoEntidad.CLIENTE, paco.id)
+        dePaco.forEach { ev ->
+            listOf("Paco", "El del coche").forEach { n -> assertFalse("$n en ${ev.tipo}", ev.datos.values.any { it.contains(n) }) }
+        }
+        // El evento sigue, con su id, su fecha, su autor y su tipo; solo pierde los datos personales.
+        val limpia = dePaco.single { it.id == "ev-antiguo" }
+        assertEquals(antigua.copy(datos = emptyMap()), limpia)
+        // Los de otro cliente no se tocan, y el evento de anonimizar dice cuántos limpió.
+        assertEquals(deAna, e.auditoria.eventosDe(TipoEntidad.CLIENTE, ana.id).single { it.id == "ev-ana" })
+        assertEquals("1", eventos(TipoEvento.CLIENTE_ANONIMIZADO).single().datos["eventosLimpiados"])
+    }
+
+    @Test
+    fun `un cliente que ya se llama Cliente NNNN sí se anonimiza, porque la marca es el evento y no el nombre`() = runTest {
+        val raro = e.nuevoCliente("Cliente 0003")
+        e.sesion.abrir()
+        e.anonimizarCliente(raro.id)
+        assertEquals("Cliente 0004", e.clientes.cliente(raro.id)!!.nombre)
+        assertEquals(raro.id, eventos(TipoEvento.CLIENTE_ANONIMIZADO).single().entidadId)
+        // Ya anonimizado: no cambia de número ni deja otro evento.
+        e.anonimizarCliente(raro.id)
+        assertEquals("Cliente 0004", e.clientes.cliente(raro.id)!!.nombre)
+        assertEquals(1, eventos(TipoEvento.CLIENTE_ANONIMIZADO).size)
+    }
+
+    @Test
     fun `con saldo pendiente o por revisar no se anonimiza ni se cambia nada`() = runTest {
-        val paco = e.altaCliente("Paco", apodo = "El del coche")
+        val paco = e.nuevoCliente("Paco", apodo = "El del coche")
         deuda(paco, Cents.of(3))
         e.sesion.abrir()
         val err = esperaError<ErrorCuenta.TransicionInvalida> { e.anonimizarCliente(paco.id) }
         assertEquals("Paco tiene 3,00 € pendientes: solo se anonimiza un cliente con el saldo a 0", err.message)
         assertEquals(paco, e.clientes.cliente(paco.id))
 
-        val ana = e.altaCliente("Ana")
+        val ana = e.nuevoCliente("Ana")
         e.clientes.insertarMovimiento(
             MovimientoFiado("pago-raro", ana.id, TipoMovimientoFiado.PAGO, Cents.of(1), null, Ejemplos.T0, "emp-encargado"),
         )

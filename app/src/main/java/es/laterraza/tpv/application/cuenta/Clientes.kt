@@ -84,14 +84,14 @@ interface CuentasClienteRepository {
     suspend fun siguienteJustificante(): Long
 }
 
-/** Da de alta una ficha «a cuenta» en Gestión. */
+/** Da de alta una ficha «a cuenta» en Gestión. Solo el encargado. */
 class AltaCliente @Inject constructor(
     private val tx: Transaccion,
     private val clientes: CuentasClienteRepository,
+    private val sesion: SesionEncargado,
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
-    private val quien: QuienOpera,
 ) {
     /**
      * Crea la ficha con el [nombre] tal cual se escribió (recortado) y el
@@ -104,8 +104,9 @@ class AltaCliente @Inject constructor(
         val limpio = nombre.trim()
         if (limpio.isEmpty()) throw ErrorCuenta.TransicionInvalida("El cliente necesita un nombre")
         val apodoLimpio = apodo?.trim()?.takeIf { it.isNotEmpty() }
-        val actor = quien.actor()
         return tx.ejecutar {
+            exigirEncargado(sesion, "dar de alta un cliente")
+            val actor = sesion.actor()
             if (clientes.nombreOcupado(limpio)) {
                 throw ErrorCuenta.TransicionInvalida("Ya existe un cliente con ese nombre: $limpio")
             }
@@ -204,8 +205,11 @@ class RenombrarCliente @Inject constructor(
     }
 }
 
-/** Cómo se llama una ficha anonimizada: «Cliente 0001». */
+/** Cómo se llama una ficha anonimizada: «Cliente 0001». Solo para elegir el número siguiente. */
 private val ANONIMO = Regex("""Cliente (\d{4,})""")
+
+/** Los datos personales que guardaban las altas antiguas en el Registro (antes de guardar solo el id). */
+private val DATOS_PERSONALES_CLIENTE = setOf("nombre", "apodo")
 
 /**
  * Borra los datos personales de un cliente (spec §5): con el saldo a 0, el nombre pasa a «Cliente NNNN» (el
@@ -236,11 +240,20 @@ class AnonimizarCliente @Inject constructor(
                     )
                 }
             }
-            // Ya anonimizada: no se le da otro número.
-            if (ANONIMO.matches(cliente.nombre) && cliente.apodo == null) return@ejecutar
+            // La marca de «ya anonimizada» es su evento en el Registro, no el texto del nombre: un cliente dado de
+            // alta como «Cliente 0003» sí se anonimiza. Una ya anonimizada no cambia de número ni deja otro evento.
+            val eventos = auditoria.eventosDe(TipoEntidad.CLIENTE, cliente.id)
+            if (eventos.any { it.tipo == TipoEvento.CLIENTE_ANONIMIZADO }) return@ejecutar
             val ultimo = clientes.todos().mapNotNull { ANONIMO.matchEntire(it.nombre)?.groupValues?.get(1)?.toIntOrNull() }.maxOrNull() ?: 0
             clientes.actualizar(cliente.copy(nombre = "Cliente " + (ultimo + 1).toString().padStart(4, '0'), apodo = null))
-            auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.CLIENTE_ANONIMIZADO, TipoEntidad.CLIENTE, cliente.id, emptyMap()))
+            // Las altas antiguas guardaban el nombre y el apodo: se quitan de esos eventos, que siguen existiendo.
+            val limpiados = auditoria.quitarDatosPersonales(TipoEntidad.CLIENTE, cliente.id, DATOS_PERSONALES_CLIENTE)
+            auditoria.registrar(
+                nuevoEvento(
+                    ids, reloj.ahora(), sesion.actor(), TipoEvento.CLIENTE_ANONIMIZADO, TipoEntidad.CLIENTE, cliente.id,
+                    mapOf("eventosLimpiados" to limpiados.toString()),
+                ),
+            )
         }
     }
 }
