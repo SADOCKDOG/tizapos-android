@@ -655,7 +655,7 @@ class CobroACuentaPantallaTest {
         val e = Escenario(quien = quien).also { if (conCaja) runBlocking { it.abrirCaja() } }
         val fichas = FakeCuentasCliente()
         val alta = AltaCliente(e.tx, fichas, e.auditoria, e.reloj, e.ids, quien)
-        val vm = CobroViewModel(e.cuentas, e.cobrar)
+        val vm = CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual)
         val aCuenta = CobroACuentaViewModel(
             ConsultarClientes(fichas),
             CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria),

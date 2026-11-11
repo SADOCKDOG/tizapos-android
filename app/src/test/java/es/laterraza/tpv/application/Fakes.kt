@@ -35,6 +35,7 @@ import es.laterraza.tpv.application.cuenta.AnularCuenta
 import es.laterraza.tpv.application.cuenta.AnularLinea
 import es.laterraza.tpv.application.cuenta.CambiarCantidad
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
+import es.laterraza.tpv.application.cuenta.CobrarConTarjetaManual
 import es.laterraza.tpv.application.cuenta.EditorCuenta
 import es.laterraza.tpv.application.cuenta.EnviarComanda
 import es.laterraza.tpv.application.cuenta.EnviarDesdeComandera
@@ -911,6 +912,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val emisores = FakeEmisores()
     val exigirTurno = ExigirTurno(turnos, ajustes, reloj, zona)
     val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
+    val cobrarConTarjetaManual = CobrarConTarjetaManual(tx, cuentas, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
     val salud = SaludImpresoras()
     val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, salud, auditoria, exigirPermiso, exigirTurno, reloj, ids, quien)
     val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, quien)

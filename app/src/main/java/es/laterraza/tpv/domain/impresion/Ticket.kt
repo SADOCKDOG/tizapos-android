@@ -45,6 +45,8 @@ fun maquetaTicket(venta: Venta, emisor: Emisor?, zona: ZoneId, columnas: Int, co
     if (venta.pago.metodo == MetodoPago.A_CUENTA) {
         // «A cuenta» no lleva entregado ni cambio, aunque los trajera: se cobra después.
         b += Bloque.Texto(fila("A cuenta", venta.clienteNombre.orEmpty(), columnas))
+    } else if (venta.pago.metodo == MetodoPago.TARJETA_MANUAL) {
+        b += Bloque.Texto("Pagado con tarjeta")
     } else {
         venta.pago.entregado?.let { b += Bloque.Texto(fila("Entregado", it.format(), columnas)) }
         venta.pago.cambio?.let { b += Bloque.Texto(fila("Cambio", it.format(), columnas)) }

@@ -115,6 +115,16 @@ class TicketTest {
     }
 
     @Test
+    fun `un cobro con tarjeta manual dice Pagado con tarjeta y no lleva entregado ni cambio`() = runTest {
+        val c = cuentaEnviada()
+        val venta = e.cobrarConTarjetaManual(c.id, c.version)
+        val t = maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48).lineas(48)
+        assertTrue(t.any { it.trim() == "Pagado con tarjeta" })
+        assertFalse(t.any { it.contains("Entregado") || it.contains("Cambio") })
+        assertCabe(t)
+    }
+
+    @Test
     fun `un nombre largo se corta para que quepa el importe`() {
         val f = fila("x".repeat(60), "1.234,00 €", 48)
         assertEquals(48, f.length)

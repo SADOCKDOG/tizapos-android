@@ -13,6 +13,7 @@ import es.laterraza.tpv.application.cuenta.CobrarACuenta
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.application.FakeCuentasCliente
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
@@ -46,7 +47,7 @@ class CobroPantallaTest {
         it.almacenPin.pin = "4321"
         runBlocking { it.abrirCaja(); it.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "0") }
     }
-    private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
+    private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual) }
     private val fichas = FakeCuentasCliente()
     private val aCuenta by lazy {
         CobroACuentaViewModel(
@@ -80,5 +81,39 @@ class CobroPantallaTest {
         compose.waitForIdle()
         assertTrue(cobrada != null)
         assertEquals(1, e.ventas.ventas.size)
+    }
+
+    @Test
+    fun `Tarjeta manual aparece junto a Efectivo y A cuenta, no pide entregado y confirma antes de cobrar`() {
+        pantalla()
+        compose.onNodeWithText("Cobrar").assertExists()
+        compose.onNodeWithText("A cuenta").assertExists()
+        compose.onNodeWithText("Tarjeta (manual)").assertExists()
+        // Sin teclear nada de entregado: se puede pulsar y pide confirmar.
+        compose.onNodeWithText("Tarjeta (manual)").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("¿Cobrado en el terminal de tarjeta?").assertExists()
+        assertNull(cobrada)
+        assertEquals(0, e.ventas.ventas.size)
+        // El camarero sin permiso: tras confirmar pide el PIN del encargado y con él cobra con tarjeta.
+        compose.onNodeWithText("Sí, cobrado").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("PIN del encargado").assertExists()
+        compose.onNodeWithText("PIN del encargado").performTextInput("4321")
+        compose.onNodeWithText("Cobrar con el PIN").performClick()
+        compose.waitForIdle()
+        assertTrue(cobrada != null)
+        assertEquals(MetodoPago.TARJETA_MANUAL, e.ventas.ventas.values.single().pago.metodo)
+    }
+
+    @Test
+    fun `decir que no al terminal no cobra`() {
+        pantalla()
+        compose.onNodeWithText("Tarjeta (manual)").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("No").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("¿Cobrado en el terminal de tarjeta?").assertDoesNotExist()
+        assertEquals(0, e.ventas.ventas.size)
     }
 }

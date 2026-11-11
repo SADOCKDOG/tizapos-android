@@ -221,6 +221,7 @@ object TipoEvento {
     const val COBRO_AUTORIZADO = "CHARGE_AUTHORIZED"
     const val CLIENTE_DADO_DE_ALTA = "CLIENTE_DADO_DE_ALTA"
     const val COBRO_A_CUENTA = "COBRO_A_CUENTA"
+    const val COBRO_TARJETA_MANUAL = "COBRO_TARJETA_MANUAL"
     const val PAGO_FIADO = "PAGO_FIADO"
 }
 

@@ -106,6 +106,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.FICHAJES_EXPORTADOS -> "Fichajes exportados"
     TipoEvento.CLIENTE_DADO_DE_ALTA -> "Cliente dado de alta"
     TipoEvento.COBRO_A_CUENTA -> "Cobro a cuenta"
+    TipoEvento.COBRO_TARJETA_MANUAL -> "Cobro con tarjeta (manual)"
     TipoEvento.PAGO_FIADO -> "Pago del fiado"
     else -> tipo
 }
@@ -257,7 +258,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }
             }
             // El alta ya trae el nombre en «sobre»; los cobros, el ticket y el importe.
-            TipoEvento.COBRO_A_CUENTA -> {
+            TipoEvento.COBRO_A_CUENTA, TipoEvento.COBRO_TARJETA_MANUAL -> {
                 sobre = d["ticket"]
                 despues = euros(d["importe"])
             }
