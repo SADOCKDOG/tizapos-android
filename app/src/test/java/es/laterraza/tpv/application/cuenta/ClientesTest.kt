@@ -71,8 +71,9 @@ class ClientesTest {
         assertTrue(cliente.activa)
         val ev = m.e.auditoria.eventos.filter { it.tipo == TipoEvento.CLIENTE_DADO_DE_ALTA }.single()
         assertEquals(cliente.id, ev.entidadId)
-        assertEquals("Paco", ev.datos["nombre"])
-        assertEquals("El del coche", ev.datos["apodo"])
+        // El Registro guarda solo el id: el nombre vive en la ficha (spec §5).
+        assertNull(ev.datos["nombre"])
+        assertNull(ev.datos["apodo"])
     }
 
     @Test
@@ -147,10 +148,29 @@ class ClientesTest {
         assertEquals(venta.id, mov.ventaId)
         val trabajos = m.e.trabajos.flujo.value.filter { it.origenId == venta.id }
         assertEquals(listOf(TipoTrabajo.TICKET), trabajos.map { it.tipo })
+        // La venta guarda el id del cliente; el nombre de la ficha va en el trabajo del ticket, para las copias.
+        assertEquals(cliente.id, venta.clienteId)
+        assertEquals(cliente.id, m.e.ventas.venta(venta.id)!!.clienteId)
+        assertEquals("Paco", trabajos.single().textoExtra)
         assertEquals(EstadoSaldo.Correcto(Cents.of(1, 50)), m.consultar.listar().single().saldo)
         val ev = m.e.auditoria.eventos.filter { it.tipo == TipoEvento.COBRO_A_CUENTA }.single()
         assertEquals(venta.ticket, ev.datos["ticket"])
         assertEquals(cliente.id, ev.datos["clienteId"])
+    }
+
+    @Test
+    fun `a un cliente con el saldo por revisar no se le fía`() = runTest {
+        val m = Mundo()
+        val cliente = m.alta("Paco")
+        m.fichas.insertarMovimiento(
+            MovimientoFiado("pago-raro", cliente.id, TipoMovimientoFiado.PAGO, Cents.of(1), null, Ejemplos.T0, "emp-encargado"),
+        )
+        val c = m.mesaEnviada()
+        val err = esperaError<ErrorCuenta.TransicionInvalida> { m.cobrarACuenta(c.id, c.version, cliente.id) }
+        assertEquals("Saldo por revisar: a «Paco» no se le puede fiar hasta que el encargado lo revise", err.message)
+        assertTrue(m.e.ventas.ventas.isEmpty())
+        assertEquals(1, m.fichas.guardados.size)
+        assertEquals(EstadoCuenta.ABIERTA, m.e.cuenta(c.id).estado)
     }
 
     @Test

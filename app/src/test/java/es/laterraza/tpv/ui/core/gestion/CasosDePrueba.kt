@@ -122,5 +122,8 @@ fun casosGestion(
     saldarCliente = e.saldarCliente,
     bajaCliente = e.bajaCliente,
     recuperarCliente = e.recuperarCliente,
+    renombrarCliente = e.renombrarCliente,
+    anonimizarCliente = e.anonimizarCliente,
+    reimprimirJustificante = e.reimprimirJustificante,
     cuentasCliente = e.clientes,
 )

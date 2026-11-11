@@ -43,8 +43,9 @@ fun maquetaTicket(venta: Venta, emisor: Emisor?, zona: ZoneId, columnas: Int, co
     pie(b, venta.total, venta.desglose, columnas)
     b += Bloque.Raya
     if (venta.pago.metodo == MetodoPago.A_CUENTA) {
-        // «A cuenta» no lleva entregado ni cambio, aunque los trajera: se cobra después.
-        b += Bloque.Texto(fila("A cuenta", venta.clienteNombre.orEmpty(), columnas))
+        // «A cuenta» no lleva entregado ni cambio, aunque los trajera: se cobra después. El nombre, partido si no cabe.
+        val texto = venta.clienteNombre?.trim()?.takeIf { it.isNotEmpty() }?.let { "A cuenta: $it" } ?: "A cuenta"
+        partir(texto, columnas).forEach { b += Bloque.Texto(it) }
     } else if (venta.pago.metodo == MetodoPago.TARJETA_MANUAL) {
         b += Bloque.Texto("Pagado con tarjeta")
     } else {

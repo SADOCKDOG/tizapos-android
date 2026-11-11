@@ -7,6 +7,8 @@ import es.laterraza.tpv.application.impresion.Reimprimir
 import es.laterraza.tpv.domain.impresion.EstadoImpresion
 import es.laterraza.tpv.domain.impresion.estadoImpresion
 import es.laterraza.tpv.domain.emisor.Emisor
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import kotlinx.coroutines.CancellationException
@@ -14,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 data class VistaTicket(
@@ -49,7 +52,7 @@ class TicketViewModel(
         observando = lanzar { trabajos.observarDe(ventaId).map(::estadoImpresion).collect { _impresion.value = it } }
         lanzar {
             val (venta, emisor) = try {
-                val v = ventas.venta(ventaId)
+                val v = ventas.venta(ventaId)?.let { conCliente(it) }
                 v to v?.emisorId?.let { emisores.emisor(it) }
             } catch (e: CancellationException) {
                 throw e
@@ -60,6 +63,14 @@ class TicketViewModel(
             }
             if (_estado.value.ventaId == ventaId) _estado.value = VistaTicket(ventaId, venta, emisor, cargada = true)
         }
+    }
+
+    /** «A cuenta»: el nombre del cliente no está en la venta, sino en el trabajo del ticket, tal como era al cobrar. */
+    private suspend fun conCliente(v: Venta): Venta {
+        if (v.pago.metodo != MetodoPago.A_CUENTA) return v
+        val tickets = trabajos.observarDe(v.id).first().filter { it.tipo == TipoTrabajo.TICKET }
+        val original = tickets.firstOrNull { !it.esCopia } ?: tickets.firstOrNull()
+        return v.copy(clienteNombre = original?.textoExtra)
     }
 
     private val _reimprimiendo = MutableStateFlow(false)

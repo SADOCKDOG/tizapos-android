@@ -1,23 +1,31 @@
 package es.laterraza.tpv.ui.core.cuenta
 
 import androidx.lifecycle.viewModelScope
-import es.laterraza.tpv.application.cuenta.ClienteConSaldo
 import es.laterraza.tpv.application.cuenta.CobrarACuenta
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoSaldo
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import es.laterraza.tpv.ui.core.esDelPin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /**
+ * Un cliente que se ofrece al cobrar «a cuenta»: solo su nombre y su apodo, nunca su saldo (spec §5, el camarero no
+ * ve saldos). [porRevisar] marca a quien tiene el libro descuadrado: no se le puede fiar.
+ */
+data class ClienteParaFiar(val id: String, val nombre: String, val apodo: String?, val porRevisar: Boolean)
+
+/**
  * El diálogo de «Cobrar a cuenta» de la pantalla de cobro (spec §4): se elige
- * el cliente de la lista cerrada de clientes activos; sin ninguno, se avisa
- * que hay que darlo de alta en Gestión y no se cobra.
+ * el cliente de la lista cerrada de clientes activos, por su nombre y sin ver
+ * saldos; sin ninguno, se avisa que hay que darlo de alta en Gestión y no se
+ * cobra. Un cliente con el saldo por revisar sale, pero no se puede elegir.
  *
  * Los errores del dominio (sin turno, sin permiso, cliente de baja) se quedan
  * en [error], dentro del diálogo; el PIN del encargado va como en el cobro en
@@ -28,9 +36,11 @@ class CobroACuentaViewModel(
     private val cobrarAcuenta: CobrarACuenta,
 ) : VistaModeloBase() {
 
-    /** Los clientes activos con su saldo; null mientras no llegan. */
-    val clientes: StateFlow<List<ClienteConSaldo>?> =
-        consultarClientes().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** Los clientes activos, sin saldos; null mientras no llegan. */
+    val clientes: StateFlow<List<ClienteParaFiar>?> =
+        consultarClientes()
+            .map { l -> l.map { ClienteParaFiar(it.cliente.id, it.cliente.nombre, it.cliente.apodo, it.saldo == EstadoSaldo.PorRevisar) } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _clienteElegido = MutableStateFlow<String?>(null)
     val clienteElegido: StateFlow<String?> = _clienteElegido.asStateFlow()
@@ -59,7 +69,9 @@ class CobroACuentaViewModel(
         descartarPin()
     }
 
+    /** Uno con el saldo por revisar no se elige: no se le puede fiar. */
     fun elegirCliente(id: String) {
+        if (clientes.value?.firstOrNull { it.id == id }?.porRevisar == true) return
         _clienteElegido.value = id
         _error.value = null
     }

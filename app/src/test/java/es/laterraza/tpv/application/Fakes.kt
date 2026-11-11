@@ -42,6 +42,9 @@ import es.laterraza.tpv.application.cuenta.EnviarDesdeComandera
 import es.laterraza.tpv.application.cuenta.Invitar
 import es.laterraza.tpv.application.cuenta.AltaCliente
 import es.laterraza.tpv.application.cuenta.BajaCliente
+import es.laterraza.tpv.application.cuenta.AnonimizarCliente
+import es.laterraza.tpv.application.cuenta.CobrarACuenta
+import es.laterraza.tpv.application.cuenta.RenombrarCliente
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
 import es.laterraza.tpv.application.cuenta.MarcarServida
@@ -938,8 +941,11 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val consultarClientes = ConsultarClientes(clientes)
     val saldarCliente = SaldarCliente(tx, clientes, trabajos, impresoras, ajustes, emisores, empleados, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
     val reimprimirJustificante = ReimprimirJustificante(tx, clientes, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien, exigirPermiso)
-    val bajaCliente = BajaCliente(tx, clientes)
-    val recuperarCliente = RecuperarCliente(tx, clientes)
+    val cobrarACuenta = CobrarACuenta(tx, cuentas, clientes, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
+    val bajaCliente = BajaCliente(tx, clientes, sesion, auditoria, reloj, ids)
+    val recuperarCliente = RecuperarCliente(tx, clientes, sesion, auditoria, reloj, ids)
+    val renombrarCliente = RenombrarCliente(tx, clientes, sesion, auditoria, reloj, ids)
+    val anonimizarCliente = AnonimizarCliente(tx, clientes, sesion, auditoria, reloj, ids)
     val codificador = FakeCodificador()
     val personal = CasosPersonal(
         ConsultarEmpleados(empleados, jornada),

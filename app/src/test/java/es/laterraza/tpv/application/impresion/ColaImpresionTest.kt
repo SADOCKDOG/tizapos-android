@@ -1031,6 +1031,37 @@ class ColaImpresionTest {
     }
 
     @Test
+    fun `el ticket a cuenta lleva el nombre de la ficha al cobrar y la copia sale igual tras renombrar o anonimizar`() = runTest {
+        conImpresoras(caja, cocina)
+        e.configurarCaja()
+        val paco = e.altaCliente("Paco")
+        val c = cuentaEnviada()
+        val venta = e.cobrarACuenta(c.id, c.version, paco.id).venta
+        // La venta leída de la base guarda el id, no el nombre.
+        assertEquals(paco.id, e.ventas.venta(venta.id)!!.clienteId)
+        arrancar(t = e.trabajos)
+        runCurrent()
+        val original = codificador.documentos.last().lineas(48)
+        assertTrue(original.contains("A cuenta: Paco"))
+
+        e.sesion.abrir()
+        e.renombrarCliente(paco.id, "Francisco", null)
+        e.reimprimir(venta.id)
+        runCurrent()
+        val copia = codificador.documentos.last().lineas(48)
+        assertEquals("COPIA", copia.first().trim())
+        assertEquals(original, copia.drop(2))
+
+        // Saldada la deuda, se anonimiza la ficha: la copia sigue saliendo con el nombre del original.
+        e.saldarCliente(paco.id, venta.total, MetodoPago.TARJETA_MANUAL, null)
+        e.anonimizarCliente(paco.id)
+        runCurrent()
+        e.reimprimir(venta.id)
+        runCurrent()
+        assertEquals(copia, codificador.documentos.last().lineas(48))
+    }
+
+    @Test
     fun `un ticket de una venta que no existe queda fallido`() = runTest {
         conImpresoras(caja, cocina)
         arrancar()

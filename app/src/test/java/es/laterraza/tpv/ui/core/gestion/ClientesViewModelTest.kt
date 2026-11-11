@@ -5,18 +5,20 @@ import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.domain.cuenta.EstadoSaldo
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDateTime
 
-/** Gestión › Clientes: alta y baja, la lista con saldo y último movimiento, la ficha y saldar. */
+/** Gestión › Clientes: alta y baja, la lista con saldo y último movimiento, la ficha con sus justificantes, renombrar y anonimizar. */
 class ClientesViewModelTest {
 
     @get:Rule val main = ReglaMain()
@@ -122,65 +124,95 @@ class ClientesViewModelTest {
         assertNull(vm.estado.value.ficha)
     }
 
-    @Test
-    fun `saldar parte en efectivo deja el resto, no crea venta y dice el justificante y el cambio`() = runBlocking {
-        val paco = e.altaCliente("Paco")
-        deuda(paco.id, Cents.of(1, 50))
+    /** Un pago de 0,50 € en efectivo de Paco, con su justificante ya impreso. */
+    private fun pagoImpreso(clienteId: String): Long = runBlocking {
         e.abrirCaja()
-        val vm = abierto()
-        vm.verFicha(paco.id)
-        vm.pedirSaldar()
-        var d = vm.estado.value.saldar!!
-        assertEquals("1,50", d.importe)
-
-        vm.cambiarSaldar(d.copy(importe = "0,50", entregado = "1"))
-        vm.guardarSaldar()
-        assertNull(vm.estado.value.saldar)
-        assertEquals("Cobrado con el justificante P-000001 · cambio 0,50 €", vm.mensaje.value)
-        assertEquals(EstadoSaldo.Correcto(Cents.of(1)), vm.estado.value.ficha!!.saldo)
-        assertTrue(e.ventas.ventas.isEmpty())
-        val pago = e.clientes.guardados.single { it.tipo == TipoMovimientoFiado.PAGO }
-        assertEquals(MetodoPago.EFECTIVO, pago.formaPago)
-        assertEquals(Cents.of(0, 50), pago.importe)
+        e.configurarCaja()
+        val numero = e.saldarCliente(clienteId, Cents.of(0, 50), MetodoPago.EFECTIVO, Cents.of(1))
+        e.trabajos.flujo.value.filter { it.tipo == TipoTrabajo.JUSTIFICANTE }.forEach { e.trabajos.actualizar(it.impreso("imp-caja", e.reloj.ts)) }
+        numero
     }
 
     @Test
-    fun `saldar todo con tarjeta manual deja el saldo a cero`() = runBlocking {
+    fun `la ficha lista los pagos con su justificante y Reimprimir saca una copia`() = runBlocking {
+        e.reloj.ts = ts("2026-11-08T20:00")
         val paco = e.altaCliente("Paco")
         deuda(paco.id, Cents.of(1, 50))
-        e.abrirCaja()
+        val numero = pagoImpreso(paco.id)
         val vm = abierto()
         vm.verFicha(paco.id)
-        vm.pedirSaldar()
-        vm.cambiarSaldar(vm.estado.value.saldar!!.copy(importe = "0,50"))
-        vm.todoSaldar()
-        var d = vm.estado.value.saldar!!
-        assertEquals("1,50", d.importe)
-        vm.cambiarSaldar(d.copy(metodo = MetodoPago.TARJETA_MANUAL))
-        vm.guardarSaldar()
-        assertNull(vm.estado.value.saldar)
-        assertEquals("Cobrado con el justificante P-000001", vm.mensaje.value)
-        assertEquals(EstadoSaldo.Correcto(Cents.ZERO), vm.estado.value.ficha!!.saldo)
-        assertTrue(e.ventas.ventas.isEmpty())
-        val pago = e.clientes.guardados.single { it.tipo == TipoMovimientoFiado.PAGO }
-        assertEquals(MetodoPago.TARJETA_MANUAL, pago.formaPago)
-        assertEquals(Cents.of(1, 50), pago.importe)
+        val f = vm.estado.value.ficha!!
+        assertEquals(EstadoSaldo.Correcto(Cents.of(1)), f.saldo)
+        val pago = f.movimientos.last()
+        assertEquals("Pago · 0,50 € · P-000001", pago.titulo)
+        assertEquals("08/11/2026 20:00 · Efectivo · Encargado", pago.detalle)
+        assertEquals(numero, pago.justificante)
+        assertNull(f.movimientos.first().justificante)
+
+        vm.reimprimir(numero)
+        assertEquals("Justificante P-000001 enviado a la impresora", vm.mensaje.value)
+        val copia = e.trabajos.flujo.value.last()
+        assertEquals(TipoTrabajo.JUSTIFICANTE, copia.tipo)
+        assertTrue(copia.esCopia)
     }
 
     @Test
-    fun `saldar más que el saldo se rechaza y queda en el diálogo`() = runBlocking {
-        val paco = e.altaCliente("Paco")
+    fun `anonimizar con saldo pendiente avisa y no cambia nada`() = runBlocking {
+        val paco = e.altaCliente("Paco", "El del coche")
         deuda(paco.id, Cents.of(1, 50))
-        e.abrirCaja()
         val vm = abierto()
         vm.verFicha(paco.id)
-        vm.pedirSaldar()
-        vm.cambiarSaldar(vm.estado.value.saldar!!.copy(importe = "2", entregado = "2"))
-        vm.guardarSaldar()
-        val general = vm.estado.value.saldar!!.errores.single { it.campo == "general" }.texto
-        assertTrue(general, general.startsWith("El pago (2,00 €) supera el saldo pendiente (1,50 €)"))
-        assertTrue(e.clientes.guardados.none { it.tipo == TipoMovimientoFiado.PAGO })
-        assertEquals(EstadoSaldo.Correcto(Cents.of(1, 50)), vm.estado.value.ficha!!.saldo)
+        vm.pedirAnonimizar()
+        assertTrue(vm.estado.value.confirmarAnonimizar)
+        vm.anonimizar()
+        assertEquals("Paco tiene 1,50 € pendientes: solo se anonimiza un cliente con el saldo a 0", vm.mensaje.value)
+        assertFalse(vm.estado.value.confirmarAnonimizar)
+        assertEquals("Paco", e.clientes.cliente(paco.id)!!.nombre)
+        assertEquals("Paco", vm.estado.value.ficha!!.cliente.nombre)
+    }
+
+    @Test
+    fun `anonimizar con saldo 0 deja Cliente NNNN en la lista y en la ficha`() = runBlocking {
+        val paco = e.altaCliente("Paco", "El del coche")
+        val vm = abierto()
+        vm.verFicha(paco.id)
+        vm.pedirAnonimizar()
+        vm.anonimizar()
+        assertEquals("Cliente anonimizado", vm.mensaje.value)
+        assertEquals("Cliente 0001", vm.estado.value.ficha!!.cliente.nombre)
+        assertNull(vm.estado.value.ficha!!.cliente.apodo)
+        assertEquals(listOf("Cliente 0001"), vm.estado.value.clientes.map { it.cliente.nombre })
+    }
+
+    @Test
+    fun `cambiar el nombre desde la ficha la actualiza y el duplicado queda en el diálogo`() = runBlocking {
+        val paco = e.altaCliente("Paco")
+        e.altaCliente("Ana")
+        val vm = abierto()
+        vm.verFicha(paco.id)
+        vm.pedirRenombrar()
+        assertEquals("Paco", vm.estado.value.renombrar!!.nombre)
+        vm.cambiarRenombrar(vm.estado.value.renombrar!!.copy(nombre = "ana"))
+        vm.guardarRenombrar()
+        val general = vm.estado.value.renombrar!!.errores.single { it.campo == "general" }.texto
+        assertTrue(general, general.startsWith("Ya existe un cliente con ese nombre"))
+
+        vm.cambiarRenombrar(vm.estado.value.renombrar!!.copy(nombre = "Francisco", apodo = "Paquito"))
+        vm.guardarRenombrar()
+        assertNull(vm.estado.value.renombrar)
+        assertEquals("Nombre cambiado", vm.mensaje.value)
+        assertEquals("Francisco", vm.estado.value.ficha!!.cliente.nombre)
+        assertEquals("Paquito", vm.estado.value.ficha!!.cliente.apodo)
+    }
+
+    @Test
+    fun `sin la sesión del encargado la baja no se hace y lo dice`() = runBlocking {
+        val paco = e.altaCliente("Paco")
+        val vm = abierto()
+        e.sesion.cerrar()
+        vm.darDeBaja(paco.id)
+        assertEquals("No tienes permiso para dar de baja un cliente", vm.mensaje.value)
+        assertTrue(e.clientes.cliente(paco.id)!!.activa)
     }
 
     @Test

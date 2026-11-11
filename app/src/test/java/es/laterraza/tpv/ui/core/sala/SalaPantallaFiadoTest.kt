@@ -1,0 +1,165 @@
+package es.laterraza.tpv.ui.core.sala
+
+import android.app.Application
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.QuienCambiable
+import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.application.gestion.ConsultarEmisor
+import es.laterraza.tpv.application.lan.EstadoServidor
+import es.laterraza.tpv.application.pantalla.ExtrasCaja
+import es.laterraza.tpv.application.pantalla.PuertoSalaLocal
+import es.laterraza.tpv.application.personal.Operador
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.MovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.personal.AjustesPermisos
+import es.laterraza.tpv.domain.personal.RolEmpleado
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.ui.core.ReglaActividadCompose
+import es.laterraza.tpv.ui.core.ReglaMain
+import es.laterraza.tpv.ui.core.acceso.PermisosOperador
+import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
+import es.laterraza.tpv.ui.core.caja.CajaViewModel
+import es.laterraza.tpv.ui.core.caja.CasosDeCaja
+import es.laterraza.tpv.ui.core.cuenta.SaldarViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Sala › Cobrar fiado (spec §4): cualquiera que pueda cobrar elige el cliente, ve su saldo y salda con el diálogo común. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp")
+class SalaPantallaFiadoTest {
+
+    @get:Rule(order = 0)
+    val main = ReglaMain()
+
+    @get:Rule(order = 1)
+    val actividad = ReglaActividadCompose()
+
+    @get:Rule(order = 2)
+    val compose = createComposeRule()
+
+    private val e = Escenario(quien = QuienCambiable(Ejemplos.CAMARERO_TABLET)).also { it.almacenPin.pin = "1234" }
+    private val paco = Operador(Ejemplos.CAMARERO_TABLET.empleadoId, "Paco", RolEmpleado.CAMARERO)
+    private val saldar = SaldarViewModel(e.clientes, e.saldarCliente)
+
+    private fun pagos() = e.clientes.guardados.filter { it.tipo == TipoMovimientoFiado.PAGO }
+
+    private fun conDeuda(nombre: String, importe: Cents) = runBlocking {
+        val c = e.altaCliente(nombre)
+        e.clientes.insertarMovimiento(MovimientoFiado("alta-$nombre", c.id, TipoMovimientoFiado.ALTA, importe, null, Ejemplos.T0, "emp-encargado"))
+        c
+    }
+
+    private fun pantalla(permisos: PermisosOperador) {
+        val sala = SalaViewModel(
+            PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra),
+            ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos),
+        )
+        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno))
+        val impresion = AvisosImpresionViewModel(
+            e.salud, e.impresoras, e.ajustes, e.catalogo, e.trabajos, e.sinImprimir,
+            {}, e.reimprimirFallido, flowOf(e.reloj.ahora()), e.reloj,
+        )
+        compose.setContent {
+            SalaPantalla(
+                sala, caja, impresion, MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
+                operador = paco, permisos = permisos,
+                alAbrirCuenta = {}, alTickets = {}, alGestion = {}, alDatosFiscales = {},
+                alCambiarPersona = {}, alFichar = {}, alSalir = {},
+                saldar = saldar,
+            )
+        }
+        compose.waitForIdle()
+    }
+
+    private fun camarero(cobran: Boolean) =
+        PermisosOperador(RolEmpleado.CAMARERO, AjustesPermisos(camarerosCobran = cobran, camarerosAbrenCajon = true))
+
+    @Test
+    fun `el camarero elige el cliente sin ver saldos, ve el suyo y salda en efectivo con el cambio`() {
+        runBlocking { e.abrirCaja() }
+        conDeuda("Ana", Cents.of(7))
+        conDeuda("Luis", Cents.of(3))
+        pantalla(camarero(cobran = true))
+        compose.onNodeWithText("Cobrar fiado").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Ana").assertExists()
+        compose.onNodeWithText("Luis").assertExists()
+        compose.onAllNodesWithText("7,00", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("3,00", substring = true).assertCountEquals(0)
+
+        compose.onNodeWithText("Luis").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Saldo pendiente: 3,00 €").assertExists()
+        compose.onAllNodesWithText("7,00", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Entrega (€)").performTextInput("5")
+        compose.onNodeWithText("Cambio: 2,00 €").assertExists()
+        compose.onNodeWithText("Saldar").performClick()
+        compose.waitForIdle()
+        val pago = pagos().single()
+        assertEquals(MetodoPago.EFECTIVO, pago.formaPago)
+        assertEquals(Cents.of(3), pago.importe)
+        assertEquals(Ejemplos.CAMARERO_TABLET.empleadoId, pago.empleadoId)
+        compose.onNodeWithText("Saldo pendiente: 3,00 €").assertDoesNotExist()
+        compose.onNodeWithText("Justificante P-000001 impreso · cambio 2,00 €").assertExists()
+    }
+
+    @Test
+    fun `con el interruptor apagado se ofrece y pide el PIN del encargado`() {
+        runBlocking {
+            e.abrirCaja()
+            e.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "0")
+        }
+        conDeuda("Luis", Cents.of(3))
+        pantalla(camarero(cobran = false))
+        compose.onNodeWithText("Cobrar fiado").performClick()
+        compose.onNodeWithText("Luis").performClick()
+        compose.onNodeWithText("Tarjeta (manual)").performClick()
+        compose.onNodeWithText("Saldar").performClick()
+        compose.waitForIdle()
+        assertTrue(pagos().isEmpty())
+        compose.onNodeWithText("PIN del encargado").performTextInput("1234")
+        compose.onNodeWithText("Saldar con el PIN").performClick()
+        compose.waitForIdle()
+        assertEquals(MetodoPago.TARJETA_MANUAL, pagos().single().formaPago)
+    }
+
+    @Test
+    fun `quien no puede cobrar no ve Cobrar fiado`() {
+        pantalla(PermisosOperador.NADIE)
+        compose.onNodeWithText("Cobrar fiado").assertDoesNotExist()
+    }
+
+    @Test
+    fun `con la caja cerrada ofrece abrirla y después salda`() {
+        conDeuda("Luis", Cents.of(3))
+        pantalla(camarero(cobran = true))
+        compose.onNodeWithText("Cobrar fiado").performClick()
+        compose.onNodeWithText("Luis").performClick()
+        compose.onNodeWithText("Tarjeta (manual)").performClick()
+        compose.onNodeWithText("Saldar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Importe en caja (€)").performTextInput("100")
+        compose.onNodeWithText("Abrir").performClick()
+        compose.waitForIdle()
+        assertEquals(1, pagos().size)
+        assertEquals(1L, pagos().single().justificante)
+    }
+}

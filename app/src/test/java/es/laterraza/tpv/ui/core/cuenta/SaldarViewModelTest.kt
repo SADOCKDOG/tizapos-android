@@ -1,0 +1,206 @@
+package es.laterraza.tpv.ui.core.cuenta
+
+import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.QuienCambiable
+import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.CuentaCliente
+import es.laterraza.tpv.domain.cuenta.EstadoSaldo
+import es.laterraza.tpv.domain.cuenta.MovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** El diálogo común de saldar un fiado, de la Sala («Cobrar fiado») y de Gestión › Clientes (spec §4). */
+class SaldarViewModelTest {
+
+    @get:Rule val main = ReglaMain()
+
+    private val quien = QuienCambiable(Ejemplos.CAMARERO_TABLET)
+    private val e = Escenario(quien = quien).also { it.almacenPin.pin = "4321" }
+    private val vm by lazy { SaldarViewModel(e.clientes, e.saldarCliente) }
+
+    private fun cliente(nombre: String, deuda: Cents? = null, apodo: String? = null): CuentaCliente = runBlocking {
+        val c = e.altaCliente(nombre, apodo)
+        deuda?.let {
+            e.clientes.insertarMovimiento(MovimientoFiado("alta-$nombre", c.id, TipoMovimientoFiado.ALTA, it, null, Ejemplos.T0, "emp-encargado"))
+        }
+        c
+    }
+
+    private fun pagos() = e.clientes.guardados.filter { it.tipo == TipoMovimientoFiado.PAGO }
+
+    @Test
+    fun `en la Sala se elige el cliente sin ver saldos y luego se ve su saldo`() {
+        runBlocking { e.abrirCaja() }
+        val paco = cliente("Paco", Cents.of(3), apodo = "El del coche")
+        val ana = cliente("Ana", Cents.of(5))
+        vm.abrirEnSala()
+        val v = vm.estado.value
+        assertTrue(v.abierto)
+        assertNull(v.cliente)
+        // Solo nombre y apodo: la lista no lleva saldos.
+        assertEquals(listOf(OpcionCliente(paco.id, "Paco", "El del coche"), OpcionCliente(ana.id, "Ana", null)), v.clientes)
+
+        vm.elegir(paco.id)
+        val elegido = vm.estado.value
+        assertEquals("Paco", elegido.cliente!!.nombre)
+        assertEquals(EstadoSaldo.Correcto(Cents.of(3)), elegido.saldo)
+        assertEquals("3", elegido.importe)
+        assertEquals(MetodoPago.EFECTIVO, elegido.metodo)
+
+        vm.otroCliente()
+        assertNull(vm.estado.value.cliente)
+        assertNull(vm.estado.value.saldo)
+    }
+
+    @Test
+    fun `en efectivo pide lo entregado, cobra con cambio y dice el justificante impreso`() {
+        runBlocking { e.abrirCaja() }
+        val paco = cliente("Paco", Cents.of(3))
+        vm.abrirEnSala()
+        vm.elegir(paco.id)
+        vm.saldar()
+        assertEquals("Escribe lo que entrega el cliente", vm.estado.value.errorEntregado)
+        assertTrue(pagos().isEmpty())
+
+        vm.cambiarImporte("2")
+        vm.cambiarEntregado("5")
+        assertEquals(Cents.of(3), vm.estado.value.cambio)
+        vm.saldar()
+        assertFalse(vm.estado.value.abierto)
+        assertEquals("Justificante P-000001 impreso · cambio 3,00 €", vm.mensaje.value)
+        val pago = pagos().single()
+        assertEquals(MetodoPago.EFECTIVO, pago.formaPago)
+        assertEquals(Cents.of(2), pago.importe)
+        assertEquals(Ejemplos.CAMARERO_TABLET.empleadoId, pago.empleadoId)
+    }
+
+    @Test
+    fun `con tarjeta manual no pide entregado y el aviso es el del justificante`() {
+        runBlocking { e.abrirCaja() }
+        val paco = cliente("Paco", Cents.of(3))
+        vm.abrirPara(paco.id)
+        assertNull(vm.estado.value.clientes)
+        vm.cambiarImporte("1")
+        vm.todo()
+        assertEquals("3", vm.estado.value.importe)
+        vm.cambiarMetodo(MetodoPago.TARJETA_MANUAL)
+        vm.saldar()
+        assertEquals("Justificante P-000001 impreso", vm.mensaje.value)
+        assertEquals(MetodoPago.TARJETA_MANUAL, pagos().single().formaPago)
+        assertTrue(e.ventas.ventas.isEmpty())
+    }
+
+    @Test
+    fun `el camarero sin permiso de cobrar pone el PIN del encargado`() {
+        runBlocking {
+            e.abrirCaja()
+            e.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "0")
+        }
+        val paco = cliente("Paco", Cents.of(3))
+        vm.abrirEnSala()
+        vm.elegir(paco.id)
+        vm.cambiarMetodo(MetodoPago.TARJETA_MANUAL)
+        vm.saldar()
+        assertTrue(vm.estado.value.pidePin)
+        assertNull(vm.estado.value.errorPin)
+        assertTrue(pagos().isEmpty())
+
+        vm.saldar(pin = "0000")
+        assertTrue(vm.estado.value.errorPin != null)
+        assertTrue(pagos().isEmpty())
+
+        vm.saldar(pin = "4321")
+        assertFalse(vm.estado.value.abierto)
+        assertEquals(1, pagos().size)
+    }
+
+    @Test
+    fun `con la caja cerrada ofrece abrirla y al abrirla cobra una sola vez`() {
+        val paco = cliente("Paco", Cents.of(3))
+        vm.abrirPara(paco.id)
+        vm.cambiarMetodo(MetodoPago.TARJETA_MANUAL)
+        vm.saldar()
+        assertTrue(vm.estado.value.pideCaja)
+        assertTrue(vm.estado.value.abierto)
+        assertTrue(pagos().isEmpty())
+
+        vm.descartarCaja()
+        assertFalse(vm.estado.value.pideCaja)
+        vm.saldar()
+        assertTrue(vm.estado.value.pideCaja)
+
+        runBlocking { e.abrirCaja() }
+        vm.saldarTrasAbrirCaja()
+        assertFalse(vm.estado.value.pideCaja)
+        assertEquals(1, pagos().size)
+        assertEquals("Justificante P-000001 impreso", vm.mensaje.value)
+    }
+
+    @Test
+    fun `si tras abrir la caja sigue cerrada avisa sin volver a pedirla`() {
+        val paco = cliente("Paco", Cents.of(3))
+        vm.abrirPara(paco.id)
+        vm.cambiarMetodo(MetodoPago.TARJETA_MANUAL)
+        vm.saldar()
+        vm.saldarTrasAbrirCaja()
+        assertFalse(vm.estado.value.pideCaja)
+        assertTrue(vm.estado.value.error != null)
+        assertTrue(pagos().isEmpty())
+    }
+
+    @Test
+    fun `más que el saldo se rechaza dentro del diálogo`() {
+        runBlocking { e.abrirCaja() }
+        val paco = cliente("Paco", Cents.of(3))
+        vm.abrirPara(paco.id)
+        vm.cambiarImporte("4")
+        vm.cambiarMetodo(MetodoPago.TARJETA_MANUAL)
+        vm.saldar()
+        assertTrue(vm.estado.value.abierto)
+        assertEquals("El pago (4,00 €) supera el saldo pendiente (3,00 €)", vm.estado.value.error)
+        assertTrue(pagos().isEmpty())
+    }
+
+    @Test
+    fun `con el saldo por revisar o sin deuda no se puede saldar`() {
+        runBlocking { e.abrirCaja() }
+        val ana = cliente("Ana")
+        e.clientes.let { runBlocking { it.insertarMovimiento(MovimientoFiado("raro", ana.id, TipoMovimientoFiado.PAGO, Cents.of(1), null, Ejemplos.T0, "x")) } }
+        val luis = cliente("Luis")
+        vm.abrirEnSala()
+        vm.elegir(ana.id)
+        assertEquals(EstadoSaldo.PorRevisar, vm.estado.value.saldo)
+        assertFalse(vm.estado.value.puedeSaldar)
+        vm.saldar()
+        assertTrue(pagos().none { it.id != "raro" })
+
+        vm.elegir(luis.id)
+        assertEquals(EstadoSaldo.Correcto(Cents.ZERO), vm.estado.value.saldo)
+        assertFalse(vm.estado.value.puedeSaldar)
+    }
+
+    @Test
+    fun `cerrar olvida el cliente, lo tecleado y el PIN`() {
+        runBlocking { e.abrirCaja() }
+        val paco = cliente("Paco", Cents.of(3))
+        vm.abrirPara(paco.id)
+        vm.cambiarEntregado("10")
+        vm.cerrar()
+        assertFalse(vm.estado.value.abierto)
+        vm.abrirEnSala()
+        assertNull(vm.estado.value.cliente)
+        assertEquals("", vm.estado.value.entregado)
+        assertFalse(vm.estado.value.pidePin)
+    }
+}

@@ -43,6 +43,21 @@ class TicketViewModelTest {
     }
 
     @Test
+    fun `un ticket a cuenta enseña el nombre guardado en su trabajo, aunque la ficha cambie`() = runTest {
+        val paco = e.altaCliente("Paco")
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        val venta = e.cobrarACuenta(c.id, c.version, paco.id).venta
+        e.sesion.abrir()
+        e.renombrarCliente(paco.id, "Francisco", null)
+
+        vm.abrir(venta.id)
+        assertEquals("Paco", vm.estado.value.venta!!.clienteNombre)
+        assertEquals(paco.id, vm.estado.value.venta!!.clienteId)
+    }
+
+    @Test
     fun `si leer la venta falla la pantalla deja de cargar y avisa`() = runTest {
         val roto = TicketViewModel(object : SaleRepository by e.ventas {
             override suspend fun venta(id: String): Venta? = throw IllegalStateException("base rota")

@@ -145,7 +145,7 @@ class RegistroViewModelTest {
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         val pagos = vm.lineas.value.filter { it.que == "Pago del fiado" }
-        assertEquals(listOf("P-000002", "P-000001"), pagos.map { it.sobre })
+        assertEquals(listOf("Paco · P-000002", "Paco · P-000001"), pagos.map { it.sobre })
         assertEquals(listOf("1,00 € · Efectivo", "4,00 € · Tarjeta (manual)"), pagos.map { it.despues })
 
         e.trabajos.flujo.value = e.trabajos.flujo.value.map { it.impreso("imp-caja", e.reloj.ts) }
@@ -154,7 +154,45 @@ class RegistroViewModelTest {
         vm.recargar()
         val reimpreso = vm.lineas.value.first()
         assertEquals("Justificante reimpreso", reimpreso.que)
-        assertEquals("P-000001", reimpreso.sobre)
+        assertEquals("Paco · P-000001", reimpreso.sobre)
+    }
+
+    @Test
+    fun `los eventos de un cliente guardan solo su id y enseñan el nombre actual de la ficha, también tras anonimizar`() = runTest {
+        e.abrirTurno(Cents.ZERO, null)
+        val paco = e.altaCliente("Paco", "El del coche")
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        val venta = e.cobrarACuenta(c.id, c.version, paco.id).venta
+        e.saldarCliente(paco.id, venta.total, es.laterraza.tpv.domain.venta.MetodoPago.TARJETA_MANUAL, null)
+        e.sesion.abrir()
+        e.renombrarCliente(paco.id, "Francisco", null)
+        e.bajaCliente(paco.id)
+        e.recuperarCliente(paco.id)
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        fun sobre(que: String) = vm.lineas.value.single { it.que == que }.sobre
+        assertEquals("Francisco", sobre("Cliente dado de alta"))
+        assertEquals("Francisco", sobre("Cliente renombrado"))
+        assertEquals("Francisco", sobre("Cliente dado de baja"))
+        assertEquals("Francisco", sobre("Cliente recuperado"))
+        assertEquals("${venta.ticket} · Francisco", sobre("Cobro a cuenta"))
+        assertEquals("Francisco · P-000001", sobre("Pago del fiado"))
+
+        e.anonimizarCliente(paco.id)
+        vm.recargar()
+        assertEquals("Cliente 0001", sobre("Cliente anonimizado"))
+        assertEquals("Cliente 0001", sobre("Cliente dado de alta"))
+        assertEquals("${venta.ticket} · Cliente 0001", sobre("Cobro a cuenta"))
+        assertEquals("Cliente 0001 · P-000001", sobre("Pago del fiado"))
+        // Ninguna línea enseña ya el nombre ni el apodo de antes.
+        vm.lineas.value.forEach { l ->
+            listOfNotNull(l.sobre, l.antes, l.despues).forEach { t ->
+                listOf("Paco", "Francisco", "El del coche").forEach { n -> assertEquals(false, t.contains(n)) }
+            }
+        }
     }
 
     @Test

@@ -11,6 +11,8 @@ import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.ExigirTurno
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.gestion.exigirEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
@@ -95,7 +97,8 @@ class AltaCliente @Inject constructor(
      * Crea la ficha con el [nombre] tal cual se escribió (recortado) y el
      * [apodo] si lo hay. Un nombre vacío se rechaza y un nombre que ya existe
      * (aunque la ficha esté dada de baja) no se duplica: las fichas son una
-     * lista cerrada, dada de alta a mano por el encargado.
+     * lista cerrada, dada de alta a mano por el encargado. El Registro guarda
+     * solo el id: el nombre y el apodo viven en la ficha, que se puede anonimizar.
      */
     suspend operator fun invoke(nombre: String, apodo: String? = null): CuentaCliente {
         val limpio = nombre.trim()
@@ -103,7 +106,7 @@ class AltaCliente @Inject constructor(
         val apodoLimpio = apodo?.trim()?.takeIf { it.isNotEmpty() }
         val actor = quien.actor()
         return tx.ejecutar {
-            if (clientes.todos().any { it.nombre.equals(limpio, ignoreCase = true) }) {
+            if (clientes.nombreOcupado(limpio)) {
                 throw ErrorCuenta.TransicionInvalida("Ya existe un cliente con ese nombre: $limpio")
             }
             val ts = reloj.ahora()
@@ -114,52 +117,136 @@ class AltaCliente @Inject constructor(
                 apodo = apodoLimpio,
             )
             clientes.insertar(cliente, ts, actor.empleadoId)
-            auditoria.registrar(
-                nuevoEvento(
-                    ids, ts, actor, TipoEvento.CLIENTE_DADO_DE_ALTA, TipoEntidad.CLIENTE, cliente.id,
-                    buildMap {
-                        put("nombre", cliente.nombre)
-                        apodoLimpio?.let { put("apodo", it) }
-                    },
-                ),
-            )
+            auditoria.registrar(nuevoEvento(ids, ts, actor, TipoEvento.CLIENTE_DADO_DE_ALTA, TipoEntidad.CLIENTE, cliente.id, emptyMap()))
             cliente
         }
     }
 }
 
+/** Un nombre de cliente que ya usa otra ficha (aunque esté dada de baja), sin distinguir mayúsculas. */
+private suspend fun CuentasClienteRepository.nombreOcupado(nombre: String, salvo: String? = null): Boolean =
+    todos().any { it.id != salvo && it.nombre.equals(nombre, ignoreCase = true) }
+
+/** Con el encargado en Gestión, lee la ficha dentro de la transacción; si no existe, [ErrorCuenta.NoEncontrado]. */
+private suspend fun CuentasClienteRepository.fichaParaGestion(sesion: SesionEncargado, clienteId: String, que: String): CuentaCliente {
+    exigirEncargado(sesion, que)
+    return cliente(clienteId) ?: throw ErrorCuenta.NoEncontrado("el cliente $clienteId")
+}
+
 /**
  * Da de baja una ficha de cliente (baja lógica): la ficha y sus movimientos no se
  * borran, y ya no puede recibir cobros «a cuenta» nuevos, pero sí puede saldar
- * su saldo y consultar su historial. No deja evento en el Registro: el alta, el
- * cobro «a cuenta» y cada pago del saldo sí quedan.
+ * su saldo y consultar su historial. Solo el encargado; queda en el Registro por id.
  */
 class BajaCliente @Inject constructor(
     private val tx: Transaccion,
     private val clientes: CuentasClienteRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
 ) {
     suspend operator fun invoke(clienteId: String) {
         tx.ejecutar {
-            val cliente = clientes.cliente(clienteId)
-                ?: throw ErrorCuenta.NoEncontrado("el cliente $clienteId")
+            val cliente = clientes.fichaParaGestion(sesion, clienteId, "dar de baja un cliente")
+            if (!cliente.activa) return@ejecutar
             clientes.actualizar(cliente.copy(activa = false))
+            auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.CLIENTE_BAJA, TipoEntidad.CLIENTE, cliente.id, emptyMap()))
         }
     }
 }
 
-/** Recupera una ficha dada de baja: vuelve a poder recibir cobros «a cuenta». */
+/** Recupera una ficha dada de baja: vuelve a poder recibir cobros «a cuenta». Solo el encargado; queda en el Registro. */
 class RecuperarCliente @Inject constructor(
     private val tx: Transaccion,
     private val clientes: CuentasClienteRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
 ) {
     suspend operator fun invoke(clienteId: String) {
         tx.ejecutar {
-            val cliente = clientes.cliente(clienteId)
-                ?: throw ErrorCuenta.NoEncontrado("el cliente $clienteId")
+            val cliente = clientes.fichaParaGestion(sesion, clienteId, "recuperar un cliente")
+            if (cliente.activa) return@ejecutar
             clientes.actualizar(cliente.copy(activa = true))
+            auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.CLIENTE_RECUPERADO, TipoEntidad.CLIENTE, cliente.id, emptyMap()))
         }
     }
 }
+
+/**
+ * Cambia el nombre y el apodo de una ficha, con las reglas del alta (nombre no vacío y sin repetir). Solo el
+ * encargado. El Registro guarda el id, no el nombre de antes ni el de después. Lo ya impreso (tickets «a cuenta»,
+ * justificantes) no cambia: sus copias salen con el nombre del original.
+ */
+class RenombrarCliente @Inject constructor(
+    private val tx: Transaccion,
+    private val clientes: CuentasClienteRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(clienteId: String, nombre: String, apodo: String?) {
+        val limpio = nombre.trim()
+        val apodoLimpio = apodo?.trim()?.takeIf { it.isNotEmpty() }
+        tx.ejecutar {
+            val cliente = clientes.fichaParaGestion(sesion, clienteId, "cambiar el nombre de un cliente")
+            if (limpio.isEmpty()) throw ErrorCuenta.TransicionInvalida("El cliente necesita un nombre")
+            if (clientes.nombreOcupado(limpio, salvo = cliente.id)) {
+                throw ErrorCuenta.TransicionInvalida("Ya existe un cliente con ese nombre: $limpio")
+            }
+            if (cliente.nombre == limpio && cliente.apodo == apodoLimpio) return@ejecutar
+            clientes.actualizar(cliente.copy(nombre = limpio, apodo = apodoLimpio))
+            auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.CLIENTE_RENOMBRADO, TipoEntidad.CLIENTE, cliente.id, emptyMap()))
+        }
+    }
+}
+
+/** Cómo se llama una ficha anonimizada: «Cliente 0001». */
+private val ANONIMO = Regex("""Cliente (\d{4,})""")
+
+/**
+ * Borra los datos personales de un cliente (spec §5): con el saldo a 0, el nombre pasa a «Cliente NNNN» (el
+ * siguiente número libre) y el apodo desaparece. El libro y los justificantes siguen cuadrando, porque van por id.
+ * Con saldo pendiente o «por revisar» no se deja y no se cambia nada. Solo el encargado; queda en el Registro.
+ *
+ * Los trabajos de impresión ya guardados (tickets «a cuenta» y justificantes) no se tocan: sus copias salen igual
+ * que el original.
+ */
+class AnonimizarCliente @Inject constructor(
+    private val tx: Transaccion,
+    private val clientes: CuentasClienteRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(clienteId: String) {
+        tx.ejecutar {
+            val cliente = clientes.fichaParaGestion(sesion, clienteId, "anonimizar un cliente")
+            when (val estado = estadoSaldo(clientes.movimientos(cliente.id))) {
+                EstadoSaldo.PorRevisar -> throw ErrorCuenta.TransicionInvalida(
+                    "El saldo de ${cliente.nombre} está por revisar: solo se anonimiza un cliente con el saldo a 0",
+                )
+                is EstadoSaldo.Correcto -> if (estado.saldo.isPositive()) {
+                    throw ErrorCuenta.TransicionInvalida(
+                        "${cliente.nombre} tiene ${estado.saldo.format()} pendientes: solo se anonimiza un cliente con el saldo a 0",
+                    )
+                }
+            }
+            // Ya anonimizada: no se le da otro número.
+            if (ANONIMO.matches(cliente.nombre) && cliente.apodo == null) return@ejecutar
+            val ultimo = clientes.todos().mapNotNull { ANONIMO.matchEntire(it.nombre)?.groupValues?.get(1)?.toIntOrNull() }.maxOrNull() ?: 0
+            clientes.actualizar(cliente.copy(nombre = "Cliente " + (ultimo + 1).toString().padStart(4, '0'), apodo = null))
+            auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.CLIENTE_ANONIMIZADO, TipoEntidad.CLIENTE, cliente.id, emptyMap()))
+        }
+    }
+}
+
+/** El aviso de un cliente cuyo libro no cuadra: no se le fía ni se le salda hasta revisarlo. */
+const val SALDO_POR_REVISAR = "Saldo por revisar"
 
 /** Una ficha de cliente con su saldo pendiente (ya calculado), o «por revisar» si su libro no cuadra. */
 data class ClienteConSaldo(val cliente: CuentaCliente, val saldo: EstadoSaldo)
@@ -223,6 +310,10 @@ class CobrarACuenta @Inject constructor(
         if (!cliente.activa) {
             throw ErrorCuenta.TransicionInvalida("El cliente «${cliente.nombre}» está dado de baja: no se le puede cobrar a cuenta")
         }
+        // Con el libro descuadrado no se le fía más hasta que el encargado lo revise (spec §5).
+        if (estadoSaldo(clientes.movimientos(cliente.id)) == EstadoSaldo.PorRevisar) {
+            throw ErrorCuenta.TransicionInvalida("$SALDO_POR_REVISAR: a «${cliente.nombre}» no se le puede fiar hasta que el encargado lo revise")
+        }
         val ts = reloj.ahora()
         val ventaId = ids.nuevo()
         // Las reglas primero (nada sin enviar, cliente activo); el número, al final.
@@ -230,7 +321,7 @@ class CobrarACuenta @Inject constructor(
         val pago = Pago(MetodoPago.A_CUENTA, cuenta.total(), null, null)
         val numero = ventas.siguienteNumero(SERIE_TICKETS)
         val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
-            .copy(emisorId = emisores.vigente()?.id, turnoId = turno.id, clienteNombre = cliente.nombre)
+            .copy(emisorId = emisores.vigente()?.id, turnoId = turno.id, clienteId = cliente.id, clienteNombre = cliente.nombre)
         ventas.registrar(venta)
         clientes.insertarMovimiento(
             MovimientoFiado(
@@ -244,8 +335,11 @@ class CobrarACuenta @Inject constructor(
                 dispositivoId = actor.dispositivoId,
             ),
         )
-        // Solo el ticket: «A cuenta» no abre el cajón.
-        trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId)))
+        // Solo el ticket: «A cuenta» no abre el cajón. El papel lleva el nombre de la ficha de ahora, guardado en el
+        // trabajo: las copias salen igual aunque luego se renombre o se anonimice la ficha.
+        trabajos.insertar(
+            listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId, textoExtra = cliente.nombre)),
+        )
         cuentas.actualizar(cobrada, version)
         auditoria.registrar(
             nuevoEvento(

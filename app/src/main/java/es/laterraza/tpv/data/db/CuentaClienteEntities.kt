@@ -118,10 +118,11 @@ interface CuentaClienteDao {
     @Query("SELECT * FROM account_movements WHERE client_id = :clientId ORDER BY ts, rowid")
     fun observeAccountMovements(clientId: String): Flow<List<AccountMovementEntity>>
 
-    /** El justificante más alto guardado en el libro; null si aún no hay ninguno. */
+    /** Los pagos que entraron en el turno de caja [shiftId], de todos los clientes, en el orden en que se dieron. */
     @Query("SELECT * FROM account_movements WHERE shift_id = :shiftId AND type = 'PAGO' ORDER BY ts, rowid")
     suspend fun paymentsOfShift(shiftId: String): List<AccountMovementEntity>
 
+    /** El justificante más alto guardado en el libro; null si aún no hay ninguno. */
     @Query("SELECT MAX(receipt_number) FROM account_movements")
     suspend fun maxReceiptNumber(): Long?
 

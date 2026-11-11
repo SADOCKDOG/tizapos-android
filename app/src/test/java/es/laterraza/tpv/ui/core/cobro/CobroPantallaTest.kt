@@ -1,7 +1,10 @@
 package es.laterraza.tpv.ui.core.cobro
 
 import android.app.Application
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -13,6 +16,10 @@ import es.laterraza.tpv.application.cuenta.CobrarACuenta
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.application.FakeCuentasCliente
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.CuentaCliente
+import es.laterraza.tpv.domain.cuenta.MovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
@@ -104,6 +111,28 @@ class CobroPantallaTest {
         compose.waitForIdle()
         assertTrue(cobrada != null)
         assertEquals(MetodoPago.TARJETA_MANUAL, e.ventas.ventas.values.single().pago.metodo)
+    }
+
+    @Test
+    fun `A cuenta enseña solo los nombres de los clientes activos, sin saldos, y el saldo por revisar no se elige`() {
+        runBlocking {
+            fichas.insertar(CuentaCliente("c-paco", "Paco", apodo = "El del coche"), Ejemplos.T0, "emp-encargado")
+            fichas.insertar(CuentaCliente("c-ana", "Ana"), Ejemplos.T0, "emp-encargado")
+            fichas.insertar(CuentaCliente("c-luis", "Luis", activa = false), Ejemplos.T0, "emp-encargado")
+            fichas.insertarMovimiento(MovimientoFiado("m1", "c-paco", TipoMovimientoFiado.ALTA, Cents.of(12), null, Ejemplos.T0, "x"))
+            fichas.insertarMovimiento(MovimientoFiado("m2", "c-ana", TipoMovimientoFiado.PAGO, Cents.of(1), null, Ejemplos.T0, "x"))
+        }
+        pantalla()
+        compose.onNodeWithText("A cuenta").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Paco · «El del coche»").assertExists()
+        compose.onNodeWithText("Luis", substring = true).assertDoesNotExist()
+        // Ni el saldo de Paco ni la palabra «saldo» como importe.
+        compose.onAllNodesWithText("12,00", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("saldo ", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Ana · Saldo por revisar").assertIsNotEnabled()
+        compose.onNodeWithText("Ana · Saldo por revisar").performClick()
+        compose.onNodeWithText("Cobrar a cuenta").assertIsNotEnabled()
     }
 
     @Test

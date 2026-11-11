@@ -44,6 +44,7 @@ import es.laterraza.tpv.domain.impresion.maquetaTicket
 import es.laterraza.tpv.domain.impresion.ruta
 import es.laterraza.tpv.domain.impresion.tituloCuenta
 import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.domain.venta.MetodoPago
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -399,7 +400,9 @@ class ColaImpresion @Inject constructor(
                 maquetar(t) { maquetaComanda(d, columnas, zona, respaldo) }
             }
             TipoTrabajo.TICKET -> {
-                val v = ventas.venta(t.origenId) ?: return noEncontrado(t, "No se encuentra el ticket")
+                val leida = ventas.venta(t.origenId) ?: return noEncontrado(t, "No se encuentra el ticket")
+                // El nombre del cliente «a cuenta» no está en la venta: va en el trabajo, tal como era al cobrar.
+                val v = if (leida.pago.metodo == MetodoPago.A_CUENTA) leida.copy(clienteNombre = t.textoExtra) else leida
                 val emisor = v.emisorId?.let { emisores.emisor(it) }
                 maquetar(t) { maquetaTicket(v, emisor, zona, columnas, copia = t.esCopia) }
             }

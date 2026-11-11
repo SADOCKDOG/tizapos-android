@@ -698,8 +698,8 @@ class CobroACuentaPantallaTest {
         m.pantalla()
         compose.onNodeWithText("A cuenta").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Paco · saldo 0,00 €").assertIsDisplayed()
-        compose.onNodeWithText("Paco · saldo 0,00 €").performClick()
+        compose.onNodeWithText("Paco").assertIsDisplayed()
+        compose.onNodeWithText("Paco").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Cobrar a cuenta").performClick()
         compose.waitForIdle()
@@ -711,7 +711,7 @@ class CobroACuentaPantallaTest {
         assertEquals(EstadoCuenta.COBRADA, runBlocking { m.e.cuenta(venta.cuentaId) }.estado)
         assertEquals(Cents.of(1, 50), m.fichas.guardados.single().importe)
         // El diálogo se cierra con el cobro.
-        compose.onNodeWithText("Paco · saldo 1,50 €").assertDoesNotExist()
+        compose.onNodeWithText("Paco").assertDoesNotExist()
     }
 
     @Test
@@ -721,7 +721,7 @@ class CobroACuentaPantallaTest {
         m.pantalla()
         compose.onNodeWithText("A cuenta").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Paco · saldo 0,00 €").performClick()
+        compose.onNodeWithText("Paco").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Cobrar a cuenta").performClick()
         compose.waitForIdle()

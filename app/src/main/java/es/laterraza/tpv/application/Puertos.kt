@@ -220,6 +220,10 @@ object TipoEvento {
     /** Un cobro que necesitó el PIN del encargado (interruptor «Los camareros pueden cobrar» apagado). */
     const val COBRO_AUTORIZADO = "CHARGE_AUTHORIZED"
     const val CLIENTE_DADO_DE_ALTA = "CLIENTE_DADO_DE_ALTA"
+    const val CLIENTE_BAJA = "CLIENTE_BAJA"
+    const val CLIENTE_RECUPERADO = "CLIENTE_RECUPERADO"
+    const val CLIENTE_RENOMBRADO = "CLIENTE_RENOMBRADO"
+    const val CLIENTE_ANONIMIZADO = "CLIENTE_ANONIMIZADO"
     const val COBRO_A_CUENTA = "COBRO_A_CUENTA"
     const val COBRO_TARJETA_MANUAL = "COBRO_TARJETA_MANUAL"
     const val PAGO_FIADO = "PAGO_FIADO"
