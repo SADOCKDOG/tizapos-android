@@ -232,6 +232,7 @@ internal fun Venta.aEntidad() = SaleEntity(
     fiscalRecordId = null,
     syncState = SyncState.PENDING.value,
     issuerId = emisorId,
+    clientId = clienteId,
 )
 
 internal fun LineaVenta.aEntidad(ventaId: String) = SaleLineEntity(
@@ -298,6 +299,7 @@ internal fun SaleEntity.aDominio(lineas: List<SaleLineEntity>, pagos: List<SaleP
     pago = pagos.first().aDominio(),
     emisorId = issuerId,
     turnoId = shiftId,
+    clienteId = clientId,
 )
 
 internal fun Emisor.aEntidad() = IssuerVersionEntity(
@@ -331,6 +333,7 @@ internal fun PrintJobEntity.aDominio() = TrabajoImpresion(
     creadoTs = createdTs,
     impresoTs = printedTs,
     creadoPor = createdByEmployeeId,
+    textoExtra = extraText,
 )
 
 internal fun TrabajoImpresion.aEntidad() = PrintJobEntity(
@@ -348,4 +351,5 @@ internal fun TrabajoImpresion.aEntidad() = PrintJobEntity(
     createdTs = creadoTs,
     printedTs = impresoTs,
     createdByEmployeeId = creadoPor,
+    extraText = textoExtra,
 )

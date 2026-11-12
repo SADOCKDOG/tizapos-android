@@ -198,7 +198,7 @@ fun DialogoLinea(
             Text("${linea.cantidad} × ${linea.nombre}$formato")
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (alergenos.isNotEmpty()) {
                     Text(
                         "Alérgenos: " + alergenos.joinToString(", ") { it.nombre },

@@ -65,6 +65,9 @@ import es.laterraza.tpv.application.cuenta.BajaCliente
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
 import es.laterraza.tpv.application.cuenta.RecuperarCliente
+import es.laterraza.tpv.application.cuenta.RenombrarCliente
+import es.laterraza.tpv.application.cuenta.AnonimizarCliente
+import es.laterraza.tpv.application.cuenta.ReimprimirJustificante
 import es.laterraza.tpv.application.cuenta.SaldarCliente
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.impresion.BajaImpresora
@@ -160,6 +163,9 @@ class CasosGestion @Inject constructor(
     val saldarCliente: SaldarCliente,
     val bajaCliente: BajaCliente,
     val recuperarCliente: RecuperarCliente,
+    val renombrarCliente: RenombrarCliente,
+    val anonimizarCliente: AnonimizarCliente,
+    val reimprimirJustificante: ReimprimirJustificante,
     val cuentasCliente: CuentasClienteRepository,
 )
 

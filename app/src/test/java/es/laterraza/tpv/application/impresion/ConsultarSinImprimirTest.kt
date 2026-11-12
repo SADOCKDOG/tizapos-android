@@ -86,6 +86,24 @@ class ConsultarSinImprimirTest {
     }
 
     @Test
+    fun `un justificante se describe con su número`() = runTest {
+        e.configurarCaja()
+        val datos = es.laterraza.tpv.domain.impresion.DatosJustificante(
+            numero = 12, ts = Ejemplos.T0, cliente = "Paco", importe = Cents.of(1),
+            forma = es.laterraza.tpv.domain.venta.MetodoPago.TARJETA_MANUAL, entregado = null,
+            saldoPendiente = Cents.ZERO, cobradoPor = "Encargado",
+        )
+        val lista = listOf(
+            t("pj-1", TipoTrabajo.JUSTIFICANTE, "mov-1").copy(textoExtra = datos.comoTexto()),
+            t("pj-2", TipoTrabajo.JUSTIFICANTE, "mov-1", copia = true).copy(textoExtra = datos.comoTexto()),
+            t("pj-3", TipoTrabajo.JUSTIFICANTE, "mov-2"),
+        )
+        val s = e.sinImprimir.describir(lista)
+        assertEquals(listOf("Justificante P-000012", "Justificante P-000012 (copia)", "Justificante"), s.map { it.que })
+        assertEquals(List(3) { "imp-caja" }, s.map { it.impresoraId })
+    }
+
+    @Test
     fun `sin impresora de caja no hay a dónde`() = runTest {
         val d = e.sinImprimir.impresoraDe(listOf(t("pj-1", TipoTrabajo.TICKET, "v-1")))
         assertEquals(mapOf("pj-1" to null), d)

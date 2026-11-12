@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.ticket
 
+import es.laterraza.tpv.application.nuevoCliente
 import kotlinx.coroutines.runBlocking
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
@@ -40,6 +41,21 @@ class TicketViewModelTest {
         vm.abrir(venta.id)
         assertTrue(vm.estado.value.cargada)
         assertEquals(venta, vm.estado.value.venta)
+    }
+
+    @Test
+    fun `un ticket a cuenta enseña el nombre guardado en su trabajo, aunque la ficha cambie`() = runTest {
+        val paco = e.nuevoCliente("Paco")
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        val venta = e.cobrarACuenta(c.id, c.version, paco.id).venta
+        e.sesion.abrir()
+        e.renombrarCliente(paco.id, "Francisco", null)
+
+        vm.abrir(venta.id)
+        assertEquals("Paco", vm.estado.value.venta!!.clienteNombre)
+        assertEquals(paco.id, vm.estado.value.venta!!.clienteId)
     }
 
     @Test

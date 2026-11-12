@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.application.comoEncargado
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -654,8 +655,11 @@ class CobroACuentaPantallaTest {
         val quien = QuienCambiable()
         val e = Escenario(quien = quien).also { if (conCaja) runBlocking { it.abrirCaja() } }
         val fichas = FakeCuentasCliente()
-        val alta = AltaCliente(e.tx, fichas, e.auditoria, e.reloj, e.ids, quien)
-        val vm = CobroViewModel(e.cuentas, e.cobrar)
+        private val altaCaso = AltaCliente(e.tx, fichas, e.sesion, e.auditoria, e.reloj, e.ids)
+
+        /** El alta es de Gestión: como el encargado. */
+        suspend fun alta(nombre: String) = e.comoEncargado { altaCaso(nombre) }
+        val vm = CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual)
         val aCuenta = CobroACuentaViewModel(
             ConsultarClientes(fichas),
             CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria),
@@ -698,8 +702,8 @@ class CobroACuentaPantallaTest {
         m.pantalla()
         compose.onNodeWithText("A cuenta").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Paco · saldo 0,00 €").assertIsDisplayed()
-        compose.onNodeWithText("Paco · saldo 0,00 €").performClick()
+        compose.onNodeWithText("Paco").assertIsDisplayed()
+        compose.onNodeWithText("Paco").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Cobrar a cuenta").performClick()
         compose.waitForIdle()
@@ -711,7 +715,7 @@ class CobroACuentaPantallaTest {
         assertEquals(EstadoCuenta.COBRADA, runBlocking { m.e.cuenta(venta.cuentaId) }.estado)
         assertEquals(Cents.of(1, 50), m.fichas.guardados.single().importe)
         // El diálogo se cierra con el cobro.
-        compose.onNodeWithText("Paco · saldo 1,50 €").assertDoesNotExist()
+        compose.onNodeWithText("Paco").assertDoesNotExist()
     }
 
     @Test
@@ -721,7 +725,7 @@ class CobroACuentaPantallaTest {
         m.pantalla()
         compose.onNodeWithText("A cuenta").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Paco · saldo 0,00 €").performClick()
+        compose.onNodeWithText("Paco").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Cobrar a cuenta").performClick()
         compose.waitForIdle()

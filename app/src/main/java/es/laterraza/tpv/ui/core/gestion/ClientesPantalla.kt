@@ -2,7 +2,6 @@ package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,25 +32,32 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.CuentaCliente
-import es.laterraza.tpv.domain.money.Cents
-import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.cuenta.pendiente
+import es.laterraza.tpv.domain.cuenta.texto
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
-import es.laterraza.tpv.ui.core.cobro.leerImporte
+import es.laterraza.tpv.ui.core.caja.CajaViewModel
+import es.laterraza.tpv.ui.core.cuenta.DialogoSaldar
+import es.laterraza.tpv.ui.core.cuenta.SaldarViewModel
 
 private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo }?.texto
 
 /**
  * Gestión › Clientes: la lista de clientes «a cuenta» con su saldo y su último
- * movimiento, el alta a mano, la baja lógica y la ficha con los movimientos.
- * Saldar se hace desde la ficha, en efectivo (con cambio) o con tarjeta.
+ * movimiento, el alta a mano, la baja lógica y la ficha con los movimientos (cada pago con su justificante y
+ * **Reimprimir**), **Cambiar nombre** y **Anonimizar**. Saldar abre el diálogo común con la Sala ([saldar]), que
+ * con la caja cerrada ofrece abrirla con [caja].
  */
 @Composable
-fun ClientesPantalla(vm: ClientesViewModel) {
+fun ClientesPantalla(vm: ClientesViewModel, saldar: SaldarViewModel, caja: CajaViewModel) {
     val v by vm.estado.collectAsStateWithLifecycle()
     // Se consulta al abrir la pestaña, no al arrancar la app, y se deja de mirar al salir.
     DisposableEffect(Unit) {
         vm.abrir()
-        onDispose { vm.cerrar() }
+        onDispose {
+            vm.cerrar()
+            // El diálogo de saldar es el mismo que el de la Sala: no se queda abierto al salir.
+            saldar.cerrar()
+        }
     }
 
     LazyColumn(
@@ -75,8 +80,10 @@ fun ClientesPantalla(vm: ClientesViewModel) {
     }
 
     v.alta?.let { AltaDialogo(it, vm) }
-    v.ficha?.let { FichaDialogo(it, vm) }
-    v.saldar?.let { SaldarDialogo(it, vm) }
+    v.ficha?.let { FichaDialogo(it, vm, alSaldar = { saldar.abrirPara(it.cliente.id) }) }
+    v.renombrar?.let { RenombrarDialogo(it, vm) }
+    if (v.confirmarAnonimizar) v.ficha?.let { ConfirmarAnonimizar(it, vm) }
+    DialogoSaldar(saldar, caja)
 }
 
 @Composable
@@ -94,9 +101,9 @@ private fun TarjetaCliente(fila: FilaCliente, vm: ClientesViewModel) {
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                "Saldo: ${fila.saldo.format()}",
+                "Saldo: ${fila.saldo.texto()}",
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (fila.saldo.isPositive()) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (fila.saldo.pendiente?.isPositive() != false) FontWeight.Bold else FontWeight.Normal,
             )
             Text(
                 fila.ultimoMovimiento ?: "Sin movimientos",
@@ -144,16 +151,16 @@ private fun AltaDialogo(d: AltaClienteDialogo, vm: ClientesViewModel) {
     )
 }
 
-/** La ficha del cliente: su saldo, los movimientos y, si debe, saldar. */
+/** La ficha del cliente: su saldo, los movimientos (los pagos con Reimprimir) y, si debe, saldar. */
 @Composable
-private fun FichaDialogo(f: FichaCliente, vm: ClientesViewModel) {
+private fun FichaDialogo(f: FichaCliente, vm: ClientesViewModel, alSaldar: () -> Unit) {
     AlertDialog(
         onDismissRequest = vm::cerrarFicha,
         title = { Text(f.cliente.nombre) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Saldo pendiente: ${f.saldo.format()}",
+                    "Saldo pendiente: ${f.saldo.texto()}",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -162,8 +169,9 @@ private fun FichaDialogo(f: FichaCliente, vm: ClientesViewModel) {
                 } else {
                     f.movimientos.forEach { m ->
                         Column {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(m.titulo, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(m.titulo, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                m.justificante?.let { n -> TextButton(onClick = { vm.reimprimir(n) }) { Text("Reimprimir") } }
                             }
                             Text(m.detalle, style = MaterialTheme.typography.bodyMedium)
                         }
@@ -174,7 +182,12 @@ private fun FichaDialogo(f: FichaCliente, vm: ClientesViewModel) {
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (f.saldo.isPositive()) Button(onClick = vm::pedirSaldar) { Text("Saldar") }
+                // Una ficha anonimizada no vuelve a tener nombre ni se anonimiza otra vez.
+                if (!f.anonimizada) {
+                    TextButton(onClick = vm::pedirRenombrar) { Text("Cambiar nombre") }
+                    TextButton(onClick = vm::pedirAnonimizar) { Text("Anonimizar") }
+                }
+                if (f.saldo.pendiente?.isPositive() == true) Button(onClick = alSaldar) { Text("Saldar") }
                 TextButton(onClick = vm::cerrarFicha) { Text("Cerrar") }
             }
         },
@@ -182,50 +195,51 @@ private fun FichaDialogo(f: FichaCliente, vm: ClientesViewModel) {
     )
 }
 
-/** Saldar el saldo: todo o parcial, en efectivo (con entregado y cambio) o con tarjeta. */
+/** Cambiar el nombre y el apodo de la ficha: lo ya impreso no cambia. */
 @Composable
-private fun SaldarDialogo(d: SaldarDialogo, vm: ClientesViewModel) {
-    val importe = leerImporte(d.importe)
-    val entregado = leerImporte(d.entregado)
-    val cambio = if (d.metodo == MetodoPago.EFECTIVO && importe != null && entregado != null) entregado - importe else null
+private fun RenombrarDialogo(d: RenombrarDialogo, vm: ClientesViewModel) {
     AlertDialog(
-        onDismissRequest = vm::cerrarSaldar,
-        title = { Text("Saldar el saldo") },
+        onDismissRequest = vm::cerrarRenombrar,
+        title = { Text("Cambiar nombre") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Saldo pendiente: ${d.saldo.format()}", style = MaterialTheme.typography.bodyLarge)
                 OutlinedTextField(
-                    d.importe, { vm.cambiarSaldar(d.copy(importe = it)) },
-                    label = { Text("Importe a saldar (€)") },
-                    isError = d.errores.de("importe") != null,
-                    supportingText = d.errores.de("importe")?.let { { Text(it) } },
+                    d.nombre, { vm.cambiarRenombrar(d.copy(nombre = it)) },
+                    label = { Text("Nombre") },
+                    isError = d.errores.de("nombre") != null,
+                    supportingText = d.errores.de("nombre")?.let { { Text(it) } },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = vm::todoSaldar) { Text("Todo") }
-                }
-                Text("¿Cómo paga?", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(d.metodo == MetodoPago.EFECTIVO, onClick = { vm.cambiarSaldar(d.copy(metodo = MetodoPago.EFECTIVO)) }, label = { Text("Efectivo") })
-                    FilterChip(d.metodo == MetodoPago.TARJETA, onClick = { vm.cambiarSaldar(d.copy(metodo = MetodoPago.TARJETA)) }, label = { Text("Tarjeta") })
-                }
-                if (d.metodo == MetodoPago.EFECTIVO) {
-                    OutlinedTextField(
-                        d.entregado, { vm.cambiarSaldar(d.copy(entregado = it)) },
-                        label = { Text("Entrega (€)") },
-                        isError = d.errores.de("entregado") != null,
-                        supportingText = d.errores.de("entregado")?.let { { Text(it) } },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    cambio?.let { Text("Cambio: ${it.format()}", style = MaterialTheme.typography.bodyLarge) }
-                }
+                OutlinedTextField(
+                    d.apodo, { vm.cambiarRenombrar(d.copy(apodo = it)) },
+                    label = { Text("Apodo (opcional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 d.errores.de(CAMPO_GENERAL)?.let { TextoError(it) }
             }
         },
-        confirmButton = { Button(onClick = vm::guardarSaldar) { Text("Saldar") } },
-        dismissButton = { TextButton(onClick = vm::cerrarSaldar) { Text("Cancelar") } },
+        confirmButton = { Button(onClick = vm::guardarRenombrar) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = vm::cerrarRenombrar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+/** Anonimizar no tiene vuelta atrás: se confirma antes. Solo se hace con el saldo a 0. */
+@Composable
+private fun ConfirmarAnonimizar(f: FichaCliente, vm: ClientesViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::cancelarAnonimizar,
+        title = { Text("¿Anonimizar a ${f.cliente.nombre}?") },
+        text = {
+            Text(
+                "Su nombre y su apodo se cambian por «Cliente» y un número, y no se pueden recuperar. " +
+                    "Sus movimientos y justificantes se quedan. Solo se puede con el saldo a 0.",
+            )
+        },
+        confirmButton = { Button(onClick = vm::anonimizar) { Text("Anonimizar") } },
+        dismissButton = { TextButton(onClick = vm::cancelarAnonimizar) { Text("Cancelar") } },
         modifier = Modifier.dialogoDeTablet(),
     )
 }

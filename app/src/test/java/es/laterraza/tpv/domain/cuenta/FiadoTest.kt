@@ -1,6 +1,7 @@
 package es.laterraza.tpv.domain.cuenta
 
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.esperaError
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -33,29 +34,68 @@ class FiadoTest {
 
     @Test
     fun `el alta suma y el pago resta del saldo`() {
-        val saldo = saldo(listOf(alta(importe = Cents.of(10)), pago(importe = Cents.of(4))))
-        assertEquals(Cents.of(6), saldo)
+        val estado = estadoSaldo(listOf(alta(importe = Cents.of(10)), pago(importe = Cents.of(4))))
+        assertEquals(EstadoSaldo.Correcto(Cents.of(6)), estado)
     }
 
     @Test
     fun `al saldar todo el saldo queda a cero`() {
         val movimientos = listOf(alta(importe = Cents.of(10)), pago(importe = Cents.of(10)))
-        assertEquals(Cents.ZERO, saldo(movimientos))
+        assertEquals(EstadoSaldo.Correcto(Cents.ZERO), estadoSaldo(movimientos))
     }
 
     @Test
-    fun `un pago mayor que el saldo se rechaza`() {
-        val error = esperaError<ErrorCuenta.TransicionInvalida> {
-            saldo(listOf(alta(importe = Cents.of(10)), pago(importe = Cents.of(12))))
-        }
-        assertTrue(error.message!!.contains("supera el saldo"))
+    fun `sin movimientos el saldo es cero`() {
+        assertEquals(EstadoSaldo.Correcto(Cents.ZERO), estadoSaldo(emptyList()))
     }
 
     @Test
-    fun `un pago sin altas también se rechaza`() {
-        esperaError<ErrorCuenta.TransicionInvalida> {
-            saldo(listOf(pago(importe = Cents.of(1))))
-        }
+    fun `el saldo es el mismo con los movimientos en cualquier orden`() {
+        // El reloj de la tablet puede retroceder: un pago puede quedar con hora anterior a su alta.
+        val a1 = alta(importe = Cents.of(10), id = "m1").copy(ts = 300L)
+        val a2 = alta(importe = Cents.of(5), id = "m3").copy(ts = 100L)
+        val p1 = pago(importe = Cents.of(12), id = "m2").copy(ts = 50L)
+        val esperado = EstadoSaldo.Correcto(Cents.of(3))
+        val ordenes = listOf(
+            listOf(a1, a2, p1), listOf(a1, p1, a2), listOf(a2, a1, p1),
+            listOf(a2, p1, a1), listOf(p1, a1, a2), listOf(p1, a2, a1),
+        )
+        ordenes.forEach { assertEquals(esperado, estadoSaldo(it)) }
+    }
+
+    @Test
+    fun `si el saldo sale negativo queda por revisar y no lanza`() {
+        assertEquals(
+            EstadoSaldo.PorRevisar,
+            estadoSaldo(listOf(alta(importe = Cents.of(10)), pago(importe = Cents.of(12)))),
+        )
+        assertEquals(EstadoSaldo.PorRevisar, estadoSaldo(listOf(pago(importe = Cents.of(1)))))
+    }
+
+    @Test
+    fun `los pagos guardan su forma de pago, el turno y el justificante`() {
+        val p = pago().copy(formaPago = MetodoPago.TARJETA_MANUAL, turnoId = "turno-1", justificante = 7L)
+        assertEquals(MetodoPago.TARJETA_MANUAL, p.formaPago)
+        assertEquals("turno-1", p.turnoId)
+        assertEquals(7L, p.justificante)
+        // Los pagos anteriores al esquema 12 no tienen nada de eso y se siguen leyendo.
+        val antiguo = pago()
+        assertNull(antiguo.formaPago)
+        assertNull(antiguo.turnoId)
+        assertNull(antiguo.justificante)
+    }
+
+    @Test
+    fun `un alta no lleva forma de pago, turno ni justificante`() {
+        esperaError<ErrorCuenta.TransicionInvalida> { alta().copy(formaPago = MetodoPago.EFECTIVO) }
+        esperaError<ErrorCuenta.TransicionInvalida> { alta().copy(turnoId = "turno-1") }
+        esperaError<ErrorCuenta.TransicionInvalida> { alta().copy(justificante = 1L) }
+    }
+
+    @Test
+    fun `un pago no se paga a cuenta y su justificante es positivo`() {
+        esperaError<ErrorCuenta.TransicionInvalida> { pago().copy(formaPago = MetodoPago.A_CUENTA) }
+        esperaError<ErrorCuenta.TransicionInvalida> { pago().copy(justificante = 0L) }
     }
 
     @Test
@@ -101,7 +141,7 @@ class FiadoTest {
             pago(clienteId = "c1", importe = Cents.of(3), id = "m2"),
         )
         assertEquals(2, movimientosDe("c1", movimientos).size)
-        assertEquals(Cents.of(7), saldoDe("c1", movimientos))
-        assertEquals(Cents.of(20), saldoDe("c2", movimientos))
+        assertEquals(EstadoSaldo.Correcto(Cents.of(7)), saldoDe("c1", movimientos))
+        assertEquals(EstadoSaldo.Correcto(Cents.of(20)), saldoDe("c2", movimientos))
     }
 }

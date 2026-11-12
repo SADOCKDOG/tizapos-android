@@ -1,43 +1,49 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.cuenta.clienteAnonimizado
+import es.laterraza.tpv.domain.caja.textoDePago
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoSaldo
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.cuenta.saldoDe
-import es.laterraza.tpv.domain.money.Cents
-import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.impresion.numeroJustificante
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.VistaModeloBase
-import es.laterraza.tpv.ui.core.cobro.leerImporte
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /** Una fila de la lista de Gestión › Clientes: la ficha con su saldo y su último movimiento. */
 data class FilaCliente(
     val cliente: CuentaCliente,
-    val saldo: Cents,
+    val saldo: EstadoSaldo,
     /** «Alta 1,50 € · 08/11 20:00», o null si aún no tiene movimientos. */
     val ultimoMovimiento: String?,
 )
 
-/** Un movimiento en la ficha, con sus textos ya escritos. */
+/** Un movimiento en la ficha, con sus textos ya escritos; los pagos llevan su número de justificante, para reimprimirlo. */
 data class LineaMovimiento(
     val titulo: String,
     val detalle: String,
+    val justificante: Long? = null,
 )
 
 /** La ficha de un cliente: su saldo y sus movimientos, del más antiguo al más reciente. */
 data class FichaCliente(
     val cliente: CuentaCliente,
-    val saldo: Cents,
+    val saldo: EstadoSaldo,
     val movimientos: List<LineaMovimiento>,
+    /** Ya anonimizada: no se puede volver a poner un nombre ni anonimizar otra vez. */
+    val anonimizada: Boolean = false,
 )
 
 /** El diálogo de alta de un cliente: nombre y, opcionalmente, un apodo. */
@@ -47,16 +53,10 @@ data class AltaClienteDialogo(
     val errores: List<ErrorCampo> = emptyList(),
 )
 
-/**
- * El diálogo de saldar: el importe a saldar (con atajo «Todo»), el método
- * (efectivo o tarjeta) y, con efectivo, lo entregado. El cambio sale solo.
- */
-data class SaldarDialogo(
-    val clienteId: String,
-    val saldo: Cents,
-    val importe: String = "",
-    val metodo: MetodoPago = MetodoPago.EFECTIVO,
-    val entregado: String = "",
+/** El diálogo de cambiar el nombre de la ficha abierta: nombre y apodo. */
+data class RenombrarDialogo(
+    val nombre: String,
+    val apodo: String = "",
     val errores: List<ErrorCampo> = emptyList(),
 )
 
@@ -65,16 +65,19 @@ data class VistaClientes(
     val clientes: List<FilaCliente> = emptyList(),
     val ficha: FichaCliente? = null,
     val alta: AltaClienteDialogo? = null,
-    val saldar: SaldarDialogo? = null,
+    val renombrar: RenombrarDialogo? = null,
+    /** Se está pidiendo confirmar que se anonimiza la ficha abierta. */
+    val confirmarAnonimizar: Boolean = false,
 )
 
 private val FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
 /**
  * Gestión › Clientes: alta de clientes «a cuenta» (lista cerrada, a mano), baja
- * lógica y reactivación, la ficha con su saldo y sus movimientos, y saldar el
- * saldo desde la ficha. Solo se ve dentro de Gestión, es decir, el encargado:
- * saldar no pide el PIN del encargado porque quien opera ya es él.
+ * lógica y reactivación, la ficha con su saldo y sus movimientos (los pagos con
+ * su justificante, que se puede reimprimir), cambiar el nombre y anonimizar.
+ * Solo se ve dentro de Gestión, es decir, el encargado. Saldar se hace con el
+ * diálogo común ([es.laterraza.tpv.ui.core.cuenta.SaldarViewModel]).
  *
  * Como en [FichajesViewModel], crear el ViewModel no consulta nada; la pestaña
  * empieza a mirar al abrirse ([abrir]) y deja de hacerlo al cerrarse ([cerrar]).
@@ -101,15 +104,16 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         carga = null
         cargaFicha?.cancel()
         cargaFicha = null
-        _estado.update { it.copy(ficha = null, alta = null, saldar = null) }
+        _estado.update { it.copy(ficha = null, alta = null, renombrar = null, confirmarAnonimizar = false) }
     }
 
+    /** Las fichas y el libro entero: la lista cambia al fiar o saldar (en la Sala o en la ficha), no solo al tocar una ficha. */
     private suspend fun mirar() {
-        casos.cuentasCliente.observar().collect { fichas ->
-            _estado.update {
-                it.copy(clientes = fichas.map { fila(it, casos.cuentasCliente.movimientos(it.id)) })
-            }
-        }
+        val cuentas = casos.cuentasCliente
+        combine(cuentas.observar(), cuentas.observarTodosLosMovimientos()) { fichas, libro ->
+            val porCliente = libro.groupBy { it.clienteId }
+            fichas.map { fila(it, porCliente[it.id].orEmpty()) }
+        }.collect { filas -> _estado.update { it.copy(clientes = filas) } }
     }
 
     private fun fila(cliente: CuentaCliente, movimientos: List<MovimientoFiado>): FilaCliente {
@@ -171,22 +175,17 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     // --- Ficha ---
 
-    /** Abre la ficha del cliente: su saldo y sus movimientos. */
+    /** Abre la ficha del cliente: su saldo y sus movimientos. Sigue la ficha: se ve al momento si cambia de nombre. */
     fun verFicha(clienteId: String) {
         cargaFicha?.cancel()
         cargaFicha = lanzar {
-            val cliente = casos.cuentasCliente.cliente(clienteId) ?: return@lanzar
             val nombres = casos.empleados.todos().associate { it.id to it.nombre }
-            casos.cuentasCliente.observarMovimientos(clienteId).collect { movimientos ->
-                _estado.update {
-                    it.copy(
-                        ficha = FichaCliente(
-                            cliente,
-                            saldoDe(clienteId, movimientos),
-                            movimientos.map { linea(it, nombres) },
-                        ),
-                    )
-                }
+            val ficha = casos.cuentasCliente.observar().map { l -> l.firstOrNull { it.id == clienteId } }
+            combine(ficha, casos.cuentasCliente.observarMovimientos(clienteId)) { c, m -> c to m }.collect { (cliente, movimientos) ->
+                if (cliente == null) return@collect
+                val lineas = movimientos.map { linea(it, nombres) }
+                val anonimizada = casos.auditoria.clienteAnonimizado(clienteId)
+                _estado.update { it.copy(ficha = FichaCliente(cliente, saldoDe(clienteId, movimientos), lineas, anonimizada)) }
             }
         }
     }
@@ -195,12 +194,24 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         val ticket = m.ventaId?.let { casos.ventas.venta(it)?.ticket }
         val detalle = listOfNotNull(
             ticket,
+            m.formaPago?.let(::textoDePago),
             nombres[m.empleadoId] ?: m.empleadoId,
         ).joinToString(" · ")
-        return LineaMovimiento(
-            "${if (m.tipo == TipoMovimientoFiado.ALTA) "Alta de deuda" else "Pago"} · ${m.importe.format()}",
-            "${fecha(m.ts)} · $detalle",
-        )
+        val titulo = listOfNotNull(
+            if (m.tipo == TipoMovimientoFiado.ALTA) "Alta de deuda" else "Pago",
+            m.importe.format(),
+            m.justificante?.let(::numeroJustificante),
+        ).joinToString(" · ")
+        return LineaMovimiento(titulo, "${fecha(m.ts)} · $detalle", m.justificante)
+    }
+
+    /** Vuelve a sacar el justificante [numero] del cliente de la ficha: COPIA si el original ya salió. */
+    fun reimprimir(numero: Long) {
+        val f = ficha() ?: return
+        lanzar {
+            casos.reimprimirJustificante(f.cliente.id, numero)
+            avisar("Justificante ${numeroJustificante(numero)} enviado a la impresora")
+        }
     }
 
     fun cerrarFicha() {
@@ -211,62 +222,59 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     private fun ficha(): FichaCliente? = _estado.value.ficha
 
-    // --- Saldar ---
+    // --- Cambiar el nombre ---
 
-    /** Abre el diálogo de saldar del cliente de la ficha, con el saldo entero puesto. */
-    fun pedirSaldar() {
+    /** Una ficha anonimizada no se renombra: no vuelve a tener un nombre real. */
+    fun pedirRenombrar() {
+        val f = ficha()?.takeUnless { it.anonimizada } ?: return
+        _estado.update { it.copy(renombrar = RenombrarDialogo(f.cliente.nombre, f.cliente.apodo.orEmpty())) }
+    }
+
+    fun cambiarRenombrar(d: RenombrarDialogo) = _estado.update { it.copy(renombrar = d.copy(errores = emptyList())) }
+
+    fun cerrarRenombrar() = _estado.update { it.copy(renombrar = null) }
+
+    fun guardarRenombrar() {
+        val d = _estado.value.renombrar ?: return
         val f = ficha() ?: return
-        _estado.update {
-            it.copy(saldar = SaldarDialogo(f.cliente.id, f.saldo, importe = editable(f.saldo)))
-        }
-    }
-
-    fun cambiarSaldar(d: SaldarDialogo) = _estado.update { it.copy(saldar = d.copy(errores = emptyList())) }
-
-    fun cerrarSaldar() = _estado.update { it.copy(saldar = null) }
-
-    /** El atajo «Todo»: salda el saldo entero que queda. */
-    fun todoSaldar() {
-        val d = _estado.value.saldar ?: return
-        _estado.update { it.copy(saldar = d.copy(importe = editable(d.saldo), errores = emptyList())) }
-    }
-
-    /**
-     * Salda el importe escrito con el método elegido: en efectivo pide lo
-     * entregado (el cambio sale solo) y abre el cajón; con tarjeta no pide nada.
-     * Los errores del dominio (más que el saldo, sin turno…) quedan en el diálogo.
-     */
-    fun guardarSaldar() {
-        val d = _estado.value.saldar ?: return
         if (guardando) return
-        val mal = mutableListOf<ErrorCampo>()
-        val importe = leerImporte(d.importe)
-        if (importe == null || !importe.isPositive()) mal += ErrorCampo("importe", "Escribe el importe a saldar")
-        val entregado = when (d.metodo) {
-            MetodoPago.EFECTIVO -> leerImporte(d.entregado).also {
-                if (it == null) mal += ErrorCampo("entregado", "Escribe lo que entrega el cliente")
-            }
-            else -> null
-        }
-        if (mal.isNotEmpty()) {
-            _estado.update { it.copy(saldar = d.copy(errores = mal)) }
+        if (d.nombre.trim().isEmpty()) {
+            _estado.update { it.copy(renombrar = d.copy(errores = listOf(ErrorCampo("nombre", "El cliente necesita un nombre")))) }
             return
         }
         guardando = true
         lanzar {
             try {
-                casos.saldarCliente(d.clienteId, importe!!, d.metodo, entregado)
-                avisar("Saldo saldado")
-                cerrarSaldar()
+                casos.renombrarCliente(f.cliente.id, d.nombre, d.apodo)
+                avisar("Nombre cambiado")
+                cerrarRenombrar()
             } catch (e: ErrorCuenta) {
-                _estado.update { it.copy(saldar = it.saldar?.copy(errores = listOf(ErrorCampo(CAMPO_GENERAL, e.message ?: MENSAJE_FALLO_INESPERADO)))) }
+                _estado.update { it.copy(renombrar = it.renombrar?.copy(errores = listOf(ErrorCampo(CAMPO_GENERAL, e.message ?: MENSAJE_FALLO_INESPERADO)))) }
             } finally {
                 guardando = false
             }
         }
     }
-}
 
-/** Un importe tal como se teclearía: «25» o «21,50» (como en el cobro). */
-private fun editable(c: Cents): String =
-    if (c.value % 100 == 0L) "${c.value / 100}" else "${c.value / 100},${(c.value % 100).toString().padStart(2, '0')}"
+    // --- Anonimizar ---
+
+    /** Pide confirmar: anonimizar no se puede deshacer. Una ficha ya anonimizada no lo ofrece. */
+    fun pedirAnonimizar() {
+        if (ficha()?.anonimizada != false) return
+        _estado.update { it.copy(confirmarAnonimizar = true) }
+    }
+
+    fun cancelarAnonimizar() = _estado.update { it.copy(confirmarAnonimizar = false) }
+
+    /** Solo con el saldo a 0; si no, el caso de uso lo dice en el aviso y no cambia nada. */
+    fun anonimizar() {
+        val f = ficha() ?: return
+        _estado.update { it.copy(confirmarAnonimizar = false) }
+        lanzar {
+            casos.anonimizarCliente(f.cliente.id)
+            // La ficha se marca ya: su nuevo nombre puede llegar antes que el evento del Registro.
+            _estado.update { v -> v.copy(ficha = v.ficha?.let { if (it.cliente.id == f.cliente.id) it.copy(anonimizada = true) else it }) }
+            avisar("Cliente anonimizado")
+        }
+    }
+}

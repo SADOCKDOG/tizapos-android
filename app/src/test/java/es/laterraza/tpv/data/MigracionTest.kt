@@ -1,6 +1,9 @@
 package es.laterraza.tpv.data
 
 import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.platform.app.InstrumentationRegistry
@@ -12,15 +15,35 @@ import es.laterraza.tpv.data.db.MIGRACION_5_6
 import es.laterraza.tpv.data.db.MIGRACION_6_7
 import es.laterraza.tpv.data.db.MIGRACION_7_8
 import es.laterraza.tpv.data.db.MIGRACION_10_11
+import es.laterraza.tpv.data.db.MIGRACION_11_12
 import es.laterraza.tpv.data.db.MIGRACION_8_9
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.migracion9a10
+import es.laterraza.tpv.data.repo.RoomCuentasClienteRepository
+import es.laterraza.tpv.data.repo.RoomEmpleadosRepository
+import es.laterraza.tpv.data.repo.RoomSaleRepository
+import es.laterraza.tpv.data.repo.RoomTurnosRepository
+import es.laterraza.tpv.domain.caja.LineaResumen
+import es.laterraza.tpv.domain.caja.ResumenCaja
+import es.laterraza.tpv.domain.cuenta.EstadoSaldo
+import es.laterraza.tpv.domain.cuenta.estadoSaldo
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.personal.vigenteEn
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.Pago
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -452,5 +475,184 @@ class MigracionTest {
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM client_accounts"))
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM account_movements"))
         db.close()
+    }
+
+    @Test
+    fun `de la 11 a la 12 conserva clientes, altas, pagos y ventas a cuenta, con lo nuevo a null`() {
+        ayudante.createDatabase(nombre, 11).apply {
+            execSQL("INSERT INTO client_accounts (id, name, nickname, active, created_ts, created_by) VALUES ('cli-paco', 'Paco', 'El del coche', 1, 1000, 'emp-encargado')")
+            execSQL(
+                "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, employee_id, device_id, shift_id, fiscal_record_id, sync_state, issuer_id) VALUES " +
+                    "('venta-fiada','T-000001',2000,'cuenta-1','T',1,1364,136,1500,'completed','emp-paco','d',NULL,NULL,'pending',NULL), " +
+                    "('venta-liquidacion','T-000002',3000,'cli-paco','T',2,500,0,500,'completed','emp-encargado','d',NULL,NULL,'pending',NULL)",
+            )
+            execSQL(
+                "INSERT INTO sale_payments (id, sale_id, method, amount_cents, cash_given_cents, cash_change_cents) VALUES " +
+                    "('venta-fiada-1','venta-fiada','A_CUENTA',1500,NULL,NULL), ('venta-liquidacion-1','venta-liquidacion','EFECTIVO',500,1000,500)",
+            )
+            execSQL(
+                "INSERT INTO account_movements (id, client_id, type, amount_cents, sale_id, ts, employee_id, device_id) VALUES " +
+                    "('m-alta','cli-paco','ALTA',1500,'venta-fiada',2000,'emp-paco','d'), ('m-pago','cli-paco','PAGO',500,'venta-liquidacion',3000,'emp-encargado','d')",
+            )
+            execSQL(
+                "INSERT INTO print_jobs (id, kind, source_id, station_id, is_copy, status, attempts, next_attempt_ts, last_error, diverted, printed_on_printer_id, created_ts, printed_ts, created_by_employee_id) " +
+                    "VALUES ('pj-1','TICKET','venta-fiada',NULL,0,'IMPRESO',1,2000,NULL,0,'imp-caja',2000,2001,'emp-paco')",
+            )
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 12, true, MIGRACION_11_12)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(listOf("cli-paco:Paco:El del coche:1"), texto("SELECT id || ':' || name || ':' || nickname || ':' || active FROM client_accounts"))
+        assertEquals(
+            listOf("m-alta:ALTA:1500:venta-fiada:NULL:NULL:NULL", "m-pago:PAGO:500:venta-liquidacion:NULL:NULL:NULL"),
+            texto(
+                "SELECT id || ':' || type || ':' || amount_cents || ':' || sale_id || ':' || COALESCE(payment_method, 'NULL') || ':' || " +
+                    "COALESCE(shift_id, 'NULL') || ':' || COALESCE(receipt_number, 'NULL') FROM account_movements ORDER BY id",
+            ),
+        )
+        assertEquals(
+            listOf("venta-fiada:T-000001:1500:NULL", "venta-liquidacion:T-000002:500:NULL"),
+            texto("SELECT id || ':' || ticket_number || ':' || total_cents || ':' || COALESCE(client_id, 'NULL') FROM sales ORDER BY id"),
+        )
+        assertEquals(listOf("A_CUENTA", "EFECTIVO"), texto("SELECT method FROM sale_payments ORDER BY sale_id"))
+        assertEquals(listOf("pj-1:TICKET:IMPRESO:NULL"), texto("SELECT id || ':' || kind || ':' || status || ':' || COALESCE(extra_text, 'NULL') FROM print_jobs"))
+        db.close()
+
+        // Con la app: el libro se lee sin errores y el primer justificante es el 1.
+        val contexto = ApplicationProvider.getApplicationContext<Context>()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).build()
+        try {
+            runBlocking {
+                val repo = RoomCuentasClienteRepository(room)
+                val movimientos = repo.movimientos("cli-paco")
+                assertEquals(listOf("m-alta", "m-pago"), movimientos.map { it.id })
+                assertNull(movimientos.last().formaPago)
+                assertEquals(EstadoSaldo.Correcto(Cents.of(10)), estadoSaldo(movimientos))
+                assertEquals(1L, repo.siguienteJustificante())
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    /**
+     * Un Z guardado con el esquema 9 (fase 4, entrega 2), escrito a mano y no con el código de ahora: sin
+     * `cobrosFiado` ni `efectivoFiado`, que llegaron con la 12.
+     */
+    private val zEsquema9 =
+        "{\"jornada\":\"2026-11-07\",\"abiertoTs\":1000,\"abiertoPor\":\"emp-encargado\",\"hastaTs\":9000,\"numeroTickets\":1," +
+            "\"primerTicket\":\"T-000001\",\"ultimoTicket\":\"T-000001\",\"total\":1800," +
+            "\"iva\":[{\"first\":10,\"second\":1636,\"third\":164}]," +
+            "\"porPago\":[{\"nombre\":\"Efectivo\",\"tickets\":1,\"importe\":1800}],\"porFamilia\":[],\"porZona\":[]," +
+            "\"invitaciones\":{\"first\":0,\"second\":0},\"anulaciones\":{\"first\":0,\"second\":0},\"aperturasCajon\":[]," +
+            "\"movimientos\":[{\"id\":\"mov-1\",\"turnoId\":\"turno-cerrado\",\"ts\":5000,\"motivo\":\"CAMBIO\",\"importe\":500,\"nota\":null,\"porId\":\"emp-encargado\"}]," +
+            "\"arqueo\":{\"fondo\":15000,\"ventasEfectivo\":1800,\"entradas\":500,\"salidas\":0},\"emisorId\":null," +
+            "\"porCamarero\":[{\"nombre\":\"emp-paco\",\"tickets\":1,\"importe\":1800}]," +
+            "\"nombres\":{\"emp-encargado\":\"Encargado\",\"emp-paco\":\"Paco\"}}"
+
+    @Test
+    fun `de la 9 a la 12 de una vez, como en la tablet real, conserva empleados, ventas, turnos y Z`() {
+        ayudante.createDatabase(nombre, 9).apply {
+            execSQL(
+                "INSERT INTO employees (id, name, role, pin_hash, is_active) VALUES " +
+                    "('emp-encargado', 'Encargado', 'ENCARGADO', NULL, 1), ('emp-paco', 'Paco', 'CAMARERO', 'hash', 1), " +
+                    "('emp-luis', 'Luis', 'CAMARERO', 'hash-luis', 0)",
+            )
+            // Un turno cerrado (ayer) con su Z y un movimiento, y el turno abierto de hoy.
+            execSQL(
+                "INSERT INTO cash_shifts (id, opened_ts, closed_ts, initial_cents, cash_sales_cents, card_sales_cents, qr_sales_cents, " +
+                    "cash_in_cents, cash_out_cents, counted_cents, discrepancy_cents, notes, business_date, opened_by, closed_by, expected_cents, z_number) VALUES " +
+                    "('turno-cerrado', 1000, 9000, 15000, 1800, 0, 0, 500, 0, 17300, 0, NULL, '2026-11-07', 'emp-encargado', 'emp-encargado', 17300, 1), " +
+                    "('turno-abierto', 20000, NULL, 15000, 0, 0, 0, 0, 0, NULL, NULL, NULL, '2026-11-08', 'emp-encargado', NULL, NULL, NULL)",
+            )
+            execSQL(
+                "INSERT INTO cash_movements (id, shift_id, ts, kind, reason, amount_cents, note, by_id) " +
+                    "VALUES ('mov-1', 'turno-cerrado', 5000, 'ENTRADA', 'CAMBIO', 500, NULL, 'emp-encargado')",
+            )
+            execSQL(
+                "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, employee_id, device_id, shift_id, fiscal_record_id, sync_state, issuer_id) " +
+                    "VALUES ('venta','T-000001',2000,'cuenta-1','T',1,1636,164,1800,'completed','emp-paco','d','turno-cerrado',NULL,'pending',NULL)",
+            )
+            execSQL(
+                "INSERT INTO sale_payments (id, sale_id, method, amount_cents, cash_given_cents, cash_change_cents) " +
+                    "VALUES ('venta-1','venta','EFECTIVO',1800,2000,200)",
+            )
+            execSQL("INSERT INTO z_reports (shift_id, number, created_ts, content_json) VALUES ('turno-cerrado', 1, 9000, '$zEsquema9')")
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(
+            nombre, 12, true,
+            migracion9a10(alas(2026, 11, 8, 12, 0), { madrid }), MIGRACION_10_11, MIGRACION_11_12,
+        )
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(
+            listOf(
+                "emp-encargado:ENCARGADO:1:2026-11-08:NULL",
+                "emp-luis:CAMARERO:0:2026-11-08:NULL",
+                "emp-paco:CAMARERO:1:2026-11-08:NULL",
+            ),
+            texto("SELECT id || ':' || role || ':' || is_active || ':' || valid_from || ':' || COALESCE(valid_to, 'NULL') FROM employees ORDER BY id"),
+        )
+        assertEquals(
+            listOf("venta:T-000001:1800:turno-cerrado:NULL"),
+            texto("SELECT id || ':' || ticket_number || ':' || total_cents || ':' || shift_id || ':' || COALESCE(client_id, 'NULL') FROM sales"),
+        )
+        assertEquals(
+            listOf("turno-abierto:NULL:2026-11-08", "turno-cerrado:9000:2026-11-07"),
+            texto("SELECT id || ':' || COALESCE(closed_ts, 'NULL') || ':' || business_date FROM cash_shifts ORDER BY id"),
+        )
+        assertEquals(listOf("mov-1:turno-cerrado:500"), texto("SELECT id || ':' || shift_id || ':' || amount_cents FROM cash_movements"))
+        assertEquals(listOf(zEsquema9), texto("SELECT content_json FROM z_reports WHERE shift_id = 'turno-cerrado'"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM work_periods"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM client_accounts"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM account_movements"))
+        db.close()
+
+        // Con la app, sobre la base migrada.
+        val contexto = ApplicationProvider.getApplicationContext<Context>()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).build()
+        try {
+            runBlocking {
+                val hoy = LocalDate.of(2026, 11, 8)
+                val empleados = RoomEmpleadosRepository(room).todos().associateBy { it.id }
+                assertTrue(empleados.getValue("emp-encargado").vigenteEn(hoy))
+                assertTrue(empleados.getValue("emp-paco").vigenteEn(hoy))
+                assertFalse(empleados.getValue("emp-luis").vigenteEn(hoy))
+                assertTrue(empleados.getValue("emp-paco").tienePin)
+
+                val venta = RoomSaleRepository(room).venta("venta")!!
+                assertEquals("T-000001", venta.ticket)
+                // Sin líneas en esta base de prueba: el importe se mira en el pago.
+                assertEquals(Pago(MetodoPago.EFECTIVO, Cents(1800), Cents(2000), Cents(200)), venta.pago)
+                assertEquals("turno-cerrado", venta.turnoId)
+                assertNull(venta.clienteId)
+
+                val turnos = RoomTurnosRepository(room)
+                assertEquals("turno-abierto", turnos.abierto()!!.id)
+                assertEquals(1, turnos.movimientos("turno-cerrado").size)
+                assertEquals(2, turnos.siguienteNumeroZ())
+                // El Z del esquema 9 se lee con el ResumenCaja de ahora: sin cobros de fiado y con el mismo esperado.
+                val z = Json.decodeFromString(ResumenCaja.serializer(), turnos.resumenGuardado("turno-cerrado")!!)
+                assertEquals(LocalDate.of(2026, 11, 7), z.jornada)
+                assertEquals(Cents(1800), z.total)
+                assertEquals(emptyList<LineaResumen>(), z.cobrosFiado)
+                assertEquals(Cents.ZERO, z.arqueo.efectivoFiado)
+                assertEquals(Cents(17300), z.arqueo.esperado)
+                assertEquals(turnos.movimientos("turno-cerrado"), z.movimientos)
+                assertEquals(mapOf("emp-encargado" to "Encargado", "emp-paco" to "Paco"), z.nombres)
+
+                val clientes = RoomCuentasClienteRepository(room)
+                assertTrue(clientes.todos().isEmpty())
+                assertTrue(clientes.observarTodosLosMovimientos().first().isEmpty())
+                assertTrue(clientes.pagosDelTurno("turno-abierto").isEmpty())
+                assertEquals(1L, clientes.siguienteJustificante())
+            }
+        } finally {
+            room.close()
+        }
     }
 }

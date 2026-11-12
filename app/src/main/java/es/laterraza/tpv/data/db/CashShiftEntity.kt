@@ -63,7 +63,10 @@ data class CashShiftEntity(
     @ColumnInfo(name = "counted_cents")
     val countedCents: Long?,
 
-    /** `counted - (initial + cashSales + cashIn - cashOut)`. Negativo, faltó dinero. */
+    /**
+     * `counted - (initial + cashSales + efectivo de los cobros de fiado + cashIn - cashOut)`. Negativo, faltó
+     * dinero. El efectivo de los cobros de fiado no tiene columna propia: entra en el esperado del arqueo.
+     */
     @ColumnInfo(name = "discrepancy_cents")
     val discrepancyCents: Long?,
 

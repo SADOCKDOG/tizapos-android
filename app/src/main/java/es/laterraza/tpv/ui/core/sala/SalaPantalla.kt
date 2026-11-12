@@ -6,6 +6,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -75,6 +77,8 @@ import es.laterraza.tpv.ui.core.caja.CierreCaja
 import es.laterraza.tpv.ui.core.caja.PasoCierre
 import es.laterraza.tpv.ui.core.caja.DialogoInformeX
 import es.laterraza.tpv.ui.core.caja.DialogoMovimiento
+import es.laterraza.tpv.ui.core.cuenta.DialogoSaldar
+import es.laterraza.tpv.ui.core.cuenta.SaldarViewModel
 import es.laterraza.tpv.ui.core.minutosDesde
 import kotlinx.coroutines.flow.StateFlow
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
@@ -82,7 +86,7 @@ import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 /**
  * La Sala de la tablet. Arriba, el nombre de [operador] con **Cambiar de persona** y **Fichar**; lo que
  * [permisos] no le deja hacer no se le ofrece (Gestión, Informe X, Cerrar caja) y lo que pide el PIN del encargado
- * lo pide.
+ * lo pide. **Cobrar fiado** ([saldar]) sirve a cualquiera que pueda cobrar: se elige el cliente y se salda su deuda.
  */
 @Composable
 fun SalaPantalla(
@@ -100,6 +104,7 @@ fun SalaPantalla(
     alCambiarPersona: () -> Unit,
     alFichar: () -> Unit,
     alSalir: () -> Unit,
+    saldar: SaldarViewModel? = null,
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
     val emisor by vm.emisor.collectAsStateWithLifecycle()
@@ -109,6 +114,7 @@ fun SalaPantalla(
     MostrarMensaje(vm, avisos)
     MostrarMensaje(impresion, avisos)
     MostrarMensaje(caja, avisos)
+    saldar?.let { MostrarMensaje(it, avisos) }
 
     val zonaElegida by vm.zonaElegida.collectAsStateWithLifecycle()
     var pidiendoComensales by remember { mutableStateOf<Mesa?>(null) }
@@ -131,6 +137,7 @@ fun SalaPantalla(
             ChipsImpresoras(impresion)
             AccionBarra("Caja") { mostrandoCaja = true }
             if (permisos.ofrece(Permiso.CAJON_SIN_COBRO)) AccionBarra("Abrir cajón") { pidiendoCajon = true }
+            if (saldar != null && permisos.ofrece(Permiso.COBRAR)) AccionBarra("Cobrar fiado", onClick = saldar::abrirEnSala)
             AccionBarra("Tickets", onClick = alTickets)
             if (gestion) AccionBarra("Gestión", onClick = alGestion)
             MenuOperador(operador.nombre, alCambiarPersona, alFichar)
@@ -242,6 +249,7 @@ fun SalaPantalla(
             alCancelar = vm::descartarPeticionCaja,
         )
     }
+    saldar?.let { DialogoSaldar(it, caja) }
     if (pidiendoMovimiento) {
         DialogoMovimiento(
             errorPin = errorPinCaja,
@@ -425,7 +433,7 @@ internal fun DialogoComensales(mesa: String, alElegir: (Int?) -> Unit, alCancela
         onDismissRequest = alCancelar,
         title = { Text("Mesa $mesa: ¿cuántos comensales?") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (fila in listOf(1..4, 5..8)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (n in fila) {

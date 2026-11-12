@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
@@ -126,6 +127,73 @@ class RegistroViewModelTest {
         val cajones = vm.lineas.value.filter { it.que == "Cajón abierto" }
         assertEquals(listOf("Otro · Cambiar el rollo", "Dar cambio"), cajones.map { it.sobre })
         assertEquals(listOf("Encargado", "Encargado"), cajones.map { it.quien })
+    }
+
+    @Test
+    fun `el pago de un fiado enseña el justificante, el importe y la forma, y su reimpresión el justificante`() = runTest {
+        e.configurarCaja()
+        e.abrirTurno(Cents.ZERO, null)
+        val paco = e.nuevoCliente("Paco")
+        e.clientes.insertarMovimiento(
+            es.laterraza.tpv.domain.cuenta.MovimientoFiado(
+                "alta", paco.id, es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado.ALTA, Cents.of(10), null, e.reloj.ts, "emp-encargado",
+            ),
+        )
+        e.reloj.ts += 60_000
+        e.saldarCliente(paco.id, Cents.of(4), es.laterraza.tpv.domain.venta.MetodoPago.TARJETA_MANUAL, null)
+        e.reloj.ts += 60_000
+        e.saldarCliente(paco.id, Cents.of(1), es.laterraza.tpv.domain.venta.MetodoPago.EFECTIVO, Cents.of(1))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val pagos = vm.lineas.value.filter { it.que == "Pago del fiado" }
+        assertEquals(listOf("Paco · P-000002", "Paco · P-000001"), pagos.map { it.sobre })
+        assertEquals(listOf("1,00 € · Efectivo", "4,00 € · Tarjeta (manual)"), pagos.map { it.despues })
+
+        e.trabajos.flujo.value = e.trabajos.flujo.value.map { it.impreso("imp-caja", e.reloj.ts) }
+        e.reloj.ts += 60_000
+        e.reimprimirJustificante(paco.id, 1L)
+        vm.recargar()
+        val reimpreso = vm.lineas.value.first()
+        assertEquals("Justificante reimpreso", reimpreso.que)
+        assertEquals("Paco · P-000001", reimpreso.sobre)
+    }
+
+    @Test
+    fun `los eventos de un cliente guardan solo su id y enseñan el nombre actual de la ficha, también tras anonimizar`() = runTest {
+        e.abrirTurno(Cents.ZERO, null)
+        val paco = e.nuevoCliente("Paco", "El del coche")
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        val venta = e.cobrarACuenta(c.id, c.version, paco.id).venta
+        e.saldarCliente(paco.id, venta.total, es.laterraza.tpv.domain.venta.MetodoPago.TARJETA_MANUAL, null)
+        e.sesion.abrir()
+        e.renombrarCliente(paco.id, "Francisco", null)
+        e.bajaCliente(paco.id)
+        e.recuperarCliente(paco.id)
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        fun sobre(que: String) = vm.lineas.value.single { it.que == que }.sobre
+        assertEquals("Francisco", sobre("Cliente dado de alta"))
+        assertEquals("Francisco", sobre("Cliente renombrado"))
+        assertEquals("Francisco", sobre("Cliente dado de baja"))
+        assertEquals("Francisco", sobre("Cliente recuperado"))
+        assertEquals("${venta.ticket} · Francisco", sobre("Cobro a cuenta"))
+        assertEquals("Francisco · P-000001", sobre("Pago del fiado"))
+
+        e.anonimizarCliente(paco.id)
+        vm.recargar()
+        assertEquals("Cliente 0001", sobre("Cliente anonimizado"))
+        assertEquals("Cliente 0001", sobre("Cliente dado de alta"))
+        assertEquals("${venta.ticket} · Cliente 0001", sobre("Cobro a cuenta"))
+        assertEquals("Cliente 0001 · P-000001", sobre("Pago del fiado"))
+        // Ninguna línea enseña ya el nombre ni el apodo de antes.
+        vm.lineas.value.forEach { l ->
+            listOfNotNull(l.sobre, l.antes, l.despues).forEach { t ->
+                listOf("Paco", "Francisco", "El del coche").forEach { n -> assertEquals(false, t.contains(n)) }
+            }
+        }
     }
 
     @Test
@@ -524,5 +592,28 @@ class RegistroViewModelTest {
         assertEquals(listOf("Entrada fichada", "Salida fichada", "Entrada fichada"), l.map { it.que })
         assertEquals(listOf("Paco", "Paco", "Paco"), l.map { it.sobre })
         assertEquals(listOf(null, "Hora de la tablet dudosa", "Salida del 08/10 sin fichar"), l.map { it.despues })
+    }
+
+    @Test
+    fun `fichajes exportados enseña el formato, las fechas y el fichero`() = runTest {
+        e.auditoria.registrar(
+            EventoAuditoria("ev-1", e.reloj.ts, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.FICHAJES_EXPORTADOS,
+                TipoEntidad.TRAMO, "*", null,
+                mapOf("formato" to "CSV", "desde" to "2026-11-01", "hasta" to "2026-11-30", "empleadoId" to "*", "nombre" to "Todos",
+                    "fichero" to "fichajes_2026-11.csv")),
+        )
+        e.auditoria.registrar(
+            EventoAuditoria("ev-2", e.reloj.ts + 1, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.FICHAJES_EXPORTADOS,
+                TipoEntidad.TRAMO, "emp-paco", null,
+                mapOf("formato" to "Papel", "desde" to "2026-11-08", "hasta" to "2026-11-08", "empleadoId" to "emp-paco", "nombre" to "Paco")),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(listOf("Fichajes exportados", "Fichajes exportados"), l.map { it.que })
+        assertEquals("Paco", l[0].sobre)
+        assertEquals("Papel · 08/11", l[0].despues)
+        assertEquals("Todos", l[1].sobre)
+        assertEquals("CSV · 01/11–30/11 · fichajes_2026-11.csv", l[1].despues)
     }
 }

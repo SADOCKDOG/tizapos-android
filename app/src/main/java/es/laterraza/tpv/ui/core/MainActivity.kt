@@ -70,6 +70,7 @@ import es.laterraza.tpv.application.pantalla.CasosCuenta
 import es.laterraza.tpv.ui.core.cuenta.CobroACuentaViewModel
 import es.laterraza.tpv.ui.core.cuenta.CuentaPantalla
 import es.laterraza.tpv.ui.core.cuenta.CuentaViewModel
+import es.laterraza.tpv.ui.core.cuenta.SaldarViewModel
 import es.laterraza.tpv.ui.core.gestion.CajaGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.VentasCamareroViewModel
 import es.laterraza.tpv.ui.core.gestion.FichajesViewModel
@@ -277,7 +278,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val caja = remember { vistaModelo { CajaViewModel(casos.caja) } }
-        val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar) } }
+        val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar, casos.cobrarConTarjetaManual) } }
         val aCuenta = remember { vistaModelo { CobroACuentaViewModel(casos.consultarClientes, casos.cobrarACuenta) } }
         val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores, casos.trabajos, casos.reimprimir) } }
         val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir, casos.sinImprimir, casos.reimprimirFallido, casos.turnos, casos.reimprimirCierre) } }
@@ -303,6 +304,8 @@ class MainActivity : ComponentActivity() {
         val ventasCamarero = remember { vistaModelo { VentasCamareroViewModel(casos.gestion) } }
         val fichajes = remember { vistaModelo { FichajesViewModel(casos.gestion) } }
         val clientes = remember { vistaModelo { ClientesViewModel(casos.gestion) } }
+        // El diálogo de saldar es el mismo en la Sala («Cobrar fiado») y en Gestión › Clientes.
+        val saldar = remember { vistaModelo { SaldarViewModel(casos.gestion.cuentasCliente, casos.gestion.saldarCliente) } }
         val acceso = remember {
             vistaModelo {
                 AccesoViewModel(
@@ -363,6 +366,7 @@ class MainActivity : ComponentActivity() {
                     // Todo está ya en la base: cerrar es como salir con «Atrás», sin forzar la detención. La sesión
                     // de la tablet se cierra antes: el servicio sigue vivo y al volver hay que decir quién eres.
                     alSalir = { acceso.cerrarApp(::finishAndRemoveTask) },
+                    saldar = saldar,
                 )
                 Destino.Tickets -> TicketsPantalla(
                     tickets,
@@ -370,7 +374,7 @@ class MainActivity : ComponentActivity() {
                     alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
                     reimprimirCierres = permisos.ofrece(Permiso.REIMPRIMIR_Z),
                 )
-                is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, clientes, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
+                is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, clientes, saldar, caja, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
                 is Destino.Cuenta -> CuentaPantalla(
                     vm = cuenta,
                     impresion = impresion,

@@ -227,8 +227,9 @@ card_payment_attempts   Intentos de cobro con tarjeta
   segundo cobro mientras otro está sin resolver. Ver
   [ADR 0003](adr/0003-cobro-con-tarjeta.md).
 - **`TARJETA_MANUAL`:** el cobro hecho directamente en el datáfono cuando falla la
-  integración. Lleva el número de operación en `provider_tx_id` y se revisa en el
-  cierre.
+  integración. Hasta la fase 6 es la única tarjeta que ofrece la app y se cobra así
+  siempre. Se revisa en el cierre, comparándolo
+  con el del terminal.
 
 ### Dividir la cuenta
 
@@ -402,9 +403,11 @@ La base pasa a `version = 10` con `MIGRACION_9_10`, que no borra nada y se prueb
 
 ```
 employees         + valid_from (TEXT, ISO yyyy-MM-dd) · valid_to (TEXT, nulo = indefinido)
-                  Las filas anteriores quedan con valid_from = día de la migración y
-                  valid_to nulo, de modo que los empleados ya existentes quedan
-                  indefinidos desde el día de la instalación.
+                  Las filas anteriores quedan con valid_from = jornada de negocio en curso
+                  al migrar (el día anterior si se instala antes de la hora de inicio de
+                  la jornada) y valid_to nulo, de modo que los empleados ya existentes
+                  quedan indefinidos. valid_from = '' (la columna es TEXT NOT NULL
+                  DEFAULT '') significa «sin fecha de inicio».
 
 work_periods      Tramos de trabajo, como versiones
   id · employee_id FK → employees · business_date (jornada de negocio, ISO)
@@ -461,16 +464,89 @@ account_movements   Los movimientos de la cuenta de cliente
   no editando uno antiguo. Las claves foráneas son `NO ACTION`.
 - **Cobrar «a cuenta»** crea la venta con `MetodoPago.A_CUENTA` y el movimiento
   **ALTA** vinculado a ella, en la misma transacción que cierra la cuenta de
-  mesa; **saldar** crea una venta normal (efectivo o tarjeta) y el movimiento
-  **PAGO** vinculado a ella. Las ventas anteriores no se tocan.
+  mesa. **Saldar ya no crea una venta** (corregido en el esquema 12, ver
+  [Correcciones de la fase 4](#correcciones-de-la-fase-4-versión-12-de-la-base)): es un
+  **PAGO** sin venta, con su forma de pago, su turno y su número de justificante.
+  Las ventas de liquidación y sus pagos de antes (solo en la caja de pruebas) se
+  quedan como están, sin turno ni forma, y no entran en ningún X ni Z nuevo.
 - **En el Z:** «A cuenta» sale en «Por forma de pago» con su importe, como ya lo
   hace `ResumenCaja`. **No tiene columna en la foto del cierre**: no suma en
-  efectivo ni en tarjeta del recuento. Las ventas de liquidación sí suman en su
-  método (efectivo o tarjeta) del turno en que se cobra.
-- **Registro:** el alta del cliente (`CLIENTE_DADO_DE_ALTA`, con nombre y apodo),
-  cada cobro «a cuenta» (`COBRO_A_CUENTA`, con ticket, cuenta y cliente) y cada
-  pago del saldo (`PAGO_FIADO`, con ticket, importe y método), con el actor y,
-  si hubo autorización del encargado, quién autorizó.
+  efectivo ni en tarjeta del recuento.
+- **Registro:** el alta del cliente (`CLIENTE_DADO_DE_ALTA`), cada cobro «a
+  cuenta» (`COBRO_A_CUENTA`, con ticket, cuenta y cliente) y cada pago del saldo
+  (`PAGO_FIADO`), con el actor y, si hubo autorización del encargado, quién
+  autorizó. Desde el esquema 12 solo llevan el **id** del cliente, no el nombre.
+
+## Correcciones de la fase 4 (versión 12 de la base)
+
+Añadido el 2026-11-11 ([especificación](superpowers/specs/2026-11-11-fase4-correcciones-design.md)).
+La base pasa a `version = 12` con `MIGRACION_11_12`, que **no borra nada**: solo cinco
+`ALTER TABLE ... ADD COLUMN`, que dejan las columnas a NULL en lo que ya había, y dos
+`CREATE INDEX`. Se prueba en `MigracionTest` sobre una base con fiado y su esquema
+exportado es `app/schemas/.../12.json`. La fase 5 (inventario, rama `feat/inventario`)
+pasa a la versión 13 al rehacerse sobre esta.
+
+```
+account_movements   + payment_method (TEXT, nulo) · shift_id (TEXT, nulo)
+                    + receipt_number (INTEGER, nulo)
+                    índice por shift_id · índice ÚNICO por receipt_number
+
+sales               + client_id (TEXT, nulo): el id del cliente de una venta «a cuenta»
+
+print_jobs          + extra_text (TEXT, nulo): texto que el original dejó fijado
+                    para las copias
+
+settings            clave nueva last_payment_receipt: el último número de justificante
+```
+
+- **Pagos de fiado.** Un `PAGO` nuevo lleva `payment_method` (`EFECTIVO` o
+  `TARJETA_MANUAL`; nunca `A_CUENTA` ni `TARJETA`), `shift_id` (el turno abierto de
+  hoy, sin clave foránea: lo garantiza el caso de uso, que escribe siempre un turno
+  real) y `receipt_number` (`P-000001` se guarda como 1). `sale_id` queda nulo. Los
+  `ALTA` y los `PAGO` anteriores tienen las tres columnas nulas, y se siguen leyendo.
+- **El contador de justificantes** es el ajuste `last_payment_receipt` de `settings`,
+  como la serie T. Se pide **dentro de la misma transacción que el pago**: el
+  número queda reservado y, si la transacción falla, vuelve a quedar libre. Calcula
+  `max(contador, MAX(receipt_number) del libro) + 1` y el índice único impide que se
+  repita. Sin ajuste y sin pagos, el primero es el 1. Una pantalla que liste o
+  restaure todos los ajustes tiene que dejar fuera esta clave.
+- **El saldo sigue sin guardarse**: se calcula de los movimientos **sin depender del
+  orden** por hora (suma de altas menos pagos). Si el total sale negativo, el estado
+  es **«por revisar»** y no se lanza ninguna excepción: no se puede fiar ni saldar a
+  ese cliente. Los movimientos se leen por `ts` y, si coinciden, por `rowid`.
+- **Cliente en la venta.** `sales.client_id` guarda el id del cliente de las ventas
+  «a cuenta». El nombre ya no se guarda en ninguna venta ni en el Registro.
+- **Texto extra del trabajo de impresión.** `print_jobs.extra_text` guarda lo que el
+  original dejó fijado para que la **copia salga igual**: el nombre del cliente del
+  ticket «a cuenta» («A cuenta: NOMBRE») y, en un justificante, todos sus datos
+  (número, cliente, importe, forma, saldo pendiente, quién cobró y el emisor vigente)
+  en JSON. Por eso anonimizar a un cliente **no limpia esos trabajos**: las copias ya
+  impresas o encoladas conservan el nombre. Si algún día hay que borrarlo también de
+  ahí, habrá que decidir qué pone la copia.
+- **Tipo de trabajo nuevo:** `JUSTIFICANTE`, al final del enum (se guarda por
+  nombre); sale por la impresora de caja.
+- **Forma de pago.** `MetodoPago.TARJETA_MANUAL` es la que ofrece la app; `TARJETA` no
+  se ofrece en ninguna pantalla hasta la fase 6.
+- **En el X y el Z** (sin cambio de esquema en `cash_shifts`): el bloque «Cobros de
+  fiado» sale de los `PAGO` del turno (por `shift_id`) y solo aparece si hay cobros;
+  el efectivo de fiado suma al esperado (también el guardado en `expected_cents`) y no
+  tiene columna propia en la foto del cierre. «Tarjeta (manual)» sale en su línea de
+  «Por forma de pago», fuera del esperado. `ResumenCaja` gana campos con valor por
+  defecto, así que los Z guardados antes se leen y se reimprimen igual.
+- **Eventos nuevos del Registro** (los tipos se guardan por nombre): `COBRO_TARJETA_MANUAL`
+  («Cobro con tarjeta (manual)»), `CLIENTE_BAJA`, `CLIENTE_RECUPERADO`,
+  `CLIENTE_RENOMBRADO`, `CLIENTE_ANONIMIZADO` y `JUSTIFICANTE_REIMPRESO`.
+  `PAGO_FIADO` ahora guarda el justificante, el movimiento, el turno, el importe, la
+  forma y, con efectivo, lo entregado y el cambio. Los eventos de cliente guardan solo
+  el id; el Registro enseña el nombre **actual** de la ficha.
+- **Anonimizar** (`CLIENTE_ANONIMIZADO`) cambia el nombre a «Cliente NNNN», borra el apodo
+  y exige saldo 0. Es la **única escritura sobre `audit_events`**: quita las claves
+  `nombre` y `apodo` del payload de los eventos de alta antiguos de ese cliente (los
+  eventos siguen existiendo; el id, la fecha, el autor y el tipo no cambian), y el
+  evento guarda cuántos limpió. Confirmada por el usuario el 2026-11-11 para poder
+  atender un borrado de datos. La marca de «ya anonimizada» es ese evento.
+- **Fichaje (sin cambio de esquema):** `FICHAJES_EXPORTADOS` guarda el formato, las
+  fechas y el fichero de cada exportación.
 
 ## Decisiones estructurales
 

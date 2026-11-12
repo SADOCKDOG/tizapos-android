@@ -8,7 +8,9 @@ import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.runBlocking
@@ -27,7 +29,7 @@ class CobroViewModelTest {
     val main = ReglaMain()
 
     private val e = Escenario().also { runBlocking { it.abrirCaja() } }
-    private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
+    private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual) }
 
     /** I1 con dos cañas y un secreto en ración, enviada: 21,00 €. */
     private suspend fun lista(enviar: Boolean = true): String {
@@ -154,7 +156,7 @@ class CobroViewModelTest {
     /** Un escenario sin caja y con la misma cuenta de 21,00 € lista para cobrar. */
     private class SinCaja {
         val e = Escenario()
-        val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
+        val vm by lazy { CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual) }
 
         suspend fun lista(): String {
             var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
@@ -239,7 +241,7 @@ class CobroViewModelTest {
             it.almacenPin.pin = "4321"
             runBlocking { it.abrirCaja(); it.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "0") }
         }
-        val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
+        val vm by lazy { CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual) }
 
         suspend fun lista() {
             var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
@@ -304,5 +306,45 @@ class CobroViewModelTest {
         s.vm.abrir(otra.id)
         assertFalse(s.vm.pidePin.value)
         assertNull(s.vm.errorPin.value)
+    }
+
+    // --- Tarjeta (manual) ---
+
+    @Test
+    fun `cobrar con tarjeta manual no usa lo entregado y deja una venta de tarjeta manual`() = runTest {
+        val id = lista()
+        var cobrado: String? = null
+        assertTrue(vm.estado.value.puedeCobrarSinEntregado)
+        vm.cobrarConTarjeta { cobrado = it }
+        assertNotNull(cobrado)
+        val venta = e.ventas.ventas.getValue(cobrado!!)
+        assertEquals(MetodoPago.TARJETA_MANUAL, venta.pago.metodo)
+        assertEquals(EstadoCuenta.COBRADA, e.cuenta(id).estado)
+        assertTrue(e.trabajos.flujo.value.none { it.tipo == TipoTrabajo.CAJON })
+    }
+
+    @Test
+    fun `la tarjeta manual sin caja pide abrirla y al abrirla se repite con tarjeta, no con efectivo`() = runTest {
+        val s = SinCaja()
+        s.lista()
+        s.vm.cobrarConTarjeta { }
+        assertTrue(s.vm.estado.value.pideCaja)
+        s.e.abrirTurno(Cents.ZERO, null)
+        var cobrado: String? = null
+        s.vm.cobrarTrasAbrirCaja { cobrado = it }
+        assertEquals(MetodoPago.TARJETA_MANUAL, s.e.ventas.ventas.getValue(cobrado!!).pago.metodo)
+    }
+
+    @Test
+    fun `la tarjeta manual de un camarero sin permiso pide el PIN y con él cobra con tarjeta`() = runTest {
+        val s = CamareroSinPermiso()
+        s.lista()
+        var cobrado: String? = null
+        s.vm.cobrarConTarjeta { cobrado = it }
+        assertNull(cobrado)
+        assertTrue(s.vm.pidePin.value)
+        s.vm.cobrarConPin("4321") { cobrado = it }
+        assertFalse(s.vm.pidePin.value)
+        assertEquals(MetodoPago.TARJETA_MANUAL, s.e.ventas.ventas.getValue(cobrado!!).pago.metodo)
     }
 }

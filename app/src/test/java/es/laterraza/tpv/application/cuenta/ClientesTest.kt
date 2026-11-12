@@ -6,8 +6,10 @@ import es.laterraza.tpv.application.FakeCuentasCliente
 import es.laterraza.tpv.application.QuienCambiable
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.application.comoEncargado
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.caja.ErrorCaja
+import es.laterraza.tpv.domain.cuenta.EstadoSaldo
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -37,11 +39,14 @@ class ClientesTest {
             it.almacenPin.pin = "1234"
             if (conCaja) runBlocking { it.abrirCaja() }
         }
-        val fichas = FakeCuentasCliente()
-        val alta = AltaCliente(e.tx, fichas, e.auditoria, e.reloj, e.ids, quien)
+        val fichas = FakeCuentasCliente().also { e.tx.participan(it) }
+        private val altaCaso = AltaCliente(e.tx, fichas, e.sesion, e.auditoria, e.reloj, e.ids)
+
+        /** El alta es de Gestión: como el encargado. */
+        suspend fun alta(nombre: String, apodo: String? = null) = e.comoEncargado { altaCaso(nombre, apodo) }
         val consultar = ConsultarClientes(fichas)
         val cobrarACuenta = CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria)
-        val saldar = SaldarCliente(e.tx, fichas, e.ventas, e.emisores, e.trabajos, e.impresoras, e.ajustes, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria)
+        val saldar = SaldarCliente(e.tx, fichas, e.trabajos, e.impresoras, e.ajustes, e.emisores, e.empleados, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria)
 
         /** Una cuenta de mesa con una caña enviada (total 1,50 €). */
         suspend fun mesaEnviada(): Cuenta {
@@ -70,8 +75,9 @@ class ClientesTest {
         assertTrue(cliente.activa)
         val ev = m.e.auditoria.eventos.filter { it.tipo == TipoEvento.CLIENTE_DADO_DE_ALTA }.single()
         assertEquals(cliente.id, ev.entidadId)
-        assertEquals("Paco", ev.datos["nombre"])
-        assertEquals("El del coche", ev.datos["apodo"])
+        // El Registro guarda solo el id: el nombre vive en la ficha (spec §5).
+        assertNull(ev.datos["nombre"])
+        assertNull(ev.datos["apodo"])
     }
 
     @Test
@@ -146,57 +152,29 @@ class ClientesTest {
         assertEquals(venta.id, mov.ventaId)
         val trabajos = m.e.trabajos.flujo.value.filter { it.origenId == venta.id }
         assertEquals(listOf(TipoTrabajo.TICKET), trabajos.map { it.tipo })
-        assertEquals(Cents.of(1, 50), m.consultar.listar().single().saldo)
+        // La venta guarda el id del cliente; el nombre de la ficha va en el trabajo del ticket, para las copias.
+        assertEquals(cliente.id, venta.clienteId)
+        assertEquals(cliente.id, m.e.ventas.venta(venta.id)!!.clienteId)
+        assertEquals("Paco", trabajos.single().textoExtra)
+        assertEquals(EstadoSaldo.Correcto(Cents.of(1, 50)), m.consultar.listar().single().saldo)
         val ev = m.e.auditoria.eventos.filter { it.tipo == TipoEvento.COBRO_A_CUENTA }.single()
         assertEquals(venta.ticket, ev.datos["ticket"])
         assertEquals(cliente.id, ev.datos["clienteId"])
     }
 
     @Test
-    fun `saldar más que el saldo se rechaza`() = runTest {
+    fun `a un cliente con el saldo por revisar no se le fía`() = runTest {
         val m = Mundo()
-        val cliente = m.conDeuda()
-        esperaError<ErrorCuenta.TransicionInvalida> {
-            m.saldar(cliente.id, Cents.of(2), MetodoPago.EFECTIVO, entregado = Cents.of(2))
-        }
-        assertEquals(1, m.e.ventas.ventas.size)
+        val cliente = m.alta("Paco")
+        m.fichas.insertarMovimiento(
+            MovimientoFiado("pago-raro", cliente.id, TipoMovimientoFiado.PAGO, Cents.of(1), null, Ejemplos.T0, "emp-encargado"),
+        )
+        val c = m.mesaEnviada()
+        val err = esperaError<ErrorCuenta.TransicionInvalida> { m.cobrarACuenta(c.id, c.version, cliente.id) }
+        assertEquals("Saldo por revisar: a «Paco» no se le puede fiar hasta que el encargado lo revise", err.message)
+        assertTrue(m.e.ventas.ventas.isEmpty())
         assertEquals(1, m.fichas.guardados.size)
-        assertEquals(Cents.of(1, 50), m.consultar.listar().single().saldo)
-    }
-
-    @Test
-    fun `saldar parte del saldo deja el resto pendiente y abre el cajón`() = runTest {
-        val m = Mundo()
-        m.e.configurarCaja()
-        val cliente = m.conDeuda()
-        val venta = m.saldar(cliente.id, Cents.of(0, 50), MetodoPago.EFECTIVO, entregado = Cents.of(1)).venta
-        assertEquals(MetodoPago.EFECTIVO, venta.pago.metodo)
-        assertEquals(Cents.of(0, 50), venta.pago.importe)
-        assertEquals(Cents.of(0, 50), venta.total)
-        assertEquals(Cents.of(0, 50), venta.pago.cambio)
-        assertEquals(Cents.of(1), m.consultar.listar().single().saldo)
-        val pago = m.fichas.guardados.last { it.tipo == TipoMovimientoFiado.PAGO }
-        assertEquals(venta.id, pago.ventaId)
-        assertEquals(Cents.of(0, 50), pago.importe)
-        val trabajos = m.e.trabajos.flujo.value.filter { it.origenId == venta.id }
-        assertEquals(listOf(TipoTrabajo.CAJON, TipoTrabajo.TICKET), trabajos.map { it.tipo })
-        val ev = m.e.auditoria.eventos.filter { it.tipo == TipoEvento.PAGO_FIADO }.single()
-        assertEquals("EFECTIVO", ev.datos["metodo"])
-    }
-
-    @Test
-    fun `saldar todo con tarjeta deja el saldo a cero y no abre el cajón`() = runTest {
-        val m = Mundo()
-        m.e.configurarCaja()
-        val cliente = m.conDeuda()
-        val venta = m.saldar(cliente.id, Cents.of(1, 50), MetodoPago.TARJETA).venta
-        assertEquals(MetodoPago.TARJETA, venta.pago.metodo)
-        assertNull(venta.pago.entregado)
-        assertEquals(Cents.ZERO, m.consultar.listar().single().saldo)
-        val trabajos = m.e.trabajos.flujo.value.filter { it.origenId == venta.id }
-        assertEquals(listOf(TipoTrabajo.TICKET), trabajos.map { it.tipo })
-        val ev = m.e.auditoria.eventos.filter { it.tipo == TipoEvento.PAGO_FIADO }.single()
-        assertEquals("TARJETA", ev.datos["metodo"])
+        assertEquals(EstadoCuenta.ABIERTA, m.e.cuenta(c.id).estado)
     }
 
     @Test
@@ -207,9 +185,9 @@ class ClientesTest {
             m.saldar(cliente.id, Cents.of(0, 50), MetodoPago.EFECTIVO, entregado = Cents.of(1))
         }
         esperaError<ErrorCuenta.TransicionInvalida> {
-            m.saldar(cliente.id, Cents.ZERO, MetodoPago.TARJETA)
+            m.saldar(cliente.id, Cents.ZERO, MetodoPago.TARJETA_MANUAL, null)
         }
-        assertTrue(m.e.ventas.ventas.isEmpty())
+        assertTrue(m.fichas.guardados.isEmpty())
     }
 
     @Test
@@ -240,7 +218,7 @@ class ClientesTest {
         m.fichas.darDeBaja(ana.id)
         val lista = m.consultar.listar()
         assertEquals(listOf(paco.id), lista.map { it.cliente.id })
-        assertEquals(Cents.ZERO, lista.single().saldo)
+        assertEquals(EstadoSaldo.Correcto(Cents.ZERO), lista.single().saldo)
         assertEquals(listOf(paco.id), m.consultar().first().map { it.cliente.id })
     }
 

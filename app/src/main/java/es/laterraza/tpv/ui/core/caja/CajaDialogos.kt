@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -148,7 +150,7 @@ fun DialogoAbrirCaja(
         onDismissRequest = alCancelar,
         title = { Text("Abrir caja") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     if (fondoFijo != null) {
                         "Escribe lo que hay en la caja y por qué no coincide con ${fondoFijo.format()}."
@@ -215,7 +217,7 @@ fun DialogoMovimiento(
         onDismissRequest = alCancelar,
         title = { Text("Movimiento de caja") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (t in TipoMovimiento.entries) {
                         val etiqueta = if (t == TipoMovimiento.ENTRADA) "Entrada" else "Salida"
@@ -320,7 +322,7 @@ fun DialogoAbrirCajon(
             if (cajaCerrada) {
                 Text("La caja está cerrada: ábrela para abrir el cajón")
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (m in MotivoCajon.entries) {
                         Row(
                             Modifier.fillMaxWidth().selectable(selected = motivo == m, role = Role.RadioButton, onClick = { motivo = m }),

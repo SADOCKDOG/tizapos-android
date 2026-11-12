@@ -123,4 +123,10 @@ data class SaleEntity(
 
     /** Versión del emisor vigente al cobrar (`issuer_versions.id`); NULL en las ventas anteriores a la versión 5. */
     @ColumnInfo(name = "issuer_id") val issuerId: String? = null,
+
+    /**
+     * Ficha del cliente (`client_accounts.id`) en una venta «a cuenta»; NULL en el resto y en las ventas anteriores
+     * a la versión 12. Solo el id: el nombre vive en la ficha y en el papel.
+     */
+    @ColumnInfo(name = "client_id") val clientId: String? = null,
 )

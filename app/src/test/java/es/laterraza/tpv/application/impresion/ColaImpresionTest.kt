@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.impresion
 
+import es.laterraza.tpv.application.nuevoCliente
 import kotlinx.coroutines.runBlocking
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Ajuste
@@ -55,6 +56,11 @@ import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
 import es.laterraza.tpv.domain.impresion.maquetaTicket
+import es.laterraza.tpv.domain.impresion.DatosJustificante
+import es.laterraza.tpv.domain.impresion.maquetaJustificante
+import es.laterraza.tpv.domain.cuenta.MovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.CompletableDeferred
@@ -229,7 +235,7 @@ class ColaImpresionTest {
         cat: CatalogRepository = catalogo,
         turnos: TurnosRepository = e.turnos,
     ) = ColaImpresion(
-        tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, e.empleados, codificador, p, salud,
+        tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, e.empleados, e.clientes, codificador, p, salud,
         RelojVirtual(testScheduler), madrid, tramos = e.tramos, jornada = e.jornada,
     )
 
@@ -687,6 +693,9 @@ class ColaImpresionTest {
         assertEquals(antes, doc)
         assertEquals(antes.lineas(48), doc.lineas(48))
         assertFalse(doc.lineas(48).any { it.contains("Por camarero") })
+        assertFalse(doc.lineas(48).any { it.contains("Cobros de fiado") })
+        assertEquals(emptyList<LineaResumen>(), resumen.cobrosFiado)
+        assertEquals(Cents(750), resumen.arqueo.esperado)
         assertTrue(doc.lineas(48).any { it.startsWith("Apertura") && it.endsWith("emp-sin-ficha") })
         assertTrue(doc.lineas(48).any { it.startsWith("Cierre") && it.endsWith("Encargado") })
     }
@@ -769,7 +778,7 @@ class ColaImpresionTest {
         runCurrent()
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
         assertEquals(caja.id, trabajos.trabajo("pj-1").impresoEnId)
-        val resumen = calcularResumen(turno, Ejemplos.T0, e.turnos, e.ventas, e.cuentas, catalogo, e.auditoria)
+        val resumen = calcularResumen(turno, Ejemplos.T0, e.turnos, e.ventas, e.cuentas, catalogo, e.auditoria, e.clientes)
         assertEquals(1, resumen.numeroTickets)
         val doc = codificador.documentos.last()
         assertEquals(maquetaResumen(resumen, null, Ejemplos.EMISOR, madrid, 48, false, nombres()), doc)
@@ -959,6 +968,98 @@ class ColaImpresionTest {
         assertEquals(Documento(listOf(Bloque.Cajon)), codificador.documentos.last())
         assertEquals(1, puerto.envios.size)
         assertTrue(trabajos.comandasImpresas.isEmpty())
+    }
+
+    private val datosJustificante = DatosJustificante(
+        numero = 7, ts = Ejemplos.T0, cliente = "Paco", importe = Cents.of(20), forma = MetodoPago.EFECTIVO,
+        entregado = Cents.of(50), saldoPendiente = Cents.of(5), cobradoPor = "Encargado", emisorId = Ejemplos.EMISOR.id,
+    )
+
+    private suspend fun encolarJustificante(id: String, copia: Boolean = false, texto: String? = datosJustificante.comoTexto()) =
+        trabajos.insertar(
+            listOf(TrabajoImpresion.deCaja(id, TipoTrabajo.JUSTIFICANTE, "mov-pago", Ejemplos.T0, Ejemplos.ACTOR.empleadoId, copia, texto)),
+        )
+
+    @Test
+    fun `un justificante sale por la caja con los datos guardados en el trabajo y el emisor de entonces`() = runTest {
+        conImpresoras(caja, cocina)
+        e.emisores.insertar(Ejemplos.EMISOR)
+        val nuevo = Ejemplos.EMISOR.copy(id = "emisor-2", nombreComercial = "Otro Bar", ts = Ejemplos.T0 + 1)
+        e.emisores.insertar(nuevo)
+        arrancar()
+        encolarJustificante("pj-1")
+        encolarJustificante("pj-2", copia = true)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(caja.id, trabajos.trabajo("pj-1").impresoEnId)
+        val docs = codificador.documentos.takeLast(2)
+        assertEquals(maquetaJustificante(datosJustificante, Ejemplos.EMISOR, madrid, 48), docs[0])
+        assertEquals(maquetaJustificante(datosJustificante, Ejemplos.EMISOR, madrid, 48, copia = true), docs[1])
+        assertTrue(docs[0].lineas(48).contains(fila("Número", "P-000007", 48)))
+        assertTrue(docs[1].lineas(48).first().trim() == "COPIA")
+    }
+
+    @Test
+    fun `un justificante sin datos legibles queda fallido`() = runTest {
+        conImpresoras(caja, cocina)
+        arrancar()
+        encolarJustificante("pj-1", texto = null)
+        encolarJustificante("pj-2", texto = "{roto")
+        runCurrent()
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-1").estado)
+        assertEquals("No se encuentra el justificante", trabajos.trabajo("pj-1").ultimoError)
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pj-2").estado)
+        assertTrue(puerto.envios.isEmpty())
+    }
+
+    @Test
+    fun `el informe X lleva los cobros de fiado del turno`() = runTest {
+        conImpresoras(caja, cocina)
+        val turno = e.turnos.abierto()!!
+        val paco = e.nuevoCliente("Paco")
+        e.clientes.insertarMovimiento(
+            MovimientoFiado("alta", paco.id, TipoMovimientoFiado.ALTA, Cents.of(10), "v", Ejemplos.T0, "emp-encargado"),
+        )
+        e.saldarCliente(paco.id, Cents.of(4), MetodoPago.EFECTIVO, entregado = Cents.of(4))
+        arrancar()
+        encolarCaja("pj-x", TipoTrabajo.INFORME_X, turno.id)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-x").estado)
+        val t = codificador.documentos.last().lineas(48)
+        val bloque = t.indexOf("Cobros de fiado")
+        assertTrue(bloque >= 0)
+        assertEquals(fila("Efectivo", "1  4,00 €", 48), t[bloque + 1])
+    }
+
+    @Test
+    fun `el ticket a cuenta lleva el nombre de la ficha al cobrar y la copia sale igual tras renombrar o anonimizar`() = runTest {
+        conImpresoras(caja, cocina)
+        e.configurarCaja()
+        val paco = e.nuevoCliente("Paco")
+        val c = cuentaEnviada()
+        val venta = e.cobrarACuenta(c.id, c.version, paco.id).venta
+        // La venta leída de la base guarda el id, no el nombre.
+        assertEquals(paco.id, e.ventas.venta(venta.id)!!.clienteId)
+        arrancar(t = e.trabajos)
+        runCurrent()
+        val original = codificador.documentos.last().lineas(48)
+        assertTrue(original.contains("A cuenta: Paco"))
+
+        e.sesion.abrir()
+        e.renombrarCliente(paco.id, "Francisco", null)
+        e.reimprimir(venta.id)
+        runCurrent()
+        val copia = codificador.documentos.last().lineas(48)
+        assertEquals("COPIA", copia.first().trim())
+        assertEquals(original, copia.drop(2))
+
+        // Saldada la deuda, se anonimiza la ficha: la copia sigue saliendo con el nombre del original.
+        e.saldarCliente(paco.id, venta.total, MetodoPago.TARJETA_MANUAL, null)
+        e.anonimizarCliente(paco.id)
+        runCurrent()
+        e.reimprimir(venta.id)
+        runCurrent()
+        assertEquals(copia, codificador.documentos.last().lineas(48))
     }
 
     @Test
@@ -1451,11 +1552,12 @@ class ColaImpresionTest {
         assertEquals(caja.id, trabajos.trabajo("pj-1").impresoEnId)
         val doc = codificador.documentos.last()
         val t = textos(doc)
-        assertTrue(t.contains(fila("Periodo", "Paco", 48)))
+        assertTrue(t.contains(fila("Empleado", "Paco", 48)))
         assertTrue(t.contains("Paco"))
-        assertTrue(t.contains(fila("  20:00–02:00", "360 min", 48)))
-        assertTrue(t.contains(fila("  12:00–16:00", "240 min", 48)))
-        assertTrue(t.contains(fila("Total periodo", "600 min", 48)))
+        assertTrue(t.contains(fila("  20:00–02:00", "6 h", 48)))
+        assertTrue(t.contains(fila("  12:00–16:00", "4 h", 48)))
+        assertTrue(t.contains(fila("Total Paco", "10 h", 48)))
+        assertTrue(t.contains(fila("Total periodo", "10 h", 48)))
     }
 
     @Test
@@ -1469,7 +1571,7 @@ class ColaImpresionTest {
         runCurrent()
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
         val t = textos(codificador.documentos.last())
-        assertTrue(t.contains(fila("Periodo", "Todos", 48)))
+        assertTrue(t.contains(fila("Empleado", "Todos", 48)))
         val malo = trabajos.trabajo("pj-2")
         assertEquals(EstadoTrabajo.FALLIDO, malo.estado)
         assertEquals("No se encuentra el informe", malo.ultimoError)

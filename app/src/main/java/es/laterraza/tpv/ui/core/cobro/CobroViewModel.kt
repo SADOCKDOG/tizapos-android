@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.cobro
 
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.OrderRepository
+import es.laterraza.tpv.application.cuenta.CobrarConTarjetaManual
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
 import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -57,12 +58,16 @@ data class VistaCobro(
     val cambio: Cents? get() = entregado?.let { Pago.cambio(total, it) }
     val superaLimite: Boolean get() = Venta.superaLimite(total)
     val puedeCobrar: Boolean get() = cuenta?.estado?.viva == true && cambio != null && !cobrando
+
+    /** «A cuenta» y «Tarjeta (manual)» no piden entregado: basta con que la cuenta se pueda cobrar. */
+    val puedeCobrarSinEntregado: Boolean get() = cuenta?.estado?.viva == true && !cobrando
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CobroViewModel(
     cuentas: OrderRepository,
     private val cobrarEnEfectivo: CobrarEnEfectivo,
+    private val cobrarConTarjetaManual: CobrarConTarjetaManual,
 ) : VistaModeloBase() {
 
     private val cuentaId = MutableStateFlow<String?>(null)
@@ -98,6 +103,7 @@ class CobroViewModel(
         if (cuentaId.value == id) return
         texto.value = ""
         descartarPin()
+        formaPendiente = FormaCobro.EFECTIVO
         cuentaId.value = id
     }
 
@@ -123,7 +129,22 @@ class CobroViewModel(
      * Sin caja abierta no se cobra: se ofrece abrirla (`pideCaja`) y el cobro espera a [cobrarTrasAbrirCaja].
      * Si hace falta el PIN del encargado y no llega [pin], se pide (`pidePin`) sin gastar un intento.
      */
-    fun cobrar(pin: String? = null, alCobrar: (ventaId: String) -> Unit) = cobrarYa(alCobrar, puedePedirCaja = true, pin)
+    fun cobrar(pin: String? = null, alCobrar: (ventaId: String) -> Unit) {
+        formaPendiente = FormaCobro.EFECTIVO
+        cobrarYa(alCobrar, puedePedirCaja = true, pin)
+    }
+
+    /**
+     * Cobra con «Tarjeta (manual)»: la pantalla ya ha confirmado que se cobró en el terminal. No usa lo
+     * entregado. Mismas esperas que [cobrar]: la caja cerrada y el PIN del encargado.
+     */
+    fun cobrarConTarjeta(pin: String? = null, alCobrar: (ventaId: String) -> Unit) {
+        formaPendiente = FormaCobro.TARJETA_MANUAL
+        cobrarYa(alCobrar, puedePedirCaja = true, pin)
+    }
+
+    /** Repite con el PIN del encargado el cobro que lo pidió, sea efectivo o tarjeta. */
+    fun cobrarConPin(pin: String, alCobrar: (ventaId: String) -> Unit) = cobrarYa(alCobrar, puedePedirCaja = true, pin)
 
     /**
      * Repite el cobro una vez abierta la caja desde el diálogo. Si la caja sigue sin estar disponible
@@ -138,6 +159,11 @@ class CobroViewModel(
         pideCaja.value = false
     }
 
+    private enum class FormaCobro { EFECTIVO, TARJETA_MANUAL }
+
+    /** La forma de cobro en curso: la que se repite tras abrir la caja o escribir el PIN. */
+    private var formaPendiente = FormaCobro.EFECTIVO
+
     private fun cobrarYa(alCobrar: (ventaId: String) -> Unit, puedePedirCaja: Boolean, pin: String? = null) {
         val v = estado.value
         val c = v.cuenta ?: return
@@ -145,9 +171,12 @@ class CobroViewModel(
         cobrando.value = true
         lanzar {
             try {
-                val cobro = cobrarEnEfectivo(c.id, c.version, v.entregado ?: Cents.ZERO, pin)
+                val ventaId = when (formaPendiente) {
+                    FormaCobro.EFECTIVO -> cobrarEnEfectivo(c.id, c.version, v.entregado ?: Cents.ZERO, pin).venta.id
+                    FormaCobro.TARJETA_MANUAL -> cobrarConTarjetaManual(c.id, c.version, pin).id
+                }
                 descartarPin()
-                alCobrar(cobro.venta.id)
+                alCobrar(ventaId)
             } catch (e: ErrorCuenta.PinNecesario) {
                 _errorPin.value = null
                 _pidePin.value = true

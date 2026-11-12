@@ -75,14 +75,15 @@ No genera registro fiscal. Su validez está pendiente del asesor (decisión abie
 
 ```
 1. Se elige la cuenta (mesa o pedido de barra) y se pulsa COBRAR
-2. Se elige cómo: efectivo, tarjeta o mixto; opcionalmente, dividir la cuenta
+2. Se elige cómo: Efectivo, A cuenta o Tarjeta (manual); opcionalmente, dividir la cuenta
 3. Efectivo → importe recibido → cambio
-   Tarjeta → se guarda el intento → CardPaymentPort.charge() → resultado
+   Tarjeta (manual) → se cobra antes en el terminal y se confirma «¿Cobrado en el terminal?»
+   (la tarjeta integrada, con CardPaymentPort.charge(), llega en la fase 6)
 4. En una sola transacción de Room:
      · se insertan la venta, sus líneas y sus pagos
      · se cierra la cuenta (o la parte cobrada)
      · se escribe la fila en la outbox
-5. Se imprime el ticket y, si hay efectivo, se abre el cajón
+5. Se imprime el ticket y, si hay efectivo, se abre el cajón (la tarjeta manual no lo abre)
 6. La mesa queda libre
 ```
 
@@ -92,48 +93,74 @@ con la cuenta aún abierta, es un descuadre que alguien tiene que corregir a man
 ### Cobrar «a cuenta» (fiado)
 
 - En el cobro de la cuenta (mesa o barra), **A cuenta** es un método más junto a
-  efectivo, tarjeta y mixto. Antes de confirmar hay que **elegir el cliente** de la
-  lista de clientes activos de Gestión; si no hay ninguno, se avisa que hay que
-  darlo de alta en **Gestión › Clientes** y no se cobra.
+  Efectivo y Tarjeta (manual). Antes de confirmar hay que **elegir el cliente** de la
+  lista de clientes activos de Gestión, **solo con nombre y apodo: el camarero no ve
+  saldos**; uno con «Saldo por revisar» sale desactivado. Si no hay ninguno, se avisa
+  que hay que darlo de alta en **Gestión › Clientes** y no se cobra.
 - Al confirmar, en **una sola transacción**: se inserta la venta con el método
   «A cuenta» (con su número de la serie `T` y su fila en la outbox, como el resto),
   se cierra la cuenta de mesa, se crea el movimiento **ALTA** de la deuda del
-  cliente y se hace cola el ticket. Si algo falla, no queda venta sin cuenta
-  cerrada ni número gastado.
-- El ticket lleva la línea **«A cuenta»** con el nombre del cliente y **no** lleva
-  «Entregado» ni «Cambio». **No abre el cajón**.
+  cliente (la venta guarda el **id** del cliente) y se hace cola el ticket. Si algo
+  falla, no queda venta sin cuenta cerrada ni número gastado.
+- El ticket lleva la línea **«A cuenta: NOMBRE»** (el nombre de la ficha al cobrar,
+  guardado en el trabajo de impresión para que las copias salgan igual) y **no** lleva
+  «Entregado» ni «Cambio». **No abre el cajón**. En el Registro solo va el id.
 - Necesita **turno abierto** y el permiso **COBRAR** (con el PIN del encargado si
   el camarero no lo tiene, igual que en efectivo).
 - **Gestión › Clientes** (solo el encargado): alta con nombre y, opcionalmente, un
   apodo; baja lógica que no borra nada (un cliente de baja no puede recibir cobros
-  «a cuenta» nuevos, pero sí saldar su saldo y consultar su historial); la lista
-  con el saldo y el último movimiento de cada uno, y la ficha con el saldo y la
-  lista de movimientos (fecha, tipo, importe, venta vinculada y empleado).
-- **Saldar el saldo** desde la ficha del cliente: el importe que se salda (con
-  atajo **«Todo»**, parciales personalizados) y el método (**efectivo** o
-  **tarjeta**). La liquidación **genera una venta normal** (con su número, su
-  ticket y su registro fiscal) por el importe saldado y un movimiento **PAGO**
-  vinculado a ella; las ventas anteriores no se tocan. En efectivo pide el importe
-  entregado, calcula el cambio y abre el cajón; con tarjeta no pide nada.
-- Un pago **mayor que el saldo se rechaza** (no se regala ni genera saldo a
-  favor); un saldo **negativo no puede existir**. Al saldar todo, el saldo queda a
-  cero y el cliente deja de listar como deudor.
+  «a cuenta» nuevos, pero sí saldar su saldo y consultar su historial); recuperar,
+  cambiar el nombre y anonimizar; la lista con el saldo y el último movimiento de
+  cada uno, y la ficha con el saldo y la lista de movimientos (fecha, tipo, importe,
+  número de justificante y empleado). El alta, la baja, recuperar, renombrar y
+  anonimizar exigen al encargado y quedan en el Registro, solo con el id.
+- **Anonimizar** (ficha, con confirmación): exige **saldo 0**; el nombre pasa a
+  «Cliente NNNN» y el apodo se borra, y también se limpian el nombre y el apodo de las
+  altas antiguas del Registro. Es la **única escritura permitida sobre el Registro**,
+  confirmada por el usuario. Las copias ya impresas o encoladas conservan el nombre.
+- **«Saldo por revisar»:** si el libro de un cliente no cuadra (pagos mayores que las
+  deudas), la app no se cae: lo avisa y **no se le puede fiar ni saldar** hasta
+  revisarlo.
+- **Saldar el saldo** es un **cobro con justificante, no una venta**: se guarda un
+  movimiento **PAGO** en el libro del cliente con su **forma de pago** (**Efectivo** o
+  **Tarjeta (manual)**), el **turno** abierto de hoy, quién y cuándo, y un número de
+  **justificante `P-000001`**, propio y correlativo. **No crea venta**, no lleva IVA (se
+  facturó al fiar) y no entra en la serie T ni en la cola fiscal. Se hace desde
+  **Cobrar fiado** en la Sala (cualquiera que pueda cobrar; la lista no enseña saldos y,
+  al elegir cliente, se ve el suyo) y desde la ficha en Gestión › Clientes. Importe
+  con atajo **«Todo»** y parciales; con efectivo pide el entregado, calcula el cambio y
+  abre el cajón; con tarjeta manual no. Pide la caja abierta de hoy (ofrece abrirla).
+- El **justificante** sale en la impresora de caja («Justificante de pago (no es
+  factura)», con número, cliente, importe, forma, saldo pendiente y quién cobró). Se
+  **reimprime desde la ficha** como COPIA igual que el original.
+- Un pago **mayor que el saldo se rechaza** (no se regala ni genera saldo a favor); un
+  saldo **negativo no puede existir**. Al saldar todo, el saldo queda a cero y el
+  cliente deja de listar como deudor.
 - En el cierre, «A cuenta» **no suma** en efectivo ni en tarjeta; sale en el Z en
-  «Por forma de pago». Las ventas de liquidación sí suman en su método (efectivo
-  o tarjeta) del turno en que se cobra.
+  «Por forma de pago». Los **cobros de fiado** salen en su bloque **«Cobros de fiado»**
+  (solo si los hay), con número e importe por forma; su **efectivo suma al esperado**
+  del cajón y no suman en «Ventas» ni en el IVA.
 - Todo queda en el Registro: el alta del cliente, cada cobro «a cuenta» (con
-  ticket, cuenta y cliente) y cada pago del saldo.
+  ticket, cuenta y cliente) y cada pago del saldo (con su justificante). Solo van
+  ids: el nombre del cliente está en la ficha y en el papel.
 
-### Tarjeta
+### Tarjeta (manual)
 
-- Antes de llamar al datáfono se guarda el intento en `card_payment_attempts`.
-- **No se lanza otro cobro** mientras haya un intento sin resolver para esa cuenta.
-- Si el resultado es **desconocido**, se consulta su estado al proveedor antes de
-  hacer nada más.
-- Si la integración no funciona, se cobra en el datáfono a mano y se registra como
-  **tarjeta (manual)**.
+- Hasta la fase 6 el terminal de Comercia **no está integrado**: se cobra en el terminal
+  y después se apunta en el TPV con **Tarjeta (manual)** (`TARJETA_MANUAL`), en mesas,
+  barra y fiado. La «Tarjeta» sin «manual» **no se ofrece en ninguna pantalla** hasta la
+  fase 6.
+- **No abre el cajón** y no pide entregado ni cambio. El ticket dice «Pagado con
+  tarjeta».
+- Mismos permisos que cobrar (interruptor «Los camareros pueden cobrar» y PIN del
+  encargado si está apagado) y exige la **caja abierta de la jornada**. Queda en el
+  Registro como «Cobro con tarjeta (manual)».
+- En el X y el Z sale en su **propia línea** de «Por forma de pago», **fuera del
+  esperado** del cajón, y al cerrar se compara con el cierre del terminal.
 
-Ver [ADR 0003](adr/0003-cobro-con-tarjeta.md).
+La integración con el datáfono (intento guardado antes de llamar, sin lanzar otro cobro
+mientras haya uno sin resolver, consulta del estado si el resultado es desconocido) es
+de la fase 6. Ver [ADR 0003](adr/0003-cobro-con-tarjeta.md).
 
 ### Dividir la cuenta
 
@@ -234,7 +261,7 @@ Paso a paso en el [runbook](runbook.md#fichaje-entrar-salir-y-corregir).
 - **Vigencia de temporales** en la ficha (**Desde** por defecto hoy, **Hasta** vacío = indefinido), con alta rápida («Indefinido», «Solo hoy», «Fin de semana»). Fuera de ella no sale en listas, ni ficha, y pierde la sesión.
 - **Gestión › Fichajes** (solo el encargado): empleado y día o rango, tramos con duración y total del día, marcas «Corregido», «Añadido», «Anulado», historial al tocar un corregido.
 - **Corregir, anular y añadir** con motivo de lista fija («Olvidó fichar», «Fichó a otra hora», «Fichaje por error», «Otro» con nota obligatoria), sin solapes, sin horas futuras y salida posterior. Nada se borra: corrección es una versión nueva y la anterior queda sustituida.
-- **Exportar**: imprimir en la impresora de caja (por empleado y jornada, tramos, total del día y del periodo y marcas) y guardar CSV en Descargas (`fichajes_2026-11.csv` o `fichajes_2026-11-01_2026-11-30.csv`, `;`, UTF-8 con BOM). Cada exportación va al Registro.
+- **Exportar**: imprimir en la impresora de caja (por empleado y jornada, tramos, total del día, total por empleado y del periodo, y marcas, con las duraciones en horas y minutos) y guardar CSV en Descargas (`fichajes_2026-11.csv` o `fichajes_2026-11-01_2026-11-30.csv`, `;`, UTF-8 con BOM). Los botones se bloquean mientras trabajan. Cada exportación va al Registro con el formato, las fechas y el fichero.
 - Todo al Registro: fichar, corregir, anular, añadir, cambiar vigencia y exportar.
 
 ## Inventario
@@ -301,7 +328,8 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
   el cajón sin cobrar) y el tiempo sin uso de la tablet.
 - **Ventas por camarero**: tickets e importe por quien abrió la cuenta, por día o por rango.
 - **Clientes**: los clientes «a cuenta», con su saldo y sus movimientos; alta, baja
-  lógica y saldar el saldo (ver [Cobrar «a cuenta»](#cobrar--a-cuenta-fiado)).
+  lógica, recuperar, renombrar, anonimizar y saldar el saldo (ver
+  [Cobrar «a cuenta»](#cobrar--a-cuenta-fiado)).
 - Las pestañas de Gestión se desplazan hacia los lados cuando no caben en la pantalla.
 - Proveedor de cobro con tarjeta (Comercia, SumUp de pruebas o solo manual).
 - Estado de la nube y de la cola de sincronización.

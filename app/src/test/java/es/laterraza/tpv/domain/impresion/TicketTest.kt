@@ -115,6 +115,16 @@ class TicketTest {
     }
 
     @Test
+    fun `un cobro con tarjeta manual dice Pagado con tarjeta y no lleva entregado ni cambio`() = runTest {
+        val c = cuentaEnviada()
+        val venta = e.cobrarConTarjetaManual(c.id, c.version)
+        val t = maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48).lineas(48)
+        assertTrue(t.any { it.trim() == "Pagado con tarjeta" })
+        assertFalse(t.any { it.contains("Entregado") || it.contains("Cambio") })
+        assertCabe(t)
+    }
+
+    @Test
     fun `un nombre largo se corta para que quepa el importe`() {
         val f = fila("x".repeat(60), "1.234,00 €", 48)
         assertEquals(48, f.length)
@@ -167,9 +177,28 @@ class TicketTest {
             clienteNombre = "Pepe",
         )
         val t = maquetaTicket(venta, emisor, zona, 48).lineas(48)
-        assertTrue(t.contains(fila("A cuenta", "Pepe", 48)))
+        assertTrue(t.contains("A cuenta: Pepe"))
         assertFalse(t.any { it.contains("Entregado") })
         assertFalse(t.any { it.contains("Cambio") })
         assertCabe(t)
+    }
+
+    @Test
+    fun `un nombre largo en el ticket a cuenta se parte sin salirse del papel`() = runTest {
+        val venta = cobrarUnaCana().copy(
+            pago = Pago(MetodoPago.A_CUENTA, Cents(150), null, null),
+            clienteNombre = "Francisco Javier de la Santísima Trinidad",
+        )
+        val t = maquetaTicket(venta, emisor, zona, 32).lineas(32)
+        val i = t.indexOfFirst { it.startsWith("A cuenta: ") }
+        assertTrue(i >= 0)
+        assertEquals("A cuenta: Francisco Javier de la Santísima Trinidad", (t[i] + " " + t[i + 1]).trim())
+        assertCabe(t, 32)
+    }
+
+    @Test
+    fun `un ticket a cuenta sin nombre guardado dice solo A cuenta`() = runTest {
+        val venta = cobrarUnaCana().copy(pago = Pago(MetodoPago.A_CUENTA, Cents(150), null, null), clienteNombre = null)
+        assertTrue(maquetaTicket(venta, emisor, zona, 48).lineas(48).contains("A cuenta"))
     }
 }

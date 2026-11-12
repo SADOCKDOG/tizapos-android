@@ -1,7 +1,10 @@
 package es.laterraza.tpv.ui.core.cobro
 
 import android.app.Application
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -13,6 +16,11 @@ import es.laterraza.tpv.application.cuenta.CobrarACuenta
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.application.FakeCuentasCliente
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.CuentaCliente
+import es.laterraza.tpv.domain.cuenta.MovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
@@ -46,7 +54,7 @@ class CobroPantallaTest {
         it.almacenPin.pin = "4321"
         runBlocking { it.abrirCaja(); it.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "0") }
     }
-    private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar) }
+    private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual) }
     private val fichas = FakeCuentasCliente()
     private val aCuenta by lazy {
         CobroACuentaViewModel(
@@ -80,5 +88,61 @@ class CobroPantallaTest {
         compose.waitForIdle()
         assertTrue(cobrada != null)
         assertEquals(1, e.ventas.ventas.size)
+    }
+
+    @Test
+    fun `Tarjeta manual aparece junto a Efectivo y A cuenta, no pide entregado y confirma antes de cobrar`() {
+        pantalla()
+        compose.onNodeWithText("Cobrar").assertExists()
+        compose.onNodeWithText("A cuenta").assertExists()
+        compose.onNodeWithText("Tarjeta (manual)").assertExists()
+        // Sin teclear nada de entregado: se puede pulsar y pide confirmar.
+        compose.onNodeWithText("Tarjeta (manual)").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("¿Cobrado en el terminal de tarjeta?").assertExists()
+        assertNull(cobrada)
+        assertEquals(0, e.ventas.ventas.size)
+        // El camarero sin permiso: tras confirmar pide el PIN del encargado y con él cobra con tarjeta.
+        compose.onNodeWithText("Sí, cobrado").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("PIN del encargado").assertExists()
+        compose.onNodeWithText("PIN del encargado").performTextInput("4321")
+        compose.onNodeWithText("Cobrar con el PIN").performClick()
+        compose.waitForIdle()
+        assertTrue(cobrada != null)
+        assertEquals(MetodoPago.TARJETA_MANUAL, e.ventas.ventas.values.single().pago.metodo)
+    }
+
+    @Test
+    fun `A cuenta enseña solo los nombres de los clientes activos, sin saldos, y el saldo por revisar no se elige`() {
+        runBlocking {
+            fichas.insertar(CuentaCliente("c-paco", "Paco", apodo = "El del coche"), Ejemplos.T0, "emp-encargado")
+            fichas.insertar(CuentaCliente("c-ana", "Ana"), Ejemplos.T0, "emp-encargado")
+            fichas.insertar(CuentaCliente("c-luis", "Luis", activa = false), Ejemplos.T0, "emp-encargado")
+            fichas.insertarMovimiento(MovimientoFiado("m1", "c-paco", TipoMovimientoFiado.ALTA, Cents.of(12), null, Ejemplos.T0, "x"))
+            fichas.insertarMovimiento(MovimientoFiado("m2", "c-ana", TipoMovimientoFiado.PAGO, Cents.of(1), null, Ejemplos.T0, "x"))
+        }
+        pantalla()
+        compose.onNodeWithText("A cuenta").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Paco · «El del coche»").assertExists()
+        compose.onNodeWithText("Luis", substring = true).assertDoesNotExist()
+        // Ni el saldo de Paco ni la palabra «saldo» como importe.
+        compose.onAllNodesWithText("12,00", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("saldo ", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Ana · Saldo por revisar").assertIsNotEnabled()
+        compose.onNodeWithText("Ana · Saldo por revisar").performClick()
+        compose.onNodeWithText("Cobrar a cuenta").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `decir que no al terminal no cobra`() {
+        pantalla()
+        compose.onNodeWithText("Tarjeta (manual)").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("No").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("¿Cobrado en el terminal de tarjeta?").assertDoesNotExist()
+        assertEquals(0, e.ventas.ventas.size)
     }
 }

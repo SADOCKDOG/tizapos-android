@@ -339,4 +339,25 @@ class RepositoriosRoomTest {
         assertEquals(listOf(evento), auditoria.eventosDe(TipoEntidad.CUENTA, "cuenta-1"))
         assertEquals(emptyList<EventoAuditoria>(), auditoria.eventosDe(TipoEntidad.CUENTA, "otra"))
     }
+
+    @Test
+    fun `quitar datos personales solo borra esas claves de los eventos de esa entidad`() = runBlocking<Unit> {
+        val alta = EventoAuditoria(
+            id = "ev-alta", ts = Ejemplos.T0, empleadoId = "emp-encargado", dispositivoId = "core",
+            tipo = TipoEvento.CLIENTE_DADO_DE_ALTA, tipoEntidad = TipoEntidad.CLIENTE, entidadId = "c-paco",
+            motivo = null, datos = mapOf("nombre" to "Paco", "apodo" to "El del coche", "otro" to "x"),
+        )
+        val sinNombre = alta.copy(id = "ev-baja", tipo = TipoEvento.CLIENTE_BAJA, datos = emptyMap())
+        val deAna = alta.copy(id = "ev-ana", entidadId = "c-ana", datos = mapOf("nombre" to "Ana"))
+        listOf(alta, sinNombre, deAna).forEach { auditoria.registrar(it) }
+
+        assertEquals(1, auditoria.quitarDatosPersonales(TipoEntidad.CLIENTE, "c-paco", setOf("nombre", "apodo")))
+
+        assertEquals(
+            listOf(alta.copy(datos = mapOf("otro" to "x")), sinNombre),
+            auditoria.eventosDe(TipoEntidad.CLIENTE, "c-paco"),
+        )
+        assertEquals(listOf(deAna), auditoria.eventosDe(TipoEntidad.CLIENTE, "c-ana"))
+        assertEquals(0, auditoria.quitarDatosPersonales(TipoEntidad.CLIENTE, "c-paco", setOf("nombre", "apodo")))
+    }
 }

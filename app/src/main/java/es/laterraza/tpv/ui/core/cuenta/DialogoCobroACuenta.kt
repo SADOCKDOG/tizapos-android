@@ -3,6 +3,8 @@ package es.laterraza.tpv.ui.core.cuenta
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -18,12 +20,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.application.cuenta.SALDO_POR_REVISAR
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /**
  * Cobrar «a cuenta» (spec §4): se elige el cliente de la lista cerrada (sin
- * texto libre) y al confirmar cierra la cuenta con el método «A cuenta».
+ * texto libre ni saldos, solo nombre y apodo) y al confirmar cierra la cuenta
+ * con el método «A cuenta». Un cliente con el saldo por revisar sale desactivado
+ * con el aviso «Saldo por revisar».
  *
  * Sin clientes activos se avisa que hay que dar de alta uno en Gestión y no se
  * cobra. Un camarero sin permiso pone el PIN del encargado en el propio
@@ -41,6 +46,7 @@ fun DialogoCobroACuenta(
     val elegido by vm.clienteElegido.collectAsStateWithLifecycle()
     val cobrando by vm.cobrando.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
+    val errorClientes by vm.errorClientes.collectAsStateWithLifecycle()
     val pidePin by vm.pidePin.collectAsStateWithLifecycle()
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
     // El PIN no se guarda en el estado de la actividad.
@@ -51,25 +57,37 @@ fun DialogoCobroACuenta(
         onDismissRequest = alCancelar,
         title = { Text("¿Cobrar a cuenta?") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Elige el cliente: la deuda queda por el total de la cuenta.")
                 when (val lista = clientes) {
                     null -> Text("Cargando clientes…")
                     else -> {
-                        if (lista.isEmpty()) {
+                        val sinLeer = errorClientes
+                        if (sinLeer != null) {
+                            // La lista no se ha podido leer: no es lo mismo que no haber clientes.
+                            Text(sinLeer, color = MaterialTheme.colorScheme.error)
+                        } else if (lista.isEmpty()) {
                             Text(
                                 "Primero hay que dar de alta un cliente en Gestión",
                                 color = MaterialTheme.colorScheme.error,
                             )
                         } else {
                             lista.forEach { c ->
-                                val texto = "${c.cliente.nombre} · saldo ${c.saldo.format()}"
-                                if (c.cliente.id == elegido) {
-                                    Button(onClick = { vm.elegirCliente(c.cliente.id) }, modifier = Modifier.fillMaxWidth()) {
+                                val texto = buildString {
+                                    append(c.nombre)
+                                    c.apodo?.let { append(" · «$it»") }
+                                    if (c.porRevisar) append(" · $SALDO_POR_REVISAR")
+                                }
+                                if (c.id == elegido) {
+                                    Button(onClick = { vm.elegirCliente(c.id) }, modifier = Modifier.fillMaxWidth()) {
                                         Text(texto)
                                     }
                                 } else {
-                                    OutlinedButton(onClick = { vm.elegirCliente(c.cliente.id) }, modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { vm.elegirCliente(c.id) },
+                                        enabled = !c.porRevisar,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
                                         Text(texto)
                                     }
                                 }

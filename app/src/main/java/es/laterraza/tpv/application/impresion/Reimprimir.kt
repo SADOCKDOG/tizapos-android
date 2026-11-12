@@ -56,7 +56,15 @@ class Reimprimir @Inject constructor(
             if (fallido != null) {
                 trabajos.actualizar(fallido.reencolar(ts))
             } else {
-                trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId, esCopia = copia)))
+                // La copia lleva lo guardado con el original (el nombre del cliente «a cuenta»): sale igual.
+                val original = tickets.firstOrNull { !it.esCopia } ?: tickets.firstOrNull()
+                trabajos.insertar(
+                    listOf(
+                        TrabajoImpresion.deCaja(
+                            ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId, esCopia = copia, textoExtra = original?.textoExtra,
+                        ),
+                    ),
+                )
             }
             auditoria.registrar(
                 nuevoEvento(

@@ -128,9 +128,17 @@ interface AuditLog {
 
     /** Los últimos [limite] eventos, del más reciente al más antiguo. */
     suspend fun recientes(limite: Int): List<EventoAuditoria>
+
+    /**
+     * La **única** escritura sobre eventos ya guardados, para el derecho de supresión (RGPD): quita las [claves] de
+     * los datos de los eventos de la entidad ([tipoEntidad], [entidadId]). Cada evento sigue existiendo con su id,
+     * su fecha, su autor y su tipo; solo pierde esos datos personales. Se llama dentro de la transacción que
+     * anonimiza, y ese caso de uso deja su propio evento. Devuelve cuántos eventos ha cambiado.
+     */
+    suspend fun quitarDatosPersonales(tipoEntidad: String, entidadId: String, claves: Set<String>): Int
 }
 
-/** Evento de auditoría. Solo se añaden; nunca se cambian ni se borran. */
+/** Evento de auditoría. Solo se añaden; nunca se cambian ni se borran, salvo [AuditLog.quitarDatosPersonales]. */
 data class EventoAuditoria(
     val id: String,
     val ts: Long,
@@ -220,8 +228,14 @@ object TipoEvento {
     /** Un cobro que necesitó el PIN del encargado (interruptor «Los camareros pueden cobrar» apagado). */
     const val COBRO_AUTORIZADO = "CHARGE_AUTHORIZED"
     const val CLIENTE_DADO_DE_ALTA = "CLIENTE_DADO_DE_ALTA"
+    const val CLIENTE_BAJA = "CLIENTE_BAJA"
+    const val CLIENTE_RECUPERADO = "CLIENTE_RECUPERADO"
+    const val CLIENTE_RENOMBRADO = "CLIENTE_RENOMBRADO"
+    const val CLIENTE_ANONIMIZADO = "CLIENTE_ANONIMIZADO"
     const val COBRO_A_CUENTA = "COBRO_A_CUENTA"
+    const val COBRO_TARJETA_MANUAL = "COBRO_TARJETA_MANUAL"
     const val PAGO_FIADO = "PAGO_FIADO"
+    const val JUSTIFICANTE_REIMPRESO = "JUSTIFICANTE_REIMPRESO"
 }
 
 object TipoEntidad {
@@ -292,6 +306,9 @@ object Ajuste {
 
     /** Minutos sin uso tras los que la tablet cierra la sesión; valor ausente = 10. */
     const val MINUTOS_SESION_TABLET = "tablet_session_minutes"
+
+    /** Último número de justificante de pago de fiado dado (`P-000001`…); valor ausente = ninguno. No se edita a mano. */
+    const val ULTIMO_JUSTIFICANTE = "last_payment_receipt"
 }
 
 data class FamiliaGestion(val familia: Familia, val activa: Boolean)

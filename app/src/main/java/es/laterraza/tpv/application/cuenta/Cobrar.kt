@@ -18,11 +18,13 @@ import es.laterraza.tpv.application.impresion.impresoraDeCaja
 import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.Permiso
+import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
 import javax.inject.Inject
@@ -71,18 +73,10 @@ class CobrarEnEfectivo @Inject constructor(
 
     private suspend fun cobrar(actor: Actor, cuentaId: String, version: Long, entregado: Cents, autorizadoPor: String): Cobro {
         val turno = exigir()
-        val cuenta = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
-        cuenta.exigirVersion(version)
         val ts = reloj.ahora()
-        val ventaId = ids.nuevo()
-        // Las reglas primero (nada sin enviar, dinero suficiente); el número, al final.
-        val cobrada = cuenta.cobrar(ventaId, ts)
-        val pago = Pago.efectivo(cuenta.total(), entregado)
-        val numero = ventas.siguienteNumero(SERIE_TICKETS)
-        // El emisor vigente se lee dentro de la misma transacción: el ticket sale con el de este momento.
-        val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
-            .copy(emisorId = emisores.vigente()?.id, turnoId = turno.id)
-        ventas.registrar(venta)
+        val (cuenta, cobrada, venta) = cerrarConVenta(
+            cuentas, ventas, emisores, ids, actor, turno.id, cuentaId, version, ts,
+        ) { Pago.efectivo(it.total(), entregado) }
         // Primero el cajón y luego el ticket (la cola respeta el orden de inserción). Solo el cobro
         // abre el cajón: reintentos y reimpresiones no lo repiten. Si la caja dice que no tiene cajón, no se pide.
         val ticket = TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId)
@@ -102,4 +96,92 @@ class CobrarEnEfectivo @Inject constructor(
         }
         return Cobro(venta, venta.superaLimiteSimplificada)
     }
+}
+
+/**
+ * Cobro con «Tarjeta (manual)»: el camarero ya cobró en el terminal y lo anota con el comprobante en la mano.
+ * Como [CobrarEnEfectivo] (caja abierta, permiso `COBRAR` con el PIN del encargado si hace falta, una sola
+ * transacción), pero sin cajón, sin entregado ni cambio. Siempre deja su evento en el Registro.
+ */
+class CobrarConTarjetaManual @Inject constructor(
+    private val tx: Transaccion,
+    private val cuentas: OrderRepository,
+    private val ventas: SaleRepository,
+    private val emisores: EmisorRepository,
+    private val trabajos: PrintJobRepository,
+    private val exigir: ExigirTurno,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val quien: QuienOpera,
+    private val permiso: ExigirPermiso,
+    private val auditoria: AuditLog,
+) {
+    /**
+     * Cierra la cuenta entera con el pago [MetodoPago.TARJETA_MANUAL] en el turno abierto de hoy. La venta,
+     * el ticket en la cola, el cierre de la cuenta y el evento del Registro van en una sola transacción.
+     * El [pin] del encargado se comprueba antes, igual que en el efectivo.
+     */
+    suspend operator fun invoke(cuentaId: String, version: Long, pin: String? = null): Venta {
+        val actor = quien.actor()
+        exigir()
+        val autorizadoPor = permiso(actor, Permiso.COBRAR, pin)
+        return tx.ejecutar { cobrar(actor, cuentaId, version, autorizadoPor) }
+    }
+
+    private suspend fun cobrar(actor: Actor, cuentaId: String, version: Long, autorizadoPor: String): Venta {
+        val turno = exigir()
+        val ts = reloj.ahora()
+        val (cuenta, cobrada, venta) = cerrarConVenta(
+            cuentas, ventas, emisores, ids, actor, turno.id, cuentaId, version, ts,
+        ) { Pago(MetodoPago.TARJETA_MANUAL, it.total(), null, null) }
+        // Solo el ticket: la tarjeta no abre el cajón.
+        trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId)))
+        cuentas.actualizar(cobrada, version)
+        auditoria.registrar(
+            nuevoEvento(
+                ids, ts, actor, TipoEvento.COBRO_TARJETA_MANUAL, TipoEntidad.VENTA, venta.id,
+                buildMap {
+                    put("ticket", venta.ticket)
+                    put("cuentaId", cuenta.id)
+                    put("importe", venta.total.value.toString())
+                    if (autorizadoPor != actor.empleadoId) put("autorizadoPor", autorizadoPor)
+                },
+            ),
+        )
+        return venta
+    }
+}
+
+/** La cuenta, la cuenta ya cobrada (sin guardar) y la venta emitida. */
+private data class CuentaCobrada(val cuenta: Cuenta, val cobrada: Cuenta, val venta: Venta)
+
+/**
+ * Lo común de los cobros de caja: lee la cuenta, comprueba la versión, aplica las reglas del cobro, gasta el
+ * número de ticket y registra la venta (con el emisor vigente y el turno). Va dentro de la transacción del
+ * llamador, que guarda la cuenta cobrada y encola lo que toque.
+ */
+private suspend fun cerrarConVenta(
+    cuentas: OrderRepository,
+    ventas: SaleRepository,
+    emisores: EmisorRepository,
+    ids: IdGenerator,
+    actor: Actor,
+    turnoId: String,
+    cuentaId: String,
+    version: Long,
+    ts: Long,
+    pagoDe: (Cuenta) -> Pago,
+): CuentaCobrada {
+    val cuenta = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
+    cuenta.exigirVersion(version)
+    val ventaId = ids.nuevo()
+    // Las reglas primero (nada sin enviar, dinero suficiente); el número, al final.
+    val cobrada = cuenta.cobrar(ventaId, ts)
+    val pago = pagoDe(cuenta)
+    val numero = ventas.siguienteNumero(SERIE_TICKETS)
+    // El emisor vigente se lee dentro de la misma transacción: el ticket sale con el de este momento.
+    val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
+        .copy(emisorId = emisores.vigente()?.id, turnoId = turnoId)
+    ventas.registrar(venta)
+    return CuentaCobrada(cuenta, cobrada, venta)
 }

@@ -6,7 +6,9 @@ import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.domain.impresion.DatosJustificante
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.numeroJustificante
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.ruta
 import es.laterraza.tpv.domain.impresion.tituloCuenta
@@ -71,5 +73,7 @@ class ConsultarSinImprimir @Inject constructor(
         TipoTrabajo.INFORME_X -> "Informe X"
         TipoTrabajo.CIERRE -> "Cierre de caja"
         TipoTrabajo.FICHAJES -> "Fichajes"
+        TipoTrabajo.JUSTIFICANTE -> DatosJustificante.leer(t.textoExtra)
+            ?.let { "Justificante ${numeroJustificante(it.numero)}" + if (t.esCopia) " (copia)" else "" } ?: "Justificante"
     }
 }

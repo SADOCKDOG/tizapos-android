@@ -35,6 +35,17 @@ class RoomAuditLog @Inject constructor(db: PosDatabase) : AuditLog {
 
     override suspend fun recientes(limite: Int): List<EventoAuditoria> = dao.recent(limite).map { it.aEvento() }
 
+    override suspend fun quitarDatosPersonales(tipoEntidad: String, entidadId: String, claves: Set<String>): Int {
+        var cambiados = 0
+        dao.eventsOf(tipoEntidad, entidadId).forEach { fila ->
+            val antes = Json.decodeFromString(datos, fila.payloadJson)
+            if (antes.keys.none { it in claves }) return@forEach
+            dao.replacePayload(fila.id, Json.encodeToString(datos, antes - claves))
+            cambiados++
+        }
+        return cambiados
+    }
+
     private fun AuditEventEntity.aEvento() = EventoAuditoria(
         id = id,
         ts = ts,

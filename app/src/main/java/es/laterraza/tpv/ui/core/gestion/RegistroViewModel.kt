@@ -105,8 +105,14 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.EMPLEADO_VIGENCIA -> "Vigencia cambiada"
     TipoEvento.FICHAJES_EXPORTADOS -> "Fichajes exportados"
     TipoEvento.CLIENTE_DADO_DE_ALTA -> "Cliente dado de alta"
+    TipoEvento.CLIENTE_BAJA -> "Cliente dado de baja"
+    TipoEvento.CLIENTE_RECUPERADO -> "Cliente recuperado"
+    TipoEvento.CLIENTE_RENOMBRADO -> "Cliente renombrado"
+    TipoEvento.CLIENTE_ANONIMIZADO -> "Cliente anonimizado"
     TipoEvento.COBRO_A_CUENTA -> "Cobro a cuenta"
+    TipoEvento.COBRO_TARJETA_MANUAL -> "Cobro con tarjeta (manual)"
     TipoEvento.PAGO_FIADO -> "Pago del fiado"
+    TipoEvento.JUSTIFICANTE_REIMPRESO -> "Justificante reimpreso"
     else -> tipo
 }
 
@@ -155,12 +161,17 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         )
         val nombresEmpleado = casos.empleados.todos().associate { it.id to it.nombre }
         val nombresDispositivo = casos.dispositivos.observar().first().associate { it.id to it.nombre }
-        _lineas.value = casos.auditoria.recientes(200).map { ev -> linea(ev, franjas, platos, nombres, nombresEmpleado, nombresDispositivo) }
+        // El Registro guarda el id del cliente; el nombre es el de la ficha ahora («Cliente 0001» si se anonimizó).
+        val nombresCliente = casos.cuentasCliente.todos().associate { it.id to it.nombre }
+        _lineas.value = casos.auditoria.recientes(200).map { ev ->
+            linea(ev, franjas, platos, nombres, nombresEmpleado, nombresDispositivo, nombresCliente)
+        }
     }
 
     private fun linea(ev: EventoAuditoria, franjas: Map<String, String>, platos: Map<String, String>, nombres: NombresCarta,
         nombresEmpleado: Map<String, String>,
         nombresDispositivo: Map<String, String>,
+        nombresCliente: Map<String, String>,
     ): LineaRegistro {
         val empleado = when (ev.empleadoId) {
             ENCARGADO_ID -> "Encargado"
@@ -246,6 +257,17 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 val motivo = ev.motivo?.let { m -> MotivoCorreccion.entries.firstOrNull { it.name == m }?.texto ?: m }
                 sobre = listOfNotNull(d["nombre"], motivo, d["nota"]).joinToString(" · ").ifEmpty { null }
             }
+            // Qué se entregó: el formato, las fechas y, si fue CSV, el fichero que quedó en Descargas.
+            TipoEvento.FICHAJES_EXPORTADOS -> {
+                val desde = d["desde"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val hasta = d["hasta"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val fechas = when {
+                    desde == null || hasta == null -> null
+                    desde == hasta -> desde.format(DIA_MES)
+                    else -> "${desde.format(DIA_MES)}–${hasta.format(DIA_MES)}"
+                }
+                despues = listOfNotNull(d["formato"], fechas, d["fichero"]).joinToString(" · ").ifEmpty { null }
+            }
             TipoEvento.FICHAJE_ENTRADA, TipoEvento.FICHAJE_SALIDA -> {
                 val pendiente = d["salidaPendiente"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                 despues = listOfNotNull(
@@ -256,22 +278,30 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO -> {
                 d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }
             }
-            // El alta ya trae el nombre en «sobre»; los cobros, el ticket y el importe.
-            TipoEvento.COBRO_A_CUENTA -> {
-                sobre = d["ticket"]
+            // La ficha, por su nombre de ahora: el evento solo guarda el id (las altas antiguas aún traen el nombre).
+            TipoEvento.CLIENTE_DADO_DE_ALTA, TipoEvento.CLIENTE_BAJA, TipoEvento.CLIENTE_RECUPERADO,
+            TipoEvento.CLIENTE_RENOMBRADO, TipoEvento.CLIENTE_ANONIMIZADO -> sobre = nombresCliente[ev.entidadId] ?: d["nombre"] ?: ev.entidadId
+            // Los cobros, el ticket y el importe; «a cuenta», también a quién.
+            TipoEvento.COBRO_A_CUENTA, TipoEvento.COBRO_TARJETA_MANUAL -> {
+                sobre = listOfNotNull(d["ticket"], d["clienteId"]?.let { nombresCliente[it] ?: it }).joinToString(" · ").ifEmpty { null }
                 despues = euros(d["importe"])
             }
+            // Los pagos de ahora llevan su justificante; los de antes, el ticket de la venta de liquidación.
             TipoEvento.PAGO_FIADO -> {
-                sobre = d["ticket"]
+                val clienteId = if (ev.tipoEntidad == TipoEntidad.CLIENTE) ev.entidadId else d["clienteId"]
+                sobre = listOfNotNull(clienteId?.let { nombresCliente[it] ?: it }, d["justificante"] ?: d["ticket"]).joinToString(" · ").ifEmpty { null }
                 despues = listOfNotNull(
                     euros(d["importe"]),
                     when (d["metodo"]) {
                         "EFECTIVO" -> "Efectivo"
                         "TARJETA" -> "Tarjeta"
+                        "TARJETA_MANUAL" -> "Tarjeta (manual)"
                         else -> null
                     },
                 ).joinToString(" · ").ifEmpty { null }
             }
+            TipoEvento.JUSTIFICANTE_REIMPRESO ->
+                sobre = listOfNotNull(nombresCliente[ev.entidadId] ?: ev.entidadId, d["justificante"]).joinToString(" · ")
         }
         return LineaRegistro(hora(ev.ts), quien, queEs(ev.tipo), sobre, antes, despues)
     }

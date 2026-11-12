@@ -42,4 +42,6 @@ data class PrintJobEntity(
     @ColumnInfo(name = "created_ts") val createdTs: Long,
     @ColumnInfo(name = "printed_ts") val printedTs: Long?,
     @ColumnInfo(name = "created_by_employee_id") val createdByEmployeeId: String,
+    /** Versión 12: texto fijado al crear el original (el nombre del cliente de un ticket «a cuenta»); NULL en el resto. */
+    @ColumnInfo(name = "extra_text") val extraText: String? = null,
 )

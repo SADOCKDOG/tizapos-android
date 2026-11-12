@@ -162,6 +162,31 @@ class CierreTest {
     }
 
     @Test
+    fun `el bloque Cobros de fiado va en el X y en el Z, con el número y el importe por forma de pago`() {
+        val r = resumen().copy(
+            cobrosFiado = listOf(LineaResumen("Efectivo", 2, Cents.of(15)), LineaResumen("Tarjeta (manual)", 1, Cents.of(7))),
+        )
+        for (c in listOf(cierre(), null)) {
+            val t = lineas(r, c)
+            val fiado = t.indexOf("Cobros de fiado")
+            assertTrue(fiado > t.indexOf("Por zona"))
+            assertTrue(fiado < t.indexOf("Invitaciones"))
+            assertEquals(fila("Efectivo", "2  15,00 €", 48), t[fiado + 1])
+            assertEquals(fila("Tarjeta (manual)", "1  7,00 €", 48), t[fiado + 2])
+        }
+    }
+
+    @Test
+    fun `sin cobros de fiado no hay bloque, y un Z de antes se reimprime igual`() {
+        assertFalse(lineas(resumen(), cierre()).any { it.contains("Cobros de fiado") })
+        assertFalse(lineas(resumen(), null).any { it.contains("Cobros de fiado") })
+        // Un Z guardado antes de esta entrega, leído de su JSON, sale igual que el resumen sin el bloque.
+        val json = kotlinx.serialization.json.Json.encodeToString(ResumenCaja.serializer(), resumen())
+        val leido = kotlinx.serialization.json.Json.decodeFromString(ResumenCaja.serializer(), json)
+        assertEquals(lineas(resumen(), cierre(), copia = true), lineas(leido, cierre(), copia = true))
+    }
+
+    @Test
     fun `sobran y faltan con su motivo y nota`() {
         val sobran = lineas(resumen(), cierre(Cents.of(232, 50), MotivoDescuadre.ERROR_AL_CONTAR))
         assertTrue(sobran.contains(fila("Sobran", "2,00 €", 48)))
