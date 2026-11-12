@@ -6,6 +6,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -431,7 +433,7 @@ internal fun DialogoComensales(mesa: String, alElegir: (Int?) -> Unit, alCancela
         onDismissRequest = alCancelar,
         title = { Text("Mesa $mesa: ¿cuántos comensales?") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (fila in listOf(1..4, 5..8)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (n in fila) {

@@ -119,7 +119,7 @@ private fun FichaFranja(f: Franja, errores: Map<String, String>, vm: CalendarioV
         onDismissRequest = vm::pedirCerrarFicha,
         title = { Text(if (f.id.isEmpty()) "Nueva franja" else f.nombre) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(f.nombre, { vm.cambiarFicha(f.copy(nombre = it)) }, label = { Text("Nombre") },
                     isError = "nombre" in errores, supportingText = errores["nombre"]?.let { { Text(it) } }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = if (f.fueraDeServicio) ImeAction.Done else ImeAction.Next),

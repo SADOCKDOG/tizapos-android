@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -24,6 +28,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.domain.carta.ErrorCampo
 
+/** Espacio final desplazable para que el último control suba por encima de un teclado flotante. */
+private val ESPACIO_TECLADO_FLOTANTE = 360.dp
+
 /** Crear el PIN (dos veces) o pedirlo. [ocupado]: se está verificando; el botón espera. */
 @Composable
 fun PinPantalla(
@@ -36,10 +43,12 @@ fun PinPantalla(
     // Al cambiar de paso (crear a pedir) los campos empiezan vacíos; si no, se conservan.
     var pin by remember(crear) { mutableStateOf("") }
     var repetido by remember(crear) { mutableStateOf("") }
+    // Arriba y desplazable, con espacio al final: un teclado flotante no cambia los insets (no sirve imePadding)
+    // y puede tapar el campo y el botón; así se pueden subir por encima de él.
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top),
     ) {
         Text(
             if (crear) "Crea el PIN del encargado (de 4 a 6 cifras)" else "PIN del encargado",
@@ -61,6 +70,7 @@ fun PinPantalla(
         Button(enabled = !ocupado, onClick = aceptar) {
             Text(if (ocupado) "Comprobando…" else if (crear) "Crear PIN" else "Entrar")
         }
+        Spacer(Modifier.height(ESPACIO_TECLADO_FLOTANTE))
     }
 }
 

@@ -2,6 +2,8 @@ package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -102,7 +104,7 @@ private fun FichaImpresoraDialogo(f: FichaImpresora, vm: ImpresorasGestionViewMo
         onDismissRequest = vm::cerrarFicha,
         title = { Text(if (f.id == null) "Impresora nueva" else "Editar impresora") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Campo("Nombre", b.nombre, f.errores.de("nombre"), Modifier.fillMaxWidth()) { vm.cambiar(b.copy(nombre = it)) }
                 Campo("IP", b.host, f.errores.de("host"), Modifier.fillMaxWidth(), KeyboardType.Uri) { vm.cambiar(b.copy(host = it)) }
                 Campo("Puerto", b.puerto, f.errores.de("puerto"), Modifier.fillMaxWidth(), KeyboardType.Number) { vm.cambiar(b.copy(puerto = it)) }

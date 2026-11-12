@@ -1,6 +1,8 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,7 +64,7 @@ fun PermisosPantalla(vm: GestionViewModel) {
             onDismissRequest = { vm.limpiarErroresPin(); cambiando = false },
             title = { Text("Cambiar PIN") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         Triple("PIN actual", actual) { s: String -> actual = s },
                         Triple("PIN nuevo", nuevo) { s: String -> nuevo = s },

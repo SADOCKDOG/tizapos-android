@@ -5,11 +5,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -168,7 +171,8 @@ private fun Entregado(
     alTarjeta: () -> Unit,
     alACuenta: () -> Unit,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Desplazable, con espacio al final: un teclado flotante no cambia los insets y puede tapar los botones.
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = v.texto,
             onValueChange = vm::teclear,
@@ -217,5 +221,9 @@ private fun Entregado(
             enabled = v.puedeCobrarSinEntregado,
             modifier = Modifier.fillMaxWidth().height(56.dp),
         ) { Text("A cuenta", style = MaterialTheme.typography.titleMedium) }
+        Spacer(Modifier.height(ESPACIO_TECLADO_FLOTANTE))
     }
 }
+
+/** Espacio al final de la columna desplazable para que el último botón suba por encima de un teclado flotante. */
+private val ESPACIO_TECLADO_FLOTANTE = 300.dp
