@@ -47,6 +47,11 @@ import es.laterraza.tpv.application.cuenta.CobrarACuenta
 import es.laterraza.tpv.application.cuenta.RenombrarCliente
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
+import es.laterraza.tpv.application.inventario.ProductoConExistencias
+import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.RecuperarCliente
 import es.laterraza.tpv.application.cuenta.SaldarCliente
@@ -131,15 +136,16 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Fakes en memoria. Los que participan en el fiado y el cobro (ventas, cuentas,
-// libro de clientes y trabajos de impresión) se deshacen como en Room si falla la
-// transacción; los demás, no. La atomicidad de verdad se prueba contra Room en
-// RepositoriosRoomTest y RoomCuentasClienteRepositoryTest.
+// Fakes en memoria. Los que participan en el fiado, el cobro y el inventario (ventas,
+// cuentas, libro de clientes, trabajos de impresión y stock) se deshacen como en Room
+// si falla la transacción; los demás, no. La atomicidad de verdad se prueba contra Room
+// en RepositoriosRoomTest y RoomCuentasClienteRepositoryTest.
 
 /** Un fake que sabe hacerse una foto de su estado: devuelve cómo volver a ella. */
 fun interface Deshacible {
@@ -495,6 +501,61 @@ class FakeCuentasCliente : CuentasClienteRepository, Deshacible {
     fun darDeBaja(id: String) {
         fichas.value = fichas.value.map { if (it.id == id) it.copy(activa = false) else it }
     }
+}
+
+/** Productos de stock y su libro en memoria, el mismo contrato que Room (ver `RoomStockRepositoryTest`). */
+class FakeStock : StockRepository, Deshacible {
+    private val productos = MutableStateFlow<List<ProductoStock>>(emptyList())
+    private val libro = MutableStateFlow<List<MovimientoStock>>(emptyList())
+
+    override fun instantanea(): () -> Unit {
+        val p = productos.value
+        val l = libro.value
+        return {
+            productos.value = p
+            libro.value = l
+        }
+    }
+
+    /** Los movimientos guardados, en el orden en que se insertaron. */
+    val guardados: List<MovimientoStock> get() = libro.value
+
+    override suspend fun insertar(p: ProductoStock) {
+        check(productos.value.none { it.id == p.id }) { "Producto repetido: ${p.id}" }
+        productos.value = productos.value + p
+    }
+
+    /** Como Room: nombre, coste, mínimo y activo; la unidad y el alta se quedan. */
+    override suspend fun actualizar(p: ProductoStock) {
+        productos.value = productos.value.map {
+            if (it.id == p.id) it.copy(nombre = p.nombre, coste = p.coste, minimo = p.minimo, activo = p.activo) else it
+        }
+    }
+
+    override suspend fun producto(id: String) = productos.value.firstOrNull { it.id == id }
+
+    override suspend fun todos() = productos.value.sortedBy { it.nombre }
+
+    override suspend fun insertarMovimiento(m: MovimientoStock) {
+        check(productos.value.any { it.id == m.productoId }) { "Producto inexistente: ${m.productoId}" }
+        check(libro.value.none { it.id == m.id }) { "Movimiento repetido: ${m.id}" }
+        libro.value = libro.value + m
+    }
+
+    /** Del más reciente al más antiguo; con la misma hora, el último guardado primero. */
+    override suspend fun movimientos(productoId: String) =
+        libro.value.withIndex().filter { it.value.productoId == productoId }
+            .sortedWith(compareByDescending<IndexedValue<MovimientoStock>> { it.value.ts }.thenByDescending { it.index })
+            .map { it.value }
+
+    override suspend fun existencias(productoId: String) = sumaDe(libro.value, productoId)
+
+    override fun observar() = combine(productos, libro) { ps, ms ->
+        ps.sortedBy { it.nombre }.map { ProductoConExistencias(it, sumaDe(ms, it.id)) }
+    }
+
+    private fun sumaDe(ms: List<MovimientoStock>, productoId: String) =
+        Milesimas(ms.filter { it.productoId == productoId }.sumOf { it.cantidad.value })
 }
 
 class FakeTrabajos : PrintJobRepository, Deshacible {
@@ -906,10 +967,11 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val clientes = FakeCuentasCliente()
     val jornada = JornadaDeNegocio(ajustes, reloj, zona)
     val trabajos = FakeTrabajos()
+    val stock = FakeStock()
 
     init {
-        // Como en Room: si falla la transacción, ventas, cuentas, libro de clientes y trabajos vuelven atrás.
-        tx.participan(ventas, cuentas, clientes, trabajos)
+        // Como en Room: si falla la transacción, ventas, cuentas, libro de clientes, trabajos y stock vuelven atrás.
+        tx.participan(ventas, cuentas, clientes, trabajos, stock)
     }
 
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))

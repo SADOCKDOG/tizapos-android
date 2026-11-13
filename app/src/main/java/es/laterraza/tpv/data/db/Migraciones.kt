@@ -312,3 +312,26 @@ val MIGRACION_11_12 = object : Migration(11, 12) {
         db.execSQL("ALTER TABLE `print_jobs` ADD COLUMN `extra_text` TEXT")
     }
 }
+
+/**
+ * Inventario (fase 5, entrega 1): los productos de stock y su libro de movimientos, las dos vacías. No borra nada:
+ * clientes, pagos, ventas y fichajes quedan como estaban. Cada CREATE y los índices son copia del `createSql` de
+ * `schemas/.../13.json`.
+ */
+val MIGRACION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `stock_products` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `unit` TEXT NOT NULL, " +
+                "`cost_cents` INTEGER NOT NULL, `min_milli` INTEGER, `is_active` INTEGER NOT NULL, `created_ts` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `stock_movements` (`id` TEXT NOT NULL, `product_id` TEXT NOT NULL, `ts` INTEGER NOT NULL, " +
+                "`business_date` TEXT NOT NULL, `kind` TEXT NOT NULL, `qty_milli` INTEGER NOT NULL, `unit_cost_cents` INTEGER, " +
+                "`reason` TEXT, `note` TEXT, `by_id` TEXT NOT NULL, PRIMARY KEY(`id`), " +
+                "FOREIGN KEY(`product_id`) REFERENCES `stock_products`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movements_product_id` ON `stock_movements` (`product_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movements_business_date` ON `stock_movements` (`business_date`)")
+    }
+}
