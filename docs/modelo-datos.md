@@ -197,6 +197,9 @@ stock_counts      Recuentos físicos
 - Un producto sin escandallo (por ejemplo, un refresco) se configura con un único
   `stock_item` de 1 unidad.
 - La columna `products.stock` de la v1 queda sustituida por este modelo.
+- **Es el diseño de la fase 5 completa.** Lo que implementa la entrega 1 es más
+  sencillo y tiene otros nombres: ver
+  [Inventario: productos de stock](#inventario-productos-de-stock-versión-13-de-la-base).
 
 ### Cambios en la carta, las ventas y los pagos
 
@@ -483,8 +486,8 @@ Añadido el 2026-11-11 ([especificación](superpowers/specs/2026-11-11-fase4-cor
 La base pasa a `version = 12` con `MIGRACION_11_12`, que **no borra nada**: solo cinco
 `ALTER TABLE ... ADD COLUMN`, que dejan las columnas a NULL en lo que ya había, y dos
 `CREATE INDEX`. Se prueba en `MigracionTest` sobre una base con fiado y su esquema
-exportado es `app/schemas/.../12.json`. La fase 5 (inventario, rama `feat/inventario`)
-pasa a la versión 13 al rehacerse sobre esta.
+exportado es `app/schemas/.../12.json`. La fase 5 (inventario) pasa a la versión 13
+([ver más abajo](#inventario-productos-de-stock-versión-13-de-la-base)).
 
 ```
 account_movements   + payment_method (TEXT, nulo) · shift_id (TEXT, nulo)
@@ -547,6 +550,67 @@ settings            clave nueva last_payment_receipt: el último número de just
   atender un borrado de datos. La marca de «ya anonimizada» es ese evento.
 - **Fichaje (sin cambio de esquema):** `FICHAJES_EXPORTADOS` guarda el formato, las
   fechas y el fichero de cada exportación.
+
+## Inventario: productos de stock (versión 13 de la base)
+
+Fase 5, entrega 1 ([especificación](superpowers/specs/2026-11-12-fase5-inventario-1-productos-design.md),
+[plan](superpowers/plans/2026-11-12-fase5-inventario-1-productos.md)). La base pasa a
+`version = 13` con `MIGRACION_12_13`, que **no borra nada**: solo dos `CREATE TABLE` y dos
+`CREATE INDEX`, copiados del `createSql` de `app/schemas/.../13.json`. Se prueba en
+`MigracionTest` sobre una base 12 con datos. Esta entrega solo crea las dos tablas
+siguientes; escandallos, mermas y recuentos llegan en entregas posteriores.
+
+```
+stock_products    Productos de stock (lo que se compra y se gasta)
+  id (PK) · name · unit (UD | KG | L, por nombre) · cost_cents
+  min_milli (nulo = sin mínimo) · is_active · created_ts
+
+stock_movements   El libro de movimientos: solo inserciones
+  id (PK) · product_id (FK a stock_products) · ts · business_date (ISO)
+  kind (INICIAL | ENTRADA | CORRECCION, por nombre)
+  qty_milli (con signo) · unit_cost_cents (nulo) · reason (ERROR | OTRO, nulo)
+  note (nulo) · by_id
+  índices por product_id y por business_date
+```
+
+- **Milésimas enteras.** Las cantidades (`qty_milli`, `min_milli`) se guardan como `Long`
+  en milésimas de la unidad: 1,25 kg son 1250. Ningún `Double` ni `Float` en dominio,
+  datos ni casos de uso. Los costes (`cost_cents`, `unit_cost_cents`) son céntimos por
+  unidad (`Cents`).
+- **Unidades: lista cerrada** `UD`, `KG` y `L`. No hay gramos ni mililitros: 250 g se
+  guarda como 250 milésimas de kg. En `UD` las cantidades son siempre enteras (múltiplos
+  de 1000).
+- **Las existencias no se guardan.** Son `SUM(qty_milli)` de los movimientos del
+  producto (una sola consulta con subconsulta, así Room vigila las dos tablas); sin
+  movimientos son 0. Pueden salir negativas.
+- **`stock_movements` solo admite inserciones.** Su DAO tiene únicamente `insertMovement`,
+  `movements` y `stockOf`: ni `@Update`, ni `@Delete`, ni `@Upsert`, ni `REPLACE`, y una
+  prueba lo comprueba. Corregir un apunte es insertar otro con signo contrario. Los
+  movimientos se leen del más reciente al más antiguo (`ts` y, si coinciden, `rowid`).
+  La FK no tiene borrado en cascada y los productos tampoco se borran: la baja es
+  `is_active = 0`.
+- **Movimientos de esta entrega:** `INICIAL` (existencia del alta, también con 0, al coste
+  del alta), `ENTRADA` (cantidad positiva y coste de esa entrada) y `CORRECCION` (cantidad
+  con signo, distinta de 0, con `reason`: `ERROR` «Error al apuntar» u `OTRO` «Otro», este
+  con `note` obligatoria). `business_date` es la jornada de negocio del `ts`.
+- **El coste del producto es el de la última entrada.** Una `ENTRADA` pone su coste en
+  `stock_products.cost_cents`; una `CORRECCION` no lo toca. El coste 0 se admite.
+- **La unidad no cambia nunca**: la consulta `UPDATE` del DAO cambia nombre, coste, mínimo y
+  activo, y ni la unidad ni el alta.
+- **Nombre único** entre los productos **activos**, sin distinguir mayúsculas; uno de baja
+  puede repetir nombre, pero no se recupera si ya hay otro activo con él.
+- **Valor del almacén** (no se guarda, se calcula): existencias × coste / 1000, redondeado
+  al céntimo, con las existencias negativas contadas como 0; solo suma los activos.
+- **Eventos nuevos del Registro** (los tipos se guardan por nombre) y entidad
+  `stock_product`: `STOCK_ALTA` («Producto de stock dado de alta»), `STOCK_CAMBIADO`
+  («Producto de stock cambiado», con antes y después), `STOCK_BAJA`, `STOCK_RECUPERADO`,
+  `STOCK_ENTRADA` («Entrada de mercancía») y `STOCK_CORRECCION` («Corrección de
+  existencias»). Todos llevan el id del producto y se escriben **en la misma transacción**
+  que lo que apuntan; el Registro enseña el nombre **actual**. Alta, entrada y corrección
+  guardan además el id del movimiento, la cantidad en milésimas con signo, la unidad y, si
+  los hay, el coste, el motivo y la nota.
+- **Las ventas no descuentan existencias** todavía, y no hay tablas de escandallos, mermas
+  ni recuentos.
 
 ## Decisiones estructurales
 

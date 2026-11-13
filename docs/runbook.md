@@ -919,6 +919,91 @@ Instalar encima conserva empleados, ventas y Z. Los empleados que ya existen que
 
 ---
 
+## Inventario: productos de stock y sus movimientos
+
+Desde la fase 5, entrega 1, el encargado lleva en **Gestión › Stock** los productos que se
+compran y se gastan (harina, aceite, cajas de refrescos…) y sus existencias. Especificación:
+[inventario, entrega 1](superpowers/specs/2026-11-12-fase5-inventario-1-productos-design.md).
+La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
+
+> **Lo que todavía no hace:** las **ventas no descuentan existencias**. Tampoco hay
+> escandallos, mermas ni recuentos (llegan en entregas posteriores). Las existencias solo
+> cambian cuando alguien apunta algo aquí.
+
+### Dar de alta un producto
+
+1. **Gestión › Stock › Añadir producto.** Escribe el **nombre** (no se puede repetir entre los
+   productos activos, sin distinguir mayúsculas), elige la **unidad**, el **coste por unidad (€)**,
+   la **existencia inicial** y, si quieres, el **mínimo**.
+2. El alta deja el primer apunte del libro, «Existencia inicial», aunque sea 0. El alta queda en
+   el Registro («Producto de stock dado de alta»).
+
+### Las unidades
+
+- Solo hay tres: **ud**, **kg** y **L**. No hay gramos ni mililitros: se escribe en la unidad
+  grande, con coma decimal. **250 g se escribe 0,25 kg** y **33 cl se escribe 0,33 L**.
+- Las cantidades admiten **hasta tres decimales** (1,25 kg, 0,333 L). En **ud** van **sin
+  decimales**. Una cantidad mal escrita da «Cantidad no válida».
+- La unidad **no se cambia** una vez creado el producto. Si te equivocaste, da de baja el producto
+  y crea otro.
+
+### Las existencias
+
+- **No se editan a mano**: son la **suma del libro** del producto. Toca una fila para abrir su
+  ficha y ver el libro, del más reciente al más antiguo, con fecha, tipo, cantidad con signo,
+  coste, motivo o nota y quién lo apuntó.
+- Los movimientos son tres:
+  - **Existencia inicial:** lo que había al dar de alta el producto.
+  - **Entrada de mercancía:** suma lo que has recibido.
+  - **Corrección:** suma o resta para que cuadre.
+- **Valor del almacén** (al pie de la lista): existencias × coste de cada producto activo. Las
+  existencias negativas cuentan como 0.
+
+### Entrada de mercancía
+
+1. En la ficha, **Entrada de mercancía**: escribe la **cantidad** (mayor que 0), el **coste por
+   unidad** (viene relleno con el actual) y, si quieres, una nota.
+2. Al guardar, las existencias suben y **el coste del producto pasa a ser el de esta entrada**: el
+   coste de un producto es siempre el de su última entrada.
+3. Con **coste 0**, la tablet pregunta antes de guardar («¿Entrada sin coste? El coste del
+   producto pasará a 0,00 €»). Confirma solo si es lo que quieres.
+
+### Corregir un apunte
+
+1. En la ficha, **Corrección**. **Elige «Sumar» o «Restar»**: no viene ninguno marcado, y sin
+   elegir la tablet dice «Elige si se suma o se resta». Después, la cantidad y el motivo.
+2. Los motivos son **«Error al apuntar»** (el que viene marcado) y **«Otro»**, que exige una nota.
+3. La corrección **no cambia el coste**.
+4. **Para deshacer una entrada mal apuntada**, resta la misma cantidad con una corrección. El
+   apunte equivocado no se borra ni se edita: el libro solo admite apuntes nuevos, y todos quedan
+   en el Registro con quién y cuándo.
+5. **Hasta la entrega de mermas**, una rotura o un desperdicio se apunta como **corrección que
+   resta, con motivo «Otro»** y la nota que lo explique.
+
+### Existencias negativas
+
+Si se resta más de lo que hay, las existencias salen **en rojo** y la tablet **no lo bloquea**: suele
+significar que falta apuntar una entrada. Para el valor del almacén cuentan como 0. Apunta la entrada
+que falta o corrige la cantidad.
+
+### Bajo mínimos
+
+Si el producto tiene **mínimo** y las existencias están por debajo del mínimo, la lista marca
+**«Bajo mínimos»** (solo en los activos). **El aviso llega en una entrega posterior**: de momento
+solo se ve en la lista.
+
+### Cambiar datos, dar de baja y recuperar
+
+- **Cambiar datos** (en la ficha): nombre, coste y mínimo. La unidad se enseña pero no se cambia.
+  Queda en el Registro con lo de antes y lo de después.
+- **Dar de baja** no borra nada: el producto pasa al final de la lista con la marca «De baja»
+  (se pueden ocultar con **Ocultar los de baja**) y su libro se conserva.
+- Un producto **de baja no admite movimientos ni cambios**. Su ficha solo ofrece **Recuperar**; si
+  otro producto activo ya usa su nombre, la tablet lo avisa y hay que cambiar ese nombre antes.
+- Dar de baja, recuperar, cada entrada y cada corrección quedan en el Registro.
+
+---
+
 ## Fiado: cobrar «a cuenta» y saldar el saldo
 
 Desde la fase 4, entrega 4, un cliente del bar puede pagar **«a cuenta»**: su
