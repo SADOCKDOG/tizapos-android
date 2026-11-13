@@ -77,6 +77,7 @@ import es.laterraza.tpv.application.impresion.ElegirImpresorasPuesto
 import es.laterraza.tpv.application.impresion.GuardarImpresora
 import es.laterraza.tpv.application.impresion.ImprimirPrueba
 import es.laterraza.tpv.application.impresion.RecuperarImpresora
+import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -167,6 +168,7 @@ class CasosGestion @Inject constructor(
     val anonimizarCliente: AnonimizarCliente,
     val reimprimirJustificante: ReimprimirJustificante,
     val cuentasCliente: CuentasClienteRepository,
+    val stock: StockRepository,
 )
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }

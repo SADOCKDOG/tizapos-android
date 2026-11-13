@@ -126,4 +126,5 @@ fun casosGestion(
     anonimizarCliente = e.anonimizarCliente,
     reimprimirJustificante = e.reimprimirJustificante,
     cuentasCliente = e.clientes,
+    stock = e.stock,
 )

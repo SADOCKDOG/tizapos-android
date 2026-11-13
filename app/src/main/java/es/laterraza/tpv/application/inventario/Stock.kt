@@ -1,8 +1,28 @@
 package es.laterraza.tpv.application.inventario
 
+import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.gestion.exigirEncargado
+import es.laterraza.tpv.application.gestion.nuevoEvento
+import es.laterraza.tpv.application.personal.JornadaDeNegocio
+import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.inventario.ErrorStock
 import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.erroresProducto
+import es.laterraza.tpv.domain.inventario.textoCantidad
+import es.laterraza.tpv.domain.money.Cents
+import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 
 /** Un producto de stock con sus existencias: la suma, con signo, de su libro. */
@@ -37,4 +57,281 @@ interface StockRepository {
 
     /** Todos los productos con sus existencias (suma en SQL); se reemite al cambiar productos o movimientos. */
     fun observar(): Flow<List<ProductoConExistencias>>
+}
+
+/*
+ * Casos de uso del stock (Gestión › Stock). Todos los que escriben exigen al encargado y hacen, en una sola
+ * transacción, el cambio y su apunte en el Registro. Los datos que no cuadran se rechazan con
+ * `ErrorCuenta.DatosNoValidos`, como en el resto de Gestión: cada `ErrorCampo` lleva el campo («nombre», «coste»,
+ * «inicial», «minimo», «cantidad» o «nota») y el mensaje de `ErrorStock`. Lo que no es de un campo (un producto de
+ * baja, un nombre que choca al recuperar) es `ErrorCuenta.TransicionInvalida`; un id que no existe,
+ * `ErrorCuenta.NoEncontrado`.
+ *
+ * El Registro guarda el id del producto, no su nombre: la línea enseña el nombre de ahora. En los movimientos
+ * guarda la cantidad en milésimas («cantidad»), la unidad («unidad», el nombre del enumerado), el coste en
+ * céntimos («coste»), el motivo («motivo», el nombre del enumerado), la nota («nota») y el id del movimiento
+ * («movimientoId»); lo que no lleva, no aparece.
+ */
+
+/** Lo que dice el aviso de permiso: «No tienes permiso para gestionar el stock». */
+private const val QUE_STOCK = "gestionar el stock"
+
+/** El campo de la pantalla al que va cada error; [campoCantidad] es «inicial» en el alta y «cantidad» en los movimientos. */
+private fun campoDe(error: ErrorStock, campoCantidad: String): String = when (error) {
+    ErrorStock.NombreVacio, ErrorStock.NombreLargo, ErrorStock.NombreRepetido -> "nombre"
+    ErrorStock.CosteNegativo -> "coste"
+    ErrorStock.MinimoNegativo -> "minimo"
+    ErrorStock.NotaObligatoria -> "nota"
+    ErrorStock.CantidadNoValida, ErrorStock.CantidadCero -> campoCantidad
+}
+
+private fun MutableList<ErrorCampo>.anadir(error: ErrorStock, campoCantidad: String = "cantidad") {
+    add(ErrorCampo(campoDe(error, campoCantidad), error.mensaje))
+}
+
+private fun lanzarSiHay(errores: List<ErrorCampo>) {
+    if (errores.isNotEmpty()) throw ErrorCuenta.DatosNoValidos(errores)
+}
+
+/** En «ud» las cantidades son enteras: `true` si [cantidad] no lo es. */
+private fun conDecimalesEnUd(cantidad: Milesimas, unidad: UnidadStock): Boolean =
+    !unidad.admiteDecimales && cantidad.value % 1000 != 0L
+
+/** Los errores de [erroresProducto] y, en «ud», los de una existencia inicial o un mínimo con decimales. */
+private fun erroresDeDatos(
+    nombre: String,
+    unidad: UnidadStock,
+    coste: Cents,
+    inicial: Milesimas,
+    minimo: Milesimas?,
+    todos: List<ProductoStock>,
+    ignorarId: String? = null,
+): List<ErrorCampo> = buildList {
+    erroresProducto(nombre, coste, inicial, minimo, todos, ignorarId).forEach { anadir(it, campoCantidad = "inicial") }
+    if (none { it.campo == "inicial" } && conDecimalesEnUd(inicial, unidad)) anadir(ErrorStock.CantidadNoValida, "inicial")
+    if (minimo != null && none { it.campo == "minimo" } && conDecimalesEnUd(minimo, unidad)) {
+        add(ErrorCampo("minimo", ErrorStock.CantidadNoValida.mensaje))
+    }
+}
+
+private fun notaLimpia(nota: String?): String? = nota?.trim()?.takeIf { it.isNotEmpty() }
+
+/** Con el encargado en Gestión, el producto; si no existe, [ErrorCuenta.NoEncontrado]. */
+private suspend fun StockRepository.paraGestion(sesion: SesionEncargado, id: String): ProductoStock {
+    exigirEncargado(sesion, QUE_STOCK)
+    return producto(id) ?: throw ErrorCuenta.NoEncontrado("ese producto de stock")
+}
+
+/** Un producto de baja no admite movimientos (spec §7); su libro se conserva. */
+private fun ProductoStock.exigirActivo() {
+    if (!activo) throw ErrorCuenta.TransicionInvalida("«$nombre» está dado de baja: no admite movimientos")
+}
+
+/** Los datos de un movimiento para el Registro. */
+private fun datosDe(m: MovimientoStock, unidad: UnidadStock): Map<String, String> = buildMap {
+    put("movimientoId", m.id)
+    put("cantidad", m.cantidad.value.toString())
+    put("unidad", unidad.name)
+    m.costeUnitario?.let { put("coste", it.value.toString()) }
+    m.motivo?.let { put("motivo", it.name) }
+    m.nota?.let { put("nota", it) }
+}
+
+/** «1,20 €/kg»: el coste por unidad. */
+fun textoCosteStock(coste: Cents, unidad: UnidadStock) = "${coste.format()}/${unidad.texto}"
+
+private fun textoMinimo(minimo: Milesimas?, unidad: UnidadStock) =
+    minimo?.let { "Mínimo: ${textoCantidad(it, unidad)}" } ?: "Sin mínimo"
+
+/**
+ * Alta de un producto de stock con su existencia inicial, que queda como primer movimiento (`INICIAL`, también
+ * con 0) al coste del alta. Devuelve el id del producto.
+ */
+class AltaProductoStock @Inject constructor(
+    private val tx: Transaccion,
+    private val stock: StockRepository,
+    private val jornada: JornadaDeNegocio,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(nombre: String, unidad: UnidadStock, coste: Cents, inicial: Milesimas, minimo: Milesimas?): String =
+        tx.ejecutar {
+            exigirEncargado(sesion, QUE_STOCK)
+            lanzarSiHay(erroresDeDatos(nombre, unidad, coste, inicial, minimo, stock.todos()))
+            val actor = sesion.actor()
+            val ts = reloj.ahora()
+            val producto = ProductoStock(ids.nuevo(), nombre.trim(), unidad, coste, minimo, activo = true, creadoTs = ts)
+            stock.insertar(producto)
+            val movimiento = MovimientoStock(
+                ids.nuevo(), producto.id, ts, jornada.de(ts), TipoMovimientoStock.INICIAL, inicial, coste,
+                motivo = null, nota = null, porId = actor.empleadoId,
+            )
+            stock.insertarMovimiento(movimiento)
+            val datos = datosDe(movimiento, unidad) + listOfNotNull(minimo?.let { "minimo" to it.value.toString() })
+            auditoria.registrar(nuevoEvento(ids, ts, actor, TipoEvento.STOCK_ALTA, TipoEntidad.PRODUCTO_STOCK, producto.id, datos))
+            producto.id
+        }
+}
+
+/**
+ * Cambia el nombre, el coste o el mínimo (la unidad no se cambia), con el antes y el después en el Registro:
+ * solo lo que cambia. Sin cambios no escribe nada. Vale también para un producto de baja.
+ */
+class CambiarProductoStock @Inject constructor(
+    private val tx: Transaccion,
+    private val stock: StockRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(id: String, nombre: String, coste: Cents, minimo: Milesimas?): Unit = tx.ejecutar {
+        val p = stock.paraGestion(sesion, id)
+        lanzarSiHay(erroresDeDatos(nombre, p.unidad, coste, Milesimas(0), minimo, stock.todos(), ignorarId = id))
+        val nuevo = p.copy(nombre = nombre.trim(), coste = coste, minimo = minimo)
+        if (nuevo == p) return@ejecutar
+        val antes = mutableListOf<String>()
+        val despues = mutableListOf<String>()
+        if (nuevo.nombre != p.nombre) {
+            antes += "Nombre: ${p.nombre}"
+            despues += "Nombre: ${nuevo.nombre}"
+        }
+        if (nuevo.coste != p.coste) {
+            antes += "Coste: ${textoCosteStock(p.coste, p.unidad)}"
+            despues += "Coste: ${textoCosteStock(nuevo.coste, p.unidad)}"
+        }
+        if (nuevo.minimo != p.minimo) {
+            antes += textoMinimo(p.minimo, p.unidad)
+            despues += textoMinimo(nuevo.minimo, p.unidad)
+        }
+        stock.actualizar(nuevo)
+        auditoria.registrar(
+            nuevoEvento(
+                ids, reloj.ahora(), sesion.actor(), TipoEvento.STOCK_CAMBIADO, TipoEntidad.PRODUCTO_STOCK, id,
+                mapOf("antes" to antes.joinToString(" · "), "despues" to despues.joinToString(" · ")),
+            ),
+        )
+    }
+}
+
+/** Baja lógica: nada se borra y el libro se conserva, pero ya no admite movimientos. */
+class BajaProductoStock @Inject constructor(
+    private val tx: Transaccion,
+    private val stock: StockRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(id: String): Unit = tx.ejecutar {
+        val p = stock.paraGestion(sesion, id)
+        if (!p.activo) return@ejecutar
+        stock.actualizar(p.copy(activo = false))
+        auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.STOCK_BAJA, TipoEntidad.PRODUCTO_STOCK, id, emptyMap()))
+    }
+}
+
+/** Recupera un producto de baja; si otro activo ya usa su nombre, hay que renombrarlo antes. */
+class RecuperarProductoStock @Inject constructor(
+    private val tx: Transaccion,
+    private val stock: StockRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(id: String): Unit = tx.ejecutar {
+        val p = stock.paraGestion(sesion, id)
+        if (p.activo) return@ejecutar
+        val choca = ErrorStock.NombreRepetido in erroresProducto(p.nombre, Cents.ZERO, Milesimas(0), null, stock.todos(), ignorarId = id)
+        if (choca) throw ErrorCuenta.TransicionInvalida("Ya hay un producto activo llamado ${p.nombre}: cámbiale el nombre antes")
+        stock.actualizar(p.copy(activo = true))
+        auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.STOCK_RECUPERADO, TipoEntidad.PRODUCTO_STOCK, id, emptyMap()))
+    }
+}
+
+/**
+ * Entrada de mercancía: suma [cantidad] (> 0) a las existencias y deja [costeUnitario] como el coste del producto.
+ * Un coste 0 se admite (regalo o muestra; el aviso lo da la pantalla). Devuelve el id del movimiento.
+ */
+class EntradaDeMercancia @Inject constructor(
+    private val tx: Transaccion,
+    private val stock: StockRepository,
+    private val jornada: JornadaDeNegocio,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(productoId: String, cantidad: Milesimas, costeUnitario: Cents, nota: String?): String = tx.ejecutar {
+        val p = stock.paraGestion(sesion, productoId)
+        p.exigirActivo()
+        lanzarSiHay(
+            buildList {
+                when {
+                    cantidad.value == 0L -> anadir(ErrorStock.CantidadCero)
+                    cantidad.value < 0 || conDecimalesEnUd(cantidad, p.unidad) -> anadir(ErrorStock.CantidadNoValida)
+                }
+                if (costeUnitario.value < 0) anadir(ErrorStock.CosteNegativo)
+            },
+        )
+        val actor = sesion.actor()
+        val ts = reloj.ahora()
+        val m = MovimientoStock(
+            ids.nuevo(), p.id, ts, jornada.de(ts), TipoMovimientoStock.ENTRADA, cantidad, costeUnitario,
+            motivo = null, nota = notaLimpia(nota), porId = actor.empleadoId,
+        )
+        stock.insertarMovimiento(m)
+        if (p.coste != costeUnitario) stock.actualizar(p.copy(coste = costeUnitario))
+        auditoria.registrar(nuevoEvento(ids, ts, actor, TipoEvento.STOCK_ENTRADA, TipoEntidad.PRODUCTO_STOCK, p.id, datosDe(m, p.unidad)))
+        m.id
+    }
+}
+
+/**
+ * Corrección de existencias: [cantidad] con signo y distinta de 0, con su motivo; «Otro» pide nota. No cambia el
+ * coste y puede dejar las existencias en negativo. Devuelve el id del movimiento.
+ */
+class CorregirStock @Inject constructor(
+    private val tx: Transaccion,
+    private val stock: StockRepository,
+    private val jornada: JornadaDeNegocio,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(productoId: String, cantidad: Milesimas, motivo: MotivoCorreccionStock, nota: String?): String = tx.ejecutar {
+        val p = stock.paraGestion(sesion, productoId)
+        p.exigirActivo()
+        val limpia = notaLimpia(nota)
+        lanzarSiHay(
+            buildList {
+                when {
+                    cantidad.value == 0L -> anadir(ErrorStock.CantidadCero)
+                    conDecimalesEnUd(cantidad, p.unidad) -> anadir(ErrorStock.CantidadNoValida)
+                }
+                if (motivo.pideNota && limpia == null) anadir(ErrorStock.NotaObligatoria)
+            },
+        )
+        val actor = sesion.actor()
+        val ts = reloj.ahora()
+        val m = MovimientoStock(
+            ids.nuevo(), p.id, ts, jornada.de(ts), TipoMovimientoStock.CORRECCION, cantidad, costeUnitario = null,
+            motivo = motivo, nota = limpia, porId = actor.empleadoId,
+        )
+        stock.insertarMovimiento(m)
+        auditoria.registrar(nuevoEvento(ids, ts, actor, TipoEvento.STOCK_CORRECCION, TipoEntidad.PRODUCTO_STOCK, p.id, datosDe(m, p.unidad)))
+        m.id
+    }
+}
+
+/** La lista con existencias y el libro de un producto, para la pantalla. Solo lee. */
+class ConsultarStock @Inject constructor(private val stock: StockRepository) {
+    fun observar(): Flow<List<ProductoConExistencias>> = stock.observar()
+
+    /** Del más reciente al más antiguo. */
+    suspend fun libro(productoId: String): List<MovimientoStock> = stock.movimientos(productoId)
 }
