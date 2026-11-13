@@ -378,6 +378,18 @@ class StockCasosTest {
     }
 
     @Test
+    fun `un producto de baja no se cambia, primero se recupera`() = runTest {
+        val id = harina()
+        e.comoEncargado { c.baja(id) }
+        val error = esperaError<ErrorCuenta.TransicionInvalida> { e.comoEncargado { c.cambiar(id, "Harina fina", Cents(150), null) } }
+        assertEquals("«Harina» está dado de baja: no admite cambios", error.message)
+        val p = stock.producto(id)!!
+        assertEquals("Harina", p.nombre)
+        assertEquals(Cents(120), p.coste)
+        assertTrue(eventos(TipoEvento.STOCK_CAMBIADO).isEmpty())
+    }
+
+    @Test
     fun `cambiar un producto que no existe`() = runTest {
         esperaError<ErrorCuenta.NoEncontrado> { e.comoEncargado { c.cambiar("nada", "X", Cents(1), null) } }
     }

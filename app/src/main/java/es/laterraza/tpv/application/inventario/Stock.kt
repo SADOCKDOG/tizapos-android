@@ -122,9 +122,9 @@ private suspend fun StockRepository.paraGestion(sesion: SesionEncargado, id: Str
     return producto(id) ?: throw ErrorCuenta.NoEncontrado("ese producto de stock")
 }
 
-/** Un producto de baja no admite movimientos (spec §7); su libro se conserva. */
-private fun ProductoStock.exigirActivo() {
-    if (!activo) throw ErrorCuenta.TransicionInvalida("«$nombre» está dado de baja: no admite movimientos")
+/** Un producto de baja no admite movimientos (spec §7) ni cambios; su libro se conserva. */
+private fun ProductoStock.exigirActivo(que: String = "movimientos") {
+    if (!activo) throw ErrorCuenta.TransicionInvalida("«$nombre» está dado de baja: no admite $que")
 }
 
 /** Los datos de un movimiento para el Registro. */
@@ -177,7 +177,7 @@ class AltaProductoStock @Inject constructor(
 
 /**
  * Cambia el nombre, el coste o el mínimo (la unidad no se cambia), con el antes y el después en el Registro:
- * solo lo que cambia. Sin cambios no escribe nada. Vale también para un producto de baja.
+ * solo lo que cambia. Sin cambios no escribe nada. Un producto de baja no se cambia: primero se recupera.
  */
 class CambiarProductoStock @Inject constructor(
     private val tx: Transaccion,
@@ -189,6 +189,7 @@ class CambiarProductoStock @Inject constructor(
 ) {
     suspend operator fun invoke(id: String, nombre: String, coste: Cents, minimo: Milesimas?): Unit = tx.ejecutar {
         val p = stock.paraGestion(sesion, id)
+        p.exigirActivo(que = "cambios")
         lanzarSiHay(erroresDeDatos(nombre, p.unidad, coste, Milesimas(0), minimo, stock.todos(), ignorarId = id))
         val nuevo = p.copy(nombre = nombre.trim(), coste = coste, minimo = minimo)
         if (nuevo == p) return@ejecutar

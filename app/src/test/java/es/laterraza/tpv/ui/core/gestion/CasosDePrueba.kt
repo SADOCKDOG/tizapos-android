@@ -43,16 +43,25 @@ import es.laterraza.tpv.application.gestion.OrdenarMesa
 import es.laterraza.tpv.application.gestion.OrdenarZona
 import es.laterraza.tpv.application.gestion.RecuperarMesa
 import es.laterraza.tpv.application.gestion.RecuperarZona
+import es.laterraza.tpv.application.inventario.AltaProductoStock
+import es.laterraza.tpv.application.inventario.BajaProductoStock
+import es.laterraza.tpv.application.inventario.CambiarProductoStock
+import es.laterraza.tpv.application.inventario.ConsultarStock
+import es.laterraza.tpv.application.inventario.CorregirStock
+import es.laterraza.tpv.application.inventario.EntradaDeMercancia
+import es.laterraza.tpv.application.inventario.RecuperarProductoStock
+import es.laterraza.tpv.application.inventario.StockRepository
 
 /**
  * Los casos de Gestión con los fakes del [Escenario]; [almacen] permite meter uno que espere, y [ventasPorCamarero] y
- * [consultarTramos], uno vigilado.
+ * [consultarTramos], uno vigilado. [stock] permite meter un puerto envoltorio (por ejemplo, uno que espere).
  */
 fun casosGestion(
     e: Escenario,
     almacen: AlmacenPin = e.almacenPin,
     ventasPorCamarero: VentasPorCamarero = VentasPorCamarero(e.ventas, e.cuentas, e.empleados, e.ajustes, e.reloj, e.zona, e.exigirPermiso, e.quien),
     consultarTramos: ConsultarTramos = e.consultarTramos,
+    stock: StockRepository = e.stock,
 ) = CasosGestion(
     almacen = almacen,
     sesion = e.sesion,
@@ -126,5 +135,12 @@ fun casosGestion(
     anonimizarCliente = e.anonimizarCliente,
     reimprimirJustificante = e.reimprimirJustificante,
     cuentasCliente = e.clientes,
-    stock = e.stock,
+    stock = stock,
+    altaProductoStock = AltaProductoStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    cambiarProductoStock = CambiarProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
+    bajaProductoStock = BajaProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
+    recuperarProductoStock = RecuperarProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
+    entradaDeMercancia = EntradaDeMercancia(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    corregirStock = CorregirStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    consultarStock = ConsultarStock(stock),
 )

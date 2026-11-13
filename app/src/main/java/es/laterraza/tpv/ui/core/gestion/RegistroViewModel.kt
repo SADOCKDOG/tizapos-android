@@ -14,7 +14,6 @@ import es.laterraza.tpv.domain.caja.numeroZ
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
-import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.ENCARGADO_ID
 import es.laterraza.tpv.domain.personal.MotivoCorreccion
@@ -158,7 +157,7 @@ private fun siNo(valor: String?): String? = when (valor) {
 private fun textoMovimientoStock(d: Map<String, String>): String? {
     val unidad = d["unidad"]?.let { u -> UnidadStock.entries.firstOrNull { it.name == u } } ?: return null
     val cantidad = d["cantidad"]?.toLongOrNull()?.let(::Milesimas) ?: return null
-    val texto = (if (cantidad.value > 0) "+" else "") + textoCantidad(cantidad, unidad)
+    val texto = textoConSigno(cantidad, unidad)
     val coste = d["coste"]?.toLongOrNull()?.let { textoCosteStock(Cents(it), unidad) }
     return listOfNotNull(texto, coste).joinToString(" · ")
 }
