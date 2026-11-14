@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import android.util.Log
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.textoCosteStock
 import es.laterraza.tpv.domain.carta.ErrorCampo
@@ -133,7 +134,12 @@ data class VistaStock(
     val entrada: EntradaStockDialogo? = null,
     val correccion: CorreccionStockDialogo? = null,
     val cambiar: CambiarStockDialogo? = null,
+    /** Se está preguntando «¿Dar de baja?» sobre el producto de la ficha. */
+    val confirmarBaja: Boolean = false,
 ) {
+    /** Hay un diálogo de guardar abierto (alta, entrada, corrección o cambiar datos). */
+    val hayDialogo: Boolean get() = alta != null || entrada != null || correccion != null || cambiar != null
+
     /** Los que se enseñan: los que casan con el buscador y, si se ocultan, sin los de baja. */
     val visibles: List<FilaStock>
         get() {
@@ -194,7 +200,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         carga = null
         cargaFicha?.cancel()
         cargaFicha = null
-        _estado.update { it.copy(ficha = null, alta = null, entrada = null, correccion = null, cambiar = null) }
+        _estado.update { it.copy(ficha = null, alta = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false) }
     }
 
     private fun fila(p: ProductoConExistencias) = FilaStock(p.producto, p.existencias)
@@ -219,8 +225,9 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error(listOf(ErrorCampo(CAMPO_GENERAL, MENSAJE_FALLO_INESPERADO)))
-                throw e
+                // Se avisa una sola vez: en el diálogo si sigue abierto y, si no, en el aviso general.
+                Log.e("StockViewModel", "Fallo inesperado en un caso de uso", e)
+                if (_estado.value.hayDialogo) error(listOf(ErrorCampo(CAMPO_GENERAL, MENSAJE_FALLO_INESPERADO))) else avisar(MENSAJE_FALLO_INESPERADO)
             }
         }
     }
@@ -287,7 +294,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     fun cerrarFicha() {
         cargaFicha?.cancel()
         cargaFicha = null
-        _estado.update { it.copy(ficha = null, entrada = null, correccion = null, cambiar = null) }
+        _estado.update { it.copy(ficha = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false) }
     }
 
     private fun linea(m: MovimientoStock, unidad: UnidadStock, nombres: Map<String, String>) = LineaLibro(
@@ -306,7 +313,19 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     /** La ficha abierta si el producto está activo: uno de baja solo se recupera. */
     private fun activa(): ProductoStock? = _estado.value.ficha?.fila?.producto?.takeIf { it.activo }
 
+    /** «Dar de baja» en la ficha: antes de nada pregunta. */
+    fun pedirBaja() {
+        activa() ?: return
+        _estado.update { it.copy(confirmarBaja = true) }
+    }
+
+    fun cancelarBaja() = _estado.update { it.copy(confirmarBaja = false) }
+
+    /** Tras «¿Dar de baja?»: la pregunta se cierra al primer toque, así que dos toques dan de baja una sola vez. */
     fun darDeBaja() {
+        var confirmada = false
+        _estado.update { v -> if (v.confirmarBaja) v.copy(confirmarBaja = false).also { confirmada = true } else v }
+        if (!confirmada) return
         val p = activa() ?: return
         lanzar {
             casos.bajaProductoStock(p.id)

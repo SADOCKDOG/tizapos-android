@@ -61,6 +61,13 @@ class StockTest {
     }
 
     @Test
+    fun `valor con la cantidad máxima y un coste alto no desborda`() {
+        val maxima = leerCantidad("9999999,999", UnidadStock.KG)!!
+        // 9.999.999.999 milésimas × 999.999 céntimos ≈ 10^16: cabe de sobra en un Long.
+        assertEquals(Cents(9_999_989_999_000), valor(maxima, Cents(999_999)))
+    }
+
+    @Test
     fun `bajoMinimos en sus tres casos`() {
         assertFalse(bajoMinimos(Milesimas(0), null))
         assertTrue(bajoMinimos(Milesimas(999), Milesimas(1000)))

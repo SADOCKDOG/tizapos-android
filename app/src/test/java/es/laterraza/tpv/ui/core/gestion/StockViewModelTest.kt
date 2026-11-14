@@ -9,6 +9,7 @@ import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.ReglaMain
 import java.time.LocalDateTime
 import kotlinx.coroutines.CompletableDeferred
@@ -266,13 +267,37 @@ class StockViewModelTest {
         val id = producto("Harina")
         val vm = abierto()
         vm.verFicha(id)
+        vm.pedirBaja()
+        assertTrue(vm.estado.value.confirmarBaja)
+        assertTrue(vm.estado.value.ficha!!.fila.producto.activo)
         vm.darDeBaja()
+        assertFalse(vm.estado.value.confirmarBaja)
         assertEquals("Producto dado de baja", vm.mensaje.value)
         assertFalse(vm.estado.value.ficha!!.fila.producto.activo)
 
         vm.recuperar()
         assertEquals("Producto recuperado", vm.mensaje.value)
         assertTrue(vm.estado.value.ficha!!.fila.producto.activo)
+    }
+
+    @Test
+    fun `dar de baja pide confirmación y cancelar no cambia nada`() {
+        val id = producto("Harina")
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.darDeBaja()   // sin haber preguntado no hace nada
+        assertTrue(vm.estado.value.ficha!!.fila.producto.activo)
+        assertNull(vm.mensaje.value)
+
+        vm.pedirBaja()
+        vm.cancelarBaja()
+        assertFalse(vm.estado.value.confirmarBaja)
+        assertTrue(vm.estado.value.ficha!!.fila.producto.activo)
+        assertNull(vm.mensaje.value)
+
+        vm.pedirBaja()
+        vm.cerrarFicha()
+        assertFalse(vm.estado.value.confirmarBaja)
     }
 
     @Test
@@ -283,7 +308,7 @@ class StockViewModelTest {
         val vm = abierto()
         vm.verFicha(vieja)
         vm.recuperar()
-        assertEquals("Ya hay un producto activo llamado Harina: cámbiale el nombre antes", vm.mensaje.value)
+        assertEquals("Ya hay un producto activo llamado “harina”: cámbiale el nombre a uno de los dos antes de recuperarlo", vm.mensaje.value)
         assertFalse(vm.estado.value.ficha!!.fila.producto.activo)
     }
 
@@ -389,6 +414,51 @@ class StockViewModelTest {
         espera.puerta.complete(Unit)
         assertNull(vm.estado.value.entrada)
         assertEquals(2, movimientos(id).size)
+    }
+
+    /** Un puerto que falla de forma inesperada en cada movimiento, tras esperar a [puerta]. */
+    private class StockQueFalla(private val base: StockRepository) : StockRepository by base {
+        val puerta = CompletableDeferred<Unit>()
+
+        override suspend fun insertarMovimiento(m: MovimientoStock) {
+            puerta.await()
+            throw IllegalStateException("fallo de prueba")
+        }
+    }
+
+    @Test
+    fun `un fallo inesperado con el diálogo abierto sale solo en el diálogo`() {
+        val id = producto("Harina", inicial = 1_000)
+        val falla = StockQueFalla(e.stock)
+        val vm = abierto(casosGestion(e, stock = falla))
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "1"))
+        vm.guardarEntrada()
+        falla.puerta.complete(Unit)
+
+        val d = vm.estado.value.entrada!!
+        assertEquals(MENSAJE_FALLO_INESPERADO, d.errores.single { it.campo == CAMPO_GENERAL }.texto)
+        assertFalse(d.guardando)
+        assertNull(vm.mensaje.value)
+        assertEquals(1, movimientos(id).size)
+    }
+
+    @Test
+    fun `un fallo inesperado sin diálogo abierto sale solo en el aviso general`() {
+        val id = producto("Harina", inicial = 1_000)
+        val falla = StockQueFalla(e.stock)
+        val vm = abierto(casosGestion(e, stock = falla))
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "1"))
+        vm.guardarEntrada()
+        vm.cerrarEntrada()
+        falla.puerta.complete(Unit)
+
+        assertNull(vm.estado.value.entrada)
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.mensaje.value)
+        assertEquals(1, movimientos(id).size)
     }
 
     // --- Corrección ---

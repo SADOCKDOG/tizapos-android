@@ -21,6 +21,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -78,7 +79,16 @@ fun StockPantalla(vm: StockViewModel) {
             if (v.productos.isEmpty()) {
                 item { Text("No hay productos dados de alta", style = MaterialTheme.typography.bodyMedium) }
             } else if (v.visibles.isEmpty()) {
-                item { Text("Ningún producto coincide con la búsqueda", style = MaterialTheme.typography.bodyMedium) }
+                if (v.busqueda.isBlank()) {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Text("Todos los productos están dados de baja", style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { vm.cambiarOcultarBaja(false) }) { Text("Mostrarlos") }
+                        }
+                    }
+                } else {
+                    item { Text("Ningún producto coincide con la búsqueda", style = MaterialTheme.typography.bodyMedium) }
+                }
             }
             items(v.visibles, key = { it.producto.id }) { fila ->
                 FilaProducto(fila, alTocar = { vm.verFicha(fila.producto.id) })

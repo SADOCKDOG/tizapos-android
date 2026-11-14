@@ -33,6 +33,14 @@ class CantidadTest {
     }
 
     @Test
+    fun `leerCantidad admite como mucho 7 cifras enteras`() {
+        assertEquals(Milesimas(9_999_999_000), leerCantidad("9999999", UnidadStock.UD))
+        assertEquals(Milesimas(9_999_999_999), leerCantidad("9999999,999", UnidadStock.KG))
+        assertNull(leerCantidad("10000000", UnidadStock.UD))
+        assertNull(leerCantidad("10000000,5", UnidadStock.KG))
+    }
+
+    @Test
     fun `en ud solo se admiten enteros`() {
         assertEquals(Milesimas(3000), leerCantidad("3", UnidadStock.UD))
         assertNull(leerCantidad("2,5", UnidadStock.UD))

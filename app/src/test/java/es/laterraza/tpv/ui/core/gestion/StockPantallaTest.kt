@@ -85,6 +85,28 @@ class StockPantallaTest {
     }
 
     @Test
+    fun `con todos de baja y ocultos no dice que la búsqueda no coincide y ofrece mostrarlos`() {
+        val sal = producto("Sal")
+        runBlocking { e.comoEncargado { casos.bajaProductoStock(sal) } }
+        pantalla()
+        compose.onNodeWithText("Ocultar los de baja").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Todos los productos están dados de baja").assertExists()
+        compose.onNodeWithText("Ningún producto coincide con la búsqueda").assertDoesNotExist()
+
+        compose.onNodeWithText("Buscar por nombre").performTextInput("zzz")
+        compose.waitForIdle()
+        compose.onNodeWithText("Ningún producto coincide con la búsqueda").assertExists()
+        compose.onNodeWithText("Todos los productos están dados de baja").assertDoesNotExist()
+
+        compose.onNodeWithText("zzz").performTextReplacement("")
+        compose.waitForIdle()
+        compose.onNodeWithText("Mostrarlos").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Sal").assertExists()
+    }
+
+    @Test
     fun `el buscador filtra sin distinguir tildes`() {
         producto("Azúcar")
         producto("Harina")
@@ -131,6 +153,28 @@ class StockPantallaTest {
         compose.onNodeWithText("Cambiar datos").assertExists()
         compose.onNodeWithText("Dar de baja").assertExists()
         compose.onNodeWithText("Recuperar").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Dar de baja pregunta antes y Cancelar no lo da de baja`() {
+        val id = producto("Harina")
+        pantalla()
+        compose.onNodeWithText("Harina").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Dar de baja").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("¿Dar de baja “Harina”?").assertExists()
+        compose.onNodeWithText("No admitirá movimientos ni cambios hasta que lo recuperes. Su libro se conserva.").assertExists()
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("¿Dar de baja “Harina”?").assertDoesNotExist()
+        assertTrue(runBlocking { e.stock.producto(id)!!.activo })
+
+        compose.onNodeWithText("Dar de baja").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Dar de baja").onLast().performClick()
+        compose.waitForIdle()
+        assertTrue(!runBlocking { e.stock.producto(id)!!.activo })
     }
 
     @Test

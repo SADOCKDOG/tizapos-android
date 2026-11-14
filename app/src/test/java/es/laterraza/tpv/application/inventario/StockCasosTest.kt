@@ -421,7 +421,7 @@ class StockCasosTest {
         e.comoEncargado { c.baja(vieja) }
         e.comoEncargado { c.alta("harina", UnidadStock.KG, Cents(100), Milesimas.CERO, null) }
         val error = esperaError<ErrorCuenta.TransicionInvalida> { e.comoEncargado { c.recuperar(vieja) } }
-        assertEquals("Ya hay un producto activo llamado Harina: cámbiale el nombre antes", error.message)
+        assertEquals("Ya hay un producto activo llamado “harina”: cámbiale el nombre a uno de los dos antes de recuperarlo", error.message)
         assertFalse(stock.producto(vieja)!!.activo)
         assertTrue(eventos(TipoEvento.STOCK_RECUPERADO).isEmpty())
     }

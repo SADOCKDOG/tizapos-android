@@ -246,8 +246,13 @@ class RecuperarProductoStock @Inject constructor(
     suspend operator fun invoke(id: String): Unit = tx.ejecutar {
         val p = stock.paraGestion(sesion, id)
         if (p.activo) return@ejecutar
-        val choca = ErrorStock.NombreRepetido in erroresProducto(p.nombre, Cents.ZERO, Milesimas(0), null, stock.todos(), ignorarId = id)
-        if (choca) throw ErrorCuenta.TransicionInvalida("Ya hay un producto activo llamado ${p.nombre}: cámbiale el nombre antes")
+        val todos = stock.todos()
+        if (ErrorStock.NombreRepetido in erroresProducto(p.nombre, Cents.ZERO, Milesimas(0), null, todos, ignorarId = id)) {
+            val otro = todos.first { it.activo && it.id != id && it.nombre.trim().lowercase() == p.nombre.trim().lowercase() }
+            throw ErrorCuenta.TransicionInvalida(
+                "Ya hay un producto activo llamado “${otro.nombre}”: cámbiale el nombre a uno de los dos antes de recuperarlo",
+            )
+        }
         stock.actualizar(p.copy(activo = true))
         auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.STOCK_RECUPERADO, TipoEntidad.PRODUCTO_STOCK, id, emptyMap()))
     }

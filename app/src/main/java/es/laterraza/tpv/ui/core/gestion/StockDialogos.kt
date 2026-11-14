@@ -41,6 +41,24 @@ internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
         v.cambiar?.let { CambiarDialogo(it, p.unidad, vm) }
     }
     if (v.entrada?.confirmarSinCoste == true) ConfirmarSinCoste(vm)
+    if (v.confirmarBaja) v.ficha?.fila?.producto?.let { ConfirmarBaja(it.nombre, vm) }
+}
+
+/** Dar de baja es reversible pero deja un apunte en el Registro y saca el producto de la lista: se pregunta antes. */
+@Composable
+private fun ConfirmarBaja(nombre: String, vm: StockViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::cancelarBaja,
+        title = { Text("¿Dar de baja “$nombre”?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("No admitirá movimientos ni cambios hasta que lo recuperes. Su libro se conserva.")
+            }
+        },
+        confirmButton = { Button(onClick = vm::darDeBaja) { Text("Dar de baja") } },
+        dismissButton = { TextButton(onClick = vm::cancelarBaja) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
 }
 
 /** Un campo de texto con su error debajo. */
@@ -117,7 +135,7 @@ private fun FichaDialogo(f: FichaStock, vm: StockViewModel) {
                         Button(onClick = vm::pedirEntrada) { Text("Entrada de mercancía") }
                         OutlinedButton(onClick = vm::pedirCorreccion) { Text("Corrección") }
                         OutlinedButton(onClick = vm::pedirCambiar) { Text("Cambiar datos") }
-                        OutlinedButton(onClick = vm::darDeBaja) { Text("Dar de baja") }
+                        OutlinedButton(onClick = vm::pedirBaja) { Text("Dar de baja") }
                     } else {
                         Button(onClick = vm::recuperar) { Text("Recuperar") }
                     }

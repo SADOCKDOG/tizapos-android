@@ -35,8 +35,11 @@ enum class UnidadStock(val texto: String, val admiteDecimales: Boolean) {
 /** Decimales máximos de una cantidad: tres, porque se guarda en milésimas. */
 private const val DECIMALES = 3
 
-/** Cifras enteras máximas al leer, para que ×1000 nunca desborde un `Long`. */
-private const val ENTEROS_MAXIMOS = 12
+/**
+ * Cifras enteras máximas al leer: hasta 9.999.999 unidades. Así ×1000 y × un coste de hasta 999.999,99 € nunca desbordan un `Long`
+ * (9,99 × 10^9 milésimas × 10^8 céntimos ≈ 10^18, por debajo de 9,2 × 10^18).
+ */
+private const val ENTEROS_MAXIMOS = 7
 
 private fun esCifra(c: Char) = c in '0'..'9'
 
