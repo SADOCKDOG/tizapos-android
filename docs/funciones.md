@@ -270,7 +270,7 @@ Fase 5, entrega 1 (productos de stock y libro de movimientos). Se hace por entre
 entregas 2 a 4 añaden escandallos, mermas y recuentos, y avisos y agotado. Cómo se usa:
 [runbook](runbook.md#inventario-productos-de-stock-y-sus-movimientos).
 
-**Hecho (entrega 1)**
+**Entrega 1 (en curso: pendientes las pruebas en el bar)**
 
 - **Gestión › Stock** (solo el encargado): lista con buscador, «Ocultar los de baja», existencias,
   coste por unidad, valor y marca «Bajo mínimos» o «De baja», y el valor del almacén al pie.

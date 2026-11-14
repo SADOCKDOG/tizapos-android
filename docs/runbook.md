@@ -915,7 +915,7 @@ En Android 9 o anterior (API 26–28) sale «Exportar CSV necesita Android 10 o 
 
 ### Al instalar encima: esquema 9 → 10
 
-Instalar encima conserva empleados, ventas y Z. Los empleados que ya existen quedan **desde la jornada de negocio en curso al migrar, indefinidos** (el día anterior si se instala antes de la hora de inicio de la jornada); ninguno pierde su ficha. Se prueba instalando encima de la caja de pruebas, que está en esquema 9.
+Instalar encima conserva empleados, ventas y Z. Los empleados que ya existen quedan **desde la jornada de negocio en curso al migrar, indefinidos** (el día anterior si se instala antes de la hora de inicio de la jornada); ninguno pierde su ficha. Se prueba instalando encima de una caja de pruebas que aún tenga el esquema anterior.
 
 ---
 
@@ -996,11 +996,18 @@ solo se ve en la lista.
 
 - **Cambiar datos** (en la ficha): nombre, coste y mínimo. La unidad se enseña pero no se cambia.
   Queda en el Registro con lo de antes y lo de después.
-- **Dar de baja** no borra nada: el producto pasa al final de la lista con la marca «De baja»
+- **Dar de baja** pregunta antes («¿Dar de baja “X”?»; Cancelar lo deja como estaba). No borra nada: el producto pasa al final de la lista con la marca «De baja»
   (se pueden ocultar con **Ocultar los de baja**) y su libro se conserva.
 - Un producto **de baja no admite movimientos ni cambios**. Su ficha solo ofrece **Recuperar**; si
-  otro producto activo ya usa su nombre, la tablet lo avisa y hay que cambiar ese nombre antes.
+  otro producto activo ya usa su nombre, la tablet lo avisa con el nombre de ese producto y hay
+  que cambiarle el nombre a uno de los dos antes de recuperarlo.
 - Dar de baja, recuperar, cada entrada y cada corrección quedan en el Registro.
+
+### Al instalar encima: esquema 12 → 13
+
+Al actualizar la app encima de una caja con datos, la base pasa del esquema 12 al 13. Solo se
+añaden las dos tablas de stock (productos y libro de movimientos); no cambia nada de lo anterior:
+ventas, cobros, caja, fiado, fichajes y Registro siguen igual.
 
 ---
 
