@@ -3,8 +3,8 @@ package es.laterraza.tpv.domain.inventario
 import es.laterraza.tpv.domain.money.Cents
 import java.time.LocalDate
 
-/** Qué apunta un movimiento: la existencia inicial, una entrada de mercancía o una corrección. */
-enum class TipoMovimientoStock { INICIAL, ENTRADA, CORRECCION }
+/** Qué apunta un movimiento: la existencia inicial, una entrada de mercancía, una corrección o el consumo de una venta. */
+enum class TipoMovimientoStock { INICIAL, ENTRADA, CORRECCION, VENTA }
 
 /** Motivos de una corrección: lista fija. «Otro» obliga a escribir una nota. */
 enum class MotivoCorreccionStock(val texto: String, val pideNota: Boolean = false) {
@@ -38,6 +38,8 @@ data class MovimientoStock(
     val motivo: MotivoCorreccionStock?,
     val nota: String?,
     val porId: String,
+    /** Venta que lo originó: solo en los movimientos `VENTA`. */
+    val ventaId: String? = null,
 )
 
 /** Existencias de un producto: la suma, con signo, de sus movimientos. Pueden ser negativas. */

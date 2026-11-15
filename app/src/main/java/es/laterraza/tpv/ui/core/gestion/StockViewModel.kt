@@ -303,6 +303,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             TipoMovimientoStock.INICIAL -> "Existencia inicial"
             TipoMovimientoStock.ENTRADA -> "Entrada"
             TipoMovimientoStock.CORRECCION -> "Corrección"
+            TipoMovimientoStock.VENTA -> "Venta"
         },
         cantidad = textoConSigno(m.cantidad, unidad),
         coste = m.costeUnitario?.let { textoCosteStock(it, unidad) },
