@@ -37,7 +37,8 @@ data class StockProductEntity(
  * [businessDate] es la jornada de negocio, ISO `yyyy-MM-dd`. [kind] y [reason] llevan los `name` de
  * `TipoMovimientoStock` y `MotivoCorreccionStock`; [kind] queda abierto a los tipos de entregas siguientes.
  * [qtyMilli] lleva signo. [unitCostCents] solo va en la inicial y las entradas; [reason] y [note], en las
- * correcciones. [byId] es el empleado que lo apuntó.
+ * correcciones. [byId] es el empleado que lo apuntó. [saleId] (versión 14) es la venta de un movimiento `VENTA`;
+ * en los demás, null.
  */
 @Entity(
     tableName = "stock_movements",
@@ -49,7 +50,7 @@ data class StockProductEntity(
             onDelete = ForeignKey.NO_ACTION,
         ),
     ],
-    indices = [Index(value = ["product_id"]), Index(value = ["business_date"])],
+    indices = [Index(value = ["product_id"]), Index(value = ["business_date"]), Index(value = ["sale_id"])],
 )
 data class StockMovementEntity(
     @PrimaryKey @ColumnInfo(name = "id") val id: String,
@@ -62,6 +63,7 @@ data class StockMovementEntity(
     @ColumnInfo(name = "reason") val reason: String?,
     @ColumnInfo(name = "note") val note: String?,
     @ColumnInfo(name = "by_id") val byId: String,
+    @ColumnInfo(name = "sale_id") val saleId: String? = null,
 )
 
 /** Un producto con la suma de su libro, leída en la misma consulta. */
@@ -108,6 +110,20 @@ interface StockMovementDao {
     /** Del más reciente al más antiguo; con la misma hora, el último guardado (`rowid`) primero. */
     @Query("SELECT * FROM stock_movements WHERE product_id = :productId ORDER BY ts DESC, rowid DESC")
     suspend fun movements(productId: String): List<StockMovementEntity>
+
+    /**
+     * La primera página del libro (versión 14): los [limit] más recientes, por `ts` y, con la misma hora, por `id`,
+     * los dos de mayor a menor. Las siguientes, con [pageBefore].
+     */
+    @Query("SELECT * FROM stock_movements WHERE product_id = :productId ORDER BY ts DESC, id DESC LIMIT :limit")
+    suspend fun firstPage(productId: String, limit: Int): List<StockMovementEntity>
+
+    /** La página que sigue al movimiento (`ts`, `id`) [beforeTs] y [beforeId], con el mismo orden que [firstPage]. */
+    @Query(
+        "SELECT * FROM stock_movements WHERE product_id = :productId AND (ts < :beforeTs OR (ts = :beforeTs AND id < :beforeId)) " +
+            "ORDER BY ts DESC, id DESC LIMIT :limit",
+    )
+    suspend fun pageBefore(productId: String, beforeTs: Long, beforeId: String, limit: Int): List<StockMovementEntity>
 
     /** Las existencias: la suma, con signo, del libro del producto; 0 si no tiene movimientos. */
     @Query("SELECT COALESCE(SUM(qty_milli), 0) FROM stock_movements WHERE product_id = :productId")

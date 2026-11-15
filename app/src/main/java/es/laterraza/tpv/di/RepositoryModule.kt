@@ -8,7 +8,6 @@ import es.laterraza.tpv.application.AgotadosRepository
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CalendarioRepository
-import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
@@ -19,13 +18,14 @@ import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
+import es.laterraza.tpv.application.inventario.EscandallosRepository
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.data.repo.RoomAgotadosRepository
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCuentasClienteRepository
-import es.laterraza.tpv.data.repo.RoomCatalogRepository
+import es.laterraza.tpv.data.repo.RoomEscandallosRepository
 import es.laterraza.tpv.data.repo.RoomEmisorRepository
 import es.laterraza.tpv.data.repo.RoomGestionCartaRepository
 import es.laterraza.tpv.data.repo.RoomGestionSalaRepository
@@ -37,12 +37,11 @@ import es.laterraza.tpv.data.repo.RoomStockRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
 import es.laterraza.tpv.data.repo.RoomTurnosRepository
 
-/** Une cada puerto de `application/` con su adaptador de Room. */
+/** Une cada puerto de `application/` con su adaptador de Room. La carta de la sala va aparte: `CatalogoModule`. */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
     @Binds abstract fun transaccion(impl: RoomTransaccion): Transaccion
-    @Binds abstract fun catalogo(impl: RoomCatalogRepository): CatalogRepository
     @Binds abstract fun cuentas(impl: RoomOrderRepository): OrderRepository
     @Binds abstract fun ventas(impl: RoomSaleRepository): SaleRepository
     @Binds abstract fun emisores(impl: RoomEmisorRepository): EmisorRepository
@@ -57,4 +56,5 @@ abstract class RepositoryModule {
     @Binds abstract fun turnos(impl: RoomTurnosRepository): TurnosRepository
     @Binds abstract fun cuentasCliente(impl: RoomCuentasClienteRepository): CuentasClienteRepository
     @Binds abstract fun stock(impl: RoomStockRepository): StockRepository
+    @Binds abstract fun escandallos(impl: RoomEscandallosRepository): EscandallosRepository
 }

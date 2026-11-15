@@ -52,6 +52,13 @@ interface StockRepository {
     /** El libro de un producto, del más reciente al más antiguo. */
     suspend fun movimientos(productoId: String): List<MovimientoStock>
 
+    /**
+     * Una página del libro (la ficha enseña 50 y «Ver más»): los [limite] movimientos más recientes que van detrás de
+     * [antesDe], el último de la página anterior (null en la primera). El orden es por `ts` y, con la misma hora, por
+     * `id`, los dos de mayor a menor: así ninguno se repite ni se pierde entre páginas.
+     */
+    suspend fun movimientos(productoId: String, limite: Int, antesDe: MovimientoStock?): List<MovimientoStock>
+
     /** La suma, con signo, del libro del producto; 0 si no tiene movimientos. */
     suspend fun existencias(productoId: String): Milesimas
 

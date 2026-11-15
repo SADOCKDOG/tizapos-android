@@ -335,3 +335,22 @@ val MIGRACION_12_13 = object : Migration(12, 13) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movements_business_date` ON `stock_movements` (`business_date`)")
     }
 }
+
+/**
+ * Escandallos (fase 5, entrega 2): la tabla `recipe_lines`, vacía, y la venta de cada movimiento de stock, null en
+ * los que ya había. No borra nada: productos de stock y su libro quedan como estaban. El CREATE, el ALTER y los
+ * índices son copia del `createSql` de `schemas/.../14.json`.
+ */
+val MIGRACION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `recipe_lines` (`format_id` TEXT NOT NULL, `stock_product_id` TEXT NOT NULL, " +
+                "`qty_milli` INTEGER NOT NULL, PRIMARY KEY(`format_id`, `stock_product_id`), " +
+                "FOREIGN KEY(`format_id`) REFERENCES `product_formats`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , " +
+                "FOREIGN KEY(`stock_product_id`) REFERENCES `stock_products`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_recipe_lines_stock_product_id` ON `recipe_lines` (`stock_product_id`)")
+        db.execSQL("ALTER TABLE `stock_movements` ADD COLUMN `sale_id` TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movements_sale_id` ON `stock_movements` (`sale_id`)")
+    }
+}

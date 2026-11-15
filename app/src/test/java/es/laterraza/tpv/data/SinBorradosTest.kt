@@ -9,23 +9,24 @@ import org.junit.Test
  * lee el código de los DAO y falla si aparece un borrado o un `REPLACE` (que
  * por dentro es un borrado seguido de un alta).
  *
- * La única excepción es `OutboxDao.kt`: la outbox es una cola técnica y sus
- * filas se borran cuando el servidor confirma la recepción.
+ * Hay dos excepciones: `OutboxDao.kt`, porque la outbox es una cola técnica y sus
+ * filas se borran cuando el servidor confirma la recepción, y `EscandalloEntities.kt`,
+ * porque el escandallo de un formato es configuración y guardarlo sustituye sus filas.
  *
  * Gradle ejecuta las pruebas con el módulo `app/` como directorio de trabajo.
  */
 class SinBorradosTest {
 
     private val carpeta = File("src/main/java/es/laterraza/tpv/data/db")
-    private val excepcion = "OutboxDao.kt"
+    private val excepciones = setOf("OutboxDao.kt", "EscandalloEntities.kt")
 
     private fun ficheros(): List<File> =
-        carpeta.listFiles { f -> f.name.endsWith(".kt") }.orEmpty().filter { it.name != excepcion }
+        carpeta.listFiles { f -> f.name.endsWith(".kt") }.orEmpty().filter { it.name !in excepciones }
 
     @Test
-    fun `la carpeta de la base existe y la excepción también`() {
+    fun `la carpeta de la base existe y las excepciones también`() {
         assertTrue("No encuentro ${carpeta.absolutePath}", ficheros().size >= 10)
-        assertTrue("Falta $excepcion", File(carpeta, excepcion).exists())
+        excepciones.forEach { assertTrue("Falta $it", File(carpeta, it).exists()) }
     }
 
     @Test

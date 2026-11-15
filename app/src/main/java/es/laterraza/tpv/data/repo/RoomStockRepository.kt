@@ -48,6 +48,7 @@ private fun StockMovementEntity.aDominio() = MovimientoStock(
     motivo = reason?.let(MotivoCorreccionStock::valueOf),
     nota = note,
     porId = byId,
+    ventaId = saleId,
 )
 
 private fun MovimientoStock.aEntidad() = StockMovementEntity(
@@ -61,10 +62,11 @@ private fun MovimientoStock.aEntidad() = StockMovementEntity(
     reason = motivo?.name,
     note = nota,
     byId = porId,
+    saleId = ventaId,
 )
 
 /**
- * Repositorio Room de los productos de stock y su libro (versión 13). Los enumerados se guardan por nombre.
+ * Repositorio Room de los productos de stock y su libro (versión 13; la venta de cada movimiento, de la 14). Los enumerados se guardan por nombre.
  * Cambiar un producto no toca su unidad ni su alta; el libro solo recibe inserciones. Las existencias se suman
  * en SQL. Las transacciones las abre el caso de uso.
  */
@@ -85,6 +87,10 @@ class RoomStockRepository @Inject constructor(db: PosDatabase) : StockRepository
 
     override suspend fun movimientos(productoId: String): List<MovimientoStock> =
         libro.movements(productoId).map { it.aDominio() }
+
+    override suspend fun movimientos(productoId: String, limite: Int, antesDe: MovimientoStock?): List<MovimientoStock> =
+        (if (antesDe == null) libro.firstPage(productoId, limite) else libro.pageBefore(productoId, antesDe.ts, antesDe.id, limite))
+            .map { it.aDominio() }
 
     override suspend fun existencias(productoId: String): Milesimas = Milesimas(libro.stockOf(productoId))
 
