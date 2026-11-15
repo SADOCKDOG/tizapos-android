@@ -266,14 +266,30 @@ Paso a paso en el [runbook](runbook.md#fichaje-entrar-salir-y-corregir).
 
 ## Inventario
 
-- Productos de stock de **cocina y de barra**, con unidad (kg, l, ud.).
-- **Escandallos:** qué consume cada plato o bebida.
-- Movimientos con motivo (entrada, merma, corrección, consumo por marcha). **Toda
-  corrección deja rastro** con empleado y hora.
-- **Recuentos** periódicos que comparan lo teórico con lo real.
-- Aviso por existencias mínimas.
-- Desactivar un producto no lo borra: los tickets antiguos deben seguir
-  teniendo sentido.
+Fase 5, entrega 1 (productos de stock y libro de movimientos). Se hace por entregas: las
+entregas 2 a 4 añaden escandallos, mermas y recuentos, y avisos y agotado. Cómo se usa:
+[runbook](runbook.md#inventario-productos-de-stock-y-sus-movimientos).
+
+**Entrega 1 (en curso: pendientes las pruebas en el bar)**
+
+- **Gestión › Stock** (solo el encargado): lista con buscador, «Ocultar los de baja», existencias,
+  coste por unidad, valor y marca «Bajo mínimos» o «De baja», y el valor del almacén al pie.
+- Productos de stock con unidad **ud**, **kg** o **L**; cantidades en milésimas (hasta tres
+  decimales; en ud, enteras).
+- **Las existencias son la suma de un libro** que solo admite inserciones: existencia inicial,
+  entrada de mercancía y corrección (con motivo «Error al apuntar» u «Otro» con nota).
+  **Toda corrección deja rastro** con empleado y hora, y todo va al Registro.
+- El coste del producto es el de la última entrada; una entrada con coste 0 avisa antes de guardar.
+- Mínimo opcional: marca «Bajo mínimos». Las existencias negativas salen en rojo y no bloquean.
+- Dar de baja no borra el producto; un producto de baja no admite movimientos ni cambios, y se
+  puede recuperar.
+
+**Pendiente (entregas siguientes)**
+
+- Las **ventas no descuentan existencias**.
+- **Escandallos:** qué consume cada plato o bebida (entrega 2).
+- **Mermas** con motivo y **recuentos** periódicos que comparan lo teórico con lo real (entrega 3).
+- **Aviso** por existencias mínimas y agotado automático (entrega 4).
 
 ## Caja
 
@@ -330,6 +346,8 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
 - **Clientes**: los clientes «a cuenta», con su saldo y sus movimientos; alta, baja
   lógica, recuperar, renombrar, anonimizar y saldar el saldo (ver
   [Cobrar «a cuenta»](#cobrar--a-cuenta-fiado)).
+- **Stock**: productos de stock con sus existencias, entradas y correcciones (ver
+  [Inventario](#inventario)).
 - Las pestañas de Gestión se desplazan hacia los lados cuando no caben en la pantalla.
 - Proveedor de cobro con tarjeta (Comercia, SumUp de pruebas o solo manual).
 - Estado de la nube y de la cola de sincronización.

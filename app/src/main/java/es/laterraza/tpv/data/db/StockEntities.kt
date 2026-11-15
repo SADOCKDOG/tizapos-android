@@ -1,0 +1,115 @@
+package es.laterraza.tpv.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Un producto del almacén (versión 13). La baja es lógica ([isActive] = 0): el producto y su libro no se
+ * borran nunca.
+ *
+ * [unit] lleva el `name` de `UnidadStock` (`UD`, `KG` o `L`) y no cambia tras el alta. [costCents] es el
+ * coste por unidad (€/ud, €/kg o €/L) y [minMilli] el mínimo opcional, en milésimas. No hay columna de
+ * existencias: son la suma de `stock_movements`.
+ */
+@Entity(tableName = "stock_products")
+data class StockProductEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "unit") val unit: String,
+    @ColumnInfo(name = "cost_cents") val costCents: Long,
+    @ColumnInfo(name = "min_milli") val minMilli: Long?,
+    @ColumnInfo(name = "is_active") val isActive: Boolean,
+    @ColumnInfo(name = "created_ts") val createdTs: Long,
+)
+
+/**
+ * Un apunte del libro de un producto (versión 13). Solo se inserta: nada se edita ni se borra.
+ *
+ * [businessDate] es la jornada de negocio, ISO `yyyy-MM-dd`. [kind] y [reason] llevan los `name` de
+ * `TipoMovimientoStock` y `MotivoCorreccionStock`; [kind] queda abierto a los tipos de entregas siguientes.
+ * [qtyMilli] lleva signo. [unitCostCents] solo va en la inicial y las entradas; [reason] y [note], en las
+ * correcciones. [byId] es el empleado que lo apuntó.
+ */
+@Entity(
+    tableName = "stock_movements",
+    foreignKeys = [
+        ForeignKey(
+            entity = StockProductEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["product_id"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
+    ],
+    indices = [Index(value = ["product_id"]), Index(value = ["business_date"])],
+)
+data class StockMovementEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "product_id") val productId: String,
+    @ColumnInfo(name = "ts") val ts: Long,
+    @ColumnInfo(name = "business_date") val businessDate: String,
+    @ColumnInfo(name = "kind") val kind: String,
+    @ColumnInfo(name = "qty_milli") val qtyMilli: Long,
+    @ColumnInfo(name = "unit_cost_cents") val unitCostCents: Long?,
+    @ColumnInfo(name = "reason") val reason: String?,
+    @ColumnInfo(name = "note") val note: String?,
+    @ColumnInfo(name = "by_id") val byId: String,
+)
+
+/** Un producto con la suma de su libro, leída en la misma consulta. */
+data class StockProductWithStock(
+    @Embedded val product: StockProductEntity,
+    @ColumnInfo(name = "stock_milli") val stockMilli: Long,
+)
+
+/** Acceso a los productos de stock (versión 13). Cambiar un producto no toca su unidad. */
+@Dao
+interface StockDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertProduct(row: StockProductEntity)
+
+    @Query("UPDATE stock_products SET name = :name, cost_cents = :costCents, min_milli = :minMilli, is_active = :isActive WHERE id = :id")
+    suspend fun updateProduct(id: String, name: String, costCents: Long, minMilli: Long?, isActive: Boolean)
+
+    @Query("SELECT * FROM stock_products WHERE id = :id")
+    suspend fun product(id: String): StockProductEntity?
+
+    @Query("SELECT * FROM stock_products ORDER BY name")
+    suspend fun products(): List<StockProductEntity>
+
+    /**
+     * Todos los productos con sus existencias. Room vigila las dos tablas de la consulta: reemite al cambiar un
+     * producto o al apuntar un movimiento.
+     */
+    @Query(
+        "SELECT p.*, COALESCE((SELECT SUM(m.qty_milli) FROM stock_movements m WHERE m.product_id = p.id), 0) AS stock_milli " +
+            "FROM stock_products p ORDER BY p.name",
+    )
+    fun observeProductsWithStock(): Flow<List<StockProductWithStock>>
+}
+
+/**
+ * El libro de movimientos de stock (versión 13): solo inserta y lee. Va al final del fichero porque
+ * `RoomStockRepositoryTest` mira su código hasta el final.
+ */
+@Dao
+interface StockMovementDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertMovement(row: StockMovementEntity)
+
+    /** Del más reciente al más antiguo; con la misma hora, el último guardado (`rowid`) primero. */
+    @Query("SELECT * FROM stock_movements WHERE product_id = :productId ORDER BY ts DESC, rowid DESC")
+    suspend fun movements(productId: String): List<StockMovementEntity>
+
+    /** Las existencias: la suma, con signo, del libro del producto; 0 si no tiene movimientos. */
+    @Query("SELECT COALESCE(SUM(qty_milli), 0) FROM stock_movements WHERE product_id = :productId")
+    suspend fun stockOf(productId: String): Long
+}

@@ -35,8 +35,8 @@ internal fun horaEscrita(texto: String): LocalTime? = texto.trim().takeIf { HORA
 private const val CAMPO_FONDO = "fondo"
 private const val CAMPO_INICIO = "inicio"
 
-/** Un importe tal como se teclearía: «150» o «150,50». */
-private fun textoEuros(c: Cents): String =
+/** Un importe tal como se teclearía: «150» o «150,50». Lo usa también Gestión › Stock. */
+internal fun textoEuros(c: Cents): String =
     if (c.value % 100 == 0L) "${c.value / 100}" else "${c.value / 100},${(c.value % 100).toString().padStart(2, '0')}"
 
 /** Fondo fijo de la caja y hora de inicio de la jornada. Un valor no válido da error en su campo y no se guarda. */

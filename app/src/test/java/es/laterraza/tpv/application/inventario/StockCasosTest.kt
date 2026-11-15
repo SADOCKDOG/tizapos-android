@@ -1,0 +1,480 @@
+package es.laterraza.tpv.application.inventario
+
+import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.EventoAuditoria
+import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.inventario.ErrorStock
+import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.personal.ENCARGADO_ID
+import es.laterraza.tpv.esperaError
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StockCasosTest {
+
+    private val e = Escenario()
+    private val stock = e.stock
+
+    /** Los casos con el puerto y el Registro que se les pase (por defecto, los del escenario). */
+    private inner class Casos(repo: StockRepository = stock, auditoria: AuditLog = e.auditoria) {
+        val alta = AltaProductoStock(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
+        val cambiar = CambiarProductoStock(e.tx, repo, e.sesion, auditoria, e.reloj, e.ids)
+        val baja = BajaProductoStock(e.tx, repo, e.sesion, auditoria, e.reloj, e.ids)
+        val recuperar = RecuperarProductoStock(e.tx, repo, e.sesion, auditoria, e.reloj, e.ids)
+        val entrada = EntradaDeMercancia(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
+        val corregir = CorregirStock(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
+        val consultar = ConsultarStock(repo)
+    }
+
+    private val c = Casos()
+
+    private fun eventos(tipo: String) = e.auditoria.eventos.filter { it.tipo == tipo }
+
+    private suspend fun harina(inicial: Long = 10_000, coste: Long = 120): String = e.comoEncargado {
+        c.alta("Harina", UnidadStock.KG, Cents(coste), Milesimas(inicial), Milesimas(2_000))
+    }
+
+    private suspend fun latas(): String = e.comoEncargado {
+        c.alta("Latas de atún", UnidadStock.UD, Cents(90), Milesimas(12_000), null)
+    }
+
+    private fun campos(error: ErrorCuenta.DatosNoValidos) = error.errores.map { it.campo to it.texto }
+
+    // --- Alta ---
+
+    @Test
+    fun `el alta guarda el producto, su existencia inicial con el coste y su evento`() = runTest {
+        val id = harina()
+        val p = stock.producto(id)!!
+        assertEquals("Harina", p.nombre)
+        assertEquals(UnidadStock.KG, p.unidad)
+        assertEquals(Cents(120), p.coste)
+        assertEquals(Milesimas(2_000), p.minimo)
+        assertTrue(p.activo)
+        assertEquals(e.reloj.ts, p.creadoTs)
+
+        val m = stock.movimientos(id).single()
+        assertEquals(TipoMovimientoStock.INICIAL, m.tipo)
+        assertEquals(Milesimas(10_000), m.cantidad)
+        assertEquals(Cents(120), m.costeUnitario)
+        assertNull(m.motivo)
+        assertNull(m.nota)
+        assertEquals(e.reloj.ts, m.ts)
+        assertEquals(ENCARGADO_ID, m.porId)
+        assertEquals(Milesimas(10_000), stock.existencias(id))
+
+        val ev = eventos(TipoEvento.STOCK_ALTA).single()
+        assertEquals(TipoEntidad.PRODUCTO_STOCK, ev.tipoEntidad)
+        assertEquals(id, ev.entidadId)
+        assertEquals(ENCARGADO_ID, ev.empleadoId)
+        assertEquals(m.id, ev.datos["movimientoId"])
+        assertEquals("10000", ev.datos["cantidad"])
+        assertEquals("KG", ev.datos["unidad"])
+        assertEquals("120", ev.datos["coste"])
+        assertEquals("2000", ev.datos["minimo"])
+    }
+
+    @Test
+    fun `el alta con existencia 0 también deja su movimiento inicial`() = runTest {
+        val id = e.comoEncargado { c.alta("  Sal  ", UnidadStock.KG, Cents(50), Milesimas.CERO, null) }
+        assertEquals("Sal", stock.producto(id)!!.nombre)
+        assertNull(stock.producto(id)!!.minimo)
+        val m = stock.movimientos(id).single()
+        assertEquals(TipoMovimientoStock.INICIAL, m.tipo)
+        assertEquals(Milesimas.CERO, m.cantidad)
+        assertEquals(Cents(50), m.costeUnitario)
+        assertNull(eventos(TipoEvento.STOCK_ALTA).single().datos["minimo"])
+    }
+
+    @Test
+    fun `si falla el movimiento inicial no queda el producto ni el evento`() = runTest {
+        val roto = object : StockRepository by stock {
+            override suspend fun insertarMovimiento(m: MovimientoStock) = throw IllegalStateException("disco lleno")
+        }
+        val casos = Casos(repo = roto)
+        esperaError<IllegalStateException> {
+            e.comoEncargado { casos.alta("Harina", UnidadStock.KG, Cents(120), Milesimas(1_000), null) }
+        }
+        assertTrue(stock.todos().isEmpty())
+        assertTrue(stock.guardados.isEmpty())
+        assertTrue(eventos(TipoEvento.STOCK_ALTA).isEmpty())
+    }
+
+    @Test
+    fun `el alta rechaza lo que marca la validación y no guarda nada`() = runTest {
+        harina()
+        val antes = stock.todos()
+        val vacio = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.alta("  ", UnidadStock.KG, Cents(1), Milesimas.CERO, null) }
+        }
+        assertEquals(listOf("nombre" to ErrorStock.NombreVacio.mensaje), campos(vacio))
+        val repetido = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.alta("HARINA ", UnidadStock.KG, Cents(1), Milesimas.CERO, null) }
+        }
+        assertEquals(listOf("nombre" to ErrorStock.NombreRepetido.mensaje), campos(repetido))
+        val varios = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.alta("Aceite", UnidadStock.L, Cents(-1), Milesimas(-1), Milesimas(-5)) }
+        }
+        assertEquals(
+            listOf(
+                "coste" to ErrorStock.CosteNegativo.mensaje,
+                "inicial" to ErrorStock.CantidadNoValida.mensaje,
+                "minimo" to ErrorStock.MinimoNegativo.mensaje,
+            ),
+            campos(varios),
+        )
+        assertEquals(antes, stock.todos())
+        assertEquals(1, stock.guardados.size)
+        assertEquals(1, eventos(TipoEvento.STOCK_ALTA).size)
+    }
+
+    @Test
+    fun `en unidades la existencia inicial y el mínimo tienen que ser enteros`() = runTest {
+        val error = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.alta("Latas", UnidadStock.UD, Cents(90), Milesimas(1_500), Milesimas(500)) }
+        }
+        assertEquals(
+            listOf("inicial" to ErrorStock.CantidadNoValida.mensaje, "minimo" to ErrorStock.CantidadNoValida.mensaje),
+            campos(error),
+        )
+        assertTrue(stock.todos().isEmpty())
+    }
+
+    @Test
+    fun `se puede dar de alta un nombre que solo usa uno de baja`() = runTest {
+        val vieja = harina()
+        e.comoEncargado { c.baja(vieja) }
+        val nueva = harina()
+        assertTrue(vieja != nueva)
+        assertTrue(stock.producto(nueva)!!.activo)
+    }
+
+    // --- Entrada de mercancía ---
+
+    @Test
+    fun `la entrada suma existencias, cambia el coste y deja el evento con cantidad, coste y nota`() = runTest {
+        val id = harina()
+        e.reloj.ts += 60_000
+        val movId = e.comoEncargado { c.entrada(id, Milesimas(2_500), Cents(135), "  Albarán 33  ") }
+        assertEquals(Milesimas(12_500), stock.existencias(id))
+        assertEquals(Cents(135), stock.producto(id)!!.coste)
+
+        val m = stock.movimientos(id).first()
+        assertEquals(movId, m.id)
+        assertEquals(TipoMovimientoStock.ENTRADA, m.tipo)
+        assertEquals(Milesimas(2_500), m.cantidad)
+        assertEquals(Cents(135), m.costeUnitario)
+        assertEquals("Albarán 33", m.nota)
+        assertNull(m.motivo)
+        assertEquals(e.reloj.ts, m.ts)
+
+        val ev = eventos(TipoEvento.STOCK_ENTRADA).single()
+        assertEquals(TipoEntidad.PRODUCTO_STOCK, ev.tipoEntidad)
+        assertEquals(id, ev.entidadId)
+        assertEquals(movId, ev.datos["movimientoId"])
+        assertEquals("2500", ev.datos["cantidad"])
+        assertEquals("KG", ev.datos["unidad"])
+        assertEquals("135", ev.datos["coste"])
+        assertEquals("Albarán 33", ev.datos["nota"])
+    }
+
+    @Test
+    fun `la entrada sin nota no la guarda y admite coste 0`() = runTest {
+        val id = harina()
+        e.comoEncargado { c.entrada(id, Milesimas(1_000), Cents.ZERO, "   ") }
+        assertEquals(Cents.ZERO, stock.producto(id)!!.coste)
+        assertNull(stock.movimientos(id).first().nota)
+        assertNull(eventos(TipoEvento.STOCK_ENTRADA).single().datos["nota"])
+        assertEquals("0", eventos(TipoEvento.STOCK_ENTRADA).single().datos["coste"])
+    }
+
+    @Test
+    fun `la entrada rechaza cantidad cero, negativa, con decimales en ud o coste negativo`() = runTest {
+        val id = harina()
+        val ud = latas()
+        val cero = esperaError<ErrorCuenta.DatosNoValidos> { e.comoEncargado { c.entrada(id, Milesimas.CERO, Cents(1), null) } }
+        assertEquals(listOf("cantidad" to ErrorStock.CantidadCero.mensaje), campos(cero))
+        val negativa = esperaError<ErrorCuenta.DatosNoValidos> { e.comoEncargado { c.entrada(id, Milesimas(-1), Cents(1), null) } }
+        assertEquals(listOf("cantidad" to ErrorStock.CantidadNoValida.mensaje), campos(negativa))
+        val decimales = esperaError<ErrorCuenta.DatosNoValidos> { e.comoEncargado { c.entrada(ud, Milesimas(1_500), Cents(1), null) } }
+        assertEquals(listOf("cantidad" to ErrorStock.CantidadNoValida.mensaje), campos(decimales))
+        val coste = esperaError<ErrorCuenta.DatosNoValidos> { e.comoEncargado { c.entrada(id, Milesimas(1), Cents(-1), null) } }
+        assertEquals(listOf("coste" to ErrorStock.CosteNegativo.mensaje), campos(coste))
+        assertEquals(2, stock.guardados.size)
+        assertEquals(Cents(120), stock.producto(id)!!.coste)
+        assertTrue(eventos(TipoEvento.STOCK_ENTRADA).isEmpty())
+    }
+
+    @Test
+    fun `un producto de baja no admite entradas ni correcciones`() = runTest {
+        val id = harina()
+        e.comoEncargado { c.baja(id) }
+        val entrada = esperaError<ErrorCuenta.TransicionInvalida> { e.comoEncargado { c.entrada(id, Milesimas(1_000), Cents(1), null) } }
+        assertEquals("«Harina» está dado de baja: no admite movimientos", entrada.message)
+        esperaError<ErrorCuenta.TransicionInvalida> {
+            e.comoEncargado { c.corregir(id, Milesimas(-1_000), MotivoCorreccionStock.ERROR, null) }
+        }
+        assertEquals(1, stock.guardados.size)
+        assertEquals(Cents(120), stock.producto(id)!!.coste)
+    }
+
+    @Test
+    fun `un producto que no existe no admite movimientos`() = runTest {
+        esperaError<ErrorCuenta.NoEncontrado> { e.comoEncargado { c.entrada("nada", Milesimas(1_000), Cents(1), null) } }
+        esperaError<ErrorCuenta.NoEncontrado> { e.comoEncargado { c.corregir("nada", Milesimas(1_000), MotivoCorreccionStock.ERROR, null) } }
+    }
+
+    @Test
+    fun `si falla el Registro de la entrada no quedan ni el movimiento ni el coste nuevo`() = runTest {
+        val id = harina()
+        val sinRegistro = object : AuditLog by e.auditoria {
+            override suspend fun registrar(evento: EventoAuditoria) = throw IllegalStateException("disco lleno")
+        }
+        val casos = Casos(auditoria = sinRegistro)
+        esperaError<IllegalStateException> { e.comoEncargado { casos.entrada(id, Milesimas(5_000), Cents(200), null) } }
+        assertEquals(Milesimas(10_000), stock.existencias(id))
+        assertEquals(Cents(120), stock.producto(id)!!.coste)
+        assertEquals(1, stock.guardados.size)
+    }
+
+    // --- Corrección ---
+
+    @Test
+    fun `la corrección lleva signo y motivo, no cambia el coste y puede dejar existencias negativas`() = runTest {
+        val id = harina(inicial = 1_000)
+        val movId = e.comoEncargado { c.corregir(id, Milesimas(-1_500), MotivoCorreccionStock.ERROR, null) }
+        assertEquals(Milesimas(-500), stock.existencias(id))
+        assertEquals(Cents(120), stock.producto(id)!!.coste)
+        val m = stock.movimientos(id).first()
+        assertEquals(movId, m.id)
+        assertEquals(TipoMovimientoStock.CORRECCION, m.tipo)
+        assertEquals(Milesimas(-1_500), m.cantidad)
+        assertNull(m.costeUnitario)
+        assertEquals(MotivoCorreccionStock.ERROR, m.motivo)
+
+        val ev = eventos(TipoEvento.STOCK_CORRECCION).single()
+        assertEquals(TipoEntidad.PRODUCTO_STOCK, ev.tipoEntidad)
+        assertEquals(id, ev.entidadId)
+        assertEquals(movId, ev.datos["movimientoId"])
+        assertEquals("-1500", ev.datos["cantidad"])
+        assertEquals("KG", ev.datos["unidad"])
+        assertEquals("ERROR", ev.datos["motivo"])
+        assertNull(ev.datos["coste"])
+        assertNull(ev.datos["nota"])
+    }
+
+    @Test
+    fun `la corrección con «Otro» pide nota y la guarda`() = runTest {
+        val id = harina()
+        val sinNota = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.corregir(id, Milesimas(-1_000), MotivoCorreccionStock.OTRO, "  ") }
+        }
+        assertEquals(listOf("nota" to ErrorStock.NotaObligatoria.mensaje), campos(sinNota))
+        e.comoEncargado { c.corregir(id, Milesimas(-1_000), MotivoCorreccionStock.OTRO, " Saco roto ") }
+        assertEquals("Saco roto", stock.movimientos(id).first().nota)
+        val ev = eventos(TipoEvento.STOCK_CORRECCION).single()
+        assertEquals("OTRO", ev.datos["motivo"])
+        assertEquals("Saco roto", ev.datos["nota"])
+    }
+
+    @Test
+    fun `la corrección rechaza cero y decimales en ud`() = runTest {
+        val id = harina()
+        val ud = latas()
+        val cero = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.corregir(id, Milesimas.CERO, MotivoCorreccionStock.ERROR, null) }
+        }
+        assertEquals(listOf("cantidad" to ErrorStock.CantidadCero.mensaje), campos(cero))
+        val decimales = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.corregir(ud, Milesimas(-500), MotivoCorreccionStock.ERROR, null) }
+        }
+        assertEquals(listOf("cantidad" to ErrorStock.CantidadNoValida.mensaje), campos(decimales))
+        assertTrue(eventos(TipoEvento.STOCK_CORRECCION).isEmpty())
+    }
+
+    // --- Cambiar ---
+
+    @Test
+    fun `cambiar guarda nombre, coste y mínimo con el antes y el después`() = runTest {
+        val id = harina()
+        e.comoEncargado { c.cambiar(id, " Harina de trigo ", Cents(150), Milesimas(2_500)) }
+        val p = stock.producto(id)!!
+        assertEquals("Harina de trigo", p.nombre)
+        assertEquals(Cents(150), p.coste)
+        assertEquals(Milesimas(2_500), p.minimo)
+        assertEquals(UnidadStock.KG, p.unidad)
+        val ev = eventos(TipoEvento.STOCK_CAMBIADO).single()
+        assertEquals(TipoEntidad.PRODUCTO_STOCK, ev.tipoEntidad)
+        assertEquals(id, ev.entidadId)
+        assertEquals("Nombre: Harina · Coste: 1,20 €/kg · Mínimo: 2 kg", ev.datos["antes"])
+        assertEquals("Nombre: Harina de trigo · Coste: 1,50 €/kg · Mínimo: 2,5 kg", ev.datos["despues"])
+        // Cambiar no apunta movimientos.
+        assertEquals(1, stock.guardados.size)
+    }
+
+    @Test
+    fun `cambiar solo lo que cambia y quitar el mínimo`() = runTest {
+        val id = harina()
+        e.comoEncargado { c.cambiar(id, "Harina", Cents(120), null) }
+        val ev = eventos(TipoEvento.STOCK_CAMBIADO).single()
+        assertEquals("Mínimo: 2 kg", ev.datos["antes"])
+        assertEquals("Sin mínimo", ev.datos["despues"])
+        assertNull(stock.producto(id)!!.minimo)
+    }
+
+    @Test
+    fun `cambiar sin cambios no escribe nada`() = runTest {
+        val id = harina()
+        val antes = stock.producto(id)
+        e.comoEncargado { c.cambiar(id, " Harina ", Cents(120), Milesimas(2_000)) }
+        assertEquals(antes, stock.producto(id))
+        assertTrue(eventos(TipoEvento.STOCK_CAMBIADO).isEmpty())
+    }
+
+    @Test
+    fun `cambiar a un nombre de otro activo se rechaza, y la validación usa existencia 0`() = runTest {
+        val id = harina()
+        latas()
+        val repetido = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.cambiar(id, "latas de ATÚN", Cents(120), null) }
+        }
+        assertEquals(listOf("nombre" to ErrorStock.NombreRepetido.mensaje), campos(repetido))
+        val malos = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.cambiar(id, "", Cents(-1), Milesimas(-1)) }
+        }
+        assertEquals(
+            listOf(
+                "nombre" to ErrorStock.NombreVacio.mensaje,
+                "coste" to ErrorStock.CosteNegativo.mensaje,
+                "minimo" to ErrorStock.MinimoNegativo.mensaje,
+            ),
+            campos(malos),
+        )
+        assertEquals("Harina", stock.producto(id)!!.nombre)
+        assertTrue(eventos(TipoEvento.STOCK_CAMBIADO).isEmpty())
+    }
+
+    @Test
+    fun `cambiar el mínimo de un producto en ud exige un entero`() = runTest {
+        val id = latas()
+        val error = esperaError<ErrorCuenta.DatosNoValidos> { e.comoEncargado { c.cambiar(id, "Latas de atún", Cents(90), Milesimas(1_500)) } }
+        assertEquals(listOf("minimo" to ErrorStock.CantidadNoValida.mensaje), campos(error))
+    }
+
+    @Test
+    fun `un producto de baja no se cambia, primero se recupera`() = runTest {
+        val id = harina()
+        e.comoEncargado { c.baja(id) }
+        val error = esperaError<ErrorCuenta.TransicionInvalida> { e.comoEncargado { c.cambiar(id, "Harina fina", Cents(150), null) } }
+        assertEquals("«Harina» está dado de baja: no admite cambios", error.message)
+        val p = stock.producto(id)!!
+        assertEquals("Harina", p.nombre)
+        assertEquals(Cents(120), p.coste)
+        assertTrue(eventos(TipoEvento.STOCK_CAMBIADO).isEmpty())
+    }
+
+    @Test
+    fun `cambiar un producto que no existe`() = runTest {
+        esperaError<ErrorCuenta.NoEncontrado> { e.comoEncargado { c.cambiar("nada", "X", Cents(1), null) } }
+    }
+
+    // --- Baja y recuperar ---
+
+    @Test
+    fun `baja y recuperar solo escriben si cambia el estado y dejan su evento`() = runTest {
+        val id = harina()
+        e.comoEncargado { c.baja(id) }
+        assertFalse(stock.producto(id)!!.activo)
+        e.comoEncargado { c.baja(id) }
+        assertEquals(1, eventos(TipoEvento.STOCK_BAJA).size)
+        assertEquals(id, eventos(TipoEvento.STOCK_BAJA).single().entidadId)
+        assertEquals(TipoEntidad.PRODUCTO_STOCK, eventos(TipoEvento.STOCK_BAJA).single().tipoEntidad)
+
+        e.comoEncargado { c.recuperar(id) }
+        assertTrue(stock.producto(id)!!.activo)
+        e.comoEncargado { c.recuperar(id) }
+        assertEquals(1, eventos(TipoEvento.STOCK_RECUPERADO).size)
+        assertEquals(id, eventos(TipoEvento.STOCK_RECUPERADO).single().entidadId)
+        // El libro se conserva.
+        assertEquals(1, stock.movimientos(id).size)
+    }
+
+    @Test
+    fun `recuperar con el nombre de otro activo pide renombrar antes`() = runTest {
+        val vieja = harina()
+        e.comoEncargado { c.baja(vieja) }
+        e.comoEncargado { c.alta("harina", UnidadStock.KG, Cents(100), Milesimas.CERO, null) }
+        val error = esperaError<ErrorCuenta.TransicionInvalida> { e.comoEncargado { c.recuperar(vieja) } }
+        assertEquals("Ya hay un producto activo llamado “harina”: cámbiale el nombre a uno de los dos antes de recuperarlo", error.message)
+        assertFalse(stock.producto(vieja)!!.activo)
+        assertTrue(eventos(TipoEvento.STOCK_RECUPERADO).isEmpty())
+    }
+
+    @Test
+    fun `baja y recuperar de un producto que no existe`() = runTest {
+        esperaError<ErrorCuenta.NoEncontrado> { e.comoEncargado { c.baja("nada") } }
+        esperaError<ErrorCuenta.NoEncontrado> { e.comoEncargado { c.recuperar("nada") } }
+    }
+
+    // --- Encargado y jornada ---
+
+    @Test
+    fun `todos exigen al encargado y sin él no escriben nada`() = runTest {
+        val id = harina()
+        val escritos = stock.guardados.size
+        val eventosAntes = e.auditoria.eventos.size
+        assertFalse(e.sesion.activa())
+        esperaError<ErrorCuenta.SinPermiso> { c.alta("Sal", UnidadStock.KG, Cents(1), Milesimas.CERO, null) }
+        esperaError<ErrorCuenta.SinPermiso> { c.cambiar(id, "Otra", Cents(1), null) }
+        esperaError<ErrorCuenta.SinPermiso> { c.entrada(id, Milesimas(1_000), Cents(1), null) }
+        esperaError<ErrorCuenta.SinPermiso> { c.corregir(id, Milesimas(1_000), MotivoCorreccionStock.ERROR, null) }
+        esperaError<ErrorCuenta.SinPermiso> { c.baja(id) }
+        e.comoEncargado { c.baja(id) }
+        esperaError<ErrorCuenta.SinPermiso> { c.recuperar(id) }
+        assertEquals(1, stock.todos().size)
+        assertEquals("Harina", stock.producto(id)!!.nombre)
+        assertEquals(escritos, stock.guardados.size)
+        assertEquals(eventosAntes + 1, e.auditoria.eventos.size)
+    }
+
+    @Test
+    fun `la jornada del movimiento es la de negocio`() = runTest {
+        // A las 03:00 aún es la jornada del día anterior (empieza a las 06:00).
+        e.reloj.ts = ZonedDateTime.of(2026, 11, 13, 3, 0, 0, 0, e.zona).toInstant().toEpochMilli()
+        val id = harina()
+        e.comoEncargado { c.entrada(id, Milesimas(1_000), Cents(1), null) }
+        e.comoEncargado { c.corregir(id, Milesimas(1_000), MotivoCorreccionStock.ERROR, null) }
+        assertEquals(List(3) { LocalDate.of(2026, 11, 12) }, stock.movimientos(id).map { it.jornada })
+        e.reloj.ts = ZonedDateTime.of(2026, 11, 13, 7, 0, 0, 0, e.zona).toInstant().toEpochMilli()
+        e.comoEncargado { c.entrada(id, Milesimas(1_000), Cents(1), null) }
+        assertEquals(LocalDate.of(2026, 11, 13), stock.movimientos(id).first().jornada)
+    }
+
+    // --- Consultar ---
+
+    @Test
+    fun `consultar da los productos con sus existencias y el libro de uno`() = runTest {
+        val id = harina()
+        e.reloj.ts += 1_000
+        e.comoEncargado { c.entrada(id, Milesimas(500), Cents(130), null) }
+        val lista = c.consultar.observar().first()
+        assertEquals(listOf(Milesimas(10_500)), lista.map { it.existencias })
+        assertEquals(listOf(TipoMovimientoStock.ENTRADA, TipoMovimientoStock.INICIAL), c.consultar.libro(id).map { it.tipo })
+    }
+}

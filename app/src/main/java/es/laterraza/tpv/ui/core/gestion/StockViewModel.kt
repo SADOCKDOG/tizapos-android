@@ -1,0 +1,494 @@
+package es.laterraza.tpv.ui.core.gestion
+
+import android.util.Log
+import es.laterraza.tpv.application.inventario.ProductoConExistencias
+import es.laterraza.tpv.application.inventario.textoCosteStock
+import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.leerCantidad
+import es.laterraza.tpv.domain.inventario.textoCantidad
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
+import es.laterraza.tpv.ui.core.VistaModeloBase
+import es.laterraza.tpv.ui.core.cobro.leerImporte
+import java.text.Collator
+import java.text.Normalizer
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import es.laterraza.tpv.domain.inventario.bajoMinimos as estaBajoMinimos
+import es.laterraza.tpv.domain.inventario.valor as valorDe
+
+/** Lo que se dice de una cantidad que no se puede leer: más de tres decimales, decimales en ud o no es un número. */
+internal const val MENSAJE_CANTIDAD = "Cantidad no válida"
+
+/** Lo que se dice de un coste que no se puede leer. */
+internal const val MENSAJE_COSTE = "Escribe un importe en euros, por ejemplo 1,20"
+
+/** Lo que se dice si la corrección no dice si suma o resta. */
+internal const val MENSAJE_SIGNO = "Elige si se suma o se resta"
+
+/** «+12 ud», «-0,5 kg» o «0 kg»: la cantidad de un movimiento con su signo. La usa también el Registro. */
+internal fun textoConSigno(cantidad: Milesimas, unidad: UnidadStock): String =
+    (if (cantidad.value > 0) "+" else "") + textoCantidad(cantidad, unidad)
+
+/** Una cantidad tal como se teclearía, sin la unidad: «1,25» o «12». */
+private fun textoEditable(cantidad: Milesimas, unidad: UnidadStock): String =
+    textoCantidad(cantidad, unidad).removeSuffix(" ${unidad.texto}")
+
+/** Una fila de Gestión › Stock: el producto con sus existencias y lo que se enseña de él. */
+data class FilaStock(val producto: ProductoStock, val existencias: Milesimas) {
+    /** «1,25 kg». */
+    val textoExistencias: String get() = textoCantidad(existencias, producto.unidad)
+
+    /** «0,80 €/kg». */
+    val textoCoste: String get() = textoCosteStock(producto.coste, producto.unidad)
+
+    /** Existencias × coste, al céntimo; 0 con existencias negativas. */
+    val valor: Cents get() = valorDe(existencias, producto.coste)
+
+    /** Solo en los activos: uno de baja no se repone. */
+    val bajoMinimos: Boolean get() = producto.activo && estaBajoMinimos(existencias, producto.minimo)
+
+    /** Se enseñan en rojo. */
+    val negativas: Boolean get() = existencias.value < 0
+}
+
+/** Un apunte del libro, con sus textos ya escritos. */
+data class LineaLibro(
+    val fecha: String,
+    /** «Existencia inicial», «Entrada» o «Corrección». */
+    val tipo: String,
+    /** Con signo y unidad: «+5 kg», «-0,5 kg». */
+    val cantidad: String,
+    /** «1,30 €/kg», o null si no lleva coste (las correcciones). */
+    val coste: String?,
+    /** El motivo y la nota, o null si no lleva ninguno. */
+    val detalle: String?,
+    val quien: String,
+)
+
+/** La ficha de un producto: sus datos y su libro, del más reciente al más antiguo. */
+data class FichaStock(val fila: FilaStock, val libro: List<LineaLibro>)
+
+data class AltaStockDialogo(
+    val nombre: String = "",
+    val unidad: UnidadStock = UnidadStock.UD,
+    val coste: String = "",
+    val inicial: String = "",
+    val minimo: String = "",
+    val errores: List<ErrorCampo> = emptyList(),
+    val guardando: Boolean = false,
+)
+
+data class EntradaStockDialogo(
+    val cantidad: String = "",
+    /** Rellenado con el coste actual del producto. */
+    val coste: String = "",
+    val nota: String = "",
+    val errores: List<ErrorCampo> = emptyList(),
+    val guardando: Boolean = false,
+    /** Con coste 0 se pregunta antes de guardar. */
+    val confirmarSinCoste: Boolean = false,
+)
+
+data class CorreccionStockDialogo(
+    /** true suma, false resta; null hasta que se elige. */
+    val sumar: Boolean? = null,
+    val cantidad: String = "",
+    val motivo: MotivoCorreccionStock = MotivoCorreccionStock.ERROR,
+    val nota: String = "",
+    val errores: List<ErrorCampo> = emptyList(),
+    val guardando: Boolean = false,
+)
+
+/** Nombre, coste y mínimo: la unidad no se cambia. */
+data class CambiarStockDialogo(
+    val nombre: String,
+    val coste: String,
+    val minimo: String,
+    val errores: List<ErrorCampo> = emptyList(),
+    val guardando: Boolean = false,
+)
+
+data class VistaStock(
+    /** Todos: los activos por nombre y, al final, los de baja. */
+    val productos: List<FilaStock> = emptyList(),
+    val busqueda: String = "",
+    val ocultarBaja: Boolean = false,
+    val ficha: FichaStock? = null,
+    val alta: AltaStockDialogo? = null,
+    val entrada: EntradaStockDialogo? = null,
+    val correccion: CorreccionStockDialogo? = null,
+    val cambiar: CambiarStockDialogo? = null,
+    /** Se está preguntando «¿Dar de baja?» sobre el producto de la ficha. */
+    val confirmarBaja: Boolean = false,
+) {
+    /** Hay un diálogo de guardar abierto (alta, entrada, corrección o cambiar datos). */
+    val hayDialogo: Boolean get() = alta != null || entrada != null || correccion != null || cambiar != null
+
+    /** Los que se enseñan: los que casan con el buscador y, si se ocultan, sin los de baja. */
+    val visibles: List<FilaStock>
+        get() {
+            val buscado = sinTildes(busqueda.trim())
+            return productos.filter { (!ocultarBaja || it.producto.activo) && sinTildes(it.producto.nombre).contains(buscado) }
+        }
+
+    /** La suma del valor de los activos, con el buscador o sin él. */
+    val valorAlmacen: Cents
+        get() = productos.filter { it.producto.activo }.fold(Cents.ZERO) { total, f -> total + f.valor }
+}
+
+private val ESPANOL: Locale = Locale.forLanguageTag("es-ES")
+
+/** En minúsculas y sin tildes ni diéresis, para buscar. */
+private fun sinTildes(texto: String): String =
+    Normalizer.normalize(texto, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase(ESPANOL)
+
+/** Por nombre, sin distinguir mayúsculas ni tildes; los de baja al final. */
+private fun ordenados(productos: List<FilaStock>): List<FilaStock> {
+    val collator = Collator.getInstance(ESPANOL).apply { strength = Collator.PRIMARY }
+    return productos.sortedWith(compareBy<FilaStock> { !it.producto.activo }.thenComparator { a, b -> collator.compare(a.producto.nombre, b.producto.nombre) })
+}
+
+private val FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+
+/**
+ * Gestión › Stock: la lista de productos con sus existencias, su coste, su valor y la marca «Bajo mínimos», con un
+ * buscador y el valor del almacén al pie; el alta; y la ficha con su libro, desde donde se apuntan entradas y
+ * correcciones, se cambian los datos y se da de baja o se recupera. Solo se ve dentro de Gestión (el encargado).
+ *
+ * Como en [ClientesViewModel], crear el ViewModel no consulta nada; la pestaña empieza a mirar al abrirse ([abrir])
+ * y deja de hacerlo al cerrarse ([cerrar]). La lista y la ficha se refrescan solas con cada cambio.
+ *
+ * Los diálogos llevan `guardando`: mientras trabajan, guardar no hace nada y la pantalla desactiva el botón.
+ */
+class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
+
+    private val _estado = MutableStateFlow(VistaStock())
+    val estado: StateFlow<VistaStock> = _estado.asStateFlow()
+
+    private var carga: Job? = null
+    private var cargaFicha: Job? = null
+
+    /** Al abrir la pestaña: empieza a mirar los productos. */
+    fun abrir() {
+        if (carga != null) return
+        carga = lanzar {
+            casos.consultarStock.observar().collect { lista ->
+                _estado.update { it.copy(productos = ordenados(lista.map(::fila))) }
+            }
+        }
+    }
+
+    /** Al salir de la pestaña deja de mirar y cierra la ficha y los diálogos. */
+    fun cerrar() {
+        carga?.cancel()
+        carga = null
+        cargaFicha?.cancel()
+        cargaFicha = null
+        _estado.update { it.copy(ficha = null, alta = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false) }
+    }
+
+    private fun fila(p: ProductoConExistencias) = FilaStock(p.producto, p.existencias)
+
+    fun buscar(texto: String) = _estado.update { it.copy(busqueda = texto) }
+
+    fun cambiarOcultarBaja(ocultar: Boolean) = _estado.update { it.copy(ocultarBaja = ocultar) }
+
+    /**
+     * Guarda con el diálogo marcado como ocupado: [marcar] lo pone `guardando` (o devuelve false si no hay diálogo o
+     * ya está guardando), [bloque] llama al caso de uso y [error] deja en el diálogo los errores y lo libera.
+     */
+    private fun guardar(marcar: () -> Boolean, error: (List<ErrorCampo>) -> Unit, bloque: suspend () -> Unit) {
+        if (!marcar()) return
+        lanzar {
+            try {
+                bloque()
+            } catch (e: ErrorCuenta.DatosNoValidos) {
+                error(e.errores)
+            } catch (e: ErrorCuenta) {
+                error(listOf(ErrorCampo(CAMPO_GENERAL, e.message ?: MENSAJE_FALLO_INESPERADO)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Se avisa una sola vez: en el diálogo si sigue abierto y, si no, en el aviso general.
+                Log.e("StockViewModel", "Fallo inesperado en un caso de uso", e)
+                if (_estado.value.hayDialogo) error(listOf(ErrorCampo(CAMPO_GENERAL, MENSAJE_FALLO_INESPERADO))) else avisar(MENSAJE_FALLO_INESPERADO)
+            }
+        }
+    }
+
+    // --- Alta ---
+
+    fun nuevo() = _estado.update { it.copy(alta = AltaStockDialogo()) }
+
+    fun cambiarAlta(d: AltaStockDialogo) = _estado.update { v ->
+        v.copy(alta = v.alta?.let { d.copy(errores = emptyList(), guardando = it.guardando) })
+    }
+
+    fun cerrarAlta() = _estado.update { it.copy(alta = null) }
+
+    fun guardarAlta() {
+        val d = _estado.value.alta ?: return
+        if (d.guardando) return
+        val coste = leerImporte(d.coste)
+        val inicial = leerCantidad(d.inicial.trim(), d.unidad)
+        val minimo = if (d.minimo.isBlank()) null else leerCantidad(d.minimo.trim(), d.unidad)
+        val errores = buildList {
+            if (coste == null) add(ErrorCampo("coste", MENSAJE_COSTE))
+            if (inicial == null) add(ErrorCampo("inicial", MENSAJE_CANTIDAD))
+            if (d.minimo.isNotBlank() && minimo == null) add(ErrorCampo("minimo", MENSAJE_CANTIDAD))
+        }
+        if (errores.isNotEmpty()) {
+            _estado.update { it.copy(alta = d.copy(errores = errores)) }
+            return
+        }
+        guardar(
+            marcar = { marcarAlta() },
+            error = { e -> _estado.update { it.copy(alta = it.alta?.copy(errores = e, guardando = false)) } },
+        ) {
+            casos.altaProductoStock(d.nombre, d.unidad, coste!!, inicial!!, minimo)
+            avisar("Producto dado de alta")
+            cerrarAlta()
+        }
+    }
+
+    private fun marcarAlta(): Boolean {
+        var marcado = false
+        _estado.update { v ->
+            val d = v.alta
+            if (d == null || d.guardando) v else v.copy(alta = d.copy(guardando = true)).also { marcado = true }
+        }
+        return marcado
+    }
+
+    // --- Ficha ---
+
+    /** Abre la ficha del producto y la sigue: se refresca con cada movimiento o cambio. */
+    fun verFicha(productoId: String) {
+        cargaFicha?.cancel()
+        cargaFicha = lanzar {
+            val nombres = casos.empleados.todos().associate { it.id to it.nombre }
+            casos.consultarStock.observar().map { l -> l.firstOrNull { it.producto.id == productoId } }.collect { p ->
+                if (p == null) return@collect
+                val libro = casos.consultarStock.libro(productoId).map { linea(it, p.producto.unidad, nombres) }
+                _estado.update { it.copy(ficha = FichaStock(fila(p), libro)) }
+            }
+        }
+    }
+
+    fun cerrarFicha() {
+        cargaFicha?.cancel()
+        cargaFicha = null
+        _estado.update { it.copy(ficha = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false) }
+    }
+
+    private fun linea(m: MovimientoStock, unidad: UnidadStock, nombres: Map<String, String>) = LineaLibro(
+        fecha = Instant.ofEpochMilli(m.ts).atZone(casos.zona).format(FECHA_HORA),
+        tipo = when (m.tipo) {
+            TipoMovimientoStock.INICIAL -> "Existencia inicial"
+            TipoMovimientoStock.ENTRADA -> "Entrada"
+            TipoMovimientoStock.CORRECCION -> "Corrección"
+        },
+        cantidad = textoConSigno(m.cantidad, unidad),
+        coste = m.costeUnitario?.let { textoCosteStock(it, unidad) },
+        detalle = listOfNotNull(m.motivo?.texto, m.nota).joinToString(" · ").ifEmpty { null },
+        quien = nombres[m.porId] ?: m.porId,
+    )
+
+    /** La ficha abierta si el producto está activo: uno de baja solo se recupera. */
+    private fun activa(): ProductoStock? = _estado.value.ficha?.fila?.producto?.takeIf { it.activo }
+
+    /** «Dar de baja» en la ficha: antes de nada pregunta. */
+    fun pedirBaja() {
+        activa() ?: return
+        _estado.update { it.copy(confirmarBaja = true) }
+    }
+
+    fun cancelarBaja() = _estado.update { it.copy(confirmarBaja = false) }
+
+    /** Tras «¿Dar de baja?»: la pregunta se cierra al primer toque, así que dos toques dan de baja una sola vez. */
+    fun darDeBaja() {
+        var confirmada = false
+        _estado.update { v -> if (v.confirmarBaja) v.copy(confirmarBaja = false).also { confirmada = true } else v }
+        if (!confirmada) return
+        val p = activa() ?: return
+        lanzar {
+            casos.bajaProductoStock(p.id)
+            avisar("Producto dado de baja")
+        }
+    }
+
+    fun recuperar() {
+        val p = _estado.value.ficha?.fila?.producto?.takeUnless { it.activo } ?: return
+        lanzar {
+            casos.recuperarProductoStock(p.id)
+            avisar("Producto recuperado")
+        }
+    }
+
+    // --- Entrada ---
+
+    fun pedirEntrada() {
+        val p = activa() ?: return
+        _estado.update { it.copy(entrada = EntradaStockDialogo(coste = textoEuros(p.coste))) }
+    }
+
+    fun cambiarEntrada(d: EntradaStockDialogo) = _estado.update { v ->
+        v.copy(entrada = v.entrada?.let { d.copy(errores = emptyList(), guardando = it.guardando, confirmarSinCoste = it.confirmarSinCoste) })
+    }
+
+    fun cerrarEntrada() = _estado.update { it.copy(entrada = null) }
+
+    fun cancelarSinCoste() = _estado.update { v -> v.copy(entrada = v.entrada?.copy(confirmarSinCoste = false)) }
+
+    /** Tras «¿Entrada sin coste?»: guarda con coste 0. */
+    fun confirmarSinCoste() = guardarEntrada(sinCosteConfirmado = true)
+
+    fun guardarEntrada() = guardarEntrada(sinCosteConfirmado = false)
+
+    private fun guardarEntrada(sinCosteConfirmado: Boolean) {
+        val p = activa() ?: return
+        val d = _estado.value.entrada ?: return
+        if (d.guardando) return
+        val cantidad = leerCantidad(d.cantidad.trim(), p.unidad)
+        val coste = leerImporte(d.coste)
+        val errores = buildList {
+            if (cantidad == null) add(ErrorCampo("cantidad", MENSAJE_CANTIDAD))
+            if (coste == null) add(ErrorCampo("coste", MENSAJE_COSTE))
+        }
+        if (errores.isNotEmpty()) {
+            _estado.update { it.copy(entrada = d.copy(errores = errores, confirmarSinCoste = false)) }
+            return
+        }
+        if (coste!!.isZero() && !sinCosteConfirmado) {
+            _estado.update { it.copy(entrada = d.copy(confirmarSinCoste = true)) }
+            return
+        }
+        guardar(
+            marcar = { marcarEntrada() },
+            error = { e -> _estado.update { it.copy(entrada = it.entrada?.copy(errores = e, guardando = false)) } },
+        ) {
+            casos.entradaDeMercancia(p.id, cantidad!!, coste, d.nota)
+            avisar("Entrada guardada")
+            cerrarEntrada()
+        }
+    }
+
+    private fun marcarEntrada(): Boolean {
+        var marcado = false
+        _estado.update { v ->
+            val d = v.entrada
+            if (d == null || d.guardando) v else v.copy(entrada = d.copy(guardando = true, confirmarSinCoste = false)).also { marcado = true }
+        }
+        return marcado
+    }
+
+    // --- Corrección ---
+
+    fun pedirCorreccion() {
+        activa() ?: return
+        _estado.update { it.copy(correccion = CorreccionStockDialogo()) }
+    }
+
+    fun cambiarCorreccion(d: CorreccionStockDialogo) = _estado.update { v ->
+        v.copy(correccion = v.correccion?.let { d.copy(errores = emptyList(), guardando = it.guardando) })
+    }
+
+    fun cerrarCorreccion() = _estado.update { it.copy(correccion = null) }
+
+    fun guardarCorreccion() {
+        val p = activa() ?: return
+        val d = _estado.value.correccion ?: return
+        if (d.guardando) return
+        val cantidad = leerCantidad(d.cantidad.trim(), p.unidad)
+        val errores = buildList {
+            if (d.sumar == null) add(ErrorCampo("signo", MENSAJE_SIGNO))
+            if (cantidad == null) add(ErrorCampo("cantidad", MENSAJE_CANTIDAD))
+        }
+        if (errores.isNotEmpty()) {
+            _estado.update { it.copy(correccion = d.copy(errores = errores)) }
+            return
+        }
+        val conSigno = if (d.sumar == true) cantidad!! else Milesimas(-cantidad!!.value)
+        guardar(
+            marcar = { marcarCorreccion() },
+            error = { e -> _estado.update { it.copy(correccion = it.correccion?.copy(errores = e, guardando = false)) } },
+        ) {
+            casos.corregirStock(p.id, conSigno, d.motivo, d.nota)
+            avisar("Corrección guardada")
+            cerrarCorreccion()
+        }
+    }
+
+    private fun marcarCorreccion(): Boolean {
+        var marcado = false
+        _estado.update { v ->
+            val d = v.correccion
+            if (d == null || d.guardando) v else v.copy(correccion = d.copy(guardando = true)).also { marcado = true }
+        }
+        return marcado
+    }
+
+    // --- Cambiar datos ---
+
+    fun pedirCambiar() {
+        val p = activa() ?: return
+        _estado.update {
+            it.copy(cambiar = CambiarStockDialogo(p.nombre, textoEuros(p.coste), p.minimo?.let { m -> textoEditable(m, p.unidad) }.orEmpty()))
+        }
+    }
+
+    fun cambiarDatos(d: CambiarStockDialogo) = _estado.update { v ->
+        v.copy(cambiar = v.cambiar?.let { d.copy(errores = emptyList(), guardando = it.guardando) })
+    }
+
+    fun cerrarCambiar() = _estado.update { it.copy(cambiar = null) }
+
+    fun guardarCambiar() {
+        val p = activa() ?: return
+        val d = _estado.value.cambiar ?: return
+        if (d.guardando) return
+        val coste = leerImporte(d.coste)
+        val minimo = if (d.minimo.isBlank()) null else leerCantidad(d.minimo.trim(), p.unidad)
+        val errores = buildList {
+            if (coste == null) add(ErrorCampo("coste", MENSAJE_COSTE))
+            if (d.minimo.isNotBlank() && minimo == null) add(ErrorCampo("minimo", MENSAJE_CANTIDAD))
+        }
+        if (errores.isNotEmpty()) {
+            _estado.update { it.copy(cambiar = d.copy(errores = errores)) }
+            return
+        }
+        guardar(
+            marcar = { marcarCambiar() },
+            error = { e -> _estado.update { it.copy(cambiar = it.cambiar?.copy(errores = e, guardando = false)) } },
+        ) {
+            casos.cambiarProductoStock(p.id, d.nombre, coste!!, minimo)
+            avisar("Datos guardados")
+            cerrarCambiar()
+        }
+    }
+
+    private fun marcarCambiar(): Boolean {
+        var marcado = false
+        _estado.update { v ->
+            val d = v.cambiar
+            if (d == null || d.guardando) v else v.copy(cambiar = d.copy(guardando = true)).also { marcado = true }
+        }
+        return marcado
+    }
+}

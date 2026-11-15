@@ -1,0 +1,250 @@
+package es.laterraza.tpv.ui.core.gestion
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.textoCantidad
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
+
+private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo }?.texto
+
+/** Los diálogos de Gestión › Stock: alta, ficha, entrada (con su pregunta si el coste es 0), corrección y cambiar datos. */
+@Composable
+internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
+    v.alta?.let { AltaDialogo(it, vm) }
+    v.ficha?.let { FichaDialogo(it, vm) }
+    v.ficha?.fila?.producto?.let { p ->
+        v.entrada?.let { EntradaDialogo(it, p.unidad, vm) }
+        v.correccion?.let { CorreccionDialogo(it, p.unidad, vm) }
+        v.cambiar?.let { CambiarDialogo(it, p.unidad, vm) }
+    }
+    if (v.entrada?.confirmarSinCoste == true) ConfirmarSinCoste(vm)
+    if (v.confirmarBaja) v.ficha?.fila?.producto?.let { ConfirmarBaja(it.nombre, vm) }
+}
+
+/** Dar de baja es reversible pero deja un apunte en el Registro y saca el producto de la lista: se pregunta antes. */
+@Composable
+private fun ConfirmarBaja(nombre: String, vm: StockViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::cancelarBaja,
+        title = { Text("¿Dar de baja “$nombre”?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("No admitirá movimientos ni cambios hasta que lo recuperes. Su libro se conserva.")
+            }
+        },
+        confirmButton = { Button(onClick = vm::darDeBaja) { Text("Dar de baja") } },
+        dismissButton = { TextButton(onClick = vm::cancelarBaja) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+/** Un campo de texto con su error debajo. */
+@Composable
+private fun Campo(
+    valor: String,
+    alCambiar: (String) -> Unit,
+    etiqueta: String,
+    error: String?,
+    numerico: Boolean = false,
+    sufijo: String? = null,
+) {
+    OutlinedTextField(
+        valor, alCambiar,
+        label = { Text(etiqueta) },
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        suffix = sufijo?.let { { Text(it) } },
+        singleLine = true,
+        keyboardOptions = if (numerico) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun TextoError(texto: String) = Text(texto, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+
+@Composable
+private fun AltaDialogo(d: AltaStockDialogo, vm: StockViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::cerrarAlta,
+        title = { Text("Añadir producto") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Campo(d.nombre, { vm.cambiarAlta(d.copy(nombre = it)) }, "Nombre", d.errores.de("nombre"))
+                Text("Unidad (no se puede cambiar después)", style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    UnidadStock.entries.forEach { u ->
+                        FilterChip(d.unidad == u, onClick = { vm.cambiarAlta(d.copy(unidad = u)) }, label = { Text(u.texto) })
+                    }
+                }
+                Campo(d.coste, { vm.cambiarAlta(d.copy(coste = it)) }, "Coste por unidad (€)", d.errores.de("coste"), numerico = true, sufijo = "€/${d.unidad.texto}")
+                Campo(d.inicial, { vm.cambiarAlta(d.copy(inicial = it)) }, "Existencia inicial", d.errores.de("inicial"), numerico = true, sufijo = d.unidad.texto)
+                Campo(d.minimo, { vm.cambiarAlta(d.copy(minimo = it)) }, "Mínimo (opcional)", d.errores.de("minimo"), numerico = true, sufijo = d.unidad.texto)
+                d.errores.de(CAMPO_GENERAL)?.let { TextoError(it) }
+            }
+        },
+        confirmButton = { Button(onClick = vm::guardarAlta, enabled = !d.guardando) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = vm::cerrarAlta) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+/** La ficha: datos, existencias, valor, los botones y el libro. Uno de baja solo ofrece «Recuperar». */
+@Composable
+private fun FichaDialogo(f: FichaStock, vm: StockViewModel) {
+    val fila = f.fila
+    val p = fila.producto
+    AlertDialog(
+        onDismissRequest = vm::cerrarFicha,
+        title = { Text(p.nombre) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!p.activo) Text("Dado de baja: su libro se conserva, pero no admite movimientos", color = MaterialTheme.colorScheme.error)
+                Text("Unidad: ${p.unidad.texto} · Coste: ${fila.textoCoste} · ${p.minimo?.let { "Mínimo: ${textoCantidad(it, p.unidad)}" } ?: "Sin mínimo"}")
+                Text(
+                    "Existencias: ${fila.textoExistencias} · Valor: ${fila.valor.format()}" + if (fila.bajoMinimos) " · Bajo mínimos" else "",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (fila.negativas || fila.bajoMinimos) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (p.activo) {
+                        Button(onClick = vm::pedirEntrada) { Text("Entrada de mercancía") }
+                        OutlinedButton(onClick = vm::pedirCorreccion) { Text("Corrección") }
+                        OutlinedButton(onClick = vm::pedirCambiar) { Text("Cambiar datos") }
+                        OutlinedButton(onClick = vm::pedirBaja) { Text("Dar de baja") }
+                    } else {
+                        Button(onClick = vm::recuperar) { Text("Recuperar") }
+                    }
+                }
+                HorizontalDivider()
+                Text("Libro de movimientos", style = MaterialTheme.typography.titleSmall)
+                f.libro.forEach { l ->
+                    Column {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(l.tipo, fontWeight = FontWeight.SemiBold)
+                            Text(listOfNotNull(l.cantidad, l.coste).joinToString(" · "), fontWeight = FontWeight.SemiBold)
+                        }
+                        Text(listOfNotNull(l.fecha, l.detalle, l.quien).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    HorizontalDivider()
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = vm::cerrarFicha) { Text("Cerrar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+@Composable
+private fun EntradaDialogo(d: EntradaStockDialogo, unidad: UnidadStock, vm: StockViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::cerrarEntrada,
+        title = { Text("Entrada de mercancía") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Campo(d.cantidad, { vm.cambiarEntrada(d.copy(cantidad = it)) }, "Cantidad", d.errores.de("cantidad"), numerico = true, sufijo = unidad.texto)
+                Campo(d.coste, { vm.cambiarEntrada(d.copy(coste = it)) }, "Coste por unidad (€)", d.errores.de("coste"), numerico = true, sufijo = "€/${unidad.texto}")
+                Campo(d.nota, { vm.cambiarEntrada(d.copy(nota = it)) }, "Nota (opcional: proveedor, albarán…)", d.errores.de("nota"))
+                d.errores.de(CAMPO_GENERAL)?.let { TextoError(it) }
+            }
+        },
+        confirmButton = { Button(onClick = vm::guardarEntrada, enabled = !d.guardando) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = vm::cerrarEntrada) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+/** Una entrada con coste 0 (regalo o muestra) deja el coste del producto a 0: se pregunta antes. */
+@Composable
+private fun ConfirmarSinCoste(vm: StockViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::cancelarSinCoste,
+        title = { Text("Entrada sin coste") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("¿Entrada sin coste? El coste del producto pasará a 0,00 €")
+            }
+        },
+        confirmButton = { Button(onClick = vm::confirmarSinCoste) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = vm::cancelarSinCoste) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+@Composable
+private fun CorreccionDialogo(d: CorreccionStockDialogo, unidad: UnidadStock, vm: StockViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::cerrarCorreccion,
+        title = { Text("Corrección de existencias") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(d.sumar == true, onClick = { vm.cambiarCorreccion(d.copy(sumar = true)) }, label = { Text("Sumar") })
+                    FilterChip(d.sumar == false, onClick = { vm.cambiarCorreccion(d.copy(sumar = false)) }, label = { Text("Restar") })
+                }
+                d.errores.de("signo")?.let { TextoError(it) }
+                Campo(d.cantidad, { vm.cambiarCorreccion(d.copy(cantidad = it)) }, "Cantidad", d.errores.de("cantidad"), numerico = true, sufijo = unidad.texto)
+                Text("Motivo", style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MotivoCorreccionStock.entries.forEach { m ->
+                        FilterChip(d.motivo == m, onClick = { vm.cambiarCorreccion(d.copy(motivo = m)) }, label = { Text(m.texto) })
+                    }
+                }
+                Campo(
+                    d.nota, { vm.cambiarCorreccion(d.copy(nota = it)) },
+                    if (d.motivo.pideNota) "Nota" else "Nota (opcional)",
+                    d.errores.de("nota"),
+                )
+                d.errores.de(CAMPO_GENERAL)?.let { TextoError(it) }
+            }
+        },
+        confirmButton = { Button(onClick = vm::guardarCorreccion, enabled = !d.guardando) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = vm::cerrarCorreccion) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+/** Nombre, coste y mínimo; la unidad no se cambia. */
+@Composable
+private fun CambiarDialogo(d: CambiarStockDialogo, unidad: UnidadStock, vm: StockViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::cerrarCambiar,
+        title = { Text("Cambiar datos") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Campo(d.nombre, { vm.cambiarDatos(d.copy(nombre = it)) }, "Nombre", d.errores.de("nombre"))
+                Text("Unidad: ${unidad.texto} (no se cambia)", style = MaterialTheme.typography.bodyMedium)
+                Campo(d.coste, { vm.cambiarDatos(d.copy(coste = it)) }, "Coste por unidad (€)", d.errores.de("coste"), numerico = true, sufijo = "€/${unidad.texto}")
+                Campo(d.minimo, { vm.cambiarDatos(d.copy(minimo = it)) }, "Mínimo (opcional)", d.errores.de("minimo"), numerico = true, sufijo = unidad.texto)
+                d.errores.de(CAMPO_GENERAL)?.let { TextoError(it) }
+            }
+        },
+        confirmButton = { Button(onClick = vm::guardarCambiar, enabled = !d.guardando) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = vm::cerrarCambiar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}

@@ -77,6 +77,14 @@ import es.laterraza.tpv.application.impresion.ElegirImpresorasPuesto
 import es.laterraza.tpv.application.impresion.GuardarImpresora
 import es.laterraza.tpv.application.impresion.ImprimirPrueba
 import es.laterraza.tpv.application.impresion.RecuperarImpresora
+import es.laterraza.tpv.application.inventario.AltaProductoStock
+import es.laterraza.tpv.application.inventario.BajaProductoStock
+import es.laterraza.tpv.application.inventario.CambiarProductoStock
+import es.laterraza.tpv.application.inventario.ConsultarStock
+import es.laterraza.tpv.application.inventario.CorregirStock
+import es.laterraza.tpv.application.inventario.EntradaDeMercancia
+import es.laterraza.tpv.application.inventario.RecuperarProductoStock
+import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -167,6 +175,14 @@ class CasosGestion @Inject constructor(
     val anonimizarCliente: AnonimizarCliente,
     val reimprimirJustificante: ReimprimirJustificante,
     val cuentasCliente: CuentasClienteRepository,
+    val stock: StockRepository,
+    val altaProductoStock: AltaProductoStock,
+    val cambiarProductoStock: CambiarProductoStock,
+    val bajaProductoStock: BajaProductoStock,
+    val recuperarProductoStock: RecuperarProductoStock,
+    val entradaDeMercancia: EntradaDeMercancia,
+    val corregirStock: CorregirStock,
+    val consultarStock: ConsultarStock,
 )
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }

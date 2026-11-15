@@ -18,8 +18,8 @@ reordenaron en consecuencia.
 | **1. Carta, mesas y cuentas** | Esquema de hostelería, carta con puestos y pases, zonas y mesas, cuentas abiertas en el Core, cobro en efectivo | 0 | **Se abre una mesa, se pide y se cobra en la tablet, sin hardware** | ✅ **Hecha** |
 | **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | ✅ **Hecha** |
 | **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | ✅ **Hecha** ([5 entregas](#estado-de-la-fase-3)) |
-| **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | 🔶 **En curso**: entregas 1 a 4 hechas; [correcciones](#estado-de-la-fase-4) en curso, con las pruebas en el bar pendientes |
-| **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | Entrega 1 en su rama, **sin fusionar** ([estado](#estado-de-la-fase-5)) |
+| **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
+| **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | 🔶 **En curso**: entrega 1 en su rama, con las pruebas en el bar pendientes ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | En parte bloqueada |
 | **7. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | Bloqueada |
@@ -153,8 +153,9 @@ La fase se hizo en cinco entregas.
 
 Caja y empleados. Se hace en cuatro entregas, cada una con su especificación y su PR,
 más una tanda de correcciones.
-La fase **no está hecha**: las entregas 1 a 4 están hechas y fusionadas, y las
-**correcciones tras la revisión están en curso**, con las pruebas en el bar pendientes.
+La fase **está hecha**: las entregas 1 a 4 y las correcciones (PR #26) están fusionadas
+en `main`. La release con todo ello está instalada en la tablet real desde el 2026-11-12,
+con el esquema 12, y las pruebas en el bar de las correcciones se superaron.
 
 - [x] **Entrega 1, turno y arqueo** (base `version = 9`).
       Plan: [2026-11-05-fase4-caja-1-turno-arqueo](superpowers/plans/2026-11-05-fase4-caja-1-turno-arqueo.md).
@@ -183,8 +184,7 @@ La fase **no está hecha**: las entregas 1 a 4 están hechas y fusionadas, y las
       Cuentas de cliente, cobro «a cuenta» y saldo posterior. Fusionada en PR #25
       (ddc41ec). La revisión posterior encontró fallos, que corrige la tanda de
       correcciones.
-- [ ] **Correcciones de la fase 4 y tarjeta manual** (base `version = 12`; **en curso**,
-      rama `fix/fase4-correcciones`, sin fusionar).
+- [x] **Correcciones de la fase 4 y tarjeta manual** (base `version = 12`; fusionadas en PR #26).
       Plan: [2026-11-11-fase4-correcciones](superpowers/plans/2026-11-11-fase4-correcciones.md).
       Especificación: [2026-11-11-fase4-correcciones-design](superpowers/specs/2026-11-11-fase4-correcciones-design.md).
       **Tarjeta (manual)** en todos los cobros (sin cajón, línea propia en el X y el Z,
@@ -193,21 +193,35 @@ La fase **no está hecha**: las entregas 1 a 4 están hechas y fusionadas, y las
       el Z; ticket «A cuenta: NOMBRE» con solo el id en los registros; sin saldos
       para el camarero, «Saldo por revisar» y anonimizar; Gestión › Clientes con
       permisos del encargado; fichaje con totales en horas y minutos y Registro de
-      las exportaciones. Hecho el código y la documentación; **pendientes las pruebas
-      en el bar** (con la caja de pruebas y su impresora; imprimen y abren el cajón)
-      y la revisión final.
+      las exportaciones. Pruebas en el bar superadas.
 
-**Qué hay instalado.** La tablet real sigue en la **entrega 2** de la fase 4 (esquema 9).
-Nada de las entregas 3 y 4 ni de las correcciones está instalado en ella: al instalar
-encima, la base pasa de la versión 9 a la 12 con migraciones que no borran nada.
+**Qué hay instalado.** La tablet real tiene la **fase 4 completa** (esquema 12).
 
 ## Estado de la fase 5
 
-Inventario. La **entrega 1, productos de stock**, está en la rama `feat/inventario`
-(plan: [2026-11-09-fase5-inventario-1-productos](superpowers/plans/2026-11-09-fase5-inventario-1-productos.md);
-especificación: [2026-11-09-fase5-inventario-1-productos-design](superpowers/specs/2026-11-09-fase5-inventario-1-productos-design.md)).
-**No está fusionada ni hecha**: queda por **rehacerla tras la revisión**, y sobre las
-correcciones de la fase 4, de modo que su esquema pasa de la versión 12 a la **13**.
+Inventario. Se hace en **cuatro entregas**, cada una con su especificación y su PR:
+
+1. **Productos de stock y libro de movimientos** (base `version = 13`).
+2. **Escandallos**: qué consume cada plato o bebida, y las ventas empiezan a descontar.
+3. **Mermas y recuentos.**
+4. **Avisos y agotado**: aviso de mínimos y agotado automático en la carta.
+
+La fase **no está hecha**.
+
+- [ ] **Entrega 1, productos de stock** (**en curso**, rama `feat/inventario-productos`, sin fusionar).
+      Plan: [2026-11-12-fase5-inventario-1-productos](superpowers/plans/2026-11-12-fase5-inventario-1-productos.md).
+      Especificación: [2026-11-12-fase5-inventario-1-productos-design](superpowers/specs/2026-11-12-fase5-inventario-1-productos-design.md).
+      Gestión › Stock (solo el encargado): productos con unidad ud, kg o L, cantidades en
+      milésimas, existencias como suma de un libro que solo admite inserciones (existencia
+      inicial, entrada de mercancía y corrección), coste de la última entrada, mínimo con la
+      marca «Bajo mínimos», baja y recuperar, todo en el Registro. Las ventas **no** descuentan
+      existencias todavía. Hecho el código y la documentación; **pendientes las pruebas en el
+      bar** y la revisión final.
+- [ ] Entrega 2, escandallos. [ ] Entrega 3, mermas y recuentos. [ ] Entrega 4, avisos y agotado.
+
+**Qué hay instalado.** La tablet real tiene la **fase 4 completa** (esquema 12). Nada de la
+fase 5 está instalado en ella: al instalar encima, la base pasa de la versión 12 a la 13 con una
+migración que no borra nada.
 
 ## Impacto de la gestión de la carta en las fases siguientes
 

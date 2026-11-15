@@ -1,0 +1,572 @@
+package es.laterraza.tpv.ui.core.gestion
+
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
+import es.laterraza.tpv.ui.core.ReglaMain
+import java.time.LocalDateTime
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** Gestión › Stock: la lista con su buscador y el valor del almacén, la ficha con su libro y los diálogos. */
+class StockViewModelTest {
+
+    @get:Rule val main = ReglaMain()
+
+    private val e = Escenario()
+    private val casos = casosGestion(e)
+
+    private fun ts(texto: String) = LocalDateTime.parse(texto).atZone(e.zona).toInstant().toEpochMilli()
+
+    private fun producto(
+        nombre: String,
+        unidad: UnidadStock = UnidadStock.KG,
+        coste: Long = 120,
+        inicial: Long = 1_250,
+        minimo: Long? = null,
+    ): String = runBlocking {
+        e.comoEncargado { casos.altaProductoStock(nombre, unidad, Cents(coste), Milesimas(inicial), minimo?.let(::Milesimas)) }
+    }
+
+    private fun baja(id: String) = runBlocking { e.comoEncargado { casos.bajaProductoStock(id) } }
+
+    private fun abierto(c: CasosGestion = casos): StockViewModel {
+        e.sesion.abrir()
+        return StockViewModel(c).also { it.abrir() }
+    }
+
+    private fun StockViewModel.nombres() = estado.value.visibles.map { it.producto.nombre }
+
+    private fun movimientos(id: String) = runBlocking { e.stock.movimientos(id) }
+
+    // --- Lista ---
+
+    @Test
+    fun `crear el ViewModel no consulta nada y abrir la pestaña lista existencias, coste, valor y bajo mínimos`() {
+        val id = producto("Harina", inicial = 1_250, minimo = 2_000)
+        e.sesion.abrir()
+        val vm = StockViewModel(casos)
+        assertTrue(vm.estado.value.productos.isEmpty())
+
+        vm.abrir()
+        val fila = vm.estado.value.productos.single()
+        assertEquals(id, fila.producto.id)
+        assertEquals("1,25 kg", fila.textoExistencias)
+        assertEquals("1,20 €/kg", fila.textoCoste)
+        assertEquals(Cents(150), fila.valor)
+        assertTrue(fila.bajoMinimos)
+        assertFalse(fila.negativas)
+    }
+
+    @Test
+    fun `las existencias negativas se marcan y su valor cuenta como 0`() {
+        val id = producto("Harina", inicial = 1_000)
+        runBlocking { e.comoEncargado { casos.corregirStock(id, Milesimas(-1_500), MotivoCorreccionStock.ERROR, null) } }
+        val vm = abierto()
+        val fila = vm.estado.value.productos.single()
+        assertEquals("-0,5 kg", fila.textoExistencias)
+        assertTrue(fila.negativas)
+        assertEquals(Cents.ZERO, fila.valor)
+    }
+
+    @Test
+    fun `se ordena por nombre sin distinguir mayúsculas ni tildes, con los de baja al final, que se pueden ocultar`() {
+        producto("harina")
+        producto("Zumo")
+        producto("Ácido cítrico")
+        producto("aceite")
+        val azucar = producto("Azúcar")
+        baja(azucar)
+        val vm = abierto()
+        assertEquals(listOf("aceite", "Ácido cítrico", "harina", "Zumo", "Azúcar"), vm.nombres())
+
+        vm.cambiarOcultarBaja(true)
+        assertEquals(listOf("aceite", "Ácido cítrico", "harina", "Zumo"), vm.nombres())
+    }
+
+    @Test
+    fun `el buscador no distingue mayúsculas ni tildes`() {
+        producto("Ácido cítrico")
+        producto("Azúcar")
+        producto("Harina")
+        val vm = abierto()
+        vm.buscar("ACIDO")
+        assertEquals(listOf("Ácido cítrico"), vm.nombres())
+        vm.buscar("azucar")
+        assertEquals(listOf("Azúcar"), vm.nombres())
+        vm.buscar("  ")
+        assertEquals(3, vm.nombres().size)
+    }
+
+    @Test
+    fun `el valor del almacén suma los activos y no cuenta los de baja ni las existencias negativas`() {
+        producto("Harina", coste = 120, inicial = 1_250) // 1,50 €
+        producto("Latas", unidad = UnidadStock.UD, coste = 90, inicial = 12_000) // 10,80 €
+        val vieja = producto("Sal", coste = 100, inicial = 5_000) // 5,00 €, de baja
+        baja(vieja)
+        val negativo = producto("Aceite", coste = 300, inicial = 0)
+        runBlocking { e.comoEncargado { casos.corregirStock(negativo, Milesimas(-1_000), MotivoCorreccionStock.ERROR, null) } }
+        val vm = abierto()
+        assertEquals(Cents(1_230), vm.estado.value.valorAlmacen)
+        // El buscador no cambia el total.
+        vm.buscar("harina")
+        assertEquals(Cents(1_230), vm.estado.value.valorAlmacen)
+    }
+
+    @Test
+    fun `la lista se refresca sola tras cada movimiento`() {
+        val id = producto("Harina", inicial = 1_000)
+        val vm = abierto()
+        runBlocking { e.comoEncargado { casos.entradaDeMercancia(id, Milesimas(500), Cents(120), null) } }
+        assertEquals("1,5 kg", vm.estado.value.productos.single().textoExistencias)
+    }
+
+    @Test
+    fun `cerrar la pestaña deja de mirar y borra la ficha y los diálogos`() {
+        val vm = abierto()
+        vm.nuevo()
+        vm.cerrar()
+        assertNull(vm.estado.value.alta)
+        producto("Harina")
+        assertTrue(vm.estado.value.productos.isEmpty())
+    }
+
+    // --- Alta ---
+
+    @Test
+    fun `el alta guarda el producto con su existencia inicial y su mínimo`() {
+        val vm = abierto()
+        vm.nuevo()
+        vm.cambiarAlta(
+            vm.estado.value.alta!!.copy(nombre = "Harina", unidad = UnidadStock.KG, coste = "1,20", inicial = "1,25", minimo = "2"),
+        )
+        vm.guardarAlta()
+        assertNull(vm.estado.value.alta)
+        assertEquals("Producto dado de alta", vm.mensaje.value)
+        val p = vm.estado.value.productos.single().producto
+        assertEquals("Harina", p.nombre)
+        assertEquals(UnidadStock.KG, p.unidad)
+        assertEquals(Cents(120), p.coste)
+        assertEquals(Milesimas(2_000), p.minimo)
+        assertEquals(Milesimas(1_250), vm.estado.value.productos.single().existencias)
+    }
+
+    @Test
+    fun `el alta sin mínimo lo deja vacío`() {
+        val vm = abierto()
+        vm.nuevo()
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Latas", unidad = UnidadStock.UD, coste = "0,90", inicial = "12", minimo = " "))
+        vm.guardarAlta()
+        assertNull(vm.estado.value.productos.single().producto.minimo)
+    }
+
+    @Test
+    fun `los errores del dominio se quedan en el diálogo y no se guarda nada`() {
+        producto("Harina")
+        val vm = abierto()
+        vm.nuevo()
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "harina", coste = "1", inicial = "0"))
+        vm.guardarAlta()
+        val alta = vm.estado.value.alta!!
+        assertEquals("Ya hay un producto con ese nombre.", alta.errores.single { it.campo == "nombre" }.texto)
+        assertFalse(alta.guardando)
+        assertEquals(1, vm.estado.value.productos.size)
+
+        // Al escribir de nuevo se borran los errores.
+        vm.cambiarAlta(alta.copy(nombre = ""))
+        assertTrue(vm.estado.value.alta!!.errores.isEmpty())
+        vm.guardarAlta()
+        assertEquals("Escribe un nombre.", vm.estado.value.alta!!.errores.single { it.campo == "nombre" }.texto)
+        assertEquals(1, vm.estado.value.productos.size)
+    }
+
+    @Test
+    fun `una cantidad mal escrita dice Cantidad no válida y no guarda`() {
+        val vm = abierto()
+        vm.nuevo()
+        // «2,5» en ud y un mínimo con cuatro decimales.
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Latas", unidad = UnidadStock.UD, coste = "1", inicial = "2,5", minimo = "1,2345"))
+        vm.guardarAlta()
+        val errores = vm.estado.value.alta!!.errores
+        assertEquals("Cantidad no válida", errores.single { it.campo == "inicial" }.texto)
+        assertEquals("Cantidad no válida", errores.single { it.campo == "minimo" }.texto)
+        assertTrue(vm.estado.value.productos.isEmpty())
+
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(unidad = UnidadStock.KG, inicial = "1,2345", minimo = ""))
+        vm.guardarAlta()
+        assertEquals("Cantidad no válida", vm.estado.value.alta!!.errores.single { it.campo == "inicial" }.texto)
+        assertTrue(vm.estado.value.productos.isEmpty())
+    }
+
+    @Test
+    fun `un coste mal escrito se dice en su campo y no guarda`() {
+        val vm = abierto()
+        vm.nuevo()
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Harina", coste = "uno", inicial = "1"))
+        vm.guardarAlta()
+        assertEquals(MENSAJE_COSTE, vm.estado.value.alta!!.errores.single { it.campo == "coste" }.texto)
+        assertTrue(vm.estado.value.productos.isEmpty())
+    }
+
+    // --- Ficha ---
+
+    @Test
+    fun `la ficha enseña los datos y el libro, del más reciente al más antiguo`() {
+        e.reloj.ts = ts("2026-11-12T10:30")
+        val id = producto("Harina", coste = 120, inicial = 10_000, minimo = 2_000)
+        e.reloj.ts = ts("2026-11-12T11:00")
+        runBlocking { e.comoEncargado { casos.entradaDeMercancia(id, Milesimas(5_000), Cents(130), "Albarán 12") } }
+        e.reloj.ts = ts("2026-11-12T12:00")
+        runBlocking { e.comoEncargado { casos.corregirStock(id, Milesimas(-500), MotivoCorreccionStock.ERROR, null) } }
+        e.reloj.ts = ts("2026-11-12T13:00")
+        runBlocking { e.comoEncargado { casos.corregirStock(id, Milesimas(-1_000), MotivoCorreccionStock.OTRO, "Se cayó") } }
+
+        val vm = abierto()
+        vm.verFicha(id)
+        val f = vm.estado.value.ficha!!
+        assertEquals("Harina", f.fila.producto.nombre)
+        assertEquals("13,5 kg", f.fila.textoExistencias)
+        assertEquals(Cents(1_755), f.fila.valor)
+        assertEquals(
+            listOf(
+                LineaLibro("12/11/2026 13:00", "Corrección", "-1 kg", null, "Otro · Se cayó", "Encargado"),
+                LineaLibro("12/11/2026 12:00", "Corrección", "-0,5 kg", null, "Error al apuntar", "Encargado"),
+                LineaLibro("12/11/2026 11:00", "Entrada", "+5 kg", "1,30 €/kg", "Albarán 12", "Encargado"),
+                LineaLibro("12/11/2026 10:30", "Existencia inicial", "+10 kg", "1,20 €/kg", null, "Encargado"),
+            ),
+            f.libro,
+        )
+
+        vm.cerrarFicha()
+        assertNull(vm.estado.value.ficha)
+    }
+
+    @Test
+    fun `una existencia inicial de 0 sale sin signo`() {
+        val id = producto("Harina", inicial = 0)
+        val vm = abierto()
+        vm.verFicha(id)
+        assertEquals("0 kg", vm.estado.value.ficha!!.libro.single().cantidad)
+    }
+
+    @Test
+    fun `baja y recuperar desde la ficha`() {
+        val id = producto("Harina")
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirBaja()
+        assertTrue(vm.estado.value.confirmarBaja)
+        assertTrue(vm.estado.value.ficha!!.fila.producto.activo)
+        vm.darDeBaja()
+        assertFalse(vm.estado.value.confirmarBaja)
+        assertEquals("Producto dado de baja", vm.mensaje.value)
+        assertFalse(vm.estado.value.ficha!!.fila.producto.activo)
+
+        vm.recuperar()
+        assertEquals("Producto recuperado", vm.mensaje.value)
+        assertTrue(vm.estado.value.ficha!!.fila.producto.activo)
+    }
+
+    @Test
+    fun `dar de baja pide confirmación y cancelar no cambia nada`() {
+        val id = producto("Harina")
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.darDeBaja()   // sin haber preguntado no hace nada
+        assertTrue(vm.estado.value.ficha!!.fila.producto.activo)
+        assertNull(vm.mensaje.value)
+
+        vm.pedirBaja()
+        vm.cancelarBaja()
+        assertFalse(vm.estado.value.confirmarBaja)
+        assertTrue(vm.estado.value.ficha!!.fila.producto.activo)
+        assertNull(vm.mensaje.value)
+
+        vm.pedirBaja()
+        vm.cerrarFicha()
+        assertFalse(vm.estado.value.confirmarBaja)
+    }
+
+    @Test
+    fun `recuperar con el nombre de otro activo lo dice y no cambia nada`() {
+        val vieja = producto("Harina")
+        baja(vieja)
+        producto("harina")
+        val vm = abierto()
+        vm.verFicha(vieja)
+        vm.recuperar()
+        assertEquals("Ya hay un producto activo llamado “harina”: cámbiale el nombre a uno de los dos antes de recuperarlo", vm.mensaje.value)
+        assertFalse(vm.estado.value.ficha!!.fila.producto.activo)
+    }
+
+    @Test
+    fun `un producto de baja solo ofrece recuperar`() {
+        val id = producto("Harina")
+        baja(id)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.pedirCorreccion()
+        vm.pedirCambiar()
+        assertNull(vm.estado.value.entrada)
+        assertNull(vm.estado.value.correccion)
+        assertNull(vm.estado.value.cambiar)
+    }
+
+    // --- Entrada ---
+
+    @Test
+    fun `la entrada trae el coste actual, suma existencias y cambia el coste`() {
+        val id = producto("Harina", coste = 120, inicial = 1_000)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        val d = vm.estado.value.entrada!!
+        assertEquals("1,20", d.coste)
+        vm.cambiarEntrada(d.copy(cantidad = "2,5", coste = "1,35", nota = "Proveedor Pepe"))
+        vm.guardarEntrada()
+        assertNull(vm.estado.value.entrada)
+        assertEquals("Entrada guardada", vm.mensaje.value)
+        val m = movimientos(id).first()
+        assertEquals(TipoMovimientoStock.ENTRADA, m.tipo)
+        assertEquals(Milesimas(2_500), m.cantidad)
+        assertEquals(Cents(135), m.costeUnitario)
+        assertEquals("Proveedor Pepe", m.nota)
+        // La ficha y la lista se refrescan solas.
+        assertEquals("3,5 kg", vm.estado.value.ficha!!.fila.textoExistencias)
+        assertEquals("1,35 €/kg", vm.estado.value.productos.single().textoCoste)
+        assertEquals("Entrada", vm.estado.value.ficha!!.libro.first().tipo)
+    }
+
+    @Test
+    fun `una entrada con coste 0 pregunta antes de guardar`() {
+        val id = producto("Harina", coste = 120, inicial = 1_000)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "1", coste = "0"))
+        vm.guardarEntrada()
+        assertTrue(vm.estado.value.entrada!!.confirmarSinCoste)
+        assertEquals(1, movimientos(id).size)
+
+        vm.cancelarSinCoste()
+        assertFalse(vm.estado.value.entrada!!.confirmarSinCoste)
+        assertEquals(1, movimientos(id).size)
+
+        vm.guardarEntrada()
+        vm.confirmarSinCoste()
+        assertNull(vm.estado.value.entrada)
+        assertEquals(2, movimientos(id).size)
+        assertEquals(Cents.ZERO, runBlocking { e.stock.producto(id)!!.coste })
+    }
+
+    @Test
+    fun `la entrada con una cantidad mal escrita no guarda`() {
+        val id = producto("Latas", unidad = UnidadStock.UD, coste = 90, inicial = 12_000)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "2,5"))
+        vm.guardarEntrada()
+        assertEquals("Cantidad no válida", vm.estado.value.entrada!!.errores.single { it.campo == "cantidad" }.texto)
+        // Un cero sí se lee: lo rechaza el dominio, con su texto.
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "0"))
+        vm.guardarEntrada()
+        assertEquals("La cantidad no puede ser cero.", vm.estado.value.entrada!!.errores.single { it.campo == "cantidad" }.texto)
+        assertEquals(1, movimientos(id).size)
+    }
+
+    /** Un puerto que espera en cada movimiento hasta que se abre [puerta]. */
+    private class StockQueEspera(private val base: StockRepository) : StockRepository by base {
+        val puerta = CompletableDeferred<Unit>()
+
+        override suspend fun insertarMovimiento(m: MovimientoStock) {
+            puerta.await()
+            base.insertarMovimiento(m)
+        }
+    }
+
+    @Test
+    fun `guardar se desactiva mientras trabaja y dos toques dejan un solo movimiento`() {
+        val id = producto("Harina", inicial = 1_000)
+        val espera = StockQueEspera(e.stock)
+        val vm = abierto(casosGestion(e, stock = espera))
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "1"))
+        vm.guardarEntrada()
+        assertTrue(vm.estado.value.entrada!!.guardando)
+        vm.guardarEntrada()
+
+        espera.puerta.complete(Unit)
+        assertNull(vm.estado.value.entrada)
+        assertEquals(2, movimientos(id).size)
+    }
+
+    /** Un puerto que falla de forma inesperada en cada movimiento, tras esperar a [puerta]. */
+    private class StockQueFalla(private val base: StockRepository) : StockRepository by base {
+        val puerta = CompletableDeferred<Unit>()
+
+        override suspend fun insertarMovimiento(m: MovimientoStock) {
+            puerta.await()
+            throw IllegalStateException("fallo de prueba")
+        }
+    }
+
+    @Test
+    fun `un fallo inesperado con el diálogo abierto sale solo en el diálogo`() {
+        val id = producto("Harina", inicial = 1_000)
+        val falla = StockQueFalla(e.stock)
+        val vm = abierto(casosGestion(e, stock = falla))
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "1"))
+        vm.guardarEntrada()
+        falla.puerta.complete(Unit)
+
+        val d = vm.estado.value.entrada!!
+        assertEquals(MENSAJE_FALLO_INESPERADO, d.errores.single { it.campo == CAMPO_GENERAL }.texto)
+        assertFalse(d.guardando)
+        assertNull(vm.mensaje.value)
+        assertEquals(1, movimientos(id).size)
+    }
+
+    @Test
+    fun `un fallo inesperado sin diálogo abierto sale solo en el aviso general`() {
+        val id = producto("Harina", inicial = 1_000)
+        val falla = StockQueFalla(e.stock)
+        val vm = abierto(casosGestion(e, stock = falla))
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "1"))
+        vm.guardarEntrada()
+        vm.cerrarEntrada()
+        falla.puerta.complete(Unit)
+
+        assertNull(vm.estado.value.entrada)
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.mensaje.value)
+        assertEquals(1, movimientos(id).size)
+    }
+
+    // --- Corrección ---
+
+    @Test
+    fun `la corrección pide el signo y resta o suma la cantidad`() {
+        val id = producto("Harina", inicial = 1_000)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirCorreccion()
+        vm.cambiarCorreccion(vm.estado.value.correccion!!.copy(cantidad = "0,5"))
+        vm.guardarCorreccion()
+        assertEquals(MENSAJE_SIGNO, vm.estado.value.correccion!!.errores.single { it.campo == "signo" }.texto)
+        assertEquals(1, movimientos(id).size)
+
+        vm.cambiarCorreccion(vm.estado.value.correccion!!.copy(sumar = false))
+        vm.guardarCorreccion()
+        assertNull(vm.estado.value.correccion)
+        assertEquals("Corrección guardada", vm.mensaje.value)
+        val m = movimientos(id).first()
+        assertEquals(Milesimas(-500), m.cantidad)
+        assertEquals(MotivoCorreccionStock.ERROR, m.motivo)
+
+        vm.pedirCorreccion()
+        vm.cambiarCorreccion(vm.estado.value.correccion!!.copy(sumar = true, cantidad = "0,25"))
+        vm.guardarCorreccion()
+        assertEquals(Milesimas(250), movimientos(id).first().cantidad)
+        assertEquals("0,75 kg", vm.estado.value.ficha!!.fila.textoExistencias)
+    }
+
+    @Test
+    fun `la corrección con Otro pide nota`() {
+        val id = producto("Harina", inicial = 1_000)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirCorreccion()
+        vm.cambiarCorreccion(vm.estado.value.correccion!!.copy(sumar = false, cantidad = "1", motivo = MotivoCorreccionStock.OTRO))
+        vm.guardarCorreccion()
+        assertEquals("Escribe una nota que explique el motivo.", vm.estado.value.correccion!!.errores.single { it.campo == "nota" }.texto)
+        assertEquals(1, movimientos(id).size)
+
+        vm.cambiarCorreccion(vm.estado.value.correccion!!.copy(nota = "Se cayó"))
+        vm.guardarCorreccion()
+        assertNull(vm.estado.value.correccion)
+        assertEquals("Se cayó", movimientos(id).first().nota)
+    }
+
+    @Test
+    fun `la corrección con una cantidad mal escrita no guarda`() {
+        val id = producto("Harina", inicial = 1_000)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirCorreccion()
+        vm.cambiarCorreccion(vm.estado.value.correccion!!.copy(sumar = true, cantidad = "1,2345"))
+        vm.guardarCorreccion()
+        assertEquals("Cantidad no válida", vm.estado.value.correccion!!.errores.single { it.campo == "cantidad" }.texto)
+        assertEquals(1, movimientos(id).size)
+    }
+
+    // --- Cambiar datos ---
+
+    @Test
+    fun `cambiar datos trae los de ahora y guarda nombre, coste y mínimo`() {
+        val id = producto("Harina", coste = 120, minimo = 2_500)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirCambiar()
+        val d = vm.estado.value.cambiar!!
+        assertEquals(CambiarStockDialogo("Harina", "1,20", "2,5"), d)
+        vm.cambiarDatos(d.copy(nombre = "Harina de trigo", coste = "1,5", minimo = ""))
+        vm.guardarCambiar()
+        assertNull(vm.estado.value.cambiar)
+        assertEquals("Datos guardados", vm.mensaje.value)
+        val p = vm.estado.value.ficha!!.fila.producto
+        assertEquals("Harina de trigo", p.nombre)
+        assertEquals(Cents(150), p.coste)
+        assertNull(p.minimo)
+    }
+
+    @Test
+    fun `cambiar datos con errores los deja en el diálogo`() {
+        producto("Sal")
+        val id = producto("Harina")
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirCambiar()
+        vm.cambiarDatos(vm.estado.value.cambiar!!.copy(nombre = "sal", minimo = "x"))
+        vm.guardarCambiar()
+        assertEquals("Cantidad no válida", vm.estado.value.cambiar!!.errores.single { it.campo == "minimo" }.texto)
+
+        vm.cambiarDatos(vm.estado.value.cambiar!!.copy(minimo = ""))
+        vm.guardarCambiar()
+        assertEquals("Ya hay un producto con ese nombre.", vm.estado.value.cambiar!!.errores.single { it.campo == "nombre" }.texto)
+        assertEquals("Harina", runBlocking { e.stock.producto(id)!!.nombre })
+    }
+
+    @Test
+    fun `sin la sesión del encargado no se guarda y lo dice en el diálogo`() {
+        val id = producto("Harina", inicial = 1_000)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "1"))
+        e.sesion.cerrar()
+        vm.guardarEntrada()
+        val d = vm.estado.value.entrada!!
+        assertEquals("No tienes permiso para gestionar el stock", d.errores.single { it.campo == CAMPO_GENERAL }.texto)
+        assertFalse(d.guardando)
+        assertEquals(1, movimientos(id).size)
+    }
+}

@@ -37,10 +37,10 @@ import es.laterraza.tpv.ui.core.MostrarMensaje
 import kotlinx.coroutines.delay
 
 /** Las pestañas crecen con cada bloque. */
-enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), CAJA("Caja"), VENTAS_CAMARERO("Ventas por camarero"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal"), FICHAJES("Fichajes"), CLIENTES("Clientes"), DISPOSITIVOS("Dispositivos") }
+enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), CAJA("Caja"), VENTAS_CAMARERO("Ventas por camarero"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal"), FICHAJES("Fichajes"), CLIENTES("Clientes"), STOCK("Stock"), DISPOSITIVOS("Dispositivos") }
 
 @Composable
-fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, personal: PersonalGestionViewModel, dispositivos: DispositivosGestionViewModel, cajaGestion: CajaGestionViewModel, ventasCamarero: VentasCamareroViewModel, fichajes: FichajesViewModel, clientes: ClientesViewModel, saldar: SaldarViewModel, caja: CajaViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
+fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, personal: PersonalGestionViewModel, dispositivos: DispositivosGestionViewModel, cajaGestion: CajaGestionViewModel, ventasCamarero: VentasCamareroViewModel, fichajes: FichajesViewModel, clientes: ClientesViewModel, stock: StockViewModel, saldar: SaldarViewModel, caja: CajaViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val errores by vm.erroresPin.collectAsStateWithLifecycle()
     val ocupado by vm.verificando.collectAsStateWithLifecycle()
@@ -70,6 +70,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
     MostrarMensaje(ventasCamarero, avisos)
     MostrarMensaje(fichajes, avisos)
     MostrarMensaje(clientes, avisos)
+    MostrarMensaje(stock, avisos)
     MostrarMensaje(saldar, avisos)
 
     Scaffold(
@@ -113,6 +114,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
                         Pestana.PERSONAL -> PersonalGestionPantalla(personal)
                         Pestana.FICHAJES -> FichajesPantalla(fichajes)
                         Pestana.CLIENTES -> ClientesPantalla(clientes, saldar, caja)
+                        Pestana.STOCK -> StockPantalla(stock)
                         Pestana.DISPOSITIVOS -> DispositivosGestionPantalla(dispositivos)
                     }
                 }

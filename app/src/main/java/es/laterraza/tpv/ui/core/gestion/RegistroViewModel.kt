@@ -5,11 +5,15 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.inventario.textoCosteStock
 import es.laterraza.tpv.application.personal.MotivoSalidaTablet
 import es.laterraza.tpv.domain.caja.MotivoCajon
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.TipoMovimiento
 import es.laterraza.tpv.domain.caja.numeroZ
+import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.ENCARGADO_ID
 import es.laterraza.tpv.domain.personal.MotivoCorreccion
@@ -113,6 +117,12 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.COBRO_TARJETA_MANUAL -> "Cobro con tarjeta (manual)"
     TipoEvento.PAGO_FIADO -> "Pago del fiado"
     TipoEvento.JUSTIFICANTE_REIMPRESO -> "Justificante reimpreso"
+    TipoEvento.STOCK_ALTA -> "Producto de stock dado de alta"
+    TipoEvento.STOCK_CAMBIADO -> "Producto de stock cambiado"
+    TipoEvento.STOCK_BAJA -> "Producto de stock dado de baja"
+    TipoEvento.STOCK_RECUPERADO -> "Producto de stock recuperado"
+    TipoEvento.STOCK_ENTRADA -> "Entrada de mercancía"
+    TipoEvento.STOCK_CORRECCION -> "Corrección de existencias"
     else -> tipo
 }
 
@@ -140,6 +150,18 @@ private fun siNo(valor: String?): String? = when (valor) {
     else -> valor
 }
 
+/**
+ * Un movimiento de stock: la cantidad con signo y unidad («+12 ud», «-0,5 kg») y, si lo lleva, el coste por unidad
+ * («+12 ud · 0,85 €/ud»). Sin unidad legible, vacío.
+ */
+private fun textoMovimientoStock(d: Map<String, String>): String? {
+    val unidad = d["unidad"]?.let { u -> UnidadStock.entries.firstOrNull { it.name == u } } ?: return null
+    val cantidad = d["cantidad"]?.toLongOrNull()?.let(::Milesimas) ?: return null
+    val texto = textoConSigno(cantidad, unidad)
+    val coste = d["coste"]?.toLongOrNull()?.let { textoCosteStock(Cents(it), unidad) }
+    return listOfNotNull(texto, coste).joinToString(" · ")
+}
+
 /** El registro de Gestión: los últimos 200 eventos, del más reciente al más antiguo. */
 class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
@@ -163,8 +185,10 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         val nombresDispositivo = casos.dispositivos.observar().first().associate { it.id to it.nombre }
         // El Registro guarda el id del cliente; el nombre es el de la ficha ahora («Cliente 0001» si se anonimizó).
         val nombresCliente = casos.cuentasCliente.todos().associate { it.id to it.nombre }
+        // Igual con los productos de stock: el evento guarda el id y la línea enseña el nombre de ahora.
+        val nombresStock = casos.stock.todos().associate { it.id to it.nombre }
         _lineas.value = casos.auditoria.recientes(200).map { ev ->
-            linea(ev, franjas, platos, nombres, nombresEmpleado, nombresDispositivo, nombresCliente)
+            linea(ev, franjas, platos, nombres, nombresEmpleado, nombresDispositivo, nombresCliente, nombresStock)
         }
     }
 
@@ -172,6 +196,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         nombresEmpleado: Map<String, String>,
         nombresDispositivo: Map<String, String>,
         nombresCliente: Map<String, String>,
+        nombresStock: Map<String, String>,
     ): LineaRegistro {
         val empleado = when (ev.empleadoId) {
             ENCARGADO_ID -> "Encargado"
@@ -302,6 +327,15 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             }
             TipoEvento.JUSTIFICANTE_REIMPRESO ->
                 sobre = listOfNotNull(nombresCliente[ev.entidadId] ?: ev.entidadId, d["justificante"]).joinToString(" · ")
+            // Antes y después ya vienen escritos («Nombre: Harina · Coste: 1,20 €/kg»).
+            TipoEvento.STOCK_CAMBIADO, TipoEvento.STOCK_BAJA, TipoEvento.STOCK_RECUPERADO ->
+                sobre = nombresStock[ev.entidadId] ?: ev.entidadId
+            // Los movimientos: el producto, el motivo y la nota; después, la cantidad con signo y el coste.
+            TipoEvento.STOCK_ALTA, TipoEvento.STOCK_ENTRADA, TipoEvento.STOCK_CORRECCION -> {
+                val motivo = d["motivo"]?.let { m -> MotivoCorreccionStock.entries.firstOrNull { it.name == m }?.texto ?: m }
+                sobre = listOfNotNull(nombresStock[ev.entidadId] ?: ev.entidadId, motivo, d["nota"]).joinToString(" · ")
+                despues = textoMovimientoStock(d)
+            }
         }
         return LineaRegistro(hora(ev.ts), quien, queEs(ev.tipo), sobre, antes, despues)
     }

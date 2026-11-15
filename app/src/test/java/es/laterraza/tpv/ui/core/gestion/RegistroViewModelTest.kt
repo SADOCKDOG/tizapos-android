@@ -27,6 +27,15 @@ import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.application.inventario.AltaProductoStock
+import es.laterraza.tpv.application.inventario.BajaProductoStock
+import es.laterraza.tpv.application.inventario.CambiarProductoStock
+import es.laterraza.tpv.application.inventario.CorregirStock
+import es.laterraza.tpv.application.inventario.EntradaDeMercancia
+import es.laterraza.tpv.application.inventario.RecuperarProductoStock
+import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
@@ -615,5 +624,58 @@ class RegistroViewModelTest {
         assertEquals("Papel · 08/11", l[0].despues)
         assertEquals("Todos", l[1].sobre)
         assertEquals("CSV · 01/11–30/11 · fichajes_2026-11.csv", l[1].despues)
+    }
+
+    @Test
+    fun `los eventos del stock se leen en español`() {
+        assertEquals("Producto de stock dado de alta", queEs(TipoEvento.STOCK_ALTA))
+        assertEquals("Producto de stock cambiado", queEs(TipoEvento.STOCK_CAMBIADO))
+        assertEquals("Producto de stock dado de baja", queEs(TipoEvento.STOCK_BAJA))
+        assertEquals("Producto de stock recuperado", queEs(TipoEvento.STOCK_RECUPERADO))
+        assertEquals("Entrada de mercancía", queEs(TipoEvento.STOCK_ENTRADA))
+        assertEquals("Corrección de existencias", queEs(TipoEvento.STOCK_CORRECCION))
+    }
+
+    @Test
+    fun `el stock enseña el nombre de ahora y la cantidad con signo y unidad`() = runTest {
+        e.sesion.abrir()
+        val alta = AltaProductoStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
+        val latas = alta("Latas", UnidadStock.UD, Cents(90), Milesimas(12_000), null)
+        e.reloj.ts += 1_000
+        val queso = alta("Queso", UnidadStock.KG, Cents(1_250), Milesimas.CERO, null)
+        e.reloj.ts += 1_000
+        EntradaDeMercancia(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(latas, Milesimas(12_000), Cents(85), "Albarán 7")
+        e.reloj.ts += 1_000
+        CorregirStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(queso, Milesimas(-500), MotivoCorreccionStock.OTRO, "Se cayó")
+        e.reloj.ts += 1_000
+        CambiarProductoStock(e.tx, e.stock, e.sesion, e.auditoria, e.reloj, e.ids)(latas, "Latas de atún", Cents(85), null)
+        e.reloj.ts += 1_000
+        BajaProductoStock(e.tx, e.stock, e.sesion, e.auditoria, e.reloj, e.ids)(queso)
+        e.reloj.ts += 1_000
+        RecuperarProductoStock(e.tx, e.stock, e.sesion, e.auditoria, e.reloj, e.ids)(queso)
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(
+            listOf(
+                "Producto de stock recuperado", "Producto de stock dado de baja", "Producto de stock cambiado",
+                "Corrección de existencias", "Entrada de mercancía", "Producto de stock dado de alta", "Producto de stock dado de alta",
+            ),
+            l.map { it.que },
+        )
+        // El nombre es el de ahora, también en lo apuntado antes de cambiarlo.
+        assertEquals(
+            listOf("Queso", "Queso", "Latas de atún", "Queso · Otro · Se cayó", "Latas de atún · Albarán 7", "Queso", "Latas de atún"),
+            l.map { it.sobre },
+        )
+        assertEquals("Nombre: Latas", l[2].antes)
+        assertEquals("Nombre: Latas de atún", l[2].despues)
+        assertEquals("-0,5 kg", l[3].despues)
+        assertEquals("+12 ud · 0,85 €/ud", l[4].despues)
+        assertEquals("0 kg · 12,50 €/kg", l[5].despues)
+        assertEquals("+12 ud · 0,90 €/ud", l[6].despues)
+        assertNull(l[0].despues)
+        assertNull(l[1].despues)
     }
 }

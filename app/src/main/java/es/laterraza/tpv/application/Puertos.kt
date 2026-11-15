@@ -236,6 +236,12 @@ object TipoEvento {
     const val COBRO_TARJETA_MANUAL = "COBRO_TARJETA_MANUAL"
     const val PAGO_FIADO = "PAGO_FIADO"
     const val JUSTIFICANTE_REIMPRESO = "JUSTIFICANTE_REIMPRESO"
+    const val STOCK_ALTA = "STOCK_ALTA"
+    const val STOCK_CAMBIADO = "STOCK_CAMBIADO"
+    const val STOCK_BAJA = "STOCK_BAJA"
+    const val STOCK_RECUPERADO = "STOCK_RECUPERADO"
+    const val STOCK_ENTRADA = "STOCK_ENTRADA"
+    const val STOCK_CORRECCION = "STOCK_CORRECCION"
 }
 
 object TipoEntidad {
@@ -259,6 +265,7 @@ object TipoEntidad {
     const val DISPOSITIVO = "device"
     const val TURNO = "cash_shift"
     const val TRAMO = "work_period"
+    const val PRODUCTO_STOCK = "stock_product"
 }
 
 interface CalendarioRepository {

@@ -1,0 +1,157 @@
+package es.laterraza.tpv.ui.core.gestion
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+/** La etiqueta de prueba de unas existencias negativas, que se pintan en rojo. */
+internal const val ETIQUETA_NEGATIVAS = "existencias-negativas"
+
+/**
+ * Gestión › Stock: la lista de productos (nombre, existencias, coste, valor y «Bajo mínimos»), con un buscador,
+ * «Ocultar los de baja» y el valor del almacén al pie. Tocar un producto abre su ficha con el libro; desde ella se
+ * apuntan entradas y correcciones, se cambian los datos y se da de baja o se recupera ([StockDialogos]).
+ */
+@Composable
+fun StockPantalla(vm: StockViewModel) {
+    val v by vm.estado.collectAsStateWithLifecycle()
+    // Se consulta al abrir la pestaña, no al arrancar la app, y se deja de mirar al salir.
+    DisposableEffect(Unit) {
+        vm.abrir()
+        onDispose { vm.cerrar() }
+    }
+
+    Column(Modifier.widthIn(max = 1000.dp).fillMaxSize()) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    OutlinedTextField(
+                        v.busqueda, vm::buscar,
+                        label = { Text("Buscar por nombre") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(
+                        Modifier.heightIn(min = 48.dp).toggleable(v.ocultarBaja, role = Role.Checkbox, onValueChange = vm::cambiarOcultarBaja),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(v.ocultarBaja, onCheckedChange = null)
+                        Text("Ocultar los de baja", modifier = Modifier.padding(start = 8.dp))
+                    }
+                    Button(onClick = vm::nuevo, modifier = Modifier.height(56.dp)) { Text("Añadir producto") }
+                }
+            }
+            item { Cabecera() }
+            if (v.productos.isEmpty()) {
+                item { Text("No hay productos dados de alta", style = MaterialTheme.typography.bodyMedium) }
+            } else if (v.visibles.isEmpty()) {
+                if (v.busqueda.isBlank()) {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Text("Todos los productos están dados de baja", style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { vm.cambiarOcultarBaja(false) }) { Text("Mostrarlos") }
+                        }
+                    }
+                } else {
+                    item { Text("Ningún producto coincide con la búsqueda", style = MaterialTheme.typography.bodyMedium) }
+                }
+            }
+            items(v.visibles, key = { it.producto.id }) { fila ->
+                FilaProducto(fila, alTocar = { vm.verFicha(fila.producto.id) })
+                HorizontalDivider()
+            }
+        }
+        HorizontalDivider()
+        Text(
+            "Valor del almacén: ${v.valorAlmacen.format()}",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+
+    StockDialogos(v, vm)
+}
+
+/** Columnas: producto, existencias, coste, valor y la marca. */
+@Composable
+private fun RowScope.Celda(texto: String, peso: Float, color: Color = Color.Unspecified, negrita: Boolean = false, modifier: Modifier = Modifier) {
+    Text(
+        texto,
+        color = color,
+        fontWeight = if (negrita) FontWeight.SemiBold else null,
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = modifier.weight(peso),
+    )
+}
+
+@Composable
+private fun Cabecera() {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Celda("Producto", 3f, negrita = true)
+        Celda("Existencias", 2f, negrita = true)
+        Celda("Coste", 2f, negrita = true)
+        Celda("Valor", 2f, negrita = true)
+        Celda("", 2f)
+    }
+}
+
+@Composable
+private fun FilaProducto(fila: FilaStock, alTocar: () -> Unit) {
+    val p = fila.producto
+    val apagado = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = alTocar).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Celda(p.nombre, 3f, color = if (p.activo) Color.Unspecified else apagado, negrita = p.activo)
+        Celda(
+            fila.textoExistencias, 2f,
+            color = if (fila.negativas) MaterialTheme.colorScheme.error else Color.Unspecified,
+            negrita = fila.negativas,
+            modifier = if (fila.negativas) Modifier.testTag(ETIQUETA_NEGATIVAS) else Modifier,
+        )
+        Celda(fila.textoCoste, 2f)
+        Celda(fila.valor.format(), 2f)
+        when {
+            !p.activo -> Celda("De baja", 2f, color = apagado)
+            fila.bajoMinimos -> Celda("Bajo mínimos", 2f, color = MaterialTheme.colorScheme.error, negrita = true)
+            else -> Celda("", 2f)
+        }
+    }
+}
