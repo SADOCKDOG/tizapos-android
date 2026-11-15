@@ -32,6 +32,8 @@ import es.laterraza.tpv.application.inventario.BajaProductoStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
 import es.laterraza.tpv.application.inventario.CorregirStock
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
+import es.laterraza.tpv.application.inventario.GuardarEscandallo
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
@@ -650,7 +652,7 @@ class RegistroViewModelTest {
         e.reloj.ts += 1_000
         CambiarProductoStock(e.tx, e.stock, e.sesion, e.auditoria, e.reloj, e.ids)(latas, "Latas de atún", Cents(85), null)
         e.reloj.ts += 1_000
-        BajaProductoStock(e.tx, e.stock, e.sesion, e.auditoria, e.reloj, e.ids)(queso)
+        BajaProductoStock(e.tx, e.stock, e.escandallos, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)(queso)
         e.reloj.ts += 1_000
         RecuperarProductoStock(e.tx, e.stock, e.sesion, e.auditoria, e.reloj, e.ids)(queso)
 
@@ -677,5 +679,28 @@ class RegistroViewModelTest {
         assertEquals("+12 ud · 0,90 €/ud", l[6].despues)
         assertNull(l[0].despues)
         assertNull(l[1].despues)
+    }
+
+    @Test
+    fun `un escandallo cambiado enseña el plato, el formato y los ingredientes legibles`() = runTest {
+        e.sesion.abrir()
+        val alta = AltaProductoStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
+        val barril = alta("Cerveza barril", UnidadStock.L, Cents(250), Milesimas.CERO, null)
+        val limon = alta("Limón", UnidadStock.UD, Cents(10), Milesimas.CERO, null)
+        val guardar = GuardarEscandallo(e.tx, e.escandallos, e.stock, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
+        e.reloj.ts += 1_000
+        guardar("fmt-secreto-plato", listOf(LineaEscandallo(barril, Milesimas(200))))
+        e.reloj.ts += 1_000
+        guardar("fmt-secreto-plato", listOf(LineaEscandallo(barril, Milesimas(250)), LineaEscandallo(limon, Milesimas(1_000))))
+        e.reloj.ts += 1_000
+        guardar("fmt-secreto-plato", emptyList())
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.filter { it.que == "Escandallo cambiado" }
+        assertEquals(List(3) { "Secreto ibérico · Plato" }, l.map { it.sobre })
+        assertEquals(listOf("0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril", "Sin escandallo"), l.map { it.antes })
+        assertEquals(listOf("Sin escandallo", "0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril"), l.map { it.despues })
+        assertEquals("Escandallo cambiado", queEs(TipoEvento.ESCANDALLO_CAMBIADO))
     }
 }

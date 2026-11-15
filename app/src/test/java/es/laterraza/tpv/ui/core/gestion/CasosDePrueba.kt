@@ -138,9 +138,9 @@ fun casosGestion(
     stock = stock,
     altaProductoStock = AltaProductoStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     cambiarProductoStock = CambiarProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
-    bajaProductoStock = BajaProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
+    bajaProductoStock = BajaProductoStock(e.tx, stock, e.escandallos, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     recuperarProductoStock = RecuperarProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
     entradaDeMercancia = EntradaDeMercancia(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     corregirStock = CorregirStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
-    consultarStock = ConsultarStock(stock),
+    consultarStock = ConsultarStock(stock, e.escandallos, e.gestionCarta),
 )

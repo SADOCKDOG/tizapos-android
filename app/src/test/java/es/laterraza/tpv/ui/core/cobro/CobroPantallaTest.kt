@@ -59,7 +59,7 @@ class CobroPantallaTest {
     private val aCuenta by lazy {
         CobroACuentaViewModel(
             ConsultarClientes(fichas),
-            CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, e.auditoria),
+            CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, e.auditoria, e.descontarVenta),
         )
     }
     private var cobrada: String? = null

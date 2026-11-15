@@ -7,6 +7,7 @@ import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.comoEncargado
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.ErrorStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
@@ -35,11 +36,11 @@ class StockCasosTest {
     private inner class Casos(repo: StockRepository = stock, auditoria: AuditLog = e.auditoria) {
         val alta = AltaProductoStock(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
         val cambiar = CambiarProductoStock(e.tx, repo, e.sesion, auditoria, e.reloj, e.ids)
-        val baja = BajaProductoStock(e.tx, repo, e.sesion, auditoria, e.reloj, e.ids)
+        val baja = BajaProductoStock(e.tx, repo, e.escandallos, e.gestionCarta, e.sesion, auditoria, e.reloj, e.ids)
         val recuperar = RecuperarProductoStock(e.tx, repo, e.sesion, auditoria, e.reloj, e.ids)
         val entrada = EntradaDeMercancia(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
         val corregir = CorregirStock(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
-        val consultar = ConsultarStock(repo)
+        val consultar = ConsultarStock(repo, e.escandallos, e.gestionCarta)
     }
 
     private val c = Casos()
@@ -476,5 +477,60 @@ class StockCasosTest {
         val lista = c.consultar.observar().first()
         assertEquals(listOf(Milesimas(10_500)), lista.map { it.existencias })
         assertEquals(listOf(TipoMovimientoStock.ENTRADA, TipoMovimientoStock.INICIAL), c.consultar.libro(id).map { it.tipo })
+    }
+
+    @Test
+    fun `el libro se lee de 50 en 50, del más reciente al más antiguo`() = runTest {
+        val id = harina()
+        repeat(119) { i ->
+            stock.insertarMovimiento(
+                MovimientoStock(
+                    "m-${(i + 1).toString().padStart(3, '0')}", id, e.reloj.ts + i + 1, LocalDate.of(2026, 11, 15),
+                    TipoMovimientoStock.CORRECCION, Milesimas(1_000), null, MotivoCorreccionStock.ERROR, null, ENCARGADO_ID,
+                ),
+            )
+        }
+        val primera = c.consultar.libro(id)
+        assertEquals(50, primera.size)
+        assertEquals("m-119", primera.first().id)
+        val segunda = c.consultar.libro(id, antesDe = primera.last())
+        assertEquals(50, segunda.size)
+        assertEquals("m-069", segunda.first().id)
+        val tercera = c.consultar.libro(id, antesDe = segunda.last())
+        assertEquals(20, tercera.size)
+        assertEquals(TipoMovimientoStock.INICIAL, tercera.last().tipo)
+        assertEquals(120, (primera + segunda + tercera).map { it.id }.distinct().size)
+        assertEquals(emptyList<MovimientoStock>(), c.consultar.libro(id, antesDe = tercera.last()))
+        assertEquals(listOf("m-119", "m-118"), c.consultar.libro(id, limite = 2).map { it.id })
+    }
+
+    // --- Escandallos ---
+
+    @Test
+    fun `se usa en da el plato y el formato de ahora`() = runTest {
+        val id = harina()
+        assertEquals(emptyList<String>(), c.consultar.usadoEn(id))
+        e.escandallos.guardar("fmt-secreto-racion", listOf(LineaEscandallo(id, Milesimas(300))))
+        e.escandallos.guardar("fmt-secreto-plato", listOf(LineaEscandallo(id, Milesimas(150))))
+        e.escandallos.guardar("fmt-ensalada", listOf(LineaEscandallo("otro", Milesimas(150))))
+        assertEquals(listOf("Secreto ibérico · Plato", "Secreto ibérico · Ración"), c.consultar.usadoEn(id))
+    }
+
+    @Test
+    fun `un producto que está en un escandallo no se da de baja`() = runTest {
+        val id = harina()
+        e.escandallos.guardar("fmt-secreto-plato", listOf(LineaEscandallo(id, Milesimas(150))))
+        e.escandallos.guardar("fmt-secreto-racion", listOf(LineaEscandallo(id, Milesimas(300))))
+        val eventosAntes = e.auditoria.eventos.size
+        val error = e.comoEncargado { esperaError<ErrorCuenta.TransicionInvalida> { c.baja(id) } }
+        assertEquals("Quítalo antes de: Secreto ibérico · Plato, Secreto ibérico · Ración", error.message)
+        assertTrue(stock.producto(id)!!.activo)
+        assertEquals(eventosAntes, e.auditoria.eventos.size)
+
+        // Quitado de los dos, ya se puede.
+        e.escandallos.guardar("fmt-secreto-plato", emptyList())
+        e.escandallos.guardar("fmt-secreto-racion", emptyList())
+        e.comoEncargado { c.baja(id) }
+        assertFalse(stock.producto(id)!!.activo)
     }
 }

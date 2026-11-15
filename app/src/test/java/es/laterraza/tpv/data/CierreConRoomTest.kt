@@ -15,6 +15,9 @@ import es.laterraza.tpv.application.gestion.AutorizarEncargado
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
+import es.laterraza.tpv.application.inventario.DescontarVenta
+import es.laterraza.tpv.data.repo.RoomEscandallosRepository
+import es.laterraza.tpv.data.repo.RoomStockRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
 import es.laterraza.tpv.data.repo.RoomEmisorRepository
@@ -87,7 +90,7 @@ class CierreConRoomTest {
         val permiso = ExigirPermiso(autorizar, ajustes)
         val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, quien)
         val movimiento = RegistrarMovimiento(tx, turnos, exigir, permiso, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
-        val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), trabajos, impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria)
+        val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), trabajos, impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria, DescontarVenta(RoomStockRepository(db), RoomEscandallosRepository(db), ids))
         val cerrarTurno = CerrarTurno(tx, turnos, ventas, permiso, trabajos, impresoras, ajustes, auditoria, RoomCatalogRepository(db), cuentas, RoomEmisorRepository(db), es.laterraza.tpv.data.repo.RoomEmpleadosRepository(db), es.laterraza.tpv.data.repo.RoomCuentasClienteRepository(db), reloj, zona, ids, quien)
 
         var n = 0

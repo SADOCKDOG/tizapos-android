@@ -242,6 +242,9 @@ object TipoEvento {
     const val STOCK_RECUPERADO = "STOCK_RECUPERADO"
     const val STOCK_ENTRADA = "STOCK_ENTRADA"
     const val STOCK_CORRECCION = "STOCK_CORRECCION"
+
+    /** Escandallo de un formato guardado; lleva el id del formato y el antes y el después (`id=milésimas,…`). */
+    const val ESCANDALLO_CAMBIADO = "RECIPE_UPDATED"
 }
 
 object TipoEntidad {
@@ -266,6 +269,7 @@ object TipoEntidad {
     const val TURNO = "cash_shift"
     const val TRAMO = "work_period"
     const val PRODUCTO_STOCK = "stock_product"
+    const val FORMATO = "product_format"
 }
 
 interface CalendarioRepository {

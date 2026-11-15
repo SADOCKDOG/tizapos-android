@@ -45,7 +45,7 @@ class ClientesTest {
         /** El alta es de Gestión: como el encargado. */
         suspend fun alta(nombre: String, apodo: String? = null) = e.comoEncargado { altaCaso(nombre, apodo) }
         val consultar = ConsultarClientes(fichas)
-        val cobrarACuenta = CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria)
+        val cobrarACuenta = CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria, e.descontarVenta)
         val saldar = SaldarCliente(e.tx, fichas, e.trabajos, e.impresoras, e.ajustes, e.emisores, e.empleados, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria)
 
         /** Una cuenta de mesa con una caña enviada (total 1,50 €). */

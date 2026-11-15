@@ -13,6 +13,9 @@ import es.laterraza.tpv.application.caja.ExigirTurno
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
+import es.laterraza.tpv.application.inventario.DescontarVenta
+import es.laterraza.tpv.data.repo.RoomEscandallosRepository
+import es.laterraza.tpv.data.repo.RoomStockRepository
 import es.laterraza.tpv.data.repo.RoomEmisorRepository
 import es.laterraza.tpv.data.repo.RoomPrintJobRepository
 import es.laterraza.tpv.data.repo.RoomPrinterRepository
@@ -72,6 +75,7 @@ class EmisorEnVentasTest {
         val cobrar = CobrarEnEfectivo(RoomTransaccion(db), cuentas, ventas, emisores, RoomPrintJobRepository(db), RoomPrinterRepository(db), RoomAjustesRepository(db), exigir, reloj, FakeIds(), QuienOpera { Ejemplos.ACTOR },
             ExigirPermiso(AutorizarEncargado(FakeAlmacenPin(), SesionEncargado(reloj, Ejemplos.ACTOR), RoomAuditLog(db), reloj, FakeIds()), RoomAjustesRepository(db)),
             RoomAuditLog(db),
+            DescontarVenta(RoomStockRepository(db), RoomEscandallosRepository(db), FakeIds()),
         )
         val mesa = Mesa("m-e1", Ejemplos.INTERIOR.id, "E1", 4, 50)
         RoomGestionSalaRepository(db).insertarMesa(mesa)
