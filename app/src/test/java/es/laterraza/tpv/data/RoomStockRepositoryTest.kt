@@ -78,7 +78,7 @@ class RoomStockRepositoryTest {
             motivo = MotivoCorreccionStock.OTRO, nota = "Se cayó un saco",
         )
         repo.insertarMovimiento(correccion)
-        assertEquals(listOf(correccion), repo.movimientos("st-harina"))
+        assertEquals(listOf(correccion), repo.movimientos("st-harina", 50, antesDe = null))
     }
 
     @Test
@@ -170,11 +170,11 @@ class RoomStockRepositoryTest {
         repo.insertarMovimiento(mov("m-b", "st-harina", 1_000, Ejemplos.T0 + 2_000))
         repo.insertarMovimiento(mov("m-a", "st-harina", 1_000, Ejemplos.T0, TipoMovimientoStock.INICIAL))
         repo.insertarMovimiento(mov("m-c", "st-harina", 1_000, Ejemplos.T0 + 5_000))
-        // Con la misma hora, el que se guardó después va antes.
+        // Con la misma hora, el de id mayor va antes.
         repo.insertarMovimiento(mov("m-d", "st-harina", 1_000, Ejemplos.T0 + 5_000))
         repo.insertarMovimiento(mov("m-otro", "st-cola", 1_000, Ejemplos.T0 + 9_000))
 
-        assertEquals(listOf("m-d", "m-c", "m-b", "m-a"), repo.movimientos("st-harina").map { it.id })
+        assertEquals(listOf("m-d", "m-c", "m-b", "m-a"), repo.movimientos("st-harina", 50, antesDe = null).map { it.id })
     }
 
     @Test
@@ -201,13 +201,13 @@ class RoomStockRepositoryTest {
         val venta = mov("m-1", "st-cola", -2_000, Ejemplos.T0, TipoMovimientoStock.VENTA, coste = null).copy(ventaId = "venta-1")
         repo.insertarMovimiento(venta)
         repo.insertarMovimiento(mov("m-2", "st-cola", 1_000, Ejemplos.T0 + 1))
-        assertEquals(listOf("m-2:null", "m-1:venta-1"), repo.movimientos("st-cola").map { "${it.id}:${it.ventaId}" })
+        assertEquals(listOf("m-2:null", "m-1:venta-1"), repo.movimientos("st-cola", 50, antesDe = null).map { "${it.id}:${it.ventaId}" })
     }
 
     @Test
     fun `el DAO de movimientos solo inserta y lee`() {
         val metodos = StockMovementDao::class.java.declaredMethods.map { it.name }.toSet()
-        assertEquals(setOf("insertMovement", "movements", "firstPage", "pageBefore", "stockOf"), metodos)
+        assertEquals(setOf("insertMovement", "firstPage", "pageBefore", "stockOf"), metodos)
 
         // Room guarda sus anotaciones solo en el bytecode: se mira además el código del DAO.
         val fuente = File("src/main/java/es/laterraza/tpv/data/db/StockEntities.kt").readText()

@@ -11,6 +11,7 @@ import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.gestion.exigirEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.inventario.ErrorEscandallo
@@ -69,14 +70,21 @@ fun leerDatosEscandallo(texto: String?): List<LineaEscandallo> =
     }
 
 /**
- * «Plato · Formato» de cada formato de [formatoIds], con los nombres de ahora de la carta de Gestión, por plato y en
- * el orden de sus formatos. Un formato dado de baja no sale en esa carta y no se nombra: su escandallo se conserva y
- * no molesta (spec §8).
+ * Los platos activos de la carta de Gestión, cada uno con sus formatos activos. La carta de Gestión también trae los
+ * platos de baja y, en un plato con todos sus formatos de baja, esos formatos (para poder recuperarlos al editarlo);
+ * aquí se quitan: un plato o un formato de baja conserva su escandallo, pero no molesta (spec §8).
+ */
+private suspend fun platosVigentes(carta: GestionCartaRepository): List<Producto> =
+    carta.carta().platos.filter { it.activo && !it.formatosDeBaja }.map { it.producto }
+
+/**
+ * «Plato · Formato» de cada formato de [formatoIds], con los nombres de ahora, por plato y en el orden de sus
+ * formatos. Solo cuentan los platos y los formatos activos ([platosVigentes]).
  */
 internal suspend fun nombresDeFormatos(formatoIds: Collection<String>, carta: GestionCartaRepository): List<String> {
     if (formatoIds.isEmpty()) return emptyList()
     val buscados = formatoIds.toSet()
-    return carta.carta().platos.map { it.producto }.sortedBy { it.nombre }.flatMap { plato ->
+    return platosVigentes(carta).sortedBy { it.nombre }.flatMap { plato ->
         plato.formatos.filter { it.id in buscados }.sortedBy { it.orden }.map { "${plato.nombre} · ${it.nombre}" }
     }
 }
@@ -90,7 +98,7 @@ fun Cuenta.lineasVendidas(): List<LineaVendida> = lineas.map { LineaVendida(it.f
  * (vuelve el coste manual). Sin cambios no escribe nada.
  *
  * Los errores van en `ErrorCuenta.DatosNoValidos`, cada uno con el id del producto de stock como campo; un formato
- * que no está en la carta de Gestión es `ErrorCuenta.NoEncontrado`.
+ * que no existe, o que está de baja él o su plato, es `ErrorCuenta.NoEncontrado`.
  */
 class GuardarEscandallo @Inject constructor(
     private val tx: Transaccion,
@@ -104,7 +112,7 @@ class GuardarEscandallo @Inject constructor(
 ) {
     suspend operator fun invoke(formatoId: String, lineas: List<LineaEscandallo>): Unit = tx.ejecutar {
         exigirEncargado(sesion, QUE_ESCANDALLOS)
-        val formato = carta.carta().platos.flatMap { it.producto.formatos }.firstOrNull { it.id == formatoId }
+        val formato = platosVigentes(carta).flatMap { it.formatos }.firstOrNull { it.id == formatoId }
             ?: throw ErrorCuenta.NoEncontrado("ese formato")
         val errores = erroresEscandallo(lineas, stock.todos().associateBy { it.id })
         if (errores.isNotEmpty()) throw ErrorCuenta.DatosNoValidos(errores.map { ErrorCampo(productoDe(it), it.mensaje) })

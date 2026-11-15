@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.ErrorStock
@@ -70,7 +71,7 @@ class StockCasosTest {
         assertTrue(p.activo)
         assertEquals(e.reloj.ts, p.creadoTs)
 
-        val m = stock.movimientos(id).single()
+        val m = stock.guardadosDe(id).single()
         assertEquals(TipoMovimientoStock.INICIAL, m.tipo)
         assertEquals(Milesimas(10_000), m.cantidad)
         assertEquals(Cents(120), m.costeUnitario)
@@ -96,7 +97,7 @@ class StockCasosTest {
         val id = e.comoEncargado { c.alta("  Sal  ", UnidadStock.KG, Cents(50), Milesimas.CERO, null) }
         assertEquals("Sal", stock.producto(id)!!.nombre)
         assertNull(stock.producto(id)!!.minimo)
-        val m = stock.movimientos(id).single()
+        val m = stock.guardadosDe(id).single()
         assertEquals(TipoMovimientoStock.INICIAL, m.tipo)
         assertEquals(Milesimas.CERO, m.cantidad)
         assertEquals(Cents(50), m.costeUnitario)
@@ -176,7 +177,7 @@ class StockCasosTest {
         assertEquals(Milesimas(12_500), stock.existencias(id))
         assertEquals(Cents(135), stock.producto(id)!!.coste)
 
-        val m = stock.movimientos(id).first()
+        val m = stock.guardadosDe(id).first()
         assertEquals(movId, m.id)
         assertEquals(TipoMovimientoStock.ENTRADA, m.tipo)
         assertEquals(Milesimas(2_500), m.cantidad)
@@ -200,7 +201,7 @@ class StockCasosTest {
         val id = harina()
         e.comoEncargado { c.entrada(id, Milesimas(1_000), Cents.ZERO, "   ") }
         assertEquals(Cents.ZERO, stock.producto(id)!!.coste)
-        assertNull(stock.movimientos(id).first().nota)
+        assertNull(stock.guardadosDe(id).first().nota)
         assertNull(eventos(TipoEvento.STOCK_ENTRADA).single().datos["nota"])
         assertEquals("0", eventos(TipoEvento.STOCK_ENTRADA).single().datos["coste"])
     }
@@ -262,7 +263,7 @@ class StockCasosTest {
         val movId = e.comoEncargado { c.corregir(id, Milesimas(-1_500), MotivoCorreccionStock.ERROR, null) }
         assertEquals(Milesimas(-500), stock.existencias(id))
         assertEquals(Cents(120), stock.producto(id)!!.coste)
-        val m = stock.movimientos(id).first()
+        val m = stock.guardadosDe(id).first()
         assertEquals(movId, m.id)
         assertEquals(TipoMovimientoStock.CORRECCION, m.tipo)
         assertEquals(Milesimas(-1_500), m.cantidad)
@@ -288,7 +289,7 @@ class StockCasosTest {
         }
         assertEquals(listOf("nota" to ErrorStock.NotaObligatoria.mensaje), campos(sinNota))
         e.comoEncargado { c.corregir(id, Milesimas(-1_000), MotivoCorreccionStock.OTRO, " Saco roto ") }
-        assertEquals("Saco roto", stock.movimientos(id).first().nota)
+        assertEquals("Saco roto", stock.guardadosDe(id).first().nota)
         val ev = eventos(TipoEvento.STOCK_CORRECCION).single()
         assertEquals("OTRO", ev.datos["motivo"])
         assertEquals("Saco roto", ev.datos["nota"])
@@ -413,7 +414,7 @@ class StockCasosTest {
         assertEquals(1, eventos(TipoEvento.STOCK_RECUPERADO).size)
         assertEquals(id, eventos(TipoEvento.STOCK_RECUPERADO).single().entidadId)
         // El libro se conserva.
-        assertEquals(1, stock.movimientos(id).size)
+        assertEquals(1, stock.guardadosDe(id).size)
     }
 
     @Test
@@ -461,10 +462,10 @@ class StockCasosTest {
         val id = harina()
         e.comoEncargado { c.entrada(id, Milesimas(1_000), Cents(1), null) }
         e.comoEncargado { c.corregir(id, Milesimas(1_000), MotivoCorreccionStock.ERROR, null) }
-        assertEquals(List(3) { LocalDate.of(2026, 11, 12) }, stock.movimientos(id).map { it.jornada })
+        assertEquals(List(3) { LocalDate.of(2026, 11, 12) }, stock.guardadosDe(id).map { it.jornada })
         e.reloj.ts = ZonedDateTime.of(2026, 11, 13, 7, 0, 0, 0, e.zona).toInstant().toEpochMilli()
         e.comoEncargado { c.entrada(id, Milesimas(1_000), Cents(1), null) }
-        assertEquals(LocalDate.of(2026, 11, 13), stock.movimientos(id).first().jornada)
+        assertEquals(LocalDate.of(2026, 11, 13), stock.guardadosDe(id).first().jornada)
     }
 
     // --- Consultar ---
@@ -532,5 +533,52 @@ class StockCasosTest {
         e.escandallos.guardar("fmt-secreto-racion", emptyList())
         e.comoEncargado { c.baja(id) }
         assertFalse(stock.producto(id)!!.activo)
+    }
+
+    /** El Secreto con su escandallo en los dos formatos, y [cambio] aplicado a la carta de Gestión. */
+    private suspend fun secretoCon(cambio: suspend () -> Unit): String {
+        val id = harina()
+        e.escandallos.guardar("fmt-secreto-plato", listOf(LineaEscandallo(id, Milesimas(150))))
+        e.escandallos.guardar("fmt-secreto-racion", listOf(LineaEscandallo(id, Milesimas(300))))
+        cambio()
+        return id
+    }
+
+    private suspend fun noMolesta(id: String, quedan: List<String>) {
+        assertEquals(quedan, c.consultar.usadoEn(id))
+        if (quedan.isEmpty()) {
+            e.comoEncargado { c.baja(id) }
+            assertFalse(stock.producto(id)!!.activo)
+        } else {
+            val error = e.comoEncargado { esperaError<ErrorCuenta.TransicionInvalida> { c.baja(id) } }
+            assertEquals("Quítalo antes de: ${quedan.joinToString(", ")}", error.message)
+        }
+    }
+
+    @Test
+    fun `un plato de baja no bloquea la baja ni sale en se usa en`() = runTest {
+        val id = secretoCon { e.gestionCarta.activarPlato(Ejemplos.SECRETO.id, false) }
+        noMolesta(id, quedan = emptyList())
+    }
+
+    @Test
+    fun `un formato de baja de un plato activo no bloquea la baja ni sale en se usa en`() = runTest {
+        // Como en Room: la carta de Gestión de un plato con formatos activos solo trae los activos.
+        val id = secretoCon { e.gestionCarta.guardarPlato(Ejemplos.SECRETO.copy(formatos = Ejemplos.SECRETO.formatos.take(1))) }
+        noMolesta(id, quedan = listOf("Secreto ibérico · Plato"))
+        e.escandallos.guardar("fmt-secreto-plato", emptyList())
+        noMolesta(id, quedan = emptyList())
+    }
+
+    @Test
+    fun `un plato con todos sus formatos de baja no bloquea la baja ni sale en se usa en`() = runTest {
+        // Room lo trae con sus formatos de baja y la marca, para poder recuperarlos al editarlo.
+        val id = secretoCon {
+            val carta = e.gestionCarta.flujo.value
+            e.gestionCarta.flujo.value = carta.copy(
+                platos = carta.platos.map { if (it.producto.id == Ejemplos.SECRETO.id) it.copy(formatosDeBaja = true) else it },
+            )
+        }
+        noMolesta(id, quedan = emptyList())
     }
 }

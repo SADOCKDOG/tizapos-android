@@ -171,6 +171,24 @@ class DescontarAlCobrarTest {
         assertEquals(EstadoCuenta.ABIERTA, e.cuenta(c.id).estado)
     }
 
+    @Test
+    fun `si el cobro a cuenta falla después de descontar no queda ningún movimiento`() = runTest {
+        val cliente = e.nuevoCliente("Paco")
+        val c = mesa()
+        val falla = object : AuditLog by e.auditoria {
+            override suspend fun registrar(evento: EventoAuditoria) = error("Se ha caído la luz")
+        }
+        val caso = CobrarACuenta(
+            e.tx, e.cuentas, e.clientes, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso,
+            falla, e.descontarVenta,
+        )
+        assertTrue(runCatching { caso(c.id, c.version, cliente.id) }.isFailure)
+        assertEquals(emptyList<MovimientoStock>(), e.stock.guardados)
+        assertTrue(e.ventas.ventas.isEmpty())
+        assertTrue(e.clientes.movimientos(cliente.id).isEmpty())
+        assertEquals(EstadoCuenta.ABIERTA, e.cuenta(c.id).estado)
+    }
+
     private companion object {
         const val PIN = "1234"
         const val BARRIL = "stk-barril"

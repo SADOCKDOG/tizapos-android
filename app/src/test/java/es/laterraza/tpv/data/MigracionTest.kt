@@ -644,9 +644,9 @@ class MigracionTest {
         try {
             runBlocking {
                 val stock = RoomStockRepository(room)
-                assertEquals(listOf("m-2", "m-1"), stock.movimientos("st-cerveza").map { it.id })
-                assertTrue(stock.movimientos("st-cerveza").all { it.ventaId == null })
-                assertEquals("Se derramó", stock.movimientos("st-cerveza").first().nota)
+                assertEquals(listOf("m-2", "m-1"), stock.movimientos("st-cerveza", 50, antesDe = null).map { it.id })
+                assertTrue(stock.movimientos("st-cerveza", 50, antesDe = null).all { it.ventaId == null })
+                assertEquals("Se derramó", stock.movimientos("st-cerveza", 50, antesDe = null).first().nota)
                 assertEquals(Milesimas(49_500), stock.existencias("st-cerveza"))
                 assertEquals(listOf("m-3"), stock.movimientos("st-limon", 50, antesDe = null).map { it.id })
 

@@ -546,11 +546,8 @@ class FakeStock : StockRepository, Deshacible {
         libro.value = libro.value + m
     }
 
-    /** Del más reciente al más antiguo; con la misma hora, el último guardado primero. */
-    override suspend fun movimientos(productoId: String) =
-        libro.value.withIndex().filter { it.value.productoId == productoId }
-            .sortedWith(compareByDescending<IndexedValue<MovimientoStock>> { it.value.ts }.thenByDescending { it.index })
-            .map { it.value }
+    /** Los movimientos guardados de un producto, del último guardado al primero (solo para las pruebas). */
+    fun guardadosDe(productoId: String): List<MovimientoStock> = libro.value.filter { it.productoId == productoId }.asReversed()
 
     /** Como Room: del más reciente al más antiguo por (`ts`, `id`), los [limite] de detrás de [antesDe]. */
     override suspend fun movimientos(productoId: String, limite: Int, antesDe: MovimientoStock?) =

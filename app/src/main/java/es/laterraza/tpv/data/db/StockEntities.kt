@@ -107,9 +107,6 @@ interface StockMovementDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertMovement(row: StockMovementEntity)
 
-    /** Del más reciente al más antiguo; con la misma hora, el último guardado (`rowid`) primero. */
-    @Query("SELECT * FROM stock_movements WHERE product_id = :productId ORDER BY ts DESC, rowid DESC")
-    suspend fun movements(productId: String): List<StockMovementEntity>
 
     /**
      * La primera página del libro (versión 14): los [limit] más recientes, por `ts` y, con la misma hora, por `id`,

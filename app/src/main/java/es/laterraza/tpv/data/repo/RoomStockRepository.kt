@@ -85,9 +85,6 @@ class RoomStockRepository @Inject constructor(db: PosDatabase) : StockRepository
 
     override suspend fun insertarMovimiento(m: MovimientoStock) = libro.insertMovement(m.aEntidad())
 
-    override suspend fun movimientos(productoId: String): List<MovimientoStock> =
-        libro.movements(productoId).map { it.aDominio() }
-
     override suspend fun movimientos(productoId: String, limite: Int, antesDe: MovimientoStock?): List<MovimientoStock> =
         (if (antesDe == null) libro.firstPage(productoId, limite) else libro.pageBefore(productoId, antesDe.ts, antesDe.id, limite))
             .map { it.aDominio() }

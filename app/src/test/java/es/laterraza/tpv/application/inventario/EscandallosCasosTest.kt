@@ -125,4 +125,35 @@ class EscandallosCasosTest {
         const val LIMON = "stk-limon"
         const val VIEJO = "stk-viejo"
     }
+
+    private suspend fun noAdmite(formatoId: String) {
+        e.comoEncargado {
+            esperaError<ErrorCuenta.NoEncontrado> { guardar(formatoId, listOf(LineaEscandallo(BARRIL, Milesimas(200)))) }
+        }
+        assertTrue(e.escandallos.todos().isEmpty())
+        assertTrue(eventos().isEmpty())
+    }
+
+    @Test
+    fun `un plato de baja no admite escandallo`() = runTest {
+        e.gestionCarta.activarPlato(Ejemplos.SECRETO.id, false)
+        noAdmite("fmt-secreto-plato")
+    }
+
+    @Test
+    fun `un formato de baja de un plato activo no admite escandallo`() = runTest {
+        e.gestionCarta.guardarPlato(Ejemplos.SECRETO.copy(formatos = Ejemplos.SECRETO.formatos.take(1)))
+        noAdmite("fmt-secreto-racion")
+        e.comoEncargado { guardar("fmt-secreto-plato", listOf(LineaEscandallo(BARRIL, Milesimas(200)))) }
+        assertEquals(1, eventos().size)
+    }
+
+    @Test
+    fun `un plato con todos sus formatos de baja no admite escandallo`() = runTest {
+        val carta = e.gestionCarta.flujo.value
+        e.gestionCarta.flujo.value = carta.copy(
+            platos = carta.platos.map { if (it.producto.id == Ejemplos.SECRETO.id) it.copy(formatosDeBaja = true) else it },
+        )
+        noAdmite("fmt-secreto-plato")
+    }
 }

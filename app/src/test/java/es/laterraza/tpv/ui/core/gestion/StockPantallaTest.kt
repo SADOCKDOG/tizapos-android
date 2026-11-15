@@ -203,10 +203,10 @@ class StockPantallaTest {
         compose.onNodeWithText("Guardar").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("¿Entrada sin coste? El coste del producto pasará a 0,00 €").assertExists()
-        assertEquals(1, runBlocking { e.stock.movimientos(id) }.size)
+        assertEquals(1, runBlocking { e.stock.guardadosDe(id) }.size)
         compose.onAllNodesWithText("Guardar").onLast().performClick()
         compose.waitForIdle()
-        assertEquals(2, runBlocking { e.stock.movimientos(id) }.size)
+        assertEquals(2, runBlocking { e.stock.guardadosDe(id) }.size)
     }
 
     /** Un puerto que espera en cada movimiento hasta que se abre [puerta]. */
@@ -233,7 +233,7 @@ class StockPantallaTest {
         compose.onNodeWithText("Guardar").assertIsNotEnabled()
         espera.puerta.complete(Unit)
         compose.waitForIdle()
-        assertEquals(2, runBlocking { e.stock.movimientos(id) }.size)
+        assertEquals(2, runBlocking { e.stock.guardadosDe(id) }.size)
     }
 
     @Test
@@ -250,6 +250,6 @@ class StockPantallaTest {
         compose.onNodeWithText("Cantidad").performTextInput("0,5")
         compose.onNodeWithText("Guardar").performClick()
         compose.waitForIdle()
-        assertEquals(Milesimas(-500), runBlocking { e.stock.movimientos(id) }.first().cantidad)
+        assertEquals(Milesimas(-500), runBlocking { e.stock.guardadosDe(id) }.first().cantidad)
     }
 }

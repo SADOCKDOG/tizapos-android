@@ -50,7 +50,7 @@ class StockViewModelTest {
 
     private fun StockViewModel.nombres() = estado.value.visibles.map { it.producto.nombre }
 
-    private fun movimientos(id: String) = runBlocking { e.stock.movimientos(id) }
+    private fun movimientos(id: String) = e.stock.guardadosDe(id)
 
     // --- Lista ---
 
