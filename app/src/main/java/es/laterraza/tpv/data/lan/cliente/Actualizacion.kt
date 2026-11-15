@@ -4,6 +4,7 @@ import es.laterraza.tpv.data.lan.VersionAppDto
 import es.laterraza.tpv.data.lan.sha256DeArchivo
 import java.io.File
 import java.io.OutputStream
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -18,11 +19,20 @@ class DescargaIncorrecta : Exception("La descarga no es correcta")
 
 class SinEspacio : Exception("No hay espacio en el móvil")
 
-/** Deja el APK en [destino] solo si coincide con lo que dice la caja; si no, no queda nada (spec §5.3). */
-suspend fun descargarComprobado(servicio: ServicioActualizacion, esperada: VersionAppDto, destino: File, alProgreso: (Float) -> Unit) {
+/**
+ * Deja el APK en [destino] solo si coincide con lo que dice la caja; si no, no queda nada (spec §5.3). La E/S va en
+ * [io] (en las pruebas, el dispositivo de pruebas).
+ */
+suspend fun descargarComprobado(
+    servicio: ServicioActualizacion,
+    esperada: VersionAppDto,
+    destino: File,
+    io: CoroutineDispatcher = Dispatchers.IO,
+    alProgreso: (Float) -> Unit,
+) {
     var bien = false
     try {
-        withContext(Dispatchers.IO) {
+        withContext(io) {
             destino.absoluteFile.parentFile?.let { dir -> if (dir.usableSpace < esperada.tamano) throw SinEspacio() }
             destino.outputStream().use { salida ->
                 servicio.descargarApk(salida) { hecho ->

@@ -97,10 +97,12 @@ class ActualizacionViewModelTest {
         servicio, carpeta.root, versionCode, protocolo, comprobarIncompatibleMs = 30_000L, alRevocado = { revocados += it }, io = principal,
     ).also { it.instalador = instalador }
 
-    /** La descarga corre en `Dispatchers.IO` de verdad: se espera a que el estado llegue. */
+    /**
+     * La descarga y la instalación corren en [principal], sin hilos de verdad: el estado ya ha llegado al volver la
+     * llamada. Con un hilo de verdad, la corrutina podía volver a `Dispatchers.Main` después de `resetMain` y su
+     * excepción tumbaba la siguiente prueba con `runTest` de la JVM.
+     */
     private fun esperar(condicion: () -> Boolean) {
-        val limite = System.currentTimeMillis() + 5_000
-        while (!condicion() && System.currentTimeMillis() < limite) Thread.sleep(5)
         assertTrue("No llegó al estado esperado", condicion())
     }
 

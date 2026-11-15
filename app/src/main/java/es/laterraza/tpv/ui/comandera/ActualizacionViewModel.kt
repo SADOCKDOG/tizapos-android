@@ -147,7 +147,7 @@ class ActualizacionViewModel(
                     _paso.value = PasoActualizacion.Error("No se ha podido descargar")
                     return@launch
                 }
-                descargarComprobado(servicio, v, archivo) { _paso.value = PasoActualizacion.Descargando(it) }
+                descargarComprobado(servicio, v, archivo, io) { _paso.value = PasoActualizacion.Descargando(it) }
                 _paso.value = PasoActualizacion.Instalando
                 val i = instalador ?: run {
                     withContext(io) { archivo.delete() }
