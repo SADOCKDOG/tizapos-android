@@ -358,10 +358,9 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
      * Sin filas, quita el escandallo y vuelve el coste manual. Mientras guarda, otro toque no hace nada.
      */
     fun guardarEscandallo() {
-        val v = estado.value
-        val d = v.edicionEscandallo ?: return
+        val d = local.value.edicionEscandallo ?: return
         if (d.guardando) return
-        val unidades = v.stock.associate { it.id to it.unidad }
+        val unidades = estado.value.stock.associate { it.id to it.unidad }
         val errores = mutableListOf<ErrorCampo>()
         val lineas = d.filas.mapNotNull { fila ->
             val cantidad = unidades[fila.productoStockId]?.let { leerCantidad(fila.cantidad.trim(), it) }
