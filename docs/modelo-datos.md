@@ -662,8 +662,8 @@ stock_movements   (una columna nueva y un tipo nuevo)
 - **Nada bloquea la venta.** Las existencias pueden quedar negativas, y un producto de stock de baja
   recibe su movimiento igual.
 - **El libro se lee paginado.** La ficha trae 50 movimientos por página, del más reciente al más
-  antiguo, con un cursor `(ts, id)` para que los movimientos con la misma hora no se pierdan; la lista
-  entera desempata también por `id`.
+  antiguo, con un cursor `(ts, id)` para que los movimientos con la misma hora no se pierdan. No hay lectura del
+  libro entero: solo páginas.
 - **Baja de un producto de stock en uso.** Una consulta sobre `recipe_lines` da los formatos que lo
   llevan; si alguno es **activo y de un plato activo**, la baja se rechaza con «Quítalo antes de: Plato ·
   Formato, …». Un formato o un plato de baja conserva su escandallo y no cuenta.
