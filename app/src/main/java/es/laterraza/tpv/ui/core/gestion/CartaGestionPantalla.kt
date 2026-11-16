@@ -256,6 +256,12 @@ private fun FichaPlato(
                         ?.takeIf { error("formato.$i.coste") == null && f.id?.let(v::costeCalculado) == null }?.let {
                         Text(it.texto, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
                     }
+                    // El campo del coste manual está oculto con escandallo, pero su error impide guardar el plato: se ve aquí.
+                    if (f.id?.let(v::costeCalculado) != null) {
+                        error("formato.$i.coste")?.let {
+                            Text("Coste manual: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     error("formato.$i")?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
                 TextButton(onClick = {

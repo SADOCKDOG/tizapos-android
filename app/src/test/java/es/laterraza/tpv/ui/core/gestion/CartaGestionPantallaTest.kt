@@ -52,7 +52,7 @@ class CartaGestionPantallaTest {
     }
 
     /** Abre la ficha de la ensalada (8 €, 10 % de IVA, 2,40 € de coste manual). */
-    private fun fichaDeLaEnsalada(escandallos: EscandallosRepository = e.escandallos) {
+    private fun fichaDeLaEnsalada(escandallos: EscandallosRepository = e.escandallos): CartaGestionViewModel {
         e.sesion.abrir()
         val vm = CartaGestionViewModel(casosGestion(e, escandallos = escandallos))
         compose.setContent { CartaGestionPantalla(vm) }
@@ -62,6 +62,7 @@ class CartaGestionPantallaTest {
         compose.waitForIdle()
         compose.onNodeWithText(Ejemplos.ENSALADA.nombre).performClick()
         compose.waitForIdle()
+        return vm
     }
 
     @Test
@@ -70,6 +71,19 @@ class CartaGestionPantallaTest {
         compose.onNodeWithText("2,40").assertExists()
         compose.onNodeWithText("Margen: 4,87 € · 67 %").assertExists()
         compose.onNodeWithText("Escandallo").assertExists()
+    }
+
+    @Test
+    fun `con escandallo, el error del coste manual oculto se ve junto al coste calculado`() {
+        runBlocking { e.escandallos.guardar(ENSALADA, listOf(LineaEscandallo(BARRIL, Milesimas(200)))) }
+        val vm = fichaDeLaEnsalada()
+        val b = vm.estado.value.borrador!!
+        vm.cambiarBorrador(b.copy(formatos = b.formatos.map { it.copy(coste = "abc") }))
+        vm.guardar()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Coste: 0,50 € (calculado)").assertExists()
+        compose.onNodeWithText("Coste manual: coste no válido «abc»").assertExists()
     }
 
     @Test
