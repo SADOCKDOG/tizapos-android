@@ -140,18 +140,21 @@ private fun FichaDialogo(f: FichaStock, vm: StockViewModel) {
                         Button(onClick = vm::recuperar) { Text("Recuperar") }
                     }
                 }
+                if (f.usadoEn.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Se usa en", style = MaterialTheme.typography.titleSmall)
+                    f.usadoEn.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                }
                 HorizontalDivider()
                 Text("Libro de movimientos", style = MaterialTheme.typography.titleSmall)
                 f.libro.forEach { l ->
                     Column {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(l.tipo, fontWeight = FontWeight.SemiBold)
-                            Text(listOfNotNull(l.cantidad, l.coste).joinToString(" · "), fontWeight = FontWeight.SemiBold)
-                        }
+                        Text(l.titulo, fontWeight = FontWeight.SemiBold)
                         Text(listOfNotNull(l.fecha, l.detalle, l.quien).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
                     }
                     HorizontalDivider()
                 }
+                if (f.hayMas) OutlinedButton(onClick = vm::verMas) { Text("Ver más") }
             }
         },
         confirmButton = { TextButton(onClick = vm::cerrarFicha) { Text("Cerrar") } },

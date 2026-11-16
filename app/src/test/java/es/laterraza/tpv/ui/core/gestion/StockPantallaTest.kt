@@ -2,6 +2,14 @@ package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.performScrollTo
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.Venta
+import java.time.LocalDate
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -147,7 +155,9 @@ class StockPantallaTest {
         pantalla()
         compose.onNodeWithText("Harina").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Existencia inicial").assertExists()
+        compose.onNodeWithText("Existencia inicial · +1 kg · 1,20 €/kg").assertExists()
+        compose.onNodeWithText("Ver más").assertDoesNotExist()
+        compose.onNodeWithText("Se usa en").assertDoesNotExist()
         compose.onNodeWithText("Entrada de mercancía").assertExists()
         compose.onNodeWithText("Corrección").assertExists()
         compose.onNodeWithText("Cambiar datos").assertExists()
@@ -252,4 +262,58 @@ class StockPantallaTest {
         compose.waitForIdle()
         assertEquals(Milesimas(-500), runBlocking { e.stock.guardadosDe(id) }.first().cantidad)
     }
+
+    @Test
+    fun `la ficha dice dónde se usa, lee las ventas con su ticket y carga más con Ver más`() {
+        val id = runBlocking {
+            e.comoEncargado { casos.altaProductoStock("Cerveza barril", UnidadStock.L, Cents(250), Milesimas(100_000), null) }
+        }
+        runBlocking {
+            e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo(id, Milesimas(200))))
+            e.ventas.ventas["venta-1"] = Venta(
+                "venta-1", "T", 123, "cuenta-x", e.reloj.ts, "emp-encargado", "disp-1", emptyList(),
+                Pago(MetodoPago.EFECTIVO, Cents.ZERO, null, null),
+            )
+            (1..55).forEach { i ->
+                e.stock.insertarMovimiento(
+                    MovimientoStock(
+                        "m-%03d".format(i), id, e.reloj.ts + i * 60_000L, LocalDate.of(2026, 11, 12), TipoMovimientoStock.VENTA,
+                        Milesimas(-400), costeUnitario = null, motivo = null, nota = null, porId = "emp-encargado", ventaId = "venta-1",
+                    ),
+                )
+            }
+        }
+        pantalla()
+        compose.onNodeWithText("Cerveza barril").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Se usa en").assertExists()
+        compose.onNodeWithText("Caña · Caña").assertExists()
+        compose.onAllNodesWithText("Venta · T-000123 · -0,4 L").assertCountEquals(50)
+        compose.onNodeWithText("Existencia inicial · +100 L · 2,50 €/L").assertDoesNotExist()
+
+        compose.onNodeWithText("Ver más").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Venta · T-000123 · -0,4 L").assertCountEquals(55)
+        compose.onNodeWithText("Existencia inicial · +100 L · 2,50 €/L").assertExists()
+        compose.onNodeWithText("Ver más").assertDoesNotExist()
+    }
+
+    @Test
+    fun `dar de baja un producto en uso no lo da de baja`() {
+        val id = producto("Harina")
+        runBlocking { e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo(id, Milesimas(200)))) }
+        e.sesion.abrir()
+        val vm = StockViewModel(casos)
+        compose.setContent { StockPantalla(vm) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Harina").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Dar de baja").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Dar de baja").onLast().performClick()
+        compose.waitForIdle()
+        assertEquals("Quítalo antes de: Caña · Caña", vm.mensaje.value)
+        assertTrue(runBlocking { e.stock.producto(id)!!.activo })
+    }
 }
+

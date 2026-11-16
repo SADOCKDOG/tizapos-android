@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -52,8 +54,8 @@ import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.CargaCarta
-import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.nombre
+import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 @Composable
@@ -176,7 +178,8 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
         }
     }
 
-    v.borrador?.let { b -> FichaPlato(b, v.errores, v.avisos, v.reactivaFormatos, carta, vm) }
+    v.borrador?.let { b -> FichaPlato(b, v, carta, vm) }
+    v.edicionEscandallo?.let { EscandalloDialogo(it, v, vm) }
     v.edicionNombre?.let { NombreDialogo(it, v.errores.firstOrNull { e -> e.campo == "nombre" }?.texto, vm) }
     if (v.verFormatos) FormatosDialogo(carta, vm)
     if (v.verPases) PasesDialogo(carta, vm)
@@ -194,12 +197,13 @@ private fun pasesDe(carta: CartaGestion, b: BorradorPlato): List<Pair<String, St
 @Composable
 private fun FichaPlato(
     b: BorradorPlato,
-    errores: List<ErrorCampo>,
-    avisos: List<ErrorCampo>,
-    reactivaFormatos: Boolean,
+    v: VistaCartaGestion,
     carta: CartaGestion,
     vm: CartaGestionViewModel,
 ) {
+    val errores = v.errores
+    val avisos = v.avisos
+    val reactivaFormatos = v.reactivaFormatos
     fun error(campo: String) = errores.firstOrNull { it.campo == campo }?.texto
     AlertDialog(
         onDismissRequest = vm::pedirCerrarFicha,
@@ -234,13 +238,22 @@ private fun FichaPlato(
                             Modifier.weight(1f),
                         ) { id -> cambiar(f.copy(nombreId = id)) }
                         Campo("Precio", f.precio, error("formato.$i.precio"), Modifier.weight(1f), KeyboardType.Decimal) { cambiar(f.copy(precio = it)) }
-                        Campo("Coste", f.coste, error("formato.$i.coste"), Modifier.weight(1f), KeyboardType.Decimal, vm::guardar) { cambiar(f.copy(coste = it)) }
+                        // Con escandallo el coste es el calculado: el manual se oculta, pero no se toca.
+                        val calculado = f.id?.let(v::costeCalculado)
+                        if (calculado == null) {
+                            Campo("Coste", f.coste, error("formato.$i.coste"), Modifier.weight(1f), KeyboardType.Decimal, vm::guardar) { cambiar(f.copy(coste = it)) }
+                        } else {
+                            Text(textoCosteCalculado(calculado), modifier = Modifier.weight(1f))
+                        }
+                        if (v.admiteEscandallo(f.id)) TextButton(onClick = { f.id?.let(vm::abrirEscandallo) }) { Text("Escandallo") }
                         TextButton(onClick = {
                             if (i > 0) vm.cambiarBorrador(b.copy(formatos = b.formatos.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }))
                         }) { Text("↑") }
                         TextButton(onClick = { vm.cambiarBorrador(b.copy(formatos = b.formatos.filterIndexed { j, _ -> j != i })) }) { Text("Quitar") }
                     }
-                    avisos.firstOrNull { it.campo == "formato.$i.coste" }?.takeIf { error("formato.$i.coste") == null }?.let {
+                    v.margenDe(f)?.let { Text(textoMargen(it), style = MaterialTheme.typography.bodySmall) }
+                    avisos.firstOrNull { it.campo == "formato.$i.coste" }
+                        ?.takeIf { error("formato.$i.coste") == null && f.id?.let(v::costeCalculado) == null }?.let {
                         Text(it.texto, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
                     }
                     error("formato.$i")?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -263,6 +276,64 @@ private fun FichaPlato(
         dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
         modifier = Modifier.dialogoDeTablet(),
     )
+}
+
+/**
+ * El apartado Escandallo de un formato: qué productos de stock, y cuánto de cada uno, lleva una unidad. Enseña el
+ * coste calculado y el margen mientras se edita, antes de guardar. Sin filas, el formato vuelve al coste manual.
+ */
+@Composable
+private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: CartaGestionViewModel) {
+    val productos = v.stock.associateBy { it.id }
+    fun errores(campo: String) = d.errores.filter { it.campo == campo }.joinToString(" ") { it.texto }.ifEmpty { null }
+    AlertDialog(
+        onDismissRequest = vm::cerrarEscandallo,
+        title = { Text("Escandallo · ${d.titulo}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (d.filas.isEmpty()) Text("Sin ingredientes: el formato usa el coste manual.", style = MaterialTheme.typography.bodyMedium)
+                d.filas.forEach { fila ->
+                    val p = productos[fila.productoStockId]
+                    val error = errores(fila.productoStockId)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(p?.nombre ?: fila.productoStockId, modifier = Modifier.weight(1f))
+                        OutlinedTextField(
+                            fila.cantidad, { vm.cambiarCantidadIngrediente(fila.productoStockId, it) },
+                            label = { Text("Cantidad") },
+                            suffix = p?.let { { Text(it.unidad.texto) } },
+                            isError = error != null,
+                            supportingText = error?.let { { Text(it) } },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.width(220.dp),
+                        )
+                        TextButton(onClick = { vm.quitarIngrediente(fila.productoStockId) }) { Text("Quitar") }
+                    }
+                }
+                AnadirIngrediente(v.opcionesIngrediente, vm)
+                v.costeEdicion?.let { Text(textoCosteCalculado(it), fontWeight = FontWeight.SemiBold) }
+                v.margenEdicion?.let { Text(textoMargen(it)) }
+                errores(CAMPO_GENERAL)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = { Button(onClick = vm::guardarEscandallo, enabled = !d.guardando) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = vm::cerrarEscandallo) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+/** «Añadir ingrediente» y su lista: los productos de stock activos que aún no están en el escandallo. */
+@Composable
+private fun AnadirIngrediente(opciones: List<ProductoStock>, vm: CartaGestionViewModel) {
+    var abierto by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { abierto = true }, enabled = opciones.isNotEmpty()) { Text("Añadir ingrediente") }
+        DropdownMenu(abierto, { abierto = false }, modifier = Modifier.dialogoDeTablet()) {
+            opciones.forEach { p ->
+                DropdownMenuItem(text = { Text(p.nombre) }, onClick = { vm.anadirIngrediente(p.id); abierto = false })
+            }
+        }
+    }
 }
 
 /**

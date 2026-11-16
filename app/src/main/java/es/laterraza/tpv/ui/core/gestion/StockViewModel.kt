@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import es.laterraza.tpv.domain.inventario.bajoMinimos as estaBajoMinimos
 import es.laterraza.tpv.domain.inventario.valor as valorDe
 
@@ -46,7 +48,7 @@ internal fun textoConSigno(cantidad: Milesimas, unidad: UnidadStock): String =
     (if (cantidad.value > 0) "+" else "") + textoCantidad(cantidad, unidad)
 
 /** Una cantidad tal como se teclearía, sin la unidad: «1,25» o «12». */
-private fun textoEditable(cantidad: Milesimas, unidad: UnidadStock): String =
+internal fun textoEditable(cantidad: Milesimas, unidad: UnidadStock): String =
     textoCantidad(cantidad, unidad).removeSuffix(" ${unidad.texto}")
 
 /** Una fila de Gestión › Stock: el producto con sus existencias y lo que se enseña de él. */
@@ -70,7 +72,7 @@ data class FilaStock(val producto: ProductoStock, val existencias: Milesimas) {
 /** Un apunte del libro, con sus textos ya escritos. */
 data class LineaLibro(
     val fecha: String,
-    /** «Existencia inicial», «Entrada» o «Corrección». */
+    /** «Existencia inicial», «Entrada», «Corrección» o «Venta · T-000123» («Venta» si no se encuentra la venta). */
     val tipo: String,
     /** Con signo y unidad: «+5 kg», «-0,5 kg». */
     val cantidad: String,
@@ -79,10 +81,24 @@ data class LineaLibro(
     /** El motivo y la nota, o null si no lleva ninguno. */
     val detalle: String?,
     val quien: String,
-)
+) {
+    /** La línea principal: «Entrada · +5 kg · 1,30 €/kg» o «Venta · T-000123 · -0,4 L». */
+    val titulo: String get() = listOfNotNull(tipo, cantidad, coste).joinToString(" · ")
+}
 
-/** La ficha de un producto: sus datos y su libro, del más reciente al más antiguo. */
-data class FichaStock(val fila: FilaStock, val libro: List<LineaLibro>)
+/** Movimientos por página del libro de la ficha (spec §6). */
+internal const val PAGINA_LIBRO = 50
+
+/**
+ * La ficha de un producto: sus datos, «Se usa en» («Plato · Formato» de los escandallos que lo llevan) y su libro,
+ * del más reciente al más antiguo, de 50 en 50; [hayMas] mientras la última página llegó llena («Ver más»).
+ */
+data class FichaStock(
+    val fila: FilaStock,
+    val libro: List<LineaLibro>,
+    val usadoEn: List<String> = emptyList(),
+    val hayMas: Boolean = false,
+)
 
 data class AltaStockDialogo(
     val nombre: String = "",
@@ -200,6 +216,8 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         carga = null
         cargaFicha?.cancel()
         cargaFicha = null
+        idFicha = null
+        movimientosFicha = emptyList()
         _estado.update { it.copy(ficha = null, alta = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false) }
     }
 
@@ -278,15 +296,59 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     // --- Ficha ---
 
-    /** Abre la ficha del producto y la sigue: se refresca con cada movimiento o cambio. */
+    /**
+     * El libro de la ficha abierta tal como se ha cargado ([movimientosFicha], de [idFicha]). La carga y «Ver más» van
+     * de uno en uno ([cargandoLibro]): «Ver más» pide la página de detrás del último que hay, y si a la vez llega un
+     * movimiento nuevo, la recarga no deja huecos.
+     */
+    private var idFicha: String? = null
+    private var movimientosFicha: List<MovimientoStock> = emptyList()
+    private val cargandoLibro = Mutex()
+    private var nombresEmpleados: Map<String, String> = emptyMap()
+
+    /** Número de ticket por id de venta: no cambia nunca, así que cada venta se busca una sola vez. */
+    private val tickets = HashMap<String, String?>()
+
+    /**
+     * Abre la ficha del producto y la sigue: se refresca con cada movimiento o cambio. Carga los 50 movimientos más
+     * recientes; tras «Ver más», al refrescar vuelve a cargar tantos como había.
+     */
     fun verFicha(productoId: String) {
         cargaFicha?.cancel()
+        idFicha = productoId
+        movimientosFicha = emptyList()
         cargaFicha = lanzar {
-            val nombres = casos.empleados.todos().associate { it.id to it.nombre }
+            nombresEmpleados = casos.empleados.todos().associate { it.id to it.nombre }
             casos.consultarStock.observar().map { l -> l.firstOrNull { it.producto.id == productoId } }.collect { p ->
                 if (p == null) return@collect
-                val libro = casos.consultarStock.libro(productoId).map { linea(it, p.producto.unidad, nombres) }
-                _estado.update { it.copy(ficha = FichaStock(fila(p), libro)) }
+                cargandoLibro.withLock {
+                    val limite = maxOf(PAGINA_LIBRO, movimientosFicha.size)
+                    val movimientos = casos.consultarStock.libro(productoId, limite)
+                    val usadoEn = casos.consultarStock.usadoEn(productoId)
+                    val libro = lineas(movimientos, p.producto.unidad)
+                    if (idFicha != productoId) return@withLock
+                    movimientosFicha = movimientos
+                    _estado.update { it.copy(ficha = FichaStock(fila(p), libro, usadoEn, hayMas = movimientos.size == limite)) }
+                }
+            }
+        }
+    }
+
+    /** «Ver más»: añade la página siguiente al libro. Si llega con menos de 50, no queda nada más. */
+    fun verMas() {
+        val productoId = idFicha ?: return
+        if (_estado.value.ficha?.hayMas != true) return
+        lanzar {
+            cargandoLibro.withLock {
+                val ultimo = movimientosFicha.lastOrNull() ?: return@withLock
+                val pagina = casos.consultarStock.libro(productoId, PAGINA_LIBRO, antesDe = ultimo)
+                val unidad = _estado.value.ficha?.fila?.producto?.unidad ?: return@withLock
+                val nuevas = lineas(pagina, unidad)
+                if (idFicha != productoId) return@withLock
+                movimientosFicha = movimientosFicha + pagina
+                _estado.update { v ->
+                    v.copy(ficha = v.ficha?.let { it.copy(libro = it.libro + nuevas, hayMas = pagina.size == PAGINA_LIBRO) })
+                }
             }
         }
     }
@@ -294,21 +356,34 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     fun cerrarFicha() {
         cargaFicha?.cancel()
         cargaFicha = null
+        idFicha = null
+        movimientosFicha = emptyList()
         _estado.update { it.copy(ficha = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false) }
     }
 
-    private fun linea(m: MovimientoStock, unidad: UnidadStock, nombres: Map<String, String>) = LineaLibro(
+    /**
+     * Las líneas de unos movimientos. El número de ticket de las ventas sale de la venta (`SaleRepository.venta`): una
+     * consulta por venta que aún no se ha visto, no por fila, y ninguna si la página no tiene ventas.
+     */
+    private suspend fun lineas(movimientos: List<MovimientoStock>, unidad: UnidadStock): List<LineaLibro> {
+        movimientos.mapNotNull { it.ventaId }.distinct().filter { it !in tickets }.forEach { id ->
+            tickets[id] = casos.ventas.venta(id)?.ticket
+        }
+        return movimientos.map { linea(it, unidad) }
+    }
+
+    private fun linea(m: MovimientoStock, unidad: UnidadStock) = LineaLibro(
         fecha = Instant.ofEpochMilli(m.ts).atZone(casos.zona).format(FECHA_HORA),
         tipo = when (m.tipo) {
             TipoMovimientoStock.INICIAL -> "Existencia inicial"
             TipoMovimientoStock.ENTRADA -> "Entrada"
             TipoMovimientoStock.CORRECCION -> "Corrección"
-            TipoMovimientoStock.VENTA -> "Venta"
+            TipoMovimientoStock.VENTA -> listOfNotNull("Venta", m.ventaId?.let { tickets[it] }).joinToString(" · ")
         },
         cantidad = textoConSigno(m.cantidad, unidad),
         coste = m.costeUnitario?.let { textoCosteStock(it, unidad) },
         detalle = listOfNotNull(m.motivo?.texto, m.nota).joinToString(" · ").ifEmpty { null },
-        quien = nombres[m.porId] ?: m.porId,
+        quien = nombresEmpleados[m.porId] ?: m.porId,
     )
 
     /** La ficha abierta si el producto está activo: uno de baja solo se recupera. */
