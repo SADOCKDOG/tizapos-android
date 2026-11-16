@@ -193,13 +193,16 @@ stock_counts      Recuentos físicos
 - **El stock es la suma de los movimientos**, no un número que se sobrescribe. Así
   se puede saber por qué ha cambiado.
 - **Se descuenta al marchar**, no al cobrar: lo que sale de cocina ya se ha
-  gastado aunque la cuenta se anule.
+  gastado aunque la cuenta se anule. *(Superado en la entrega 2 de la fase 5: se descuenta al
+  cobrar y lo anulado no descuenta; ver
+  [escandallos](#inventario-escandallos-versión-14-de-la-base).)*
 - Un producto sin escandallo (por ejemplo, un refresco) se configura con un único
   `stock_item` de 1 unidad.
 - La columna `products.stock` de la v1 queda sustituida por este modelo.
 - **Es el diseño de la fase 5 completa.** Lo que implementa la entrega 1 es más
   sencillo y tiene otros nombres: ver
-  [Inventario: productos de stock](#inventario-productos-de-stock-versión-13-de-la-base).
+  [Inventario: productos de stock](#inventario-productos-de-stock-versión-13-de-la-base) y
+  [Inventario: escandallos](#inventario-escandallos-versión-14-de-la-base).
 
 ### Cambios en la carta, las ventas y los pagos
 
@@ -609,8 +612,66 @@ stock_movements   El libro de movimientos: solo inserciones
   que lo que apuntan; el Registro enseña el nombre **actual**. Alta, entrada y corrección
   guardan además el id del movimiento, la cantidad en milésimas con signo, la unidad y, si
   los hay, el coste, el motivo y la nota.
-- **Las ventas no descuentan existencias** todavía, y no hay tablas de escandallos, mermas
-  ni recuentos.
+- **Las ventas no descuentan existencias** en esta versión, y no hay tablas de escandallos,
+  mermas ni recuentos. Los escandallos y el descuento al cobrar llegan en la
+  [versión 14](#inventario-escandallos-versión-14-de-la-base).
+
+## Inventario: escandallos (versión 14 de la base)
+
+Fase 5, entrega 2 ([especificación](superpowers/specs/2026-11-15-fase5-inventario-2-escandallos-design.md),
+[plan](superpowers/plans/2026-11-15-fase5-inventario-2-escandallos.md)). La base pasa a
+`version = 14` con `MIGRACION_13_14`, que **no borra nada**: un `CREATE TABLE`, un `ALTER TABLE ... ADD
+COLUMN` y dos `CREATE INDEX`, copiados del `createSql` de `app/schemas/.../14.json`. Se prueba en
+`MigracionTest` sobre una base 13 con datos y sobre la cadena 9 → 14.
+
+```
+recipe_lines      Escandallo: lo que lleva una unidad de cada formato de la carta
+  format_id (FK a product_formats) · stock_product_id (FK a stock_products)
+  qty_milli
+  PK (format_id, stock_product_id) · índice por stock_product_id
+
+stock_movements   (una columna nueva y un tipo nuevo)
+  sale_id (nulo, sin clave ajena) · índice por sale_id
+  kind admite además VENTA
+```
+
+- **`recipe_lines` es configuración, no un libro.** Guardar un escandallo **borra sus filas y
+  escribe las nuevas** (un formato sin filas no tiene escandallo), así que la tabla sí admite
+  borrados: por eso `EscandalloEntities.kt` es una excepción declarada en `SinBorradosTest`, que
+  vigila los libros (`stock_movements` sigue sin `@Update` ni `@Delete`). La clave primaria impide
+  repetir un producto de stock en el mismo formato. Las cantidades son milésimas enteras de la unidad
+  del producto de stock (`qty_milli` > 0); ningún `Double`.
+- **Sin coste calculado guardado.** Con escandallo, el coste de un formato es Σ `qty_milli` × coste
+  actual del producto de stock / 1000, redondeado al céntimo (mitad hacia arriba) **una sola vez**, al
+  final. Se calcula en un único sitio (`conCosteCalculado`) al leer la carta de la sala.
+  `product_formats.cost_cents` sigue guardando el **coste manual**: se conserva mientras haya escandallo
+  y vuelve a valer si el escandallo se vacía. Las líneas de las cuentas guardan la foto del coste del
+  momento de pedir (`unit_cost_cents`), así que lo ya pedido no cambia aunque cambie el escandallo o el
+  coste del producto de stock.
+- **Margen (no se guarda).** Precio sin IVA (con la misma regla del desglose del ticket) menos coste;
+  el porcentaje es margen / precio sin IVA, entero y con la mitad hacia arriba. Se calcula también con
+  el coste manual si no hay escandallo; sin coste conocido no hay margen.
+- **`VENTA` en `stock_movements`.** Al cobrar, en la misma transacción que la venta, se inserta
+  **un movimiento `VENTA` por producto de stock y venta**: `qty_milli` negativa (la suma de todas las
+  líneas no anuladas de la venta que llevan ese producto), `sale_id` con el id de la venta,
+  `unit_cost_cents`, `reason` y `note` nulos (valorar el consumo es de una entrega posterior), `by_id`
+  quien cobra y `business_date` la jornada del turno. Vale para efectivo, tarjeta manual y a cuenta.
+  Las líneas anuladas no cuentan; las invitaciones sí. Saldar un fiado no es una venta y no descuenta.
+  El escandallo que se lee es el **vigente en el momento de cobrar**. Si la transacción falla, no queda
+  ningún movimiento.
+- **Nada bloquea la venta.** Las existencias pueden quedar negativas, y un producto de stock de baja
+  recibe su movimiento igual.
+- **El libro se lee paginado.** La ficha trae 50 movimientos por página, del más reciente al más
+  antiguo, con un cursor `(ts, id)` para que los movimientos con la misma hora no se pierdan; la lista
+  entera desempata también por `id`.
+- **Baja de un producto de stock en uso.** Una consulta sobre `recipe_lines` da los formatos que lo
+  llevan; si alguno es **activo y de un plato activo**, la baja se rechaza con «Quítalo antes de: Plato ·
+  Formato, …». Un formato o un plato de baja conserva su escandallo y no cuenta.
+- **Evento nuevo del Registro:** `ESCANDALLO_CAMBIADO` (valor guardado `RECIPE_UPDATED`: las fases 1 a
+  4.3 guardan el valor en inglés), sobre la entidad `product_format`. Lo escribe el encargado al
+  guardar, **solo si el escandallo cambia**, en la misma transacción. Lleva el id del plato
+  (`productoId`) y el antes y el después (`antes`, `despues`) como `id=milésimas` separados por comas,
+  con el id del producto de stock y no su nombre; el Registro enseña el nombre de ahora.
 
 ## Decisiones estructurales
 

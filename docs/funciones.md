@@ -52,9 +52,9 @@ La comandera **no da la comanda por enviada hasta que el Core confirma**.
   la bebida a barra.
 - Qué pases salen solos al enviar y cuáles espera el camarero es configurable
   (decisión abierta 7 de la [planificación](planificacion.md)).
-- **El stock se descuenta al marchar**, en la misma transacción que marca las
-  líneas como marchadas y crea los trabajos de impresión. Lo que sale a cocina ya
-  se ha gastado, se cobre o no.
+- **El stock no se descuenta al marchar.** Se descuenta **al cobrar**, en la misma
+  transacción que la venta (fase 5, entrega 2; ver [Inventario](#inventario)). Lo
+  anulado no descuenta.
 
 ### Anular una línea
 
@@ -266,11 +266,11 @@ Paso a paso en el [runbook](runbook.md#fichaje-entrar-salir-y-corregir).
 
 ## Inventario
 
-Fase 5, entrega 1 (productos de stock y libro de movimientos). Se hace por entregas: las
-entregas 2 a 4 añaden escandallos, mermas y recuentos, y avisos y agotado. Cómo se usa:
+Fase 5. Se hace por entregas: la 1 son los productos de stock y el libro de movimientos, la 2 los
+escandallos, y las entregas 3 y 4 añaden mermas y recuentos, y avisos y agotado. Cómo se usa:
 [runbook](runbook.md#inventario-productos-de-stock-y-sus-movimientos).
 
-**Entrega 1 (en curso: pendientes las pruebas en el bar)**
+**Entrega 1, productos de stock (hecha)**
 
 - **Gestión › Stock** (solo el encargado): lista con buscador, «Ocultar los de baja», existencias,
   coste por unidad, valor y marca «Bajo mínimos» o «De baja», y el valor del almacén al pie.
@@ -284,10 +284,32 @@ entregas 2 a 4 añaden escandallos, mermas y recuentos, y avisos y agotado. Cóm
 - Dar de baja no borra el producto; un producto de baja no admite movimientos ni cambios, y se
   puede recuperar.
 
+**Entrega 2, escandallos (en curso: pendientes las pruebas en el bar)**
+
+Especificación: [escandallos](superpowers/specs/2026-11-15-fase5-inventario-2-escandallos-design.md).
+Paso a paso en el [runbook](runbook.md#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta).
+
+- **Escandallo por formato** de la carta (solo el encargado): en Gestión › Carta, en la ficha de un
+  formato ya guardado y activo de un plato activo, **Escandallo › Añadir ingrediente**, con la cantidad
+  en la unidad del producto de stock (hasta tres decimales; en ud, enteras), sin repetir producto y solo
+  con productos activos. Cada cambio va al Registro con el antes y el después.
+- **Coste calculado**: con escandallo, el coste del formato sale de los costes actuales del stock («Coste:
+  0,24 € (calculado)») y el coste manual no se usa, aunque se conserva y vuelve si se vacía el
+  escandallo. Lo ya pedido conserva su coste.
+- **Margen** sobre el precio sin IVA («Margen: 1,26 € · 84 %»), también con el coste manual si no hay
+  escandallo.
+- **Las ventas descuentan existencias al cobrar**, con efectivo, tarjeta manual y a cuenta: un
+  movimiento «Venta» por producto de stock y venta, con el escandallo vigente al cobrar. Las
+  invitaciones descuentan; lo anulado no, y saldar un fiado tampoco.
+- **La venta nunca se bloquea por el stock**: las existencias pueden quedar negativas.
+- **Gestión › Stock**: la ficha enseña **Se usa en** («Plato · Formato»), el libro con **Ver más** de 50 en
+  50 y las ventas como «Venta · T-000123 · -0,4 L».
+- **No se da de baja un producto de stock que está en uso** («Quítalo antes de: Plato · Formato»); los
+  platos y formatos de baja no cuentan.
+- Las comanderas no cambian.
+
 **Pendiente (entregas siguientes)**
 
-- Las **ventas no descuentan existencias**.
-- **Escandallos:** qué consume cada plato o bebida (entrega 2).
 - **Mermas** con motivo y **recuentos** periódicos que comparan lo teórico con lo real (entrega 3).
 - **Aviso** por existencias mínimas y agotado automático (entrega 4).
 

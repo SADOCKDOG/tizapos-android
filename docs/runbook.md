@@ -926,9 +926,9 @@ compran y se gastan (harina, aceite, cajas de refrescos…) y sus existencias. E
 [inventario, entrega 1](superpowers/specs/2026-11-12-fase5-inventario-1-productos-design.md).
 La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 
-> **Lo que todavía no hace:** las **ventas no descuentan existencias**. Tampoco hay
-> escandallos, mermas ni recuentos (llegan en entregas posteriores). Las existencias solo
-> cambian cuando alguien apunta algo aquí.
+> **Lo que todavía no hace:** no hay mermas ni recuentos (llegan en entregas posteriores).
+> Las existencias cambian cuando alguien apunta algo aquí **y, desde la entrega 2, cuando se
+> cobra una venta de un formato con escandallo** (ver [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)).
 
 ### Dar de alta un producto
 
@@ -952,10 +952,11 @@ La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 - **No se editan a mano**: son la **suma del libro** del producto. Toca una fila para abrir su
   ficha y ver el libro, del más reciente al más antiguo, con fecha, tipo, cantidad con signo,
   coste, motivo o nota y quién lo apuntó.
-- Los movimientos son tres:
+- Los movimientos son cuatro:
   - **Existencia inicial:** lo que había al dar de alta el producto.
   - **Entrada de mercancía:** suma lo que has recibido.
   - **Corrección:** suma o resta para que cuadre.
+  - **Venta:** lo que gastó una venta al cobrarse (ver [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)).
 - **Valor del almacén** (al pie de la lista): existencias × coste de cada producto activo. Las
   existencias negativas cuentan como 0.
 
@@ -997,7 +998,8 @@ solo se ve en la lista.
 - **Cambiar datos** (en la ficha): nombre, coste y mínimo. La unidad se enseña pero no se cambia.
   Queda en el Registro con lo de antes y lo de después.
 - **Dar de baja** pregunta antes («¿Dar de baja “X”?»; Cancelar lo deja como estaba). No borra nada: el producto pasa al final de la lista con la marca «De baja»
-  (se pueden ocultar con **Ocultar los de baja**) y su libro se conserva.
+  (se pueden ocultar con **Ocultar los de baja**) y su libro se conserva. **Un producto que está
+  en algún escandallo no se da de baja**: ver [más abajo](#no-se-puede-dar-de-baja-un-producto-en-uso).
 - Un producto **de baja no admite movimientos ni cambios**. Su ficha solo ofrece **Recuperar**; si
   otro producto activo ya usa su nombre, la tablet lo avisa con el nombre de ese producto y hay
   que cambiarle el nombre a uno de los dos antes de recuperarlo.
@@ -1008,6 +1010,99 @@ solo se ve en la lista.
 Al actualizar la app encima de una caja con datos, la base pasa del esquema 12 al 13. Solo se
 añaden las dos tablas de stock (productos y libro de movimientos); no cambia nada de lo anterior:
 ventas, cobros, caja, fiado, fichajes y Registro siguen igual.
+
+## Escandallos: qué gasta cada formato y cuándo se descuenta
+
+Desde la fase 5, entrega 2, cada formato de la carta puede decir **qué productos de stock gasta una
+unidad vendida** («una caña gasta 0,2 L de cerveza de barril»). Con eso, las ventas descuentan
+existencias solas al cobrar y el coste de cada formato sale calculado. Especificación:
+[escandallos](superpowers/specs/2026-11-15-fase5-inventario-2-escandallos-design.md). Todo es **solo del
+encargado** (identificado en la tablet o con su PIN): quien no lo es ve el aviso «No tienes permiso para
+cambiar los escandallos».
+
+### Hacer un escandallo
+
+1. **Gestión › Carta**, abre la ficha del plato y, en la fila de un **formato ya guardado**, toca
+   **Escandallo**. El botón solo sale en los formatos **activos de un plato activo** y que ya existen:
+   en un plato o un formato nuevos, **guarda primero la ficha** y vuelve a abrirla.
+2. En la ventana «Escandallo · Plato · Formato», toca **Añadir ingrediente** y elige un producto de
+   stock **activo** (solo ofrece los que aún no están en este escandallo).
+3. Escribe la **cantidad por unidad vendida, en la unidad del producto de stock**: 0,2 L, 0,15 kg, 1 ud.
+   Las mismas reglas que en Stock: hasta **tres decimales**, **mayor que 0** y, en **ud**, sin decimales.
+   Una cantidad mal escrita da «Cantidad no válida» en su fila.
+4. Repite con cada ingrediente. **Quitar** saca una fila. Mientras escribes, la ventana enseña el
+   **coste calculado** y el **margen** que saldrían, antes de guardar.
+5. **Guardar**. Queda «Escandallo guardado». Guardar sustituye el escandallo entero: si dejas **todas
+   las filas fuera** y guardas, el formato **deja de tener escandallo** y vuelve a su coste manual.
+
+Un producto no se puede repetir dentro del mismo escandallo, y no se admiten productos de baja. Cada
+cambio queda en el Registro («Escandallo cambiado») con **lo de antes y lo de después**; si guardas sin
+cambiar nada, no se escribe nada.
+
+### El coste calculado y el margen
+
+- **Con escandallo**, el coste del formato es la suma de **cantidad × coste actual de cada producto de
+  stock**, redondeada al céntimo una sola vez al final. La ficha del formato enseña «Coste: 0,24 € (calculado)»
+  en lugar del campo de coste manual.
+- **El coste manual no se usa mientras haya escandallo, pero se conserva**: si vacías el escandallo,
+  vuelve a valer.
+- **Sin escandallo**, el coste es el manual (si lo hay) y la venta **no descuenta nada**.
+- **El margen** es el **precio sin IVA menos el coste**, y el porcentaje es ese margen entre el precio
+  sin IVA («Margen: 1,26 € · 84 %»). Sale **con el coste calculado o, si no hay escandallo, con el coste
+  manual**. Si no hay ningún coste, no se muestra margen.
+- **El coste de un producto de stock es el de su última entrada** (ver
+  [Entrada de mercancía](#entrada-de-mercancía)). Cuando entra mercancía a otro precio, el coste calculado
+  de los formatos que lo usan cambia **para lo que se pida a partir de entonces**. **Lo ya pedido
+  conserva su coste**: la línea guarda el del momento de pedir, así que no cambia el coste de las mesas
+  abiertas ni de lo ya vendido.
+
+### Qué descuenta y cuándo
+
+- **Se descuenta al cobrar**, en la misma operación que la venta, con **cualquier forma de cobro**:
+  efectivo, tarjeta manual y «a cuenta». Si el cobro falla, no se descuenta nada.
+- Se apunta **un movimiento «Venta» por producto de stock y por venta**, en negativo, con la **suma** de
+  todas las líneas de la venta que lo llevan (dos cañas y una jarra que usan la misma cerveza dan un solo
+  movimiento).
+- **Las invitaciones descuentan**: se sirvieron, aunque no se cobren.
+- **Lo anulado no descuenta.** Si lo anulado se tiró, es una merma (llega en una entrega posterior); de
+  momento se apunta a mano como corrección que resta, con motivo «Otro».
+- **Saldar un fiado no descuenta**: no es una venta, es cobrar una deuda. Lo que se descontó fue al
+  cobrar «a cuenta».
+- Se usa **el escandallo vigente en el momento de cobrar**, no el de cuando se pidió. Si cambias un
+  escandallo con mesas abiertas, esas mesas descontarán con el nuevo al cobrarse.
+- Un formato **sin escandallo** no descuenta.
+- **La venta nunca se bloquea por el stock**: si falta mercancía, las existencias quedan **negativas** (en
+  rojo) y la venta sale igual. Un producto de stock de baja recibe su movimiento igualmente, porque la venta
+  ya ocurrió. Ver [Existencias negativas](#existencias-negativas).
+- **No se devuelven existencias al rectificar una venta**: eso queda para la fase fiscal.
+- Las comanderas no cambian: no cobran.
+
+### Lo que enseña la ficha del producto de stock
+
+En **Gestión › Stock**, al tocar un producto:
+
+- **Se usa en:** los formatos cuyo escandallo lo lleva, como «Plato · Formato». No sale si no está en
+  ninguno. Un plato o un formato de baja no cuenta.
+- **El libro** enseña los **50 movimientos más recientes**; **Ver más** carga los 50 siguientes, y así
+  hasta que no queden. Las existencias siguen siendo la suma de todos, se vean o no.
+- Un movimiento de venta se lee **«Venta · T-000123 · -0,4 L»**: el número de ticket de la venta y lo que
+  gastó. Si no se encuentra la venta, solo pone «Venta».
+
+### No se puede dar de baja un producto en uso
+
+Si un producto de stock está en el escandallo de algún formato, **Dar de baja** no lo da de baja y dice
+dónde está: «Quítalo antes de: Caña · Jarra, Tapa · Ración». Es **«Plato · Formato»**. Quita el
+producto de esos escandallos (Gestión › Carta) y vuelve a darlo de baja. Se hace así para que ninguna venta
+siga gastando un producto que ya no existe. **Los platos y los formatos de baja no cuentan**: su escandallo
+se conserva, pero no impide la baja.
+
+### Al instalar encima: esquema 13 → 14
+
+Al actualizar la app encima de una caja con datos, la base pasa del esquema 13 al 14. **Solo se añade la
+tabla de escandallos (`recipe_lines`, vacía) y una columna** para la venta de cada movimiento de stock
+(`sale_id`); no se borra ni cambia nada de lo anterior: carta, ventas, cobros, caja, fiado, fichajes,
+productos de stock con su libro y Registro siguen igual. **Hasta que no hagas un escandallo, nada
+descuenta y todo se cobra como antes.**
 
 ---
 
