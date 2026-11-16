@@ -107,7 +107,6 @@ interface StockMovementDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertMovement(row: StockMovementEntity)
 
-
     /**
      * La primera página del libro (versión 14): los [limit] más recientes, por `ts` y, con la misma hora, por `id`,
      * los dos de mayor a menor. Las siguientes, con [pageBefore].
