@@ -1,8 +1,10 @@
 package es.laterraza.tpv.application.inventario
 
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.cuenta.LineaBorrador
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Carta
+import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
@@ -90,5 +92,22 @@ class CatalogoConCostesTest {
         val v2 = e.anadir(c.id, v1.version, Ejemplos.ENSALADA.id, "fmt-ensalada")
 
         assertEquals(listOf(Cents(67), Cents(68)), v2.lineas.map { it.costeUnitario })
+    }
+
+    @Test
+    fun `la comandera fotografía el coste calculado de cada envío`() = runTest {
+        ensaladaConEscandallo()
+        val paco = Actor("emp-paco", "dev-movil")
+        val c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        val ensalada = { id: String -> LineaBorrador(id, Ejemplos.ENSALADA.id, "fmt-ensalada", 1, null) }
+
+        val primera = e.enviarDesdeComandera(c.id, listOf(ensalada("l-1")), paco)
+        assertEquals(listOf(Cents(67)), primera.lineas.map { it.costeUnitario })
+
+        e.stock.actualizar(aceite.copy(coste = Cents(500)))
+        val segunda = e.enviarDesdeComandera(c.id, listOf(ensalada("l-2")), paco)
+
+        assertEquals(listOf("l-1", "l-2"), segunda.lineas.map { it.id })
+        assertEquals(listOf(Cents(67), Cents(68)), segunda.lineas.map { it.costeUnitario })
     }
 }
