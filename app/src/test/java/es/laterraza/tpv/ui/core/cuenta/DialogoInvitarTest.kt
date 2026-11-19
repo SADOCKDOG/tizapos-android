@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.cuenta
 
 import android.app.Application
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -45,7 +46,10 @@ class DialogoInvitarTest {
             DialogoInvitar(linea, pidePin = true, errorPin = null, alInvitar = { m, p -> recibido = m to p }, alCancelar = {})
         }
         compose.onNodeWithText("PIN del encargado").performTextInput("1234")
+        // Sin motivo no se invita: el botón espera a que se escriba.
+        compose.onNodeWithText("Invitar").assertIsNotEnabled()
+        compose.onNodeWithText("Motivo").performTextInput("Cumpleaños")
         compose.onNodeWithText("Invitar").performClick()
-        assertEquals("" to "1234", recibido)
+        assertEquals("Cumpleaños" to "1234", recibido)
     }
 }

@@ -205,12 +205,15 @@ fun CuentaPantalla(
         )
     }
     // Los diálogos de anular e invitar se cierran al terminar o con un error que no sea del PIN.
+    // El encargado identificado en la tablet no escribe su PIN (spec de roles y permisos, §3 y §5); si aun así el caso
+    // de uso lo pide, el campo sale con el error.
+    val sinPin = vm.autorizaSinPin()
     anulandoLinea?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
         DialogoAnular(
             titulo = "Anular: ${l.nombre}",
             motivos = v.motivos,
             // Se recalcula con la línea de ahora: si se envía mientras tanto, sale el campo.
-            pidePin = pideEncargado(l),
+            pidePin = (pideEncargado(l) && !sinPin) || errorPin != null,
             errorPin = errorPin,
             alAnular = { motivoId, nota, pin -> vm.anularLinea(l.id, motivoId, nota, pin) { anulandoLinea = null } },
             alCancelar = {
@@ -222,7 +225,7 @@ fun CuentaPantalla(
     invitando?.let { id -> c.lineas.firstOrNull { it.id == id } }?.let { l ->
         DialogoInvitar(
             linea = l,
-            pidePin = true,
+            pidePin = !sinPin || errorPin != null,
             errorPin = errorPin,
             alInvitar = { motivo, pin -> vm.invitar(l.id, motivo, pin) { invitando = null } },
             alCancelar = {
@@ -235,7 +238,7 @@ fun CuentaPantalla(
         DialogoAnular(
             titulo = "Anular toda la cuenta",
             motivos = v.motivos,
-            pidePin = c.anularPideEncargado(),
+            pidePin = (c.anularPideEncargado() && !sinPin) || errorPin != null,
             errorPin = errorPin,
             alAnular = { motivoId, nota, pin ->
                 vm.anularCuenta(motivoId, nota, pin, alCerrar = { anulandoCuenta = false }, alAnular = alAnulada)
