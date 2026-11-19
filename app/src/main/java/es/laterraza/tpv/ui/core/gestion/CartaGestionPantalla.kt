@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,17 +38,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.CartaGestion
 import es.laterraza.tpv.domain.carta.Alergeno
@@ -187,6 +196,9 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     v.dialogo?.let { DialogoCartaVista(it, vm) }
 }
 
+/** Lo que espera la ficha a recuperar la ventana al cerrar el escandallo antes de dejar entrar el foco otra vez. */
+private const val ESPERA_VENTANA_MS = 1_000L
+
 /** Los pases activos, en orden; más el que el plato tiene guardado si está de baja. */
 private fun pasesDe(carta: CartaGestion, b: BorradorPlato): List<Pair<String, String>> {
     val suyo = carta.platos.firstOrNull { it.producto.id == b.id }?.producto?.paseId
@@ -205,11 +217,38 @@ private fun FichaPlato(
     val avisos = v.avisos
     val reactivaFormatos = v.reactivaFormatos
     fun error(campo: String) = errores.firstOrNull { it.campo == campo }?.texto
+    val escandalloAbierto = v.edicionEscandallo != null
+    var volviendoDelEscandallo by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = vm::pedirCerrarFicha,
         title = { Text(if (b.id == null) "Nuevo plato" else b.nombre) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // El foco y la ventana son los del diálogo de la ficha, no los de la pantalla de debajo: se leen aquí dentro.
+            val foco = LocalFocusManager.current
+            val ventana = LocalWindowInfo.current
+            // Al volver del escandallo, el campo que tenía el foco lo conservaría y, al soltarlo, Android se lo da al
+            // primero («Nombre»): en los dos casos, con el teclado. Desde que se abre el escandallo hasta que la ficha
+            // recupera la ventana, el foco no entra en la ficha; al cerrarlo se suelta el que hubiera. Tocar un campo
+            // después funciona como siempre.
+            LaunchedEffect(escandalloAbierto) { if (escandalloAbierto) volviendoDelEscandallo = true }
+            LaunchedEffect(escandalloAbierto, volviendoDelEscandallo) {
+                if (volviendoDelEscandallo && !escandalloAbierto) {
+                    withFrameNanos { }
+                    foco.clearFocus()
+                    // La ventana de la ficha vuelve a tener el foco poco después; si no llega, no se bloquea la ficha.
+                    withTimeoutOrNull(ESPERA_VENTANA_MS) { snapshotFlow { ventana.isWindowFocused }.first { it } }
+                    withFrameNanos { }
+                    volviendoDelEscandallo = false
+                }
+            }
+            Column(
+                Modifier
+                    // Se lee al entrar el foco, no al componer: así vale el valor de ese momento.
+                    .focusProperties { onEnter = { if (volviendoDelEscandallo) cancelFocusChange() } }
+                    .focusGroup()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (reactivaFormatos) {
                     Text(
                         "Este plato tenía todos los formatos dados de baja; al guardar se activarán.",

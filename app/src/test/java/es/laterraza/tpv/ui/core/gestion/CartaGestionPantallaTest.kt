@@ -2,6 +2,8 @@ package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -169,5 +171,29 @@ class CartaGestionPantallaTest {
         const val BARRIL = "stk-barril"
         const val LIMON = "stk-limon"
         const val VIEJO = "stk-viejo"
+    }
+
+    @Test
+    fun `al cerrar el escandallo el foco no vuelve al nombre del plato`() {
+        fichaDeLaEnsalada()
+        // Con el nombre recién tocado, el campo tiene el foco (y el teclado) al pulsar «Escandallo».
+        compose.onNodeWithText("Nombre").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Nombre").assertIsFocused()
+
+        compose.onNodeWithText("Escandallo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Escandallo · Ensalada mixta · Unidad").assertExists()
+        compose.onAllNodesWithText("Cancelar").onLast().performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Escandallo · Ensalada mixta · Unidad").assertDoesNotExist()
+        compose.onNodeWithText("Nombre").assertIsNotFocused()
+
+        // Después se sigue pudiendo escribir en él.
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithText("Nombre").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Nombre").assertIsFocused()
     }
 }
