@@ -3,6 +3,7 @@ package es.laterraza.tpv.ui.core.gestion
 import android.app.Application
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performScrollTo
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
@@ -31,6 +32,7 @@ import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -312,8 +314,13 @@ class StockPantallaTest {
         compose.waitForIdle()
         compose.onAllNodesWithText("Dar de baja").onLast().performClick()
         compose.waitForIdle()
-        assertEquals("Quítalo antes de: Caña · Caña", vm.mensaje.value)
+        // Dentro de la ficha, en rojo debajo de los botones, y no en el aviso general, que la ficha taparía.
+        compose.onNodeWithTag(ETIQUETA_ERROR_FICHA).assertTextEquals("Quítalo antes de: Caña · Caña")
+        assertNull(vm.mensaje.value)
         assertTrue(runBlocking { e.stock.producto(id)!!.activo })
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(ETIQUETA_ERROR_FICHA).assertDoesNotExist()
     }
 }
 

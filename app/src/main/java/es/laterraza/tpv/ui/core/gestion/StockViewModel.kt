@@ -152,6 +152,11 @@ data class VistaStock(
     val cambiar: CambiarStockDialogo? = null,
     /** Se está preguntando «¿Dar de baja?» sobre el producto de la ficha. */
     val confirmarBaja: Boolean = false,
+    /**
+     * Lo que ha fallado en la ficha (dar de baja, recuperar, «Ver más» o un guardado cuyo diálogo ya se cerró): se
+     * enseña dentro de la ficha, que taparía el aviso general, y se borra al cerrarla o con la acción siguiente.
+     */
+    val errorFicha: String? = null,
 ) {
     /** Hay un diálogo de guardar abierto (alta, entrada, corrección o cambiar datos). */
     val hayDialogo: Boolean get() = alta != null || entrada != null || correccion != null || cambiar != null
@@ -218,7 +223,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         cargaFicha = null
         idFicha = null
         movimientosFicha = emptyList()
-        _estado.update { it.copy(ficha = null, alta = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false) }
+        _estado.update { it.copy(ficha = null, alta = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false, errorFicha = null) }
     }
 
     private fun fila(p: ProductoConExistencias) = FilaStock(p.producto, p.existencias)
@@ -245,7 +250,34 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             } catch (e: Exception) {
                 // Se avisa una sola vez: en el diálogo si sigue abierto y, si no, en el aviso general.
                 Log.e("StockViewModel", "Fallo inesperado en un caso de uso", e)
-                if (_estado.value.hayDialogo) error(listOf(ErrorCampo(CAMPO_GENERAL, MENSAJE_FALLO_INESPERADO))) else avisar(MENSAJE_FALLO_INESPERADO)
+                if (_estado.value.hayDialogo) error(listOf(ErrorCampo(CAMPO_GENERAL, MENSAJE_FALLO_INESPERADO))) else fallarEnFicha(MENSAJE_FALLO_INESPERADO)
+            }
+        }
+    }
+
+    /** Un fallo de la ficha se enseña dentro de ella; sin ficha abierta, en el aviso general. */
+    private fun fallarEnFicha(texto: String) {
+        var enFicha = false
+        _estado.update { v -> if (v.ficha != null) v.copy(errorFicha = texto).also { enFicha = true } else v }
+        if (!enFicha) avisar(texto)
+    }
+
+    /** Una acción nueva en la ficha borra el error de la anterior. */
+    private fun limpiarErrorFicha() = _estado.update { it.copy(errorFicha = null) }
+
+    /** Como [lanzar], pero lo que falla se dice en la ficha ([fallarEnFicha]). */
+    private fun lanzarEnFicha(bloque: suspend () -> Unit) {
+        limpiarErrorFicha()
+        lanzar {
+            try {
+                bloque()
+            } catch (e: ErrorCuenta) {
+                fallarEnFicha(e.message ?: MENSAJE_FALLO_INESPERADO)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("StockViewModel", "Fallo inesperado en la ficha", e)
+                fallarEnFicha(MENSAJE_FALLO_INESPERADO)
             }
         }
     }
@@ -317,6 +349,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         cargaFicha?.cancel()
         idFicha = productoId
         movimientosFicha = emptyList()
+        limpiarErrorFicha()
         cargaFicha = lanzar {
             nombresEmpleados = casos.empleados.todos().associate { it.id to it.nombre }
             casos.consultarStock.observar().map { l -> l.firstOrNull { it.producto.id == productoId } }.collect { p ->
@@ -338,7 +371,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     fun verMas() {
         val productoId = idFicha ?: return
         if (_estado.value.ficha?.hayMas != true) return
-        lanzar {
+        lanzarEnFicha {
             cargandoLibro.withLock {
                 val ultimo = movimientosFicha.lastOrNull() ?: return@withLock
                 val pagina = casos.consultarStock.libro(productoId, PAGINA_LIBRO, antesDe = ultimo)
@@ -358,7 +391,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         cargaFicha = null
         idFicha = null
         movimientosFicha = emptyList()
-        _estado.update { it.copy(ficha = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false) }
+        _estado.update { it.copy(ficha = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false, errorFicha = null) }
     }
 
     /**
@@ -392,7 +425,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     /** «Dar de baja» en la ficha: antes de nada pregunta. */
     fun pedirBaja() {
         activa() ?: return
-        _estado.update { it.copy(confirmarBaja = true) }
+        _estado.update { it.copy(confirmarBaja = true, errorFicha = null) }
     }
 
     fun cancelarBaja() = _estado.update { it.copy(confirmarBaja = false) }
@@ -403,7 +436,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         _estado.update { v -> if (v.confirmarBaja) v.copy(confirmarBaja = false).also { confirmada = true } else v }
         if (!confirmada) return
         val p = activa() ?: return
-        lanzar {
+        lanzarEnFicha {
             casos.bajaProductoStock(p.id)
             avisar("Producto dado de baja")
         }
@@ -411,7 +444,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     fun recuperar() {
         val p = _estado.value.ficha?.fila?.producto?.takeUnless { it.activo } ?: return
-        lanzar {
+        lanzarEnFicha {
             casos.recuperarProductoStock(p.id)
             avisar("Producto recuperado")
         }
@@ -421,7 +454,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     fun pedirEntrada() {
         val p = activa() ?: return
-        _estado.update { it.copy(entrada = EntradaStockDialogo(coste = textoEuros(p.coste))) }
+        _estado.update { it.copy(entrada = EntradaStockDialogo(coste = textoEuros(p.coste)), errorFicha = null) }
     }
 
     fun cambiarEntrada(d: EntradaStockDialogo) = _estado.update { v ->
@@ -478,7 +511,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     fun pedirCorreccion() {
         activa() ?: return
-        _estado.update { it.copy(correccion = CorreccionStockDialogo()) }
+        _estado.update { it.copy(correccion = CorreccionStockDialogo(), errorFicha = null) }
     }
 
     fun cambiarCorreccion(d: CorreccionStockDialogo) = _estado.update { v ->
@@ -525,7 +558,10 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     fun pedirCambiar() {
         val p = activa() ?: return
         _estado.update {
-            it.copy(cambiar = CambiarStockDialogo(p.nombre, textoEuros(p.coste), p.minimo?.let { m -> textoEditable(m, p.unidad) }.orEmpty()))
+            it.copy(
+                cambiar = CambiarStockDialogo(p.nombre, textoEuros(p.coste), p.minimo?.let { m -> textoEditable(m, p.unidad) }.orEmpty()),
+                errorFicha = null,
+            )
         }
     }
 

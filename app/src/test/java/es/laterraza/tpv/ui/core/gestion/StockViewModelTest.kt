@@ -313,7 +313,8 @@ class StockViewModelTest {
         val vm = abierto()
         vm.verFicha(vieja)
         vm.recuperar()
-        assertEquals("Ya hay un producto activo llamado “harina”: cámbiale el nombre a uno de los dos antes de recuperarlo", vm.mensaje.value)
+        assertEquals("Ya hay un producto activo llamado “harina”: cámbiale el nombre a uno de los dos antes de recuperarlo", vm.estado.value.errorFicha)
+        assertNull(vm.mensaje.value)
         assertFalse(vm.estado.value.ficha!!.fila.producto.activo)
     }
 
@@ -450,7 +451,7 @@ class StockViewModelTest {
     }
 
     @Test
-    fun `un fallo inesperado sin diálogo abierto sale solo en el aviso general`() {
+    fun `un fallo inesperado con el diálogo ya cerrado sale en la ficha, que taparía el aviso general`() {
         val id = producto("Harina", inicial = 1_000)
         val falla = StockQueFalla(e.stock)
         val vm = abierto(casosGestion(e, stock = falla))
@@ -462,6 +463,25 @@ class StockViewModelTest {
         falla.puerta.complete(Unit)
 
         assertNull(vm.estado.value.entrada)
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.estado.value.errorFicha)
+        assertNull(vm.mensaje.value)
+        assertEquals(1, movimientos(id).size)
+    }
+
+    @Test
+    fun `un fallo inesperado sin diálogo ni ficha abiertos sale solo en el aviso general`() {
+        val id = producto("Harina", inicial = 1_000)
+        val falla = StockQueFalla(e.stock)
+        val vm = abierto(casosGestion(e, stock = falla))
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "1"))
+        vm.guardarEntrada()
+        vm.cerrarFicha()
+        falla.puerta.complete(Unit)
+
+        assertNull(vm.estado.value.ficha)
+        assertNull(vm.estado.value.errorFicha)
         assertEquals(MENSAJE_FALLO_INESPERADO, vm.mensaje.value)
         assertEquals(1, movimientos(id).size)
     }
@@ -694,9 +714,37 @@ class StockViewModelTest {
         vm.verFicha(id)
         vm.pedirBaja()
         vm.darDeBaja()
-        assertEquals("Quítalo antes de: Caña · Caña", vm.mensaje.value)
+        // En la ficha, no en el aviso general, que la ficha taparía.
+        assertEquals("Quítalo antes de: Caña · Caña", vm.estado.value.errorFicha)
+        assertNull(vm.mensaje.value)
         assertTrue(runBlocking { e.stock.producto(id)!!.activo })
         assertTrue(vm.estado.value.ficha!!.fila.producto.activo)
+    }
+
+    @Test
+    fun `el error de la ficha se queda hasta otra acción o hasta cerrarla`() {
+        val id = producto("Cerveza barril", unidad = UnidadStock.L)
+        runBlocking { e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo(id, Milesimas(200)))) }
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirBaja()
+        vm.darDeBaja()
+        assertEquals("Quítalo antes de: Caña · Caña", vm.estado.value.errorFicha)
+        // Un movimiento que refresca la ficha no lo borra.
+        runBlocking { e.comoEncargado { casos.corregirStock(id, Milesimas(1_000), MotivoCorreccionStock.ERROR, "") } }
+        assertEquals("Quítalo antes de: Caña · Caña", vm.estado.value.errorFicha)
+
+        vm.pedirEntrada()
+        assertNull(vm.estado.value.errorFicha)
+        vm.cerrarEntrada()
+
+        vm.pedirBaja()
+        vm.darDeBaja()
+        assertEquals("Quítalo antes de: Caña · Caña", vm.estado.value.errorFicha)
+        vm.cerrarFicha()
+        assertNull(vm.estado.value.errorFicha)
+        vm.verFicha(id)
+        assertNull(vm.estado.value.errorFicha)
     }
 }
 
