@@ -117,10 +117,19 @@ class SalaViewModel(
         _pideAbrirCaja.value = false
     }
 
+    private val _cajaDeOtraJornada = MutableStateFlow<String?>(null)
+
+    /** El aviso de una caja de otra jornada sin cerrar: va en un diálogo que se queda hasta cerrarlo. */
+    val cajaDeOtraJornada: StateFlow<String?> = _cajaDeOtraJornada.asStateFlow()
+
+    fun descartarCajaDeOtraJornada() {
+        _cajaDeOtraJornada.value = null
+    }
+
     /**
      * Abre el cajón con un motivo de la lista; [pin] es null si quien lo pide no necesita el del encargado.
      * [alCerrar] cierra el diálogo: tras abrir o con cualquier error que no sea del PIN.
-     * Con la caja cerrada se ofrece abrirla; con la de otra jornada, el aviso sale como mensaje.
+     * Con la caja cerrada se ofrece abrirla; con la de otra jornada, el aviso sale en un diálogo que se queda.
      */
     fun abrirCajon(motivo: MotivoCajon, nota: String?, pin: String?, alCerrar: () -> Unit) {
         if (!_abriendo.compareAndSet(false, true)) return
@@ -140,6 +149,10 @@ class SalaViewModel(
                 alCerrar()
                 if (e is ErrorCaja.CajaCerrada) {
                     _pideAbrirCaja.value = true
+                    return@lanzar
+                }
+                if (e is ErrorCaja.CajaDeOtraJornada) {
+                    _cajaDeOtraJornada.value = e.message
                     return@lanzar
                 }
                 throw e

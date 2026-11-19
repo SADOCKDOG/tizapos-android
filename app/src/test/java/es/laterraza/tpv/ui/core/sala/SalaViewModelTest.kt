@@ -305,7 +305,7 @@ class SalaViewModelTest {
     }
 
     @Test
-    fun `con una caja de otra jornada el cajón cierra su diálogo y enseña el aviso`() = runTest {
+    fun `con una caja de otra jornada el cajón cierra su diálogo y deja el aviso para otro`() = runTest {
         e.almacenPin.pin = "1234"
         e.configurarCaja()
         e.reloj.ts += 2 * 86_400_000L
@@ -313,7 +313,9 @@ class SalaViewModelTest {
         vm.abrirCajon(MotivoCajon.DAR_CAMBIO, null, "1234") { cerrado = true }
         assertTrue(cerrado)
         assertFalse(vm.pideAbrirCaja.value)
-        assertTrue(vm.mensaje.value!!.startsWith("Hay una caja sin cerrar del día"))
+        // En un diálogo que se queda, no en el aviso breve.
+        assertTrue(vm.cajaDeOtraJornada.value!!.startsWith("Hay una caja sin cerrar del día"))
+        assertNull(vm.mensaje.value)
         assertTrue(e.trabajos.flujo.value.isEmpty())
     }
 }

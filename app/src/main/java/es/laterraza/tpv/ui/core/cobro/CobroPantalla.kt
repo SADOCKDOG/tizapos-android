@@ -43,13 +43,23 @@ import es.laterraza.tpv.ui.core.MostrarMensaje
 import es.laterraza.tpv.ui.core.acceso.RetenerSesion
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.caja.DialogoAbrirCaja
+import es.laterraza.tpv.ui.core.caja.DialogoCajaDeOtraJornada
 import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
 import es.laterraza.tpv.ui.core.cuenta.CobroACuentaViewModel
 import es.laterraza.tpv.ui.core.cuenta.DialogoCobroACuenta
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 @Composable
-fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, aCuenta: CobroACuentaViewModel, cuentaId: String, alVolver: () -> Unit, alCobrado: (String) -> Unit) {
+fun CobroPantalla(
+    vm: CobroViewModel,
+    caja: CajaViewModel,
+    aCuenta: CobroACuentaViewModel,
+    cuentaId: String,
+    alVolver: () -> Unit,
+    alCobrado: (String) -> Unit,
+    ofreceCerrarCaja: Boolean = false,
+    alCerrarCaja: () -> Unit = {},
+) {
     // Un cobro a medias no se corta porque la sesión de la tablet lleve un rato sin toques (spec §7).
     RetenerSesion()
     LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
@@ -109,6 +119,18 @@ fun CobroPantalla(vm: CobroViewModel, caja: CajaViewModel, aCuenta: CobroACuenta
             version = c.version,
             alCobrado = { mostrarACuenta = false; alCobrado(it) },
             alCancelar = { mostrarACuenta = false },
+        )
+    }
+    // Con la caja de otra jornada sin cerrar no se cobra: un diálogo que se queda, no un aviso breve.
+    val otraJornada by vm.cajaDeOtraJornada.collectAsStateWithLifecycle()
+    otraJornada?.let { texto ->
+        DialogoCajaDeOtraJornada(
+            texto, ofreceCerrarCaja,
+            alCerrarCaja = {
+                vm.descartarCajaDeOtraJornada()
+                alCerrarCaja()
+            },
+            alEntendido = vm::descartarCajaDeOtraJornada,
         )
     }
     // Sin caja abierta no se cobra: al abrirla, el cobro se repite una sola vez.

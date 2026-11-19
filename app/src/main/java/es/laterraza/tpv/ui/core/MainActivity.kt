@@ -395,6 +395,12 @@ class MainActivity : ComponentActivity() {
                     cuentaId = d.cuentaId,
                     alVolver = navegacion::volver,
                     alCobrado = { navegacion.desdeLaSala(Destino.Ticket(it)) },
+                    ofreceCerrarCaja = permisos.ofrece(Permiso.CERRAR_CAJA),
+                    // El cierre por pasos lo enseña la Sala, que comparte la caja.
+                    alCerrarCaja = {
+                        caja.prepararCierre()
+                        navegacion.aLaSala()
+                    },
                 )
                 is Destino.Ticket -> TicketPantalla(
                     vm = ticket,

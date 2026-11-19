@@ -72,6 +72,7 @@ import es.laterraza.tpv.ui.core.avisos.ChipsImpresoras
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.caja.DialogoAbrirCaja
 import es.laterraza.tpv.ui.core.caja.DialogoAbrirCajon
+import es.laterraza.tpv.ui.core.caja.DialogoCajaDeOtraJornada
 import es.laterraza.tpv.ui.core.caja.DialogoCaja
 import es.laterraza.tpv.ui.core.caja.CierreCaja
 import es.laterraza.tpv.ui.core.caja.PasoCierre
@@ -128,6 +129,7 @@ fun SalaPantalla(
     val ocupadoCaja by caja.ocupado.collectAsStateWithLifecycle()
     val pasoCierre by caja.pasoCierre.collectAsStateWithLifecycle()
     val pideAbrirCaja by vm.pideAbrirCaja.collectAsStateWithLifecycle()
+    val cajaDeOtraJornada by vm.cajaDeOtraJornada.collectAsStateWithLifecycle()
     var mostrandoCaja by rememberSaveable { mutableStateOf(false) }
     var pidiendoMovimiento by rememberSaveable { mutableStateOf(false) }
     var pidiendoInformeX by rememberSaveable { mutableStateOf(false) }
@@ -239,6 +241,16 @@ fun SalaPantalla(
             alCerrar = { mostrandoCaja = false },
             ofreceInformeX = permisos.ofrece(Permiso.INFORME_X),
             ofreceCerrar = permisos.ofrece(Permiso.CERRAR_CAJA),
+        )
+    }
+    cajaDeOtraJornada?.let { texto ->
+        DialogoCajaDeOtraJornada(
+            texto, permisos.ofrece(Permiso.CERRAR_CAJA),
+            alCerrarCaja = {
+                vm.descartarCajaDeOtraJornada()
+                caja.prepararCierre()
+            },
+            alEntendido = vm::descartarCajaDeOtraJornada,
         )
     }
     if (pideAbrirCaja) {

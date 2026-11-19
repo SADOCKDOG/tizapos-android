@@ -64,14 +64,16 @@ class CobroPantallaTest {
     }
     private var cobrada: String? = null
 
-    private fun pantalla() {
+    private fun pantalla(ofreceCerrarCaja: Boolean = false, alCerrarCaja: () -> Unit = {}) {
         val cuentaId = runBlocking {
             var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
             c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
             e.enviar(c.id, c.version).id
         }
         val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno))
-        compose.setContent { CobroPantalla(vm, caja, aCuenta, cuentaId, alVolver = {}, alCobrado = { cobrada = it }) }
+        compose.setContent {
+            CobroPantalla(vm, caja, aCuenta, cuentaId, alVolver = {}, alCobrado = { cobrada = it }, ofreceCerrarCaja = ofreceCerrarCaja, alCerrarCaja = alCerrarCaja)
+        }
         compose.waitForIdle()
     }
 
@@ -144,5 +146,49 @@ class CobroPantallaTest {
         compose.waitForIdle()
         compose.onNodeWithText("¿Cobrado en el terminal de tarjeta?").assertDoesNotExist()
         assertEquals(0, e.ventas.ventas.size)
+    }
+
+    /** La caja abierta pasa a ser de ayer; el camarero puede cobrar sin PIN, así que lo que falla es la caja. */
+    private fun cajaDeAyer() {
+        runBlocking { e.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "1") }
+        e.reloj.ts += 86_400_000L
+    }
+
+    @Test
+    fun `con la caja de otra jornada Cobrar enseña un diálogo que se queda y al camarero solo Entendido`() {
+        cajaDeAyer()
+        pantalla()
+        compose.onNodeWithText("Exacto").performClick()
+        compose.onNodeWithText("Cobrar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Caja sin cerrar").assertExists()
+        compose.onNodeWithText("Hay una caja sin cerrar del día", substring = true).assertExists()
+        compose.onNodeWithText("Avisa al encargado para que la cierre en Caja › Cerrar caja.").assertExists()
+        compose.onNodeWithText("Cerrar caja").assertDoesNotExist()
+        // No es el aviso breve: no pasa por el mensaje.
+        assertNull(vm.mensaje.value)
+        compose.mainClock.advanceTimeBy(10_000)
+        compose.onNodeWithText("Caja sin cerrar").assertExists()
+        compose.onNodeWithText("Entendido").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Caja sin cerrar").assertDoesNotExist()
+        assertNull(cobrada)
+    }
+
+    @Test
+    fun `con la caja de otra jornada el encargado tiene un botón que lleva a cerrar la caja`() {
+        cajaDeAyer()
+        var aCerrar = 0
+        pantalla(ofreceCerrarCaja = true, alCerrarCaja = { aCerrar++ })
+        compose.onNodeWithText("Tarjeta (manual)").performClick()
+        compose.onNodeWithText("Sí, cobrado").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Caja sin cerrar").assertExists()
+        compose.onNodeWithText("Ciérrala en Caja › Cerrar caja.").assertExists()
+        compose.onNodeWithText("Entendido").assertExists()
+        compose.onNodeWithText("Cerrar caja").performClick()
+        compose.waitForIdle()
+        assertEquals(1, aCerrar)
+        compose.onNodeWithText("Caja sin cerrar").assertDoesNotExist()
     }
 }
