@@ -137,6 +137,19 @@ class MermasCasosTest {
     }
 
     @Test
+    fun `al anular una cuenta de barra con nombre la nota dice Barra y nunca el nombre del cliente`() = runTest {
+        var c = e.abrirBarra("Lola")
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, CANA)
+        c = e.enviar(c.id, c.version)
+        e.anularCuenta(c.id, c.version, Ejemplos.ROTURA.id, nota = null, pin = PIN)
+
+        val m = mermas().single()
+        assertEquals(c.id, m.cuentaId)
+        assertEquals("Rotura o caída · Barra", m.nota)
+        assertFalse(m.nota!!.contains("Lola"))
+    }
+
+    @Test
     fun `una anulación que falla por la versión o por el PIN no deja merma`() = runTest {
         val c = canaServida()
         val linea = c.lineas.single().id
