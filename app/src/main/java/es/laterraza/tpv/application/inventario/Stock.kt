@@ -90,7 +90,7 @@ interface StockRepository {
  */
 
 /** Lo que dice el aviso de permiso: «No tienes permiso para gestionar el stock». */
-private const val QUE_STOCK = "gestionar el stock"
+internal const val QUE_STOCK = "gestionar el stock"
 
 /** El campo de la pantalla al que va cada error; [campoCantidad] es «inicial» en el alta y «cantidad» en los movimientos. */
 private fun campoDe(error: ErrorStock, campoCantidad: String): String = when (error) {
@@ -101,16 +101,16 @@ private fun campoDe(error: ErrorStock, campoCantidad: String): String = when (er
     ErrorStock.CantidadNoValida, ErrorStock.CantidadCero -> campoCantidad
 }
 
-private fun MutableList<ErrorCampo>.anadir(error: ErrorStock, campoCantidad: String = "cantidad") {
+internal fun MutableList<ErrorCampo>.anadir(error: ErrorStock, campoCantidad: String = "cantidad") {
     add(ErrorCampo(campoDe(error, campoCantidad), error.mensaje))
 }
 
-private fun lanzarSiHay(errores: List<ErrorCampo>) {
+internal fun lanzarSiHay(errores: List<ErrorCampo>) {
     if (errores.isNotEmpty()) throw ErrorCuenta.DatosNoValidos(errores)
 }
 
 /** En «ud» las cantidades son enteras: `true` si [cantidad] no lo es. */
-private fun conDecimalesEnUd(cantidad: Milesimas, unidad: UnidadStock): Boolean =
+internal fun conDecimalesEnUd(cantidad: Milesimas, unidad: UnidadStock): Boolean =
     !unidad.admiteDecimales && cantidad.value % 1000 != 0L
 
 /** Los errores de [erroresProducto] y, en «ud», los de una existencia inicial o un mínimo con decimales. */
@@ -139,7 +139,7 @@ private suspend fun StockRepository.paraGestion(sesion: SesionEncargado, id: Str
 }
 
 /** Un producto de baja no admite movimientos (spec §7) ni cambios; su libro se conserva. */
-private fun ProductoStock.exigirActivo(que: String = "movimientos") {
+internal fun ProductoStock.exigirActivo(que: String = "movimientos") {
     if (!activo) throw ErrorCuenta.TransicionInvalida("«$nombre» está dado de baja: no admite $que")
 }
 

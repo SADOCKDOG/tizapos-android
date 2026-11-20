@@ -52,11 +52,15 @@ import es.laterraza.tpv.application.inventario.DescontarVenta
 import es.laterraza.tpv.application.inventario.EscandallosRepository
 import es.laterraza.tpv.application.inventario.MermaDeAnulacion
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
+import es.laterraza.tpv.application.inventario.RecuentosRepository
 import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.domain.inventario.EstadoRecuento
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.LineaRecuento
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.Recuento
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.RecuperarCliente
@@ -577,6 +581,51 @@ class FakeStock : StockRepository, Deshacible {
         Milesimas(ms.filter { it.productoId == productoId }.sumOf { it.cantidad.value })
 }
 
+/** Recuentos y sus líneas en memoria, el mismo contrato que Room (ver `RoomRecuentosTest`). */
+class FakeRecuentos : RecuentosRepository, Deshacible {
+    private val cabeceras = MutableStateFlow<List<Recuento>>(emptyList())
+    private val filas = MutableStateFlow<List<LineaRecuento>>(emptyList())
+
+    override fun instantanea(): () -> Unit {
+        val c = cabeceras.value
+        val l = filas.value
+        return {
+            cabeceras.value = c
+            filas.value = l
+        }
+    }
+
+    /** Como Room: el abierto más reciente. */
+    override suspend fun abierto() =
+        cabeceras.value.filter { it.estado == EstadoRecuento.ABIERTO }
+            .maxWithOrNull(compareBy<Recuento> { it.empezadoTs }.thenBy { it.id })
+
+    override suspend fun insertar(r: Recuento) {
+        check(cabeceras.value.none { it.id == r.id }) { "Recuento repetido: ${r.id}" }
+        cabeceras.value = cabeceras.value + r
+    }
+
+    /** Como Room: solo cierra el que sigue abierto. */
+    override suspend fun cerrar(id: String, estado: EstadoRecuento, ts: Long, porId: String): Boolean {
+        val r = cabeceras.value.firstOrNull { it.id == id && it.estado == EstadoRecuento.ABIERTO } ?: return false
+        cabeceras.value = cabeceras.value.map { if (it === r) it.copy(estado = estado, cerradoTs = ts, cerradoPor = porId) else it }
+        return true
+    }
+
+    override suspend fun lineas(recuentoId: String) = filas.value.filter { it.recuentoId == recuentoId }.sortedBy { it.productoId }
+
+    /** Como Room: alta o sobrescritura, y solo si el recuento está abierto. */
+    override suspend fun guardarLinea(l: LineaRecuento) {
+        if (cabeceras.value.none { it.id == l.recuentoId && it.estado == EstadoRecuento.ABIERTO }) return
+        filas.value = filas.value.filterNot { it.recuentoId == l.recuentoId && it.productoId == l.productoId } + l
+    }
+
+    override suspend fun confirmados() =
+        cabeceras.value.filter { it.estado == EstadoRecuento.CONFIRMADO }.sortedByDescending { it.cerradoTs }
+
+    override suspend fun recuento(id: String) = cabeceras.value.firstOrNull { it.id == id }
+}
+
 /** Escandallos en memoria, el mismo contrato que Room (ver `RoomEscandallosTest`). */
 class FakeEscandallos : EscandallosRepository, Deshacible {
     private val flujo = MutableStateFlow<Map<String, List<LineaEscandallo>>>(emptyMap())
@@ -1013,6 +1062,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val trabajos = FakeTrabajos()
     val stock = FakeStock()
     val escandallos = FakeEscandallos()
+    val recuentos = FakeRecuentos()
 
     /** La carta con el coste de los formatos con escandallo ya calculado, como la inyecta Hilt. */
     val catalogoConCostes = CatalogoConCostes(catalogo, escandallos, stock)
@@ -1020,7 +1070,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     init {
         // Como en Room: si falla la transacción, ventas, cuentas, libro de clientes, trabajos, stock y escandallos
         // vuelven atrás.
-        tx.participan(ventas, cuentas, clientes, trabajos, stock, escandallos)
+        tx.participan(ventas, cuentas, clientes, trabajos, stock, escandallos, recuentos)
     }
 
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
