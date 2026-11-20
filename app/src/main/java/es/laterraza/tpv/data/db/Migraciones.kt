@@ -354,3 +354,28 @@ val MIGRACION_13_14 = object : Migration(13, 14) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movements_sale_id` ON `stock_movements` (`sale_id`)")
     }
 }
+
+/**
+ * Mermas y recuentos (fase 5, entrega 3): el recuento, la cuenta y el motivo de anulación de cada movimiento de
+ * stock, null en los que ya había, y las tablas `stock_counts` y `stock_count_lines`, vacías. No borra nada: el
+ * libro queda como estaba. Los ALTER, los CREATE y el índice son copia del `createSql` de `schemas/.../15.json`.
+ */
+val MIGRACION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `stock_movements` ADD COLUMN `count_id` TEXT")
+        db.execSQL("ALTER TABLE `stock_movements` ADD COLUMN `void_reason_id` TEXT")
+        db.execSQL("ALTER TABLE `stock_movements` ADD COLUMN `order_id` TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `stock_counts` (`id` TEXT NOT NULL, `state` TEXT NOT NULL, `started_ts` INTEGER NOT NULL, " +
+                "`started_by` TEXT NOT NULL, `closed_ts` INTEGER, `closed_by` TEXT, `business_date` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `stock_count_lines` (`count_id` TEXT NOT NULL, `product_id` TEXT NOT NULL, " +
+                "`counted_milli` INTEGER, `counted_ts` INTEGER, `expected_milli` INTEGER, `unit_cost_cents` INTEGER, " +
+                "PRIMARY KEY(`count_id`, `product_id`), " +
+                "FOREIGN KEY(`count_id`) REFERENCES `stock_counts`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , " +
+                "FOREIGN KEY(`product_id`) REFERENCES `stock_products`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_count_lines_product_id` ON `stock_count_lines` (`product_id`)")
+    }
+}

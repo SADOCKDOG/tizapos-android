@@ -8,6 +8,7 @@ import es.laterraza.tpv.data.repo.RoomStockRepository
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
@@ -205,9 +206,86 @@ class RoomStockRepositoryTest {
     }
 
     @Test
+    fun `una merma guarda y lee su motivo, la anulación, la cuenta y el coste`() = runBlocking<Unit> {
+        val merma = mov("m-1", "st-cola", -1_000, Ejemplos.T0, TipoMovimientoStock.MERMA, coste = Cents(60))
+            .copy(motivoMerma = MotivoMermaStock.ANULACION, motivoAnulacionId = "void-error", cuentaId = "cuenta-1", nota = "Barra")
+        repo.insertarMovimiento(merma)
+        assertEquals(listOf(merma), repo.movimientos("st-cola", 50, antesDe = null))
+        fun texto(sql: String): String = db.openHelper.readableDatabase.query(sql).use { c -> c.moveToFirst(); c.getString(0) }
+        assertEquals(
+            "MERMA:ANULACION:void-error:cuenta-1:60",
+            texto("SELECT kind || ':' || reason || ':' || void_reason_id || ':' || order_id || ':' || unit_cost_cents FROM stock_movements"),
+        )
+    }
+
+    @Test
+    fun `un movimiento de recuento guarda y lee su recuento`() = runBlocking<Unit> {
+        val ajuste = mov("m-1", "st-cola", 2_000, Ejemplos.T0, TipoMovimientoStock.RECUENTO, coste = Cents(60)).copy(recuentoId = "rec-1")
+        repo.insertarMovimiento(ajuste)
+        assertEquals(listOf(ajuste), repo.movimientos("st-cola", 50, antesDe = null))
+    }
+
+    @Test
+    fun `un motivo desconocido se lee como null sin romper el libro`() = runBlocking<Unit> {
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO stock_movements (id, product_id, ts, business_date, kind, qty_milli, unit_cost_cents, reason, note, by_id) VALUES " +
+                "('x-1', 'st-cola', 1, '2026-11-12', 'CORRECCION', -1, NULL, 'MOTIVO_VIEJO', NULL, 'emp-encargado'), " +
+                "('x-2', 'st-cola', 2, '2026-11-12', 'MERMA', -1, 60, 'MOTIVO_VIEJO', NULL, 'emp-encargado'), " +
+                "('x-3', 'st-cola', 3, '2026-11-12', 'CORRECCION', -1, NULL, 'ANULACION', NULL, 'emp-encargado'), " +
+                "('x-4', 'st-cola', 4, '2026-11-12', 'MERMA', -1, 60, 'ERROR', NULL, 'emp-encargado')",
+        )
+        val leidos = repo.movimientos("st-cola", 50, antesDe = null).associateBy { it.id }
+        assertNull(leidos.getValue("x-1").motivo)
+        assertNull(leidos.getValue("x-2").motivoMerma)
+        assertNull(leidos.getValue("x-3").motivo)
+        assertNull(leidos.getValue("x-4").motivoMerma)
+        assertNull(leidos.getValue("x-4").motivo)
+    }
+
+    @Test
+    fun `mermas filtra por tipo y por jornada inclusiva`() = runBlocking<Unit> {
+        fun apunte(id: String, dia: Int, tipo: TipoMovimientoStock = TipoMovimientoStock.MERMA) =
+            mov(id, "st-cola", -1_000, Ejemplos.T0 + dia, tipo, coste = Cents(60)).copy(
+                jornada = LocalDate.of(2026, 11, dia),
+                motivoMerma = if (tipo == TipoMovimientoStock.MERMA) MotivoMermaStock.ROTURA else null,
+            )
+        repo.insertarMovimiento(apunte("a", 9))
+        repo.insertarMovimiento(apunte("b", 10))
+        repo.insertarMovimiento(apunte("c", 12))
+        repo.insertarMovimiento(apunte("d", 13))
+        repo.insertarMovimiento(apunte("e", 11, TipoMovimientoStock.RECUENTO))
+        repo.insertarMovimiento(apunte("f", 11, TipoMovimientoStock.VENTA))
+        val entre = repo.mermas(LocalDate.of(2026, 11, 10), LocalDate.of(2026, 11, 12))
+        assertEquals(listOf("b", "c"), entre.map { it.id })
+        assertTrue(entre.all { it.tipo == TipoMovimientoStock.MERMA && it.motivoMerma == MotivoMermaStock.ROTURA })
+        assertEquals(emptyList<MovimientoStock>(), repo.mermas(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)))
+    }
+
+    @Test
+    fun `ultimoMovimientoTs devuelve el último por producto y omite los que no tienen`() = runBlocking<Unit> {
+        repo.insertarMovimiento(mov("m-1", "st-harina", 1_000, 100))
+        repo.insertarMovimiento(mov("m-2", "st-harina", 1_000, 300))
+        repo.insertarMovimiento(mov("m-3", "st-harina", 1_000, 200))
+        repo.insertarMovimiento(mov("m-4", "st-cola", 1_000, 50))
+        repo.insertarMovimiento(mov("m-5", "st-aceite", 1_000, 999))
+        assertEquals(
+            mapOf("st-harina" to 300L, "st-cola" to 50L),
+            repo.ultimoMovimientoTs(listOf("st-harina", "st-cola", "st-inexistente")),
+        )
+        assertEquals(emptyMap<String, Long>(), repo.ultimoMovimientoTs(emptyList()))
+    }
+
+    @Test
+    fun `ultimoMovimientoTs aguanta miles de productos`() = runBlocking<Unit> {
+        repo.insertarMovimiento(mov("m-1", "st-harina", 1_000, 100))
+        val muchos = (1..3_000).map { "no-$it" } + "st-harina"
+        assertEquals(mapOf("st-harina" to 100L), repo.ultimoMovimientoTs(muchos))
+    }
+
+    @Test
     fun `el DAO de movimientos solo inserta y lee`() {
         val metodos = StockMovementDao::class.java.declaredMethods.map { it.name }.toSet()
-        assertEquals(setOf("insertMovement", "firstPage", "pageBefore", "stockOf"), metodos)
+        assertEquals(setOf("insertMovement", "firstPage", "pageBefore", "stockOf", "wasteBetween", "lastTsOf"), metodos)
 
         // Room guarda sus anotaciones solo en el bytecode: se mira además el código del DAO.
         val fuente = File("src/main/java/es/laterraza/tpv/data/db/StockEntities.kt").readText()

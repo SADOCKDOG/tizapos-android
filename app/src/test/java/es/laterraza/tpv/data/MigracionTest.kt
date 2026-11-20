@@ -18,12 +18,14 @@ import es.laterraza.tpv.data.db.MIGRACION_10_11
 import es.laterraza.tpv.data.db.MIGRACION_11_12
 import es.laterraza.tpv.data.db.MIGRACION_12_13
 import es.laterraza.tpv.data.db.MIGRACION_13_14
+import es.laterraza.tpv.data.db.MIGRACION_14_15
 import es.laterraza.tpv.data.db.MIGRACION_8_9
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.migracion9a10
 import es.laterraza.tpv.data.repo.RoomCuentasClienteRepository
 import es.laterraza.tpv.data.repo.RoomEscandallosRepository
 import es.laterraza.tpv.data.repo.RoomEmpleadosRepository
+import es.laterraza.tpv.data.repo.RoomRecuentosRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomStockRepository
 import es.laterraza.tpv.data.repo.RoomTramosRepository
@@ -32,7 +34,15 @@ import es.laterraza.tpv.domain.caja.LineaResumen
 import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.cuenta.EstadoSaldo
 import es.laterraza.tpv.domain.cuenta.estadoSaldo
+import es.laterraza.tpv.domain.inventario.EstadoRecuento
+import es.laterraza.tpv.domain.inventario.LineaRecuento
 import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.MotivoMermaStock
+import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.Recuento
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.vigenteEn
 import es.laterraza.tpv.domain.venta.MetodoPago
@@ -526,9 +536,10 @@ class MigracionTest {
         assertEquals(listOf("pj-1:TICKET:IMPRESO:NULL"), texto("SELECT id || ':' || kind || ':' || status || ':' || COALESCE(extra_text, 'NULL') FROM print_jobs"))
         db.close()
 
-        // Con la app (que ya va por la 14 y sube con sus migraciones): el libro se lee sin errores y el primer justificante es el 1.
+        // Con la app (que ya va por la 15 y sube con sus migraciones): el libro se lee sin errores y el primer justificante es el 1.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_12_13, MIGRACION_13_14).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre)
+            .addMigrations(MIGRACION_12_13, MIGRACION_13_14, MIGRACION_14_15).build()
         try {
             runBlocking {
                 val repo = RoomCuentasClienteRepository(room)
@@ -588,9 +599,9 @@ class MigracionTest {
         assertEquals(listOf("emp-encargado:1", "emp-paco:1"), texto("SELECT id || ':' || is_active FROM employees ORDER BY id"))
         db.close()
 
-        // Con la app (que ya va por la 14 y sube con su migración): lo anterior se lee igual y el stock empieza vacío.
+        // Con la app (que ya va por la 15 y sube con sus migraciones): lo anterior se lee igual y el stock empieza vacío.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_13_14).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_13_14, MIGRACION_14_15).build()
         try {
             runBlocking {
                 val clientes = RoomCuentasClienteRepository(room)
@@ -640,7 +651,7 @@ class MigracionTest {
 
         // Con la app: el libro se lee igual, sin venta, y no hay escandallos.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_14_15).build()
         try {
             runBlocking {
                 val stock = RoomStockRepository(room)
@@ -653,6 +664,70 @@ class MigracionTest {
                 val escandallos = RoomEscandallosRepository(room)
                 assertTrue(escandallos.todos().isEmpty())
                 assertTrue(escandallos.formatosQueUsan("st-cerveza").isEmpty())
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun `de la 14 a la 15 crea los recuentos vacíos y conserva el libro, incluida una venta`() {
+        ayudante.createDatabase(nombre, 14).apply {
+            execSQL(
+                "INSERT INTO stock_products (id, name, unit, cost_cents, min_milli, is_active, created_ts) VALUES " +
+                    "('st-cerveza', 'Cerveza', 'L', 120, 30000, 1, 1000), ('st-limon', 'Limón', 'UD', 25, NULL, 0, 1000)",
+            )
+            execSQL(
+                "INSERT INTO stock_movements (id, product_id, ts, business_date, kind, qty_milli, unit_cost_cents, reason, note, by_id, sale_id) VALUES " +
+                    "('m-1', 'st-cerveza', 1000, '2026-11-14', 'INICIAL', 50000, 120, NULL, NULL, 'emp-encargado', NULL), " +
+                    "('m-2', 'st-cerveza', 2000, '2026-11-14', 'CORRECCION', -500, NULL, 'OTRO', 'Se derramó', 'emp-encargado', NULL), " +
+                    "('m-3', 'st-cerveza', 3000, '2026-11-15', 'VENTA', -250, NULL, NULL, NULL, 'emp-paco', 'venta-1'), " +
+                    "('m-4', 'st-limon', 1000, '2026-11-14', 'INICIAL', 12000, 25, NULL, NULL, 'emp-encargado', NULL)",
+            )
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 15, true, MIGRACION_14_15)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM stock_counts"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM stock_count_lines"))
+        assertEquals(
+            listOf(
+                "m-1:INICIAL:50000:NULL:NULL:NULL:NULL:NULL",
+                "m-2:CORRECCION:-500:OTRO:NULL:NULL:NULL:NULL",
+                "m-3:VENTA:-250:NULL:venta-1:NULL:NULL:NULL",
+                "m-4:INICIAL:12000:NULL:NULL:NULL:NULL:NULL",
+            ),
+            texto(
+                "SELECT id || ':' || kind || ':' || qty_milli || ':' || COALESCE(reason, 'NULL') || ':' || COALESCE(sale_id, 'NULL') || ':' || " +
+                    "COALESCE(count_id, 'NULL') || ':' || COALESCE(void_reason_id, 'NULL') || ':' || COALESCE(order_id, 'NULL') FROM stock_movements ORDER BY id",
+            ),
+        )
+        assertEquals(
+            listOf("st-cerveza:Cerveza:L:120:30000:1", "st-limon:Limón:UD:25:NULL:0"),
+            texto("SELECT id || ':' || name || ':' || unit || ':' || cost_cents || ':' || COALESCE(min_milli, 'NULL') || ':' || is_active FROM stock_products ORDER BY id"),
+        )
+        db.close()
+
+        // Con la app: el libro se lee igual y los recuentos están vacíos.
+        val contexto = ApplicationProvider.getApplicationContext<Context>()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).build()
+        try {
+            runBlocking {
+                val stock = RoomStockRepository(room)
+                val libro = stock.movimientos("st-cerveza", 50, antesDe = null)
+                assertEquals(listOf("m-3", "m-2", "m-1"), libro.map { it.id })
+                assertEquals("venta-1", libro.first().ventaId)
+                assertNull(libro.first().recuentoId)
+                assertNull(libro.first().motivoMerma)
+                assertEquals(Milesimas(49_250), stock.existencias("st-cerveza"))
+                assertTrue(stock.mermas(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)).isEmpty())
+                assertEquals(mapOf("st-cerveza" to 3000L, "st-limon" to 1000L), stock.ultimoMovimientoTs(listOf("st-cerveza", "st-limon")))
+
+                val recuentos = RoomRecuentosRepository(room)
+                assertNull(recuentos.abierto())
+                assertTrue(recuentos.confirmados().isEmpty())
             }
         } finally {
             room.close()
@@ -675,7 +750,7 @@ class MigracionTest {
             "\"nombres\":{\"emp-encargado\":\"Encargado\",\"emp-paco\":\"Paco\"}}"
 
     @Test
-    fun `de la 9 a la 14 de una vez, como en la tablet real, conserva empleados, ventas, turnos y Z`() {
+    fun `de la 9 a la 15 de una vez, como en la tablet real, conserva empleados, ventas, turnos y Z`() {
         ayudante.createDatabase(nombre, 9).apply {
             execSQL(
                 "INSERT INTO employees (id, name, role, pin_hash, is_active) VALUES " +
@@ -706,8 +781,9 @@ class MigracionTest {
         }
 
         val db = ayudante.runMigrationsAndValidate(
-            nombre, 14, true,
+            nombre, 15, true,
             migracion9a10(alas(2026, 11, 8, 12, 0), { madrid }), MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14,
+            MIGRACION_14_15,
         )
 
         fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
@@ -735,6 +811,8 @@ class MigracionTest {
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM stock_products"))
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM stock_movements"))
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM recipe_lines"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM stock_counts"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM stock_count_lines"))
         db.close()
 
         // Con la app, sobre la base migrada.
@@ -780,6 +858,21 @@ class MigracionTest {
                 assertTrue(stock.todos().isEmpty())
                 assertTrue(stock.observar().first().isEmpty())
                 assertTrue(RoomEscandallosRepository(room).todos().isEmpty())
+
+                // Con datos de las fases 4 y 5 ya dentro, la base migrada admite mermas y recuentos.
+                stock.insertar(ProductoStock("st-cola", "Cola", UnidadStock.UD, Cents(60), null, true, 1_000))
+                stock.insertarMovimiento(
+                    MovimientoStock(
+                        "m-merma", "st-cola", 2_000, hoy, TipoMovimientoStock.MERMA, Milesimas(-1_000), Cents(60), null, "Barra", "emp-encargado",
+                        motivoMerma = MotivoMermaStock.ANULACION, motivoAnulacionId = "void-error", cuentaId = "cuenta-1",
+                    ),
+                )
+                assertEquals(1, stock.mermas(hoy, hoy).size)
+                val recuentos = RoomRecuentosRepository(room)
+                recuentos.insertar(Recuento("rec-1", EstadoRecuento.ABIERTO, 3_000, "emp-encargado", null, null, hoy))
+                recuentos.guardarLinea(LineaRecuento("rec-1", "st-cola", Milesimas(5_000), 3_500))
+                assertEquals(listOf(LineaRecuento("rec-1", "st-cola", Milesimas(5_000), 3_500)), recuentos.lineas("rec-1"))
+                assertTrue(recuentos.cerrar("rec-1", EstadoRecuento.CONFIRMADO, 4_000, "emp-encargado"))
             }
         } finally {
             room.close()

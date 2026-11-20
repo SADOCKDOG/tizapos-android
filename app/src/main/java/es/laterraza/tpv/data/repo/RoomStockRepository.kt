@@ -7,6 +7,7 @@ import es.laterraza.tpv.data.db.StockMovementEntity
 import es.laterraza.tpv.data.db.StockProductEntity
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
@@ -45,10 +46,17 @@ private fun StockMovementEntity.aDominio() = MovimientoStock(
     tipo = TipoMovimientoStock.valueOf(kind),
     cantidad = Milesimas(qtyMilli),
     costeUnitario = unitCostCents?.let(::Cents),
-    motivo = reason?.let(MotivoCorreccionStock::valueOf),
+    // `reason` es un motivo de corrección o de merma según el tipo; uno que no se conozca se lee como null.
+    motivo = reason.takeIf { kind == TipoMovimientoStock.CORRECCION.name }
+        ?.let { r -> MotivoCorreccionStock.entries.firstOrNull { it.name == r } },
     nota = note,
     porId = byId,
     ventaId = saleId,
+    motivoMerma = reason.takeIf { kind == TipoMovimientoStock.MERMA.name }
+        ?.let { r -> MotivoMermaStock.entries.firstOrNull { it.name == r } },
+    recuentoId = countId,
+    motivoAnulacionId = voidReasonId,
+    cuentaId = orderId,
 )
 
 private fun MovimientoStock.aEntidad() = StockMovementEntity(
@@ -59,14 +67,17 @@ private fun MovimientoStock.aEntidad() = StockMovementEntity(
     kind = tipo.name,
     qtyMilli = cantidad.value,
     unitCostCents = costeUnitario?.value,
-    reason = motivo?.name,
+    reason = motivo?.name ?: motivoMerma?.name,
     note = nota,
     byId = porId,
     saleId = ventaId,
+    countId = recuentoId,
+    voidReasonId = motivoAnulacionId,
+    orderId = cuentaId,
 )
 
 /**
- * Repositorio Room de los productos de stock y su libro (versión 13; la venta de cada movimiento, de la 14). Los enumerados se guardan por nombre.
+ * Repositorio Room de los productos de stock y su libro (versión 13; la venta de cada movimiento, de la 14; mermas y recuentos, de la 15). Los enumerados se guardan por nombre.
  * Cambiar un producto no toca su unidad ni su alta; el libro solo recibe inserciones. Las existencias se suman
  * en SQL. Las transacciones las abre el caso de uso.
  */
@@ -95,4 +106,15 @@ class RoomStockRepository @Inject constructor(db: PosDatabase) : StockRepository
         productos.observeProductsWithStock().map { l ->
             l.map { ProductoConExistencias(it.product.aDominio(), Milesimas(it.stockMilli)) }
         }
+
+    override suspend fun mermas(desde: LocalDate, hasta: LocalDate): List<MovimientoStock> =
+        libro.wasteBetween(desde.toString(), hasta.toString()).map { it.aDominio() }
+
+    /** En tandas, para no pasar del límite de variables de SQLite con un almacén grande. */
+    override suspend fun ultimoMovimientoTs(productoIds: Collection<String>): Map<String, Long> =
+        productoIds.distinct().chunked(TANDA).flatMap { libro.lastTsOf(it) }.associate { it.productId to it.lastTs }
+
+    private companion object {
+        const val TANDA = 500
+    }
 }

@@ -56,6 +56,7 @@ import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.RecuperarCliente
 import es.laterraza.tpv.application.cuenta.SaldarCliente
@@ -557,6 +558,15 @@ class FakeStock : StockRepository, Deshacible {
             .take(limite)
 
     override suspend fun existencias(productoId: String) = sumaDe(libro.value, productoId)
+
+    /** Como Room: tipo `MERMA` y jornada entre las dos fechas, de más antiguo a más reciente por (`ts`, `id`). */
+    override suspend fun mermas(desde: LocalDate, hasta: LocalDate) =
+        libro.value.filter { it.tipo == TipoMovimientoStock.MERMA && it.jornada >= desde && it.jornada <= hasta }
+            .sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id })
+
+    /** Como Room: solo los productos con algún movimiento. */
+    override suspend fun ultimoMovimientoTs(productoIds: Collection<String>) =
+        libro.value.filter { it.productoId in productoIds }.groupBy { it.productoId }.mapValues { (_, ms) -> ms.maxOf { it.ts } }
 
     override fun observar() = combine(productos, libro) { ps, ms ->
         ps.sortedBy { it.nombre }.map { ProductoConExistencias(it, sumaDe(ms, it.id)) }

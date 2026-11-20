@@ -23,6 +23,7 @@ import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.erroresProducto
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.money.Cents
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 
@@ -62,6 +63,12 @@ interface StockRepository {
 
     /** Todos los productos con sus existencias (suma en SQL); se reemite al cambiar productos o movimientos. */
     fun observar(): Flow<List<ProductoConExistencias>>
+
+    /** Los movimientos `MERMA` de las jornadas [desde] a [hasta], las dos incluidas, de más antiguo a más reciente. */
+    suspend fun mermas(desde: LocalDate, hasta: LocalDate): List<MovimientoStock>
+
+    /** La hora del último movimiento, de cualquier tipo, de cada producto de [productoIds]; sin los que no tienen ninguno. */
+    suspend fun ultimoMovimientoTs(productoIds: Collection<String>): Map<String, Long>
 }
 
 /*
