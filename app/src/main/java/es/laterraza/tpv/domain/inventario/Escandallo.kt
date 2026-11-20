@@ -46,11 +46,18 @@ fun consumoDeVenta(
     lineas: List<LineaVendida>,
     escandalloDe: (String) -> List<LineaEscandallo>,
 ): Map<String, Milesimas> {
+    return consumo(lineas.filter { !it.anulada }.map { it.formatoId to it.cantidad }, escandalloDe)
+}
+
+/** Suma por producto de stock de cantidad × cantidad del ingrediente, para pares (formato, cantidad). */
+internal fun consumo(
+    formatosYCantidades: List<Pair<String, Int>>,
+    escandalloDe: (String) -> List<LineaEscandallo>,
+): Map<String, Milesimas> {
     val total = LinkedHashMap<String, Long>()
-    for (l in lineas) {
-        if (l.anulada) continue
-        for (ing in escandalloDe(l.formatoId)) {
-            total[ing.productoStockId] = (total[ing.productoStockId] ?: 0L) + l.cantidad * ing.cantidad.value
+    for ((formatoId, cantidad) in formatosYCantidades) {
+        for (ing in escandalloDe(formatoId)) {
+            total[ing.productoStockId] = (total[ing.productoStockId] ?: 0L) + cantidad * ing.cantidad.value
         }
     }
     return total.mapValues { Milesimas(it.value) }

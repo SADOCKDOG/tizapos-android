@@ -412,6 +412,8 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             TipoMovimientoStock.ENTRADA -> "Entrada"
             TipoMovimientoStock.CORRECCION -> "Corrección"
             TipoMovimientoStock.VENTA -> listOfNotNull("Venta", m.ventaId?.let { tickets[it] }).joinToString(" · ")
+            TipoMovimientoStock.MERMA -> "Merma"
+            TipoMovimientoStock.RECUENTO -> "Recuento"
         },
         cantidad = textoConSigno(m.cantidad, unidad),
         coste = m.costeUnitario?.let { textoCosteStock(it, unidad) },

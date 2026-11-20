@@ -127,6 +127,38 @@ class StockTest {
     }
 
     @Test
+    fun `valor de un movimiento es el valor absoluto por el coste con la mitad hacia arriba`() {
+        assertEquals(Cents(60), valorMovimiento(Milesimas(-200), Cents(300)))
+        assertEquals(Cents(60), valorMovimiento(Milesimas(200), Cents(300)))
+        assertEquals(Cents(19), valorMovimiento(Milesimas(-15), Cents(1240)))   // 18,6 -> 19
+        assertEquals(Cents.ZERO, valorMovimiento(Milesimas(-200), null))
+        assertEquals(Cents.ZERO, valorMovimiento(Milesimas(-200), Cents(0)))
+    }
+
+    @Test
+    fun `motivos de merma`() {
+        assertEquals("Rotura", MotivoMermaStock.ROTURA.texto)
+        assertEquals("Caducado o en mal estado", MotivoMermaStock.CADUCADO.texto)
+        assertEquals("Consumo del personal", MotivoMermaStock.PERSONAL.texto)
+        assertEquals("Otro", MotivoMermaStock.OTRO.texto)
+        assertEquals("Anulación", MotivoMermaStock.ANULACION.texto)
+        assertEquals(listOf(MotivoMermaStock.OTRO), MotivoMermaStock.entries.filter { it.pideNota })
+        assertEquals(
+            listOf(MotivoMermaStock.ROTURA, MotivoMermaStock.CADUCADO, MotivoMermaStock.PERSONAL, MotivoMermaStock.OTRO),
+            motivosMermaAMano,
+        )
+    }
+
+    @Test
+    fun `los campos nuevos del movimiento son opcionales`() {
+        val m = mov(1000)
+        assertEquals(null, m.motivoMerma)
+        assertEquals(null, m.recuentoId)
+        assertEquals(null, m.motivoAnulacionId)
+        assertEquals(null, m.cuentaId)
+    }
+
+    @Test
     fun `textos de los motivos de correccion`() {
         assertEquals("Error al apuntar", MotivoCorreccionStock.ERROR.texto)
         assertFalse(MotivoCorreccionStock.ERROR.pideNota)
