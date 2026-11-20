@@ -243,7 +243,10 @@ object TipoEvento {
     const val STOCK_ENTRADA = "STOCK_ENTRADA"
     const val STOCK_CORRECCION = "STOCK_CORRECCION"
 
-    /** Merma apuntada a mano; las automáticas, al anular, ya quedan en el evento de la anulación. */
+    /**
+     * Merma apuntada a mano. Las automáticas, al anular, no tienen evento propio: se ven en el libro del producto, con
+     * su nota y la cuenta, y el Registro guarda la anulación ([LINEA_ANULADA] o [CUENTA_ANULADA]).
+     */
     const val STOCK_MERMA = "STOCK_MERMA"
 
     /** Se empieza un recuento del almacén (solo al crearlo: abrir el que ya había no apunta nada). */

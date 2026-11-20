@@ -1149,7 +1149,9 @@ anulación (si la anulación falla, no queda merma). No hay que hacer nada.
 - Lo mismo vale al anular **desde una comandera**.
 - En el libro se lee **«Merma · Anulación · Rotura o caída · I1 · -0,2 L · 0,60 €»**: el motivo de anulación
   y la mesa («I1»); en la barra pone **«Barra»**. **Nunca sale el nombre del cliente.**
-- No deja un evento propio en el Registro: queda dentro del de la anulación.
+- No deja un evento propio en el Registro. La merma se ve en el **libro del producto**, con su nota, y queda
+  unida a la cuenta anulada; el Registro guarda **la anulación** («Línea anulada» o «Cuenta anulada»), no la
+  merma. Para saber qué se gastó, mira el libro del producto.
 
 ### Hacer un recuento
 

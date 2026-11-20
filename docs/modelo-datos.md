@@ -735,9 +735,10 @@ stock_count_lines Lo contado de cada producto en un recuento
   `void_reason_id`. Los `RECUENTO` no son mermas y no salen. Un producto con coste 0 se cuenta en
   cantidad y se marca «sin coste».
 - **Eventos nuevos del Registro** (por nombre): `STOCK_MERMA` («Merma», solo las de a mano; las
-  automáticas quedan en el evento de la anulación, que ya lleva `gastado`), `STOCK_RECUENTO_ABIERTO`
-  («Recuento abierto», solo al crearlo), `STOCK_RECUENTO_DESCARTADO` («Recuento descartado») y
-  `STOCK_RECUENTO` («Recuento», con productos contados, ajustados y valor total de la diferencia en
+  automáticas no tienen evento propio: se ven en el libro del producto, con su nota y su `order_id`, y el
+  Registro guarda la anulación, `LINEA_ANULADA` o `CUENTA_ANULADA`; solo el de la línea lleva `gastado`),
+  `STOCK_RECUENTO_ABIERTO` («Recuento abierto», solo al crearlo), `STOCK_RECUENTO_DESCARTADO`
+  («Recuento descartado») y `STOCK_RECUENTO` («Recuento», con productos contados, ajustados y valor total de la diferencia en
   céntimos, con signo). Entidad nueva `stock_count` para el id del recuento. Todos van en la misma
   transacción que lo que apuntan.
 
