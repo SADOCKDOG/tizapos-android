@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.motivosMermaAMano
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
@@ -34,7 +35,7 @@ internal const val ETIQUETA_ERROR_FICHA = "error-ficha"
 
 private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo }?.texto
 
-/** Los diálogos de Gestión › Stock: alta, ficha, entrada (con su pregunta si el coste es 0), corrección y cambiar datos. */
+/** Los diálogos de Gestión › Stock: alta, ficha, entrada (con su pregunta si el coste es 0), corrección, merma y cambiar datos. */
 @Composable
 internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
     v.alta?.let { AltaDialogo(it, vm) }
@@ -42,6 +43,7 @@ internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
     v.ficha?.fila?.producto?.let { p ->
         v.entrada?.let { EntradaDialogo(it, p.unidad, vm) }
         v.correccion?.let { CorreccionDialogo(it, p.unidad, vm) }
+        v.merma?.let { MermaDialogo(it, p.unidad, vm) }
         v.cambiar?.let { CambiarDialogo(it, p.unidad, vm) }
     }
     if (v.entrada?.confirmarSinCoste == true) ConfirmarSinCoste(vm)
@@ -141,6 +143,7 @@ private fun FichaDialogo(f: FichaStock, error: String?, vm: StockViewModel) {
                     if (p.activo) {
                         Button(onClick = vm::pedirEntrada) { Text("Entrada de mercancía") }
                         OutlinedButton(onClick = vm::pedirCorreccion) { Text("Corrección") }
+                        OutlinedButton(onClick = vm::pedirMerma) { Text("Merma") }
                         OutlinedButton(onClick = vm::pedirCambiar) { Text("Cambiar datos") }
                         OutlinedButton(onClick = vm::pedirBaja) { Text("Dar de baja") }
                     } else {
@@ -237,6 +240,36 @@ private fun CorreccionDialogo(d: CorreccionStockDialogo, unidad: UnidadStock, vm
         },
         confirmButton = { Button(onClick = vm::guardarCorreccion, enabled = !d.guardando) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = vm::cerrarCorreccion) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+/** La merma a mano: cantidad, uno de los cuatro motivos (ninguno marcado de partida) y nota, obligatoria con «Otro». */
+@Composable
+private fun MermaDialogo(d: MermaStockDialogo, unidad: UnidadStock, vm: StockViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::cerrarMerma,
+        title = { Text("Merma") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Campo(d.cantidad, { vm.cambiarMerma(d.copy(cantidad = it)) }, "Cantidad", d.errores.de("cantidad"), numerico = true, sufijo = unidad.texto)
+                Text("Motivo", style = MaterialTheme.typography.bodyMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    motivosMermaAMano.forEach { m ->
+                        FilterChip(d.motivo == m, onClick = { vm.cambiarMerma(d.copy(motivo = m)) }, label = { Text(m.texto) })
+                    }
+                }
+                d.errores.de("motivo")?.let { TextoError(it) }
+                Campo(
+                    d.nota, { vm.cambiarMerma(d.copy(nota = it)) },
+                    if (d.motivo?.pideNota == true) "Nota" else "Nota (opcional)",
+                    d.errores.de("nota"),
+                )
+                d.errores.de(CAMPO_GENERAL)?.let { TextoError(it) }
+            }
+        },
+        confirmButton = { Button(onClick = vm::guardarMerma, enabled = !d.guardando) { Text("Apuntar") } },
+        dismissButton = { TextButton(onClick = vm::cerrarMerma) { Text("Cancelar") } },
         modifier = Modifier.dialogoDeTablet(),
     )
 }

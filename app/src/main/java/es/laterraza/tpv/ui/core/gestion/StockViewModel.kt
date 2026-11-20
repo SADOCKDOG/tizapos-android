@@ -7,12 +7,14 @@ import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.textoCantidad
+import es.laterraza.tpv.domain.inventario.valorMovimiento
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -43,6 +45,9 @@ internal const val MENSAJE_COSTE = "Escribe un importe en euros, por ejemplo 1,2
 /** Lo que se dice si la corrección no dice si suma o resta. */
 internal const val MENSAJE_SIGNO = "Elige si se suma o se resta"
 
+/** Lo que se dice si la merma no tiene motivo: no hay ninguno marcado de partida. */
+internal const val MENSAJE_MOTIVO = "Elige un motivo"
+
 /** «+12 ud», «-0,5 kg» o «0 kg»: la cantidad de un movimiento con su signo. La usa también el Registro. */
 internal fun textoConSigno(cantidad: Milesimas, unidad: UnidadStock): String =
     (if (cantidad.value > 0) "+" else "") + textoCantidad(cantidad, unidad)
@@ -72,13 +77,19 @@ data class FilaStock(val producto: ProductoStock, val existencias: Milesimas) {
 /** Un apunte del libro, con sus textos ya escritos. */
 data class LineaLibro(
     val fecha: String,
-    /** «Existencia inicial», «Entrada», «Corrección» o «Venta · T-000123» («Venta» si no se encuentra la venta). */
+    /**
+     * «Existencia inicial», «Entrada», «Corrección», «Venta · T-000123» («Venta» si no se encuentra la venta),
+     * «Merma · Rotura», «Merma · Anulación · Rotura o caída · I1» (con la nota de la merma automática) o «Recuento».
+     */
     val tipo: String,
     /** Con signo y unidad: «+5 kg», «-0,5 kg». */
     val cantidad: String,
-    /** «1,30 €/kg», o null si no lleva coste (las correcciones). */
+    /**
+     * «1,30 €/kg» en la existencia inicial y las entradas; en las mermas y los recuentos, su valor («0,60 €»); null si
+     * no lleva coste (las correcciones y las ventas).
+     */
     val coste: String?,
-    /** El motivo y la nota, o null si no lleva ninguno. */
+    /** El motivo y la nota, o null si no lleva ninguno (la nota de una merma automática ya va en [tipo]). */
     val detalle: String?,
     val quien: String,
 ) {
@@ -131,6 +142,18 @@ data class CorreccionStockDialogo(
     val guardando: Boolean = false,
 )
 
+data class MermaStockDialogo(
+    val cantidad: String = "",
+    /** Ninguno marcado de partida: hay que elegirlo. */
+    val motivo: MotivoMermaStock? = null,
+    val nota: String = "",
+    val errores: List<ErrorCampo> = emptyList(),
+    val guardando: Boolean = false,
+)
+
+/** Lo que enseña Gestión › Stock: la lista (con su ficha y diálogos) o una de las pantallas que salen de ella. */
+enum class SubpantallaStock { LISTA, RECUENTO, RECUENTOS, MERMAS }
+
 /** Nombre, coste y mínimo: la unidad no se cambia. */
 data class CambiarStockDialogo(
     val nombre: String,
@@ -149,6 +172,7 @@ data class VistaStock(
     val alta: AltaStockDialogo? = null,
     val entrada: EntradaStockDialogo? = null,
     val correccion: CorreccionStockDialogo? = null,
+    val merma: MermaStockDialogo? = null,
     val cambiar: CambiarStockDialogo? = null,
     /** Se está preguntando «¿Dar de baja?» sobre el producto de la ficha. */
     val confirmarBaja: Boolean = false,
@@ -157,9 +181,11 @@ data class VistaStock(
      * enseña dentro de la ficha, que taparía el aviso general, y se borra al cerrarla o con la acción siguiente.
      */
     val errorFicha: String? = null,
+    /** La lista o, en su lugar, el recuento, los recuentos pasados o el informe de mermas. */
+    val subpantalla: SubpantallaStock = SubpantallaStock.LISTA,
 ) {
-    /** Hay un diálogo de guardar abierto (alta, entrada, corrección o cambiar datos). */
-    val hayDialogo: Boolean get() = alta != null || entrada != null || correccion != null || cambiar != null
+    /** Hay un diálogo de guardar abierto (alta, entrada, corrección, merma o cambiar datos). */
+    val hayDialogo: Boolean get() = alta != null || entrada != null || correccion != null || merma != null || cambiar != null
 
     /** Los que se enseñan: los que casan con el buscador y, si se ocultan, sin los de baja. */
     val visibles: List<FilaStock>
@@ -223,8 +249,26 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         cargaFicha = null
         idFicha = null
         movimientosFicha = emptyList()
-        _estado.update { it.copy(ficha = null, alta = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false, errorFicha = null) }
+        _estado.update {
+            it.copy(
+                ficha = null, alta = null, entrada = null, correccion = null, merma = null, cambiar = null, confirmarBaja = false,
+                errorFicha = null, subpantalla = SubpantallaStock.LISTA,
+            )
+        }
     }
+
+    // --- Subpantallas ---
+
+    /** «Recuento»: el recuento abierto o uno nuevo, en lugar de la lista. */
+    fun verRecuento() = _estado.update { it.copy(subpantalla = SubpantallaStock.RECUENTO) }
+
+    /** «Recuentos»: los confirmados. */
+    fun verRecuentos() = _estado.update { it.copy(subpantalla = SubpantallaStock.RECUENTOS) }
+
+    /** «Mermas»: el informe. */
+    fun verMermas() = _estado.update { it.copy(subpantalla = SubpantallaStock.MERMAS) }
+
+    fun volverALista() = _estado.update { it.copy(subpantalla = SubpantallaStock.LISTA) }
 
     private fun fila(p: ProductoConExistencias) = FilaStock(p.producto, p.existencias)
 
@@ -391,7 +435,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         cargaFicha = null
         idFicha = null
         movimientosFicha = emptyList()
-        _estado.update { it.copy(ficha = null, entrada = null, correccion = null, cambiar = null, confirmarBaja = false, errorFicha = null) }
+        _estado.update { it.copy(ficha = null, entrada = null, correccion = null, merma = null, cambiar = null, confirmarBaja = false, errorFicha = null) }
     }
 
     /**
@@ -405,21 +449,29 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         return movimientos.map { linea(it, unidad) }
     }
 
-    private fun linea(m: MovimientoStock, unidad: UnidadStock) = LineaLibro(
-        fecha = Instant.ofEpochMilli(m.ts).atZone(casos.zona).format(FECHA_HORA),
-        tipo = when (m.tipo) {
-            TipoMovimientoStock.INICIAL -> "Existencia inicial"
-            TipoMovimientoStock.ENTRADA -> "Entrada"
-            TipoMovimientoStock.CORRECCION -> "Corrección"
-            TipoMovimientoStock.VENTA -> listOfNotNull("Venta", m.ventaId?.let { tickets[it] }).joinToString(" · ")
-            TipoMovimientoStock.MERMA -> "Merma"
-            TipoMovimientoStock.RECUENTO -> "Recuento"
-        },
-        cantidad = textoConSigno(m.cantidad, unidad),
-        coste = m.costeUnitario?.let { textoCosteStock(it, unidad) },
-        detalle = listOfNotNull(m.motivo?.texto, m.nota).joinToString(" · ").ifEmpty { null },
-        quien = nombresEmpleados[m.porId] ?: m.porId,
-    )
+    private fun linea(m: MovimientoStock, unidad: UnidadStock): LineaLibro {
+        // La merma automática lleva en la nota el motivo de anulación y la mesa («Rotura o caída · I1»): va en el título.
+        val anulacion = m.tipo == TipoMovimientoStock.MERMA && m.motivoMerma == MotivoMermaStock.ANULACION
+        return LineaLibro(
+            fecha = Instant.ofEpochMilli(m.ts).atZone(casos.zona).format(FECHA_HORA),
+            tipo = when (m.tipo) {
+                TipoMovimientoStock.INICIAL -> "Existencia inicial"
+                TipoMovimientoStock.ENTRADA -> "Entrada"
+                TipoMovimientoStock.CORRECCION -> "Corrección"
+                TipoMovimientoStock.VENTA -> listOfNotNull("Venta", m.ventaId?.let { tickets[it] }).joinToString(" · ")
+                TipoMovimientoStock.MERMA ->
+                    listOfNotNull("Merma", m.motivoMerma?.texto, m.nota.takeIf { anulacion }).joinToString(" · ")
+                TipoMovimientoStock.RECUENTO -> "Recuento"
+            },
+            cantidad = textoConSigno(m.cantidad, unidad),
+            coste = when (m.tipo) {
+                TipoMovimientoStock.MERMA, TipoMovimientoStock.RECUENTO -> valorMovimiento(m.cantidad, m.costeUnitario).format()
+                else -> m.costeUnitario?.let { textoCosteStock(it, unidad) }
+            },
+            detalle = listOfNotNull(m.motivo?.texto, m.nota.takeUnless { anulacion }).joinToString(" · ").ifEmpty { null },
+            quien = nombresEmpleados[m.porId] ?: m.porId,
+        )
+    }
 
     /** La ficha abierta si el producto está activo: uno de baja solo se recupera. */
     private fun activa(): ProductoStock? = _estado.value.ficha?.fila?.producto?.takeIf { it.activo }
@@ -551,6 +603,52 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         _estado.update { v ->
             val d = v.correccion
             if (d == null || d.guardando) v else v.copy(correccion = d.copy(guardando = true)).also { marcado = true }
+        }
+        return marcado
+    }
+
+    // --- Merma ---
+
+    fun pedirMerma() {
+        activa() ?: return
+        _estado.update { it.copy(merma = MermaStockDialogo(), errorFicha = null) }
+    }
+
+    fun cambiarMerma(d: MermaStockDialogo) = _estado.update { v ->
+        v.copy(merma = v.merma?.let { d.copy(errores = emptyList(), guardando = it.guardando) })
+    }
+
+    fun cerrarMerma() = _estado.update { it.copy(merma = null) }
+
+    /** «Apuntar»: la cantidad en positivo; el caso de uso la apunta en negativo. Los errores se quedan en el diálogo. */
+    fun guardarMerma() {
+        val p = activa() ?: return
+        val d = _estado.value.merma ?: return
+        if (d.guardando) return
+        val cantidad = leerCantidad(d.cantidad.trim(), p.unidad)
+        val errores = buildList {
+            if (cantidad == null) add(ErrorCampo("cantidad", MENSAJE_CANTIDAD))
+            if (d.motivo == null) add(ErrorCampo("motivo", MENSAJE_MOTIVO))
+        }
+        if (errores.isNotEmpty()) {
+            _estado.update { it.copy(merma = d.copy(errores = errores)) }
+            return
+        }
+        guardar(
+            marcar = { marcarMerma() },
+            error = { e -> _estado.update { it.copy(merma = it.merma?.copy(errores = e, guardando = false)) } },
+        ) {
+            casos.mermaDeStock(p.id, cantidad!!, d.motivo!!, d.nota)
+            avisar("Merma apuntada")
+            cerrarMerma()
+        }
+    }
+
+    private fun marcarMerma(): Boolean {
+        var marcado = false
+        _estado.update { v ->
+            val d = v.merma
+            if (d == null || d.guardando) v else v.copy(merma = d.copy(guardando = true)).also { marcado = true }
         }
         return marcado
     }

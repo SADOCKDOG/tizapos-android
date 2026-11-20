@@ -43,7 +43,15 @@ import es.laterraza.tpv.application.gestion.OrdenarMesa
 import es.laterraza.tpv.application.gestion.OrdenarZona
 import es.laterraza.tpv.application.gestion.RecuperarMesa
 import es.laterraza.tpv.application.gestion.RecuperarZona
+import es.laterraza.tpv.application.inventario.AbrirRecuento
 import es.laterraza.tpv.application.inventario.AltaProductoStock
+import es.laterraza.tpv.application.inventario.AnotarRecuento
+import es.laterraza.tpv.application.inventario.ConfirmarRecuento
+import es.laterraza.tpv.application.inventario.ConsultarRecuentos
+import es.laterraza.tpv.application.inventario.DescartarRecuento
+import es.laterraza.tpv.application.inventario.DiferenciasRecuento
+import es.laterraza.tpv.application.inventario.InformeDeMermas
+import es.laterraza.tpv.application.inventario.MermaDeStock
 import es.laterraza.tpv.application.inventario.BajaProductoStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
 import es.laterraza.tpv.application.inventario.ConsultarStock
@@ -150,4 +158,12 @@ fun casosGestion(
     consultarStock = ConsultarStock(stock, escandallos, e.gestionCarta),
     guardarEscandallo = GuardarEscandallo(e.tx, escandallos, stock, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarEscandallos = ConsultarEscandallos(escandallos),
+    mermaDeStock = MermaDeStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    abrirRecuento = AbrirRecuento(e.tx, e.recuentos, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    anotarRecuento = AnotarRecuento(e.tx, e.recuentos, stock, e.sesion, e.reloj),
+    descartarRecuento = DescartarRecuento(e.tx, e.recuentos, e.sesion, e.auditoria, e.reloj, e.ids),
+    diferenciasRecuento = DiferenciasRecuento(e.recuentos, stock, e.sesion),
+    confirmarRecuento = ConfirmarRecuento(e.tx, e.recuentos, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    consultarRecuentos = ConsultarRecuentos(e.recuentos, e.sesion),
+    informeDeMermas = InformeDeMermas(stock, e.catalogo, e.sesion),
 )

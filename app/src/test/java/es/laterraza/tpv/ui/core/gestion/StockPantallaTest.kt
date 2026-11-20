@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performScrollTo
@@ -64,7 +65,7 @@ class StockPantallaTest {
     private fun pantalla(c: CasosGestion = casos) {
         e.sesion.abrir()
         val vm = StockViewModel(c)
-        compose.setContent { StockPantalla(vm) }
+        compose.setContent { StockPantalla(vm, RecuentoViewModel(c), MermasViewModel(c)) }
         compose.waitForIdle()
     }
 
@@ -266,6 +267,47 @@ class StockPantallaTest {
     }
 
     @Test
+    fun `la lista ofrece Recuento, Recuentos y Mermas junto a Añadir producto`() {
+        pantalla()
+        compose.onNodeWithText("Añadir producto").assertExists()
+        compose.onNodeWithText("Recuento").assertExists()
+        compose.onNodeWithText("Recuentos").assertExists()
+        compose.onNodeWithText("Mermas").assertExists()
+    }
+
+    @Test
+    fun `la merma ofrece los cuatro motivos sin ninguno marcado, deja el error dentro y apunta`() {
+        val id = producto("Harina", inicial = 1_000)
+        pantalla()
+        compose.onNodeWithText("Harina").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Merma").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Rotura").assertIsNotSelected()
+        compose.onNodeWithText("Caducado o en mal estado").assertIsNotSelected()
+        compose.onNodeWithText("Consumo del personal").assertIsNotSelected()
+        compose.onNodeWithText("Otro").assertIsNotSelected()
+        compose.onNodeWithText("Anulación").assertDoesNotExist()
+        compose.onNodeWithText("Nota (opcional)").assertExists()
+        compose.onNodeWithText("Cancelar").assertExists()
+
+        compose.onNodeWithText("Cantidad").performTextInput("0,2")
+        compose.onNodeWithText("Otro").performClick()
+        compose.onNodeWithText("Nota").assertExists()
+        compose.onNodeWithText("Apuntar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Escribe una nota que explique el motivo.").assertExists()
+        assertEquals(1, runBlocking { e.stock.guardadosDe(id) }.size)
+
+        compose.onNodeWithText("Rotura").performClick()
+        compose.onNodeWithText("Apuntar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Apuntar").assertDoesNotExist()
+        assertEquals(Milesimas(-200), runBlocking { e.stock.guardadosDe(id) }.first().cantidad)
+        compose.onNodeWithText("Merma · Rotura · -0,2 kg · 0,24 €").assertExists()
+    }
+
+    @Test
     fun `la ficha dice dónde se usa, lee las ventas con su ticket y carga más con Ver más`() {
         val id = runBlocking {
             e.comoEncargado { casos.altaProductoStock("Cerveza barril", UnidadStock.L, Cents(250), Milesimas(100_000), null) }
@@ -306,7 +348,7 @@ class StockPantallaTest {
         runBlocking { e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo(id, Milesimas(200)))) }
         e.sesion.abrir()
         val vm = StockViewModel(casos)
-        compose.setContent { StockPantalla(vm) }
+        compose.setContent { StockPantalla(vm, RecuentoViewModel(casos), MermasViewModel(casos)) }
         compose.waitForIdle()
         compose.onNodeWithText("Harina").performClick()
         compose.waitForIdle()
