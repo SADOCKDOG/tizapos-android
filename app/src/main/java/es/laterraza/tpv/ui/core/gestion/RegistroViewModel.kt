@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.inventario.leerDatosEscandallo
 import es.laterraza.tpv.application.inventario.textoCosteStock
 import es.laterraza.tpv.application.personal.MotivoSalidaTablet
 import es.laterraza.tpv.domain.caja.MotivoCajon
@@ -13,7 +14,9 @@ import es.laterraza.tpv.domain.caja.TipoMovimiento
 import es.laterraza.tpv.domain.caja.numeroZ
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.ENCARGADO_ID
 import es.laterraza.tpv.domain.personal.MotivoCorreccion
@@ -123,6 +126,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.STOCK_RECUPERADO -> "Producto de stock recuperado"
     TipoEvento.STOCK_ENTRADA -> "Entrada de mercancía"
     TipoEvento.STOCK_CORRECCION -> "Corrección de existencias"
+    TipoEvento.ESCANDALLO_CAMBIADO -> "Escandallo cambiado"
     else -> tipo
 }
 
@@ -162,6 +166,19 @@ private fun textoMovimientoStock(d: Map<String, String>): String? {
     return listOfNotNull(texto, coste).joinToString(" · ")
 }
 
+/**
+ * Un escandallo guardado en el Registro ([es.laterraza.tpv.application.inventario.datosEscandallo]), legible con los
+ * productos de stock de ahora: «0,2 L Cerveza barril, 1 ud Limón»; vacío, «Sin escandallo». Un producto que ya no
+ * está se enseña por su id.
+ */
+private fun textoEscandallo(datos: String?, productos: Map<String, ProductoStock>): String {
+    val lineas = leerDatosEscandallo(datos)
+    if (lineas.isEmpty()) return "Sin escandallo"
+    return lineas.joinToString(", ") { l ->
+        productos[l.productoStockId]?.let { "${textoCantidad(l.cantidad, it.unidad)} ${it.nombre}" } ?: l.productoStockId
+    }
+}
+
 /** El registro de Gestión: los últimos 200 eventos, del más reciente al más antiguo. */
 class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
@@ -186,9 +203,12 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         // El Registro guarda el id del cliente; el nombre es el de la ficha ahora («Cliente 0001» si se anonimizó).
         val nombresCliente = casos.cuentasCliente.todos().associate { it.id to it.nombre }
         // Igual con los productos de stock: el evento guarda el id y la línea enseña el nombre de ahora.
-        val nombresStock = casos.stock.todos().associate { it.id to it.nombre }
+        val productosStock = casos.stock.todos().associateBy { it.id }
+        val nombresStock = productosStock.mapValues { it.value.nombre }
+        // Los escandallos guardan el id del formato: «Plato · Formato» con los nombres de ahora.
+        val formatos = carta.platos.flatMap { p -> p.producto.formatos.map { it.id to "${p.producto.nombre} · ${it.nombre}" } }.toMap()
         _lineas.value = casos.auditoria.recientes(200).map { ev ->
-            linea(ev, franjas, platos, nombres, nombresEmpleado, nombresDispositivo, nombresCliente, nombresStock)
+            linea(ev, franjas, platos, nombres, nombresEmpleado, nombresDispositivo, nombresCliente, nombresStock, productosStock, formatos)
         }
     }
 
@@ -197,6 +217,8 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         nombresDispositivo: Map<String, String>,
         nombresCliente: Map<String, String>,
         nombresStock: Map<String, String>,
+        productosStock: Map<String, ProductoStock>,
+        formatos: Map<String, String>,
     ): LineaRegistro {
         val empleado = when (ev.empleadoId) {
             ENCARGADO_ID -> "Encargado"
@@ -335,6 +357,13 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 val motivo = d["motivo"]?.let { m -> MotivoCorreccionStock.entries.firstOrNull { it.name == m }?.texto ?: m }
                 sobre = listOfNotNull(nombresStock[ev.entidadId] ?: ev.entidadId, motivo, d["nota"]).joinToString(" · ")
                 despues = textoMovimientoStock(d)
+            }
+            // El plato y el formato de ahora (uno dado de baja ya no está en la carta: el plato, si se conoce); antes
+            // y después, los ingredientes legibles.
+            TipoEvento.ESCANDALLO_CAMBIADO -> {
+                sobre = formatos[ev.entidadId] ?: d["productoId"]?.let { platos[it] } ?: ev.entidadId
+                antes = textoEscandallo(d["antes"], productosStock)
+                despues = textoEscandallo(d["despues"], productosStock)
             }
         }
         return LineaRegistro(hora(ev.ts), quien, queEs(ev.tipo), sobre, antes, despues)

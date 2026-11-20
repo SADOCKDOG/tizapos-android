@@ -361,3 +361,31 @@ fun DialogoAbrirCajon(
         modifier = Modifier.dialogoDeTablet(),
     )
 }
+
+/**
+ * Una caja de otra jornada sin cerrar no deja cobrar ni abrir el cajón. Se dice en un diálogo que se queda hasta
+ * cerrarlo, no en un aviso breve que se pierde y deja el botón como si no hiciera nada. Quien puede cerrar la caja
+ * ([ofreceCerrar], el encargado) tiene el botón que lleva a cerrarla; los demás, solo «Entendido».
+ */
+@Composable
+fun DialogoCajaDeOtraJornada(texto: String, ofreceCerrar: Boolean, alCerrarCaja: () -> Unit, alEntendido: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = alEntendido,
+        title = { Text("Caja sin cerrar") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(texto)
+                Text(if (ofreceCerrar) "Ciérrala en Caja › Cerrar caja." else "Avisa al encargado para que la cierre en Caja › Cerrar caja.")
+            }
+        },
+        confirmButton = {
+            if (ofreceCerrar) Button(onClick = alCerrarCaja) { Text("Cerrar caja") } else Button(onClick = alEntendido) { Text("Entendido") }
+        },
+        dismissButton = if (ofreceCerrar) {
+            { TextButton(onClick = alEntendido) { Text("Entendido") } }
+        } else {
+            null
+        },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}

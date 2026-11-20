@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -28,13 +29,16 @@ import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
+/** La etiqueta de prueba del error de la ficha, que se pinta en rojo debajo de los botones. */
+internal const val ETIQUETA_ERROR_FICHA = "error-ficha"
+
 private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo }?.texto
 
 /** Los diálogos de Gestión › Stock: alta, ficha, entrada (con su pregunta si el coste es 0), corrección y cambiar datos. */
 @Composable
 internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
     v.alta?.let { AltaDialogo(it, vm) }
-    v.ficha?.let { FichaDialogo(it, vm) }
+    v.ficha?.let { FichaDialogo(it, v.errorFicha, vm) }
     v.ficha?.fila?.producto?.let { p ->
         v.entrada?.let { EntradaDialogo(it, p.unidad, vm) }
         v.correccion?.let { CorreccionDialogo(it, p.unidad, vm) }
@@ -112,9 +116,12 @@ private fun AltaDialogo(d: AltaStockDialogo, vm: StockViewModel) {
     )
 }
 
-/** La ficha: datos, existencias, valor, los botones y el libro. Uno de baja solo ofrece «Recuperar». */
+/**
+ * La ficha: datos, existencias, valor, los botones y el libro. Uno de baja solo ofrece «Recuperar». Lo que falla
+ * ([error]) sale en rojo debajo de los botones: el aviso general quedaría tapado por la ficha.
+ */
 @Composable
-private fun FichaDialogo(f: FichaStock, vm: StockViewModel) {
+private fun FichaDialogo(f: FichaStock, error: String?, vm: StockViewModel) {
     val fila = f.fila
     val p = fila.producto
     AlertDialog(
@@ -140,18 +147,24 @@ private fun FichaDialogo(f: FichaStock, vm: StockViewModel) {
                         Button(onClick = vm::recuperar) { Text("Recuperar") }
                     }
                 }
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag(ETIQUETA_ERROR_FICHA))
+                }
+                if (f.usadoEn.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Se usa en", style = MaterialTheme.typography.titleSmall)
+                    f.usadoEn.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                }
                 HorizontalDivider()
                 Text("Libro de movimientos", style = MaterialTheme.typography.titleSmall)
                 f.libro.forEach { l ->
                     Column {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(l.tipo, fontWeight = FontWeight.SemiBold)
-                            Text(listOfNotNull(l.cantidad, l.coste).joinToString(" · "), fontWeight = FontWeight.SemiBold)
-                        }
+                        Text(l.titulo, fontWeight = FontWeight.SemiBold)
                         Text(listOfNotNull(l.fecha, l.detalle, l.quien).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
                     }
                     HorizontalDivider()
                 }
+                if (f.hayMas) OutlinedButton(onClick = vm::verMas) { Text("Ver más") }
             }
         },
         confirmButton = { TextButton(onClick = vm::cerrarFicha) { Text("Cerrar") } },

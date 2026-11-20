@@ -210,7 +210,7 @@ class CobroViewModelTest {
     }
 
     @Test
-    fun `con una caja de otra jornada enseña su aviso y no ofrece abrir otra`() = runTest {
+    fun `con una caja de otra jornada deja su aviso para un diálogo y no ofrece abrir otra`() = runTest {
         val s = SinCaja()
         s.e.abrirCaja()
         s.lista()
@@ -219,7 +219,9 @@ class CobroViewModelTest {
         s.vm.cobrar { cobrado = true }
         assertFalse(cobrado)
         assertFalse(s.vm.estado.value.pideCaja)
-        assertTrue(s.vm.mensaje.value!!.startsWith("Hay una caja sin cerrar del día"))
+        // En un diálogo que se queda, no en el aviso breve.
+        assertTrue(s.vm.cajaDeOtraJornada.value!!.startsWith("Hay una caja sin cerrar del día"))
+        assertNull(s.vm.mensaje.value)
         assertTrue(s.e.ventas.ventas.isEmpty())
     }
 
@@ -346,5 +348,23 @@ class CobroViewModelTest {
         s.vm.cobrarConPin("4321") { cobrado = it }
         assertFalse(s.vm.pidePin.value)
         assertEquals(MetodoPago.TARJETA_MANUAL, s.e.ventas.ventas.getValue(cobrado!!).pago.metodo)
+    }
+
+    @Test
+    fun `con la caja de otra jornada sin cerrar el cobro deja el aviso para el diálogo y no un mensaje breve`() = runTest {
+        lista()
+        e.reloj.ts += 86_400_000L
+        vm.exacto()
+        vm.cobrar { }
+        assertTrue(vm.cajaDeOtraJornada.value!!.startsWith("Hay una caja sin cerrar del día"))
+        assertNull(vm.mensaje.value)
+        assertTrue(e.ventas.ventas.isEmpty())
+        vm.descartarCajaDeOtraJornada()
+        assertNull(vm.cajaDeOtraJornada.value)
+
+        // Lo mismo con «Tarjeta (manual)».
+        vm.cobrarConTarjeta { }
+        assertTrue(vm.cajaDeOtraJornada.value!!.startsWith("Hay una caja sin cerrar del día"))
+        assertNull(vm.mensaje.value)
     }
 }

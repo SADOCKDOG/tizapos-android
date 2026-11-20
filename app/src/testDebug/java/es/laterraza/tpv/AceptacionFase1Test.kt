@@ -22,6 +22,9 @@ import es.laterraza.tpv.data.baseEnMemoria
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.data.repo.RoomAgotadosRepository
+import es.laterraza.tpv.application.inventario.DescontarVenta
+import es.laterraza.tpv.data.repo.RoomEscandallosRepository
+import es.laterraza.tpv.data.repo.RoomStockRepository
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
 import es.laterraza.tpv.data.repo.RoomPrinterRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
@@ -136,7 +139,7 @@ class AceptacionFase1Test {
             val ahora = reloj.ahora()
             turnos.abrir(Turno("turno-1", jornadaDe(ahora, leerHora(null), RelojDelSistema.ZONA_BAR), ahora, actor.empleadoId, Cents.ZERO, null, null, null))
         }
-        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria)
+        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria, DescontarVenta(RoomStockRepository(db), RoomEscandallosRepository(db), ids))
     }
 
     @After

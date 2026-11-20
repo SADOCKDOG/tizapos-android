@@ -22,6 +22,8 @@ import es.laterraza.tpv.application.personal.EmpleadosRepository
 import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.application.personal.QuienOpera
+import es.laterraza.tpv.application.inventario.DescontarVenta
+import es.laterraza.tpv.application.inventario.lineasVendidas
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -318,12 +320,13 @@ class CobrarACuenta @Inject constructor(
     private val quien: QuienOpera,
     private val permiso: ExigirPermiso,
     private val auditoria: AuditLog,
+    private val descontar: DescontarVenta,
 ) {
     /**
      * Cierra la cuenta en el turno abierto de hoy con el método «A cuenta»:
      * necesita turno, permiso `COBRAR` (con el PIN del encargado si el camarero
      * no lo tiene) y un cliente activo de la lista. La venta, el movimiento
-     * ALTA de la deuda, la cola del ticket y el cierre de la cuenta van en una
+     * ALTA de la deuda, el descuento de existencias, la cola del ticket y el cierre de la cuenta van en una
      * sola transacción. No abre el cajón ni pide entregado.
      */
     suspend operator fun invoke(cuentaId: String, version: Long, clienteId: String, pin: String? = null): Cobro {
@@ -354,6 +357,7 @@ class CobrarACuenta @Inject constructor(
         val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
             .copy(emisorId = emisores.vigente()?.id, turnoId = turno.id, clienteId = cliente.id, clienteNombre = cliente.nombre)
         ventas.registrar(venta)
+        descontar(venta, cuenta.lineasVendidas(), ts, turno.jornada, actor.empleadoId)
         clientes.insertarMovimiento(
             MovimientoFiado(
                 id = ids.nuevo(),

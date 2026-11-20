@@ -47,8 +47,12 @@ import es.laterraza.tpv.application.cuenta.CobrarACuenta
 import es.laterraza.tpv.application.cuenta.RenombrarCliente
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
+import es.laterraza.tpv.application.inventario.CatalogoConCostes
+import es.laterraza.tpv.application.inventario.DescontarVenta
+import es.laterraza.tpv.application.inventario.EscandallosRepository
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
@@ -143,7 +147,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 // Fakes en memoria. Los que participan en el fiado, el cobro y el inventario (ventas,
-// cuentas, libro de clientes, trabajos de impresión y stock) se deshacen como en Room
+// cuentas, libro de clientes, trabajos de impresión, stock y escandallos) se deshacen como en Room
 // si falla la transacción; los demás, no. La atomicidad de verdad se prueba contra Room
 // en RepositoriosRoomTest y RoomCuentasClienteRepositoryTest.
 
@@ -542,11 +546,15 @@ class FakeStock : StockRepository, Deshacible {
         libro.value = libro.value + m
     }
 
-    /** Del más reciente al más antiguo; con la misma hora, el último guardado primero. */
-    override suspend fun movimientos(productoId: String) =
-        libro.value.withIndex().filter { it.value.productoId == productoId }
-            .sortedWith(compareByDescending<IndexedValue<MovimientoStock>> { it.value.ts }.thenByDescending { it.index })
-            .map { it.value }
+    /** Los movimientos guardados de un producto, del último guardado al primero (solo para las pruebas). */
+    fun guardadosDe(productoId: String): List<MovimientoStock> = libro.value.filter { it.productoId == productoId }.asReversed()
+
+    /** Como Room: del más reciente al más antiguo por (`ts`, `id`), los [limite] de detrás de [antesDe]. */
+    override suspend fun movimientos(productoId: String, limite: Int, antesDe: MovimientoStock?) =
+        libro.value.filter { it.productoId == productoId }
+            .filter { antesDe == null || it.ts < antesDe.ts || (it.ts == antesDe.ts && it.id < antesDe.id) }
+            .sortedWith(compareByDescending<MovimientoStock> { it.ts }.thenByDescending { it.id })
+            .take(limite)
 
     override suspend fun existencias(productoId: String) = sumaDe(libro.value, productoId)
 
@@ -556,6 +564,31 @@ class FakeStock : StockRepository, Deshacible {
 
     private fun sumaDe(ms: List<MovimientoStock>, productoId: String) =
         Milesimas(ms.filter { it.productoId == productoId }.sumOf { it.cantidad.value })
+}
+
+/** Escandallos en memoria, el mismo contrato que Room (ver `RoomEscandallosTest`). */
+class FakeEscandallos : EscandallosRepository, Deshacible {
+    private val flujo = MutableStateFlow<Map<String, List<LineaEscandallo>>>(emptyMap())
+
+    override fun instantanea(): () -> Unit {
+        val f = flujo.value
+        return { flujo.value = f }
+    }
+
+    override suspend fun escandallo(formatoId: String) = flujo.value[formatoId].orEmpty()
+
+    override suspend fun todos() = flujo.value
+
+    /** Como Room: sustituye el escandallo entero; vacío, el formato deja de tenerlo. */
+    override suspend fun guardar(formatoId: String, lineas: List<LineaEscandallo>) {
+        check(lineas.map { it.productoStockId }.distinct().size == lineas.size) { "Producto repetido en $formatoId" }
+        flujo.value = if (lineas.isEmpty()) flujo.value - formatoId else (flujo.value + (formatoId to lineas)).toSortedMap()
+    }
+
+    override suspend fun formatosQueUsan(productoStockId: String) =
+        flujo.value.filterValues { l -> l.any { it.productoStockId == productoStockId } }.keys.sorted()
+
+    override fun observar(): Flow<Map<String, List<LineaEscandallo>>> = flujo
 }
 
 class FakeTrabajos : PrintJobRepository, Deshacible {
@@ -968,10 +1001,15 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val jornada = JornadaDeNegocio(ajustes, reloj, zona)
     val trabajos = FakeTrabajos()
     val stock = FakeStock()
+    val escandallos = FakeEscandallos()
+
+    /** La carta con el coste de los formatos con escandallo ya calculado, como la inyecta Hilt. */
+    val catalogoConCostes = CatalogoConCostes(catalogo, escandallos, stock)
 
     init {
-        // Como en Room: si falla la transacción, ventas, cuentas, libro de clientes, trabajos y stock vuelven atrás.
-        tx.participan(ventas, cuentas, clientes, trabajos, stock)
+        // Como en Room: si falla la transacción, ventas, cuentas, libro de clientes, trabajos, stock y escandallos
+        // vuelven atrás.
+        tx.participan(ventas, cuentas, clientes, trabajos, stock, escandallos)
     }
 
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
@@ -982,11 +1020,11 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val disponibles = Disponibles(catalogo, calendario, agotados, reloj, zona)
     val marcarAgotado = MarcarAgotado(tx, agotados, ajustes, sesion, auditoria, reloj, ids, zona)
     val quitarAgotado = QuitarAgotado(tx, agotados, ajustes, sesion, auditoria, reloj, ids)
-    val anadir = AnadirLinea(editor, catalogo, disponibles, auditoria, reloj, ids, quien)
+    val anadir = AnadirLinea(editor, catalogoConCostes, disponibles, auditoria, reloj, ids, quien)
     val anotar = AnotarLinea(editor)
     val cambiarCantidad = CambiarCantidad(editor, catalogo, disponibles, auditoria, reloj, ids, quien)
     val enviar = EnviarComanda(editor, catalogo, reloj, ids, quien)
-    val enviarDesdeComandera = EnviarDesdeComandera(tx, cuentas, catalogo, disponibles, trabajos, auditoria, reloj, ids)
+    val enviarDesdeComandera = EnviarDesdeComandera(tx, cuentas, catalogoConCostes, disponibles, trabajos, auditoria, reloj, ids)
     val marchar = MarcharPase(editor, reloj, ids, quien)
     val servir = MarcarServida(editor)
     val precuenta = PedirPrecuenta(editor, impresoras, ajustes, trabajos, reloj, ids, quien)
@@ -1007,8 +1045,9 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, quien, exigirPermiso)
     val emisores = FakeEmisores()
     val exigirTurno = ExigirTurno(turnos, ajustes, reloj, zona)
-    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
-    val cobrarConTarjetaManual = CobrarConTarjetaManual(tx, cuentas, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
+    val descontarVenta = DescontarVenta(stock, escandallos, ids)
+    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta)
+    val cobrarConTarjetaManual = CobrarConTarjetaManual(tx, cuentas, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta)
     val salud = SaludImpresoras()
     val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, salud, auditoria, exigirPermiso, exigirTurno, reloj, ids, quien)
     val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, quien)
@@ -1029,7 +1068,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val consultarClientes = ConsultarClientes(clientes)
     val saldarCliente = SaldarCliente(tx, clientes, trabajos, impresoras, ajustes, emisores, empleados, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
     val reimprimirJustificante = ReimprimirJustificante(tx, clientes, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien, exigirPermiso)
-    val cobrarACuenta = CobrarACuenta(tx, cuentas, clientes, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
+    val cobrarACuenta = CobrarACuenta(tx, cuentas, clientes, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta)
     val bajaCliente = BajaCliente(tx, clientes, sesion, auditoria, reloj, ids)
     val recuperarCliente = RecuperarCliente(tx, clientes, sesion, auditoria, reloj, ids)
     val renombrarCliente = RenombrarCliente(tx, clientes, sesion, auditoria, reloj, ids)

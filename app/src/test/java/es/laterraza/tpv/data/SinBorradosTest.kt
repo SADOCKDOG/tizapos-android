@@ -1,6 +1,7 @@
 package es.laterraza.tpv.data
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -9,23 +10,27 @@ import org.junit.Test
  * lee el código de los DAO y falla si aparece un borrado o un `REPLACE` (que
  * por dentro es un borrado seguido de un alta).
  *
- * La única excepción es `OutboxDao.kt`: la outbox es una cola técnica y sus
- * filas se borran cuando el servidor confirma la recepción.
+ * Hay dos excepciones: `OutboxDao.kt`, porque la outbox es una cola técnica y sus
+ * filas se borran cuando el servidor confirma la recepción, y `EscandalloEntities.kt`,
+ * porque el escandallo de un formato es configuración y guardarlo sustituye sus filas.
+ * Esta última solo puede borrar con `DELETE FROM recipe_lines`: cualquier `@Delete`, `REPLACE`, `UPDATE` u
+ * otro `DELETE` suyo hace fallar la prueba.
  *
  * Gradle ejecuta las pruebas con el módulo `app/` como directorio de trabajo.
  */
 class SinBorradosTest {
 
     private val carpeta = File("src/main/java/es/laterraza/tpv/data/db")
-    private val excepcion = "OutboxDao.kt"
+    private val excepciones = setOf("OutboxDao.kt", "EscandalloEntities.kt")
+    private val soloEscandallo = File(carpeta, "EscandalloEntities.kt")
 
     private fun ficheros(): List<File> =
-        carpeta.listFiles { f -> f.name.endsWith(".kt") }.orEmpty().filter { it.name != excepcion }
+        carpeta.listFiles { f -> f.name.endsWith(".kt") }.orEmpty().filter { it.name !in excepciones }
 
     @Test
-    fun `la carpeta de la base existe y la excepción también`() {
+    fun `la carpeta de la base existe y las excepciones también`() {
         assertTrue("No encuentro ${carpeta.absolutePath}", ficheros().size >= 10)
-        assertTrue("Falta $excepcion", File(carpeta, excepcion).exists())
+        excepciones.forEach { assertTrue("Falta $it", File(carpeta, it).exists()) }
     }
 
     @Test
@@ -39,5 +44,37 @@ class SinBorradosTest {
     fun `ningún DAO de negocio usa REPLACE`() {
         val culpables = ficheros().filter { "OnConflictStrategy.REPLACE" in it.readText() }.map { it.name }
         assertTrue("REPLACE en: $culpables", culpables.isEmpty())
+    }
+
+    /** Lo vetado que queda en un fichero tras quitar el único `DELETE FROM recipe_lines` permitido. */
+    private fun infraccionesEscandallo(texto: String): List<String> {
+        val permitido = Regex("""@Query\(\s*"\s*DELETE\s+FROM\s+recipe_lines\s+WHERE\s+format_id\s*=\s*:formatId\s*"\s*\)""", RegexOption.IGNORE_CASE)
+        val vetado = Regex(
+            """@Delete\b|@Update\b|OnConflictStrategy\.REPLACE|@Query\(\s*"\s*(DELETE|UPDATE|INSERT|REPLACE)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        return vetado.findAll(texto.replace(permitido, "")).map { it.value }.toList()
+    }
+
+    @Test
+    fun `el escandallo solo puede borrar con DELETE FROM recipe_lines`() {
+        val texto = soloEscandallo.readText()
+        assertTrue("Debe conservar su borrado permitido", "DELETE FROM recipe_lines" in texto)
+        assertEquals(emptyList<String>(), infraccionesEscandallo(texto))
+    }
+
+    @Test
+    fun `la regla del escandallo rechaza cualquier otro borrado o reemplazo`() {
+        val permitido = """@Query("DELETE FROM recipe_lines WHERE format_id = :formatId")"""
+        assertEquals(emptyList<String>(), infraccionesEscandallo(permitido))
+        val malos = listOf(
+            "@Delete suspend fun borrar(f: RecipeLineEntity)",
+            "@Query(\"DELETE FROM recipe_lines\")",
+            "@Query(\"DELETE FROM products WHERE id = :id\")",
+            "@Query(\"UPDATE recipe_lines SET qty_milli = 1\")",
+            "@Update suspend fun cambiar(f: RecipeLineEntity)",
+            "@Insert(onConflict = OnConflictStrategy.REPLACE)",
+        )
+        malos.forEach { assertTrue("Debería rechazar: $it", infraccionesEscandallo(permitido + "\n" + it).isNotEmpty()) }
     }
 }

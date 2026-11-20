@@ -78,7 +78,7 @@ class RoomStockRepositoryTest {
             motivo = MotivoCorreccionStock.OTRO, nota = "Se cayó un saco",
         )
         repo.insertarMovimiento(correccion)
-        assertEquals(listOf(correccion), repo.movimientos("st-harina"))
+        assertEquals(listOf(correccion), repo.movimientos("st-harina", 50, antesDe = null))
     }
 
     @Test
@@ -170,17 +170,44 @@ class RoomStockRepositoryTest {
         repo.insertarMovimiento(mov("m-b", "st-harina", 1_000, Ejemplos.T0 + 2_000))
         repo.insertarMovimiento(mov("m-a", "st-harina", 1_000, Ejemplos.T0, TipoMovimientoStock.INICIAL))
         repo.insertarMovimiento(mov("m-c", "st-harina", 1_000, Ejemplos.T0 + 5_000))
-        // Con la misma hora, el que se guardó después va antes.
+        // Con la misma hora, el de id mayor va antes.
         repo.insertarMovimiento(mov("m-d", "st-harina", 1_000, Ejemplos.T0 + 5_000))
         repo.insertarMovimiento(mov("m-otro", "st-cola", 1_000, Ejemplos.T0 + 9_000))
 
-        assertEquals(listOf("m-d", "m-c", "m-b", "m-a"), repo.movimientos("st-harina").map { it.id })
+        assertEquals(listOf("m-d", "m-c", "m-b", "m-a"), repo.movimientos("st-harina", 50, antesDe = null).map { it.id })
+    }
+
+    @Test
+    fun `120 movimientos se leen en páginas de 50, 50 y 20 sin repetir ni perder ninguno`() = runBlocking<Unit> {
+        // Muchos con la misma hora, para que el desempate por id cuente también entre páginas.
+        val guardados = (0 until 120).map { i ->
+            mov("m-%03d".format((i * 37) % 120), "st-harina", 1_000, Ejemplos.T0 + i / 7)
+        }
+        guardados.forEach { repo.insertarMovimiento(it) }
+        repo.insertarMovimiento(mov("m-otro", "st-cola", 1_000, Ejemplos.T0 + 50))
+
+        val primera = repo.movimientos("st-harina", 50, antesDe = null)
+        val segunda = repo.movimientos("st-harina", 50, antesDe = primera.last())
+        val tercera = repo.movimientos("st-harina", 50, antesDe = segunda.last())
+        val cuarta = repo.movimientos("st-harina", 50, antesDe = tercera.last())
+
+        assertEquals(listOf(50, 50, 20, 0), listOf(primera.size, segunda.size, tercera.size, cuarta.size))
+        val esperado = guardados.sortedWith(compareByDescending<MovimientoStock> { it.ts }.thenByDescending { it.id })
+        assertEquals(esperado.map { it.id }, (primera + segunda + tercera).map { it.id })
+    }
+
+    @Test
+    fun `guarda y lee la venta de un movimiento`() = runBlocking<Unit> {
+        val venta = mov("m-1", "st-cola", -2_000, Ejemplos.T0, TipoMovimientoStock.VENTA, coste = null).copy(ventaId = "venta-1")
+        repo.insertarMovimiento(venta)
+        repo.insertarMovimiento(mov("m-2", "st-cola", 1_000, Ejemplos.T0 + 1))
+        assertEquals(listOf("m-2:null", "m-1:venta-1"), repo.movimientos("st-cola", 50, antesDe = null).map { "${it.id}:${it.ventaId}" })
     }
 
     @Test
     fun `el DAO de movimientos solo inserta y lee`() {
         val metodos = StockMovementDao::class.java.declaredMethods.map { it.name }.toSet()
-        assertEquals(setOf("insertMovement", "movements", "stockOf"), metodos)
+        assertEquals(setOf("insertMovement", "firstPage", "pageBefore", "stockOf"), metodos)
 
         // Room guarda sus anotaciones solo en el bytecode: se mira además el código del DAO.
         val fuente = File("src/main/java/es/laterraza/tpv/data/db/StockEntities.kt").readText()

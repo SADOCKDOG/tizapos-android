@@ -268,4 +268,39 @@ class SalaPantallaCajaTest {
         compose.waitForIdle()
         assertEquals(1, e.trabajos.flujo.value.count { it.tipo == TipoTrabajo.INFORME_X })
     }
+
+    @Test
+    fun `con la caja de otra jornada Abrir cajón enseña el diálogo y el encargado va a cerrarla`() {
+        runBlocking { e.abrirCaja(Cents.of(150)); e.configurarCaja() }
+        e.reloj.ts += 86_400_000L
+        pantalla()
+        compose.onNodeWithText("Abrir cajón").performClick()
+        compose.onNodeWithText("Dar cambio").performClick()
+        compose.onNodeWithText("Abrir").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Caja sin cerrar").assertExists()
+        compose.onNodeWithText("Hay una caja sin cerrar del día", substring = true).assertExists()
+        compose.onNodeWithText("Ciérrala en Caja › Cerrar caja.").assertExists()
+        assertEquals(0, e.trabajos.flujo.value.size)
+        compose.onNodeWithText("Cerrar caja").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Caja sin cerrar").assertDoesNotExist()
+        compose.onNodeWithText("Cuenta lo que hay en la caja").assertExists()
+    }
+
+    @Test
+    fun `con la caja de otra jornada el camarero ve el diálogo solo con Entendido`() {
+        runBlocking { e.abrirCaja(Cents.of(150)); e.configurarCaja() }
+        e.reloj.ts += 86_400_000L
+        pantalla(comoCamarero())
+        compose.onNodeWithText("Abrir cajón").performClick()
+        compose.onNodeWithText("Dar cambio").performClick()
+        compose.onNodeWithText("Abrir").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Avisa al encargado para que la cierre en Caja › Cerrar caja.").assertExists()
+        compose.onNodeWithText("Cerrar caja").assertDoesNotExist()
+        compose.onNodeWithText("Entendido").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Caja sin cerrar").assertDoesNotExist()
+    }
 }

@@ -15,6 +15,8 @@ import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.impresion.impresoraDeCaja
+import es.laterraza.tpv.application.inventario.DescontarVenta
+import es.laterraza.tpv.application.inventario.lineasVendidas
 import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.cuenta.Actor
@@ -27,6 +29,7 @@ import es.laterraza.tpv.domain.personal.Permiso
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
+import java.time.LocalDate
 import javax.inject.Inject
 
 /** Serie de las facturas simplificadas (tickets). La crea `Inicializador`. */
@@ -52,13 +55,14 @@ class CobrarEnEfectivo @Inject constructor(
     private val quien: QuienOpera,
     private val permiso: ExigirPermiso,
     private val auditoria: AuditLog,
+    private val descontar: DescontarVenta,
 ) {
     /**
      * Cobra la cuenta entera en efectivo, en el turno abierto de hoy: sin caja abierta no se cobra
      * ([es.laterraza.tpv.domain.caja.ErrorCaja]). Número de ticket, venta (con su fila
-     * en la outbox, que escribe el repositorio al registrarla), cajón y ticket en la cola de impresión y cierre de la
-     * cuenta van en una sola transacción: si algo falla, no queda ni una venta
-     * sin cuenta cerrada ni un número gastado.
+     * en la outbox, que escribe el repositorio al registrarla), descuento de existencias, cajón y ticket en la cola de
+     * impresión y cierre de la cuenta van en una sola transacción: si algo falla, no queda ni una venta
+     * sin cuenta cerrada, ni un movimiento de stock, ni un número gastado.
      *
      * Un camarero con «Los camareros pueden cobrar» apagado necesita el [pin] del encargado: se comprueba
      * antes de la transacción (sin caja abierta no se gasta un intento) y el cobro deja en el Registro quién
@@ -75,7 +79,7 @@ class CobrarEnEfectivo @Inject constructor(
         val turno = exigir()
         val ts = reloj.ahora()
         val (cuenta, cobrada, venta) = cerrarConVenta(
-            cuentas, ventas, emisores, ids, actor, turno.id, cuentaId, version, ts,
+            cuentas, ventas, emisores, descontar, ids, actor, turno.id, turno.jornada, cuentaId, version, ts,
         ) { Pago.efectivo(it.total(), entregado) }
         // Primero el cajón y luego el ticket (la cola respeta el orden de inserción). Solo el cobro
         // abre el cajón: reintentos y reimpresiones no lo repiten. Si la caja dice que no tiene cajón, no se pide.
@@ -115,6 +119,7 @@ class CobrarConTarjetaManual @Inject constructor(
     private val quien: QuienOpera,
     private val permiso: ExigirPermiso,
     private val auditoria: AuditLog,
+    private val descontar: DescontarVenta,
 ) {
     /**
      * Cierra la cuenta entera con el pago [MetodoPago.TARJETA_MANUAL] en el turno abierto de hoy. La venta,
@@ -132,7 +137,7 @@ class CobrarConTarjetaManual @Inject constructor(
         val turno = exigir()
         val ts = reloj.ahora()
         val (cuenta, cobrada, venta) = cerrarConVenta(
-            cuentas, ventas, emisores, ids, actor, turno.id, cuentaId, version, ts,
+            cuentas, ventas, emisores, descontar, ids, actor, turno.id, turno.jornada, cuentaId, version, ts,
         ) { Pago(MetodoPago.TARJETA_MANUAL, it.total(), null, null) }
         // Solo el ticket: la tarjeta no abre el cajón.
         trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId)))
@@ -157,16 +162,18 @@ private data class CuentaCobrada(val cuenta: Cuenta, val cobrada: Cuenta, val ve
 
 /**
  * Lo común de los cobros de caja: lee la cuenta, comprueba la versión, aplica las reglas del cobro, gasta el
- * número de ticket y registra la venta (con el emisor vigente y el turno). Va dentro de la transacción del
- * llamador, que guarda la cuenta cobrada y encola lo que toque.
+ * número de ticket, registra la venta (con el emisor vigente y el turno) y descuenta sus existencias en la jornada
+ * del turno. Va dentro de la transacción del llamador, que guarda la cuenta cobrada y encola lo que toque.
  */
 private suspend fun cerrarConVenta(
     cuentas: OrderRepository,
     ventas: SaleRepository,
     emisores: EmisorRepository,
+    descontar: DescontarVenta,
     ids: IdGenerator,
     actor: Actor,
     turnoId: String,
+    jornada: LocalDate,
     cuentaId: String,
     version: Long,
     ts: Long,
@@ -183,5 +190,6 @@ private suspend fun cerrarConVenta(
     val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
         .copy(emisorId = emisores.vigente()?.id, turnoId = turnoId)
     ventas.registrar(venta)
+    descontar(venta, cuenta.lineasVendidas(), ts, jornada, actor.empleadoId)
     return CuentaCobrada(cuenta, cobrada, venta)
 }

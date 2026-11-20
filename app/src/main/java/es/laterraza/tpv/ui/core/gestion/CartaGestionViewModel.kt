@@ -14,11 +14,24 @@ import es.laterraza.tpv.domain.carta.enUso
 import es.laterraza.tpv.domain.carta.erroresNombreFormato
 import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.carta.precioEnEuros
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.Margen
+import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.costeEscandallo
+import es.laterraza.tpv.domain.inventario.leerCantidad
+import es.laterraza.tpv.domain.inventario.margen
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.VistaModeloBase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 enum class TipoBaja { PLATO, FAMILIA, FORMATO, PASE }
@@ -52,6 +65,12 @@ data class VistaCartaGestion(
     val verFormatos: Boolean = false,
     val verPases: Boolean = false,
     val edicionAviso: EdicionAviso? = null,
+    /** Los escandallos guardados, por formato. */
+    val escandallos: Map<String, List<LineaEscandallo>> = emptyMap(),
+    /** Los productos de stock, activos y de baja: dan el nombre, la unidad y el coste de cada ingrediente. */
+    val stock: List<ProductoStock> = emptyList(),
+    /** El escandallo que se está editando, encima de la ficha del plato. */
+    val edicionEscandallo: EdicionEscandallo? = null,
 ) {
     /**
      * El plato de la ficha se muestra con todos sus formatos dados de baja: al guardarlo se
@@ -59,7 +78,80 @@ data class VistaCartaGestion(
      */
     val reactivaFormatos: Boolean
         get() = borrador?.id?.let { id -> carta?.platos?.firstOrNull { it.producto.id == id }?.formatosDeBaja } == true
+
+    private fun costeStock(id: String): Cents? = stock.firstOrNull { it.id == id }?.coste
+
+    /**
+     * El escandallo se ofrece en los formatos ya guardados de un plato activo, y solo si el formato está activo: la
+     * carta de Gestión trae los formatos de baja solo cuando lo están todos (`formatosDeBaja`).
+     */
+    fun admiteEscandallo(formatoId: String?): Boolean {
+        if (formatoId == null) return false
+        val plato = borrador?.id?.let { id -> carta?.platos?.firstOrNull { it.producto.id == id } } ?: return false
+        return plato.activo && !plato.formatosDeBaja && plato.producto.formatos.any { it.id == formatoId }
+    }
+
+    /** Coste calculado con el escandallo guardado y el coste actual del stock; null si el formato no tiene. */
+    fun costeCalculado(formatoId: String): Cents? = costeEscandallo(escandallos[formatoId].orEmpty(), ::costeStock)
+
+    /**
+     * Margen del formato de la ficha: con el coste calculado si tiene escandallo y, si no, con el manual. Null si no
+     * se sabe el coste o el precio no se lee.
+     */
+    fun margenDe(f: BorradorFormato): Margen? {
+        val coste = f.id?.let(::costeCalculado) ?: f.coste.trim().takeIf { it.isNotEmpty() }?.let(::precioEnEuros)
+        return margenCon(f.precio, coste)
+    }
+
+    private fun margenCon(precio: String, coste: Cents?): Margen? {
+        val b = borrador ?: return null
+        return precioEnEuros(precio.trim())?.let { margen(it, VatRate(b.iva), coste) }
+    }
+
+    /** Lo que ofrece «Añadir ingrediente»: los productos de stock activos que no están ya en el escandallo. */
+    val opcionesIngrediente: List<ProductoStock>
+        get() {
+            val puestos = edicionEscandallo?.filas.orEmpty().map { it.productoStockId }.toSet()
+            return stock.filter { it.activo && it.id !in puestos }.sortedBy { it.nombre.lowercase() }
+        }
+
+    /** Lo que se está editando, con las filas cuya cantidad se lee. */
+    private val lineasEdicion: List<LineaEscandallo>
+        get() = edicionEscandallo?.filas.orEmpty().mapNotNull { fila ->
+            val unidad = stock.firstOrNull { it.id == fila.productoStockId }?.unidad ?: return@mapNotNull null
+            leerCantidad(fila.cantidad.trim(), unidad)?.let { LineaEscandallo(fila.productoStockId, it) }
+        }
+
+    /** Coste calculado del escandallo en edición, antes de guardar; las cantidades que no se leen no cuentan. */
+    val costeEdicion: Cents? get() = costeEscandallo(lineasEdicion, ::costeStock)
+
+    /** Margen del formato con el escandallo en edición y el precio que tiene la ficha. */
+    val margenEdicion: Margen?
+        get() {
+            val d = edicionEscandallo ?: return null
+            val f = borrador?.formatos?.firstOrNull { it.id == d.formatoId } ?: return null
+            return margenCon(f.precio, costeEdicion)
+        }
 }
+
+/** Una fila del escandallo en edición: el producto de stock y la cantidad tal como se escribe, sin la unidad. */
+data class FilaEscandallo(val productoStockId: String, val cantidad: String)
+
+/** El escandallo de un formato mientras se edita. Los errores van con el id del producto de stock como campo. */
+data class EdicionEscandallo(
+    val formatoId: String,
+    /** «Plato · Formato». */
+    val titulo: String,
+    val filas: List<FilaEscandallo>,
+    val errores: List<ErrorCampo> = emptyList(),
+    val guardando: Boolean = false,
+)
+
+/** «Coste: 0,24 € (calculado)». */
+fun textoCosteCalculado(coste: Cents): String = "Coste: ${coste.format()} (calculado)"
+
+/** «Margen: 1,26 € · 84 %». */
+fun textoMargen(m: Margen): String = "Margen: ${m.importe.format()} · ${m.porcentaje} %"
 
 const val TEXTO_FORMATO_RECHAZADO = "Este formato no se puede guardar: quítalo y añádelo de nuevo"
 
@@ -90,11 +182,18 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     /** Los agotados vigentes desde que se abre la pantalla; los que caducan a las 6:00 se filtran por hora. */
     private val agotados = casos.agotados.observarVigentes(casos.reloj.ahora())
 
-    val estado: StateFlow<VistaCartaGestion> = combine(casos.gestionCarta.observar(), local, agotados) { carta, l, ag ->
+    /** Los productos de stock sin sus existencias: así una venta, que solo apunta movimientos, no reemite. */
+    private val stock = casos.consultarStock.observar().map { l -> l.map { it.producto } }.distinctUntilChanged()
+
+    val estado: StateFlow<VistaCartaGestion> = combine(
+        casos.gestionCarta.observar(), local, agotados, casos.consultarEscandallos.observar(), stock,
+    ) { carta, l, ag, escandallos, productosStock ->
         l.copy(
             carta = carta,
             agotados = ag.filter { it.vigente(casos.reloj.ahora()) }.map { it.productoId }.toSet(),
             familiaId = l.familiaId ?: carta.familias.minByOrNull { it.familia.orden }?.familia?.id,
+            escandallos = escandallos,
+            stock = productosStock,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCartaGestion())
 
@@ -181,7 +280,9 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     fun cerrarDialogo() = fijar { it.copy(dialogo = null) }
 
-    fun cerrarFicha() = fijar { it.copy(borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null) }
+    fun cerrarFicha() = fijar {
+        it.copy(borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null, edicionEscandallo = null)
+    }
 
     fun pedirCerrarFicha() {
         val v = local.value
@@ -196,7 +297,10 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     }
 
     fun descartar() = fijar {
-        it.copy(borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null, edicionNombre = null)
+        it.copy(
+            borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null, edicionNombre = null,
+            edicionEscandallo = null,
+        )
     }
 
     fun cambiarBorrador(b: BorradorPlato) = fijar { it.copy(borrador = b, avisos = b.avisos()) }
@@ -211,6 +315,78 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             fijar { it.copy(errores = e.errores.map(::paraLaPantalla)) }
         } catch (e: ErrorCuenta.EnUso) {
             noSePuede(e)
+        }
+    }
+
+    // --- Escandallo del formato ---
+
+    /** Abre el escandallo de un formato de la ficha con lo que tiene guardado; solo si lo admite (`admiteEscandallo`). */
+    fun abrirEscandallo(formatoId: String) {
+        val v = estado.value
+        if (!v.admiteEscandallo(formatoId)) return
+        val b = v.borrador ?: return
+        val f = b.formatos.firstOrNull { it.id == formatoId } ?: return
+        val nombreFormato = v.carta?.nombresFormato?.firstOrNull { it.id == f.nombreId }?.nombre.orEmpty()
+        val filas = v.escandallos[formatoId].orEmpty().map { l ->
+            val unidad = v.stock.firstOrNull { it.id == l.productoStockId }?.unidad
+            FilaEscandallo(l.productoStockId, unidad?.let { textoEditable(l.cantidad, it) } ?: l.cantidad.value.toString())
+        }
+        fijar { it.copy(edicionEscandallo = EdicionEscandallo(formatoId, "${b.nombre.trim()} · $nombreFormato", filas)) }
+    }
+
+    fun cerrarEscandallo() = fijar { it.copy(edicionEscandallo = null) }
+
+    private fun cambiarFilas(cambio: (List<FilaEscandallo>) -> List<FilaEscandallo>) = fijar { v ->
+        v.copy(edicionEscandallo = v.edicionEscandallo?.let { d -> d.copy(filas = cambio(d.filas), errores = emptyList()) })
+    }
+
+    /** Añade una fila vacía; solo con un producto de los que ofrece `opcionesIngrediente`. */
+    fun anadirIngrediente(productoStockId: String) {
+        if (estado.value.opcionesIngrediente.none { it.id == productoStockId }) return
+        cambiarFilas { it + FilaEscandallo(productoStockId, "") }
+    }
+
+    fun quitarIngrediente(productoStockId: String) = cambiarFilas { filas -> filas.filter { it.productoStockId != productoStockId } }
+
+    fun cambiarCantidadIngrediente(productoStockId: String, texto: String) = cambiarFilas { filas ->
+        filas.map { if (it.productoStockId == productoStockId) it.copy(cantidad = texto) else it }
+    }
+
+    /**
+     * Guarda el escandallo entero. Las cantidades se leen aquí con [leerCantidad] («Cantidad no válida» en su fila);
+     * el resto de reglas, y el permiso, los pone `GuardarEscandallo`, y sus errores vuelven a la fila de su producto.
+     * Sin filas, quita el escandallo y vuelve el coste manual. Mientras guarda, otro toque no hace nada.
+     */
+    fun guardarEscandallo() {
+        val d = local.value.edicionEscandallo ?: return
+        if (d.guardando) return
+        val unidades = estado.value.stock.associate { it.id to it.unidad }
+        val errores = mutableListOf<ErrorCampo>()
+        val lineas = d.filas.mapNotNull { fila ->
+            val cantidad = unidades[fila.productoStockId]?.let { leerCantidad(fila.cantidad.trim(), it) }
+            if (cantidad == null) errores += ErrorCampo(fila.productoStockId, MENSAJE_CANTIDAD)
+            cantidad?.let { LineaEscandallo(fila.productoStockId, it) }
+        }
+        if (errores.isNotEmpty()) {
+            fijar { it.copy(edicionEscandallo = d.copy(errores = errores)) }
+            return
+        }
+        fijar { it.copy(edicionEscandallo = d.copy(errores = emptyList(), guardando = true)) }
+        fun fallo(e: List<ErrorCampo>) = fijar { it.copy(edicionEscandallo = it.edicionEscandallo?.copy(errores = e, guardando = false)) }
+        lanzar {
+            try {
+                casos.guardarEscandallo(d.formatoId, lineas)
+                fijar { it.copy(edicionEscandallo = null) }
+                avisar("Escandallo guardado")
+            } catch (e: ErrorCuenta.DatosNoValidos) {
+                fallo(e.errores)
+            } catch (e: ErrorCuenta) {
+                fallo(listOf(ErrorCampo(CAMPO_GENERAL, e.message ?: MENSAJE_FALLO_INESPERADO)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fallo(listOf(ErrorCampo(CAMPO_GENERAL, MENSAJE_FALLO_INESPERADO)))
+            }
         }
     }
 

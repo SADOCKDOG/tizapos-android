@@ -317,7 +317,10 @@ fun DialogoAnular(
     )
 }
 
-/** Invitar pide el PIN del encargado, salvo que quien invita ya sea encargado ([pidePin] falso: se entrega `pin = null`). */
+/**
+ * Invitar pide el PIN del encargado, salvo que quien invita ya sea encargado ([pidePin] falso: se entrega `pin = null`).
+ * Sin motivo no se invita: el botón se activa al escribirlo.
+ */
 @Composable
 fun DialogoInvitar(
     linea: LineaCuenta,
@@ -349,7 +352,7 @@ fun DialogoInvitar(
         confirmButton = {
             TextButton(
                 onClick = { alInvitar(motivo, if (pidePin) pin else null) },
-                enabled = !pidePin || pin.length >= ReglasPin.MINIMO,
+                enabled = motivo.isNotBlank() && (!pidePin || pin.length >= ReglasPin.MINIMO),
             ) { Text("Invitar") }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },

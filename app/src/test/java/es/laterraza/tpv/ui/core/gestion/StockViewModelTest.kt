@@ -12,6 +12,11 @@ import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.ReglaMain
 import java.time.LocalDateTime
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.Venta
+import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -50,7 +55,7 @@ class StockViewModelTest {
 
     private fun StockViewModel.nombres() = estado.value.visibles.map { it.producto.nombre }
 
-    private fun movimientos(id: String) = runBlocking { e.stock.movimientos(id) }
+    private fun movimientos(id: String) = e.stock.guardadosDe(id)
 
     // --- Lista ---
 
@@ -308,7 +313,8 @@ class StockViewModelTest {
         val vm = abierto()
         vm.verFicha(vieja)
         vm.recuperar()
-        assertEquals("Ya hay un producto activo llamado “harina”: cámbiale el nombre a uno de los dos antes de recuperarlo", vm.mensaje.value)
+        assertEquals("Ya hay un producto activo llamado “harina”: cámbiale el nombre a uno de los dos antes de recuperarlo", vm.estado.value.errorFicha)
+        assertNull(vm.mensaje.value)
         assertFalse(vm.estado.value.ficha!!.fila.producto.activo)
     }
 
@@ -445,7 +451,7 @@ class StockViewModelTest {
     }
 
     @Test
-    fun `un fallo inesperado sin diálogo abierto sale solo en el aviso general`() {
+    fun `un fallo inesperado con el diálogo ya cerrado sale en la ficha, que taparía el aviso general`() {
         val id = producto("Harina", inicial = 1_000)
         val falla = StockQueFalla(e.stock)
         val vm = abierto(casosGestion(e, stock = falla))
@@ -457,6 +463,25 @@ class StockViewModelTest {
         falla.puerta.complete(Unit)
 
         assertNull(vm.estado.value.entrada)
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.estado.value.errorFicha)
+        assertNull(vm.mensaje.value)
+        assertEquals(1, movimientos(id).size)
+    }
+
+    @Test
+    fun `un fallo inesperado sin diálogo ni ficha abiertos sale solo en el aviso general`() {
+        val id = producto("Harina", inicial = 1_000)
+        val falla = StockQueFalla(e.stock)
+        val vm = abierto(casosGestion(e, stock = falla))
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "1"))
+        vm.guardarEntrada()
+        vm.cerrarFicha()
+        falla.puerta.complete(Unit)
+
+        assertNull(vm.estado.value.ficha)
+        assertNull(vm.estado.value.errorFicha)
         assertEquals(MENSAJE_FALLO_INESPERADO, vm.mensaje.value)
         assertEquals(1, movimientos(id).size)
     }
@@ -569,4 +594,157 @@ class StockViewModelTest {
         assertFalse(d.guardando)
         assertEquals(1, movimientos(id).size)
     }
+
+    // --- Escandallos y libro paginado ---
+
+    private fun movimiento(
+        id: String,
+        productoId: String,
+        ts: Long,
+        cantidad: Long = -100,
+        tipo: TipoMovimientoStock = TipoMovimientoStock.CORRECCION,
+        ventaId: String? = null,
+    ) = runBlocking {
+        e.stock.insertarMovimiento(
+            MovimientoStock(
+                id, productoId, ts, LocalDate.of(2026, 11, 12), tipo, Milesimas(cantidad), costeUnitario = null,
+                motivo = if (tipo == TipoMovimientoStock.CORRECCION) MotivoCorreccionStock.ERROR else null,
+                nota = null, porId = "emp-encargado", ventaId = ventaId,
+            ),
+        )
+    }
+
+    private fun venta(id: String, numero: Long) {
+        e.ventas.ventas[id] = Venta(
+            id, "T", numero, "cuenta-x", e.reloj.ts, "emp-encargado", "disp-1", emptyList(),
+            Pago(MetodoPago.EFECTIVO, Cents.ZERO, null, null),
+        )
+    }
+
+    @Test
+    fun `el libro carga 50 movimientos y Ver más trae los siguientes hasta que no quedan`() {
+        e.reloj.ts = ts("2026-11-12T08:00")
+        val id = producto("Harina", inicial = 1_000)
+        (1..119).forEach { movimiento("m-%03d".format(it), id, ts("2026-11-12T08:00") + it * 60_000L) }
+        val vm = abierto()
+        vm.verFicha(id)
+        assertEquals(50, vm.estado.value.ficha!!.libro.size)
+        assertTrue(vm.estado.value.ficha!!.hayMas)
+
+        vm.verMas()
+        assertEquals(100, vm.estado.value.ficha!!.libro.size)
+        assertTrue(vm.estado.value.ficha!!.hayMas)
+
+        vm.verMas()
+        val libro = vm.estado.value.ficha!!.libro
+        assertEquals(120, libro.size)
+        assertFalse(vm.estado.value.ficha!!.hayMas)
+        assertEquals(120, libro.map { it.fecha }.distinct().size)
+        assertEquals("Existencia inicial", libro.last().tipo)
+    }
+
+    @Test
+    fun `con justo 50 movimientos Ver más no trae nada y desaparece`() {
+        e.reloj.ts = ts("2026-11-12T08:00")
+        val id = producto("Harina", inicial = 1_000)
+        (1..49).forEach { movimiento("m-%03d".format(it), id, ts("2026-11-12T08:00") + it * 60_000L) }
+        val vm = abierto()
+        vm.verFicha(id)
+        assertTrue(vm.estado.value.ficha!!.hayMas)
+        vm.verMas()
+        assertEquals(50, vm.estado.value.ficha!!.libro.size)
+        assertFalse(vm.estado.value.ficha!!.hayMas)
+    }
+
+    @Test
+    fun `tras Ver más, un movimiento nuevo sale arriba sin perder lo cargado`() {
+        e.reloj.ts = ts("2026-11-12T08:00")
+        val id = producto("Harina", inicial = 1_000)
+        (1..119).forEach { movimiento("m-%03d".format(it), id, ts("2026-11-12T08:00") + it * 60_000L) }
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.verMas()
+        e.reloj.ts = ts("2026-11-13T09:00")
+        runBlocking { e.comoEncargado { casos.entradaDeMercancia(id, Milesimas(1_000), Cents(120), null) } }
+        val f = vm.estado.value.ficha!!
+        assertEquals("Entrada", f.libro.first().tipo)
+        assertEquals(100, f.libro.size)
+        assertTrue(f.hayMas)
+        vm.verMas()
+        assertEquals(121, vm.estado.value.ficha!!.libro.size)
+        assertEquals(121, vm.estado.value.ficha!!.libro.map { it.fecha }.distinct().size)
+    }
+
+    @Test
+    fun `un movimiento de venta se lee con su ticket`() {
+        e.reloj.ts = ts("2026-11-12T08:00")
+        val id = producto("Cerveza barril", unidad = UnidadStock.L, inicial = 10_000)
+        venta("venta-1", 123)
+        movimiento("m-1", id, ts("2026-11-12T21:00"), -400, TipoMovimientoStock.VENTA, ventaId = "venta-1")
+        movimiento("m-2", id, ts("2026-11-12T22:00"), -200, TipoMovimientoStock.VENTA, ventaId = "venta-que-no-esta")
+        val vm = abierto()
+        vm.verFicha(id)
+        val libro = vm.estado.value.ficha!!.libro
+        assertEquals("Venta · -0,2 L", libro[0].titulo)
+        assertEquals("Venta · T-000123 · -0,4 L", libro[1].titulo)
+        assertEquals("12/11/2026 21:00", libro[1].fecha)
+        assertEquals("Existencia inicial · +10 L · 1,20 €/L", libro[2].titulo)
+    }
+
+    @Test
+    fun `la ficha dice en qué platos y formatos se usa`() {
+        val id = producto("Cerveza barril", unidad = UnidadStock.L)
+        val otro = producto("Limón", unidad = UnidadStock.UD, inicial = 1_000)
+        runBlocking {
+            e.escandallos.guardar("fmt-secreto-racion", listOf(LineaEscandallo(id, Milesimas(100))))
+            e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo(id, Milesimas(200))))
+        }
+        val vm = abierto()
+        vm.verFicha(id)
+        assertEquals(listOf("Caña · Caña", "Secreto ibérico · Ración"), vm.estado.value.ficha!!.usadoEn)
+        vm.verFicha(otro)
+        assertTrue(vm.estado.value.ficha!!.usadoEn.isEmpty())
+    }
+
+    @Test
+    fun `un producto en uso no se da de baja y sale el mensaje del caso de uso`() {
+        val id = producto("Cerveza barril", unidad = UnidadStock.L)
+        runBlocking { e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo(id, Milesimas(200)))) }
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirBaja()
+        vm.darDeBaja()
+        // En la ficha, no en el aviso general, que la ficha taparía.
+        assertEquals("Quítalo antes de: Caña · Caña", vm.estado.value.errorFicha)
+        assertNull(vm.mensaje.value)
+        assertTrue(runBlocking { e.stock.producto(id)!!.activo })
+        assertTrue(vm.estado.value.ficha!!.fila.producto.activo)
+    }
+
+    @Test
+    fun `el error de la ficha se queda hasta otra acción o hasta cerrarla`() {
+        val id = producto("Cerveza barril", unidad = UnidadStock.L)
+        runBlocking { e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo(id, Milesimas(200)))) }
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirBaja()
+        vm.darDeBaja()
+        assertEquals("Quítalo antes de: Caña · Caña", vm.estado.value.errorFicha)
+        // Un movimiento que refresca la ficha no lo borra.
+        runBlocking { e.comoEncargado { casos.corregirStock(id, Milesimas(1_000), MotivoCorreccionStock.ERROR, "") } }
+        assertEquals("Quítalo antes de: Caña · Caña", vm.estado.value.errorFicha)
+
+        vm.pedirEntrada()
+        assertNull(vm.estado.value.errorFicha)
+        vm.cerrarEntrada()
+
+        vm.pedirBaja()
+        vm.darDeBaja()
+        assertEquals("Quítalo antes de: Caña · Caña", vm.estado.value.errorFicha)
+        vm.cerrarFicha()
+        assertNull(vm.estado.value.errorFicha)
+        vm.verFicha(id)
+        assertNull(vm.estado.value.errorFicha)
+    }
 }
+

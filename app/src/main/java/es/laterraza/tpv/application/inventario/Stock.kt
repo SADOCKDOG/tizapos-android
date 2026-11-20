@@ -2,6 +2,7 @@ package es.laterraza.tpv.application.inventario
 
 import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
@@ -49,8 +50,12 @@ interface StockRepository {
 
     suspend fun insertarMovimiento(m: MovimientoStock)
 
-    /** El libro de un producto, del más reciente al más antiguo. */
-    suspend fun movimientos(productoId: String): List<MovimientoStock>
+    /**
+     * Una página del libro (la ficha enseña 50 y «Ver más»): los [limite] movimientos más recientes que van detrás de
+     * [antesDe], el último de la página anterior (null en la primera). El orden es por `ts` y, con la misma hora, por
+     * `id`, los dos de mayor a menor: así ninguno se repite ni se pierde entre páginas.
+     */
+    suspend fun movimientos(productoId: String, limite: Int, antesDe: MovimientoStock?): List<MovimientoStock>
 
     /** La suma, con signo, del libro del producto; 0 si no tiene movimientos. */
     suspend fun existencias(productoId: String): Milesimas
@@ -217,10 +222,15 @@ class CambiarProductoStock @Inject constructor(
     }
 }
 
-/** Baja lógica: nada se borra y el libro se conserva, pero ya no admite movimientos. */
+/**
+ * Baja lógica: nada se borra y el libro se conserva, pero ya no admite movimientos. Un producto que está en algún
+ * escandallo no se da de baja: hay que quitarlo antes de esos formatos (spec §5).
+ */
 class BajaProductoStock @Inject constructor(
     private val tx: Transaccion,
     private val stock: StockRepository,
+    private val escandallos: EscandallosRepository,
+    private val carta: GestionCartaRepository,
     private val sesion: SesionEncargado,
     private val auditoria: AuditLog,
     private val reloj: Clock,
@@ -229,6 +239,8 @@ class BajaProductoStock @Inject constructor(
     suspend operator fun invoke(id: String): Unit = tx.ejecutar {
         val p = stock.paraGestion(sesion, id)
         if (!p.activo) return@ejecutar
+        val usadoEn = nombresDeFormatos(escandallos.formatosQueUsan(id), carta)
+        if (usadoEn.isNotEmpty()) throw ErrorCuenta.TransicionInvalida("Quítalo antes de: ${usadoEn.joinToString(", ")}")
         stock.actualizar(p.copy(activo = false))
         auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), TipoEvento.STOCK_BAJA, TipoEntidad.PRODUCTO_STOCK, id, emptyMap()))
     }
@@ -334,10 +346,21 @@ class CorregirStock @Inject constructor(
     }
 }
 
-/** La lista con existencias y el libro de un producto, para la pantalla. Solo lee. */
-class ConsultarStock @Inject constructor(private val stock: StockRepository) {
+/** La lista con existencias, el libro de un producto y dónde se usa, para la pantalla. Solo lee. */
+class ConsultarStock @Inject constructor(
+    private val stock: StockRepository,
+    private val escandallos: EscandallosRepository,
+    private val carta: GestionCartaRepository,
+) {
     fun observar(): Flow<List<ProductoConExistencias>> = stock.observar()
 
-    /** Del más reciente al más antiguo. */
-    suspend fun libro(productoId: String): List<MovimientoStock> = stock.movimientos(productoId)
+    /**
+     * Una página del libro, del más reciente al más antiguo: los [limite] movimientos que van detrás de [antesDe], el
+     * último de la página anterior (null en la primera). «Ver más» pide la siguiente con el último que tiene.
+     */
+    suspend fun libro(productoId: String, limite: Int = 50, antesDe: MovimientoStock? = null): List<MovimientoStock> =
+        stock.movimientos(productoId, limite, antesDe)
+
+    /** «Plato · Formato» de los formatos cuyo escandallo lleva el producto, con los nombres de ahora. */
+    suspend fun usadoEn(productoId: String): List<String> = nombresDeFormatos(escandallos.formatosQueUsan(productoId), carta)
 }

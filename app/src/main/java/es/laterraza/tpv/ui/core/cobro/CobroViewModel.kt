@@ -90,6 +90,15 @@ class CobroViewModel(
         _errorPin.value = null
     }
 
+    private val _cajaDeOtraJornada = MutableStateFlow<String?>(null)
+
+    /** El aviso de una caja de otra jornada sin cerrar: va en un diálogo que se queda hasta cerrarlo. */
+    val cajaDeOtraJornada: StateFlow<String?> = _cajaDeOtraJornada.asStateFlow()
+
+    fun descartarCajaDeOtraJornada() {
+        _cajaDeOtraJornada.value = null
+    }
+
     private val cuenta = cuentaId.flatMapLatest { id ->
         if (id == null) flowOf(null to false) else cuentas.observarCuenta(id).map { it to true }
     }
@@ -103,6 +112,7 @@ class CobroViewModel(
         if (cuentaId.value == id) return
         texto.value = ""
         descartarPin()
+        descartarCajaDeOtraJornada()
         formaPendiente = FormaCobro.EFECTIVO
         cuentaId.value = id
     }
@@ -184,6 +194,8 @@ class CobroViewModel(
                 if (!e.esDelPin()) throw e
                 _errorPin.value = e.message
                 _pidePin.value = true
+            } catch (e: ErrorCaja.CajaDeOtraJornada) {
+                _cajaDeOtraJornada.value = e.message
             } catch (e: ErrorCaja.CajaCerrada) {
                 if (!puedePedirCaja) throw e
                 pideCaja.value = true

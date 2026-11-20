@@ -19,7 +19,7 @@ reordenaron en consecuencia.
 | **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | ✅ **Hecha** |
 | **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | ✅ **Hecha** ([5 entregas](#estado-de-la-fase-3)) |
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
-| **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | 🔶 **En curso**: entrega 1 en su rama, con las pruebas en el bar pendientes ([estado](#estado-de-la-fase-5)) |
+| **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | 🔶 **En curso**: entrega 1 hecha (PR #28); entrega 2 en su rama, con las pruebas en el bar pendientes ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | En parte bloqueada |
 | **7. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | Bloqueada |
@@ -208,20 +208,30 @@ Inventario. Se hace en **cuatro entregas**, cada una con su especificación y su
 
 La fase **no está hecha**.
 
-- [ ] **Entrega 1, productos de stock** (**en curso**, rama `feat/inventario-productos`, sin fusionar).
+- [x] **Entrega 1, productos de stock** (base `version = 13`; fusionada en PR #28, release en la tablet
+      real el 2026-11-15).
       Plan: [2026-11-12-fase5-inventario-1-productos](superpowers/plans/2026-11-12-fase5-inventario-1-productos.md).
       Especificación: [2026-11-12-fase5-inventario-1-productos-design](superpowers/specs/2026-11-12-fase5-inventario-1-productos-design.md).
       Gestión › Stock (solo el encargado): productos con unidad ud, kg o L, cantidades en
       milésimas, existencias como suma de un libro que solo admite inserciones (existencia
       inicial, entrada de mercancía y corrección), coste de la última entrada, mínimo con la
       marca «Bajo mínimos», baja y recuperar, todo en el Registro. Las ventas **no** descuentan
-      existencias todavía. Hecho el código y la documentación; **pendientes las pruebas en el
-      bar** y la revisión final.
-- [ ] Entrega 2, escandallos. [ ] Entrega 3, mermas y recuentos. [ ] Entrega 4, avisos y agotado.
+      existencias en esta entrega: las descuenta la entrega 2.
+- [ ] **Entrega 2, escandallos** (**en curso**, rama `feat/escandallos`, sin fusionar; base `version = 14`).
+      Plan: [2026-11-15-fase5-inventario-2-escandallos](superpowers/plans/2026-11-15-fase5-inventario-2-escandallos.md).
+      Especificación: [2026-11-15-fase5-inventario-2-escandallos-design](superpowers/specs/2026-11-15-fase5-inventario-2-escandallos-design.md).
+      Escandallo por formato en Gestión › Carta (solo el encargado, con el antes y el después en el
+      Registro), coste calculado con el coste actual del stock y margen sobre el precio sin IVA, y
+      **las ventas descuentan existencias al cobrar** (efectivo, tarjeta manual y a cuenta; con las
+      invitaciones; sin lo anulado ni el saldar un fiado; sin bloquear nunca la venta). Gestión ›
+      Stock enseña «Se usa en» y el libro con «Ver más», y no deja dar de baja un producto en uso.
+      Hecho el código y la documentación; **pendientes las pruebas en el bar** (con la caja de
+      pruebas: imprimen tickets y abren el cajón) y la revisión final.
+- [ ] Entrega 3, mermas y recuentos. [ ] Entrega 4, avisos y agotado.
 
-**Qué hay instalado.** La tablet real tiene la **fase 4 completa** (esquema 12). Nada de la
-fase 5 está instalado en ella: al instalar encima, la base pasa de la versión 12 a la 13 con una
-migración que no borra nada.
+**Qué hay instalado.** La tablet real tiene la **entrega 1 de la fase 5** (esquema 13). La entrega 2
+no está instalada: al instalar encima, la base pasa de la versión 13 a la 14 con una migración que no
+borra nada.
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
@@ -233,7 +243,7 @@ demás:
 |---|---|
 | **2. Impresión** y **3. Comanderas** | El agotado lo podrá marcar cocina desde su propio dispositivo con el mismo caso de uso, `MarcarAgotado`. Los empleados con nombre sustituirán al «camarero genérico» y al PIN único: el actor será cada empleado. La comanda puede avisar si un plato se agota con líneas pendientes |
 | **4. Caja y empleados** | El aviso de reloj de Gestión y `ultimaVentaTs` sirven también para el cierre |
-| **5. Inventario** | Los alérgenos en la tarjeta del producto quedan aplazados por decisión del usuario. El agotado automático por existencias usará `sold_out` con otro `marked_by` (el sistema). El coste del formato ya se puede editar a mano en Gestión; el escandallo lo calculará y la ficha lo enseñará como calculado |
+| **5. Inventario** | Los alérgenos en la tarjeta del producto quedan aplazados por decisión del usuario. El agotado automático por existencias usará `sold_out` con otro `marked_by` (el sistema). El coste del formato se puede editar a mano en Gestión; con escandallo (entrega 2) lo calcula el sistema y la ficha lo enseña como calculado |
 | **Windows (proyecto aparte)** | `domain/` y `application/` de esta funcionalidad no dependen de Android, salvo el almacén del PIN, que tendrá su propia implementación |
 
 ## Decisiones abiertas

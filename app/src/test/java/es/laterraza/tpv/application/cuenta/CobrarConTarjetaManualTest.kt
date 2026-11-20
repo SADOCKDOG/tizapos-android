@@ -105,7 +105,7 @@ class CobrarConTarjetaManualTest {
         val falla = object : AuditLog by e.auditoria {
             override suspend fun registrar(evento: EventoAuditoria) = error("Se ha caído la luz")
         }
-        val caso = CobrarConTarjetaManual(e.tx, e.cuentas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, falla)
+        val caso = CobrarConTarjetaManual(e.tx, e.cuentas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, falla, e.descontarVenta)
         val antes = e.trabajos.flujo.value
         val resultado = runCatching { caso(c.id, c.version) }
         assertTrue(resultado.isFailure)
