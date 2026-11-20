@@ -50,6 +50,7 @@ import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
 import es.laterraza.tpv.application.inventario.CatalogoConCostes
 import es.laterraza.tpv.application.inventario.DescontarVenta
 import es.laterraza.tpv.application.inventario.EscandallosRepository
+import es.laterraza.tpv.application.inventario.MermaDeAnulacion
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
@@ -1050,9 +1051,10 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val consultarTramos = ConsultarTramos(tramos)
     val descargas = FakeDescargas()
     val exigirPermiso = ExigirPermiso(autorizar, ajustes)
-    val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, exigirPermiso)
+    val mermaDeAnulacion = MermaDeAnulacion(stock, escandallos, catalogo, ids)
+    val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, exigirPermiso, jornada, mermaDeAnulacion)
     val invitar = Invitar(editor, auditoria, reloj, ids, quien, exigirPermiso)
-    val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, quien, exigirPermiso)
+    val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, quien, exigirPermiso, jornada, mermaDeAnulacion)
     val emisores = FakeEmisores()
     val exigirTurno = ExigirTurno(turnos, ajustes, reloj, zona)
     val descontarVenta = DescontarVenta(stock, escandallos, ids)

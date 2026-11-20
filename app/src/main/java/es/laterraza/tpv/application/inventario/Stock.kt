@@ -16,12 +16,15 @@ import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.inventario.ErrorStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.erroresProducto
+import es.laterraza.tpv.domain.inventario.motivosMermaAMano
 import es.laterraza.tpv.domain.inventario.textoCantidad
+import es.laterraza.tpv.domain.inventario.valorMovimiento
 import es.laterraza.tpv.domain.money.Cents
 import java.time.LocalDate
 import javax.inject.Inject
@@ -75,14 +78,15 @@ interface StockRepository {
  * Casos de uso del stock (Gestión › Stock). Todos los que escriben exigen al encargado y hacen, en una sola
  * transacción, el cambio y su apunte en el Registro. Los datos que no cuadran se rechazan con
  * `ErrorCuenta.DatosNoValidos`, como en el resto de Gestión: cada `ErrorCampo` lleva el campo («nombre», «coste»,
- * «inicial», «minimo», «cantidad» o «nota») y el mensaje de `ErrorStock`. Lo que no es de un campo (un producto de
- * baja, un nombre que choca al recuperar) es `ErrorCuenta.TransicionInvalida`; un id que no existe,
- * `ErrorCuenta.NoEncontrado`.
+ * «inicial», «minimo», «cantidad», «motivo» o «nota») y el mensaje de `ErrorStock` (el de «motivo», el suyo). Lo
+ * que no es de un campo (un producto de baja, un nombre que choca al recuperar) es `ErrorCuenta.TransicionInvalida`;
+ * un id que no existe, `ErrorCuenta.NoEncontrado`.
  *
  * El Registro guarda el id del producto, no su nombre: la línea enseña el nombre de ahora. En los movimientos
  * guarda la cantidad en milésimas («cantidad»), la unidad («unidad», el nombre del enumerado), el coste en
- * céntimos («coste»), el motivo («motivo», el nombre del enumerado), la nota («nota») y el id del movimiento
- * («movimientoId»); lo que no lleva, no aparece.
+ * céntimos («coste»), el motivo («motivo» en las correcciones y «motivoMerma» en las mermas, el nombre del
+ * enumerado), la nota («nota»), el id del movimiento («movimientoId») y, en las mermas, su valor en céntimos
+ * («valor»); lo que no lleva, no aparece.
  */
 
 /** Lo que dice el aviso de permiso: «No tienes permiso para gestionar el stock». */
@@ -146,7 +150,10 @@ private fun datosDe(m: MovimientoStock, unidad: UnidadStock): Map<String, String
     put("unidad", unidad.name)
     m.costeUnitario?.let { put("coste", it.value.toString()) }
     m.motivo?.let { put("motivo", it.name) }
+    m.motivoMerma?.let { put("motivoMerma", it.name) }
     m.nota?.let { put("nota", it) }
+    // Lo que vale la merma con el coste guardado, en céntimos.
+    if (m.tipo == TipoMovimientoStock.MERMA) put("valor", valorMovimiento(m.cantidad, m.costeUnitario).value.toString())
 }
 
 /** «1,20 €/kg»: el coste por unidad. */
@@ -349,6 +356,46 @@ class CorregirStock @Inject constructor(
         )
         stock.insertarMovimiento(m)
         auditoria.registrar(nuevoEvento(ids, ts, actor, TipoEvento.STOCK_CORRECCION, TipoEntidad.PRODUCTO_STOCK, p.id, datosDe(m, p.unidad)))
+        m.id
+    }
+}
+
+/**
+ * Merma a mano (spec §3.2): resta [cantidad] (> 0) a las existencias con su motivo, de la lista fija (no
+ * «Anulación», que solo la apunta el sistema); «Otro» pide nota. Guarda el coste del producto del momento y no lo
+ * cambia. Devuelve el id del movimiento.
+ */
+class MermaDeStock @Inject constructor(
+    private val tx: Transaccion,
+    private val stock: StockRepository,
+    private val jornada: JornadaDeNegocio,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(productoId: String, cantidad: Milesimas, motivo: MotivoMermaStock, nota: String?): String = tx.ejecutar {
+        val p = stock.paraGestion(sesion, productoId)
+        p.exigirActivo()
+        val limpia = notaLimpia(nota)
+        lanzarSiHay(
+            buildList {
+                when {
+                    cantidad.value == 0L -> anadir(ErrorStock.CantidadCero)
+                    cantidad.value < 0 || conDecimalesEnUd(cantidad, p.unidad) -> anadir(ErrorStock.CantidadNoValida)
+                }
+                if (motivo !in motivosMermaAMano) add(ErrorCampo("motivo", "Ese motivo no se apunta a mano."))
+                if (motivo.pideNota && limpia == null) anadir(ErrorStock.NotaObligatoria)
+            },
+        )
+        val actor = sesion.actor()
+        val ts = reloj.ahora()
+        val m = MovimientoStock(
+            ids.nuevo(), p.id, ts, jornada.de(ts), TipoMovimientoStock.MERMA, Milesimas(-cantidad.value), p.coste,
+            motivo = null, nota = limpia, porId = actor.empleadoId, motivoMerma = motivo,
+        )
+        stock.insertarMovimiento(m)
+        auditoria.registrar(nuevoEvento(ids, ts, actor, TipoEvento.STOCK_MERMA, TipoEntidad.PRODUCTO_STOCK, p.id, datosDe(m, p.unidad)))
         m.id
     }
 }

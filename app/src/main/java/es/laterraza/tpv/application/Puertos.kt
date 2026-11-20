@@ -243,6 +243,9 @@ object TipoEvento {
     const val STOCK_ENTRADA = "STOCK_ENTRADA"
     const val STOCK_CORRECCION = "STOCK_CORRECCION"
 
+    /** Merma apuntada a mano; las automáticas, al anular, ya quedan en el evento de la anulación. */
+    const val STOCK_MERMA = "STOCK_MERMA"
+
     /** Escandallo de un formato guardado; lleva el id del formato y el antes y el después (`id=milésimas,…`). */
     const val ESCANDALLO_CAMBIADO = "RECIPE_UPDATED"
 }

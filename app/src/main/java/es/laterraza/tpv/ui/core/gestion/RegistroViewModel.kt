@@ -14,6 +14,7 @@ import es.laterraza.tpv.domain.caja.TipoMovimiento
 import es.laterraza.tpv.domain.caja.numeroZ
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.textoCantidad
@@ -126,6 +127,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.STOCK_RECUPERADO -> "Producto de stock recuperado"
     TipoEvento.STOCK_ENTRADA -> "Entrada de mercancía"
     TipoEvento.STOCK_CORRECCION -> "Corrección de existencias"
+    TipoEvento.STOCK_MERMA -> "Merma"
     TipoEvento.ESCANDALLO_CAMBIADO -> "Escandallo cambiado"
     else -> tipo
 }
@@ -353,8 +355,9 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             TipoEvento.STOCK_CAMBIADO, TipoEvento.STOCK_BAJA, TipoEvento.STOCK_RECUPERADO ->
                 sobre = nombresStock[ev.entidadId] ?: ev.entidadId
             // Los movimientos: el producto, el motivo y la nota; después, la cantidad con signo y el coste.
-            TipoEvento.STOCK_ALTA, TipoEvento.STOCK_ENTRADA, TipoEvento.STOCK_CORRECCION -> {
+            TipoEvento.STOCK_ALTA, TipoEvento.STOCK_ENTRADA, TipoEvento.STOCK_CORRECCION, TipoEvento.STOCK_MERMA -> {
                 val motivo = d["motivo"]?.let { m -> MotivoCorreccionStock.entries.firstOrNull { it.name == m }?.texto ?: m }
+                    ?: d["motivoMerma"]?.let { m -> MotivoMermaStock.entries.firstOrNull { it.name == m }?.texto ?: m }
                 sobre = listOfNotNull(nombresStock[ev.entidadId] ?: ev.entidadId, motivo, d["nota"]).joinToString(" · ")
                 despues = textoMovimientoStock(d)
             }

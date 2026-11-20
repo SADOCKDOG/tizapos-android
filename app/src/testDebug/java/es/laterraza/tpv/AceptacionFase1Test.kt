@@ -23,6 +23,8 @@ import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.data.repo.RoomAgotadosRepository
 import es.laterraza.tpv.application.inventario.DescontarVenta
+import es.laterraza.tpv.application.inventario.MermaDeAnulacion
+import es.laterraza.tpv.application.personal.JornadaDeNegocio
 import es.laterraza.tpv.data.repo.RoomEscandallosRepository
 import es.laterraza.tpv.data.repo.RoomStockRepository
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
@@ -127,7 +129,8 @@ class AceptacionFase1Test {
         val impresoras = RoomPrinterRepository(db)
         val ajustes = RoomAjustesRepository(db)
         val permiso = ExigirPermiso(autorizar, ajustes)
-        anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, permiso)
+        val merma = MermaDeAnulacion(RoomStockRepository(db), RoomEscandallosRepository(db), catalogo, ids)
+        anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, permiso, JornadaDeNegocio(ajustes, reloj, RelojDelSistema.ZONA_BAR), merma)
         runBlocking {
             impresoras.insertar(Impresora("imp-caja", "Caja", "192.168.1.50", columnas = 48, tieneCajon = true, creadaTs = reloj.ahora()))
             ajustes.guardar(Ajuste.IMPRESORA_CAJA, "imp-caja")
