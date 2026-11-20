@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.inventario.EstadoRecuento
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MovimientoStock
@@ -162,6 +164,50 @@ class RecuentoPantallaTest {
     }
 
     @Test
+    fun `con una cuenta abierta con algo enviado, las diferencias y la confirmación avisan`() {
+        val harina = producto("Harina", coste = 300, inicial = 1_000)
+        runBlocking {
+            var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+            c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+            e.enviar(c.id, c.version)
+        }
+        recuento()
+        compose.onNodeWithTag(etiquetaCampoRecuento(harina)).performClick()
+        compose.onNodeWithTag(etiquetaCampoRecuento(harina)).performTextInput("0,5")
+        compose.onNodeWithText("Ver diferencias").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(AVISO_UNA).assertExists()
+
+        compose.onNodeWithText("Confirmar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Se apuntarán 1 ajustes por -1,50 €.").assertExists()
+        compose.onAllNodesWithText(AVISO_UNA).assertCountEquals(2)
+    }
+
+    @Test
+    fun `sin cuentas abiertas con algo enviado no hay aviso`() {
+        val harina = producto("Harina", coste = 300, inicial = 1_000)
+        // Una cuenta abierta con lo pedido aún sin enviar no avisa.
+        runBlocking {
+            val c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+            e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        }
+        recuento()
+        compose.onNodeWithTag(etiquetaCampoRecuento(harina)).performClick()
+        compose.onNodeWithTag(etiquetaCampoRecuento(harina)).performTextInput("0,5")
+        compose.onNodeWithText("Ver diferencias").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Total: -1,50 €").assertExists()
+        compose.onNodeWithText("cuenta abierta", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("cuentas abiertas", substring = true).assertDoesNotExist()
+
+        compose.onNodeWithText("Confirmar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Se apuntarán 1 ajustes por -1,50 €.").assertExists()
+        compose.onNodeWithText("cuenta abierta", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `Descartar recuento pregunta y deja el recuento descartado`() {
         producto("Harina")
         recuento()
@@ -179,5 +225,10 @@ class RecuentoPantallaTest {
         compose.waitForIdle()
         assertEquals(EstadoRecuento.DESCARTADO, runBlocking { e.recuentos.recuento(id) }!!.estado)
         compose.onNodeWithText("Añadir producto").assertExists()
+    }
+
+    private companion object {
+        const val AVISO_UNA = "Hay 1 cuenta abierta con lo servido sin cobrar. Cóbrala o anúlala antes de confirmar: " +
+            "si no, el recuento restará dos veces lo servido."
     }
 }

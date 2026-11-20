@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
@@ -12,6 +13,7 @@ import es.laterraza.tpv.application.gestion.exigirEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.application.personal.JornadaDeNegocio
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.inventario.DiferenciaRecuento
 import es.laterraza.tpv.domain.inventario.ErrorStock
 import es.laterraza.tpv.domain.inventario.EstadoRecuento
@@ -70,8 +72,19 @@ interface RecuentosRepository {
  * diferencia distinta de 0) y «valor» (el total de la diferencia en céntimos, con signo).
  */
 
-/** Diferencias de un recuento, los productos activos sin contar y el valor total de la diferencia (con signo). */
-data class ResumenRecuento(val diferencias: List<DiferenciaRecuento>, val noContados: List<String>, val total: Cents)
+/**
+ * Diferencias de un recuento, los productos activos sin contar y el valor total de la diferencia (con signo).
+ *
+ * [cuentasAbiertas] son las cuentas abiertas con alguna línea viva ya enviada (no anulada ni pendiente). Las ventas
+ * restan del almacén al cobrar: lo servido y sin cobrar ya no está, pero el teórico aún lo cuenta. Si se confirma con
+ * ellas, el recuento lo resta y, al cobrarlas, la venta lo vuelve a restar. Solo se avisa; no se bloquea.
+ */
+data class ResumenRecuento(
+    val diferencias: List<DiferenciaRecuento>,
+    val noContados: List<String>,
+    val total: Cents,
+    val cuentasAbiertas: Int,
+)
 
 private const val QUE_RECUENTO = "hacer recuentos"
 
@@ -91,6 +104,7 @@ private fun Recuento.exigirAbierto() {
 private suspend fun resumenDe(
     recuentos: RecuentosRepository,
     stock: StockRepository,
+    cuentas: OrderRepository,
     recuentoId: String,
 ): Pair<ResumenRecuento, Map<String, ProductoStock>> {
     val activos = stock.todos().filter { it.activo }
@@ -101,7 +115,8 @@ private suspend fun resumenDe(
     val costes = ids.associateWith { porId.getValue(it).coste }
     val diferencias = diferencias(contadas, teoricos, costes, stock.ultimoMovimientoTs(ids))
     val noContados = activos.map { it.id }.filter { it !in ids }
-    return ResumenRecuento(diferencias, noContados, Cents(diferencias.sumOf { it.valor.value })) to porId
+    val abiertas = cuentas.abiertas().count { c -> c.lineasVivas.any { it.estado != EstadoLinea.PENDIENTE } }
+    return ResumenRecuento(diferencias, noContados, Cents(diferencias.sumOf { it.valor.value }), abiertas) to porId
 }
 
 /** Devuelve el recuento abierto o, si no hay, empieza uno (y solo entonces lo apunta en el Registro). */
@@ -184,11 +199,12 @@ class DescartarRecuento @Inject constructor(
 class DiferenciasRecuento @Inject constructor(
     private val recuentos: RecuentosRepository,
     private val stock: StockRepository,
+    private val cuentas: OrderRepository,
     private val sesion: SesionEncargado,
 ) {
     suspend operator fun invoke(recuentoId: String): ResumenRecuento {
         recuentos.paraGestion(sesion, recuentoId)
-        return resumenDe(recuentos, stock, recuentoId).first
+        return resumenDe(recuentos, stock, cuentas, recuentoId).first
     }
 }
 
@@ -202,6 +218,7 @@ class ConfirmarRecuento @Inject constructor(
     private val tx: Transaccion,
     private val recuentos: RecuentosRepository,
     private val stock: StockRepository,
+    private val cuentas: OrderRepository,
     private val jornada: JornadaDeNegocio,
     private val sesion: SesionEncargado,
     private val auditoria: AuditLog,
@@ -212,7 +229,7 @@ class ConfirmarRecuento @Inject constructor(
         recuentos.paraGestion(sesion, recuentoId).exigirAbierto()
         val actor = sesion.actor()
         val ts = reloj.ahora()
-        val (resumen, productos) = resumenDe(recuentos, stock, recuentoId)
+        val (resumen, productos) = resumenDe(recuentos, stock, cuentas, recuentoId)
         val lineas = recuentos.lineas(recuentoId).associateBy { it.productoId }
         // Las líneas se guardan mientras el recuento sigue abierto: cerrado, ya no se podría.
         for (d in resumen.diferencias) {

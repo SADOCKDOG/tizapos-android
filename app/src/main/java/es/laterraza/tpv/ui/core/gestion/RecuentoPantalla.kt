@@ -87,7 +87,12 @@ fun RecuentoPantalla(vm: RecuentoViewModel, alVolver: () -> Unit, alTerminar: ()
         AlertDialog(
             onDismissRequest = vm::cancelarConfirmar,
             title = { Text("Confirmar recuento") },
-            text = { Text(d.textoConfirmar) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(d.textoConfirmar)
+                    d.avisoCuentasAbiertas?.let { AvisoCuentasAbiertas(it) }
+                }
+            },
             confirmButton = { Button(onClick = vm::confirmar) { Text("Confirmar") } },
             dismissButton = { TextButton(onClick = vm::cancelarConfirmar) { Text("Cancelar") } },
             modifier = Modifier.dialogoDeTablet(),
@@ -209,10 +214,17 @@ internal fun TablaDiferencias(filas: List<FilaDiferencia>) {
     }
 }
 
-/** «Ver diferencias»: las de los contados, los no contados, el total y los botones. */
+/** El aviso de las cuentas abiertas con lo servido sin cobrar, en el color de error. */
+@Composable
+private fun AvisoCuentasAbiertas(texto: String, modifier: Modifier = Modifier) {
+    Text(texto, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge, modifier = modifier)
+}
+
+/** «Ver diferencias»: el aviso de cuentas abiertas, las de los contados, los no contados, el total y los botones. */
 @Composable
 private fun Diferencias(d: DiferenciasVista, vm: RecuentoViewModel) {
     Column {
+        d.avisoCuentasAbiertas?.let { AvisoCuentasAbiertas(it, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) }
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

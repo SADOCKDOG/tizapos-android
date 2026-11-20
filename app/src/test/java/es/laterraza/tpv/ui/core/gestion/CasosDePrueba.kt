@@ -162,8 +162,8 @@ fun casosGestion(
     abrirRecuento = AbrirRecuento(e.tx, e.recuentos, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     anotarRecuento = AnotarRecuento(e.tx, e.recuentos, stock, e.sesion, e.reloj),
     descartarRecuento = DescartarRecuento(e.tx, e.recuentos, e.sesion, e.auditoria, e.reloj, e.ids),
-    diferenciasRecuento = DiferenciasRecuento(e.recuentos, stock, e.sesion),
-    confirmarRecuento = ConfirmarRecuento(e.tx, e.recuentos, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    diferenciasRecuento = DiferenciasRecuento(e.recuentos, stock, e.cuentas, e.sesion),
+    confirmarRecuento = ConfirmarRecuento(e.tx, e.recuentos, stock, e.cuentas, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarRecuentos = ConsultarRecuentos(e.recuentos, e.sesion),
     informeDeMermas = InformeDeMermas(stock, e.catalogo, e.sesion),
 )

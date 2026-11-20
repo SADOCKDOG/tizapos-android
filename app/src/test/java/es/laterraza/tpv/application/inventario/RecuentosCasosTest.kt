@@ -7,6 +7,7 @@ import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.comoEncargado
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.inventario.EstadoRecuento
 import es.laterraza.tpv.domain.inventario.LineaRecuento
 import es.laterraza.tpv.domain.inventario.Milesimas
@@ -52,8 +53,8 @@ class RecuentosCasosTest {
         val abrir = AbrirRecuento(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
         val anotar = AnotarRecuento(e.tx, repo, e.stock, e.sesion, e.reloj)
         val descartar = DescartarRecuento(e.tx, repo, e.sesion, auditoria, e.reloj, e.ids)
-        val diferencias = DiferenciasRecuento(repo, e.stock, e.sesion)
-        val confirmar = ConfirmarRecuento(e.tx, repo, e.stock, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
+        val diferencias = DiferenciasRecuento(repo, e.stock, e.cuentas, e.sesion)
+        val confirmar = ConfirmarRecuento(e.tx, repo, e.stock, e.cuentas, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
         val consultar = ConsultarRecuentos(repo, e.sesion)
     }
 
@@ -411,7 +412,47 @@ class RecuentosCasosTest {
         assertEquals(listOf(LineaRecuento(a.id, HARINA, Milesimas(9_000), e.reloj.ts - 20_000, Milesimas(10_000), Cents(120))), detalle)
     }
 
+    // --- Cuentas abiertas ---
+
+    @Test
+    fun `cuenta las cuentas abiertas con algo enviado, no las que solo tienen pendientes o anuladas`() = runTest {
+        e.almacenPin.pin = PIN
+        // Mesa I1: una caña enviada y sin cobrar. Cuenta.
+        var mesa = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        mesa = e.anadir(mesa.id, mesa.version, Ejemplos.CANA.id, CANA)
+        e.enviar(mesa.id, mesa.version)
+        // Barra: una caña enviada y anulada y otra pendiente. No cuenta.
+        var barra = e.abrirBarra("Lola")
+        barra = e.anadir(barra.id, barra.version, Ejemplos.CANA.id, CANA)
+        barra = e.enviar(barra.id, barra.version)
+        barra = e.anularLinea(barra.id, barra.version, barra.lineas.single().id, Ejemplos.ERROR_AL_PEDIR.id, nota = null, pin = PIN)
+        barra = e.anadir(barra.id, barra.version, Ejemplos.CANA.id, CANA)
+        assertEquals(listOf(EstadoLinea.ANULADA, EstadoLinea.PENDIENTE), barra.lineas.map { it.estado })
+        // Barra vacía. No cuenta.
+        e.abrirBarra("Pepe")
+
+        val r = abrir()
+        anotar(r.id, HARINA, 9_000)
+        assertEquals(1, e.comoEncargado { c.diferencias(r.id) }.cuentasAbiertas)
+        assertEquals(1, e.comoEncargado { c.confirmar(r.id) }.cuentasAbiertas)
+    }
+
+    @Test
+    fun `una cuenta con solo lo pendiente o lo anulado no cuenta como abierta`() = runTest {
+        var barra = e.abrirBarra("Ana")
+        barra = e.anadir(barra.id, barra.version, Ejemplos.CANA.id, CANA)
+        barra = e.anadir(barra.id, barra.version, Ejemplos.CANA.id, CANA)
+        e.anularLinea(barra.id, barra.version, barra.lineas.first().id, Ejemplos.CAMBIO_DE_IDEA.id, nota = null, pin = null)
+
+        val r = abrir()
+        anotar(r.id, HARINA, 9_000)
+        assertEquals(0, e.comoEncargado { c.diferencias(r.id) }.cuentasAbiertas)
+        assertEquals(0, e.comoEncargado { c.confirmar(r.id) }.cuentasAbiertas)
+    }
+
     private companion object {
+        const val PIN = "1234"
+        const val CANA = "fmt-cana"
         const val BARRIL = "st-barril"
         const val HARINA = "st-harina"
         const val SAL = "st-sal"

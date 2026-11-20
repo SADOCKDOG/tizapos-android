@@ -55,11 +55,25 @@ data class DiferenciasVista(
     val total: Cents,
     /** Los productos con diferencia distinta de 0: los ajustes que se apuntarán. */
     val ajustes: Int,
+    /** Cuentas abiertas con algo ya enviado: si se confirma con ellas, lo servido se resta dos veces. */
+    val cuentasAbiertas: Int = 0,
     val confirmar: Boolean = false,
     val confirmando: Boolean = false,
 ) {
     /** La pregunta de «Confirmar». */
     val textoConfirmar: String get() = "Se apuntarán $ajustes ajustes por ${total.format()}."
+
+    /** El aviso de las cuentas abiertas con lo servido sin cobrar; null si no hay ninguna. */
+    val avisoCuentasAbiertas: String?
+        get() = when {
+            cuentasAbiertas <= 0 -> null
+            cuentasAbiertas == 1 ->
+                "Hay 1 cuenta abierta con lo servido sin cobrar. Cóbrala o anúlala antes de confirmar: " +
+                    "si no, el recuento restará dos veces lo servido."
+            else ->
+                "Hay $cuentasAbiertas cuentas abiertas con lo servido sin cobrar. Cóbralas o anúlalas antes de confirmar: " +
+                    "si no, el recuento restará dos veces lo servido."
+        }
 }
 
 data class VistaRecuento(
@@ -229,7 +243,7 @@ class RecuentoViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             filaDiferencia(d.productoId, p?.nombre ?: d.productoId, p?.unidad ?: UnidadStock.UD, d.contado, d.teorico, d.valor, d.cambioDuranteRecuento)
         }
         val noContados = r.noContados.map { productos[it]?.nombre ?: it }
-        return DiferenciasVista(filas, noContados, r.total, r.diferencias.count { it.diferencia.value != 0L })
+        return DiferenciasVista(filas, noContados, r.total, r.diferencias.count { it.diferencia.value != 0L }, r.cuentasAbiertas)
     }
 
     /** «Volver a contar»: la lista otra vez, con lo escrito y sin las existencias. */

@@ -1156,6 +1156,12 @@ anulación (si la anulación falla, no queda merma). No hay que hacer nada.
 El recuento es **del almacén entero y a ciegas**: la lista no enseña lo que dice el TPV, para que cuentes
 lo que ves y no lo que esperas.
 
+**Cuenta y confirma con todas las cuentas cobradas o anuladas**, por ejemplo al cerrar. Lo vendido sale del
+stock **al cobrar**, no al servir: una caña servida y sin cobrar ya no está en el barril, pero el TPV todavía
+la cuenta en el teórico. Si confirmas así, el recuento la resta y, al cobrar la cuenta, la venta la vuelve a
+restar: el stock queda por debajo de lo real. Lo pedido y aún sin enviar no importa, porque no ha salido del
+almacén.
+
 1. **Gestión › Stock › Recuento**. Abre el recuento en curso o, si no hay, empieza uno nuevo (queda en el
    Registro como «Recuento abierto»). **Solo hay un recuento abierto a la vez.**
 2. Sale «Recuento del almacén» con **todos los productos activos**, su unidad y un campo **Contado**. El
@@ -1171,7 +1177,12 @@ lo que ves y no lo que esperas.
 6. **Aviso.** Si un producto tuvo **movimientos después de que escribieras su cantidad** (una venta, una
    entrada…), sale debajo de su fila **«Ha cambiado mientras contabas: cuéntalo otra vez o confirma»**.
    **Volver a contar** te lleva a la lista, con lo escrito y a ciegas otra vez, para que lo repases.
-7. **Confirmar**. Pregunta «Se apuntarán N ajustes por X €.» (N son los productos con diferencia). Al
+   **Cuentas abiertas.** Si hay cuentas abiertas con algo ya enviado (no anulado), arriba sale en rojo
+   **«Hay N cuentas abiertas con lo servido sin cobrar. Cóbralas o anúlalas antes de confirmar: si no, el
+   recuento restará dos veces lo servido.»** (con una, «Hay 1 cuenta abierta…»). No impide confirmar:
+   cóbralas o anúlalas y vuelve a **Ver diferencias**.
+7. **Confirmar**. Pregunta «Se apuntarán N ajustes por X €.» (N son los productos con diferencia) y, si hay
+   cuentas abiertas con algo enviado, repite debajo el aviso. Al
    aceptar, en una sola operación, cada producto con diferencia recibe un apunte **«Recuento»** con la
    diferencia (con signo) y el coste de ese momento; el recuento queda confirmado y sale «Recuento
    confirmado». En el Registro queda «Recuento» con los productos contados, los ajustados y el valor total. Si
