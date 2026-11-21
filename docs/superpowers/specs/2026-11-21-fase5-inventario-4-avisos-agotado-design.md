@@ -80,10 +80,10 @@ Hay otra vez
 ### 3.4 Marcar y quitar desde el aviso
 
 - «Marcar agotado: X» hace lo mismo que «Marcar agotado» en la cuenta de la tablet: el mismo camino
-  (`MarcarAgotado` sin `por`, con el autor de la sesión de la caja), hasta las 6:00 siguientes, con el mismo
-  permiso (`puedeMarcarAgotado`: encargado identificado, o camareros si el ajuste lo permite) y el mismo
+  (`PuertoCuentaLocal.marcarAgotado`: a nombre de quien está en la tablet y con su rol), hasta las 6:00 siguientes, con el mismo
+  permiso (`CartaVigente.puedeMarcarAgotado`: el encargado identificado en la tablet, o camareros si el ajuste lo permite) y el mismo
   evento en el Registro. Sin permiso, los botones **no salen** y el aviso se ve igual.
-- «Quitar el agotado: X» llama a `QuitarAgotado`, igual.
+- «Quitar el agotado: X» llama a `PuertoCuentaLocal.quitarAgotado`, igual.
 - Si el plato ya estaba agotado cuando se pulsa (otro lo marcó antes), no hace nada, como hoy.
 - El agotado marcado así **no se quita solo** al entrar mercancía: lo propone el aviso «Hay otra vez».
 
