@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -153,9 +156,18 @@ class AvisosStockPantallaTest {
     }
 
     @Test
+    fun `insignia destacada sobre fondo rojo`() {
+        pantalla(con(barril, 0))
+        compose.onNodeWithText("Avisos (1)").assertExists()
+        compose.onNode(hasTestTag(ETIQUETA_AVISOS_DESTACADA) and hasAnyDescendant(hasText("Avisos (1)")), useUnmergedTree = true)
+            .assertExists()
+    }
+
+    @Test
     fun `solo bajo minimo no destaca`() {
         pantalla(con(barril, 30_000), con(aceite, 330))
         compose.onNodeWithText("Avisos (1)").assertExists()
+        compose.onNodeWithTag(ETIQUETA_AVISOS_DESTACADA, useUnmergedTree = true).assertDoesNotExist()
         assertFalse(vm.estado.value.destacada)
     }
 
