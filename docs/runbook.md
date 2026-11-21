@@ -643,19 +643,22 @@ fiados).
 2. Debajo, **«Sin recibo (n)»** va primero, con un botón **Añadir nº** en cada cobro. Después, **«Con
    número»**, por hora, con su «Op. …».
 3. Para completar un «Sin recibo»: toca **Añadir nº**, escribe el número del recibo y toca **Guardar**.
-   Solo sale el botón si quien está en la caja puede cobrar sin PIN (el encargado, o un camarero con el
-   interruptor encendido): a mitad del cierre no se pide PIN. Un número ya puesto se ve, pero no se
-   cambia, y queda en el Registro como «Nº de operación añadido».
-4. **Volver** regresa al aviso anterior; **Seguir al recuento** pasa al recuento ciego. No hace falta
-   completar nada para seguir: lo que quede sin número sale en el Z.
+   Solo sale el botón si quien está en la caja puede cobrar sin PIN; como el camarero no cierra caja,
+   en la práctica es el encargado, que es quien cierra: a mitad del cierre no se pide PIN. Un número
+   ya puesto se ve, pero no se cambia, y queda en el Registro como «Nº de operación añadido».
+4. **Volver** regresa al aviso de cuentas abiertas si lo hubo; si no, sale del cierre. **Seguir al
+   recuento** pasa al recuento ciego. No hace falta completar nada para seguir: lo que quede sin
+   número sale en el Z.
 
 **Si no cuadra con el terminal:**
 
 - **Importe distinto:** falta apuntar un cobro o hay uno apuntado de más. Busca primero los
   **«Sin recibo»**: con el recibo del terminal delante, complétalos con **Añadir nº**.
 - **Número distinto:** compara los «Op. …» de la lista con los del resumen del terminal; un número mal
-  escrito no se puede cambiar, se explica en el motivo del cierre.
-- Lo que siga sin cuadrar se explica en el motivo del cierre.
+  escrito no se puede cambiar; revisa el cobro en **Tickets**.
+- Lo que siga sin cuadrar queda a la vista: el Z deja la línea **«Sin nº de operación: N»** con los
+  cobros sin completar. El motivo del cierre solo aparece si el efectivo no cuadra y no sirve para
+  explicar la tarjeta.
 
 Los cobros con tarjeta manual anteriores a esta versión que sigan en el turno abierto al instalar
 cuentan como «Sin recibo». Un cobro de un turno ya cerrado no sale en el cierre; se ve en Tickets.

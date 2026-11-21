@@ -176,7 +176,7 @@ class CobroPantallaTest {
         compose.onNodeWithText("Nº de operación del recibo").assertDoesNotExist()
         assertEquals(0, e.ventas.ventas.size)
         assertNull(cobrada)
-        assertEquals(EstadoCuenta.ABIERTA,runBlocking { e.cuenta(vm.estado.value.cuentaId!!) }.estado)
+        assertEquals(EstadoCuenta.ABIERTA, runBlocking { e.cuenta(vm.estado.value.cuentaId!!) }.estado)
     }
 
     /** La caja abierta pasa a ser de ayer; el camarero puede cobrar sin PIN, así que lo que falla es la caja. */
