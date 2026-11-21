@@ -19,7 +19,7 @@ reordenaron en consecuencia.
 | **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | ✅ **Hecha** |
 | **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | ✅ **Hecha** ([5 entregas](#estado-de-la-fase-3)) |
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
-| **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: entregas 1, 2 y 3 fusionadas (PR #28, #29 y #30); la 4 (avisos y agotado propuesto) probada en el bar, pendiente de fusionar e instalar ([estado](#estado-de-la-fase-5)) |
+| **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cuatro entregas fusionadas (PR #28, #29, #30 y #31) y la última, instalada en la tablet real el 2026-11-21 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | En parte bloqueada |
 | **7. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | Bloqueada |
@@ -207,7 +207,7 @@ Inventario. Se hace en **cuatro entregas**, cada una con su especificación y su
 4. **Avisos y agotado propuesto**: aviso de mínimos y de existencias agotadas, con el agotado propuesto
    (lo confirma una persona).
 
-La fase **está hecha** (las cuatro entregas), con la entrega 4 pendiente de fusionar e instalar.
+La fase **está hecha** (las cuatro entregas).
 
 - [x] **Entrega 1, productos de stock** (base `version = 13`; fusionada en PR #28, release en la tablet
       real el 2026-11-15).
@@ -236,16 +236,15 @@ La fase **está hecha** (las cuatro entregas), con la entrega 4 pendiente de fus
       recuento del almacén **a ciegas** con borrador, diferencias con aviso, confirmar y descartar,
       recuentos pasados e informe de mermas entre dos jornadas. El libro sigue sin editarse ni
       borrarse.
-- [x] **Entrega 4, avisos y agotado propuesto** (rama `feat/avisos-agotado`; sin cambios de esquema, sigue en
-      `version = 15`; probada en la caja de pruebas el 2026-11-21).
+- [x] **Entrega 4, avisos y agotado propuesto** (sin cambios de esquema, sigue en `version = 15`; fusionada con
+      squash en PR #31, 22eb060; release en la tablet real el 2026-11-21).
       Plan: [2026-11-21-fase5-inventario-4-avisos-agotado](superpowers/plans/2026-11-21-fase5-inventario-4-avisos-agotado.md).
       Especificación: [2026-11-21-fase5-inventario-4-avisos-agotado-design](superpowers/specs/2026-11-21-fase5-inventario-4-avisos-agotado-design.md).
       Insignia «Avisos (N)» en la barra de la sala de la tablet, con tres avisos calculados al momento
       (Sin existencias, Bajo mínimo y Hay otra vez) y botones «Marcar agotado» y «Quitar el agotado» para
       quien puede marcar agotados. El sistema **propone y una persona confirma**: nunca marca solo.
 
-**Qué hay instalado.** La tablet real tiene la **entrega 3 de la fase 5** (esquema 15). La entrega 4
-no está instalada y no cambia el esquema.
+**Qué hay instalado.** La tablet real tiene la **fase 5 completa** (esquema 15).
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
