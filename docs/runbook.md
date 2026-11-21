@@ -606,19 +606,59 @@ terminal y después se apunta en el TPV. La forma de pago se llama **«Tarjeta (
 1. **Cobra primero en el terminal** de Comercia y espera a que salga aprobado, con el comprobante en
    la mano.
 2. En el cobro de la cuenta (mesa o barra), toca **Tarjeta (manual)**, junto a **Cobrar** (efectivo) y
-   **A cuenta**. La tablet pregunta «¿Cobrado en el terminal de tarjeta?»: **Sí, cobrado** lo apunta;
-   **No** vuelve sin hacer nada.
-3. Se cierra la cuenta como en efectivo y sale el ticket con **«Pagado con tarjeta»**. **No abre el
-   cajón** y no pide entregado ni cambio.
+   **A cuenta**. La tablet pide el **«Nº de operación del recibo»** del terminal: escríbelo en el
+   teclado numérico (solo dígitos, de 1 a 20; los espacios se quitan). **Cobrar** solo se activa con un
+   número válido. **Cancelar** vuelve sin cobrar y la cuenta sigue abierta.
+3. Si no tienes el recibo a mano, toca **Sin recibo**: cobra igual, sin número, y el cobro queda
+   marcado para completarlo al cerrar la caja.
+4. Se cierra la cuenta como en efectivo y sale el ticket con **«Pagado con tarjeta · Op. 123456»**
+   (sin número, solo «Pagado con tarjeta»). **No abre el cajón** y no pide entregado ni cambio. Ya no
+   sale la pregunta «¿Cobrado en el terminal de tarjeta?».
 
 Necesita la **caja abierta de la jornada** y los mismos permisos que cobrar: el interruptor «Los
-camareros pueden cobrar» y, si está apagado, el PIN del encargado. En el Registro queda «Cobro con
-tarjeta (manual)», con quién lo pidió y, si hubo PIN, quién lo autorizó.
+camareros pueden cobrar» y, si está apagado, el PIN del encargado, que se pide **después** del número.
+En el Registro queda «Cobro con tarjeta (manual)» con el número (o «sin recibo»), con quién lo pidió y,
+si hubo PIN, quién lo autorizó.
+
+**Saldar un fiado con tarjeta** funciona igual: con **Tarjeta (manual)**, antes de saldar sale el campo del número
+y, si cambias el importe o la forma de pago, la tablet **olvida el número** escrito. El justificante
+lleva «Op. 123456» fijo, tal como se escribió al cobrar.
+
+Un número ya puesto **no se cambia**; un «Sin recibo» se puede completar después (ver el cierre).
+La reimpresión del ticket (COPIA) enseña el número que haya en ese momento, aunque se completara
+después del cobro. El justificante del fiado, no: sus datos se congelan al guardarlo.
 
 **Al cerrar la caja**, la tarjeta manual sale en el X y en el Z en su **propia línea «Tarjeta (manual)»**
-de «Por forma de pago» y **no entra en el esperado del cajón** (no es dinero que esté en él). El
-encargado **compara ese importe con el cierre del terminal de Comercia**: si no coinciden, falta
-apuntar un cobro o hay uno apuntado de más, y se explica en el motivo del cierre.
+de «Por forma de pago» y **no entra en el esperado del cajón** (no es dinero que esté en él). Si queda
+algún cobro sin número, el X y el Z añaden la línea **«Sin nº de operación: N»** (si N es 0, no sale).
+
+### Cuadrar con el cierre del terminal
+
+En **Cerrar caja** hay un paso **«Cobros con tarjeta del turno»**, después del aviso de cuentas abiertas
+y **antes del recuento**. Solo sale si en el turno hubo cobros con tarjeta manual (de cuentas o de
+fiados).
+
+1. Arriba pone **«N cobros · total»** (en singular, «1 cobro»). **Compáralo con el cierre del terminal
+   de Comercia**: su total y su número de operaciones.
+2. Debajo, **«Sin recibo (n)»** va primero, con un botón **Añadir nº** en cada cobro. Después, **«Con
+   número»**, por hora, con su «Op. …».
+3. Para completar un «Sin recibo»: toca **Añadir nº**, escribe el número del recibo y toca **Guardar**.
+   Solo sale el botón si quien está en la caja puede cobrar sin PIN (el encargado, o un camarero con el
+   interruptor encendido): a mitad del cierre no se pide PIN. Un número ya puesto se ve, pero no se
+   cambia, y queda en el Registro como «Nº de operación añadido».
+4. **Volver** regresa al aviso anterior; **Seguir al recuento** pasa al recuento ciego. No hace falta
+   completar nada para seguir: lo que quede sin número sale en el Z.
+
+**Si no cuadra con el terminal:**
+
+- **Importe distinto:** falta apuntar un cobro o hay uno apuntado de más. Busca primero los
+  **«Sin recibo»**: con el recibo del terminal delante, complétalos con **Añadir nº**.
+- **Número distinto:** compara los «Op. …» de la lista con los del resumen del terminal; un número mal
+  escrito no se puede cambiar, se explica en el motivo del cierre.
+- Lo que siga sin cuadrar se explica en el motivo del cierre.
+
+Los cobros con tarjeta manual anteriores a esta versión que sigan en el turno abierto al instalar
+cuentan como «Sin recibo». Un cobro de un turno ya cerrado no sale en el cierre; se ve en Tickets.
 
 > **Aviso para probar:** cobrar imprime el ticket. Avisa antes.
 
@@ -681,17 +721,21 @@ Solo el encargado (al camarero no se le ofrece). **Caja › Cerrar caja**:
 1. **Cuentas sin cobrar.** Si hay mesas o cuentas de barra abiertas, la tablet las
    enumera. Puedes **Cerrar igualmente**: no cuentan en este turno y se cobrarán
    en el siguiente.
-2. **Recuento ciego.** Escribe cuántos billetes y monedas hay de cada tipo, o toca
+2. **Cobros con tarjeta del turno** (solo si los hubo con tarjeta manual): se comparan con el
+   cierre del terminal y se completan los «Sin recibo». Ver
+   [Cuadrar con el cierre del terminal](#cuadrar-con-el-cierre-del-terminal). Toca **Seguir al
+   recuento**.
+3. **Recuento ciego.** Escribe cuántos billetes y monedas hay de cada tipo, o toca
    **Escribir el total** si ya lo sabes. Todavía **no se ve lo que debería haber**:
    así el recuento es honesto. Toca **Continuar**.
-3. **Resultado.** Verás lo esperado (fondo + ventas en efectivo + cobros de fiado en
+4. **Resultado.** Verás lo esperado (fondo + ventas en efectivo + cobros de fiado en
    efectivo + entradas − salidas), lo contado y la diferencia: **«Sobran»**, **«Faltan»** o **«Cuadra»**.
    Si no cuadra, elige el motivo de la lista (Cambio mal dado, Venta sin cobrar,
    Entrada o salida sin apuntar, Error al contar, Otro). Con «Otro», escribe una nota.
-4. **Retirada.** La tablet dice «Retira X € y deja el fondo de 150,00 €». Retira ese
+5. **Retirada.** La tablet dice «Retira X € y deja el fondo de 150,00 €». Retira ese
    dinero de la caja y deja el fondo. Si lo contado no llega al fondo, lo avisa y no
    hay nada que retirar.
-5. Toca **Cerrar caja**. Se guarda todo de una vez y
+6. Toca **Cerrar caja**. Se guarda todo de una vez y
    sale el **Z** (Z-0001, Z-0002…).
 
 **Volver** en el resultado **borra el recuento**: hay que contar otra vez. Es a
@@ -737,7 +781,8 @@ Si el Z anterior aún se está imprimiendo, espera a que termine.
   efectivo y tarjeta del turno.
 - **Tarjeta (manual):** sale en «Por forma de pago» en su propia línea, **fuera del esperado**. Se
   compara con el cierre del terminal de Comercia (ver
-  [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)).
+  [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)). Si queda algún cobro sin número de
+  operación, añade la línea «Sin nº de operación: N».
 - **Cobros de fiado:** el bloque **«Cobros de fiado»** da el número y el importe por forma de pago
   de los justificantes del turno. Solo sale si hubo cobros; sin ellos, el papel es el de siempre. Su
   **efectivo suma al esperado** del cajón; la tarjeta manual, no. No suman en «Ventas» ni en el IVA.
@@ -1344,7 +1389,8 @@ En los dos, el mismo diálogo:
    baja **sí puede saldar**.
 2. Elige **Efectivo** o **Tarjeta (manual)**. Con efectivo escribe lo que **entrega** el cliente: la
    tablet calcula el **cambio** y **abre el cajón**. Con tarjeta, cobra antes en el terminal de Comercia
-   (ver [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)); no abre el cajón.
+   (ver [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)); antes de saldar pide el
+   **Nº de operación del recibo** (o **Sin recibo**); no abre el cajón.
 3. Necesita la **caja abierta de hoy**: sin ella, la tablet ofrece abrirla y repite el cobro. Si hay una
    caja sin cerrar de otro día, no se salda hasta cerrarla.
 4. Al confirmar sale el **justificante** en la impresora de caja («Justificante de pago (no es factura)»,
