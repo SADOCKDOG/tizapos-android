@@ -35,6 +35,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import es.laterraza.tpv.application.cuenta.CobroConTarjeta
+import es.laterraza.tpv.application.cuenta.CobrosDelTurno
+import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.domain.caja.DENOMINACIONES
 import es.laterraza.tpv.domain.caja.MotivoDescuadre
 import es.laterraza.tpv.domain.caja.Recuento
@@ -43,7 +46,11 @@ import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 import es.laterraza.tpv.ui.core.cobro.leerImporte
+import es.laterraza.tpv.ui.core.cobro.DialogoNumeroOperacion
 import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private const val LIMITE_NOTA_CIERRE = 80
 
@@ -78,11 +85,16 @@ fun CierreCaja(
     errorPin: String?,
     ocupado: Boolean,
     alCerrarIgualmente: () -> Unit,
+    alSeguirAlRecuento: () -> Unit,
+    errorNumero: String?,
+    alAnadirNumero: (cobro: CobroConTarjeta, numero: String, alTerminar: () -> Unit) -> Unit,
+    alDescartarErrorNumero: () -> Unit,
     alContar: (Recuento) -> Unit,
     alCerrarCaja: (pin: String?, motivo: MotivoDescuadre?, nota: String?) -> Unit,
     alVolver: () -> Unit,
     alTerminar: () -> Unit,
     pidePin: Boolean,
+    zona: ZoneId = RelojDelSistema.ZONA_BAR,
 ) {
     Dialog(
         onDismissRequest = if (paso is PasoCierre.Hecho) alTerminar else alVolver,
@@ -93,6 +105,9 @@ fun CierreCaja(
                 Text("Cierre de caja", style = MaterialTheme.typography.headlineMedium)
                 when (paso) {
                     is PasoCierre.CuentasAbiertas -> PasoCuentasAbiertas(paso.nombres, alCerrarIgualmente, alVolver)
+                    is PasoCierre.Tarjeta -> PasoTarjeta(
+                        paso, ocupado, errorNumero, zona, alAnadirNumero, alDescartarErrorNumero, alSeguirAlRecuento, alVolver,
+                    )
                     PasoCierre.Recuento -> PasoRecuento(ocupado, alContar, alVolver)
                     is PasoCierre.Resultado -> PasoResultado(paso, pidePin, errorPin, ocupado, alCerrarCaja, alVolver)
                     is PasoCierre.Hecho -> PasoHecho(paso.numeroZ, alTerminar)
@@ -111,6 +126,88 @@ private fun ColumnScope.PasoCuentasAbiertas(nombres: List<String>, alCerrarIgual
         for (nombre in nombres) Text("· $nombre", style = MaterialTheme.typography.titleMedium)
     }
     BotonesDelPaso(alVolver) { Button(onClick = alCerrarIgualmente) { Text("Cerrar igualmente") } }
+}
+
+/** «3 cobros · 50,50 €»: lo que se compara con el número de operaciones y el total del cierre del datáfono. */
+internal fun textoCobrosTarjeta(cobros: CobrosDelTurno): String =
+    "${cobros.numero} ${if (cobros.numero == 1) "cobro" else "cobros"} · ${cobros.total.format()}"
+
+private val HORA = DateTimeFormatter.ofPattern("HH:mm")
+
+/**
+ * Los cobros con tarjeta manual del turno, antes del recuento (spec §4): arriba cuántos y el total; los «Sin recibo»
+ * primero, destacados y con «Añadir nº» si quien cierra puede cobrar sin PIN; después los que tienen número. No
+ * exige completar nada.
+ */
+@Composable
+private fun ColumnScope.PasoTarjeta(
+    paso: PasoCierre.Tarjeta,
+    ocupado: Boolean,
+    errorNumero: String?,
+    zona: ZoneId,
+    alAnadirNumero: (CobroConTarjeta, String, () -> Unit) -> Unit,
+    alDescartarErrorNumero: () -> Unit,
+    alSeguirAlRecuento: () -> Unit,
+    alVolver: () -> Unit,
+) {
+    // El cobro al que se está añadiendo el número; se olvida al guardar o cancelar.
+    var anadiendo by remember { mutableStateOf<CobroConTarjeta?>(null) }
+    val sinNumero = paso.cobros.cobros.filter { it.numero == null }
+    val conNumero = paso.cobros.cobros.filter { it.numero != null }
+
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Cobros con tarjeta del turno", style = MaterialTheme.typography.titleLarge)
+        Text(textoCobrosTarjeta(paso.cobros), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Compáralo con el cierre del datáfono.", style = MaterialTheme.typography.bodyMedium)
+        if (sinNumero.isNotEmpty()) {
+            Text(
+                "Sin recibo (${sinNumero.size})",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            for (c in sinNumero) {
+                FilaCobroTarjeta(c, zona, destacada = true) {
+                    if (paso.puedeAnadir) {
+                        OutlinedButton(onClick = { alDescartarErrorNumero(); anadiendo = c }, enabled = !ocupado) { Text("Añadir nº") }
+                    }
+                }
+            }
+        }
+        if (conNumero.isNotEmpty()) {
+            Text("Con número", style = MaterialTheme.typography.titleMedium)
+            for (c in conNumero) FilaCobroTarjeta(c, zona, destacada = false) { Text("Op. ${c.numero}") }
+        }
+    }
+    BotonesDelPaso(alVolver) { Button(onClick = alSeguirAlRecuento, enabled = !ocupado) { Text("Seguir al recuento") } }
+
+    anadiendo?.let { c ->
+        DialogoNumeroOperacion(
+            titulo = "${c.etiqueta} · ${c.importe.format()}",
+            textoConfirmar = "Guardar",
+            ocupado = ocupado,
+            alConfirmar = { numero -> alAnadirNumero(c, numero) { anadiendo = null } },
+            alCancelar = {
+                anadiendo = null
+                alDescartarErrorNumero()
+            },
+            error = errorNumero,
+        )
+    }
+}
+
+@Composable
+private fun FilaCobroTarjeta(c: CobroConTarjeta, zona: ZoneId, destacada: Boolean, fin: @Composable () -> Unit) {
+    val estilo = if (destacada) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(Instant.ofEpochMilli(c.ts).atZone(zona).format(HORA), style = estilo)
+        Text(c.etiqueta, style = estilo, modifier = Modifier.weight(1f))
+        Text(c.importe.format(), style = estilo)
+        fin()
+    }
 }
 
 @Composable

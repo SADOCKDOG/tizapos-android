@@ -7,6 +7,10 @@ import es.laterraza.tpv.application.caja.ObservarCaja
 import es.laterraza.tpv.application.caja.PedirInformeX
 import es.laterraza.tpv.application.caja.PrepararCierre
 import es.laterraza.tpv.application.caja.RegistrarMovimiento
+import es.laterraza.tpv.application.cuenta.AnadirNumeroOperacion
+import es.laterraza.tpv.application.cuenta.CobroConTarjeta
+import es.laterraza.tpv.application.cuenta.CobrosConTarjeta
+import es.laterraza.tpv.application.cuenta.CobrosDelTurno
 import es.laterraza.tpv.domain.caja.Arqueo
 import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.caja.MotivoDescuadre
@@ -34,6 +38,8 @@ class CasosDeCaja @Inject constructor(
     val pedirInformeX: PedirInformeX,
     val prepararCierre: PrepararCierre,
     val cerrarTurno: CerrarTurno,
+    val cobrosConTarjeta: CobrosConTarjeta,
+    val anadirNumeroOperacion: AnadirNumeroOperacion,
 )
 
 /**
@@ -45,6 +51,13 @@ sealed interface PasoCierre {
 
     /** Hay cuentas sin cobrar: se enumeran y se puede cerrar igualmente. */
     data class CuentasAbiertas(val nombres: List<String>) : PasoCierre
+
+    /**
+     * Los cobros con tarjeta manual del turno, para compararlos con el cierre del datáfono antes del recuento.
+     * Solo sale si hay alguno. [puedeAnadir]: quien cierra tiene el permiso de cobrar sin PIN y puede completar
+     * los «Sin recibo».
+     */
+    data class Tarjeta(val cobros: CobrosDelTurno, val puedeAnadir: Boolean) : PasoCierre
 
     /** Se cuenta sin ver lo esperado. */
     data object Recuento : PasoCierre
@@ -90,21 +103,80 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
     /** Lo contado, ya confirmado; no es el esperado, pero tampoco se pinta hasta el resultado. */
     private var contado: Recuento? = null
 
-    /** Empieza el cierre: con cuentas abiertas las enseña antes; sin ellas pasa al recuento. */
-    fun prepararCierre() {
+    /** El paso de los cobros con tarjeta, si lo hubo: «Volver» desde el recuento regresa a él. */
+    private var pasoTarjeta: PasoCierre.Tarjeta? = null
+
+    /** Quien cierra puede completar los «Sin recibo» (permiso de cobrar sin PIN). */
+    private var puedeAnadir = false
+
+    private val _errorNumero = MutableStateFlow<String?>(null)
+
+    /** El error al añadir un número de operación, bajo su campo: el diálogo sigue abierto. */
+    val errorNumero: StateFlow<String?> = _errorNumero.asStateFlow()
+
+    fun descartarErrorNumero() {
+        _errorNumero.value = null
+    }
+
+    /**
+     * Empieza el cierre: con cuentas abiertas las enseña antes; después, los cobros con tarjeta del turno si hay
+     * alguno, y el recuento. [puedeAnadir] lo decide la pantalla con los permisos de quien está en la tablet.
+     */
+    fun prepararCierre(puedeAnadir: Boolean = false) {
         if (_paso.value != PasoCierre.Ninguno) return
         accion {
             // El esperado que trae se descarta: se vuelve a calcular al confirmar el recuento.
             val preparacion = casos.prepararCierre()
             cuentasPrevias = preparacion.cuentasAbiertas
             contado = null
-            _paso.value = if (cuentasPrevias.isEmpty()) PasoCierre.Recuento else PasoCierre.CuentasAbiertas(cuentasPrevias)
+            pasoTarjeta = null
+            this.puedeAnadir = puedeAnadir
+            _errorNumero.value = null
+            if (cuentasPrevias.isEmpty()) trasLasCuentas() else _paso.value = PasoCierre.CuentasAbiertas(cuentasPrevias)
         }
     }
 
     /** **Cerrar igualmente**: esas cuentas se cobrarán en el turno siguiente. */
     fun cerrarIgualmente() {
-        if (_paso.value is PasoCierre.CuentasAbiertas) _paso.value = PasoCierre.Recuento
+        if (_paso.value is PasoCierre.CuentasAbiertas) accion { trasLasCuentas() }
+    }
+
+    /** Tras las cuentas abiertas: los cobros con tarjeta si hay alguno; si no, el recuento como siempre. */
+    private suspend fun trasLasCuentas() {
+        val cobros = casos.cobrosConTarjeta()
+        pasoTarjeta = if (cobros.cobros.isEmpty()) null else PasoCierre.Tarjeta(cobros, puedeAnadir)
+        _paso.value = pasoTarjeta ?: PasoCierre.Recuento
+    }
+
+    /** **Seguir al recuento**: no exige completar nada; lo que quede sin número sale en el Z. */
+    fun seguirAlRecuento() {
+        if (_paso.value is PasoCierre.Tarjeta) _paso.value = PasoCierre.Recuento
+    }
+
+    /**
+     * **Añadir nº** a un cobro «Sin recibo». Al guardar se recalcula la lista y se llama a [alTerminar]. Si no se
+     * puede (otro lo completó entretanto, número no válido…) el error queda en [errorNumero] y la lista se recalcula.
+     */
+    fun anadirNumero(cobro: CobroConTarjeta, numero: String, alTerminar: () -> Unit) {
+        if (_paso.value !is PasoCierre.Tarjeta) return
+        accion {
+            _errorNumero.value = null
+            try {
+                casos.anadirNumeroOperacion(cobro.origen, cobro.origenId, numero)
+            } catch (e: ErrorCuenta) {
+                _errorNumero.value = e.message
+                recalcularTarjeta()
+                return@accion
+            }
+            recalcularTarjeta()
+            alTerminar()
+        }
+    }
+
+    private suspend fun recalcularTarjeta() {
+        val nuevo = PasoCierre.Tarjeta(casos.cobrosConTarjeta(), puedeAnadir)
+        pasoTarjeta = nuevo
+        if (_paso.value is PasoCierre.Tarjeta) _paso.value = nuevo
     }
 
     /** Confirma lo contado y enseña el resultado. Aquí, y no antes, se lee el esperado. */
@@ -125,8 +197,11 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
         _errorPin.value = null
         when (_paso.value) {
             is PasoCierre.CuentasAbiertas -> _paso.value = PasoCierre.Ninguno
-            PasoCierre.Recuento ->
-                _paso.value = if (cuentasPrevias.isEmpty()) PasoCierre.Ninguno else PasoCierre.CuentasAbiertas(cuentasPrevias)
+            is PasoCierre.Tarjeta -> {
+                _errorNumero.value = null
+                _paso.value = antesDeLaTarjeta()
+            }
+            PasoCierre.Recuento -> _paso.value = pasoTarjeta ?: antesDeLaTarjeta()
             is PasoCierre.Resultado -> {
                 contado = null
                 _paso.value = PasoCierre.Recuento
@@ -135,10 +210,16 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
         }
     }
 
+    /** Lo que hay antes de los cobros con tarjeta: las cuentas abiertas, si las había, o salir del cierre. */
+    private fun antesDeLaTarjeta(): PasoCierre =
+        if (cuentasPrevias.isEmpty()) PasoCierre.Ninguno else PasoCierre.CuentasAbiertas(cuentasPrevias)
+
     /** Sale del cierre (tras el Z, o cuando falla); no deshace nada ya guardado. */
     fun terminarCierre() {
         contado = null
         cuentasPrevias = emptyList()
+        pasoTarjeta = null
+        _errorNumero.value = null
         _errorPin.value = null
         _paso.value = PasoCierre.Ninguno
     }

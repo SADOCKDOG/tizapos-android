@@ -242,7 +242,7 @@ fun SalaPantalla(
             },
             alCerrarCaja = {
                 mostrandoCaja = false
-                caja.prepararCierre()
+                caja.prepararCierre(puedeAnadir = permisos.sinPin(Permiso.COBRAR))
             },
             alCerrar = { mostrandoCaja = false },
             ofreceInformeX = permisos.ofrece(Permiso.INFORME_X),
@@ -254,7 +254,7 @@ fun SalaPantalla(
             texto, permisos.ofrece(Permiso.CERRAR_CAJA),
             alCerrarCaja = {
                 vm.descartarCajaDeOtraJornada()
-                caja.prepararCierre()
+                caja.prepararCierre(puedeAnadir = permisos.sinPin(Permiso.COBRAR))
             },
             alEntendido = vm::descartarCajaDeOtraJornada,
         )
@@ -293,11 +293,16 @@ fun SalaPantalla(
         )
     }
     if (pasoCierre != PasoCierre.Ninguno) {
+        val errorNumero by caja.errorNumero.collectAsStateWithLifecycle()
         CierreCaja(
             paso = pasoCierre,
             errorPin = errorPinCaja,
             ocupado = ocupadoCaja,
             alCerrarIgualmente = caja::cerrarIgualmente,
+            alSeguirAlRecuento = caja::seguirAlRecuento,
+            errorNumero = errorNumero,
+            alAnadirNumero = caja::anadirNumero,
+            alDescartarErrorNumero = caja::descartarErrorNumero,
             alContar = caja::contar,
             alCerrarCaja = caja::cerrar,
             alVolver = caja::volver,

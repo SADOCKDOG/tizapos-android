@@ -11,6 +11,7 @@ import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.runBlocking
@@ -348,6 +349,43 @@ class CobroViewModelTest {
         s.vm.cobrarConPin("4321") { cobrado = it }
         assertFalse(s.vm.pidePin.value)
         assertEquals(MetodoPago.TARJETA_MANUAL, s.e.ventas.ventas.getValue(cobrado!!).pago.metodo)
+    }
+
+    // --- Número de operación (fase 6, entrega 1) ---
+
+    private fun numeroDe(e: Escenario, ventaId: String) =
+        e.numerosOperacion.guardadas.single { it.origen == OrigenCobroTarjeta.SALE && it.origenId == ventaId }.numero
+
+    @Test
+    fun `la tarjeta manual con número lo guarda con la venta y sin recibo deja la fila sin número`() = runTest {
+        lista()
+        var cobrado: String? = null
+        vm.cobrarConTarjeta("482913") { cobrado = it }
+        assertEquals("482913", numeroDe(e, cobrado!!))
+
+        val otra = e.abrirBarra("Luis").let { e.anadir(it.id, it.version, Ejemplos.CANA.id, "fmt-cana") }.let { e.enviar(it.id, it.version) }
+        vm.abrir(otra.id)
+        vm.cobrarConTarjeta(null) { cobrado = it }
+        assertNull(numeroDe(e, cobrado!!))
+    }
+
+    @Test
+    fun `el número escrito sigue tras el PIN del encargado y tras abrir la caja`() = runTest {
+        val s = CamareroSinPermiso()
+        s.lista()
+        var cobrado: String? = null
+        s.vm.cobrarConTarjeta("111") { cobrado = it }
+        assertTrue(s.vm.pidePin.value)
+        s.vm.cobrarConPin("4321") { cobrado = it }
+        assertEquals("111", numeroDe(s.e, cobrado!!))
+
+        val sin = SinCaja()
+        sin.lista()
+        sin.vm.cobrarConTarjeta("222") { }
+        assertTrue(sin.vm.estado.value.pideCaja)
+        sin.e.abrirTurno(Cents.ZERO, null)
+        sin.vm.cobrarTrasAbrirCaja { cobrado = it }
+        assertEquals("222", numeroDe(sin.e, cobrado!!))
     }
 
     @Test

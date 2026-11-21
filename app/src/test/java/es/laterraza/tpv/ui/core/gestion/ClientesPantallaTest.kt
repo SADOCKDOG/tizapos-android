@@ -50,7 +50,7 @@ class ClientesPantallaTest {
         e.sesion.abrir()
         val vm = ClientesViewModel(casosGestion(e))
         val saldar = SaldarViewModel(e.clientes, e.saldarCliente)
-        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno))
+        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion))
         compose.setContent { ClientesPantalla(vm, saldar, caja) }
         compose.waitForIdle()
     }
@@ -72,6 +72,10 @@ class ClientesPantallaTest {
         compose.onNodeWithText("Tarjeta (manual)").performClick()
         // La ficha sigue debajo, con su propio «Saldar»: el del diálogo es el último.
         compose.onAllNodesWithText("Saldar").onLast().performClick()
+        compose.waitForIdle()
+        // Con tarjeta, antes el número del recibo.
+        compose.onNodeWithText("Tarjeta (manual) · 3,00 €").assertExists()
+        compose.onNodeWithText("Sin recibo").performClick()
         compose.waitForIdle()
         // Sin caja: se ofrece abrirla y, al abrirla, se salda.
         compose.onNodeWithText("Importe en caja (€)").performTextInput("100")

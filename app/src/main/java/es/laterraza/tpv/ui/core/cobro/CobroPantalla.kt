@@ -96,19 +96,22 @@ fun CobroPantalla(
     val pidePin by vm.pidePin.collectAsStateWithLifecycle()
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
     if (pidePin) DialogoPinCobro(errorPin, ocupado = v.cobrando, alCobrar = { vm.cobrarConPin(it, alCobrado) }, alCancelar = vm::descartarPin)
-    // «Tarjeta (manual)» no toca el terminal: solo anota que ya se cobró en él.
+    // «Tarjeta (manual)» no toca el terminal: anota que ya se cobró en él, con el número del recibo o «Sin recibo».
+    // Cancelar no cobra: la cuenta sigue abierta. El PIN del encargado, si hace falta, se pide después.
     if (confirmandoTarjeta) {
-        AlertDialog(
-            onDismissRequest = { confirmandoTarjeta = false },
-            title = { Text("¿Cobrado en el terminal de tarjeta?") },
-            text = { Text("Se cerrará la cuenta con ${v.total.format()} pagados con tarjeta. No se abre el cajón.") },
-            confirmButton = {
-                TextButton(onClick = { confirmandoTarjeta = false; vm.cobrarConTarjeta(alCobrar = alCobrado) }, enabled = !v.cobrando) {
-                    Text("Sí, cobrado")
-                }
+        DialogoNumeroOperacion(
+            titulo = "Tarjeta (manual) · ${v.total.format()}",
+            textoConfirmar = "Cobrar",
+            ocupado = v.cobrando,
+            alConfirmar = { numero ->
+                confirmandoTarjeta = false
+                vm.cobrarConTarjeta(numero, alCobrar = alCobrado)
             },
-            dismissButton = { TextButton(onClick = { confirmandoTarjeta = false }) { Text("No") } },
-            modifier = Modifier.dialogoDeTablet(),
+            alCancelar = { confirmandoTarjeta = false },
+            alSinRecibo = {
+                confirmandoTarjeta = false
+                vm.cobrarConTarjeta(null, alCobrar = alCobrado)
+            },
         )
     }
     // El diálogo «A cuenta» se cierra al cobrar (el ticket es quien sigue), como el resto del cobro.

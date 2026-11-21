@@ -5,7 +5,12 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.MovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.domain.caja.MotivoDescuadre
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.Recuento
@@ -30,7 +35,7 @@ class CajaViewModelTest {
 
     private val quien = QuienCambiable()
     private val e = Escenario(quien = quien).also { it.almacenPin.pin = "1234" }
-    private val vm by lazy { CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno)) }
+    private val vm by lazy { CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion)) }
 
     private fun conFondoFijo() = runBlocking { e.ajustes.guardar(Ajuste.FONDO_FIJO_CENTS, "15000") }
 
@@ -278,6 +283,125 @@ class CajaViewModelTest {
         assertEquals("La caja está cerrada: ábrela para cobrar", vm.mensaje.value)
         assertEquals(PasoCierre.Ninguno, vm.pasoCierre.value)
         assertFalse(vm.ocupado.value)
+    }
+
+    // --- Cobros con tarjeta del turno (fase 6, entrega 1) ---
+
+    private suspend fun canas(nombre: String, cantidad: Int) =
+        e.abrirBarra(nombre).let { e.anadir(it.id, it.version, Ejemplos.CANA.id, "fmt-cana", cantidad = cantidad) }.let { e.enviar(it.id, it.version) }
+
+    /** [importe] de deuda a Lola, que salda [pago] con tarjeta manual y [numero]. */
+    private suspend fun fiadoConTarjeta(pago: Cents, numero: String?) {
+        val lola = e.nuevoCliente("Lola")
+        e.clientes.insertarMovimiento(MovimientoFiado("alta", lola.id, TipoMovimientoFiado.ALTA, Cents.of(20), null, e.reloj.ts, "emp-encargado"))
+        e.saldarCliente(lola.id, pago, MetodoPago.TARJETA_MANUAL, null, numero)
+    }
+
+    /** 10 cañas con número (15,00 €), 15 sin recibo (22,50 €) y un fiado de 13,00 € con número: 3 cobros, 50,50 €. */
+    private fun tresCobrosConTarjeta(): Venta = runBlocking {
+        abrirConFondo()
+        canas("Ana", 10).let { e.cobrarConTarjetaManual(it.id, it.version, "482913") }
+        e.reloj.ts += 1_000
+        val sinRecibo = canas("Luis", 15).let { e.cobrarConTarjetaManual(it.id, it.version, null) }
+        e.reloj.ts += 1_000
+        fiadoConTarjeta(Cents.of(13), "555")
+        sinRecibo
+    }
+
+    @Test
+    fun `con cobros con tarjeta el paso Tarjeta va antes del recuento, con el Sin recibo primero`() = runTest {
+        val sinRecibo = tresCobrosConTarjeta()
+        vm.prepararCierre(puedeAnadir = true)
+        val paso = vm.pasoCierre.value as PasoCierre.Tarjeta
+        assertTrue(paso.puedeAnadir)
+        assertEquals(3, paso.cobros.numero)
+        assertEquals(Cents.of(50, 50), paso.cobros.total)
+        assertEquals(sinRecibo.id, paso.cobros.cobros.first().origenId)
+        assertNull(paso.cobros.cobros.first().numero)
+
+        vm.seguirAlRecuento()
+        assertEquals(PasoCierre.Recuento, vm.pasoCierre.value)
+        // Volver desde el recuento regresa al paso de la tarjeta, y de ahí sale.
+        vm.volver()
+        assertEquals(paso, vm.pasoCierre.value)
+        vm.volver()
+        assertEquals(PasoCierre.Ninguno, vm.pasoCierre.value)
+    }
+
+    @Test
+    fun `con cuentas abiertas y cobros con tarjeta Cerrar igualmente lleva al paso Tarjeta y Volver a las cuentas`() = runTest {
+        tresCobrosConTarjeta()
+        runBlocking { e.abrirMesa(Ejemplos.I1.id, comensales = 2) }
+        vm.prepararCierre(puedeAnadir = true)
+        assertEquals(PasoCierre.CuentasAbiertas(listOf("Mesa I1")), vm.pasoCierre.value)
+        vm.cerrarIgualmente()
+        assertTrue(vm.pasoCierre.value is PasoCierre.Tarjeta)
+        vm.seguirAlRecuento()
+        vm.volver()
+        assertTrue(vm.pasoCierre.value is PasoCierre.Tarjeta)
+        vm.volver()
+        assertEquals(PasoCierre.CuentasAbiertas(listOf("Mesa I1")), vm.pasoCierre.value)
+    }
+
+    @Test
+    fun `sin cobros con tarjeta el recuento no vuelve a un paso Tarjeta`() = runTest {
+        abrirConFondo()
+        runBlocking { canas("Ana", 1).let { e.cobrar(it.id, it.version, Cents.of(5)) } }
+        vm.prepararCierre(puedeAnadir = true)
+        assertEquals(PasoCierre.Recuento, vm.pasoCierre.value)
+        vm.volver()
+        assertEquals(PasoCierre.Ninguno, vm.pasoCierre.value)
+    }
+
+    @Test
+    fun `solo un fiado con tarjeta también saca el paso`() = runTest {
+        abrirConFondo()
+        runBlocking { fiadoConTarjeta(Cents.of(4), null) }
+        vm.prepararCierre(puedeAnadir = true)
+        val paso = vm.pasoCierre.value as PasoCierre.Tarjeta
+        assertEquals("Fiado Lola", paso.cobros.cobros.single().etiqueta)
+        assertEquals(1, paso.cobros.sinNumero)
+    }
+
+    @Test
+    fun `Añadir nº guarda el número y recalcula la lista`() = runTest {
+        val sinRecibo = tresCobrosConTarjeta()
+        vm.prepararCierre(puedeAnadir = true)
+        val cobro = (vm.pasoCierre.value as PasoCierre.Tarjeta).cobros.cobros.first()
+        var terminado = false
+        vm.anadirNumero(cobro, "77 7") { terminado = true }
+        assertTrue(terminado)
+        val paso = vm.pasoCierre.value as PasoCierre.Tarjeta
+        assertEquals(0, paso.cobros.sinNumero)
+        assertEquals("777", paso.cobros.cobros.single { it.origenId == sinRecibo.id }.numero)
+        assertTrue(e.auditoria.eventos.any { it.tipo == TipoEvento.NUMERO_OPERACION_ANADIDO })
+        // Desde el recuento se vuelve a la lista recalculada.
+        vm.seguirAlRecuento()
+        vm.volver()
+        assertEquals(paso, vm.pasoCierre.value)
+    }
+
+    @Test
+    fun `si ese cobro ya tenía número el error queda en el campo y la lista se recalcula`() = runTest {
+        val sinRecibo = tresCobrosConTarjeta()
+        vm.prepararCierre(puedeAnadir = true)
+        val cobro = (vm.pasoCierre.value as PasoCierre.Tarjeta).cobros.cobros.first()
+        // Otro lo completa entretanto.
+        runBlocking { e.anadirNumeroOperacion(cobro.origen, cobro.origenId, "111") }
+        var terminado = false
+        vm.anadirNumero(cobro, "777") { terminado = true }
+        assertFalse(terminado)
+        assertEquals("Ese cobro ya tiene número de operación", vm.errorNumero.value)
+        assertEquals("111", (vm.pasoCierre.value as PasoCierre.Tarjeta).cobros.cobros.single { it.origenId == sinRecibo.id }.numero)
+        vm.descartarErrorNumero()
+        assertNull(vm.errorNumero.value)
+    }
+
+    @Test
+    fun `sin el permiso de cobrar el paso sale sin poder añadir`() = runTest {
+        tresCobrosConTarjeta()
+        vm.prepararCierre(puedeAnadir = false)
+        assertFalse((vm.pasoCierre.value as PasoCierre.Tarjeta).puedeAnadir)
     }
 
     @Test

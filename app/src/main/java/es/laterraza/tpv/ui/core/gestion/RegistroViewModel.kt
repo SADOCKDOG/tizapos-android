@@ -151,6 +151,13 @@ private fun nombreDeAjuste(clave: String): String = when (clave) {
 /** Un importe guardado en céntimos, en euros; vacío o ilegible es «sin valor». */
 private fun euros(centimos: String?): String? = centimos?.toLongOrNull()?.let { Cents(it).format() }
 
+/**
+ * Un cobro con tarjeta manual: «Op. 482913» o «sin recibo». Los eventos anteriores a la versión 16 (y los de otras
+ * formas de pago) no llevan ninguno de los dos: nada.
+ */
+private fun textoNumeroOperacion(d: Map<String, String>): String? =
+    d["numeroOperacion"]?.let { "Op. $it" } ?: "sin recibo".takeIf { d["sinRecibo"] == "true" }
+
 private fun zDe(numero: String?): String? = numero?.toIntOrNull()?.let(::numeroZ)
 
 private fun siNo(valor: String?): String? = when (valor) {
@@ -337,7 +344,12 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             // Los cobros, el ticket y el importe; «a cuenta», también a quién.
             TipoEvento.COBRO_A_CUENTA, TipoEvento.COBRO_TARJETA_MANUAL -> {
                 sobre = listOfNotNull(d["ticket"], d["clienteId"]?.let { nombresCliente[it] ?: it }).joinToString(" · ").ifEmpty { null }
-                despues = euros(d["importe"])
+                despues = listOfNotNull(euros(d["importe"]), textoNumeroOperacion(d)).joinToString(" · ").ifEmpty { null }
+            }
+            // El cobro que se completó: el ticket de la venta, o «Fiado <cliente>» si fue un pago de fiado.
+            TipoEvento.NUMERO_OPERACION_ANADIDO -> {
+                sobre = if (ev.tipoEntidad == TipoEntidad.CLIENTE) "Fiado ${nombresCliente[ev.entidadId] ?: ev.entidadId}" else d["ticket"]
+                despues = d["numeroOperacion"]?.let { "Op. $it" }
             }
             // Los pagos de ahora llevan su justificante; los de antes, el ticket de la venta de liquidación.
             TipoEvento.PAGO_FIADO -> {
@@ -351,6 +363,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                         "TARJETA_MANUAL" -> "Tarjeta (manual)"
                         else -> null
                     },
+                    textoNumeroOperacion(d),
                 ).joinToString(" · ").ifEmpty { null }
             }
             TipoEvento.JUSTIFICANTE_REIMPRESO ->

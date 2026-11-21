@@ -6,7 +6,11 @@ import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.impresion.COLUMNAS_PANTALLA
 import es.laterraza.tpv.domain.impresion.EstadoImpresion
+import es.laterraza.tpv.domain.impresion.lineas
+import es.laterraza.tpv.domain.impresion.maquetaTicket
+import java.time.ZoneOffset
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
@@ -29,7 +33,7 @@ class TicketViewModelTest {
     val main = ReglaMain()
 
     private val e = Escenario().also { runBlocking { it.abrirCaja() } }
-    private val vm by lazy { TicketViewModel(e.ventas, e.emisores, e.trabajos, e.reimprimir) }
+    private val vm by lazy { TicketViewModel(e.ventas, e.emisores, e.trabajos, e.reimprimir, e.numerosOperacion) }
 
     @Test
     fun `carga la venta cobrada`() = runTest {
@@ -62,7 +66,7 @@ class TicketViewModelTest {
     fun `si leer la venta falla la pantalla deja de cargar y avisa`() = runTest {
         val roto = TicketViewModel(object : SaleRepository by e.ventas {
             override suspend fun venta(id: String): Venta? = throw IllegalStateException("base rota")
-        }, e.emisores, e.trabajos, e.reimprimir)
+        }, e.emisores, e.trabajos, e.reimprimir, e.numerosOperacion)
         roto.abrir("v1")
         assertTrue(roto.estado.value.cargada)
         assertNull(roto.estado.value.venta)
@@ -87,6 +91,33 @@ class TicketViewModelTest {
 
         vm.abrir(venta.id)
         assertEquals(Ejemplos.EMISOR, vm.estado.value.emisor)
+    }
+
+    @Test
+    fun `una venta con tarjeta manual y número lleva Op en el ticket de la pantalla`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        val venta = e.cobrarConTarjetaManual(c.id, c.version, "482913")
+
+        vm.abrir(venta.id)
+        val v = vm.estado.value
+        assertEquals("482913", v.numeroOperacion)
+        val lineas = maquetaTicket(v.venta!!, v.emisor, ZoneOffset.UTC, COLUMNAS_PANTALLA, numeroOperacion = v.numeroOperacion)
+            .lineas(COLUMNAS_PANTALLA)
+        assertTrue(lineas.any { it.contains("Op. 482913") })
+    }
+
+    @Test
+    fun `una venta con tarjeta manual sin recibo no lleva número`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        val venta = e.cobrarConTarjetaManual(c.id, c.version, null)
+
+        vm.abrir(venta.id)
+        assertTrue(vm.estado.value.cargada)
+        assertNull(vm.estado.value.numeroOperacion)
     }
 
     @Test
@@ -152,7 +183,7 @@ class TicketViewModelTest {
             }
         }
         val caso = Reimprimir(lenta, e.ventas, e.impresoras, e.ajustes, e.trabajos, e.auditoria, e.reloj, e.ids, e.quien, e.exigirPermiso)
-        val lento = TicketViewModel(e.ventas, e.emisores, e.trabajos, caso)
+        val lento = TicketViewModel(e.ventas, e.emisores, e.trabajos, caso, e.numerosOperacion)
         lento.abrir(venta.id)
         lento.reimprimir()
         assertTrue(lento.reimprimiendo.value)

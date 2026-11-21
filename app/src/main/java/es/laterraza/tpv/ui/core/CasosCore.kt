@@ -24,6 +24,7 @@ import es.laterraza.tpv.application.cuenta.EnviarComanda
 import es.laterraza.tpv.application.cuenta.Invitar
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.MarcharPase
+import es.laterraza.tpv.application.cuenta.NumerosOperacionRepository
 import es.laterraza.tpv.application.cuenta.PedirPrecuenta
 import es.laterraza.tpv.application.impresion.AbrirCajon
 import es.laterraza.tpv.application.impresion.ColaImpresion
@@ -90,6 +91,7 @@ class CasosCore @Inject constructor(
     val turnos: TurnosRepository,
     val reimprimirCierre: ReimprimirCierre,
     val sesionTablet: SesionTablet,
+    val numerosOperacion: NumerosOperacionRepository,
 )
 
 /** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */

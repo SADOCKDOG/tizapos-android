@@ -293,7 +293,7 @@ class MainActivity : ComponentActivity() {
         val caja = remember { vistaModelo { CajaViewModel(casos.caja) } }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar, casos.cobrarConTarjetaManual) } }
         val aCuenta = remember { vistaModelo { CobroACuentaViewModel(casos.consultarClientes, casos.cobrarACuenta) } }
-        val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores, casos.trabajos, casos.reimprimir) } }
+        val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores, casos.trabajos, casos.reimprimir, casos.numerosOperacion) } }
         val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir, casos.sinImprimir, casos.reimprimirFallido, casos.turnos, casos.reimprimirCierre) } }
         val impresion = remember {
             vistaModelo {
@@ -413,7 +413,7 @@ class MainActivity : ComponentActivity() {
                     ofreceCerrarCaja = permisos.ofrece(Permiso.CERRAR_CAJA),
                     // El cierre por pasos lo enseña la Sala, que comparte la caja.
                     alCerrarCaja = {
-                        caja.prepararCierre()
+                        caja.prepararCierre(puedeAnadir = permisos.sinPin(Permiso.COBRAR))
                         navegacion.aLaSala()
                     },
                 )
