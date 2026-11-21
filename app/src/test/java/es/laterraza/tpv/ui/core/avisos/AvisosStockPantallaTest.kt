@@ -225,6 +225,48 @@ class AvisosStockPantallaTest {
         compose.onNodeWithText("Quitar el agotado: Caña").performClick()
         compose.waitForIdle()
         assertEquals(listOf(cana), puerto.quitados)
+
+        // La carta llega sin el agotado: el botón se va y, sin avisos, la insignia y el diálogo también.
+        carta.value = vigente()
+        compose.waitForIdle()
+        compose.onNodeWithText("Quitar el agotado: Caña").assertDoesNotExist()
+        compose.onNodeWithText("Hay otra vez").assertDoesNotExist()
+        compose.onAllNodes(empiezaPorAvisos).assertCountEquals(0)
+    }
+
+    @Test
+    fun `la insignia cambia al cambiar las existencias`() {
+        pantalla(con(barril, 0))
+        compose.onNodeWithText("Avisos (1)").assertExists()
+
+        stock.value = listOf(con(barril, 0), con(aceite, 330))
+        compose.waitForIdle()
+        compose.onNodeWithText("Avisos (2)").assertExists()
+        compose.onNodeWithText("Avisos (1)").assertDoesNotExist()
+
+        stock.value = listOf(con(barril, 30_000), con(aceite, 5_000))
+        compose.waitForIdle()
+        compose.onAllNodes(empiezaPorAvisos).assertCountEquals(0)
+    }
+
+    @Test
+    fun `el dialogo se cierra al quedarse sin avisos`() {
+        pantalla(con(barril, 0))
+        abrir(1)
+        compose.onNodeWithText("Sin existencias").assertExists()
+
+        // Entra mercancía con el diálogo abierto: N llega a 0 y el diálogo se cierra.
+        stock.value = listOf(con(barril, 30_000))
+        compose.waitForIdle()
+        compose.onNodeWithText("Sin existencias").assertDoesNotExist()
+        compose.onNodeWithText("Cerrar").assertDoesNotExist()
+        compose.onAllNodes(empiezaPorAvisos).assertCountEquals(0)
+
+        // Si vuelve un aviso, sale la insignia pero el diálogo no se abre solo.
+        stock.value = listOf(con(barril, 0))
+        compose.waitForIdle()
+        compose.onNodeWithText("Avisos (1)").assertExists()
+        compose.onNodeWithText("Sin existencias").assertDoesNotExist()
     }
 
     @Test
