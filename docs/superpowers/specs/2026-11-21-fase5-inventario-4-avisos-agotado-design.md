@@ -46,7 +46,8 @@ o los agotados vigentes. Solo cuentan los productos de stock **activos**.
 - **Hay otra vez**: existencias > 0 y algún plato que lo gasta tiene un agotado vigente. Lista esos platos con
   «Quitar el agotado». El agotado puede venir de cualquiera (un camarero, el encargado o este aviso): si se
   marcó a mano por otra razón (por ejemplo, falta otro ingrediente que no lleva stock), quien lo vea decide
-  no quitarlo; por eso no se quita solo.
+  no quitarlo; por eso no se quita solo. No se proponen los platos que gastan **otro** producto de stock activo
+  con existencias ≤ 0 (seguirían sin poder hacerse); si no queda ninguno, el producto no da «Hay otra vez».
 
 Un producto con existencias > 0, por encima del mínimo y sin platos agotados no da aviso.
 
