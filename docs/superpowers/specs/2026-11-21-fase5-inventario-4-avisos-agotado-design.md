@@ -105,6 +105,7 @@ Sin esquema nuevo. Los avisos se sacan de lo que ya hay:
 | Plato con dos formatos y solo uno lleva el producto | Se propone el plato entero; quien lo vea decide |
 | Plato o formato de baja | No se propone |
 | Producto de baja | Sin aviso |
+| Plato agotado que gasta dos productos de stock: uno vuelve a > 0 y el otro sigue ≤ 0 | «Hay otra vez» no lo propone: sigue sin poder hacerse. Si no queda ningún plato que quitar, el producto sale como «Bajo mínimo» o sin aviso, según sus existencias (decisión del controlador en la revisión final) |
 | Agotado vigente que caduca a las 6:00 | Desaparece de «Hay otra vez» y, si sigue a 0, vuelve a proponerse |
 | Se marca el agotado desde la cuenta o un móvil | El aviso lo refleja al momento |
 | Sin permiso para marcar agotados | Ve el aviso; el botón no está disponible |

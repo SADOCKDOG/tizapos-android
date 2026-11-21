@@ -129,6 +129,64 @@ class AvisosStockTest {
         assertEquals(TipoAvisoStock.HAY_OTRA_VEZ, a.tipo)
     }
 
+    /** La Caña gasta barril y gas; el gas está a 0. */
+    private val gas = stock("st-gas", "Gas CO2")
+    private val canaConGas = escandallos + mapOf(
+        "fmt-p-cana-Caña" to listOf(LineaEscandallo(barril.id, Milesimas(200)), LineaEscandallo(gas.id, Milesimas(5))),
+    )
+
+    @Test
+    fun `hay otra vez no propone un plato que sigue sin otro producto`() {
+        val resultado = avisos(con(barril, 30_000), con(gas, 0), escandallos = canaConGas, agotados = setOf(cana.id))
+
+        val a = resultado.single()
+        assertEquals(TipoAvisoStock.SIN_EXISTENCIAS, a.tipo)
+        assertEquals("Gas CO2", a.producto.nombre)
+        assertTrue(a.platos.isEmpty())
+    }
+
+    @Test
+    fun `sin platos que quitar cae a bajo minimo`() {
+        val conMinimo = barril.copy(minimo = Milesimas(1_000))
+
+        val a = avisos(con(conMinimo, 500), con(gas, 0), escandallos = canaConGas, agotados = setOf(cana.id))
+            .single { it.producto.id == barril.id }
+
+        assertEquals(TipoAvisoStock.BAJO_MINIMO, a.tipo)
+        assertTrue(a.platos.isEmpty())
+    }
+
+    @Test
+    fun `hay otra vez solo con los platos que se pueden hacer`() {
+        // La Caña sigue sin gas; la Clara (solo barril) ya se puede servir.
+        val clara = plato("p-clara", "Clara", "Clara")
+        val conClara = canaConGas + mapOf("fmt-p-clara-Clara" to listOf(LineaEscandallo(barril.id, Milesimas(150))))
+
+        val a = avisos(
+            con(barril, 30_000),
+            con(gas, 0),
+            carta = carta(cana, clara),
+            escandallos = conClara,
+            agotados = setOf(cana.id, clara.id),
+        ).single { it.producto.id == barril.id }
+
+        assertEquals(TipoAvisoStock.HAY_OTRA_VEZ, a.tipo)
+        assertEquals(listOf("Clara"), a.nombres())
+    }
+
+    @Test
+    fun `otro producto de baja a 0 no frena hay otra vez`() {
+        val a = avisos(
+            con(barril, 30_000),
+            con(gas.copy(activo = false), 0),
+            escandallos = canaConGas,
+            agotados = setOf(cana.id),
+        ).single()
+
+        assertEquals(TipoAvisoStock.HAY_OTRA_VEZ, a.tipo)
+        assertEquals(listOf("Caña"), a.nombres())
+    }
+
     @Test
     fun `todo en orden no avisa`() {
         val conMinimo = barril.copy(minimo = Milesimas(1_000))

@@ -27,7 +27,8 @@ data class AvisoStock(
  * - `existencias ≤ 0` y (algún plato lo gasta o tiene mínimo): `SIN_EXISTENCIAS`, con los platos que lo gastan y
  *   que no están ya agotados.
  * - `existencias > 0` y algún plato que lo gasta está agotado: `HAY_OTRA_VEZ`, con esos platos (aunque además
- *   esté bajo mínimo).
+ *   esté bajo mínimo). Quedan fuera los que gastan otro producto activo a 0 o por debajo, que siguen sin poder
+ *   hacerse; si no queda ninguno, no hay `HAY_OTRA_VEZ` y se sigue con la regla siguiente.
  * - Si no, `existencias > 0` y por debajo del mínimo: `BAJO_MINIMO`, sin platos.
  *
  * Un plato gasta el producto si algún formato suyo tiene una línea de escandallo con ese producto. [escandallos]
@@ -46,8 +47,18 @@ fun avisosDeStock(
         }
         .sortedBy { it.nombre }
 
-    val avisos = productos.filter { it.producto.activo }.mapNotNull { (p, existencias) ->
+    val activos = productos.filter { it.producto.activo }
+    val sinExistencias = activos.filter { it.existencias.value <= 0 }.map { it.producto.id }.toSet()
+
+    /** Si el plato gasta algún producto activo, distinto de [productoId], que está a 0 o por debajo. */
+    fun faltaOtro(plato: Producto, productoId: String): Boolean = plato.formatos.any { f ->
+        escandallos[f.id].orEmpty().any { it.productoStockId != productoId && it.productoStockId in sinExistencias }
+    }
+
+    val avisos = activos.mapNotNull { (p, existencias) ->
         val platos = gastan(p.id)
+        // «Hay otra vez» solo propone los platos que se pueden volver a hacer: no los que siguen sin otro producto.
+        val quitables = platos.filter { it.id in agotados && !faltaOtro(it, p.id) }
         when {
             existencias.value <= 0 ->
                 if (platos.isNotEmpty() || p.minimo != null) {
@@ -55,8 +66,7 @@ fun avisosDeStock(
                 } else {
                     null
                 }
-            platos.any { it.id in agotados } ->
-                AvisoStock(TipoAvisoStock.HAY_OTRA_VEZ, p, existencias, platos.filter { it.id in agotados })
+            quitables.isNotEmpty() -> AvisoStock(TipoAvisoStock.HAY_OTRA_VEZ, p, existencias, quitables)
             bajoMinimos(existencias, p.minimo) -> AvisoStock(TipoAvisoStock.BAJO_MINIMO, p, existencias, emptyList())
             else -> null
         }

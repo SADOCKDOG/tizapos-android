@@ -1260,6 +1260,8 @@ sin entrar en Gestión › Stock. Especificación:
   agotado es por plato, no por formato). Decide tú: puede que el plato siga sirviéndose con otro formato.
 - Si todos esos platos ya están agotados, el aviso sigue saliendo **sin botones** mientras el producto esté a 0:
   sirve para recordarte el pedido.
+- «Hay otra vez» **no propone un plato que gasta otro producto de stock que sigue a 0** (por ejemplo, la Caña si
+  vuelve a haber barril pero falta el gas): sigue sin poder servirse.
 
 ### El sistema nunca marca solo
 
