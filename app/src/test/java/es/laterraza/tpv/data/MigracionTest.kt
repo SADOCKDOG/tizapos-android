@@ -19,12 +19,14 @@ import es.laterraza.tpv.data.db.MIGRACION_11_12
 import es.laterraza.tpv.data.db.MIGRACION_12_13
 import es.laterraza.tpv.data.db.MIGRACION_13_14
 import es.laterraza.tpv.data.db.MIGRACION_14_15
+import es.laterraza.tpv.data.db.MIGRACION_15_16
 import es.laterraza.tpv.data.db.MIGRACION_8_9
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.migracion9a10
 import es.laterraza.tpv.data.repo.RoomCuentasClienteRepository
 import es.laterraza.tpv.data.repo.RoomEscandallosRepository
 import es.laterraza.tpv.data.repo.RoomEmpleadosRepository
+import es.laterraza.tpv.data.repo.RoomNumerosOperacionRepository
 import es.laterraza.tpv.data.repo.RoomRecuentosRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomStockRepository
@@ -46,7 +48,10 @@ import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.vigenteEn
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.ReferenciaOperacion
+import es.laterraza.tpv.domain.venta.numeroVigente
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -539,7 +544,7 @@ class MigracionTest {
         // Con la app (que ya va por la 15 y sube con sus migraciones): el libro se lee sin errores y el primer justificante es el 1.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
         val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre)
-            .addMigrations(MIGRACION_12_13, MIGRACION_13_14, MIGRACION_14_15).build()
+            .addMigrations(MIGRACION_12_13, MIGRACION_13_14, MIGRACION_14_15, MIGRACION_15_16).build()
         try {
             runBlocking {
                 val repo = RoomCuentasClienteRepository(room)
@@ -601,7 +606,7 @@ class MigracionTest {
 
         // Con la app (que ya va por la 15 y sube con sus migraciones): lo anterior se lee igual y el stock empieza vacío.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_13_14, MIGRACION_14_15).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_13_14, MIGRACION_14_15, MIGRACION_15_16).build()
         try {
             runBlocking {
                 val clientes = RoomCuentasClienteRepository(room)
@@ -651,7 +656,7 @@ class MigracionTest {
 
         // Con la app: el libro se lee igual, sin venta, y no hay escandallos.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_14_15).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_14_15, MIGRACION_15_16).build()
         try {
             runBlocking {
                 val stock = RoomStockRepository(room)
@@ -712,7 +717,7 @@ class MigracionTest {
 
         // Con la app: el libro se lee igual y los recuentos están vacíos.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_15_16).build()
         try {
             runBlocking {
                 val stock = RoomStockRepository(room)
@@ -728,6 +733,59 @@ class MigracionTest {
                 val recuentos = RoomRecuentosRepository(room)
                 assertNull(recuentos.abierto())
                 assertTrue(recuentos.confirmados().isEmpty())
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun `de la 15 a la 16 crea los números de operación vacíos y conserva las ventas`() {
+        ayudante.createDatabase(nombre, 15).apply {
+            execSQL(
+                "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, employee_id, device_id, shift_id, fiscal_record_id, sync_state, issuer_id) " +
+                    "VALUES ('venta','T-000001',2000,'cuenta-1','T',1,1636,164,1800,'completed','emp-paco','d','turno-1',NULL,'pending',NULL)",
+            )
+            execSQL(
+                "INSERT INTO sale_payments (id, sale_id, method, amount_cents, cash_given_cents, cash_change_cents) " +
+                    "VALUES ('venta-1','venta','TARJETA',1800,NULL,NULL)",
+            )
+            close()
+        }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 16, true, MIGRACION_15_16)
+
+        fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM card_op_refs"))
+        // PRAGMA table_info: name(1), type(2), notnull(3), pk(5). PRAGMA index_info: name(2).
+        val columnas = db.query("PRAGMA table_info(`card_op_refs`)").use { c ->
+            buildList { while (c.moveToNext()) add("${c.getString(1)}:${c.getString(2)}:${c.getInt(3)}:${c.getInt(5)}") }
+        }
+        assertEquals(
+            listOf("id:TEXT:1:1", "origin:TEXT:1:0", "origin_id:TEXT:1:0", "op_ref:TEXT:0:0", "ts:INTEGER:1:0", "employee_id:TEXT:1:0"),
+            columnas,
+        )
+        val indice = db.query("PRAGMA index_info(`index_card_op_refs_origin_origin_id`)").use { c ->
+            buildList { while (c.moveToNext()) add(c.getString(2)) }
+        }
+        assertEquals(listOf("origin", "origin_id"), indice)
+        assertEquals(
+            listOf("venta:T-000001:1800"),
+            texto("SELECT id || ':' || ticket_number || ':' || total_cents FROM sales"),
+        )
+        assertEquals(listOf("venta-1:venta:TARJETA:1800"), texto("SELECT id || ':' || sale_id || ':' || method || ':' || amount_cents FROM sale_payments"))
+        db.close()
+
+        // Con la app: la venta se lee igual y la tabla nueva admite filas.
+        val contexto = ApplicationProvider.getApplicationContext<Context>()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).build()
+        try {
+            runBlocking {
+                assertEquals("T-000001", RoomSaleRepository(room).venta("venta")!!.ticket)
+                val numeros = RoomNumerosOperacionRepository(room)
+                assertTrue(numeros.de(OrigenCobroTarjeta.SALE, "venta").isEmpty())
+                numeros.insertar(ReferenciaOperacion("ref-1", OrigenCobroTarjeta.SALE, "venta", "123456", 3_000, "emp-paco"))
+                assertEquals("123456", numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, "venta")))
             }
         } finally {
             room.close()
@@ -750,7 +808,7 @@ class MigracionTest {
             "\"nombres\":{\"emp-encargado\":\"Encargado\",\"emp-paco\":\"Paco\"}}"
 
     @Test
-    fun `de la 9 a la 15 de una vez, como en la tablet real, conserva empleados, ventas, turnos y Z`() {
+    fun `de la 9 a la 16 de una vez, como en la tablet real, conserva empleados, ventas, turnos y Z`() {
         ayudante.createDatabase(nombre, 9).apply {
             execSQL(
                 "INSERT INTO employees (id, name, role, pin_hash, is_active) VALUES " +
@@ -781,9 +839,9 @@ class MigracionTest {
         }
 
         val db = ayudante.runMigrationsAndValidate(
-            nombre, 15, true,
+            nombre, 16, true,
             migracion9a10(alas(2026, 11, 8, 12, 0), { madrid }), MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14,
-            MIGRACION_14_15,
+            MIGRACION_14_15, MIGRACION_15_16,
         )
 
         fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
@@ -813,11 +871,12 @@ class MigracionTest {
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM recipe_lines"))
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM stock_counts"))
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM stock_count_lines"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM card_op_refs"))
         db.close()
 
         // Con la app, sobre la base migrada.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_15_16).build()
         try {
             runBlocking {
                 val hoy = LocalDate.of(2026, 11, 8)
