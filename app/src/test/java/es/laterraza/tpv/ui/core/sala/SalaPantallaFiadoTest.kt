@@ -28,6 +28,7 @@ import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.ui.core.acceso.PermisosOperador
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
+import es.laterraza.tpv.ui.core.avisos.avisosStockVacios
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.caja.CasosDeCaja
 import es.laterraza.tpv.ui.core.cuenta.SaldarViewModel
@@ -80,7 +81,7 @@ class SalaPantallaFiadoTest {
         )
         compose.setContent {
             SalaPantalla(
-                sala, caja, impresion, MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
+                sala, caja, impresion, avisosStockVacios(), MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
                 operador = paco, permisos = permisos,
                 alAbrirCuenta = {}, alTickets = {}, alGestion = {}, alDatosFiscales = {},
                 alCambiarPersona = {}, alFichar = {}, alSalir = {},

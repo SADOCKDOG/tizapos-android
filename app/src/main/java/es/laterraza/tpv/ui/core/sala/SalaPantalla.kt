@@ -67,6 +67,8 @@ import es.laterraza.tpv.ui.core.MostrarMensaje
 import es.laterraza.tpv.ui.core.acceso.PermisosOperador
 import es.laterraza.tpv.ui.core.ahoraCada
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
+import es.laterraza.tpv.ui.core.avisos.AvisosStockViewModel
+import es.laterraza.tpv.ui.core.avisos.InsigniaAvisosStock
 import es.laterraza.tpv.ui.core.avisos.BandaCaidas
 import es.laterraza.tpv.ui.core.avisos.ChipsImpresoras
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
@@ -88,12 +90,14 @@ import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
  * La Sala de la tablet. Arriba, el nombre de [operador] con **Cambiar de persona** y **Fichar**; lo que
  * [permisos] no le deja hacer no se le ofrece (Gestión, Informe X, Cerrar caja) y lo que pide el PIN del encargado
  * lo pide. **Cobrar fiado** ([saldar]) sirve a cualquiera que pueda cobrar: se elige el cliente y se salda su deuda.
+ * **Avisos (N)** ([avisosStock]) sale solo cuando algún producto de stock se acaba, baja del mínimo o vuelve a haber.
  */
 @Composable
 fun SalaPantalla(
     vm: SalaViewModel,
     caja: CajaViewModel,
     impresion: AvisosImpresionViewModel,
+    avisosStock: AvisosStockViewModel,
     servidor: StateFlow<EstadoServidor>,
     reloj: Clock,
     operador: Operador,
@@ -115,6 +119,7 @@ fun SalaPantalla(
     MostrarMensaje(vm, avisos)
     MostrarMensaje(impresion, avisos)
     MostrarMensaje(caja, avisos)
+    MostrarMensaje(avisosStock, avisos)
     saldar?.let { MostrarMensaje(it, avisos) }
 
     val zonaElegida by vm.zonaElegida.collectAsStateWithLifecycle()
@@ -140,6 +145,7 @@ fun SalaPantalla(
             AccionBarra("Caja") { mostrandoCaja = true }
             if (permisos.ofrece(Permiso.CAJON_SIN_COBRO)) AccionBarra("Abrir cajón") { pidiendoCajon = true }
             if (saldar != null && permisos.ofrece(Permiso.COBRAR)) AccionBarra("Cobrar fiado", onClick = saldar::abrirEnSala)
+            InsigniaAvisosStock(avisosStock)
             AccionBarra("Tickets", onClick = alTickets)
             if (gestion) AccionBarra("Gestión", onClick = alGestion)
             MenuOperador(operador.nombre, alCambiarPersona, alFichar)

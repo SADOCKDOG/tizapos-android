@@ -60,6 +60,7 @@ import es.laterraza.tpv.ui.comandera.PasoComandera
 import es.laterraza.tpv.ui.core.acceso.AccesoViewModel
 import es.laterraza.tpv.ui.core.acceso.TabletIdentificada
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
+import es.laterraza.tpv.ui.core.avisos.AvisosStockViewModel
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.cobro.CobroPantalla
 import es.laterraza.tpv.ui.core.cobro.CobroViewModel
@@ -262,21 +263,30 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        val cuenta = remember {
+        // Uno para la cuenta y los avisos de stock: marcan agotados con el mismo autor y el mismo permiso. Tras un giro,
+        // los ViewModel retenidos siguen con el primero y este nuevo no se usa (no agarra la Activity).
+        val puertoCuenta = remember {
+            PuertoCuentaLocal(
+                casos.catalogo, casos.cuentas,
+                CasosCuenta(
+                    casos.anadir, casos.anotar, casos.enviar, casos.marchar, casos.servir,
+                    casos.precuenta, casos.anularLinea, casos.invitar, casos.anularCuenta,
+                    casos.cambiarCantidad,
+                ),
+                casos.gestionCuenta,
+                cadaMinuto(casos.reloj),
+                quien = casos.sesionTablet,
+                operador = casos.sesionTablet.operador,
+            )
+        }
+        val cuenta = remember { vistaModelo { CuentaViewModel(puertoCuenta) } }
+        val avisosStock = remember {
             vistaModelo {
-                CuentaViewModel(
-                    PuertoCuentaLocal(
-                        casos.catalogo, casos.cuentas,
-                        CasosCuenta(
-                            casos.anadir, casos.anotar, casos.enviar, casos.marchar, casos.servir,
-                            casos.precuenta, casos.anularLinea, casos.invitar, casos.anularCuenta,
-                            casos.cambiarCantidad,
-                        ),
-                        casos.gestionCuenta,
-                        cadaMinuto(casos.reloj),
-                        quien = casos.sesionTablet,
-                        operador = casos.sesionTablet.operador,
-                    ),
+                AvisosStockViewModel(
+                    casos.gestion.consultarStock.observar(),
+                    casos.gestion.consultarEscandallos.observar(),
+                    puertoCuenta.observarCarta(),
+                    puertoCuenta,
                 )
             }
         }
@@ -358,7 +368,7 @@ class MainActivity : ComponentActivity() {
 
             when (val d = destino) {
                 Destino.Sala -> SalaPantalla(
-                    sala, caja, impresion, casos.infoServidor.estado, casos.reloj,
+                    sala, caja, impresion, avisosStock, casos.infoServidor.estado, casos.reloj,
                     operador = operador,
                     permisos = permisos,
                     alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) },
