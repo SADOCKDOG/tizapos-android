@@ -1284,7 +1284,8 @@ sin entrar en Gestión › Stock. Especificación:
 
 - Si dice «Sin existencias» y hay mercancía en el bar, **falta apuntar una entrada**: apúntala en Gestión ›
   Stock (o haz un recuento) y el aviso se va solo.
-- Si un agotado deja de proponerse a las 6:00 y el producto sigue a 0, **vuelve a proponerse** al cambiar de día.
+- **El agotado caduca a las 6:00**: si el producto sigue a 0, el plato vuelve a salir con **«Marcar agotado»**
+  (en menos de un minuto).
 - **Sin cambios de esquema:** la base sigue en la versión 15; instalar encima no cambia nada de lo anterior.
 
 ---
