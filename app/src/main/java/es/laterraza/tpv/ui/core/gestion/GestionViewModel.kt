@@ -77,7 +77,15 @@ import es.laterraza.tpv.application.impresion.ElegirImpresorasPuesto
 import es.laterraza.tpv.application.impresion.GuardarImpresora
 import es.laterraza.tpv.application.impresion.ImprimirPrueba
 import es.laterraza.tpv.application.impresion.RecuperarImpresora
+import es.laterraza.tpv.application.inventario.AbrirRecuento
 import es.laterraza.tpv.application.inventario.AltaProductoStock
+import es.laterraza.tpv.application.inventario.AnotarRecuento
+import es.laterraza.tpv.application.inventario.ConfirmarRecuento
+import es.laterraza.tpv.application.inventario.ConsultarRecuentos
+import es.laterraza.tpv.application.inventario.DescartarRecuento
+import es.laterraza.tpv.application.inventario.DiferenciasRecuento
+import es.laterraza.tpv.application.inventario.InformeDeMermas
+import es.laterraza.tpv.application.inventario.MermaDeStock
 import es.laterraza.tpv.application.inventario.BajaProductoStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
 import es.laterraza.tpv.application.inventario.ConsultarEscandallos
@@ -187,6 +195,14 @@ class CasosGestion @Inject constructor(
     val consultarStock: ConsultarStock,
     val guardarEscandallo: GuardarEscandallo,
     val consultarEscandallos: ConsultarEscandallos,
+    val mermaDeStock: MermaDeStock,
+    val abrirRecuento: AbrirRecuento,
+    val anotarRecuento: AnotarRecuento,
+    val descartarRecuento: DescartarRecuento,
+    val diferenciasRecuento: DiferenciasRecuento,
+    val confirmarRecuento: ConfirmarRecuento,
+    val consultarRecuentos: ConsultarRecuentos,
+    val informeDeMermas: InformeDeMermas,
 )
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }

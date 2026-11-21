@@ -86,6 +86,9 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         StockMovementEntity::class,
         // Escandallos (versión 14)
         RecipeLineEntity::class,
+        // Mermas y recuentos (versión 15)
+        StockCountEntity::class,
+        StockCountLineEntity::class,
     ],
     // Versión 4: la cuenta guarda el nombre de su mesa (ver `MIGRACION_3_4`).
     // Versión 5: datos del bar en `issuer_versions` y emisor de cada venta (ver `MIGRACION_4_5`).
@@ -99,8 +102,10 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
     // texto fijado del trabajo de impresión (ver `MIGRACION_11_12`).
     // Versión 13: productos de stock y su libro de movimientos (ver `MIGRACION_12_13`).
     // Versión 14: escandallos en `recipe_lines` y venta de cada movimiento de stock (ver `MIGRACION_13_14`).
+    // Versión 15: mermas y recuentos: `count_id`, `void_reason_id` y `order_id` en `stock_movements`, y las tablas
+    // `stock_counts` y `stock_count_lines` (ver `MIGRACION_14_15`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 14,
+    version = 15,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -120,6 +125,7 @@ abstract class PosDatabase : RoomDatabase() {
     abstract fun stock(): StockDao
     abstract fun stockMovements(): StockMovementDao
     abstract fun recipeLines(): RecipeLineDao
+    abstract fun stockCounts(): StockCountDao
 
     companion object {
         const val NOMBRE_BASE = "terraza.db"
@@ -158,7 +164,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // motivo del comentario de esta clase. La diferencia es que
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14, MIGRACION_14_15)
                     .build()
                     .also { instancia = it }
             }

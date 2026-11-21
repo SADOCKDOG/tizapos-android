@@ -1,6 +1,7 @@
 package es.laterraza.tpv.application.inventario
 
 import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.IdGenerator
@@ -14,12 +15,16 @@ import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.inventario.ErrorEscandallo
+import es.laterraza.tpv.domain.inventario.LineaAnulada
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.LineaVendida
 import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
+import es.laterraza.tpv.domain.inventario.consumoDeAnulacion
 import es.laterraza.tpv.domain.inventario.consumoDeVenta
 import es.laterraza.tpv.domain.inventario.erroresEscandallo
 import es.laterraza.tpv.domain.venta.Venta
@@ -165,5 +170,49 @@ class DescontarVenta @Inject constructor(
                 ),
             )
         }
+    }
+}
+
+/**
+ * Apunta la merma de una anulación (spec §3.1). Se llama **dentro** de la transacción de la anulación, con la cuenta
+ * de antes de anular: si la anulación falla, no queda ningún movimiento.
+ *
+ * Lee el escandallo vigente de cada formato gastado y apunta un movimiento `MERMA` por producto de stock, en negativo,
+ * con la suma de las líneas que se gastaron, el coste del producto del momento, el motivo de anulación y la cuenta.
+ * La nota dice el texto del motivo y la mesa, o «Barra»: nunca el nombre del cliente de barra. Nunca lanza por el
+ * stock y un producto de stock de baja se apunta igual. Sin escandallo, o si nada se gastó, no apunta nada.
+ */
+class MermaDeAnulacion @Inject constructor(
+    private val stock: StockRepository,
+    private val escandallos: EscandallosRepository,
+    private val catalogo: CatalogRepository,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(
+        cuenta: Cuenta, lineas: List<LineaAnulada>, motivo: MotivoAnulacion, ts: Long, jornada: LocalDate, porId: String,
+    ) {
+        val vigentes = lineas.filter { it.seGasto }.map { it.formatoId }.distinct().associateWith { escandallos.escandallo(it) }
+        val consumo = consumoDeAnulacion(lineas) { vigentes[it].orEmpty() }
+        if (consumo.isEmpty()) return
+        val nota = "${motivo.texto} · ${origen(cuenta)}"
+        for ((productoId, cantidad) in consumo) {
+            stock.insertarMovimiento(
+                MovimientoStock(
+                    ids.nuevo(), productoId, ts, jornada, TipoMovimientoStock.MERMA, Milesimas(-cantidad.value),
+                    costeUnitario = stock.producto(productoId)?.coste, motivo = null, nota = nota, porId = porId,
+                    motivoMerma = MotivoMermaStock.ANULACION, motivoAnulacionId = motivo.id, cuentaId = cuenta.id,
+                ),
+            )
+        }
+    }
+
+    /** El nombre de la mesa o «Barra». Una mesa que ya no está en la sala se queda en su id. */
+    private suspend fun origen(cuenta: Cuenta): String {
+        val mesaId = cuenta.mesaId ?: return BARRA
+        return catalogo.mesa(mesaId)?.nombre ?: mesaId
+    }
+
+    private companion object {
+        const val BARRA = "Barra"
     }
 }

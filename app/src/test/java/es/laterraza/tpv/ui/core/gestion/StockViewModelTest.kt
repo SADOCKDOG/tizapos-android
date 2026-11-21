@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.comoEncargado
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
@@ -541,6 +542,147 @@ class StockViewModelTest {
         vm.guardarCorreccion()
         assertEquals("Cantidad no válida", vm.estado.value.correccion!!.errores.single { it.campo == "cantidad" }.texto)
         assertEquals(1, movimientos(id).size)
+    }
+
+    // --- Merma ---
+
+    @Test
+    fun `la merma empieza sin motivo y no apunta hasta elegir uno`() {
+        val id = producto("Harina", inicial = 1_000)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirMerma()
+        assertEquals(MermaStockDialogo(), vm.estado.value.merma)
+        assertNull(vm.estado.value.merma!!.motivo)
+        vm.cambiarMerma(vm.estado.value.merma!!.copy(cantidad = "0,2"))
+        vm.guardarMerma()
+        assertEquals(MENSAJE_MOTIVO, vm.estado.value.merma!!.errores.single { it.campo == "motivo" }.texto)
+        assertEquals(1, movimientos(id).size)
+    }
+
+    @Test
+    fun `la merma resta existencias con su motivo y no cambia el coste`() {
+        val id = producto("Harina", coste = 120, inicial = 1_000)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirMerma()
+        vm.cambiarMerma(vm.estado.value.merma!!.copy(cantidad = "0,2", motivo = MotivoMermaStock.ROTURA))
+        vm.guardarMerma()
+        assertNull(vm.estado.value.merma)
+        assertEquals("Merma apuntada", vm.mensaje.value)
+        val m = movimientos(id).first()
+        assertEquals(TipoMovimientoStock.MERMA, m.tipo)
+        assertEquals(Milesimas(-200), m.cantidad)
+        assertEquals(MotivoMermaStock.ROTURA, m.motivoMerma)
+        assertEquals("0,8 kg", vm.estado.value.ficha!!.fila.textoExistencias)
+        assertEquals("1,20 €/kg", vm.estado.value.ficha!!.fila.textoCoste)
+    }
+
+    @Test
+    fun `la merma con Otro pide nota y el error se queda en el diálogo`() {
+        val id = producto("Harina", inicial = 1_000)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirMerma()
+        vm.cambiarMerma(vm.estado.value.merma!!.copy(cantidad = "1", motivo = MotivoMermaStock.OTRO))
+        vm.guardarMerma()
+        assertEquals("Escribe una nota que explique el motivo.", vm.estado.value.merma!!.errores.single { it.campo == "nota" }.texto)
+        assertNull(vm.estado.value.errorFicha)
+        assertNull(vm.mensaje.value)
+        assertEquals(1, movimientos(id).size)
+
+        vm.cambiarMerma(vm.estado.value.merma!!.copy(nota = "Se la comió el perro"))
+        vm.guardarMerma()
+        assertNull(vm.estado.value.merma)
+        assertEquals("Se la comió el perro", movimientos(id).first().nota)
+    }
+
+    @Test
+    fun `la merma con una cantidad mal escrita o 0 no apunta`() {
+        val id = producto("Harina", inicial = 1_000)
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirMerma()
+        vm.cambiarMerma(vm.estado.value.merma!!.copy(cantidad = "1,2345", motivo = MotivoMermaStock.ROTURA))
+        vm.guardarMerma()
+        assertEquals(MENSAJE_CANTIDAD, vm.estado.value.merma!!.errores.single { it.campo == "cantidad" }.texto)
+        vm.cambiarMerma(vm.estado.value.merma!!.copy(cantidad = "0"))
+        vm.guardarMerma()
+        assertEquals("La cantidad no puede ser cero.", vm.estado.value.merma!!.errores.single { it.campo == "cantidad" }.texto)
+        assertEquals(1, movimientos(id).size)
+    }
+
+    @Test
+    fun `un producto de baja no ofrece merma y cerrar la ficha cierra la merma`() {
+        val id = producto("Harina")
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirMerma()
+        vm.cerrarFicha()
+        assertNull(vm.estado.value.merma)
+        baja(id)
+        vm.verFicha(id)
+        vm.pedirMerma()
+        assertNull(vm.estado.value.merma)
+    }
+
+    @Test
+    fun `el libro lee las mermas a mano, las de anulación y los recuentos con su valor`() {
+        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Cerveza barril", UnidadStock.L, Cents(300), Milesimas(10_000), null) } }
+        e.reloj.ts += 1_000
+        runBlocking {
+            e.comoEncargado { casos.mermaDeStock(id, Milesimas(200), MotivoMermaStock.ROTURA, null) }
+            e.stock.insertarMovimiento(
+                MovimientoStock(
+                    "m-anul", id, e.reloj.ts + 60_000, LocalDate.of(2026, 11, 12), TipoMovimientoStock.MERMA, Milesimas(-200),
+                    Cents(300), motivo = null, nota = "Rotura o caída · I1", porId = "emp-encargado",
+                    motivoMerma = MotivoMermaStock.ANULACION, motivoAnulacionId = "mot-rotura", cuentaId = "cuenta-1",
+                ),
+            )
+            e.stock.insertarMovimiento(
+                MovimientoStock(
+                    "m-rec", id, e.reloj.ts + 120_000, LocalDate.of(2026, 11, 12), TipoMovimientoStock.RECUENTO, Milesimas(400),
+                    Cents(300), motivo = null, nota = null, porId = "emp-encargado", recuentoId = "rec-1",
+                ),
+            )
+        }
+        val vm = abierto()
+        vm.verFicha(id)
+        val libro = vm.estado.value.ficha!!.libro
+        assertEquals("Recuento · +0,4 L · 1,20 €", libro[0].titulo)
+        assertEquals("Merma · Anulación · Rotura o caída · I1 · -0,2 L · 0,60 €", libro[1].titulo)
+        assertNull(libro[1].detalle)
+        assertEquals("Merma · Rotura · -0,2 L · 0,60 €", libro[2].titulo)
+        assertNull(libro[2].detalle)
+    }
+
+    @Test
+    fun `la merma a mano con nota la enseña en el detalle`() {
+        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Leche", UnidadStock.L, Cents(100), Milesimas(10_000), null) } }
+        e.reloj.ts += 1_000
+        runBlocking { e.comoEncargado { casos.mermaDeStock(id, Milesimas(1_000), MotivoMermaStock.OTRO, "Cortada") } }
+        val vm = abierto()
+        vm.verFicha(id)
+        val l = vm.estado.value.ficha!!.libro.first()
+        assertEquals("Merma · Otro · -1 L · 1,00 €", l.titulo)
+        assertEquals("Cortada", l.detalle)
+    }
+
+    // --- Subpantallas ---
+
+    @Test
+    fun `Recuento, Recuentos y Mermas cambian de pantalla y volver deja la lista`() {
+        val vm = abierto()
+        assertEquals(SubpantallaStock.LISTA, vm.estado.value.subpantalla)
+        vm.verRecuento()
+        assertEquals(SubpantallaStock.RECUENTO, vm.estado.value.subpantalla)
+        vm.volverALista()
+        vm.verRecuentos()
+        assertEquals(SubpantallaStock.RECUENTOS, vm.estado.value.subpantalla)
+        vm.verMermas()
+        assertEquals(SubpantallaStock.MERMAS, vm.estado.value.subpantalla)
+        vm.cerrar()
+        assertEquals(SubpantallaStock.LISTA, vm.estado.value.subpantalla)
     }
 
     // --- Cambiar datos ---

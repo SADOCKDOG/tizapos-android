@@ -50,12 +50,18 @@ import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
 import es.laterraza.tpv.application.inventario.CatalogoConCostes
 import es.laterraza.tpv.application.inventario.DescontarVenta
 import es.laterraza.tpv.application.inventario.EscandallosRepository
+import es.laterraza.tpv.application.inventario.MermaDeAnulacion
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
+import es.laterraza.tpv.application.inventario.RecuentosRepository
 import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.domain.inventario.EstadoRecuento
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.LineaRecuento
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.Recuento
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.RecuperarCliente
 import es.laterraza.tpv.application.cuenta.SaldarCliente
@@ -558,12 +564,66 @@ class FakeStock : StockRepository, Deshacible {
 
     override suspend fun existencias(productoId: String) = sumaDe(libro.value, productoId)
 
+    /** Como Room: tipo `MERMA` y jornada entre las dos fechas, de más antiguo a más reciente por (`ts`, `id`). */
+    override suspend fun mermas(desde: LocalDate, hasta: LocalDate) =
+        libro.value.filter { it.tipo == TipoMovimientoStock.MERMA && it.jornada >= desde && it.jornada <= hasta }
+            .sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id })
+
+    /** Como Room: solo los productos con algún movimiento. */
+    override suspend fun ultimoMovimientoTs(productoIds: Collection<String>) =
+        libro.value.filter { it.productoId in productoIds }.groupBy { it.productoId }.mapValues { (_, ms) -> ms.maxOf { it.ts } }
+
     override fun observar() = combine(productos, libro) { ps, ms ->
         ps.sortedBy { it.nombre }.map { ProductoConExistencias(it, sumaDe(ms, it.id)) }
     }
 
     private fun sumaDe(ms: List<MovimientoStock>, productoId: String) =
         Milesimas(ms.filter { it.productoId == productoId }.sumOf { it.cantidad.value })
+}
+
+/** Recuentos y sus líneas en memoria, el mismo contrato que Room (ver `RoomRecuentosTest`). */
+class FakeRecuentos : RecuentosRepository, Deshacible {
+    private val cabeceras = MutableStateFlow<List<Recuento>>(emptyList())
+    private val filas = MutableStateFlow<List<LineaRecuento>>(emptyList())
+
+    override fun instantanea(): () -> Unit {
+        val c = cabeceras.value
+        val l = filas.value
+        return {
+            cabeceras.value = c
+            filas.value = l
+        }
+    }
+
+    /** Como Room: el abierto más reciente. */
+    override suspend fun abierto() =
+        cabeceras.value.filter { it.estado == EstadoRecuento.ABIERTO }
+            .maxWithOrNull(compareBy<Recuento> { it.empezadoTs }.thenBy { it.id })
+
+    override suspend fun insertar(r: Recuento) {
+        check(cabeceras.value.none { it.id == r.id }) { "Recuento repetido: ${r.id}" }
+        cabeceras.value = cabeceras.value + r
+    }
+
+    /** Como Room: solo cierra el que sigue abierto. */
+    override suspend fun cerrar(id: String, estado: EstadoRecuento, ts: Long, porId: String): Boolean {
+        val r = cabeceras.value.firstOrNull { it.id == id && it.estado == EstadoRecuento.ABIERTO } ?: return false
+        cabeceras.value = cabeceras.value.map { if (it === r) it.copy(estado = estado, cerradoTs = ts, cerradoPor = porId) else it }
+        return true
+    }
+
+    override suspend fun lineas(recuentoId: String) = filas.value.filter { it.recuentoId == recuentoId }.sortedBy { it.productoId }
+
+    /** Como Room: alta o sobrescritura, y solo si el recuento está abierto. */
+    override suspend fun guardarLinea(l: LineaRecuento) {
+        if (cabeceras.value.none { it.id == l.recuentoId && it.estado == EstadoRecuento.ABIERTO }) return
+        filas.value = filas.value.filterNot { it.recuentoId == l.recuentoId && it.productoId == l.productoId } + l
+    }
+
+    override suspend fun confirmados() =
+        cabeceras.value.filter { it.estado == EstadoRecuento.CONFIRMADO }.sortedByDescending { it.cerradoTs }
+
+    override suspend fun recuento(id: String) = cabeceras.value.firstOrNull { it.id == id }
 }
 
 /** Escandallos en memoria, el mismo contrato que Room (ver `RoomEscandallosTest`). */
@@ -1002,6 +1062,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val trabajos = FakeTrabajos()
     val stock = FakeStock()
     val escandallos = FakeEscandallos()
+    val recuentos = FakeRecuentos()
 
     /** La carta con el coste de los formatos con escandallo ya calculado, como la inyecta Hilt. */
     val catalogoConCostes = CatalogoConCostes(catalogo, escandallos, stock)
@@ -1009,7 +1070,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     init {
         // Como en Room: si falla la transacción, ventas, cuentas, libro de clientes, trabajos, stock y escandallos
         // vuelven atrás.
-        tx.participan(ventas, cuentas, clientes, trabajos, stock, escandallos)
+        tx.participan(ventas, cuentas, clientes, trabajos, stock, escandallos, recuentos)
     }
 
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
@@ -1040,9 +1101,10 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val consultarTramos = ConsultarTramos(tramos)
     val descargas = FakeDescargas()
     val exigirPermiso = ExigirPermiso(autorizar, ajustes)
-    val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, exigirPermiso)
+    val mermaDeAnulacion = MermaDeAnulacion(stock, escandallos, catalogo, ids)
+    val anularLinea = AnularLinea(editor, catalogo, auditoria, reloj, ids, quien, exigirPermiso, jornada, mermaDeAnulacion)
     val invitar = Invitar(editor, auditoria, reloj, ids, quien, exigirPermiso)
-    val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, quien, exigirPermiso)
+    val anularCuenta = AnularCuenta(editor, catalogo, auditoria, reloj, ids, quien, exigirPermiso, jornada, mermaDeAnulacion)
     val emisores = FakeEmisores()
     val exigirTurno = ExigirTurno(turnos, ajustes, reloj, zona)
     val descontarVenta = DescontarVenta(stock, escandallos, ids)

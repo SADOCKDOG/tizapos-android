@@ -3,8 +3,25 @@ package es.laterraza.tpv.domain.inventario
 import es.laterraza.tpv.domain.money.Cents
 import java.time.LocalDate
 
-/** Qué apunta un movimiento: la existencia inicial, una entrada de mercancía, una corrección o el consumo de una venta. */
-enum class TipoMovimientoStock { INICIAL, ENTRADA, CORRECCION, VENTA }
+/**
+ * Qué apunta un movimiento: la existencia inicial, una entrada de mercancía, una corrección, el consumo de una
+ * venta, una merma o el ajuste de un recuento.
+ */
+enum class TipoMovimientoStock { INICIAL, ENTRADA, CORRECCION, VENTA, MERMA, RECUENTO }
+
+/** Motivos de una merma: lista fija. «Otro» obliga a escribir una nota; «Anulación» solo la apunta el sistema. */
+enum class MotivoMermaStock(val texto: String, val pideNota: Boolean = false) {
+    ROTURA("Rotura"),
+    CADUCADO("Caducado o en mal estado"),
+    PERSONAL("Consumo del personal"),
+    OTRO("Otro", pideNota = true),
+    ANULACION("Anulación"),
+}
+
+/** Motivos que se ofrecen al apuntar una merma a mano (sin «Anulación»). */
+val motivosMermaAMano: List<MotivoMermaStock> = listOf(
+    MotivoMermaStock.ROTURA, MotivoMermaStock.CADUCADO, MotivoMermaStock.PERSONAL, MotivoMermaStock.OTRO,
+)
 
 /** Motivos de una corrección: lista fija. «Otro» obliga a escribir una nota. */
 enum class MotivoCorreccionStock(val texto: String, val pideNota: Boolean = false) {
@@ -40,6 +57,14 @@ data class MovimientoStock(
     val porId: String,
     /** Venta que lo originó: solo en los movimientos `VENTA`. */
     val ventaId: String? = null,
+    /** Motivo de una merma: solo en los movimientos `MERMA`. */
+    val motivoMerma: MotivoMermaStock? = null,
+    /** Recuento que lo originó: solo en los movimientos `RECUENTO`. */
+    val recuentoId: String? = null,
+    /** Motivo de anulación de una merma automática. */
+    val motivoAnulacionId: String? = null,
+    /** Cuenta en la que se anuló la línea, en una merma automática. */
+    val cuentaId: String? = null,
 )
 
 /** Existencias de un producto: la suma, con signo, de sus movimientos. Pueden ser negativas. */
@@ -53,6 +78,15 @@ fun existencias(movimientos: List<MovimientoStock>): Milesimas =
 fun valor(existencias: Milesimas, coste: Cents): Cents {
     if (existencias.value <= 0 || coste.value <= 0) return Cents.ZERO
     return Cents((existencias.value * coste.value + 500) / 1000)
+}
+
+/**
+ * Valor de un movimiento: |cantidad| × coste / 1000, al céntimo y con la mitad hacia arriba, con enteros.
+ * Vale 0 si no hay coste o es 0.
+ */
+fun valorMovimiento(cantidad: Milesimas, coste: Cents?): Cents {
+    if (coste == null || coste.value <= 0) return Cents.ZERO
+    return Cents((Math.abs(cantidad.value) * coste.value + 500) / 1000)
 }
 
 /** `true` si hay mínimo y las existencias están estrictamente por debajo. */

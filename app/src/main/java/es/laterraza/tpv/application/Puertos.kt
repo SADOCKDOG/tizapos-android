@@ -243,6 +243,21 @@ object TipoEvento {
     const val STOCK_ENTRADA = "STOCK_ENTRADA"
     const val STOCK_CORRECCION = "STOCK_CORRECCION"
 
+    /**
+     * Merma apuntada a mano. Las automáticas, al anular, no tienen evento propio: se ven en el libro del producto, con
+     * su nota y la cuenta, y el Registro guarda la anulación ([LINEA_ANULADA] o [CUENTA_ANULADA]).
+     */
+    const val STOCK_MERMA = "STOCK_MERMA"
+
+    /** Se empieza un recuento del almacén (solo al crearlo: abrir el que ya había no apunta nada). */
+    const val STOCK_RECUENTO_ABIERTO = "STOCK_RECUENTO_ABIERTO"
+
+    /** Se descarta un recuento abierto: queda como descartado y no ajusta nada. */
+    const val STOCK_RECUENTO_DESCARTADO = "STOCK_RECUENTO_DESCARTADO"
+
+    /** Se confirma un recuento: productos contados, ajustados y valor total de la diferencia. */
+    const val STOCK_RECUENTO = "STOCK_RECUENTO"
+
     /** Escandallo de un formato guardado; lleva el id del formato y el antes y el después (`id=milésimas,…`). */
     const val ESCANDALLO_CAMBIADO = "RECIPE_UPDATED"
 }
@@ -269,6 +284,7 @@ object TipoEntidad {
     const val TURNO = "cash_shift"
     const val TRAMO = "work_period"
     const val PRODUCTO_STOCK = "stock_product"
+    const val RECUENTO = "stock_count"
     const val FORMATO = "product_format"
 }
 

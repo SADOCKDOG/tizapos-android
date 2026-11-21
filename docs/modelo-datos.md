@@ -201,8 +201,9 @@ stock_counts      Recuentos físicos
 - La columna `products.stock` de la v1 queda sustituida por este modelo.
 - **Es el diseño de la fase 5 completa.** Lo que implementa la entrega 1 es más
   sencillo y tiene otros nombres: ver
-  [Inventario: productos de stock](#inventario-productos-de-stock-versión-13-de-la-base) y
-  [Inventario: escandallos](#inventario-escandallos-versión-14-de-la-base).
+  [Inventario: productos de stock](#inventario-productos-de-stock-versión-13-de-la-base),
+  [Inventario: escandallos](#inventario-escandallos-versión-14-de-la-base) y
+  [Inventario: mermas y recuentos](#inventario-mermas-y-recuentos-versión-15-de-la-base).
 
 ### Cambios en la carta, las ventas y los pagos
 
@@ -561,7 +562,7 @@ Fase 5, entrega 1 ([especificación](superpowers/specs/2026-11-12-fase5-inventar
 `version = 13` con `MIGRACION_12_13`, que **no borra nada**: solo dos `CREATE TABLE` y dos
 `CREATE INDEX`, copiados del `createSql` de `app/schemas/.../13.json`. Se prueba en
 `MigracionTest` sobre una base 12 con datos. Esta entrega solo crea las dos tablas
-siguientes; escandallos, mermas y recuentos llegan en entregas posteriores.
+siguientes; los escandallos llegaron en la versión 14 y las mermas y los recuentos, en la 15.
 
 ```
 stock_products    Productos de stock (lo que se compra y se gasta)
@@ -614,7 +615,8 @@ stock_movements   El libro de movimientos: solo inserciones
   los hay, el coste, el motivo y la nota.
 - **Las ventas no descuentan existencias** en esta versión, y no hay tablas de escandallos,
   mermas ni recuentos. Los escandallos y el descuento al cobrar llegan en la
-  [versión 14](#inventario-escandallos-versión-14-de-la-base).
+  [versión 14](#inventario-escandallos-versión-14-de-la-base) y las mermas y los recuentos, en la
+  [versión 15](#inventario-mermas-y-recuentos-versión-15-de-la-base).
 
 ## Inventario: escandallos (versión 14 de la base)
 
@@ -654,7 +656,8 @@ stock_movements   (una columna nueva y un tipo nuevo)
 - **`VENTA` en `stock_movements`.** Al cobrar, en la misma transacción que la venta, se inserta
   **un movimiento `VENTA` por producto de stock y venta**: `qty_milli` negativa (la suma de todas las
   líneas no anuladas de la venta que llevan ese producto), `sale_id` con el id de la venta,
-  `unit_cost_cents`, `reason` y `note` nulos (valorar el consumo es de una entrega posterior), `by_id`
+  `unit_cost_cents`, `reason` y `note` nulos (la venta no guarda su coste; las mermas y los recuentos sí, en la
+  [versión 15](#inventario-mermas-y-recuentos-versión-15-de-la-base)), `by_id`
   quien cobra y `business_date` la jornada del turno. Vale para efectivo, tarjeta manual y a cuenta.
   Las líneas anuladas no cuentan; las invitaciones sí. Saldar un fiado no es una venta y no descuenta.
   El escandallo que se lee es el **vigente en el momento de cobrar**. Si la transacción falla, no queda
@@ -672,6 +675,72 @@ stock_movements   (una columna nueva y un tipo nuevo)
   guardar, **solo si el escandallo cambia**, en la misma transacción. Lleva el id del plato
   (`productoId`) y el antes y el después (`antes`, `despues`) como `id=milésimas` separados por comas,
   con el id del producto de stock y no su nombre; el Registro enseña el nombre de ahora.
+
+## Inventario: mermas y recuentos (versión 15 de la base)
+
+Fase 5, entrega 3 ([especificación](superpowers/specs/2026-11-20-fase5-inventario-3-mermas-recuentos-design.md),
+[plan](superpowers/plans/2026-11-20-fase5-inventario-3-mermas-recuentos.md)). La base pasa a
+`version = 15` con `MIGRACION_14_15`, que **no borra nada**: tres `ALTER TABLE ... ADD COLUMN`, dos
+`CREATE TABLE` y un `CREATE INDEX`, copiados del `createSql` de `app/schemas/.../15.json`. Se prueba en
+`MigracionTest` sobre una base 14 con datos y sobre la cadena 9 → 15.
+
+```
+stock_movements   (tres columnas nuevas y dos tipos nuevos)
+  count_id (nulo, recuento que originó el ajuste) · void_reason_id (nulo, motivo de anulación
+  de una merma automática) · order_id (nulo, cuenta anulada de donde sale)
+  kind admite además MERMA y RECUENTO
+  reason (nulo): en MERMA guarda el motivo (ROTURA | CADUCADO | PERSONAL | OTRO | ANULACION, por nombre)
+
+stock_counts      Recuentos del almacén
+  id (PK) · state (ABIERTO | CONFIRMADO | DESCARTADO, por nombre)
+  started_ts · started_by · closed_ts (nulo) · closed_by (nulo) · business_date (ISO, de cuando empezó)
+
+stock_count_lines Lo contado de cada producto en un recuento
+  count_id (FK a stock_counts) · product_id (FK a stock_products)
+  counted_milli (nulo = no contado) · counted_ts (nulo, cuándo se escribió)
+  expected_milli (nulo, teórico al confirmar) · unit_cost_cents (nulo, coste al confirmar)
+  PK (count_id, product_id) · índice por product_id
+```
+
+- **El libro sigue siendo solo de inserciones.** `MERMA` y `RECUENTO` son movimientos nuevos: no hay
+  `UPDATE` ni `DELETE` sobre `stock_movements`, y `SinBorradosTest` no admite ningún borrado nuevo.
+  Una merma o un ajuste mal apuntados se compensan con otro movimiento. Las existencias siguen siendo la
+  suma de `qty_milli`.
+- **Mermas.** `qty_milli` es negativa y `unit_cost_cents` guarda el coste del producto **en ese momento**,
+  así que su valor no cambia aunque luego cambie el coste. El valor es |cantidad| × coste / 1000, al céntimo
+  con la mitad hacia arriba (`valorMovimiento`); no se guarda. Coste 0 → valor 0,00 €.
+  - **A mano** (solo el encargado, producto activo, cantidad > 0): `reason` es `ROTURA`, `CADUCADO`,
+    `PERSONAL` u `OTRO` (este con `note` obligatoria). No cambia `stock_products.cost_cents`.
+  - **Automáticas**, al anular una línea o una cuenta con un motivo que dice que se gastó y un formato con
+    escandallo: **un `MERMA` por producto de stock y anulación** (si el mismo producto sale varias veces,
+    la suma), con `reason = ANULACION`, `void_reason_id` (el motivo de anulación), `order_id` (la cuenta) y
+    `note` con el texto del motivo y la mesa («Rotura o caída · I1»), o «Barra» si la cuenta no tiene mesa:
+    **nunca el nombre del cliente**. Se escribe **en la misma transacción** que la anulación: si falla, no
+    queda merma. Vale el escandallo vigente al anular, y un ingrediente de baja se apunta igual. Una línea
+    nunca apunta a la vez `VENTA` y `MERMA`: se anula en cuentas abiertas y se descuenta al cobrar.
+- **Recuentos.** Uno solo `ABIERTO` a la vez (lo garantiza el caso de uso en una transacción). Las líneas
+  se guardan al momento, con `counted_milli` y `counted_ts`; una línea sin cantidad es «no contado» y no se
+  ajusta. Al **confirmar**, en una sola transacción: se guardan `expected_milli` (existencias en ese
+  momento) y `unit_cost_cents` de cada línea contada, se inserta un `RECUENTO` por cada producto con
+  diferencia ≠ 0 (cantidad con signo = contado − teórico, `count_id`, coste de ese momento) y el recuento
+  pasa a `CONFIRMADO` con `closed_ts` y `closed_by`. Si todo cuadra, no hay movimientos y queda la foto.
+- **Un recuento cerrado no se cambia.** Las dos escrituras llevan la condición en el propio SQL:
+  cerrar es un `UPDATE ... WHERE state = 'ABIERTO'` y guardar una línea solo escribe si el recuento está
+  `ABIERTO` (un `UPDATE` y un `INSERT OR IGNORE ... SELECT`, sin `REPLACE` ni `ON CONFLICT DO UPDATE`).
+  Un recuento `CONFIRMADO` o `DESCARTADO` no cambia de estado ni de líneas; ninguno se borra.
+- **Aviso de cambios.** Para cada producto contado se compara `counted_ts` con la hora de su último
+  movimiento (`MAX(ts)`); si hay uno posterior, la pantalla avisa. No se guarda.
+- **Informe de mermas** (no se guarda): suma los `MERMA` entre dos jornadas (`business_date`, ambas
+  inclusivas) por motivo y por producto; las automáticas cuentan bajo «Anulación» y, dentro, por
+  `void_reason_id`. Los `RECUENTO` no son mermas y no salen. Un producto con coste 0 se cuenta en
+  cantidad y se marca «sin coste».
+- **Eventos nuevos del Registro** (por nombre): `STOCK_MERMA` («Merma», solo las de a mano; las
+  automáticas no tienen evento propio: se ven en el libro del producto, con su nota y su `order_id`, y el
+  Registro guarda la anulación, `LINEA_ANULADA` o `CUENTA_ANULADA`; solo el de la línea lleva `gastado`),
+  `STOCK_RECUENTO_ABIERTO` («Recuento abierto», solo al crearlo), `STOCK_RECUENTO_DESCARTADO`
+  («Recuento descartado») y `STOCK_RECUENTO` («Recuento», con productos contados, ajustados y valor total de la diferencia en
+  céntimos, con signo). Entidad nueva `stock_count` para el id del recuento. Todos van en la misma
+  transacción que lo que apuntan.
 
 ## Decisiones estructurales
 

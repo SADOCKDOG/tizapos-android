@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,10 +41,13 @@ internal const val ETIQUETA_NEGATIVAS = "existencias-negativas"
 /**
  * Gestión › Stock: la lista de productos (nombre, existencias, coste, valor y «Bajo mínimos»), con un buscador,
  * «Ocultar los de baja» y el valor del almacén al pie. Tocar un producto abre su ficha con el libro; desde ella se
- * apuntan entradas y correcciones, se cambian los datos y se da de baja o se recupera ([StockDialogos]).
+ * apuntan entradas, correcciones y mermas, se cambian los datos y se da de baja o se recupera ([StockDialogos]).
+ *
+ * «Recuento», «Recuentos» y «Mermas» abren su pantalla en lugar de la lista, dentro de la misma pestaña (Gestión no
+ * navega entre pantallas): es un estado de [StockViewModel] ([VistaStock.subpantalla]), y «Volver» deja la lista.
  */
 @Composable
-fun StockPantalla(vm: StockViewModel) {
+fun StockPantalla(vm: StockViewModel, recuento: RecuentoViewModel, mermas: MermasViewModel) {
     val v by vm.estado.collectAsStateWithLifecycle()
     // Se consulta al abrir la pestaña, no al arrancar la app, y se deja de mirar al salir.
     DisposableEffect(Unit) {
@@ -51,6 +55,17 @@ fun StockPantalla(vm: StockViewModel) {
         onDispose { vm.cerrar() }
     }
 
+    when (v.subpantalla) {
+        SubpantallaStock.LISTA -> Lista(v, vm)
+        SubpantallaStock.RECUENTO -> RecuentoPantalla(recuento, alVolver = vm::volverALista, alTerminar = vm::volverALista)
+        SubpantallaStock.RECUENTOS -> RecuentosPantalla(mermas, alVolver = vm::volverALista)
+        SubpantallaStock.MERMAS -> MermasPantalla(mermas, alVolver = vm::volverALista)
+    }
+}
+
+/** La lista de productos, con sus botones, su total y la ficha. */
+@Composable
+private fun Lista(v: VistaStock, vm: StockViewModel) {
     Column(Modifier.widthIn(max = 1000.dp).fillMaxSize()) {
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
@@ -58,21 +73,29 @@ fun StockPantalla(vm: StockViewModel) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedTextField(
-                        v.busqueda, vm::buscar,
-                        label = { Text("Buscar por nombre") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Row(
-                        Modifier.heightIn(min = 48.dp).toggleable(v.ocultarBaja, role = Role.Checkbox, onValueChange = vm::cambiarOcultarBaja),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(v.ocultarBaja, onCheckedChange = null)
-                        Text("Ocultar los de baja", modifier = Modifier.padding(start = 8.dp))
+                // Dos filas: con los botones de recuento y mermas, una sola fila dejaba el buscador sin ancho.
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        OutlinedTextField(
+                            v.busqueda, vm::buscar,
+                            label = { Text("Buscar por nombre") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row(
+                            Modifier.heightIn(min = 48.dp).toggleable(v.ocultarBaja, role = Role.Checkbox, onValueChange = vm::cambiarOcultarBaja),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(v.ocultarBaja, onCheckedChange = null)
+                            Text("Ocultar los de baja", modifier = Modifier.padding(start = 8.dp))
+                        }
                     }
-                    Button(onClick = vm::nuevo, modifier = Modifier.height(56.dp)) { Text("Añadir producto") }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Button(onClick = vm::nuevo, modifier = Modifier.height(56.dp)) { Text("Añadir producto") }
+                        OutlinedButton(onClick = vm::verRecuento, modifier = Modifier.height(56.dp)) { Text("Recuento") }
+                        OutlinedButton(onClick = vm::verRecuentos, modifier = Modifier.height(56.dp)) { Text("Recuentos") }
+                        OutlinedButton(onClick = vm::verMermas, modifier = Modifier.height(56.dp)) { Text("Mermas") }
+                    }
                 }
             }
             item { Cabecera() }

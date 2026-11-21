@@ -76,6 +76,8 @@ import es.laterraza.tpv.ui.core.gestion.VentasCamareroViewModel
 import es.laterraza.tpv.ui.core.gestion.FichajesViewModel
 import es.laterraza.tpv.ui.core.gestion.ClientesViewModel
 import es.laterraza.tpv.ui.core.gestion.StockViewModel
+import es.laterraza.tpv.ui.core.gestion.RecuentoViewModel
+import es.laterraza.tpv.ui.core.gestion.MermasViewModel
 import es.laterraza.tpv.ui.core.gestion.CalendarioViewModel
 import es.laterraza.tpv.ui.core.gestion.CartaGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.DispositivosGestionViewModel
@@ -306,6 +308,9 @@ class MainActivity : ComponentActivity() {
         val fichajes = remember { vistaModelo { FichajesViewModel(casos.gestion) } }
         val clientes = remember { vistaModelo { ClientesViewModel(casos.gestion) } }
         val stock = remember { vistaModelo { StockViewModel(casos.gestion) } }
+        // El recuento y las mermas salen de la lista de stock, en la misma pestaña.
+        val recuentoStock = remember { vistaModelo { RecuentoViewModel(casos.gestion) } }
+        val mermasStock = remember { vistaModelo { MermasViewModel(casos.gestion) } }
         // El diálogo de saldar es el mismo en la Sala («Cobrar fiado») y en Gestión › Clientes.
         val saldar = remember { vistaModelo { SaldarViewModel(casos.gestion.cuentasCliente, casos.gestion.saldarCliente) } }
         val acceso = remember {
@@ -376,7 +381,7 @@ class MainActivity : ComponentActivity() {
                     alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
                     reimprimirCierres = permisos.ofrece(Permiso.REIMPRIMIR_Z),
                 )
-                is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, clientes, stock, saldar, caja, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
+                is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, clientes, stock, saldar, caja, recuentoStock, mermasStock, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
                 is Destino.Cuenta -> CuentaPantalla(
                     vm = cuenta,
                     impresion = impresion,

@@ -7,7 +7,9 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.inventario.MermaDeAnulacion
 import es.laterraza.tpv.application.personal.ExigirPermiso
+import es.laterraza.tpv.application.personal.JornadaDeNegocio
 import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cambio
@@ -16,6 +18,7 @@ import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.cuenta.LineaCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
+import es.laterraza.tpv.domain.inventario.LineaAnulada
 import es.laterraza.tpv.domain.personal.Permiso
 import javax.inject.Inject
 
@@ -62,6 +65,8 @@ class AnularLinea @Inject constructor(
     private val ids: IdGenerator,
     private val quien: QuienOpera,
     private val permiso: ExigirPermiso,
+    private val jornada: JornadaDeNegocio,
+    private val merma: MermaDeAnulacion,
 ) {
     suspend operator fun invoke(cuentaId: String, version: Long, lineaId: String, motivoId: String, nota: String?, pin: String?,
         por: Actor? = null, encargado: String? = null,
@@ -75,6 +80,11 @@ class AnularLinea @Inject constructor(
             val antes = cuenta.linea(lineaId)
             exigirAutorizacion(pideEncargado(antes), autorizadoPor)
             val cambio = cuenta.anularLinea(lineaId, motivo, nota, ts, actor, ids::nuevo)
+            // Lo gastado es una merma a coste, en esta misma transacción (spec §3.1).
+            merma(
+                cuenta, listOf(LineaAnulada(antes.formatoId, antes.cantidad, motivo.seGasto(antes.estado))), motivo,
+                ts, jornada.de(ts), actor.empleadoId,
+            )
             auditoria.registrar(
                 evento(
                     ids, ts, actor, TipoEvento.LINEA_ANULADA, cuenta.id, motivo.id,
@@ -84,7 +94,6 @@ class AnularLinea @Inject constructor(
                         "cantidad" to antes.cantidad.toString(),
                         "importeCents" to antes.importe.value.toString(),
                         "estadoPrevio" to antes.estado.name,
-                        // En la fase 5, lo gastado será una merma a coste.
                         "gastado" to motivo.seGasto(antes.estado).toString(),
                     ) + listOfNotNull(cambio.cuenta.linea(lineaId).anulacion?.nota?.let { "nota" to it }) +
                         conAutorizacion(autorizadoPor),
@@ -138,6 +147,8 @@ class AnularCuenta @Inject constructor(
     private val ids: IdGenerator,
     private val quien: QuienOpera,
     private val permiso: ExigirPermiso,
+    private val jornada: JornadaDeNegocio,
+    private val merma: MermaDeAnulacion,
 ) {
     suspend operator fun invoke(cuentaId: String, version: Long, motivoId: String, nota: String?, pin: String?,
         por: Actor? = null, encargado: String? = null,
@@ -150,6 +161,11 @@ class AnularCuenta @Inject constructor(
             exigirAutorizacion(cuenta.anularPideEncargado(), autorizadoPor)
             val ts = reloj.ahora()
             val cambio = cuenta.anular(motivo, nota, ts, actor, ids::nuevo)
+            // Lo gastado de cada línea viva es una merma a coste, en esta misma transacción (spec §3.1).
+            merma(
+                cuenta, cuenta.lineasVivas.map { LineaAnulada(it.formatoId, it.cantidad, motivo.seGasto(it.estado)) }, motivo,
+                ts, jornada.de(ts), actor.empleadoId,
+            )
             auditoria.registrar(
                 evento(
                     ids, ts, actor, TipoEvento.CUENTA_ANULADA, cuenta.id, motivo.id,

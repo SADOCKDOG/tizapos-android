@@ -926,9 +926,10 @@ compran y se gastan (harina, aceite, cajas de refrescos…) y sus existencias. E
 [inventario, entrega 1](superpowers/specs/2026-11-12-fase5-inventario-1-productos-design.md).
 La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 
-> **Lo que todavía no hace:** no hay mermas ni recuentos (llegan en entregas posteriores).
-> Las existencias cambian cuando alguien apunta algo aquí **y, desde la entrega 2, cuando se
-> cobra una venta de un formato con escandallo** (ver [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)).
+> Las existencias cambian cuando alguien apunta algo aquí, **cuando se cobra una venta de un formato con
+> escandallo** (ver [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)), cuando
+> se anula algo que se gastó, y cuando se confirma un recuento (ver
+> [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
 
 ### Dar de alta un producto
 
@@ -952,11 +953,13 @@ La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 - **No se editan a mano**: son la **suma del libro** del producto. Toca una fila para abrir su
   ficha y ver el libro, del más reciente al más antiguo, con fecha, tipo, cantidad con signo,
   coste, motivo o nota y quién lo apuntó.
-- Los movimientos son cuatro:
+- Los movimientos son seis:
   - **Existencia inicial:** lo que había al dar de alta el producto.
   - **Entrada de mercancía:** suma lo que has recibido.
-  - **Corrección:** suma o resta para que cuadre.
+  - **Corrección:** suma o resta para corregir un error al apuntar.
   - **Venta:** lo que gastó una venta al cobrarse (ver [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)).
+  - **Merma:** lo que se perdió sin venderse (ver [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
+  - **Recuento:** el ajuste de un recuento confirmado.
 - **Valor del almacén** (al pie de la lista): existencias × coste de cada producto activo. Las
   existencias negativas cuentan como 0.
 
@@ -978,8 +981,9 @@ La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 4. **Para deshacer una entrada mal apuntada**, resta la misma cantidad con una corrección. El
    apunte equivocado no se borra ni se edita: el libro solo admite apuntes nuevos, y todos quedan
    en el Registro con quién y cuándo.
-5. **Hasta la entrega de mermas**, una rotura o un desperdicio se apunta como **corrección que
-   resta, con motivo «Otro»** y la nota que lo explique.
+5. **La corrección no es para roturas ni desperdicios**: eso se apunta como **Merma** (ver
+   [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)). La corrección
+   es solo para errores al apuntar.
 
 ### Existencias negativas
 
@@ -990,7 +994,7 @@ que falta o corrige la cantidad.
 ### Bajo mínimos
 
 Si el producto tiene **mínimo** y las existencias están por debajo del mínimo, la lista marca
-**«Bajo mínimos»** (solo en los activos). **El aviso llega en una entrega posterior**: de momento
+**«Bajo mínimos»** (solo en los activos). **El aviso llega en la entrega 4**: de momento
 solo se ve en la lista.
 
 ### Cambiar datos, dar de baja y recuperar
@@ -1064,8 +1068,8 @@ cambiar nada, no se escribe nada.
   todas las líneas de la venta que lo llevan (dos cañas y una jarra que usan la misma cerveza dan un solo
   movimiento).
 - **Las invitaciones descuentan**: se sirvieron, aunque no se cobren.
-- **Lo anulado no descuenta.** Si lo anulado se tiró, es una merma (llega en una entrega posterior); de
-  momento se apunta a mano como corrección que resta, con motivo «Otro».
+- **Lo anulado no descuenta al cobrar.** Si lo anulado se tiró, es una merma y se apunta sola al anular
+  (ver [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
 - **Saldar un fiado no descuenta**: no es una venta, es cobrar una deuda. Lo que se descontó fue al
   cobrar «a cuenta».
 - Se usa **el escandallo vigente en el momento de cobrar**, no el de cuando se pidió. Si cambias un
@@ -1103,6 +1107,125 @@ tabla de escandallos (`recipe_lines`, vacía) y una columna** para la venta de c
 (`sale_id`); no se borra ni cambia nada de lo anterior: carta, ventas, cobros, caja, fiado, fichajes,
 productos de stock con su libro y Registro siguen igual. **Hasta que no hagas un escandallo, nada
 descuenta y todo se cobra como antes.**
+
+## Mermas y recuentos: lo que se pierde y lo que hay de verdad
+
+Desde la fase 5, entrega 3, el TPV apunta lo que se pierde sin venderse y permite **contar el almacén**
+para ajustar las existencias a lo que hay de verdad. Especificación:
+[mermas y recuentos](superpowers/specs/2026-11-20-fase5-inventario-3-mermas-recuentos-design.md). La merma a
+mano, el recuento y los informes son **solo del encargado** (identificado en la tablet o con su PIN). Nada se
+edita ni se borra: todo son apuntes nuevos en el libro.
+
+### Apuntar una merma a mano
+
+1. En la ficha del producto (activo), toca **Merma**, junto a Entrada de mercancía y Corrección.
+2. Escribe la **cantidad** (mayor que 0, con las mismas reglas que en Stock: hasta tres decimales y, en
+   **ud**, sin decimales) y **elige un motivo**: no viene ninguno marcado, y sin elegir la tablet dice
+   «Elige un motivo».
+3. Los motivos son **«Rotura»**, **«Caducado o en mal estado»**, **«Consumo del personal»** y **«Otro»**,
+   que exige una nota. En los demás la nota es opcional.
+4. **Apuntar**. Las existencias bajan, sale «Merma apuntada» y **el coste del producto no cambia**. Queda en
+   el Registro («Merma»). Un producto de baja no admite mermas.
+
+En el libro se lee **«Merma · Rotura · -0,2 L · 0,60 €»**: el motivo, la cantidad y lo que valía lo perdido,
+con el coste que tenía el producto **en ese momento** (no cambia si luego cambia el coste). Con coste 0
+vale 0,00 €.
+
+### La merma que se apunta sola al anular
+
+Al anular una línea o una cuenta entera, si **lo anulado se gastó** y el formato **tiene escandallo**, la
+tablet apunta sola una merma por cada producto de stock del escandallo, en la misma operación que la
+anulación (si la anulación falla, no queda merma). No hay que hacer nada.
+
+- **Se apunta** con los motivos de anulación **«Rotura o caída»**, **«Devuelto por el cliente»** y
+  **«Error de cocina o de barra»** (se gastó siempre), y con **«El cliente cambió de idea»** y **«Otro»**
+  **solo si la línea ya estaba marchada o servida**.
+- **No se apunta** con **«Error al pedir»** ni **«Producto agotado»**, ni con «El cliente cambió de idea» u
+  «Otro» sobre una línea pendiente, que aún no se había preparado. Tampoco si el formato **no tiene
+  escandallo**.
+- Al anular una **cuenta**, si el mismo producto sale en varias líneas, sale **un solo movimiento** con la
+  suma (dos cañas servidas dan «-0,4 L»).
+- Vale **el escandallo del momento de anular**. Un producto de stock de baja se apunta igualmente.
+- Lo mismo vale al anular **desde una comandera**.
+- En el libro se lee **«Merma · Anulación · Rotura o caída · I1 · -0,2 L · 0,60 €»**: el motivo de anulación
+  y la mesa («I1»); en la barra pone **«Barra»**. **Nunca sale el nombre del cliente.**
+- No deja un evento propio en el Registro. La merma se ve en el **libro del producto**, con su nota, y queda
+  unida a la cuenta anulada; el Registro guarda **la anulación** («Línea anulada» o «Cuenta anulada»), no la
+  merma. Para saber qué se gastó, mira el libro del producto.
+
+### Hacer un recuento
+
+El recuento es **del almacén entero y a ciegas**: la lista no enseña lo que dice el TPV, para que cuentes
+lo que ves y no lo que esperas.
+
+**Cuenta y confirma con todas las cuentas cobradas o anuladas**, por ejemplo al cerrar. Lo vendido sale del
+stock **al cobrar**, no al servir: una caña servida y sin cobrar ya no está en el barril, pero el TPV todavía
+la cuenta en el teórico. Si confirmas así, el recuento la resta y, al cobrar la cuenta, la venta la vuelve a
+restar: el stock queda por debajo de lo real. Lo pedido y aún sin enviar no importa, porque no ha salido del
+almacén.
+
+1. **Gestión › Stock › Recuento**. Abre el recuento en curso o, si no hay, empieza uno nuevo (queda en el
+   Registro como «Recuento abierto»). **Solo hay un recuento abierto a la vez.**
+2. Sale «Recuento del almacén» con **todos los productos activos**, su unidad y un campo **Contado**. El
+   buscador («Buscar por nombre») ayuda a encontrarlos. Escribe lo que cuentas, con las reglas de siempre
+   (hasta tres decimales; en **ud**, sin decimales).
+3. **Lo escrito se guarda al salir de cada campo**: si la tablet se reinicia o sales de la pantalla, al
+   volver a **Recuento** sigue donde lo dejaste.
+4. **Un campo vacío es «no contado» y no se ajusta.** Para decir que no queda nada, **escribe 0**. Si
+   borras lo escrito, el producto vuelve a «no contado».
+5. **Ver diferencias**. Enseña, por producto contado, **Contado**, **Teórico** (lo que dice el TPV **en ese
+   momento**), **Diferencia** (en rojo si falta) y **Valor** (la diferencia por el coste actual), y debajo el
+   **Total** en euros. Los productos sin contar salen aparte, en «No contados: N».
+6. **Aviso.** Si un producto tuvo **movimientos después de que escribieras su cantidad** (una venta, una
+   entrada…), sale debajo de su fila **«Ha cambiado mientras contabas: cuéntalo otra vez o confirma»**.
+   **Volver a contar** te lleva a la lista, con lo escrito y a ciegas otra vez, para que lo repases.
+   **Cuentas abiertas.** Si hay cuentas abiertas con algo ya enviado (no anulado), arriba sale en rojo
+   **«Hay N cuentas abiertas con lo servido sin cobrar. Cóbralas o anúlalas antes de confirmar: si no, el
+   recuento restará dos veces lo servido.»** (con una, «Hay 1 cuenta abierta…»). No impide confirmar:
+   cóbralas o anúlalas y vuelve a **Ver diferencias**.
+7. **Confirmar**. Pregunta «Se apuntarán N ajustes por X €.» (N son los productos con diferencia) y, si hay
+   cuentas abiertas con algo enviado, repite debajo el aviso. Al
+   aceptar, en una sola operación, cada producto con diferencia recibe un apunte **«Recuento»** con la
+   diferencia (con signo) y el coste de ese momento; el recuento queda confirmado y sale «Recuento
+   confirmado». En el Registro queda «Recuento» con los productos contados, los ajustados y el valor total. Si
+   todo cuadra, se confirma igual y no se apunta ningún movimiento.
+8. **Descartar recuento** pregunta «¿Descartar el recuento? Lo escrito se pierde.» No ajusta nada y no se
+   puede recuperar: para contar otra vez hay que empezar un recuento nuevo. Queda en el Registro («Recuento
+   descartado»).
+
+- El teórico es el de **cuando confirmas**, no el de cuando empezaste: si se vende mientras cuentas, cuenta
+  lo vendido, y el aviso te lo señala.
+- **Un recuento confirmado no se cambia.** Si contaste mal, haz otro recuento o una corrección.
+- Un producto dado de alta con un recuento abierto aparece en la lista; uno dado de baja deja de contarse y
+  no se ajusta.
+- En la ficha del producto se lee **«Recuento · +0,4 L · 1,20 €»**.
+
+### Recuentos pasados
+
+**Gestión › Stock › Recuentos** lista los recuentos **confirmados**: fecha, quién, productos ajustados y
+valor de la diferencia. Al tocar uno se ve su detalle, con **contado, teórico, diferencia y valor** de cada
+producto contado. Los descartados no salen.
+
+### El informe de mermas
+
+**Gestión › Stock › Mermas** enseña lo perdido entre dos jornadas:
+
+- **Desde** y **Hasta** (por defecto, **del primer al último día del mes en curso**). Toca cada fecha para
+  cambiarla.
+- **Total** en euros, **Por motivo** y **Por producto** (con cantidad y unidad).
+- Las mermas automáticas cuentan bajo **«Anulación»** y, dentro, por el motivo de anulación.
+- Un producto **sin coste** cuenta en cantidad y sale marcado **«sin coste»**.
+- **Los ajustes de recuento no son mermas** y no salen aquí: están en Recuentos.
+- Sin mermas en las fechas, dice «No hay mermas en esas fechas».
+- Es **solo en pantalla**: no se imprime ni se guarda en CSV.
+
+### Al instalar encima: esquema 14 → 15
+
+Al actualizar la app encima de una caja con datos, la base pasa del esquema 14 al 15. **Solo se añaden dos
+tablas de recuentos (vacías) y tres columnas** en los movimientos de stock; no se borra ni cambia nada de lo
+anterior: carta, escandallos, ventas, cobros, caja, fiado, fichajes, productos de stock con su libro y
+Registro siguen igual. **Hasta que no se anule algo gastado o se apunte una merma o un recuento, todo
+funciona como antes.**
 
 ---
 

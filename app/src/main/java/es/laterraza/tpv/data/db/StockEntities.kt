@@ -39,6 +39,10 @@ data class StockProductEntity(
  * [qtyMilli] lleva signo. [unitCostCents] solo va en la inicial y las entradas; [reason] y [note], en las
  * correcciones. [byId] es el empleado que lo apuntó. [saleId] (versión 14) es la venta de un movimiento `VENTA`;
  * en los demás, null.
+ *
+ * Versión 15: [kind] admite también `MERMA` y `RECUENTO`. [reason] lleva el `name` de `MotivoCorreccionStock` en
+ * `CORRECCION` y el de `MotivoMermaStock` en `MERMA`. [countId] es el recuento de un `RECUENTO`; [voidReasonId], el
+ * motivo de anulación y [orderId], la cuenta, en una merma automática. Los tres, null en el resto.
  */
 @Entity(
     tableName = "stock_movements",
@@ -64,6 +68,15 @@ data class StockMovementEntity(
     @ColumnInfo(name = "note") val note: String?,
     @ColumnInfo(name = "by_id") val byId: String,
     @ColumnInfo(name = "sale_id") val saleId: String? = null,
+    @ColumnInfo(name = "count_id") val countId: String? = null,
+    @ColumnInfo(name = "void_reason_id") val voidReasonId: String? = null,
+    @ColumnInfo(name = "order_id") val orderId: String? = null,
+)
+
+/** Último apunte de un producto: la fila de [StockMovementDao.lastTsOf]. */
+data class StockLastTs(
+    @ColumnInfo(name = "product_id") val productId: String,
+    @ColumnInfo(name = "last_ts") val lastTs: Long,
 )
 
 /** Un producto con la suma de su libro, leída en la misma consulta. */
@@ -124,4 +137,18 @@ interface StockMovementDao {
     /** Las existencias: la suma, con signo, del libro del producto; 0 si no tiene movimientos. */
     @Query("SELECT COALESCE(SUM(qty_milli), 0) FROM stock_movements WHERE product_id = :productId")
     suspend fun stockOf(productId: String): Long
+
+    /**
+     * Las mermas (versión 15) de las jornadas [from] a [to], las dos incluidas (ISO `yyyy-MM-dd`, que ordena como
+     * texto), de la más antigua a la más reciente.
+     */
+    @Query(
+        "SELECT * FROM stock_movements WHERE kind = 'MERMA' AND business_date >= :from AND business_date <= :to " +
+            "ORDER BY ts, id",
+    )
+    suspend fun wasteBetween(from: String, to: String): List<StockMovementEntity>
+
+    /** La hora del último apunte de cada uno de los [productIds] que tiene alguno (versión 15). */
+    @Query("SELECT product_id, MAX(ts) AS last_ts FROM stock_movements WHERE product_id IN (:productIds) GROUP BY product_id")
+    suspend fun lastTsOf(productIds: List<String>): List<StockLastTs>
 }

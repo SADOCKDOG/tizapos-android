@@ -12,6 +12,7 @@ import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.ErrorStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
@@ -41,6 +42,7 @@ class StockCasosTest {
         val recuperar = RecuperarProductoStock(e.tx, repo, e.sesion, auditoria, e.reloj, e.ids)
         val entrada = EntradaDeMercancia(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
         val corregir = CorregirStock(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
+        val merma = MermaDeStock(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
         val consultar = ConsultarStock(repo, e.escandallos, e.gestionCarta)
     }
 
@@ -308,6 +310,96 @@ class StockCasosTest {
         }
         assertEquals(listOf("cantidad" to ErrorStock.CantidadNoValida.mensaje), campos(decimales))
         assertTrue(eventos(TipoEvento.STOCK_CORRECCION).isEmpty())
+    }
+
+    // --- Merma a mano ---
+
+    @Test
+    fun `la merma resta con el coste del momento, no cambia el coste y deja su evento`() = runTest {
+        val id = harina()
+        e.reloj.ts += 1_000
+        val movId = e.comoEncargado { c.merma(id, Milesimas(250), MotivoMermaStock.CADUCADO, null) }
+
+        assertEquals(Milesimas(9_750), stock.existencias(id))
+        assertEquals(Cents(120), stock.producto(id)!!.coste)
+        val m = stock.guardadosDe(id).first()
+        assertEquals(movId, m.id)
+        assertEquals(TipoMovimientoStock.MERMA, m.tipo)
+        assertEquals(Milesimas(-250), m.cantidad)
+        assertEquals(Cents(120), m.costeUnitario)
+        assertEquals(MotivoMermaStock.CADUCADO, m.motivoMerma)
+        assertNull(m.motivo)
+        assertNull(m.nota)
+        assertNull(m.motivoAnulacionId)
+        assertNull(m.cuentaId)
+        assertEquals(e.reloj.ts, m.ts)
+        assertEquals(e.jornada.de(e.reloj.ts), m.jornada)
+        assertEquals(ENCARGADO_ID, m.porId)
+
+        val ev = eventos(TipoEvento.STOCK_MERMA).single()
+        assertEquals(TipoEntidad.PRODUCTO_STOCK, ev.tipoEntidad)
+        assertEquals(id, ev.entidadId)
+        assertEquals(ENCARGADO_ID, ev.empleadoId)
+        assertEquals(movId, ev.datos["movimientoId"])
+        assertEquals("-250", ev.datos["cantidad"])
+        assertEquals("KG", ev.datos["unidad"])
+        assertEquals("120", ev.datos["coste"])
+        assertEquals("CADUCADO", ev.datos["motivoMerma"])
+        // 0,25 kg × 1,20 €/kg = 0,30 €.
+        assertEquals("30", ev.datos["valor"])
+        assertNull(ev.datos["motivo"])
+        assertNull(ev.datos["nota"])
+    }
+
+    @Test
+    fun `la merma con «Otro» pide nota y la guarda`() = runTest {
+        val id = harina()
+        val sinNota = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.merma(id, Milesimas(1_000), MotivoMermaStock.OTRO, "  ") }
+        }
+        assertEquals(listOf("nota" to ErrorStock.NotaObligatoria.mensaje), campos(sinNota))
+        e.comoEncargado { c.merma(id, Milesimas(1_000), MotivoMermaStock.OTRO, " Se la llevó el perro ") }
+        assertEquals("Se la llevó el perro", stock.guardadosDe(id).first().nota)
+        assertEquals("Se la llevó el perro", eventos(TipoEvento.STOCK_MERMA).single().datos["nota"])
+    }
+
+    @Test
+    fun `la merma rechaza cantidad cero o negativa, decimales en ud y el motivo de anulación`() = runTest {
+        val id = harina()
+        val ud = latas()
+        val cero = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.merma(id, Milesimas.CERO, MotivoMermaStock.ROTURA, null) }
+        }
+        assertEquals(listOf("cantidad" to ErrorStock.CantidadCero.mensaje), campos(cero))
+        val negativa = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.merma(id, Milesimas(-1_000), MotivoMermaStock.ROTURA, null) }
+        }
+        assertEquals(listOf("cantidad" to ErrorStock.CantidadNoValida.mensaje), campos(negativa))
+        val decimales = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.merma(ud, Milesimas(500), MotivoMermaStock.ROTURA, null) }
+        }
+        assertEquals(listOf("cantidad" to ErrorStock.CantidadNoValida.mensaje), campos(decimales))
+        val anulacion = esperaError<ErrorCuenta.DatosNoValidos> {
+            e.comoEncargado { c.merma(id, Milesimas(1_000), MotivoMermaStock.ANULACION, null) }
+        }
+        assertEquals(listOf("motivo"), anulacion.errores.map { it.campo })
+
+        assertEquals(2, stock.guardados.size)
+        assertTrue(eventos(TipoEvento.STOCK_MERMA).isEmpty())
+    }
+
+    @Test
+    fun `la merma exige al encargado y un producto activo`() = runTest {
+        val id = harina()
+        esperaError<ErrorCuenta.SinPermiso> { c.merma(id, Milesimas(1_000), MotivoMermaStock.ROTURA, null) }
+        e.comoEncargado { c.baja(id) }
+        val deBaja = esperaError<ErrorCuenta.TransicionInvalida> {
+            e.comoEncargado { c.merma(id, Milesimas(1_000), MotivoMermaStock.ROTURA, null) }
+        }
+        assertEquals("«Harina» está dado de baja: no admite movimientos", deBaja.message)
+        esperaError<ErrorCuenta.NoEncontrado> { e.comoEncargado { c.merma("nada", Milesimas(1_000), MotivoMermaStock.ROTURA, null) } }
+        assertEquals(1, stock.guardados.size)
+        assertTrue(eventos(TipoEvento.STOCK_MERMA).isEmpty())
     }
 
     // --- Cambiar ---

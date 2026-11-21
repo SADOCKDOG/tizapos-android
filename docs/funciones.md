@@ -54,14 +54,14 @@ La comandera **no da la comanda por enviada hasta que el Core confirma**.
   (decisión abierta 7 de la [planificación](planificacion.md)).
 - **El stock no se descuenta al marchar.** Se descuenta **al cobrar**, en la misma
   transacción que la venta (fase 5, entrega 2; ver [Inventario](#inventario)). Lo
-  anulado no descuenta.
+  anulado no descuenta al cobrar: si se gastó, es una merma.
 
 ### Anular una línea
 
 - Una línea **no marchada** se quita sin más.
 - Una línea **marchada** no se borra: se anula con motivo y con permiso del rol,
-  se imprime la anulación en su puesto y, si procede, se devuelve el stock como
-  movimiento de corrección.
+  se imprime la anulación en su puesto y, si lo anulado se gastó y el formato tiene
+  escandallo, se apunta sola una **merma** (fase 5, entrega 3; ver [Inventario](#inventario)).
 
 ## Cobro (solo en el Core)
 
@@ -267,7 +267,7 @@ Paso a paso en el [runbook](runbook.md#fichaje-entrar-salir-y-corregir).
 ## Inventario
 
 Fase 5. Se hace por entregas: la 1 son los productos de stock y el libro de movimientos, la 2 los
-escandallos, y las entregas 3 y 4 añaden mermas y recuentos, y avisos y agotado. Cómo se usa:
+escandallos, la 3 las mermas y los recuentos, y la 4 añade avisos y agotado. Cómo se usa:
 [runbook](runbook.md#inventario-productos-de-stock-y-sus-movimientos).
 
 **Entrega 1, productos de stock (hecha)**
@@ -284,7 +284,7 @@ escandallos, y las entregas 3 y 4 añaden mermas y recuentos, y avisos y agotado
 - Dar de baja no borra el producto; un producto de baja no admite movimientos ni cambios, y se
   puede recuperar.
 
-**Entrega 2, escandallos (en curso: pendientes las pruebas en el bar)**
+**Entrega 2, escandallos (hecha)**
 
 Especificación: [escandallos](superpowers/specs/2026-11-15-fase5-inventario-2-escandallos-design.md).
 Paso a paso en el [runbook](runbook.md#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta).
@@ -300,7 +300,7 @@ Paso a paso en el [runbook](runbook.md#escandallos-qué-gasta-cada-formato-y-cu�
   escandallo.
 - **Las ventas descuentan existencias al cobrar**, con efectivo, tarjeta manual y a cuenta: un
   movimiento «Venta» por producto de stock y venta, con el escandallo vigente al cobrar. Las
-  invitaciones descuentan; lo anulado no, y saldar un fiado tampoco.
+  invitaciones descuentan; lo anulado no (si se gastó, es una merma), y saldar un fiado tampoco.
 - **La venta nunca se bloquea por el stock**: las existencias pueden quedar negativas.
 - **Gestión › Stock**: la ficha enseña **Se usa en** («Plato · Formato»), el libro con **Ver más** de 50 en
   50 y las ventas como «Venta · T-000123 · -0,4 L».
@@ -308,9 +308,35 @@ Paso a paso en el [runbook](runbook.md#escandallos-qué-gasta-cada-formato-y-cu�
   platos y formatos de baja no cuentan.
 - Las comanderas no cambian.
 
-**Pendiente (entregas siguientes)**
+**Entrega 3, mermas y recuentos (en curso: pendientes las pruebas en el bar)**
 
-- **Mermas** con motivo y **recuentos** periódicos que comparan lo teórico con lo real (entrega 3).
+Especificación: [mermas y recuentos](superpowers/specs/2026-11-20-fase5-inventario-3-mermas-recuentos-design.md).
+Paso a paso en el [runbook](runbook.md#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad).
+
+- **Merma a mano** (solo el encargado): en la ficha del producto, **Merma**, con cantidad mayor que 0 y
+  motivo «Rotura», «Caducado o en mal estado», «Consumo del personal» u «Otro» (con nota obligatoria). Resta
+  existencias y no cambia el coste. La **corrección** queda solo para errores al apuntar.
+- **Merma automática al anular** una línea o una cuenta (también desde las comanderas): si lo anulado se
+  gastó y el formato tiene escandallo, un movimiento «Merma» por producto de stock, en la misma operación que
+  la anulación y con el escandallo vigente al anular. Nunca lleva el nombre del cliente.
+- **Valor de la merma**: cantidad por el coste del producto en ese momento, guardado en el apunte («Merma ·
+  Rotura · -0,2 L · 0,60 €»).
+- **Recuento del almacén** (solo el encargado): **a ciegas** y de todos los productos activos, con buscador;
+  se guarda al momento, hay uno abierto a la vez y se puede descartar. Lo no escrito es «no contado» y no se
+  ajusta; para decir que no queda nada, se escribe 0.
+- **Ver diferencias**: contado, teórico (el de ese momento), diferencia y valor, total en euros, «No
+  contados» y el aviso «Ha cambiado mientras contabas: cuéntalo otra vez o confirma». **Volver a contar** o
+  **Confirmar**.
+- **Confirmar** apunta un «Recuento» por producto con diferencia, en una sola operación, y el recuento ya no
+  se cambia. **Recuentos** lista los confirmados con su detalle.
+- **Informe de mermas** (Gestión › Stock › Mermas): entre dos jornadas (por defecto, el mes en curso), total,
+  por motivo (las automáticas bajo «Anulación») y por producto; los ajustes de recuento no cuentan; «sin
+  coste» si el coste es 0. Solo en pantalla.
+- Todo al Registro: merma a mano, recuento abierto, descartado y confirmado.
+- Las comanderas no cambian sus pantallas.
+
+**Pendiente (entrega siguiente)**
+
 - **Aviso** por existencias mínimas y agotado automático (entrega 4).
 
 ## Caja
