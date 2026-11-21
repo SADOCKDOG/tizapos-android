@@ -19,7 +19,7 @@ reordenaron en consecuencia.
 | **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | ✅ **Hecha** |
 | **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | ✅ **Hecha** ([5 entregas](#estado-de-la-fase-3)) |
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
-| **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | 🔶 **En curso**: entregas 1 y 2 hechas (PR #28 y #29); entrega 3 en su rama, con las pruebas en el bar pendientes ([estado](#estado-de-la-fase-5)) |
+| **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | 🔶 **En curso**: entregas 1, 2 y 3 hechas (PR #28, #29 y #30); entrega 4 (avisos y agotado propuesto) en su rama, con las pruebas en el bar pendientes ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | En parte bloqueada |
 | **7. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | Bloqueada |
@@ -204,7 +204,8 @@ Inventario. Se hace en **cuatro entregas**, cada una con su especificación y su
 1. **Productos de stock y libro de movimientos** (base `version = 13`).
 2. **Escandallos**: qué consume cada plato o bebida, y las ventas empiezan a descontar.
 3. **Mermas y recuentos** (base `version = 15`).
-4. **Avisos y agotado**: aviso de mínimos y agotado automático en la carta.
+4. **Avisos y agotado propuesto**: aviso de mínimos y de existencias agotadas, con el agotado propuesto
+   (lo confirma una persona).
 
 La fase **no está hecha**.
 
@@ -226,20 +227,26 @@ La fase **no está hecha**.
       **las ventas descuentan existencias al cobrar** (efectivo, tarjeta manual y a cuenta; con las
       invitaciones; sin lo anulado ni el saldar un fiado; sin bloquear nunca la venta). Gestión ›
       Stock enseña «Se usa en» y el libro con «Ver más», y no deja dar de baja un producto en uso.
-- [ ] **Entrega 3, mermas y recuentos** (**en curso**, rama `feat/mermas-recuentos`, sin fusionar; base `version = 15`).
+- [x] **Entrega 3, mermas y recuentos** (base `version = 15`; fusionada con squash en PR #30, 7237ed0; release
+      en la tablet real el 2026-11-21).
       Plan: [2026-11-20-fase5-inventario-3-mermas-recuentos](superpowers/plans/2026-11-20-fase5-inventario-3-mermas-recuentos.md).
       Especificación: [2026-11-20-fase5-inventario-3-mermas-recuentos-design](superpowers/specs/2026-11-20-fase5-inventario-3-mermas-recuentos-design.md).
       Merma a mano desde la ficha del producto (solo el encargado, con motivos fijos), **merma
       automática al anular** lo que se gastó (en la misma transacción, con el escandallo vigente),
       recuento del almacén **a ciegas** con borrador, diferencias con aviso, confirmar y descartar,
       recuentos pasados e informe de mermas entre dos jornadas. El libro sigue sin editarse ni
-      borrarse. Hecho el código y la documentación; **pendientes las pruebas en el bar** (con la caja
-      de pruebas: las comandas anuladas pueden imprimir «NO PREPARAR» en su puesto) y la revisión final.
-- [ ] Entrega 4, avisos y agotado.
+      borrarse.
+- [ ] **Entrega 4, avisos y agotado propuesto** (**en curso**, rama `feat/avisos-agotado`, sin fusionar; sin
+      cambios de esquema, sigue en `version = 15`).
+      Plan: [2026-11-21-fase5-inventario-4-avisos-agotado](superpowers/plans/2026-11-21-fase5-inventario-4-avisos-agotado.md).
+      Especificación: [2026-11-21-fase5-inventario-4-avisos-agotado-design](superpowers/specs/2026-11-21-fase5-inventario-4-avisos-agotado-design.md).
+      Insignia «Avisos (N)» en la barra de la sala de la tablet, con tres avisos calculados al momento
+      (Sin existencias, Bajo mínimo y Hay otra vez) y botones «Marcar agotado» y «Quitar el agotado» para
+      quien puede marcar agotados. El sistema **propone y una persona confirma**: nunca marca solo. Hecho el
+      código y la documentación; **pendientes las pruebas en el bar** y la revisión final.
 
-**Qué hay instalado.** La tablet real tiene la **entrega 2 de la fase 5** (esquema 14). La entrega 3
-no está instalada: al instalar encima, la base pasa de la versión 14 a la 15 con una migración que no
-borra nada.
+**Qué hay instalado.** La tablet real tiene la **entrega 3 de la fase 5** (esquema 15). La entrega 4
+no está instalada y no cambia el esquema.
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
@@ -251,7 +258,7 @@ demás:
 |---|---|
 | **2. Impresión** y **3. Comanderas** | El agotado lo podrá marcar cocina desde su propio dispositivo con el mismo caso de uso, `MarcarAgotado`. Los empleados con nombre sustituirán al «camarero genérico» y al PIN único: el actor será cada empleado. La comanda puede avisar si un plato se agota con líneas pendientes |
 | **4. Caja y empleados** | El aviso de reloj de Gestión y `ultimaVentaTs` sirven también para el cierre |
-| **5. Inventario** | Los alérgenos en la tarjeta del producto quedan aplazados por decisión del usuario. El agotado automático por existencias usará `sold_out` con otro `marked_by` (el sistema). El coste del formato se puede editar a mano en Gestión; con escandallo (entrega 2) lo calcula el sistema y la ficha lo enseña como calculado. Las mermas (entrega 3) guardan el coste del momento |
+| **5. Inventario** | Los alérgenos en la tarjeta del producto quedan aplazados por decisión del usuario. El agotado por existencias no es automático: lo propone el aviso (entrega 4) y lo marca una persona, con el mismo `MarcarAgotado`. El coste del formato se puede editar a mano en Gestión; con escandallo (entrega 2) lo calcula el sistema y la ficha lo enseña como calculado. Las mermas (entrega 3) guardan el coste del momento |
 | **Windows (proyecto aparte)** | `domain/` y `application/` de esta funcionalidad no dependen de Android, salvo el almacén del PIN, que tendrá su propia implementación |
 
 ## Decisiones abiertas

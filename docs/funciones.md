@@ -335,9 +335,22 @@ Paso a paso en el [runbook](runbook.md#mermas-y-recuentos-lo-que-se-pierde-y-lo-
 - Todo al Registro: merma a mano, recuento abierto, descartado y confirmado.
 - Las comanderas no cambian sus pantallas.
 
-**Pendiente (entrega siguiente)**
+**Avisos y agotado propuesto (entrega 4)**
 
-- **Aviso** por existencias mínimas y agotado automático (entrega 4).
+Especificación:
+[avisos de stock y agotado propuesto](superpowers/specs/2026-11-21-fase5-inventario-4-avisos-agotado-design.md).
+Paso a paso en el [runbook](runbook.md#avisos-de-stock).
+
+- **Insignia «Avisos (N)»** en la barra de la sala de la tablet, antes de «Tickets»; no sale con 0 y se destaca
+  si hay algún «Sin existencias». Los móviles no la tienen.
+- Tres avisos, uno por producto como mucho: **Sin existencias**, **Bajo mínimo** y **Hay otra vez** (el
+  producto vuelve a tener existencias y un plato que lo gasta sigue agotado). A 0 solo avisa si algún plato lo
+  gasta o el producto tiene mínimo.
+- **Agotado propuesto, no automático:** el diálogo ofrece **«Marcar agotado: plato»** y **«Quitar el agotado:
+  plato»** solo a quien puede marcar agotados, con el mismo camino que la cuenta de la tablet (a nombre de
+  quien está en la caja, hasta las 6:00, con su evento en el Registro). El sistema nunca marca ni quita un
+  agotado por su cuenta y nunca bloquea una venta.
+- Se calculan al momento, no se guardan y no se descartan: se van solos cuando dejan de hacer falta.
 
 ## Caja
 

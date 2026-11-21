@@ -994,8 +994,8 @@ que falta o corrige la cantidad.
 ### Bajo mínimos
 
 Si el producto tiene **mínimo** y las existencias están por debajo del mínimo, la lista marca
-**«Bajo mínimos»** (solo en los activos). **El aviso llega en la entrega 4**: de momento
-solo se ve en la lista.
+**«Bajo mínimos»** (solo en los activos). Además, la tablet avisa desde la sala con la insignia
+**«Avisos (N)»**: ver [Avisos de stock](#avisos-de-stock).
 
 ### Cambiar datos, dar de baja y recuperar
 
@@ -1226,6 +1226,66 @@ tablas de recuentos (vacías) y tres columnas** en los movimientos de stock; no 
 anterior: carta, escandallos, ventas, cobros, caja, fiado, fichajes, productos de stock con su libro y
 Registro siguen igual. **Hasta que no se anule algo gastado o se apunte una merma o un recuento, todo
 funciona como antes.**
+
+## Avisos de stock
+
+Desde la fase 5, entrega 4, la tablet te avisa cuando un producto de stock se acaba o baja de su mínimo,
+sin entrar en Gestión › Stock. Especificación:
+[avisos de stock y agotado propuesto](superpowers/specs/2026-11-21-fase5-inventario-4-avisos-agotado-design.md).
+
+### La insignia «Avisos (N)»
+
+- En la **barra de la sala de la tablet**, justo antes de **Tickets**, sale **«Avisos (N)»**, con N = el
+  número de productos con aviso. **Con 0 avisos no sale.**
+- Sale **destacada en rojo** si hay algún **«Sin existencias»**; normal si solo hay «Bajo mínimo» o «Hay otra
+  vez». No suena ni salta: solo cambia el número.
+- Al tocarla se abre la lista, con las secciones **Sin existencias**, **Bajo mínimo** y **Hay otra vez**, y el
+  botón **Cerrar**. Mientras está abierta se sigue actualizando.
+- **Los móviles no la tienen**: los avisos se ven solo en la tablet.
+- Los avisos **no se guardan**: se calculan al momento con las existencias, los mínimos, los escandallos y los
+  agotados. Se van solos cuando dejan de hacer falta, y no hay que descartarlos.
+
+### Qué hacer con cada aviso
+
+| Aviso | Qué significa | Qué hacer |
+|---|---|---|
+| **Sin existencias** | Las existencias del producto están en 0 o por debajo, y lo gasta algún plato o tiene mínimo | **Pide mercancía.** Si algún plato que lo gasta no se puede servir, toca **«Marcar agotado: plato»** |
+| **Bajo mínimo** | Hay mínimo y las existencias están por debajo, pero por encima de 0 | **Pide mercancía** antes de que se acabe. No tiene botones |
+| **Hay otra vez** | El producto vuelve a tener existencias y un plato que lo gasta sigue agotado | Si el plato ya se puede servir, toca **«Quitar el agotado: plato»** |
+
+- Un producto a 0 que **ningún plato gasta y no tiene mínimo** no da aviso: nadie ha pedido vigilarlo.
+- Cada producto sale **una sola vez**. Si está a 0 sale como «Sin existencias», no también como «Bajo mínimo»;
+  y «Hay otra vez» gana a «Bajo mínimo» y enseña el mínimo en el texto.
+- «Sin existencias» propone **todos los platos que lo gastan**, aunque solo lo lleve uno de sus formatos (el
+  agotado es por plato, no por formato). Decide tú: puede que el plato siga sirviéndose con otro formato.
+- Si todos esos platos ya están agotados, el aviso sigue saliendo **sin botones** mientras el producto esté a 0:
+  sirve para recordarte el pedido.
+
+### El sistema nunca marca solo
+
+- **Nunca se marca ni se quita un agotado sin que alguien pulse el botón.** Las existencias de la tablet van con
+  retraso (se descuentan al cobrar, no al pedir) y pueden estar mal si falta apuntar una entrada: por eso el
+  aviso **propone** y una persona decide. Tampoco bloquea ninguna venta.
+- **Marcar agotado: plato** hace lo mismo que «Marcar agotado» en la cuenta de la tablet: queda a nombre de
+  **quien está identificado en la caja**, dura **hasta las 6:00** siguientes (como cualquier agotado) y queda en
+  el Registro. **Quitar el agotado: plato** lo deshace del mismo modo.
+- **No se quita solo al entrar mercancía**: cuando el producto vuelve a haber, sale el aviso «Hay otra vez»
+  para que lo quites tú. Si lo marcaste a mano por otra razón (falta otro ingrediente), no lo quites.
+- Si **otro ya lo marcó** (por ejemplo, desde un móvil), el botón no hace nada y el aviso se actualiza.
+
+### Quién ve los botones
+
+- **Ver la insignia y la lista** puede cualquiera con sesión en la caja.
+- Los botones **«Marcar agotado»** y **«Quitar el agotado»** salen solo a quien puede marcar agotados: el
+  **encargado identificado en la tablet**, o los camareros **si el ajuste lo permite**. **Quien no puede ve el
+  aviso, pero sin botones**: que se lo diga al encargado.
+
+### Si el aviso no cuadra
+
+- Si dice «Sin existencias» y hay mercancía en el bar, **falta apuntar una entrada**: apúntala en Gestión ›
+  Stock (o haz un recuento) y el aviso se va solo.
+- Si un agotado deja de proponerse a las 6:00 y el producto sigue a 0, **vuelve a proponerse** al cambiar de día.
+- **Sin cambios de esquema:** la base sigue en la versión 15; instalar encima no cambia nada de lo anterior.
 
 ---
 
