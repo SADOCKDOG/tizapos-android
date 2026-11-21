@@ -19,6 +19,8 @@ import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.impresion.DatosJustificante
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.lineas
+import es.laterraza.tpv.domain.impresion.maquetaJustificante
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
@@ -379,6 +381,29 @@ class SaldarClienteTest {
         )
         assertTrue(runCatching { caso(cliente.id, Cents.of(1), MetodoPago.TARJETA_MANUAL, null, "482913") }.isFailure)
         assertTrue(e.numerosOperacion.guardadas.isEmpty())
+    }
+
+    @Test
+    fun `un número completado después no sale en el justificante reimpreso`() = runTest {
+        val e = escenario().also { it.configurarCaja() }
+        val cliente = e.conDeuda()
+        e.saldarCliente(cliente.id, Cents.of(3), MetodoPago.TARJETA_MANUAL, null)
+        val pago = e.pagos().single()
+        val original = e.trabajosDe(pago.id).single()
+        e.trabajos.actualizar(original.impreso("imp-caja", e.reloj.ahora()))
+
+        e.anadirNumeroOperacion(OrigenCobroTarjeta.FIADO_PAYMENT, pago.id, "482913")
+        e.reimprimirJustificante(cliente.id, 1L)
+
+        val copia = e.trabajosDe(pago.id).last()
+        assertTrue(copia.esCopia)
+        assertEquals(original.textoExtra, copia.textoExtra)
+        val datos = DatosJustificante.leer(copia.textoExtra)!!
+        assertNull(datos.numeroOperacion)
+        val papel = maquetaJustificante(datos, Ejemplos.EMISOR, java.time.ZoneId.of("Europe/Madrid"), 48, copia = true).lineas(48)
+        assertTrue(papel.none { it.contains("Op.") })
+        // El número sí está en la lista del cierre.
+        assertEquals("482913", e.cobrosConTarjeta().cobros.single().numero)
     }
 
     // --- Reimprimir ---

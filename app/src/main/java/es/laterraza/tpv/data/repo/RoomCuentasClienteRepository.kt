@@ -99,6 +99,8 @@ class RoomCuentasClienteRepository @Inject constructor(private val db: PosDataba
     override suspend fun movimientos(clienteId: String): List<MovimientoFiado> =
         dao.accountMovements(clienteId).map { it.aDominio() }
 
+    override suspend fun movimiento(id: String): MovimientoFiado? = dao.accountMovement(id)?.aDominio()
+
     override fun observarMovimientos(clienteId: String): Flow<List<MovimientoFiado>> =
         dao.observeAccountMovements(clienteId).map { l -> l.map { it.aDominio() } }
 

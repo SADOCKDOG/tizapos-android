@@ -21,7 +21,6 @@ import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.ReferenciaOperacion
 import es.laterraza.tpv.domain.venta.normalizarNumeroOperacion
 import es.laterraza.tpv.domain.venta.numeroVigente
-import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 /** Los números de operación de los cobros con tarjeta manual. Solo se añaden filas: nunca se cambian ni se borran. */
@@ -134,8 +133,7 @@ class AnadirNumeroOperacion @Inject constructor(
                     Triple(TipoEntidad.VENTA, venta.id, mapOf("ticket" to venta.ticket))
                 }
                 OrigenCobroTarjeta.FIADO_PAYMENT -> {
-                    val pago = clientes.observarTodosLosMovimientos().first()
-                        .firstOrNull { it.id == origenId && it.tipo == TipoMovimientoFiado.PAGO }
+                    val pago = clientes.movimiento(origenId)?.takeIf { it.tipo == TipoMovimientoFiado.PAGO }
                         ?: throw ErrorCuenta.NoEncontrado("el cobro $origenId")
                     if (pago.formaPago != MetodoPago.TARJETA_MANUAL) throw ErrorCuenta.TransicionInvalida(NO_ES_TARJETA_MANUAL)
                     Triple(TipoEntidad.CLIENTE, pago.clienteId, mapOf("movimientoId" to pago.id))

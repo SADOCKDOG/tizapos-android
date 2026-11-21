@@ -75,6 +75,9 @@ interface CuentasClienteRepository {
     /** Los movimientos de un cliente, en el orden en que se dieron. */
     suspend fun movimientos(clienteId: String): List<MovimientoFiado>
 
+    /** Un movimiento del libro por su id, de cualquier cliente; null si no existe. */
+    suspend fun movimiento(id: String): MovimientoFiado?
+
     fun observarMovimientos(clienteId: String): Flow<List<MovimientoFiado>>
 
     /**
