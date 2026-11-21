@@ -292,8 +292,13 @@ product_allergens + is_active (bool, por defecto 1)
   otra. En una franja sin cocina (`has_kitchen = 0`) no se pueden pedir los
   platos cuyo puesto tiene `is_kitchen`.
 - **Agotado:** dura hasta las 6:00 siguientes a la marca, en la zona
-  `Europe/Madrid` (`until_ts`). `marked_by` dice quién lo marcó (un empleado
-  ahora; el sistema, cuando llegue el agotado automático por existencias).
+  `Europe/Madrid` (`until_ts`). `marked_by` dice quién lo marcó (siempre un empleado).
+  **El agotado lo marca siempre una persona**: los avisos de stock (fase 5,
+  entrega 4) solo lo proponen y se marca al pulsar su botón, con el mismo
+  camino que la cuenta de la tablet. El sistema no escribe nunca en `sold_out`.
+- **Los avisos de stock no se guardan.** Se calculan al momento con las
+  existencias, los mínimos, los escandallos y los agotados vigentes. Sin
+  esquema nuevo: la base sigue en la versión 15.
 - **Ajustes:** `waiters_can_mark_sold_out` (en el código,
   `CAMAREROS_MARCAN_AGOTADO`), por defecto `"1"`: los camareros pueden marcar
   agotado.

@@ -32,6 +32,7 @@ import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.ui.core.avisos.AvisosImpresionViewModel
+import es.laterraza.tpv.ui.core.avisos.avisosStockVacios
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.caja.CasosDeCaja
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,7 +95,7 @@ class SalaPantallaCajaTest {
         )
         compose.setContent {
             SalaPantalla(
-                sala, caja, impresion, MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
+                sala, caja, impresion, avisosStockVacios(), MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
                 operador = op, permisos = permisosDe(op),
                 alAbrirCuenta = {}, alTickets = {}, alGestion = {}, alDatosFiscales = {},
                 alCambiarPersona = { cambios++ }, alFichar = { fichajes++ }, alSalir = {},
