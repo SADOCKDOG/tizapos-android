@@ -73,24 +73,29 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedTextField(
-                        v.busqueda, vm::buscar,
-                        label = { Text("Buscar por nombre") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Row(
-                        Modifier.heightIn(min = 48.dp).toggleable(v.ocultarBaja, role = Role.Checkbox, onValueChange = vm::cambiarOcultarBaja),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(v.ocultarBaja, onCheckedChange = null)
-                        Text("Ocultar los de baja", modifier = Modifier.padding(start = 8.dp))
+                // Dos filas: con los botones de recuento y mermas, una sola fila dejaba el buscador sin ancho.
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        OutlinedTextField(
+                            v.busqueda, vm::buscar,
+                            label = { Text("Buscar por nombre") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row(
+                            Modifier.heightIn(min = 48.dp).toggleable(v.ocultarBaja, role = Role.Checkbox, onValueChange = vm::cambiarOcultarBaja),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(v.ocultarBaja, onCheckedChange = null)
+                            Text("Ocultar los de baja", modifier = Modifier.padding(start = 8.dp))
+                        }
                     }
-                    Button(onClick = vm::nuevo, modifier = Modifier.height(56.dp)) { Text("Añadir producto") }
-                    OutlinedButton(onClick = vm::verRecuento, modifier = Modifier.height(56.dp)) { Text("Recuento") }
-                    OutlinedButton(onClick = vm::verRecuentos, modifier = Modifier.height(56.dp)) { Text("Recuentos") }
-                    OutlinedButton(onClick = vm::verMermas, modifier = Modifier.height(56.dp)) { Text("Mermas") }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Button(onClick = vm::nuevo, modifier = Modifier.height(56.dp)) { Text("Añadir producto") }
+                        OutlinedButton(onClick = vm::verRecuento, modifier = Modifier.height(56.dp)) { Text("Recuento") }
+                        OutlinedButton(onClick = vm::verRecuentos, modifier = Modifier.height(56.dp)) { Text("Recuentos") }
+                        OutlinedButton(onClick = vm::verMermas, modifier = Modifier.height(56.dp)) { Text("Mermas") }
+                    }
                 }
             }
             item { Cabecera() }
