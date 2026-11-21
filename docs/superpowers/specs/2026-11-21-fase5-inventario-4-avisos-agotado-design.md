@@ -100,7 +100,7 @@ Sin esquema nuevo. Los avisos se sacan de lo que ya hay:
 | Caso | Qué pasa |
 |---|---|
 | Producto sin mínimo con existencias > 0 | Sin aviso |
-| Producto a 0 que no usa ningún plato | «Sin existencias», sin botones |
+| Producto a 0 que no usa ningún plato | Sin mínimo, sin aviso (nadie lo vigila); con mínimo, «Sin existencias» sin botones |
 | Existencias negativas | Como a 0: «Sin existencias», cantidad en rojo |
 | Plato con dos formatos y solo uno lleva el producto | Se propone el plato entero; quien lo vea decide |
 | Plato o formato de baja | No se propone |
