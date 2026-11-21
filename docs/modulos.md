@@ -172,9 +172,9 @@ resultado desconocido.
   agotado con el mismo caso `MarcarAgotado`; los empleados con nombre sustituirán
   al camarero genérico y al PIN único, y la comanda podrá avisar si un plato se
   agota con líneas pendientes.
-- El agotado automático por existencias (inventario) usará `sold_out` con otro
-  `marked_by`; el escandallo calculará el coste del formato, que hoy se edita a
-  mano en Gestión.
+- El agotado por existencias no es automático: lo propone el aviso de stock
+  (fase 5, entrega 4) y lo marca una persona con `MarcarAgotado`; el escandallo
+  calculará el coste del formato, que hoy se edita a mano en Gestión.
 - El aviso de reloj de Gestión y `ultimaVentaTs` sirven también para el cierre
   de caja.
 - `domain/` y `application/` de esta funcionalidad no dependen de Android, salvo
