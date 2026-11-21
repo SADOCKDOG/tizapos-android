@@ -13,6 +13,7 @@ import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -61,7 +62,7 @@ class CobrosFiadoEnCajaTest {
         val paco = fiarAPaco()
         // Una venta en efectivo (1,50 €) y otra con tarjeta manual (3,00 €).
         cuentaEnviada().let { e.cobrar(it.id, it.version, Cents.of(2)) }
-        cuentaEnviada(2).let { e.cobrarConTarjetaManual(it.id, it.version) }
+        cuentaEnviada(2).let { e.cobrarConTarjetaManual(it.id, it.version, null) }
         e.saldarCliente(paco.id, Cents.of(2), MetodoPago.EFECTIVO, entregado = Cents.of(5))
         e.saldarCliente(paco.id, Cents.of(1), MetodoPago.EFECTIVO, entregado = Cents.of(1))
         e.saldarCliente(paco.id, Cents.of(2, 50), MetodoPago.TARJETA_MANUAL, entregado = null)
@@ -92,6 +93,26 @@ class CobrosFiadoEnCajaTest {
         )
         assertEquals(Cents.of(1, 50), r.arqueo.ventasEfectivo)
         assertEquals(Cents.of(10, 50), r.iva.fold(Cents.ZERO) { a, (_, base, cuota) -> a + base + cuota })
+        // La venta y el pago con tarjeta manual, los dos sin recibo.
+        assertEquals(2, r.sinNumeroOperacion)
+    }
+
+    @Test
+    fun `el Z y el X cuentan los cobros con tarjeta manual que siguen sin número`() = runTest {
+        val turno = e.abrirTurno(Cents.ZERO, null)
+        val paco = fiarAPaco()
+        val sinRecibo = cuentaEnviada().let { e.cobrarConTarjetaManual(it.id, it.version, null) }
+        cuentaEnviada().let { e.cobrarConTarjetaManual(it.id, it.version, "111") }
+        e.saldarCliente(paco.id, Cents.of(1), MetodoPago.TARJETA_MANUAL, null, numeroOperacion = "222")
+        e.saldarCliente(paco.id, Cents.of(1), MetodoPago.TARJETA_MANUAL, null)
+
+        val x = calcularResumen(turno, e.reloj.ahora(), e.turnos, e.ventas, e.cuentas, e.catalogo, e.auditoria, e.clientes, e.numerosOperacion)
+        assertEquals(2, x.sinNumeroOperacion)
+
+        // Completar uno lo quita de la cuenta.
+        e.anadirNumeroOperacion(OrigenCobroTarjeta.SALE, sinRecibo.id, "333")
+        e.cerrarTurno(PIN, Recuento.deTotal(Cents.ZERO), null, null)
+        assertEquals(1, resumenDe(turno.id).sinNumeroOperacion)
     }
 
     @Test
@@ -99,7 +120,7 @@ class CobrosFiadoEnCajaTest {
         val turno = e.abrirTurno(Cents.ZERO, null)
         val paco = fiarAPaco()
         e.saldarCliente(paco.id, Cents.of(4), MetodoPago.EFECTIVO, entregado = Cents.of(4))
-        val r = calcularResumen(turno, e.reloj.ahora(), e.turnos, e.ventas, e.cuentas, e.catalogo, e.auditoria, e.clientes)
+        val r = calcularResumen(turno, e.reloj.ahora(), e.turnos, e.ventas, e.cuentas, e.catalogo, e.auditoria, e.clientes, e.numerosOperacion)
         assertEquals(listOf(LineaResumen("Efectivo", 1, Cents.of(4))), r.cobrosFiado)
         assertEquals(Cents.of(4), r.arqueo.esperado)
         assertEquals(1, r.numeroTickets)

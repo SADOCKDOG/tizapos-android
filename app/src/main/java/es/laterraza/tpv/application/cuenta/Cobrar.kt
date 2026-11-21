@@ -27,7 +27,9 @@ import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.Permiso
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.ReferenciaOperacion
 import es.laterraza.tpv.domain.venta.Venta
 import java.time.LocalDate
 import javax.inject.Inject
@@ -105,7 +107,8 @@ class CobrarEnEfectivo @Inject constructor(
 /**
  * Cobro con «Tarjeta (manual)»: el camarero ya cobró en el terminal y lo anota con el comprobante en la mano.
  * Como [CobrarEnEfectivo] (caja abierta, permiso `COBRAR` con el PIN del encargado si hace falta, una sola
- * transacción), pero sin cajón, sin entregado ni cambio. Siempre deja su evento en el Registro.
+ * transacción), pero sin cajón, sin entregado ni cambio. Siempre deja su evento en el Registro y la fila de su
+ * número de operación (con el número o «Sin recibo»).
  */
 class CobrarConTarjetaManual @Inject constructor(
     private val tx: Transaccion,
@@ -120,20 +123,24 @@ class CobrarConTarjetaManual @Inject constructor(
     private val permiso: ExigirPermiso,
     private val auditoria: AuditLog,
     private val descontar: DescontarVenta,
+    private val numeros: NumerosOperacionRepository,
 ) {
     /**
      * Cierra la cuenta entera con el pago [MetodoPago.TARJETA_MANUAL] en el turno abierto de hoy. La venta,
-     * el ticket en la cola, el cierre de la cuenta y el evento del Registro van en una sola transacción.
-     * El [pin] del encargado se comprueba antes, igual que en el efectivo.
+     * el ticket en la cola, el cierre de la cuenta, la fila del número de operación y el evento del Registro van en
+     * una sola transacción. [numeroOperacion] es el del recibo del datáfono, o null para «Sin recibo»; uno que no
+     * sea válido no cobra ([ErrorCuenta.TransicionInvalida]). El [pin] del encargado se comprueba antes, igual que
+     * en el efectivo.
      */
-    suspend operator fun invoke(cuentaId: String, version: Long, pin: String? = null): Venta {
+    suspend operator fun invoke(cuentaId: String, version: Long, numeroOperacion: String?, pin: String? = null): Venta {
+        val numero = numeroOperacionValido(numeroOperacion)
         val actor = quien.actor()
         exigir()
         val autorizadoPor = permiso(actor, Permiso.COBRAR, pin)
-        return tx.ejecutar { cobrar(actor, cuentaId, version, autorizadoPor) }
+        return tx.ejecutar { cobrar(actor, cuentaId, version, numero, autorizadoPor) }
     }
 
-    private suspend fun cobrar(actor: Actor, cuentaId: String, version: Long, autorizadoPor: String): Venta {
+    private suspend fun cobrar(actor: Actor, cuentaId: String, version: Long, numeroOperacion: String?, autorizadoPor: String): Venta {
         val turno = exigir()
         val ts = reloj.ahora()
         val (cuenta, cobrada, venta) = cerrarConVenta(
@@ -142,6 +149,7 @@ class CobrarConTarjetaManual @Inject constructor(
         // Solo el ticket: la tarjeta no abre el cajón.
         trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId)))
         cuentas.actualizar(cobrada, version)
+        numeros.insertar(ReferenciaOperacion(ids.nuevo(), OrigenCobroTarjeta.SALE, venta.id, numeroOperacion, ts, actor.empleadoId))
         auditoria.registrar(
             nuevoEvento(
                 ids, ts, actor, TipoEvento.COBRO_TARJETA_MANUAL, TipoEntidad.VENTA, venta.id,
@@ -150,6 +158,7 @@ class CobrarConTarjetaManual @Inject constructor(
                     put("cuentaId", cuenta.id)
                     put("importe", venta.total.value.toString())
                     if (autorizadoPor != actor.empleadoId) put("autorizadoPor", autorizadoPor)
+                    ponerNumeroOperacion(numeroOperacion)
                 },
             ),
         )

@@ -235,6 +235,12 @@ object TipoEvento {
     const val COBRO_A_CUENTA = "COBRO_A_CUENTA"
     const val COBRO_TARJETA_MANUAL = "COBRO_TARJETA_MANUAL"
     const val PAGO_FIADO = "PAGO_FIADO"
+
+    /**
+     * Se completa el número de operación de un cobro con tarjeta manual que quedó «Sin recibo». De una venta, sobre la
+     * venta (con el ticket); de un pago de fiado, sobre el cliente (con el `movimientoId`). Lleva el `numeroOperacion`.
+     */
+    const val NUMERO_OPERACION_ANADIDO = "NUMERO_OPERACION_ANADIDO"
     const val JUSTIFICANTE_REIMPRESO = "JUSTIFICANTE_REIMPRESO"
     const val STOCK_ALTA = "STOCK_ALTA"
     const val STOCK_CAMBIADO = "STOCK_CAMBIADO"

@@ -181,7 +181,7 @@ class SaldarViewModel(
         _estado.update { it.copy(guardando = true, error = null) }
         lanzar {
             try {
-                val numero = saldarCaso(cliente.id, importe, v.metodo, entregado, pin)
+                val numero = saldarCaso(cliente.id, importe, v.metodo, entregado, null, pin)
                 val cambio = entregado?.let { it - importe }?.takeIf { it.isPositive() }
                 _estado.value = VistaSaldar()
                 // Encolado, no impreso: con la impresora caída aún no ha salido (se reimprime desde la ficha).

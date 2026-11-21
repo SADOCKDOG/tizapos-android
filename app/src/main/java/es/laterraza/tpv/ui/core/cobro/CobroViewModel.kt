@@ -183,7 +183,7 @@ class CobroViewModel(
             try {
                 val ventaId = when (formaPendiente) {
                     FormaCobro.EFECTIVO -> cobrarEnEfectivo(c.id, c.version, v.entregado ?: Cents.ZERO, pin).venta.id
-                    FormaCobro.TARJETA_MANUAL -> cobrarConTarjetaManual(c.id, c.version, pin).id
+                    FormaCobro.TARJETA_MANUAL -> cobrarConTarjetaManual(c.id, c.version, null, pin).id
                 }
                 descartarPin()
                 alCobrar(ventaId)

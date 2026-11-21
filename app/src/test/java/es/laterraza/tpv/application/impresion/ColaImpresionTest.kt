@@ -61,6 +61,7 @@ import es.laterraza.tpv.domain.impresion.maquetaJustificante
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.CompletableDeferred
@@ -235,7 +236,7 @@ class ColaImpresionTest {
         cat: CatalogRepository = catalogo,
         turnos: TurnosRepository = e.turnos,
     ) = ColaImpresion(
-        tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, e.empleados, e.clientes, codificador, p, salud,
+        tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, e.empleados, e.clientes, e.numerosOperacion, codificador, p, salud,
         RelojVirtual(testScheduler), madrid, tramos = e.tramos, jornada = e.jornada,
     )
 
@@ -778,7 +779,7 @@ class ColaImpresionTest {
         runCurrent()
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
         assertEquals(caja.id, trabajos.trabajo("pj-1").impresoEnId)
-        val resumen = calcularResumen(turno, Ejemplos.T0, e.turnos, e.ventas, e.cuentas, catalogo, e.auditoria, e.clientes)
+        val resumen = calcularResumen(turno, Ejemplos.T0, e.turnos, e.ventas, e.cuentas, catalogo, e.auditoria, e.clientes, e.numerosOperacion)
         assertEquals(1, resumen.numeroTickets)
         val doc = codificador.documentos.last()
         assertEquals(maquetaResumen(resumen, null, Ejemplos.EMISOR, madrid, 48, false, nombres()), doc)
@@ -941,6 +942,34 @@ class ColaImpresionTest {
         runCurrent()
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
         assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48, copia = true), codificador.documentos.last())
+    }
+
+    @Test
+    fun `un ticket con tarjeta manual lleva el número vigente, y la copia el que haya al reimprimir`() = runTest {
+        conImpresoras(caja, cocina)
+        val venta = cuentaEnviada().let { e.cobrarConTarjetaManual(it.id, it.version, null) }
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48), codificador.documentos.last())
+
+        // Se completa el «Sin recibo» y se reimprime: la copia lleva el número.
+        e.anadirNumeroOperacion(OrigenCobroTarjeta.SALE, venta.id, "482913")
+        encolarCaja("pj-2", TipoTrabajo.TICKET, venta.id, copia = true)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-2").estado)
+        assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48, copia = true, numeroOperacion = "482913"), codificador.documentos.last())
+    }
+
+    @Test
+    fun `un ticket con tarjeta manual y número lo lleva desde el original`() = runTest {
+        conImpresoras(caja, cocina)
+        val venta = cuentaEnviada().let { e.cobrarConTarjetaManual(it.id, it.version, "777") }
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id)
+        runCurrent()
+        assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48, numeroOperacion = "777"), codificador.documentos.last())
     }
 
     @Test

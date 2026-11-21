@@ -40,7 +40,9 @@ import es.laterraza.tpv.domain.impresion.numeroJustificante
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.Permiso
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.ReferenciaOperacion
 import es.laterraza.tpv.domain.venta.Venta
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -412,6 +414,7 @@ class SaldarCliente @Inject constructor(
     private val quien: QuienOpera,
     private val permiso: ExigirPermiso,
     private val auditoria: AuditLog,
+    private val numeros: NumerosOperacionRepository,
 ) {
     /**
      * Cobra [importe] (no más que el saldo) de la deuda de [clienteId] en [forma]: [MetodoPago.EFECTIVO] o
@@ -421,15 +424,19 @@ class SaldarCliente @Inject constructor(
      *
      * Con efectivo, [entregado] es lo que da el cliente (cubre el importe; el resto es cambio) y se abre el cajón,
      * salvo que la caja diga que no tiene; con tarjeta manual, [entregado] no se usa y no se abre el cajón.
+     * [numeroOperacion] es el del recibo del datáfono, solo con tarjeta manual (null es «Sin recibo»); con efectivo
+     * tiene que ser null.
      *
-     * El pago, su número de justificante, el cajón, el justificante y el Registro van en una sola transacción: si
-     * algo falla no queda nada y el número vuelve a quedar libre. Devuelve el número de justificante.
+     * El pago, su número de justificante, la fila del número de operación (con tarjeta manual), el cajón, el
+     * justificante y el Registro van en una sola transacción: si algo falla no queda nada y el número vuelve a quedar
+     * libre. Devuelve el número de justificante.
      */
     suspend operator fun invoke(
         clienteId: String,
         importe: Cents,
         forma: MetodoPago,
         entregado: Cents?,
+        numeroOperacion: String? = null,
         pin: String? = null,
     ): Long {
         if (forma != MetodoPago.EFECTIVO && forma != MetodoPago.TARJETA_MANUAL) {
@@ -438,11 +445,15 @@ class SaldarCliente @Inject constructor(
         if (!importe.isPositive()) {
             throw ErrorCuenta.TransicionInvalida("El importe a saldar tiene que ser mayor que cero")
         }
+        if (forma != MetodoPago.TARJETA_MANUAL && numeroOperacion != null) {
+            throw ErrorCuenta.TransicionInvalida("El número de operación solo va con tarjeta (manual)")
+        }
+        val numero = numeroOperacionValido(numeroOperacion)
         val actor = quien.actor()
         // Antes del PIN: sin la caja abierta de hoy no se gasta un intento.
         exigir()
         val autorizadoPor = permiso(actor, Permiso.COBRAR, pin)
-        return tx.ejecutar { saldar(actor, clienteId, importe, forma, entregado, autorizadoPor) }
+        return tx.ejecutar { saldar(actor, clienteId, importe, forma, entregado, numero, autorizadoPor) }
     }
 
     private suspend fun saldar(
@@ -451,6 +462,7 @@ class SaldarCliente @Inject constructor(
         importe: Cents,
         forma: MetodoPago,
         entregado: Cents?,
+        numeroOperacion: String?,
         autorizadoPor: String,
     ): Long {
         val turno = exigir()
@@ -490,7 +502,14 @@ class SaldarCliente @Inject constructor(
             justificante = numero,
         )
         clientes.insertarMovimiento(movimiento)
-        // El papel lleva el nombre del cliente y de quien cobra, y el saldo que queda, tal como son ahora.
+        val conTarjeta = forma == MetodoPago.TARJETA_MANUAL
+        if (conTarjeta) {
+            numeros.insertar(
+                ReferenciaOperacion(ids.nuevo(), OrigenCobroTarjeta.FIADO_PAYMENT, movimiento.id, numeroOperacion, ts, actor.empleadoId),
+            )
+        }
+        // El papel lleva el nombre del cliente y de quien cobra, el saldo que queda y el número de operación, tal como
+        // son ahora: un número completado después no sale en su copia.
         val datos = DatosJustificante(
             numero = numero,
             ts = ts,
@@ -501,6 +520,7 @@ class SaldarCliente @Inject constructor(
             saldoPendiente = pendiente - importe,
             cobradoPor = nombresParaPapel(empleados.todos())(actor.empleadoId),
             emisorId = emisores.vigente()?.id,
+            numeroOperacion = numeroOperacion,
         )
         val justificante = TrabajoImpresion.deCaja(
             ids.nuevo(), TipoTrabajo.JUSTIFICANTE, movimiento.id, ts, actor.empleadoId, textoExtra = datos.comoTexto(),
@@ -523,6 +543,7 @@ class SaldarCliente @Inject constructor(
                     pago.entregado?.let { put("entregado", it.value.toString()) }
                     pago.cambio?.let { put("cambio", it.value.toString()) }
                     if (autorizadoPor != actor.empleadoId) put("autorizadoPor", autorizadoPor)
+                    if (conTarjeta) ponerNumeroOperacion(numeroOperacion)
                 },
             ),
         )
