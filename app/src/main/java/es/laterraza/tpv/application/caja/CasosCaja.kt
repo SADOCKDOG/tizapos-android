@@ -25,7 +25,7 @@ import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
-import es.laterraza.tpv.application.tarjeta.PendientesTarjetaDelTurno
+import es.laterraza.tpv.application.tarjeta.cobrosSinResolver
 import es.laterraza.tpv.domain.caja.Arqueo
 import es.laterraza.tpv.domain.caja.Cierre
 import es.laterraza.tpv.domain.caja.ErrorCaja
@@ -351,7 +351,7 @@ class CerrarTurno @Inject constructor(
         val autorizadoPor = permiso(actor, Permiso.CERRAR_CAJA, pin)
         return tx.ejecutar {
             val turno = turnos.abierto() ?: throw ErrorCaja.CajaCerrada()
-            PendientesTarjetaDelTurno(turnos, intentos, cuentas).sinResolver().firstOrNull()?.let { (_, mesa) ->
+            cobrosSinResolver(intentos, cuentas).firstOrNull()?.let { (_, mesa) ->
                 throw ErrorCaja.CobroTarjetaSinResolver(mesa)
             }
             val ts = reloj.ahora()

@@ -66,6 +66,9 @@ interface CardPaymentAttemptDao {
     @Query("SELECT * FROM card_payment_attempts WHERE status = 'APPROVED' AND sale_id IS NULL AND updated_ts >= :sinceTs ORDER BY updated_ts, id")
     suspend fun approvedWithoutSale(sinceTs: Long): List<CardPaymentAttemptEntity>
 
+    @Query("SELECT * FROM card_payment_attempts WHERE status = 'FAILED' AND resolution = 'MANUAL' AND updated_ts >= :sinceTs ORDER BY updated_ts, id")
+    suspend fun failedByHand(sinceTs: Long): List<CardPaymentAttemptEntity>
+
     @Query("SELECT * FROM card_payment_attempts WHERE sale_id IN (:saleIds) ORDER BY created_ts, id")
     suspend fun ofSales(saleIds: List<String>): List<CardPaymentAttemptEntity>
 }

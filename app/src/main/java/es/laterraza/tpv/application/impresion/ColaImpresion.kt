@@ -46,6 +46,7 @@ import es.laterraza.tpv.domain.impresion.maquetaTicket
 import es.laterraza.tpv.domain.impresion.ruta
 import es.laterraza.tpv.domain.impresion.tituloCuenta
 import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.numeroVigente
@@ -411,12 +412,15 @@ class ColaImpresion @Inject constructor(
                 val v = if (leida.pago.metodo == MetodoPago.A_CUENTA) leida.copy(clienteNombre = t.textoExtra) else leida
                 val emisor = v.emisorId?.let { emisores.emisor(it) }
                 // Con tarjeta manual, el número de operación vigente al imprimir: la copia lleva uno completado después.
-                // Con tarjeta integrada, el código de la operación que dio el datáfono; si no lo hay (resuelto a
-                // mano), el número vigente, como en la manual.
+                // Con tarjeta integrada, la misma regla que la pantalla y el cierre: si la cerró el datáfono (AUTO),
+                // el código de la operación que dio; si se resolvió a mano, el número vigente, como en la manual.
                 val numeroOperacion = when (v.pago.metodo) {
                     MetodoPago.TARJETA_MANUAL -> numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
-                    MetodoPago.TARJETA -> intentos.deVentas(listOf(v.id))[v.id]?.codigoTransaccion
-                        ?: numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
+                    MetodoPago.TARJETA -> {
+                        val intento = intentos.deVentas(listOf(v.id))[v.id]
+                        if (intento?.resolucion == ResolucionIntento.AUTO) intento.codigoTransaccion
+                        else numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
+                    }
                     else -> null
                 }
                 maquetar(t) { maquetaTicket(v, emisor, zona, columnas, copia = t.esCopia, numeroOperacion = numeroOperacion) }

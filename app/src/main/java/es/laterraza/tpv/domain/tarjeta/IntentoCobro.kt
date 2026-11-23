@@ -39,6 +39,10 @@ data class IntentoCobroTarjeta(
     /** Sin resolver: bloquea la cuenta (no se empieza otro cobro ni se cambia la cuenta). */
     val pendiente: Boolean
         get() = estado == EstadoIntento.IN_PROGRESS || estado == EstadoIntento.UNKNOWN
+
+    /** El encargado lo resolvió a mano como «No se cobró». */
+    val noCobradoAMano: Boolean
+        get() = estado == EstadoIntento.FAILED && resolucion == ResolucionIntento.MANUAL
 }
 
 private fun transicionPermitida(desde: EstadoIntento, hasta: EstadoIntento): Boolean = when (desde) {

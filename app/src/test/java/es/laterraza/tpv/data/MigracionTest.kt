@@ -862,7 +862,7 @@ class MigracionTest {
     }
 
     /**
-     * Un Z guardado con el esquema 9(fase 4, entrega 2), escrito a mano y no con el código de ahora: sin
+     * Un Z guardado con el esquema 9 (fase 4, entrega 2), escrito a mano y no con el código de ahora: sin
      * `cobrosFiado` ni `efectivoFiado`, que llegaron con la 12.
      */
     private val zEsquema9 =

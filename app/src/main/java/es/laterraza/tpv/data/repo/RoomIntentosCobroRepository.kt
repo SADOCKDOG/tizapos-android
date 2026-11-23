@@ -70,6 +70,9 @@ class RoomIntentosCobroRepository @Inject constructor(db: PosDatabase) : Intento
     override suspend fun aprobadosSinVenta(desdeTs: Long): List<IntentoCobroTarjeta> =
         dao.approvedWithoutSale(desdeTs).map { it.aDominio() }
 
+    override suspend fun noCobradosAMano(desdeTs: Long): List<IntentoCobroTarjeta> =
+        dao.failedByHand(desdeTs).map { it.aDominio() }
+
     override suspend fun deVentas(ventaIds: Collection<String>): Map<String, IntentoCobroTarjeta> {
         if (ventaIds.isEmpty()) return emptyMap()
         // Trozos, por el límite de variables de una consulta SQLite.

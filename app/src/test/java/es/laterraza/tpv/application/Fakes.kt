@@ -146,6 +146,7 @@ import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.application.tarjeta.CardPaymentPort
 import es.laterraza.tpv.application.tarjeta.CerrarConTarjeta
 import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
+import es.laterraza.tpv.application.tarjeta.EsperasDatafono
 import es.laterraza.tpv.application.tarjeta.ExigirSinCobroTarjeta
 import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
 import es.laterraza.tpv.application.tarjeta.PendientesTarjetaDelTurno
@@ -588,6 +589,9 @@ class FakeIntentosCobro : IntentosCobroRepository, Deshacible {
 
     override suspend fun aprobadosSinVenta(desdeTs: Long) =
         filas.value.filter { it.estado == EstadoIntento.APPROVED && it.ventaId == null && it.actualizadoTs >= desdeTs }
+
+    override suspend fun noCobradosAMano(desdeTs: Long) =
+        filas.value.filter { it.noCobradoAMano && it.actualizadoTs >= desdeTs }
 
     override suspend fun deVentas(ventaIds: Collection<String>) =
         filas.value.filter { it.ventaId != null && it.ventaId in ventaIds }.associateBy { it.ventaId!! }
@@ -1214,8 +1218,10 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val consultarClientes = ConsultarClientes(clientes)
     val saldarCliente = SaldarCliente(tx, clientes, trabajos, impresoras, ajustes, emisores, empleados, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, numerosOperacion)
     val cobrosConTarjeta = CobrosConTarjeta(turnos, ventas, clientes, numerosOperacion, intentos)
-    val resolverCobroTarjeta = ResolverCobroTarjeta(tx, intentos, cerrarConTarjeta, numerosOperacion, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
-    val pendientesTarjeta = PendientesTarjetaDelTurno(turnos, intentos, cuentas)
+    /** Los cobros que esperan al datáfono: uno para todos los [cobrosTarjeta] del escenario, como el de Hilt. */
+    val esperasDatafono = EsperasDatafono()
+    val resolverCobroTarjeta = ResolverCobroTarjeta(tx, intentos, cerrarConTarjeta, numerosOperacion, esperasDatafono, reloj, ids, quien, exigirPermiso, auditoria)
+    val pendientesTarjeta = PendientesTarjetaDelTurno(turnos, intentos, cuentas, esperasDatafono, auditoria)
     val anadirNumeroOperacion = AnadirNumeroOperacion(tx, ventas, clientes, numerosOperacion, auditoria, reloj, ids, quien, exigirPermiso, intentos)
     val reimprimirJustificante = ReimprimirJustificante(tx, clientes, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien, exigirPermiso)
     val cobrarACuenta = CobrarACuenta(tx, cuentas, clientes, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta, sinCobroTarjeta)
@@ -1247,7 +1253,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     /** El cobro con tarjeta integrado con [datafono] (null = sin datáfono); sus cobros corren en [alcance]. */
     fun cobrosTarjeta(datafono: CardPaymentPort?, alcance: CoroutineScope) = CobrosTarjeta(
         tx, cuentas, intentos, cerrarConTarjeta, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria,
-        { datafono }, actor, alcance,
+        { datafono }, actor, esperasDatafono, alcance,
     )
 }
 

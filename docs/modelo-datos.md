@@ -822,7 +822,11 @@ card_payment_attempts   Intentos de cobro con tarjeta integrada (sin claves for�
   hoy no sirve para buscar el cobro allí; sigue siendo único en la tabla.
 - **Resolución a mano:** `resolution = MANUAL` y `resolved_by` (quien autorizó: el encargado). «Sí se cobró»
   deja `APPROVED` con venta y una fila en `card_op_refs` (número del recibo o «Sin recibo»); «No se cobró» deja
-  `FAILED` y no toca la cuenta. `DECLINED` y `CANCELLED` llevan `resolution = AUTO`.
+  `FAILED` y no toca la cuenta. `DECLINED` y `CANCELLED` llevan `resolution = AUTO`. No se resuelve a mano
+  un intento cuyo cobro aún espera al datáfono en el proceso. Si después llega un aprobado para un `FAILED`/`MANUAL`,
+  el intento no cambia: queda el evento `COBRO_TARJETA_SIN_VENTA` (motivo «resuelto a mano como no cobrado», con
+  el `intentoId`, el importe y el código), que el aviso del cierre también enseña. «Sí se cobró» usa la caja
+  abierta aunque sea de otro día, como el aprobado automático.
 - **Ventas `TARJETA`:** con `resolution = AUTO` su número de operación es el `transaction_code` del intento;
   con `MANUAL`, el número vigente de `card_op_refs`, y «Añadir nº» del cierre las completa igual que las de
   «Tarjeta (manual)». Una `TARJETA` automática no admite «Añadir nº».
@@ -834,6 +838,7 @@ card_payment_attempts   Intentos de cobro con tarjeta integrada (sin claves for�
   `COBRO_TARJETA_RESUELTO` («Cobro con tarjeta resuelto a mano», con «Sí se cobró» o «No se cobró»). Al empezar
   un cobro que pidió el PIN del encargado queda además `COBRO_AUTORIZADO`.
 - **Permiso nuevo** `RESOLVER_COBRO_TARJETA`: encargado sí, camarero con el PIN del encargado.
+
 ## Decisiones estructurales
 
 ### 1. `sale_lines` en vez de un JSON

@@ -56,10 +56,16 @@ sealed interface PasoCierre {
     data object Ninguno : PasoCierre
 
     /**
-     * Hay cobros con tarjeta sin resolver (spec §6): cada uno con su mesa y «Resolver a mano». Bloquea: el cierre no
-     * sigue hasta resolverlos todos (cerrar con un cobro en el aire descuadraría el Z).
+     * Hay cobros con tarjeta sin resolver (spec §6): cada uno con su mesa y «Resolver a mano», salvo los [esperando]
+     * (su cobro aún espera al datáfono), que enseñan «Esperando al datáfono…» sin botón. Bloquea: el cierre no sigue
+     * hasta resolverlos todos (cerrar con un cobro en el aire descuadraría el Z). [error]: lo que falló al resolver
+     * uno (que no sea el PIN), aquí mismo y no tapado por el cierre.
      */
-    data class TarjetaSinResolver(val pendientes: List<Pair<IntentoCobroTarjeta, String>>) : PasoCierre
+    data class TarjetaSinResolver(
+        val pendientes: List<Pair<IntentoCobroTarjeta, String>>,
+        val esperando: Set<String> = emptySet(),
+        val error: String? = null,
+    ) : PasoCierre
 
     /** Hay cuentas sin cobrar: se enumeran y se puede cerrar igualmente. */
     data class CuentasAbiertas(val nombres: List<String>) : PasoCierre
@@ -154,13 +160,13 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
     }
 
     /** Sin cobros con tarjeta sin resolver, las cuentas abiertas (leídas ahora: resolver puede haber cerrado alguna). */
-    private suspend fun trasLosPendientes() {
+    private suspend fun trasLosPendientes(error: String? = null) {
         val pendientes = casos.pendientesTarjeta?.invoke()
         sinVenta = pendientes?.sinVenta.orEmpty()
         val sinResolver = pendientes?.sinResolver.orEmpty()
         if (sinResolver.isNotEmpty()) {
             cuentasPrevias = emptyList()
-            _paso.value = PasoCierre.TarjetaSinResolver(sinResolver)
+            _paso.value = PasoCierre.TarjetaSinResolver(sinResolver, pendientes?.esperando.orEmpty(), error)
             return
         }
         // El esperado que trae se descarta: se vuelve a calcular al confirmar el recuento.
@@ -172,21 +178,45 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
      * **Resolver a mano** un cobro sin resolver desde el aviso del cierre (spec §6), el mismo de la pantalla de cobro:
      * [cobrado] con el [numero] del recibo (null es «Sin recibo»), y [pin] del encargado si hace falta. Un PIN que
      * falta o no vale queda en [errorPin] con el diálogo abierto; resuelto (o con otro error), [alTerminar] lo cierra.
-     * Sin pendientes, el cierre sigue solo.
+     * Otro error (otro lo resolvió entretanto, el datáfono aún espera…) se enseña en el propio paso
+     * ([PasoCierre.TarjetaSinResolver.error]) con la lista recalculada: no va al aviso de la Sala, que el cierre
+     * taparía. Sin pendientes, el cierre sigue solo.
      */
     fun resolverTarjeta(intentoId: String, cobrado: Boolean, numero: String?, pin: String?, alTerminar: () -> Unit) {
         if (_paso.value !is PasoCierre.TarjetaSinResolver) return
         val resolver = casos.resolverCobroTarjeta ?: return
-        accion(alFallar = alTerminar) {
+        accion {
             try {
                 resolver(intentoId, cobrado, numero, pin)
             } catch (e: ErrorCuenta) {
-                // Otro lo resolvió entretanto u otro fallo: la lista se recalcula y el aviso sale igualmente.
-                if (!e.esDelPin()) trasLosPendientes()
-                throw e
+                if (e.esDelPin()) throw e
+                alTerminar()
+                trasLosPendientes(e.message)
+                return@accion
+            } catch (e: ErrorCaja) {
+                alTerminar()
+                trasLosPendientes(e.message)
+                return@accion
             }
             alTerminar()
             trasLosPendientes()
+        }
+    }
+
+    /**
+     * Vuelve a leer los cobros sin resolver mientras alguno espera al datáfono: cuando el cobro acaba, su fila pasa a
+     * tener «Resolver a mano» o desaparece. El error del paso se queda mientras la lista no cambia. No hace nada si
+     * hay otra acción en curso.
+     */
+    fun refrescarSinResolver() {
+        if (_paso.value !is PasoCierre.TarjetaSinResolver) return
+        accion {
+            val antes = _paso.value as? PasoCierre.TarjetaSinResolver ?: return@accion
+            trasLosPendientes(antes.error)
+            val ahora = _paso.value
+            if (ahora is PasoCierre.TarjetaSinResolver && (ahora.pendientes != antes.pendientes || ahora.esperando != antes.esperando)) {
+                _paso.value = ahora.copy(error = null)
+            }
         }
     }
 

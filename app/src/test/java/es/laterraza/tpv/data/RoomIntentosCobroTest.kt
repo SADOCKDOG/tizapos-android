@@ -133,4 +133,14 @@ class RoomIntentosCobroTest {
         assertEquals(listOf("i-2"), repo.aprobadosSinVenta(2_000).map { it.id })
         assertEquals(listOf("i-1", "i-2"), repo.aprobadosSinVenta(0).map { it.id })
     }
+
+    @Test
+    fun `noCobradosAMano devuelve los FAILED resueltos a mano desde la hora dada`() = runBlocking<Unit> {
+        repo.insertar(intento("i-1", estado = EstadoIntento.FAILED, ts = 1_000).copy(resolucion = ResolucionIntento.MANUAL))
+        repo.insertar(intento("i-2", estado = EstadoIntento.FAILED, ts = 5_000).copy(resolucion = ResolucionIntento.MANUAL))
+        repo.insertar(intento("i-3", estado = EstadoIntento.FAILED, ts = 6_000).copy(resolucion = ResolucionIntento.AUTO))
+        repo.insertar(intento("i-4", estado = EstadoIntento.DECLINED, ts = 7_000).copy(resolucion = ResolucionIntento.MANUAL))
+        assertEquals(listOf("i-2"), repo.noCobradosAMano(2_000).map { it.id })
+        assertEquals(listOf("i-1", "i-2"), repo.noCobradosAMano(0).map { it.id })
+    }
 }

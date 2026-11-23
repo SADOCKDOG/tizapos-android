@@ -721,8 +721,16 @@ cobrado.»** con **«Comprobando con el datáfono…»**. **No cobres otra vez.*
   - **«Sí se cobró»**: pide el **número de operación del recibo** (o **Sin recibo**) y cierra la cuenta con su
     venta y su ticket. En el Registro queda «Cobro con tarjeta resuelto a mano».
   - **«No se cobró»**: la cuenta queda libre y se puede cobrar de otra forma.
-  - Un cobro resuelto a mano **no se vuelve a consultar**: si el proveedor dijera luego lo contrario, no se
-    cambia nada, porque el encargado lo vio en el datáfono.
+  - **«Sí se cobró» vale con la caja abierta aunque sea de otro día**: la venta entra en esa caja (como un
+    aprobado del datáfono) y así se puede cerrar. Sin ninguna caja abierta, queda como «Cobro con tarjeta sin
+    venta» para devolverlo.
+  - **No se resuelve a mano mientras el datáfono aún espera ese cobro** (el cliente todavía puede pasar la
+    tarjeta): sale **«El datáfono aún está esperando este cobro»**. Si el cobro se quedó colgado y ya no
+    espera, la pantalla de cobro lo enseña como desconocido, con «Comprobar ahora» y «Resolver a mano».
+  - Un cobro resuelto a mano **no se vuelve a consultar** y no cambia. Pero si el datáfono aprueba **después**
+    un cobro marcado «No se cobró», queda en el Registro como **«Cobro con tarjeta sin venta»** (motivo
+    «resuelto a mano como no cobrado», importe y «Op. <código>») y en el aviso del cierre: **hay que
+    devolverlo en el datáfono** (o, si la cuenta aún no se cobró de otra forma, comprobarlo con el cliente).
 - **Caso sin consulta posible:** SumUp no deja poner una referencia propia al cobro del lector, así que si se
   pierde la respuesta justo al enviarlo, la app no puede buscarlo y **solo queda «Resolver a mano»**.
 
@@ -732,12 +740,17 @@ cobrado.»** con **«Comprobando con el datáfono…»**. **No cobres otra vez.*
   primer paso del cierre y dice **«Hay un cobro con tarjeta sin resolver en la mesa <X>»**, con el importe y
   **«Resolver a mano»** ahí mismo (sin abrir la mesa y sin necesidad de red). Solo se puede **Volver**. Al
   resolver, el cierre sigue solo; si fue «No se cobró», la cuenta abierta sale en «Hay cuentas sin cobrar».
+  Si algo falla al resolver (por ejemplo, otro lo resolvió antes), el aviso sale en ese mismo paso.
+- Un cobro que **aún espera al datáfono** sale con **«Esperando al datáfono…»** y sin «Resolver a mano»:
+  sigue bloqueando el cierre. La lista se vuelve a leer sola cada pocos segundos; cuando el cliente paga o el
+  datáfono deja de esperar, desaparece o pasa a tener «Resolver a mano».
 - El paso **«Cobros con tarjeta del turno»** incluye también los cobros con **Tarjeta**: salen en «Con número»
   con su «Op. <código>» y cuentan en «N cobros · total». Los resueltos a mano con **Sin recibo** salen en «Sin
   recibo» y se completan con **Añadir nº**, igual que los de la tarjeta manual. Los automáticos ya traen su
   código y no se editan.
 - Si un cobro aprobado no pudo crear la venta (la cuenta ya no estaba abierta o había cambiado), el mismo
   paso lo enseña como **«Cobro con tarjeta sin venta: revisa y devuelve en el datáfono»**, con hora e importe.
+  También sale así un aprobado que llegó después de marcarlo «No se cobró».
   No bloquea el cierre, pero **hay que devolver ese importe en el datáfono**.
 - En el X y el Z, el total de tarjeta suma **Tarjeta** y **Tarjeta (manual)**.
 

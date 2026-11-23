@@ -14,6 +14,7 @@ import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.application.tarjeta.CerrarConTarjeta
 import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
+import es.laterraza.tpv.application.tarjeta.EsperasDatafono
 import es.laterraza.tpv.application.tarjeta.FakeCardPayment
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
@@ -101,7 +102,7 @@ class CobrosTarjetaConRoomTest {
 
         /** Empieza el cobro y espera a que acabe: el ámbito del Core es el de la prueba. */
         suspend fun cobrar(c: Cuenta): String = coroutineScope {
-            CobrosTarjeta(tx, cuentas, intentos, cerrar, exigir, reloj, ids, quien, permiso, auditoria, { datafono }, actor, this)
+            CobrosTarjeta(tx, cuentas, intentos, cerrar, exigir, reloj, ids, quien, permiso, auditoria, { datafono }, actor, EsperasDatafono(), this)
                 .empezar(c.id, c.version)
         }
     }

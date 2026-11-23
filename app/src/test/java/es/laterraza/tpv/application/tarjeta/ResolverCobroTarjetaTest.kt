@@ -20,10 +20,13 @@ import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.numeroVigente
 import es.laterraza.tpv.esperaError
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -123,15 +126,90 @@ class ResolverCobroTarjetaTest {
     }
 
     @Test
-    fun `si se cobró, sin caja de hoy no se resuelve`() = runTest {
+    fun `si se cobró con la caja abierta de otro día, la venta va a esa caja (para poder cerrarla)`() = runTest {
         val e = escenario()
+        val turno = e.turnos.abierto()!!
         val c = e.mesaEnviada()
         val i = e.sinRespuesta(c)
         e.reloj.ts += 86_400_000L * 2
 
-        esperaError<es.laterraza.tpv.domain.caja.ErrorCaja.CajaDeOtraJornada> { e.resolverCobroTarjeta(i.id, true, "1") }
+        e.resolverCobroTarjeta(i.id, true, "1")
 
-        assertEquals(EstadoIntento.UNKNOWN, e.intento(i.id).estado)
+        val venta = e.ventas.ventas.values.single()
+        assertEquals(turno.id, venta.turnoId)
+        assertEquals(EstadoIntento.APPROVED, e.intento(i.id).estado)
+        assertEquals(venta.id, e.intento(i.id).ventaId)
+        assertEquals(EstadoCuenta.COBRADA, e.cuenta(c.id).estado)
+    }
+
+    @Test
+    fun `si se cobró sin ninguna caja abierta, queda aprobado sin venta como el aprobado del datáfono`() = runTest {
+        val e = Escenario(quien = QuienCambiable(Ejemplos.ACTOR))
+        val c = e.mesaEnviada()
+        val i = e.sinRespuesta(c)
+
+        e.resolverCobroTarjeta(i.id, true, "1")
+
+        val actual = e.intento(i.id)
+        assertEquals(EstadoIntento.APPROVED, actual.estado)
+        assertNull(actual.ventaId)
+        assertTrue(e.ventas.ventas.isEmpty())
+        assertEquals("no hay caja abierta", e.auditoria.eventos.single { it.tipo == TipoEvento.COBRO_TARJETA_SIN_VENTA }.datos["motivo"])
+    }
+
+    @Test
+    fun `no se resuelve a mano un cobro que el datáfono aún espera`() = runTest {
+        val e = escenario()
+        val c = e.mesaEnviada()
+        val puerta = CompletableDeferred<Unit>()
+        fake.programarCharge(RespuestaFake.Espera(puerta, RespuestaFake.Resultado(ChargeResult.Approved(ProviderRef("prov-1"), "TX7"))))
+        val cobros = cobros(e)
+        val id = cobros.empezar(c.id, c.version)
+        testScheduler.runCurrent()
+        assertTrue(cobros.enCurso(id))
+
+        val fallo = esperaError<ErrorCuenta.TransicionInvalida> { e.resolverCobroTarjeta(id, cobrado = false, numeroOperacion = null) }
+        assertEquals("El datáfono aún está esperando este cobro", fallo.message)
+        esperaError<ErrorCuenta.TransicionInvalida> { e.resolverCobroTarjeta(id, cobrado = true, numeroOperacion = "1") }
+        assertEquals(EstadoIntento.IN_PROGRESS, e.intento(id).estado)
+
+        // El cliente pasa la tarjeta: una sola venta, la del datáfono.
+        puerta.complete(Unit)
+        testScheduler.runCurrent()
+        assertFalse(cobros.enCurso(id))
+        assertEquals(1, e.ventas.ventas.size)
+        assertEquals(ResolucionIntento.AUTO, e.intento(id).resolucion)
+    }
+
+    @Test
+    fun `«No se cobró» y después un aprobado tardío del datáfono, sin venta, con el evento para devolverlo`() = runTest {
+        val e = escenario()
+        val c = e.mesaEnviada()
+        val i = e.sinRespuesta(c)
+        val cobros = cobros(e)
+        val puerta = CompletableDeferred<Unit>()
+        // La consulta sale antes de resolver a mano y su respuesta llega después.
+        fake.programarQuery(RespuestaFake.Espera(puerta, RespuestaFake.Resultado(ChargeResult.Approved(ProviderRef("prov-1"), "TX-TARDE"))))
+        backgroundScope.launch { cobros.comprobar(i.id) }
+        testScheduler.runCurrent()
+
+        e.resolverCobroTarjeta(i.id, cobrado = false, numeroOperacion = null)
+        val resuelto = e.intento(i.id)
+        puerta.complete(Unit)
+        testScheduler.runCurrent()
+
+        assertEquals(resuelto, e.intento(i.id))
+        assertTrue(e.ventas.ventas.isEmpty())
+        assertEquals(EstadoCuenta.ABIERTA, e.cuenta(c.id).estado)
+        val ev = e.auditoria.eventos.single { it.tipo == TipoEvento.COBRO_TARJETA_SIN_VENTA }
+        assertEquals(TipoEntidad.CUENTA, ev.tipoEntidad)
+        assertEquals(c.id, ev.entidadId)
+        assertEquals(i.id, ev.datos["intentoId"])
+        assertEquals("150", ev.datos["importe"])
+        assertEquals("TX-TARDE", ev.datos["codigoTransaccion"])
+        assertEquals("resuelto a mano como no cobrado", ev.datos["motivo"])
+        // También sale en el cierre, entre los cobrados sin venta.
+        assertEquals(listOf(i.id), e.pendientesTarjeta().sinVenta.map { it.id })
     }
 
     @Test
@@ -157,10 +235,11 @@ class ResolverCobroTarjetaTest {
     }
 
     @Test
-    fun `también resuelve un intento todavía en curso`() = runTest {
+    fun `resuelve un intento en curso que ya no espera al datáfono (colgado)`() = runTest {
         val e = escenario()
         val c = e.mesaEnviada()
         val i = e.sinRespuesta(c, EstadoIntento.IN_PROGRESS)
+        assertFalse(cobros(e).enCurso(i.id))
 
         e.resolverCobroTarjeta(i.id, cobrado = false, numeroOperacion = null)
 

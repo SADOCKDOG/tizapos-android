@@ -129,8 +129,29 @@ class SumUpCloudAdapterTest {
     }
 
     @Test
-    fun `siempre PENDING da Unknown con la referencia al pasar la espera maxima`() {
-        prueba({ checkoutOk(); transaccion({ "PENDING" }) }) {
+    fun `siempre PENDING da Unknown con la referencia al pasar la espera maxima y pide terminar al lector`() {
+        val terminados = AtomicInteger(0)
+        prueba({
+            checkoutOk()
+            transaccion({ "PENDING" })
+            post("/v0.1/merchants/MC1/readers/rdr_1/terminate") {
+                terminados.incrementAndGet()
+                call.respond(HttpStatusCode.NoContent)
+            }
+        }) {
+            val r = runBlocking { adaptador(client, intervaloMs = 5, esperaMaxMs = 60).charge(peticion) {} }
+            assertEquals(ChargeResult.Unknown(ProviderRef("ctid-9")), r)
+            assertEquals(1, terminados.get())
+        }
+    }
+
+    @Test
+    fun `si terminar falla al pasar la espera maxima, sigue siendo Unknown con la referencia`() {
+        prueba({
+            checkoutOk()
+            transaccion({ "PENDING" })
+            post("/v0.1/merchants/MC1/readers/rdr_1/terminate") { call.respond(HttpStatusCode.Conflict) }
+        }) {
             val r = runBlocking { adaptador(client, intervaloMs = 5, esperaMaxMs = 60).charge(peticion) {} }
             assertEquals(ChargeResult.Unknown(ProviderRef("ctid-9")), r)
         }

@@ -198,11 +198,21 @@ private fun DialogosDatafono(vm: CobroViewModel, v: VistaCobro, alCobrado: (Stri
     }
     val intento by vm.intento.collectAsStateWithLifecycle()
     val comprobando by vm.comprobando.collectAsStateWithLifecycle()
+    val esperando by vm.esperandoDatafono.collectAsStateWithLifecycle()
     // «Resolver a mano» abierto; se olvida con otro intento.
     var resolviendo by remember(intento?.id) { mutableStateOf(false) }
     val i = intento ?: return
     when {
-        i.estado == EstadoIntento.IN_PROGRESS -> DialogoEsperaTarjeta(i.importe, alCancelar = vm::cancelarDatafono)
+        // Esperando al datáfono: solo «Cancelar». Se vuelve a mirar por si el cobro se quedó colgado sin resultado.
+        i.estado == EstadoIntento.IN_PROGRESS && esperando -> {
+            LaunchedEffect(i.id) {
+                while (true) {
+                    delay(CADA_COMPROBACION_MS)
+                    vm.revisarEspera()
+                }
+            }
+            DialogoEsperaTarjeta(i.importe, alCancelar = vm::cancelarDatafono)
+        }
         resolviendo -> DialogoResolverTarjeta(
             importe = i.importe,
             ocupado = v.cobrando,
@@ -212,6 +222,7 @@ private fun DialogosDatafono(vm: CobroViewModel, v: VistaCobro, alCobrado: (Stri
             },
             alCancelar = { resolviendo = false },
         )
+        // Desconocido, o IN_PROGRESS que ya no espera al datáfono (colgado): igual, con «Resolver a mano».
         else -> {
             // Se cancela al salir de la pantalla o al dejar de estar desconocido.
             LaunchedEffect(i.id) {

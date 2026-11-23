@@ -22,6 +22,8 @@ import es.laterraza.tpv.application.tarjeta.RespuestaFake
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.tarjeta.EstadoIntento
+import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
+import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
 import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
@@ -265,5 +267,28 @@ class CobroPantallaTarjetaTest {
         pantalla(id)
         compose.onNodeWithText("No sabemos si se ha cobrado.").assertExists()
         compose.onNodeWithText("Resolver a mano").assertExists()
+    }
+
+    @Test
+    fun `un cobro en curso que ya no espera al datáfono (colgado) ofrece Comprobar ahora y Resolver a mano`() {
+        val id = cuenta()
+        val c = runBlocking { e.cuenta(id) }
+        runBlocking {
+            e.intentos.insertar(
+                IntentoCobroTarjeta(
+                    id = "int-colgado", cuentaId = id, versionCuenta = c.version, importe = c.total(), proveedor = ProveedorTarjeta.FAKE,
+                    referenciaCliente = "ref-colgado", referenciaProveedor = "prov-1", estado = EstadoIntento.IN_PROGRESS,
+                    codigoTransaccion = null, motivoDenegacion = null, resolucion = null, ventaId = null, creadoTs = e.reloj.ts,
+                    actualizadoTs = e.reloj.ts, empleadoId = Ejemplos.ACTOR.empleadoId, resueltoPor = null,
+                ),
+            )
+        }
+        pantalla(id)
+        compose.onNodeWithText("Esperando al datáfono…").assertDoesNotExist()
+        compose.onNodeWithText("Comprobar ahora").assertExists()
+        tocar("Resolver a mano")
+        tocar("No se cobró")
+        assertEquals(EstadoIntento.FAILED, intento().estado)
+        assertEquals(EstadoCuenta.ABIERTA, estadoCuenta())
     }
 }

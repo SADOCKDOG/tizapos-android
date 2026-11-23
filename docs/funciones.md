@@ -196,13 +196,22 @@ adaptador ni sus claves y su pantalla de cobro es la de siempre.
   queda resolver a mano (no admite referencia propia).
 - **Resolver a mano** (permiso `RESOLVER_COBRO_TARJETA`: encargado sí, camarero con PIN): «Mira el datáfono:
   ¿se cobró este importe?» → **«Sí se cobró»** (pide el número del recibo o «Sin recibo» y cierra la cuenta)
-  o **«No se cobró»** (la cuenta queda libre).
+  o **«No se cobró»** (la cuenta queda libre). Solo cuando el datáfono **ya no espera** ese cobro: mientras
+  espera, el cliente aún puede pasar la tarjeta y sale «El datáfono aún está esperando este cobro». Un cobro
+  en curso que se quedó colgado (ya no espera) se ve como desconocido, con «Comprobar ahora» y «Resolver a
+  mano». «Sí se cobró» vale con la caja abierta aunque sea de otro día (la venta va a esa caja, como el
+  aprobado del datáfono), para poder cerrarla.
+- **Aprobado tardío:** si el datáfono aprueba un cobro que ya se resolvió a mano como «No se cobró», no se
+  crea venta ni cambia el intento, pero queda «Cobro con tarjeta sin venta» en el Registro (motivo «resuelto a
+  mano como no cobrado», importe y «Op. <código>») y en el aviso del cierre, para devolverlo en el datáfono.
 - **Cerrar caja:** el primer paso bloquea con «Hay un cobro con tarjeta sin resolver en la mesa <X>» y
-  «Resolver a mano» ahí mismo. El paso «Cobros con tarjeta del turno» incluye los cobros `TARJETA`
-  (los resueltos a mano «Sin recibo» se completan con «Añadir nº») y avisa de «Cobro con tarjeta sin venta:
-  revisa y devuelve en el datáfono» sin bloquear.
+  «Resolver a mano» ahí mismo; el que aún espera al datáfono enseña «Esperando al datáfono…» sin botón (sigue
+  bloqueando) y la lista se vuelve a leer sola. Un error al resolver sale en el propio paso. El paso «Cobros con
+  tarjeta del turno» incluye los cobros `TARJETA` (los resueltos a mano «Sin recibo» se completan con «Añadir
+  nº») y avisa de «Cobro con tarjeta sin venta: revisa y devuelve en el datáfono» sin bloquear.
 - Sin datos de tarjeta en ningún sitio. Tabla `card_payment_attempts`
   ([modelo de datos](modelo-datos.md#cobro-con-tarjeta-integrado-intentos-de-cobro-versión-17-de-la-base)).
+
 ### Dividir la cuenta
 
 | Modo | Cómo | Qué se registra |

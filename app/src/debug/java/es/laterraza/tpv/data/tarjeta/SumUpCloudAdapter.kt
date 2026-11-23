@@ -84,6 +84,9 @@ class SumUpCloudAdapter(
             val estado = queryStatus(request.referenciaCliente, ref)
             if (estado !is ChargeResult.Unknown) return estado
         }
+        // Se acabó la espera sin resultado: se pide al lector que deje de esperar la tarjeta, por si acaso (lo que
+        // conteste no cambia nada). El resultado sigue desconocido: se comprueba o se resuelve a mano.
+        cancel(ref)
         return ChargeResult.Unknown(ref)
     }
 

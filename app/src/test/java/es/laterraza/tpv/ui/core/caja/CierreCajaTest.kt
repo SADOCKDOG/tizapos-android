@@ -448,6 +448,66 @@ class CierreCajaTest {
     }
 
     @Test
+    fun `un cobro que aún espera al datáfono bloquea el cierre sin Resolver a mano y sale su fila cuando acaba`() {
+        val cuentaId = runBlocking {
+            cajaConEsperado()
+            e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+                .let { e.anadir(it.id, it.version, Ejemplos.CANA.id, "fmt-cana") }
+                .let { e.enviar(it.id, it.version) }
+        }.let { c ->
+            runBlocking { e.intentos.insertar(intento(c.id, c.version, EstadoIntento.IN_PROGRESS)) }
+            c.id
+        }
+        e.esperasDatafono.empieza("int-1")
+        pantalla()
+        compose.onNodeWithText("Hay un cobro con tarjeta sin resolver en la mesa I1").assertExists()
+        compose.onNodeWithText("Esperando al datáfono…").assertExists()
+        compose.onNodeWithText("Resolver a mano").assertDoesNotExist()
+        compose.onNodeWithText("Cuenta lo que hay en la caja").assertDoesNotExist()
+
+        // El cobro deja de esperar (se quedó colgado): al volver a leer la lista, ya se resuelve a mano.
+        e.esperasDatafono.acaba("int-1")
+        vm.refrescarSinResolver()
+        compose.waitForIdle()
+        compose.onNodeWithText("Esperando al datáfono…").assertDoesNotExist()
+        tocar("Resolver a mano")
+        tocar("No se cobró")
+        assertEquals(EstadoIntento.FAILED, e.intentos.todos.single().estado)
+        assertEquals(EstadoCuenta.ABIERTA, runBlocking { e.cuenta(cuentaId) }.estado)
+    }
+
+    @Test
+    fun `un error al resolver que no es del PIN sale en el propio paso y no en el aviso de la Sala`() {
+        cobroSinResolver()
+        pantalla()
+        tocar("Resolver a mano")
+        // Entretanto el datáfono vuelve a esperar ese cobro: no se resuelve a mano.
+        e.esperasDatafono.empieza("int-1")
+        tocar("No se cobró")
+        compose.onNodeWithText("El datáfono aún está esperando este cobro").assertExists()
+        compose.onNodeWithText("Mira el datáfono: ¿se cobró este importe?").assertDoesNotExist()
+        compose.onNodeWithText("Esperando al datáfono…").assertExists()
+        assertNull(vm.mensaje.value)
+        assertEquals(EstadoIntento.UNKNOWN, e.intentos.todos.single().estado)
+        assertTrue(vm.pasoCierre.value is PasoCierre.TarjetaSinResolver)
+    }
+
+    @Test
+    fun `con la caja abierta de otro día, Sí se cobró desde el aviso deja la venta en esa caja y el cierre sigue`() {
+        cobroSinResolver()
+        val turno = runBlocking { e.turnos.abierto()!! }
+        e.reloj.ts += 86_400_000L * 2
+        pantalla()
+        tocar("Resolver a mano")
+        tocar("Sí se cobró")
+        tocar("Sin recibo")
+        assertNull(vm.mensaje.value)
+        assertEquals(turno.id, e.ventas.ventas.values.single().turnoId)
+        compose.onNodeWithText("Hay un cobro con tarjeta sin resolver", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Cobros con tarjeta del turno").assertExists()
+    }
+
+    @Test
     fun `un cobro aprobado sin venta sale en el paso de tarjeta sin bloquear`() {
         cajaConEsperado()
         runBlocking { e.intentos.insertar(intento("c-desaparecida", 1, EstadoIntento.APPROVED)) }

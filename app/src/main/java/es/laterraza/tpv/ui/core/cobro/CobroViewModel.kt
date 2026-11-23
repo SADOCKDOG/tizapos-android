@@ -96,6 +96,15 @@ class CobroViewModel(
     /** El cobro con tarjeta pendiente de esta cuenta (IN_PROGRESS o UNKNOWN), o null: la pantalla enseña su espera. */
     val intento: StateFlow<IntentoCobroTarjeta?> = _intento.asStateFlow()
 
+    private val _esperandoDatafono = MutableStateFlow(false)
+
+    /**
+     * El cobro de [intento] sigue esperando al datáfono en este proceso: la pantalla enseña la espera con «Cancelar».
+     * Un IN_PROGRESS que ya no espera (se quedó colgado) se trata como desconocido: «Comprobar ahora» y «Resolver a
+     * mano».
+     */
+    val esperandoDatafono: StateFlow<Boolean> = _esperandoDatafono.asStateFlow()
+
     private val _cobradaConTarjeta = MutableStateFlow<String?>(null)
 
     /** La venta de un cobro con tarjeta que se ha seguido aquí y ya está cobrado: la pantalla va a su ticket. */
@@ -171,7 +180,18 @@ class CobroViewModel(
         }
     }
 
+    /** Vuelve a mirar si el cobro en curso sigue esperando al datáfono (la pantalla lo pide mientras espera). */
+    fun revisarEspera() {
+        val i = _intento.value
+        _esperandoDatafono.value = i != null && i.estado == EstadoIntento.IN_PROGRESS && tarjeta?.enCurso(i.id) == true
+    }
+
     private fun alCambiarIntento(i: IntentoCobroTarjeta?) {
+        alCambiarIntentoSinRevisar(i)
+        revisarEspera()
+    }
+
+    private fun alCambiarIntentoSinRevisar(i: IntentoCobroTarjeta?) {
         when {
             i == null -> _intento.value = null
             i.pendiente -> {
@@ -215,6 +235,7 @@ class CobroViewModel(
         seguido = null
         ultimo = null
         _intento.value = null
+        _esperandoDatafono.value = false
         _cobradaConTarjeta.value = null
         cuentaId.value = id
     }

@@ -51,6 +51,26 @@ const val SIN_DATAFONO = "No hay datáfono"
 private const val CONCEPTO_COBRO = "La Terraza"
 
 /**
+ * Los intentos cuyo `charge` sigue esperando al datáfono en este proceso. Uno solo para la app: lo comparten el cobro
+ * ([CobrosTarjeta]), la resolución a mano ([ResolverCobroTarjeta]) y el aviso del cierre ([PendientesTarjetaDelTurno]),
+ * para no resolver a mano un cobro que el cliente aún puede pagar en el datáfono.
+ */
+@Singleton
+class EsperasDatafono @Inject constructor() {
+    private val ids: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    internal fun empieza(intentoId: String) {
+        ids += intentoId
+    }
+
+    internal fun acaba(intentoId: String) {
+        ids -= intentoId
+    }
+
+    operator fun contains(intentoId: String): Boolean = intentoId in ids
+}
+
+/**
  * Dentro de la transacción del llamador: si la cuenta tiene un intento pendiente (IN_PROGRESS o UNKNOWN), lanza
  * [ErrorCuenta.TransicionInvalida] con [COBRO_TARJETA_EN_CURSO]. Así el importe cobrado es siempre el total de la
  * cuenta al cerrarla. Por la red viaja como el conflicto de siempre: no cambia `PROTOCOLO_LAN`.
@@ -180,6 +200,8 @@ class CobrosTarjeta internal constructor(
     private val proveedor: ProveedorDatafono,
     /** El Core: su dispositivo firma los cobros que se aplican solos, a nombre de quien los empezó. */
     private val core: Actor,
+    /** Los intentos cuyo `charge` sigue esperando al datáfono en este proceso. */
+    private val enCurso: EsperasDatafono,
     private val alcance: CoroutineScope,
 ) {
     @Inject constructor(
@@ -195,19 +217,23 @@ class CobrosTarjeta internal constructor(
         auditoria: AuditLog,
         proveedor: ProveedorDatafono,
         @Named(SesionTablet.ACTOR_CORE) core: Actor,
+        enCurso: EsperasDatafono,
     ) : this(
-        tx, cuentas, intentos, cerrar, exigirTurno, reloj, ids, quien, permiso, auditoria, proveedor, core,
+        tx, cuentas, intentos, cerrar, exigirTurno, reloj, ids, quien, permiso, auditoria, proveedor, core, enCurso,
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
     )
 
     private val datafono: CardPaymentPort? by lazy { proveedor.datafono() }
     private val sinCobro = ExigirSinCobroTarjeta(intentos)
 
-    /** Los intentos cuyo `charge` sigue esperando al datáfono en este proceso. */
-    private val enCurso: MutableSet<String> = ConcurrentHashMap.newKeySet()
-
     /** false sin datáfono: la pantalla de cobro es la de siempre. */
     val disponible: Boolean get() = datafono != null
+
+    /**
+     * El `charge` de [intentoId] sigue esperando al datáfono en este proceso: el cliente aún puede pagar. Un
+     * IN_PROGRESS que no lo está se quedó colgado (falló al aplicarse o al recuperarlo) y se puede resolver a mano.
+     */
+    fun enCurso(intentoId: String): Boolean = intentoId in enCurso
 
     /**
      * Comprueba antes, como el resto de cobros, la caja abierta de hoy y el permiso `COBRAR` (con el [pin] del
@@ -223,11 +249,11 @@ class CobrosTarjeta internal constructor(
         val autorizadoPor = permiso(actor, Permiso.COBRAR, pin)
         // En curso desde antes de guardarlo: `recuperar` (al arrancar) no lo toma por un cobro cortado.
         val intentoId = ids.nuevo()
-        enCurso += intentoId
+        enCurso.empieza(intentoId)
         val intento = try {
             guardarIntento(intentoId, cuentaId, version, actor, autorizadoPor, d)
         } catch (e: Throwable) {
-            enCurso -= intentoId
+            enCurso.acaba(intentoId)
             throw e
         }
         lanzar(intento, d)
@@ -362,7 +388,7 @@ class CobrosTarjeta internal constructor(
                     dejarDesconocido(intento.id)
                 }
             } finally {
-                enCurso -= intento.id
+                enCurso.acaba(intento.id)
             }
         }
     }
@@ -397,13 +423,18 @@ class CobrosTarjeta internal constructor(
     }
 
     /**
-     * Aplica un resultado en una transacción. Relee el intento dentro y no hace nada si ya no está pendiente (lo
-     * aplicó otra consulta o se resolvió a mano): un cobro nunca cierra dos veces.
+     * Aplica un resultado en una transacción. Relee el intento dentro y no lo cambia si ya no está pendiente (lo
+     * aplicó otra consulta o se resolvió a mano): un cobro nunca cierra dos veces. Pero un aprobado que llega para un
+     * intento resuelto a mano como «No se cobró» no se descarta sin rastro: el datáfono sí cobró y no hay venta, así
+     * que deja el evento [TipoEvento.COBRO_TARJETA_SIN_VENTA] para devolverlo en el datáfono.
      */
     private suspend fun aplicar(intentoId: String, r: ChargeResult) = tx.ejecutar<Unit> {
-        val i = intentos.intento(intentoId)
-        if (i == null || !i.pendiente) return@ejecutar
+        val i = intentos.intento(intentoId) ?: return@ejecutar
         val ts = reloj.ahora()
+        if (!i.pendiente) {
+            if (r is ChargeResult.Approved && i.noCobradoAMano) aprobadoTrasNoCobrado(i, r, ts)
+            return@ejecutar
+        }
         when (r) {
             is ChargeResult.Approved ->
                 cerrar(i, Actor(i.empleadoId, core.dispositivoId), ts, ResolucionIntento.AUTO, r.codigoTransaccion, r.ref.valor)
@@ -420,4 +451,28 @@ class CobrosTarjeta internal constructor(
             }
         }
     }
+
+    /**
+     * El datáfono aprobó un intento que el encargado ya dio por no cobrado. El intento no cambia (su estado es final),
+     * pero queda el evento [TipoEvento.COBRO_TARJETA_SIN_VENTA], con el motivo, el importe y el código, para que
+     * salga en el Registro y en el cierre y se devuelva en el datáfono.
+     */
+    private suspend fun aprobadoTrasNoCobrado(i: IntentoCobroTarjeta, r: ChargeResult.Approved, ts: Long) {
+        auditoria.registrar(
+            nuevoEvento(
+                ids, ts, Actor(i.empleadoId, core.dispositivoId), TipoEvento.COBRO_TARJETA_SIN_VENTA, TipoEntidad.CUENTA,
+                i.cuentaId,
+                mapOf(
+                    "intentoId" to i.id,
+                    "importe" to i.importe.value.toString(),
+                    "resolucion" to ResolucionIntento.AUTO.name,
+                    "motivo" to MOTIVO_APROBADO_TRAS_NO_COBRADO,
+                    "codigoTransaccion" to r.codigoTransaccion,
+                ),
+            ),
+        )
+    }
 }
+
+/** El motivo del evento sin venta de un aprobado que llega después de «No se cobró». */
+const val MOTIVO_APROBADO_TRAS_NO_COBRADO = "resuelto a mano como no cobrado"

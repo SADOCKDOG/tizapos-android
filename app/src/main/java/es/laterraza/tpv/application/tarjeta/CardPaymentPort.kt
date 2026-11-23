@@ -52,5 +52,8 @@ interface IntentosCobroRepository {
     /** Aprobados sin venta, actualizados desde [desdeTs]. */
     suspend fun aprobadosSinVenta(desdeTs: Long): List<IntentoCobroTarjeta>
 
+    /** Resueltos a mano como «No se cobró» (FAILED/MANUAL), actualizados desde [desdeTs]. */
+    suspend fun noCobradosAMano(desdeTs: Long): List<IntentoCobroTarjeta>
+
     suspend fun deVentas(ventaIds: Collection<String>): Map<String, IntentoCobroTarjeta>
 }

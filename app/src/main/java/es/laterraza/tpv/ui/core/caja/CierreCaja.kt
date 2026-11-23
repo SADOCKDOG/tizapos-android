@@ -54,6 +54,7 @@ import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 
 private const val LIMITE_NOTA_CIERRE = 80
 
@@ -100,6 +101,7 @@ fun CierreCaja(
     alResolverTarjeta: (intentoId: String, cobrado: Boolean, numero: String?, pin: String?, alTerminar: () -> Unit) -> Unit =
         { _, _, _, _, _ -> },
     pidePinResolver: Boolean = false,
+    alRefrescarTarjeta: () -> Unit = {},
     zona: ZoneId = RelojDelSistema.ZONA_BAR,
 ) {
     Dialog(
@@ -111,7 +113,7 @@ fun CierreCaja(
                 Text("Cierre de caja", style = MaterialTheme.typography.headlineMedium)
                 when (paso) {
                     is PasoCierre.TarjetaSinResolver ->
-                        PasoSinResolver(paso, ocupado, errorPin, pidePinResolver, alResolverTarjeta, alVolver)
+                        PasoSinResolver(paso, ocupado, errorPin, pidePinResolver, alResolverTarjeta, alRefrescarTarjeta, alVolver)
                     is PasoCierre.CuentasAbiertas -> PasoCuentasAbiertas(paso.nombres, alCerrarIgualmente, alVolver)
                     is PasoCierre.Tarjeta -> PasoTarjeta(
                         paso, ocupado, errorNumero, zona, alAnadirNumero, alDescartarErrorNumero, alSeguirAlRecuento, alVolver,
@@ -129,9 +131,14 @@ fun CierreCaja(
 /** El aviso de un cobro con tarjeta sin resolver (spec §6). */
 internal fun textoSinResolver(mesa: String): String = "Hay un cobro con tarjeta sin resolver en la mesa $mesa"
 
+/** Cada cuánto se vuelve a mirar, en el cierre, si los cobros que esperan al datáfono han acabado. */
+private const val CADA_REFRESCO_ESPERA_MS = 3_000L
+
 /**
  * Los cobros con tarjeta sin resolver (spec §6): bloquean el cierre. Cada uno con «Resolver a mano», el mismo diálogo
- * que en la pantalla de cobro, sin abrir la mesa. Resueltos todos, el cierre sigue solo.
+ * que en la pantalla de cobro, sin abrir la mesa; el que aún espera al datáfono, con «Esperando al datáfono…» y sin
+ * botón (el cliente aún puede pagar), y la lista se vuelve a leer sola hasta que acaba. El error al resolver uno
+ * sale aquí. Resueltos todos, el cierre sigue solo.
  */
 @Composable
 private fun ColumnScope.PasoSinResolver(
@@ -140,10 +147,20 @@ private fun ColumnScope.PasoSinResolver(
     errorPin: String?,
     pidePin: Boolean,
     alResolver: (String, Boolean, String?, String?, () -> Unit) -> Unit,
+    alRefrescar: () -> Unit,
     alVolver: () -> Unit,
 ) {
     // El intento que se está resolviendo; se olvida al resolverlo o cancelar.
     var resolviendo by remember { mutableStateOf<IntentoCobroTarjeta?>(null) }
+    if (paso.esperando.isNotEmpty()) {
+        LaunchedEffect(paso.esperando) {
+            while (true) {
+                delay(CADA_REFRESCO_ESPERA_MS)
+                alRefrescar()
+            }
+        }
+    }
+    paso.error?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error) }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for ((intento, mesa) in paso.pendientes) {
             Row(
@@ -158,7 +175,11 @@ private fun ColumnScope.PasoSinResolver(
                     modifier = Modifier.weight(1f),
                 )
                 Text(intento.importe.format(), style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(onClick = { resolviendo = intento }, enabled = !ocupado) { Text("Resolver a mano") }
+                if (intento.id in paso.esperando) {
+                    Text("Esperando al datáfono…", style = MaterialTheme.typography.titleMedium)
+                } else {
+                    OutlinedButton(onClick = { resolviendo = intento }, enabled = !ocupado) { Text("Resolver a mano") }
+                }
             }
         }
     }

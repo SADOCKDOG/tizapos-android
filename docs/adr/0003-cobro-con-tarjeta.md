@@ -120,6 +120,15 @@ puede preguntar), el **encargado mira el datáfono** y marca «Sí se cobró» o
 Un intento resuelto a mano no se vuelve a consultar. Además, **el cierre de caja no deja
 seguir** con un intento sin resolver en ninguna cuenta.
 
+- No se resuelve a mano un intento cuyo cobro **aún espera al datáfono** en el proceso: el
+  cliente podría pagar justo después y se cobraría dos veces. En el cierre sale «Esperando al
+  datáfono…» sin botón. Un IN_PROGRESS que ya no espera (colgado) sí se resuelve.
+- Si aun así llega un aprobado para un intento marcado «No se cobró», el intento no cambia
+  (es final) pero queda el evento COBRO_TARJETA_SIN_VENTA para devolverlo en el datáfono.
+- «Sí se cobró» usa la misma comprobación de caja que el aprobado automático (la caja abierta,
+  aunque sea de otro día): exigir la de hoy dejaría sin salida honrada el cierre de una caja de
+  otro día.
+
 Un caso sin salida automática en SumUp: el `checkout` del lector **no admite referencia propia
 ni clave de idempotencia** (campos del cuerpo: importe, descripción, `return_url`, tipo de
 tarjeta, cuotas, propinas, `aade` y `affiliate`; el `client_transaction_id` solo se devuelve).
