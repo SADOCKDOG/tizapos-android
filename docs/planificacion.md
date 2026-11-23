@@ -260,7 +260,8 @@ Comercia cuando conteste. Se hace en **tres entregas**:
    sandbox de SumUp.
 3. **Adaptador de Comercia**, cuando Comercia diga con qué terminal y cómo.
 
-- [ ] **Entrega 1, número de operación** (base `version = 16`; en curso, rama `feat/tarjeta-numero-operacion`).
+- [x] **Entrega 1, número de operación** (base `version = 16`; PR #33, fusionada con squash en 47fb614 el
+      2026-11-23 e instalada en la tablet real).
       Plan: [2026-11-21-fase6-tarjeta-1-numero-operacion](superpowers/plans/2026-11-21-fase6-tarjeta-1-numero-operacion.md).
       Especificación: [2026-11-21-fase6-tarjeta-1-numero-operacion-design](superpowers/specs/2026-11-21-fase6-tarjeta-1-numero-operacion-design.md).
       Al cobrar o saldar un fiado con «Tarjeta (manual)» se pide el número de operación del recibo (o «Sin
@@ -271,8 +272,8 @@ Comercia cuando conteste. Se hace en **tres entregas**:
 - [ ] **Entrega 2, cobro integrado** (pendiente).
 - [ ] **Entrega 3, adaptador de Comercia** (bloqueada: a la espera de Comercia).
 
-**Qué hay instalado.** La tablet real sigue en la **fase 5 completa** (esquema 15); la entrega 1 aún no
-está instalada.
+**Qué hay instalado.** La tablet real tiene la **entrega 1 de la fase 6** (esquema 16), instalada el
+2026-11-23.
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
