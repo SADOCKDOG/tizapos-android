@@ -349,6 +349,27 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 sobre = listOfNotNull(d["ticket"], d["clienteId"]?.let { nombresCliente[it] ?: it }).joinToString(" · ").ifEmpty { null }
                 despues = listOfNotNull(euros(d["importe"]), textoNumeroOperacion(d)).joinToString(" · ").ifEmpty { null }
             }
+            // Con la tarjeta integrada: el ticket, el importe y el código que dio el datáfono (a mano no lo hay).
+            TipoEvento.COBRO_TARJETA -> {
+                sobre = d["ticket"]
+                despues = listOfNotNull(euros(d["importe"]), d["codigoTransaccion"]?.let { "Op. $it" }).joinToString(" · ").ifEmpty { null }
+            }
+            // Un aprobado que no dejó venta: por qué, el importe y el código, para devolverlo en el datáfono.
+            TipoEvento.COBRO_TARJETA_SIN_VENTA -> {
+                sobre = d["motivo"]
+                despues = listOfNotNull(euros(d["importe"]), d["codigoTransaccion"]?.let { "Op. $it" }).joinToString(" · ").ifEmpty { null }
+            }
+            // Lo que dijo el encargado mirando el datáfono, con el ticket y el número del recibo si se cobró.
+            TipoEvento.COBRO_TARJETA_RESUELTO -> {
+                sobre = d["ticket"]
+                val cobrado = d["resultado"] == "cobrado"
+                despues = listOfNotNull(
+                    euros(d["importe"]),
+                    if (cobrado) "Sí se cobró" else "No se cobró",
+                    "sin venta".takeIf { d["sinVenta"] == "true" },
+                    textoNumeroOperacion(d).takeIf { cobrado },
+                ).joinToString(" · ")
+            }
             // El cobro que se completó: el ticket de la venta, o «Fiado <cliente>» si fue un pago de fiado.
             TipoEvento.NUMERO_OPERACION_ANADIDO -> {
                 sobre = if (ev.tipoEntidad == TipoEntidad.CLIENTE) "Fiado ${nombresCliente[ev.entidadId] ?: ev.entidadId}" else d["ticket"]

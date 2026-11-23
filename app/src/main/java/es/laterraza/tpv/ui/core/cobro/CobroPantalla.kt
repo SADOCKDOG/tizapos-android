@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.impresion.AVISO_LIMITE_PANTALLA
+import es.laterraza.tpv.domain.tarjeta.EstadoIntento
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
@@ -48,6 +49,7 @@ import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
 import es.laterraza.tpv.ui.core.cuenta.CobroACuentaViewModel
 import es.laterraza.tpv.ui.core.cuenta.DialogoCobroACuenta
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
+import kotlinx.coroutines.delay
 
 @Composable
 fun CobroPantalla(
@@ -88,6 +90,7 @@ fun CobroPantalla(
                     Entregado(
                         v, vm, alCobrado, Modifier.weight(1f).fillMaxHeight(),
                         alTarjeta = { confirmandoTarjeta = true },
+                        alDatafono = if (vm.conDatafono) vm::cobrarConDatafono else null,
                     ) { aCuenta.preparar(); mostrarACuenta = true }
                 }
             }
@@ -95,7 +98,13 @@ fun CobroPantalla(
     }
     val pidePin by vm.pidePin.collectAsStateWithLifecycle()
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
-    if (pidePin) DialogoPinCobro(errorPin, ocupado = v.cobrando, alCobrar = { vm.cobrarConPin(it, alCobrado) }, alCancelar = vm::descartarPin)
+    if (pidePin) {
+        DialogoPinCobro(
+            errorPin, ocupado = v.cobrando, textoBoton = vm.textoBotonPin,
+            alCobrar = { vm.cobrarConPin(it, alCobrado) }, alCancelar = vm::descartarPin,
+        )
+    }
+    DialogosDatafono(vm, v, alCobrado)
     // «Tarjeta (manual)» no toca el terminal: anota que ya se cobró en él, con el número del recibo o «Sin recibo».
     // Cancelar no cobra: la cuenta sigue abierta. El PIN del encargado, si hace falta, se pide después.
     if (confirmandoTarjeta) {
@@ -149,7 +158,13 @@ fun CobroPantalla(
 
 /** Un camarero sin permiso para cobrar: el PIN del encargado en ese momento. Un PIN malo deja el diálogo abierto. */
 @Composable
-private fun DialogoPinCobro(errorPin: String?, ocupado: Boolean, alCobrar: (String) -> Unit, alCancelar: () -> Unit) {
+private fun DialogoPinCobro(
+    errorPin: String?,
+    ocupado: Boolean,
+    alCobrar: (String) -> Unit,
+    alCancelar: () -> Unit,
+    textoBoton: String = "Cobrar con el PIN",
+) {
     var pin by remember { mutableStateOf("") }
     LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
     AlertDialog(
@@ -157,11 +172,61 @@ private fun DialogoPinCobro(errorPin: String?, ocupado: Boolean, alCobrar: (Stri
         title = { Text("Hace falta el encargado") },
         text = { CampoPinEncargado(pin, errorPin) { pin = it } },
         confirmButton = {
-            TextButton(onClick = { alCobrar(pin) }, enabled = !ocupado && pin.length >= ReglasPin.MINIMO) { Text("Cobrar con el PIN") }
+            TextButton(onClick = { alCobrar(pin) }, enabled = !ocupado && pin.length >= ReglasPin.MINIMO) { Text(textoBoton) }
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
         modifier = Modifier.dialogoDeTablet(),
     )
+}
+
+/** Cada cuánto se pregunta solo al datáfono mientras se enseña un cobro desconocido (spec §5). */
+private const val CADA_COMPROBACION_MS = 10_000L
+
+/**
+ * El cobro con tarjeta integrado de la cuenta (spec §4 y §5): la espera mientras el datáfono cobra y, si no se sabe
+ * qué pasó, el desconocido, que pregunta solo cada [CADA_COMPROBACION_MS] mientras está a la vista, con «Resolver a
+ * mano». El aprobado va al ticket como los demás cobros.
+ */
+@Composable
+private fun DialogosDatafono(vm: CobroViewModel, v: VistaCobro, alCobrado: (String) -> Unit) {
+    val cobrada by vm.cobradaConTarjeta.collectAsStateWithLifecycle()
+    LaunchedEffect(cobrada) {
+        cobrada?.let {
+            vm.descartarCobradaConTarjeta()
+            alCobrado(it)
+        }
+    }
+    val intento by vm.intento.collectAsStateWithLifecycle()
+    val comprobando by vm.comprobando.collectAsStateWithLifecycle()
+    // «Resolver a mano» abierto; se olvida con otro intento.
+    var resolviendo by remember(intento?.id) { mutableStateOf(false) }
+    val i = intento ?: return
+    when {
+        i.estado == EstadoIntento.IN_PROGRESS -> DialogoEsperaTarjeta(i.importe, alCancelar = vm::cancelarDatafono)
+        resolviendo -> DialogoResolverTarjeta(
+            importe = i.importe,
+            ocupado = v.cobrando,
+            alResolver = { cobrado, numero, _ ->
+                resolviendo = false
+                vm.resolverDatafono(cobrado, numero, alCobrado)
+            },
+            alCancelar = { resolviendo = false },
+        )
+        else -> {
+            // Se cancela al salir de la pantalla o al dejar de estar desconocido.
+            LaunchedEffect(i.id) {
+                while (true) {
+                    delay(CADA_COMPROBACION_MS)
+                    vm.comprobarDatafono()
+                }
+            }
+            DialogoTarjetaDesconocida(
+                i.importe, comprobando,
+                alComprobar = vm::comprobarDatafono,
+                alResolverAMano = { resolviendo = true },
+            )
+        }
+    }
 }
 
 /** Izquierda: el total en grande, el IVA desglosado y el aviso de los 3.000 €. */
@@ -194,6 +259,7 @@ private fun Entregado(
     alCobrado: (String) -> Unit,
     modifier: Modifier,
     alTarjeta: () -> Unit,
+    alDatafono: (() -> Unit)?,
     alACuenta: () -> Unit,
 ) {
     // Desplazable, con espacio al final: un teclado flotante no cambia los insets y puede tapar los botones.
@@ -234,6 +300,15 @@ private fun Entregado(
             enabled = v.puedeCobrar,
             modifier = Modifier.fillMaxWidth().height(72.dp),
         ) { Text("Cobrar", style = MaterialTheme.typography.titleLarge) }
+        // Solo con datáfono: sin él, la pantalla es la de siempre.
+        if (alDatafono != null) {
+            OutlinedButton(
+                // «Tarjeta» cobra el total con el datáfono: no pide entregado ni cambio.
+                onClick = alDatafono,
+                enabled = v.puedeCobrarSinEntregado,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { Text("Tarjeta", style = MaterialTheme.typography.titleMedium) }
+        }
         OutlinedButton(
             // «Tarjeta (manual)» no pide entregado ni cambio: ya se cobró en el terminal.
             onClick = alTarjeta,

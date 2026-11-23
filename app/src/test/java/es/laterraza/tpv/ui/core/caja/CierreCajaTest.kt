@@ -14,6 +14,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.QuienCambiable
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.tarjeta.EstadoIntento
+import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
+import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
+import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.domain.Ejemplos
@@ -56,9 +62,15 @@ class CierreCajaTest {
     @get:Rule(order = 2)
     val compose = createComposeRule()
 
-    private val e = Escenario().also { it.almacenPin.pin = "1234" }
+    private val quien = QuienCambiable()
+    private val e = Escenario(quien = quien).also { it.almacenPin.pin = "1234" }
     private val vm by lazy {
-        CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion))
+        CajaViewModel(
+            CasosDeCaja(
+                e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta,
+                e.anadirNumeroOperacion, e.pendientesTarjeta, e.resolverCobroTarjeta,
+            ),
+        )
     }
 
     /** Fondo de 150 € y una entrada de 37,50 €: esperado 187,50 €. */
@@ -69,7 +81,7 @@ class CierreCajaTest {
         e.registrarMovimiento(MotivoMovimiento.CAMBIO, Cents.of(37, 50), null, null)
     }
 
-    private fun pantalla(puedeAnadir: Boolean = true) {
+    private fun pantalla(puedeAnadir: Boolean = true, pidePinResolver: Boolean = false) {
         compose.setContent {
             val paso = vm.pasoCierre.collectAsState().value
             val errorPin = vm.errorPin.collectAsState().value
@@ -89,6 +101,8 @@ class CierreCajaTest {
                     alVolver = vm::volver,
                     alTerminar = vm::terminarCierre,
                     pidePin = false,
+                    alResolverTarjeta = vm::resolverTarjeta,
+                    pidePinResolver = pidePinResolver,
                     zona = ZoneOffset.UTC,
                 )
             }
@@ -357,5 +371,89 @@ class CierreCajaTest {
         cerrarCaja()
         val cierre = runBlocking { e.turnos.observarCerrados().first() }.single().cerrado!!
         assertNull(cierre.nota)
+    }
+
+    /** Un intento de cobro con tarjeta de la cuenta [cuentaId] (la caña de la I1, 1,50 €). */
+    private fun intento(cuentaId: String, version: Long, estado: EstadoIntento, id: String = "int-1") = IntentoCobroTarjeta(
+        id = id, cuentaId = cuentaId, versionCuenta = version, importe = Cents.of(1, 50), proveedor = ProveedorTarjeta.FAKE,
+        referenciaCliente = "ref-$id", referenciaProveedor = null, estado = estado, codigoTransaccion = null,
+        motivoDenegacion = null, resolucion = if (estado == EstadoIntento.APPROVED) ResolucionIntento.AUTO else null,
+        ventaId = null, creadoTs = e.reloj.ts, actualizadoTs = e.reloj.ts, empleadoId = Ejemplos.ACTOR.empleadoId, resueltoPor = null,
+    )
+
+    /** La caja de [cajaConEsperado] y una caña en la I1 con su cobro con tarjeta sin resolver. Devuelve la cuenta. */
+    private fun cobroSinResolver(): String = runBlocking {
+        cajaConEsperado()
+        val c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+            .let { e.anadir(it.id, it.version, Ejemplos.CANA.id, "fmt-cana") }
+            .let { e.enviar(it.id, it.version) }
+        e.intentos.insertar(intento(c.id, c.version, EstadoIntento.UNKNOWN))
+        c.id
+    }
+
+    private fun tocar(texto: String) {
+        compose.onNodeWithText(texto).performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `un cobro con tarjeta sin resolver bloquea el cierre y se resuelve desde el aviso con Sí se cobró`() {
+        cobroSinResolver()
+        pantalla()
+        compose.onNodeWithText("Hay un cobro con tarjeta sin resolver en la mesa I1").assertExists()
+        compose.onNodeWithText("Cuenta lo que hay en la caja").assertDoesNotExist()
+        compose.onNodeWithText("Hay cuentas sin cobrar").assertDoesNotExist()
+        compose.onNodeWithText("Cobros con tarjeta del turno").assertDoesNotExist()
+
+        tocar("Resolver a mano")
+        compose.onNodeWithText("Mira el datáfono: ¿se cobró este importe?").assertExists()
+        tocar("Sí se cobró")
+        tocar("Sin recibo")
+        // Resuelto: el cierre sigue, con la venta a mano sin número entre los «Sin recibo», que se completa igual.
+        compose.onNodeWithText("Hay un cobro con tarjeta sin resolver", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Cobros con tarjeta del turno").assertExists()
+        compose.onNodeWithText("Sin recibo (1)").assertExists()
+        tocar("Añadir nº")
+        compose.onNodeWithText("Nº de operación del recibo").performTextInput("777")
+        tocar("Guardar")
+        compose.onNodeWithText("Op. 777").assertExists()
+        tocar("Seguir al recuento")
+        compose.onNodeWithText("Cuenta lo que hay en la caja").assertExists()
+    }
+
+    @Test
+    fun `No se cobró desde el aviso deja la cuenta abierta y el cierre la enseña`() {
+        val cuentaId = cobroSinResolver()
+        pantalla()
+        tocar("Resolver a mano")
+        tocar("No se cobró")
+        assertEquals(EstadoIntento.FAILED, e.intentos.todos.single().estado)
+        assertEquals(EstadoCuenta.ABIERTA, runBlocking { e.cuenta(cuentaId) }.estado)
+        compose.onNodeWithText("Hay cuentas sin cobrar").assertExists()
+        compose.onNodeWithText("· Mesa I1").assertExists()
+    }
+
+    @Test
+    fun `quien necesita el PIN del encargado lo escribe al resolver desde el aviso`() {
+        cobroSinResolver()
+        quien.actor = Ejemplos.CAMARERO_TABLET
+        pantalla(pidePinResolver = true)
+        tocar("Resolver a mano")
+        tocar("No se cobró")
+        assertEquals(EstadoIntento.UNKNOWN, e.intentos.todos.single().estado)
+        compose.onNodeWithText("PIN del encargado").performTextInput("1234")
+        tocar("Resolver con el PIN")
+        assertEquals(EstadoIntento.FAILED, e.intentos.todos.single().estado)
+        compose.onNodeWithText("Hay cuentas sin cobrar").assertExists()
+    }
+
+    @Test
+    fun `un cobro aprobado sin venta sale en el paso de tarjeta sin bloquear`() {
+        cajaConEsperado()
+        runBlocking { e.intentos.insertar(intento("c-desaparecida", 1, EstadoIntento.APPROVED)) }
+        pantalla()
+        compose.onNodeWithText("Cobro con tarjeta sin venta: revisa y devuelve en el datáfono").assertExists()
+        tocar("Seguir al recuento")
+        compose.onNodeWithText("Cuenta lo que hay en la caja").assertExists()
     }
 }

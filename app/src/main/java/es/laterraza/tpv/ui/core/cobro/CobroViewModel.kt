@@ -4,10 +4,14 @@ import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.CobrarConTarjetaManual
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
+import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
+import es.laterraza.tpv.application.tarjeta.ResolverCobroTarjeta
 import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.tarjeta.EstadoIntento
+import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import es.laterraza.tpv.domain.venta.DesgloseIva
 import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
@@ -24,6 +28,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** Billetes rápidos del cobro, en euros. */
 val BILLETES = listOf(5, 10, 20, 50)
@@ -63,12 +68,56 @@ data class VistaCobro(
     val puedeCobrarSinEntregado: Boolean get() = cuenta?.estado?.viva == true && !cobrando
 }
 
+/** Texto del aviso de un cobro con tarjeta denegado: «Tarjeta denegada», con el motivo detrás si lo hay. */
+internal fun textoDenegada(motivo: String?): String =
+    if (motivo.isNullOrBlank()) "Tarjeta denegada" else "Tarjeta denegada · $motivo"
+
+/** El aviso de un aprobado que no dejó venta (spec §4.2): se devuelve en el datáfono. */
+internal const val COBRO_SIN_VENTA = "Cobro con tarjeta sin venta: revisa y devuelve en el datáfono"
+
+/**
+ * El cobro de una cuenta. Con [tarjeta] y su datáfono, además, el cobro con tarjeta integrado (spec §4 y §5): sin
+ * datáfono (o sin [tarjeta]) la pantalla es la de siempre.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CobroViewModel(
     cuentas: OrderRepository,
     private val cobrarEnEfectivo: CobrarEnEfectivo,
     private val cobrarConTarjetaManual: CobrarConTarjetaManual,
+    private val tarjeta: CobrosTarjeta? = null,
+    private val resolverTarjeta: ResolverCobroTarjeta? = null,
 ) : VistaModeloBase() {
+
+    /** Hay datáfono: la pantalla enseña «Tarjeta». */
+    val conDatafono: Boolean get() = tarjeta?.disponible == true
+
+    private val _intento = MutableStateFlow<IntentoCobroTarjeta?>(null)
+
+    /** El cobro con tarjeta pendiente de esta cuenta (IN_PROGRESS o UNKNOWN), o null: la pantalla enseña su espera. */
+    val intento: StateFlow<IntentoCobroTarjeta?> = _intento.asStateFlow()
+
+    private val _cobradaConTarjeta = MutableStateFlow<String?>(null)
+
+    /** La venta de un cobro con tarjeta que se ha seguido aquí y ya está cobrado: la pantalla va a su ticket. */
+    val cobradaConTarjeta: StateFlow<String?> = _cobradaConTarjeta.asStateFlow()
+
+    fun descartarCobradaConTarjeta() {
+        _cobradaConTarjeta.value = null
+    }
+
+    /** El intento que esta pantalla sigue: cuando acaba, se avisa o se va al ticket. */
+    private var seguido: String? = null
+
+    /** El último intento acabado que ya se ha tratado (aviso o ticket). */
+    private var tratado: String? = null
+
+    /** El último intento leído de la cuenta, para no perder el final si llega antes que el id de [CobrosTarjeta.empezar]. */
+    private var ultimo: IntentoCobroTarjeta? = null
+
+    private val _comprobando = MutableStateFlow(false)
+
+    /** Hay una consulta al datáfono en curso: no se lanza otra. */
+    val comprobando: StateFlow<Boolean> = _comprobando.asStateFlow()
 
     private val cuentaId = MutableStateFlow<String?>(null)
     private val texto = MutableStateFlow("")
@@ -107,6 +156,54 @@ class CobroViewModel(
         VistaCobro(id, c?.takeIf { it.id == id }, t, cargada, enCurso, caja)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCobro())
 
+    init {
+        // El intento de la cuenta abierta, según cambia: así se entra en su espera al abrir el cobro de una cuenta
+        // con uno pendiente, y se ve el final del que se empezó aquí.
+        val tarjeta = tarjeta
+        if (tarjeta != null) {
+            viewModelScope.launch {
+                cuentaId.flatMapLatest { id -> if (id == null) flowOf(null) else tarjeta.observar(id) }
+                    .collect { i ->
+                        ultimo = i?.takeIf { it.cuentaId == cuentaId.value }
+                        alCambiarIntento(ultimo)
+                    }
+            }
+        }
+    }
+
+    private fun alCambiarIntento(i: IntentoCobroTarjeta?) {
+        when {
+            i == null -> _intento.value = null
+            i.pendiente -> {
+                seguido = i.id
+                _intento.value = i
+            }
+            else -> {
+                _intento.value = null
+                // Solo el que se seguía, y una sola vez: el final puede llegar por el flujo y otra vez por [seguir].
+                if (i.id != seguido || i.id == tratado) return
+                seguido = null
+                tratado = i.id
+                when (i.estado) {
+                    EstadoIntento.APPROVED -> {
+                        val venta = i.ventaId
+                        if (venta != null) _cobradaConTarjeta.value = venta else avisar(COBRO_SIN_VENTA)
+                    }
+                    EstadoIntento.DECLINED -> avisar(textoDenegada(i.motivoDenegacion))
+                    EstadoIntento.CANCELLED -> avisar("Cobro cancelado")
+                    // «No se cobró»: la cuenta queda libre, sin más.
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    /** Sigue el intento [id]; si ya acabó antes de saber su id, se trata ahora. */
+    private fun seguir(id: String) {
+        seguido = id
+        ultimo?.takeIf { it.id == id }?.let(::alCambiarIntento)
+    }
+
     /** Otro cobro empieza limpio: sin lo tecleado ni el diálogo del PIN que quedara abierto del anterior. */
     fun abrir(id: String) {
         if (cuentaId.value == id) return
@@ -115,6 +212,10 @@ class CobroViewModel(
         descartarCajaDeOtraJornada()
         formaPendiente = FormaCobro.EFECTIVO
         numeroPendiente = null
+        seguido = null
+        ultimo = null
+        _intento.value = null
+        _cobradaConTarjeta.value = null
         cuentaId.value = id
     }
 
@@ -156,6 +257,51 @@ class CobroViewModel(
         cobrarYa(alCobrar, puedePedirCaja = true, pin)
     }
 
+    /**
+     * «Tarjeta»: empieza el cobro con el datáfono (spec §4). Mismas esperas que [cobrar]: la caja cerrada y el PIN
+     * del encargado, que se comprueban antes de llamar al datáfono. Después la pantalla sigue el intento.
+     */
+    fun cobrarConDatafono() {
+        formaPendiente = FormaCobro.TARJETA
+        cobrarYa({}, puedePedirCaja = true)
+    }
+
+    /** «Cancelar» en la espera: solo pide al datáfono que cancele; si dice que no, se sigue esperando. */
+    fun cancelarDatafono() {
+        val i = _intento.value ?: return
+        val t = tarjeta ?: return
+        lanzar { t.cancelar(i.id) }
+    }
+
+    /** «Comprobar ahora», y la consulta sola de cada ~10 s mientras la pantalla enseña el desconocido. */
+    fun comprobarDatafono() {
+        val i = _intento.value ?: return
+        val t = tarjeta ?: return
+        if (!_comprobando.compareAndSet(false, true)) return
+        lanzar {
+            try {
+                t.comprobar(i.id)
+            } finally {
+                _comprobando.value = false
+            }
+        }
+    }
+
+    /**
+     * «Resolver a mano» (spec §5): [cobrado] es «Sí se cobró», con el [numeroOperacion] del recibo (null es «Sin
+     * recibo»); si no, «No se cobró». Mismas esperas que los cobros (la caja y el PIN del encargado). «Sí se cobró»
+     * va al ticket al cerrarse la cuenta; «No se cobró» la deja libre en el cobro.
+     */
+    fun resolverDatafono(cobrado: Boolean, numeroOperacion: String?, alCobrar: (ventaId: String) -> Unit = {}) {
+        formaPendiente = FormaCobro.RESOLVER
+        cobradoPendiente = cobrado
+        numeroPendiente = numeroOperacion
+        cobrarYa(alCobrar, puedePedirCaja = true)
+    }
+
+    /** El botón del diálogo del PIN: resolver a mano no es cobrar. */
+    val textoBotonPin: String get() = if (formaPendiente == FormaCobro.RESOLVER) "Resolver con el PIN" else "Cobrar con el PIN"
+
     /** Repite con el PIN del encargado el cobro que lo pidió, sea efectivo o tarjeta. */
     fun cobrarConPin(pin: String, alCobrar: (ventaId: String) -> Unit) = cobrarYa(alCobrar, puedePedirCaja = true, pin)
 
@@ -172,7 +318,10 @@ class CobroViewModel(
         pideCaja.value = false
     }
 
-    private enum class FormaCobro { EFECTIVO, TARJETA_MANUAL }
+    private enum class FormaCobro { EFECTIVO, TARJETA_MANUAL, TARJETA, RESOLVER }
+
+    /** «Sí se cobró» (true) o «No se cobró» al resolver a mano. */
+    private var cobradoPendiente = false
 
     /** La forma de cobro en curso: la que se repite tras abrir la caja o escribir el PIN. */
     private var formaPendiente = FormaCobro.EFECTIVO
@@ -190,9 +339,27 @@ class CobroViewModel(
                 val ventaId = when (formaPendiente) {
                     FormaCobro.EFECTIVO -> cobrarEnEfectivo(c.id, c.version, v.entregado ?: Cents.ZERO, pin).venta.id
                     FormaCobro.TARJETA_MANUAL -> cobrarConTarjetaManual(c.id, c.version, numeroPendiente, pin).id
+                    FormaCobro.TARJETA -> {
+                        val t = tarjeta ?: return@lanzar
+                        val id = t.empezar(c.id, c.version, pin)
+                        descartarPin()
+                        seguir(id)
+                        null
+                    }
+                    FormaCobro.RESOLVER -> {
+                        val r = resolverTarjeta ?: return@lanzar
+                        val i = _intento.value ?: return@lanzar
+                        // El final lo trae el intento: «Sí se cobró» va al ticket, como un aprobado.
+                        seguido = i.id
+                        r(i.id, cobradoPendiente, numeroPendiente, pin)
+                        descartarPin()
+                        null
+                    }
                 }
-                descartarPin()
-                alCobrar(ventaId)
+                if (ventaId != null) {
+                    descartarPin()
+                    alCobrar(ventaId)
+                }
             } catch (e: ErrorCuenta.PinNecesario) {
                 _errorPin.value = null
                 _pidePin.value = true

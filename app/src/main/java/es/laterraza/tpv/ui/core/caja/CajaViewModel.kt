@@ -11,6 +11,8 @@ import es.laterraza.tpv.application.cuenta.AnadirNumeroOperacion
 import es.laterraza.tpv.application.cuenta.CobroConTarjeta
 import es.laterraza.tpv.application.cuenta.CobrosConTarjeta
 import es.laterraza.tpv.application.cuenta.CobrosDelTurno
+import es.laterraza.tpv.application.tarjeta.PendientesTarjetaDelTurno
+import es.laterraza.tpv.application.tarjeta.ResolverCobroTarjeta
 import es.laterraza.tpv.domain.caja.Arqueo
 import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.caja.MotivoDescuadre
@@ -18,6 +20,7 @@ import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import es.laterraza.tpv.ui.core.esDelPin
 import androidx.lifecycle.viewModelScope
@@ -40,6 +43,9 @@ class CasosDeCaja @Inject constructor(
     val cerrarTurno: CerrarTurno,
     val cobrosConTarjeta: CobrosConTarjeta,
     val anadirNumeroOperacion: AnadirNumeroOperacion,
+    /** Los cobros con tarjeta integrada sin resolver o sin venta; sin ellos (pruebas antiguas), no se miran. */
+    val pendientesTarjeta: PendientesTarjetaDelTurno? = null,
+    val resolverCobroTarjeta: ResolverCobroTarjeta? = null,
 )
 
 /**
@@ -49,15 +55,25 @@ class CasosDeCaja @Inject constructor(
 sealed interface PasoCierre {
     data object Ninguno : PasoCierre
 
+    /**
+     * Hay cobros con tarjeta sin resolver (spec §6): cada uno con su mesa y «Resolver a mano». Bloquea: el cierre no
+     * sigue hasta resolverlos todos (cerrar con un cobro en el aire descuadraría el Z).
+     */
+    data class TarjetaSinResolver(val pendientes: List<Pair<IntentoCobroTarjeta, String>>) : PasoCierre
+
     /** Hay cuentas sin cobrar: se enumeran y se puede cerrar igualmente. */
     data class CuentasAbiertas(val nombres: List<String>) : PasoCierre
 
     /**
-     * Los cobros con tarjeta manual del turno, para compararlos con el cierre del datáfono antes del recuento.
-     * Solo sale si hay alguno. [puedeAnadir]: quien cierra tiene el permiso de cobrar sin PIN y puede completar
-     * los «Sin recibo».
+     * Los cobros con tarjeta del turno, para compararlos con el cierre del datáfono antes del recuento. Solo sale si
+     * hay alguno, o algún aprobado [sinVenta] que devolver en el datáfono (no bloquea). [puedeAnadir]: quien cierra
+     * tiene el permiso de cobrar sin PIN y puede completar los «Sin recibo».
      */
-    data class Tarjeta(val cobros: CobrosDelTurno, val puedeAnadir: Boolean) : PasoCierre
+    data class Tarjeta(
+        val cobros: CobrosDelTurno,
+        val puedeAnadir: Boolean,
+        val sinVenta: List<IntentoCobroTarjeta> = emptyList(),
+    ) : PasoCierre
 
     /** Se cuenta sin ver lo esperado. */
     data object Recuento : PasoCierre
@@ -109,6 +125,9 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
     /** Quien cierra puede completar los «Sin recibo» (permiso de cobrar sin PIN). */
     private var puedeAnadir = false
 
+    /** Los cobros con tarjeta aprobados sin venta del turno, para el paso de tarjeta. */
+    private var sinVenta: List<IntentoCobroTarjeta> = emptyList()
+
     private val _errorNumero = MutableStateFlow<String?>(null)
 
     /** El error al añadir un número de operación, bajo su campo: el diálogo sigue abierto. */
@@ -119,20 +138,55 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
     }
 
     /**
-     * Empieza el cierre: con cuentas abiertas las enseña antes; después, los cobros con tarjeta del turno si hay
-     * alguno, y el recuento. [puedeAnadir] lo decide la pantalla con los permisos de quien está en la tablet.
+     * Empieza el cierre: si hay cobros con tarjeta sin resolver, se resuelven antes; con cuentas abiertas las enseña;
+     * después, los cobros con tarjeta del turno si hay alguno, y el recuento. [puedeAnadir] lo decide la pantalla
+     * con los permisos de quien está en la tablet.
      */
     fun prepararCierre(puedeAnadir: Boolean = false) {
         if (_paso.value != PasoCierre.Ninguno) return
         accion {
-            // El esperado que trae se descarta: se vuelve a calcular al confirmar el recuento.
-            val preparacion = casos.prepararCierre()
-            cuentasPrevias = preparacion.cuentasAbiertas
             contado = null
             pasoTarjeta = null
             this.puedeAnadir = puedeAnadir
             _errorNumero.value = null
-            if (cuentasPrevias.isEmpty()) trasLasCuentas() else _paso.value = PasoCierre.CuentasAbiertas(cuentasPrevias)
+            trasLosPendientes()
+        }
+    }
+
+    /** Sin cobros con tarjeta sin resolver, las cuentas abiertas (leídas ahora: resolver puede haber cerrado alguna). */
+    private suspend fun trasLosPendientes() {
+        val pendientes = casos.pendientesTarjeta?.invoke()
+        sinVenta = pendientes?.sinVenta.orEmpty()
+        val sinResolver = pendientes?.sinResolver.orEmpty()
+        if (sinResolver.isNotEmpty()) {
+            cuentasPrevias = emptyList()
+            _paso.value = PasoCierre.TarjetaSinResolver(sinResolver)
+            return
+        }
+        // El esperado que trae se descarta: se vuelve a calcular al confirmar el recuento.
+        cuentasPrevias = casos.prepararCierre().cuentasAbiertas
+        if (cuentasPrevias.isEmpty()) trasLasCuentas() else _paso.value = PasoCierre.CuentasAbiertas(cuentasPrevias)
+    }
+
+    /**
+     * **Resolver a mano** un cobro sin resolver desde el aviso del cierre (spec §6), el mismo de la pantalla de cobro:
+     * [cobrado] con el [numero] del recibo (null es «Sin recibo»), y [pin] del encargado si hace falta. Un PIN que
+     * falta o no vale queda en [errorPin] con el diálogo abierto; resuelto (o con otro error), [alTerminar] lo cierra.
+     * Sin pendientes, el cierre sigue solo.
+     */
+    fun resolverTarjeta(intentoId: String, cobrado: Boolean, numero: String?, pin: String?, alTerminar: () -> Unit) {
+        if (_paso.value !is PasoCierre.TarjetaSinResolver) return
+        val resolver = casos.resolverCobroTarjeta ?: return
+        accion(alFallar = alTerminar) {
+            try {
+                resolver(intentoId, cobrado, numero, pin)
+            } catch (e: ErrorCuenta) {
+                // Otro lo resolvió entretanto u otro fallo: la lista se recalcula y el aviso sale igualmente.
+                if (!e.esDelPin()) trasLosPendientes()
+                throw e
+            }
+            alTerminar()
+            trasLosPendientes()
         }
     }
 
@@ -144,7 +198,7 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
     /** Tras las cuentas abiertas: los cobros con tarjeta si hay alguno; si no, el recuento como siempre. */
     private suspend fun trasLasCuentas() {
         val cobros = casos.cobrosConTarjeta()
-        pasoTarjeta = if (cobros.cobros.isEmpty()) null else PasoCierre.Tarjeta(cobros, puedeAnadir)
+        pasoTarjeta = if (cobros.cobros.isEmpty() && sinVenta.isEmpty()) null else PasoCierre.Tarjeta(cobros, puedeAnadir, sinVenta)
         _paso.value = pasoTarjeta ?: PasoCierre.Recuento
     }
 
@@ -174,7 +228,7 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
     }
 
     private suspend fun recalcularTarjeta() {
-        val nuevo = PasoCierre.Tarjeta(casos.cobrosConTarjeta(), puedeAnadir)
+        val nuevo = PasoCierre.Tarjeta(casos.cobrosConTarjeta(), puedeAnadir, sinVenta)
         pasoTarjeta = nuevo
         if (_paso.value is PasoCierre.Tarjeta) _paso.value = nuevo
     }
@@ -196,6 +250,7 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
     fun volver() {
         _errorPin.value = null
         when (_paso.value) {
+            is PasoCierre.TarjetaSinResolver -> _paso.value = PasoCierre.Ninguno
             is PasoCierre.CuentasAbiertas -> _paso.value = PasoCierre.Ninguno
             is PasoCierre.Tarjeta -> {
                 _errorNumero.value = null
@@ -219,6 +274,7 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
         contado = null
         cuentasPrevias = emptyList()
         pasoTarjeta = null
+        sinVenta = emptyList()
         _errorNumero.value = null
         _errorPin.value = null
         _paso.value = PasoCierre.Ninguno

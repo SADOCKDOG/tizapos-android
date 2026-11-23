@@ -209,6 +209,54 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `los cobros con tarjeta integrada dicen el ticket, el importe, el código y cómo se resolvieron`() = runTest {
+        e.configurarCaja()
+        e.abrirTurno(Cents.ZERO, null)
+        val fake = es.laterraza.tpv.application.tarjeta.FakeCardPayment()
+        val tarjeta = e.cobrosTarjeta(fake, backgroundScope)
+        suspend fun cuenta(nombre: String) =
+            e.abrirBarra(nombre).let { e.anadir(it.id, it.version, Ejemplos.CANA.id, "fmt-cana") }.let { e.enviar(it.id, it.version) }
+        fake.cobrarAprobado(codigo = "TX123")
+        cuenta("Ana").let { tarjeta.empezar(it.id, it.version) }
+        testScheduler.runCurrent()
+        e.reloj.ts += 60_000
+        val desconocido = es.laterraza.tpv.application.tarjeta.RespuestaFake.Resultado(
+            es.laterraza.tpv.application.tarjeta.ChargeResult.Unknown(null),
+        )
+        fake.programarCharge(desconocido, desconocido)
+        val noCobrado = cuenta("Luis").let { tarjeta.empezar(it.id, it.version) }
+        testScheduler.runCurrent()
+        e.reloj.ts += 60_000
+        e.resolverCobroTarjeta(noCobrado, cobrado = false, numeroOperacion = null)
+        e.reloj.ts += 60_000
+        val cobrado = cuenta("Eva").let { tarjeta.empezar(it.id, it.version) }
+        testScheduler.runCurrent()
+        e.reloj.ts += 60_000
+        e.resolverCobroTarjeta(cobrado, cobrado = true, numeroOperacion = null)
+        e.reloj.ts += 60_000
+        e.auditoria.registrar(
+            EventoAuditoria(
+                "ev-sin-venta", e.reloj.ts, "emp-encargado", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.COBRO_TARJETA_SIN_VENTA,
+                TipoEntidad.CUENTA, "c1", null,
+                mapOf("intentoId" to "i1", "importe" to "150", "resolucion" to "AUTO", "motivo" to "la cuenta ha cambiado", "codigoTransaccion" to "TX9"),
+            ),
+        )
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        val cobros = l.filter { it.que == "Cobro con tarjeta" }
+        assertEquals(listOf("T-000002", "T-000001"), cobros.map { it.sobre })
+        assertEquals(listOf("1,50 €", "1,50 € · Op. TX123"), cobros.map { it.despues })
+        val resueltos = l.filter { it.que == "Cobro con tarjeta resuelto a mano" }
+        assertEquals(listOf("T-000002", null), resueltos.map { it.sobre })
+        assertEquals(listOf("1,50 € · Sí se cobró · sin recibo", "1,50 € · No se cobró"), resueltos.map { it.despues })
+        val sinVenta = l.single { it.que == "Cobro con tarjeta sin venta" }
+        assertEquals("la cuenta ha cambiado", sinVenta.sobre)
+        assertEquals("1,50 € · Op. TX9", sinVenta.despues)
+    }
+
+    @Test
     fun `los eventos de un cliente guardan solo su id y enseñan el nombre actual de la ficha, también tras anonimizar`() = runTest {
         e.abrirTurno(Cents.ZERO, null)
         val paco = e.nuevoCliente("Paco", "El del coche")
