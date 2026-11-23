@@ -8,6 +8,7 @@ import es.laterraza.tpv.application.arrancaElCore
 import es.laterraza.tpv.application.impresion.ColaImpresion
 import es.laterraza.tpv.application.guardarRolSiFalta
 import es.laterraza.tpv.application.lan.EstadoServidor
+import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
 import es.laterraza.tpv.application.rolInicial
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.lan.AnuncioNsd
@@ -55,6 +56,10 @@ class LaTerrazaApp : Application() {
 
     @Inject
     lateinit var casosLan: Provider<CasosLan>
+
+    /** Con `Provider`, como la cola: no se construye (ni abre la base) antes de que los datos estén listos. */
+    @Inject
+    lateinit var cobrosTarjeta: Provider<CobrosTarjeta>
 
     /** Vive lo que vive el proceso: la Application no se destruye antes. */
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -127,6 +132,15 @@ class LaTerrazaApp : Application() {
                 ) {
                     servidor.get().arrancar { moduloLan(casosLan.get()) }
                     (servidor.get().estado.value as? EstadoServidor.Escuchando)?.let { anuncioNsd.anunciar(it.huella) }
+                }
+            }
+            launch {
+                // Spec §5: los cobros con tarjeta cortados o desconocidos se retoman. Si falla, al log: la caja sigue.
+                try {
+                    cobrosTarjeta.get().recuperar()
+                } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
+                    Log.e("CobrosTarjeta", "No se han podido recuperar los cobros con tarjeta pendientes", e)
                 }
             }
             launch {

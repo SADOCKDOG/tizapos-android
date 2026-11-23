@@ -18,6 +18,7 @@ import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.caja.calcularResumen
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.tarjeta.FakeCardPayment
 import es.laterraza.tpv.application.personal.SIN_FICHA
 import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.domain.caja.LineaResumen
@@ -236,7 +237,7 @@ class ColaImpresionTest {
         cat: CatalogRepository = catalogo,
         turnos: TurnosRepository = e.turnos,
     ) = ColaImpresion(
-        tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, e.empleados, e.clientes, e.numerosOperacion, codificador, p, salud,
+        tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, e.empleados, e.clientes, e.numerosOperacion, e.intentos, codificador, p, salud,
         RelojVirtual(testScheduler), madrid, tramos = e.tramos, jornada = e.jornada,
     )
 
@@ -970,6 +971,21 @@ class ColaImpresionTest {
         encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id)
         runCurrent()
         assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48, numeroOperacion = "777"), codificador.documentos.last())
+    }
+
+    @Test
+    fun `un ticket con tarjeta integrada lleva el código de la operación del intento`() = runTest {
+        conImpresoras(caja, cocina)
+        val c = cuentaEnviada()
+        val datafono = FakeCardPayment().apply { cobrarAprobado(codigo = "TX123") }
+        e.cobrosTarjeta(datafono, backgroundScope).empezar(c.id, c.version)
+        runCurrent()
+        val venta = e.ventas.ventas.values.single()
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48, numeroOperacion = "TX123"), codificador.documentos.last())
     }
 
     @Test

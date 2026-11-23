@@ -31,7 +31,8 @@ fun tituloCuenta(cuenta: Cuenta): String =
 
 /**
  * Factura simplificada; con [copia] lleva «COPIA» arriba (reimpresión). [numeroOperacion] es el número vigente de un
- * cobro con tarjeta manual: «Pagado con tarjeta · Op. <n>» (si no cabe en una línea, «Op. <n>» va debajo).
+ * cobro con tarjeta manual, o el código de la operación de uno integrado: «Pagado con tarjeta · Op. <n>» (si no cabe
+ * en una línea, «Op. <n>» va debajo).
  */
 fun maquetaTicket(
     venta: Venta,
@@ -57,7 +58,7 @@ fun maquetaTicket(
         // «A cuenta» no lleva entregado ni cambio, aunque los trajera: se cobra después. El nombre, partido si no cabe.
         val texto = venta.clienteNombre?.trim()?.takeIf { it.isNotEmpty() }?.let { "A cuenta: $it" } ?: "A cuenta"
         partir(texto, columnas).forEach { b += Bloque.Texto(it) }
-    } else if (venta.pago.metodo == MetodoPago.TARJETA_MANUAL) {
+    } else if (venta.pago.metodo == MetodoPago.TARJETA_MANUAL || venta.pago.metodo == MetodoPago.TARJETA) {
         if (numeroOperacion == null) {
             b += Bloque.Texto(PAGADO_CON_TARJETA)
         } else {

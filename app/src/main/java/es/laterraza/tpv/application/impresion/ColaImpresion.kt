@@ -19,6 +19,7 @@ import es.laterraza.tpv.application.personal.JornadaDeNegocio
 import es.laterraza.tpv.application.personal.TramosRepository
 import es.laterraza.tpv.application.personal.nombreCsv
 import es.laterraza.tpv.application.personal.nombresParaPapel
+import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
 import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.impresion.Bloque
 import es.laterraza.tpv.domain.impresion.DatosJustificante
@@ -125,6 +126,7 @@ class ColaImpresion @Inject constructor(
     private val empleados: EmpleadosRepository,
     private val clientes: CuentasClienteRepository,
     private val numeros: NumerosOperacionRepository,
+    private val intentos: IntentosCobroRepository,
     private val codificador: CodificadorImpresion,
     private val puerto: PrinterPort,
     private val salud: SaludImpresoras,
@@ -409,10 +411,13 @@ class ColaImpresion @Inject constructor(
                 val v = if (leida.pago.metodo == MetodoPago.A_CUENTA) leida.copy(clienteNombre = t.textoExtra) else leida
                 val emisor = v.emisorId?.let { emisores.emisor(it) }
                 // Con tarjeta manual, el número de operación vigente al imprimir: la copia lleva uno completado después.
-                val numeroOperacion = if (v.pago.metodo == MetodoPago.TARJETA_MANUAL) {
-                    numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
-                } else {
-                    null
+                // Con tarjeta integrada, el código de la operación que dio el datáfono; si no lo hay (resuelto a
+                // mano), el número vigente, como en la manual.
+                val numeroOperacion = when (v.pago.metodo) {
+                    MetodoPago.TARJETA_MANUAL -> numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
+                    MetodoPago.TARJETA -> intentos.deVentas(listOf(v.id))[v.id]?.codigoTransaccion
+                        ?: numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
+                    else -> null
                 }
                 maquetar(t) { maquetaTicket(v, emisor, zona, columnas, copia = t.esCopia, numeroOperacion = numeroOperacion) }
             }

@@ -49,7 +49,7 @@ class CobrosConTarjetaTest {
         val c = cuentaEnviada(2)
         CobrarACuenta(
             e.tx, e.cuentas, e.clientes, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso,
-            e.auditoria, e.descontarVenta,
+            e.auditoria, e.descontarVenta, e.sinCobroTarjeta,
         ).invoke(c.id, c.version, cliente.id)
         return cliente
     }
@@ -89,7 +89,7 @@ class CobrosConTarjetaTest {
         // Como un cobro anterior a la versión 16: la venta existe pero no tiene fila.
         val antiguo = CobrarConTarjetaManual(
             e.tx, e.cuentas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, e.auditoria,
-            e.descontarVenta, FakeNumerosOperacion(),
+            e.descontarVenta, FakeNumerosOperacion(), e.sinCobroTarjeta,
         )
         val venta = cuentaEnviada().let { antiguo(it.id, it.version, "123") }
         assertTrue(e.numerosOperacion.guardadas.isEmpty())

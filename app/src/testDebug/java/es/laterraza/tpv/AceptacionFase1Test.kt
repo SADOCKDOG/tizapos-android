@@ -1,5 +1,7 @@
 package es.laterraza.tpv
 
+import es.laterraza.tpv.application.tarjeta.ExigirSinCobroTarjeta
+import es.laterraza.tpv.data.repo.RoomIntentosCobroRepository
 import es.laterraza.tpv.application.personal.ExigirPermiso
 import android.app.Application
 import es.laterraza.tpv.application.FakeAlmacenPin
@@ -117,7 +119,7 @@ class AceptacionFase1Test {
         cuentas = RoomOrderRepository(db, reloj)
         ventas = RoomSaleRepository(db)
         auditoria = RoomAuditLog(db)
-        val editor = EditorCuenta(tx, cuentas, RoomPrintJobRepository(db), IdsAleatorios())
+        val editor = EditorCuenta(tx, cuentas, RoomPrintJobRepository(db), IdsAleatorios(), ExigirSinCobroTarjeta(RoomIntentosCobroRepository(db)))
         val disponibles = Disponibles(catalogo, RoomCalendarioRepository(db), RoomAgotadosRepository(db), reloj, RelojDelSistema.ZONA_BAR)
 
         abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, quien)
@@ -142,7 +144,7 @@ class AceptacionFase1Test {
             val ahora = reloj.ahora()
             turnos.abrir(Turno("turno-1", jornadaDe(ahora, leerHora(null), RelojDelSistema.ZONA_BAR), ahora, actor.empleadoId, Cents.ZERO, null, null, null))
         }
-        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria, DescontarVenta(RoomStockRepository(db), RoomEscandallosRepository(db), ids))
+        cobrar = CobrarEnEfectivo(tx, cuentas, ventas, RoomEmisorRepository(db), RoomPrintJobRepository(db), impresoras, ajustes, exigir, reloj, ids, quien, permiso, auditoria, DescontarVenta(RoomStockRepository(db), RoomEscandallosRepository(db), ids), ExigirSinCobroTarjeta(RoomIntentosCobroRepository(db)))
     }
 
     @After

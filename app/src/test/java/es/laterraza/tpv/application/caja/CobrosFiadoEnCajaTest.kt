@@ -35,7 +35,7 @@ class CobrosFiadoEnCajaTest {
 
     private val cobrarACuenta = CobrarACuenta(
         e.tx, e.cuentas, e.clientes, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, e.auditoria,
-        e.descontarVenta,
+        e.descontarVenta, e.sinCobroTarjeta,
     )
 
     /** Una caña (1,50 €) por cada [cantidad]. */

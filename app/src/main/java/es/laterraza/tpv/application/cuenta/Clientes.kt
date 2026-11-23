@@ -22,6 +22,7 @@ import es.laterraza.tpv.application.personal.EmpleadosRepository
 import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.application.personal.QuienOpera
+import es.laterraza.tpv.application.tarjeta.ExigirSinCobroTarjeta
 import es.laterraza.tpv.application.inventario.DescontarVenta
 import es.laterraza.tpv.application.inventario.lineasVendidas
 import es.laterraza.tpv.domain.cuenta.Actor
@@ -326,6 +327,7 @@ class CobrarACuenta @Inject constructor(
     private val permiso: ExigirPermiso,
     private val auditoria: AuditLog,
     private val descontar: DescontarVenta,
+    private val sinCobroTarjeta: ExigirSinCobroTarjeta,
 ) {
     /**
      * Cierra la cuenta en el turno abierto de hoy con el método «A cuenta»:
@@ -343,6 +345,7 @@ class CobrarACuenta @Inject constructor(
 
     private suspend fun cobrar(actor: Actor, cuentaId: String, version: Long, clienteId: String, autorizadoPor: String): Cobro {
         val turno = exigir()
+        sinCobroTarjeta(cuentaId)
         val cuenta = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
         cuenta.exigirVersion(version)
         val cliente = clientes.cliente(clienteId) ?: throw ErrorCuenta.NoEncontrado("el cliente $clienteId")

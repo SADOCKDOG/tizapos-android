@@ -234,6 +234,15 @@ object TipoEvento {
     const val CLIENTE_ANONIMIZADO = "CLIENTE_ANONIMIZADO"
     const val COBRO_A_CUENTA = "COBRO_A_CUENTA"
     const val COBRO_TARJETA_MANUAL = "COBRO_TARJETA_MANUAL"
+
+    /** Cobro con tarjeta integrado aprobado: venta y cuenta cerrada. Sobre la venta; lleva el `intentoId` y el código. */
+    const val COBRO_TARJETA = "COBRO_TARJETA"
+
+    /**
+     * El datáfono aprobó un cobro pero la cuenta ya no estaba abierta en la versión del intento (o no había caja): no
+     * hay venta y hay que devolverlo en el datáfono. Sobre la cuenta; lleva el `intentoId`, el importe y el motivo.
+     */
+    const val COBRO_TARJETA_SIN_VENTA = "COBRO_TARJETA_SIN_VENTA"
     const val PAGO_FIADO = "PAGO_FIADO"
 
     /**

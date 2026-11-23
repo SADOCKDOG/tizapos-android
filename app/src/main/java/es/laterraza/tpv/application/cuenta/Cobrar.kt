@@ -19,6 +19,7 @@ import es.laterraza.tpv.application.inventario.DescontarVenta
 import es.laterraza.tpv.application.inventario.lineasVendidas
 import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
+import es.laterraza.tpv.application.tarjeta.ExigirSinCobroTarjeta
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -58,6 +59,7 @@ class CobrarEnEfectivo @Inject constructor(
     private val permiso: ExigirPermiso,
     private val auditoria: AuditLog,
     private val descontar: DescontarVenta,
+    private val sinCobroTarjeta: ExigirSinCobroTarjeta,
 ) {
     /**
      * Cobra la cuenta entera en efectivo, en el turno abierto de hoy: sin caja abierta no se cobra
@@ -79,6 +81,7 @@ class CobrarEnEfectivo @Inject constructor(
 
     private suspend fun cobrar(actor: Actor, cuentaId: String, version: Long, entregado: Cents, autorizadoPor: String): Cobro {
         val turno = exigir()
+        sinCobroTarjeta(cuentaId)
         val ts = reloj.ahora()
         val (cuenta, cobrada, venta) = cerrarConVenta(
             cuentas, ventas, emisores, descontar, ids, actor, turno.id, turno.jornada, cuentaId, version, ts,
@@ -124,6 +127,7 @@ class CobrarConTarjetaManual @Inject constructor(
     private val auditoria: AuditLog,
     private val descontar: DescontarVenta,
     private val numeros: NumerosOperacionRepository,
+    private val sinCobroTarjeta: ExigirSinCobroTarjeta,
 ) {
     /**
      * Cierra la cuenta entera con el pago [MetodoPago.TARJETA_MANUAL] en el turno abierto de hoy. La venta,
@@ -142,6 +146,7 @@ class CobrarConTarjetaManual @Inject constructor(
 
     private suspend fun cobrar(actor: Actor, cuentaId: String, version: Long, numeroOperacion: String?, autorizadoPor: String): Venta {
         val turno = exigir()
+        sinCobroTarjeta(cuentaId)
         val ts = reloj.ahora()
         val (cuenta, cobrada, venta) = cerrarConVenta(
             cuentas, ventas, emisores, descontar, ids, actor, turno.id, turno.jornada, cuentaId, version, ts,
@@ -167,14 +172,18 @@ class CobrarConTarjetaManual @Inject constructor(
 }
 
 /** La cuenta, la cuenta ya cobrada (sin guardar) y la venta emitida. */
-private data class CuentaCobrada(val cuenta: Cuenta, val cobrada: Cuenta, val venta: Venta)
+internal data class CuentaCobrada(val cuenta: Cuenta, val cobrada: Cuenta, val venta: Venta)
 
 /**
  * Lo común de los cobros de caja: lee la cuenta, comprueba la versión, aplica las reglas del cobro, gasta el
  * número de ticket, registra la venta (con el emisor vigente y el turno) y descuenta sus existencias en la jornada
  * del turno. Va dentro de la transacción del llamador, que guarda la cuenta cobrada y encola lo que toque.
+ *
+ * El llamador comprueba antes que la cuenta no tenga un cobro con tarjeta pendiente ([ExigirSinCobroTarjeta]),
+ * salvo el propio cobro con tarjeta integrado ([es.laterraza.tpv.application.tarjeta.CerrarConTarjeta]): su
+ * intento es el pendiente.
  */
-private suspend fun cerrarConVenta(
+internal suspend fun cerrarConVenta(
     cuentas: OrderRepository,
     ventas: SaleRepository,
     emisores: EmisorRepository,

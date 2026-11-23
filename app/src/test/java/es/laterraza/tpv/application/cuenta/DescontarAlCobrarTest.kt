@@ -163,7 +163,7 @@ class DescontarAlCobrarTest {
         }
         val caso = CobrarConTarjetaManual(
             e.tx, e.cuentas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, falla,
-            e.descontarVenta, e.numerosOperacion,
+            e.descontarVenta, e.numerosOperacion, e.sinCobroTarjeta,
         )
         assertTrue(runCatching { caso(c.id, c.version, null) }.isFailure)
         assertEquals(emptyList<MovimientoStock>(), e.stock.guardados)
@@ -180,7 +180,7 @@ class DescontarAlCobrarTest {
         }
         val caso = CobrarACuenta(
             e.tx, e.cuentas, e.clientes, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso,
-            falla, e.descontarVenta,
+            falla, e.descontarVenta, e.sinCobroTarjeta,
         )
         assertTrue(runCatching { caso(c.id, c.version, cliente.id) }.isFailure)
         assertEquals(emptyList<MovimientoStock>(), e.stock.guardados)

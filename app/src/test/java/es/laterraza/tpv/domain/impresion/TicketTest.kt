@@ -139,6 +139,18 @@ class TicketTest {
     }
 
     @Test
+    fun `un cobro con tarjeta integrada lleva el código de la operación, o solo Pagado con tarjeta`() = runTest {
+        val venta = venta().let { it.copy(pago = Pago(MetodoPago.TARJETA, it.total, null, null)) }
+        val conCodigo = maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48, numeroOperacion = "TX123").lineas(48)
+        assertTrue(conCodigo.any { it.trim() == "Pagado con tarjeta · Op. TX123" })
+        assertFalse(conCodigo.any { it.contains("Entregado") || it.contains("Cambio") })
+        assertCabe(conCodigo)
+        val sinCodigo = maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48).lineas(48)
+        assertTrue(sinCodigo.any { it.trim() == "Pagado con tarjeta" })
+        assertFalse(sinCodigo.any { it.contains("Op.") })
+    }
+
+    @Test
     fun `un nombre largo se corta para que quepa el importe`() {
         val f = fila("x".repeat(60), "1.234,00 €", 48)
         assertEquals(48, f.length)
