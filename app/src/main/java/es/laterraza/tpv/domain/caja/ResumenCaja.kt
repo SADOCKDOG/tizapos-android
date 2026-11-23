@@ -61,6 +61,11 @@ data class ResumenCaja(
      * no suman en «Ventas» ni en el IVA. Vacía si no hubo y en los Z guardados antes, que se reimprimen sin el bloque.
      */
     val cobrosFiado: List<LineaResumen> = emptyList(),
+    /**
+     * Cobros con tarjeta manual del turno (ventas y pagos de fiado) que siguen sin número de operación (spec §4). 0
+     * si no queda ninguno y en los Z guardados antes, que se reimprimen sin la línea.
+     */
+    val sinNumeroOperacion: Int = 0,
 ) {
     /** La parte en efectivo de [cobrosFiado], que suma al esperado del cajón. */
     val efectivoFiado: Cents get() = arqueo.efectivoFiado
@@ -102,7 +107,8 @@ fun arqueoDe(
  * carta de la línea) vienen de fuera y son obligatorios: así no puede salir un Z con ceros silenciosos.
  * [camareroDe] da el id del empleado que abrió la cuenta de cada venta, no el de quien la cobró.
  * [pagosFiado] son los pagos de deudas de fiado que entraron en el turno: van en su propio bloque y su efectivo
- * en el arqueo, nunca en las ventas.
+ * en el arqueo, nunca en las ventas. [sinNumeroOperacion] son los cobros con tarjeta manual del turno sin número de
+ * operación, contados fuera (la venta no lo guarda).
  */
 fun resumir(
     turno: Turno,
@@ -116,6 +122,7 @@ fun resumir(
     anulaciones: Pair<Int, Cents>,
     precioDeCarta: (LineaVenta) -> Cents,
     pagosFiado: List<MovimientoFiado> = emptyList(),
+    sinNumeroOperacion: Int = 0,
 ): ResumenCaja {
     val ordenadas = ventas.sortedWith(compareBy({ it.ts }, { it.numero }))
 
@@ -165,5 +172,6 @@ fun resumir(
         arqueo = arqueoDe(turno, ventas, movimientos, pagosFiado),
         porCamarero = porCamarero,
         cobrosFiado = cobrosFiado,
+        sinNumeroOperacion = sinNumeroOperacion,
     )
 }

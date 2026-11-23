@@ -674,7 +674,7 @@ class CobroACuentaPantallaTest {
                 e.enviar(c.id, c.version).id
             }
             val caja = CajaViewModel(
-                CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno),
+                CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion),
             )
             compose.setContent { CobroPantalla(vm, caja, aCuenta, cuentaId, alVolver = {}, alCobrado = { cobrada = it }) }
             compose.waitForIdle()

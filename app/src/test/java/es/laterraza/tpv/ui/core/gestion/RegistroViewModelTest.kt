@@ -27,6 +27,7 @@ import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.application.inventario.AltaProductoStock
 import es.laterraza.tpv.application.inventario.BajaProductoStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
@@ -158,7 +159,7 @@ class RegistroViewModelTest {
         vm.recargar()
         val pagos = vm.lineas.value.filter { it.que == "Pago del fiado" }
         assertEquals(listOf("Paco · P-000002", "Paco · P-000001"), pagos.map { it.sobre })
-        assertEquals(listOf("1,00 € · Efectivo", "4,00 € · Tarjeta (manual)"), pagos.map { it.despues })
+        assertEquals(listOf("1,00 € · Efectivo", "4,00 € · Tarjeta (manual) · sin recibo"), pagos.map { it.despues })
 
         e.trabajos.flujo.value = e.trabajos.flujo.value.map { it.impreso("imp-caja", e.reloj.ts) }
         e.reloj.ts += 60_000
@@ -167,6 +168,44 @@ class RegistroViewModelTest {
         val reimpreso = vm.lineas.value.first()
         assertEquals("Justificante reimpreso", reimpreso.que)
         assertEquals("Paco · P-000001", reimpreso.sobre)
+    }
+
+    @Test
+    fun `los cobros con tarjeta manual dicen el número o sin recibo, y el número añadido dice de qué cobro`() = runTest {
+        e.configurarCaja()
+        e.abrirTurno(Cents.ZERO, null)
+        suspend fun cuenta(nombre: String) =
+            e.abrirBarra(nombre).let { e.anadir(it.id, it.version, Ejemplos.CANA.id, "fmt-cana") }.let { e.enviar(it.id, it.version) }
+        cuenta("Ana").let { e.cobrarConTarjetaManual(it.id, it.version, "482913") }
+        e.reloj.ts += 60_000
+        val sinRecibo = cuenta("Luis").let { e.cobrarConTarjetaManual(it.id, it.version, null) }
+        e.reloj.ts += 60_000
+        e.anadirNumeroOperacion(OrigenCobroTarjeta.SALE, sinRecibo.id, "777")
+        e.reloj.ts += 60_000
+        val lola = e.nuevoCliente("Lola")
+        e.clientes.insertarMovimiento(
+            es.laterraza.tpv.domain.cuenta.MovimientoFiado(
+                "alta", lola.id, es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado.ALTA, Cents.of(10), null, e.reloj.ts, "emp-encargado",
+            ),
+        )
+        e.saldarCliente(lola.id, Cents.of(4), es.laterraza.tpv.domain.venta.MetodoPago.TARJETA_MANUAL, null, "123")
+        e.reloj.ts += 60_000
+        e.saldarCliente(lola.id, Cents.of(2), es.laterraza.tpv.domain.venta.MetodoPago.TARJETA_MANUAL, null)
+        val pago = e.clientes.guardados.last { it.tipo == es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado.PAGO }
+        e.reloj.ts += 60_000
+        e.anadirNumeroOperacion(OrigenCobroTarjeta.FIADO_PAYMENT, pago.id, "888")
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        val cobros = l.filter { it.que == "Cobro con tarjeta (manual)" }
+        assertEquals(listOf("T-000002", "T-000001"), cobros.map { it.sobre })
+        assertEquals(listOf("1,50 € · sin recibo", "1,50 € · Op. 482913"), cobros.map { it.despues })
+        val pagos = l.filter { it.que == "Pago del fiado" }
+        assertEquals(listOf("2,00 € · Tarjeta (manual) · sin recibo", "4,00 € · Tarjeta (manual) · Op. 123"), pagos.map { it.despues })
+        val anadidos = l.filter { it.que == "Nº de operación añadido" }
+        assertEquals(listOf("Fiado Lola", "T-000002"), anadidos.map { it.sobre })
+        assertEquals(listOf("Op. 888", "Op. 777"), anadidos.map { it.despues })
     }
 
     @Test

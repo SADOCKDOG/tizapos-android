@@ -31,6 +31,8 @@ import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
 import es.laterraza.tpv.ui.core.caja.DialogoAbrirCaja
+import es.laterraza.tpv.ui.core.cobro.DialogoNumeroOperacion
+import es.laterraza.tpv.ui.core.cobro.leerImporte
 
 /**
  * El diálogo común de saldar un fiado (spec §4), en la Sala («Cobrar fiado») y en Gestión › Clientes. En la Sala
@@ -46,6 +48,26 @@ fun DialogoSaldar(vm: SaldarViewModel, caja: CajaViewModel) {
     // El PIN no se guarda en el estado de la actividad.
     var pin by remember { mutableStateOf("") }
     LaunchedEffect(v.errorPin) { if (v.errorPin != null) pin = "" }
+    // Con «Tarjeta (manual)», antes de saldar se pide el número de operación del recibo (spec §3).
+    var pidiendoNumero by remember { mutableStateOf(false) }
+    val importeTarjeta = leerImporte(v.importe)?.takeIf { it.isPositive() }
+    if (pidiendoNumero && importeTarjeta != null) {
+        DialogoNumeroOperacion(
+            titulo = "Tarjeta (manual) · ${importeTarjeta.format()}",
+            textoConfirmar = "Cobrar",
+            ocupado = v.guardando,
+            alConfirmar = { numero ->
+                pidiendoNumero = false
+                vm.saldarConTarjeta(numero)
+            },
+            alCancelar = { pidiendoNumero = false },
+            alSinRecibo = {
+                pidiendoNumero = false
+                vm.saldarConTarjeta(null)
+            },
+        )
+        return
+    }
 
     // Sin caja abierta: primero abrirla; al quedar abierta, el pago se repite una sola vez.
     if (v.pideCaja) {
@@ -76,7 +98,14 @@ fun DialogoSaldar(vm: SaldarViewModel, caja: CajaViewModel) {
         confirmButton = {
             if (cliente != null) {
                 Button(
-                    onClick = { vm.saldar(pin.takeIf { v.pidePin }) },
+                    onClick = {
+                        // Sin número dicho, primero el campo del número; con un importe no válido, saldar avisa en su campo.
+                        if (v.metodo == MetodoPago.TARJETA_MANUAL && !v.numeroDecidido && importeTarjeta != null) {
+                            pidiendoNumero = true
+                        } else {
+                            vm.saldar(pin.takeIf { v.pidePin })
+                        }
+                    },
                     enabled = v.puedeSaldar && (!v.pidePin || pin.length >= ReglasPin.MINIMO),
                 ) { Text(if (v.pidePin) "Saldar con el PIN" else "Saldar") }
             }

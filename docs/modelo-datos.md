@@ -747,6 +747,42 @@ stock_count_lines Lo contado de cada producto en un recuento
   céntimos, con signo). Entidad nueva `stock_count` para el id del recuento. Todos van en la misma
   transacción que lo que apuntan.
 
+## Tarjeta manual: números de operación (versión 16 de la base)
+
+Fase 6, entrega 1 ([especificación](superpowers/specs/2026-11-21-fase6-tarjeta-1-numero-operacion-design.md),
+[plan](superpowers/plans/2026-11-21-fase6-tarjeta-1-numero-operacion.md)). La base pasa a `version = 16`
+con `MIGRACION_15_16`, que **no borra nada**: un `CREATE TABLE` y un `CREATE INDEX` (por `origin` y `origin_id`) copiados del `createSql` de
+`app/schemas/.../16.json`. Se prueba en `MigracionTest` sobre una base 15 con datos y sobre la cadena
+completa.
+
+```
+card_op_refs   Número de operación del recibo del datáfono de un cobro con «Tarjeta (manual)»
+  id (PK) · origin (SALE | FIADO_PAYMENT, por nombre)
+  origin_id (id de la venta o del movimiento de fiado)
+  op_ref (nulo = «Sin recibo») · ts · employee_id
+```
+
+- **Solo inserciones.** `sales` y los movimientos de fiado **no cambian nunca**; el número vive en esta
+  tabla aparte. No hay `UPDATE` ni `DELETE` sobre `card_op_refs` y `SinBorradosTest` no admite ningún
+  borrado nuevo.
+- **Al cobrar** (o al saldar un fiado con tarjeta manual) se inserta **una fila en la misma transacción**
+  que la venta o el pago: con el número, o con `op_ref` nulo si se tocó «Sin recibo».
+- **Número vigente** de un cobro: el de la **última fila con `op_ref` no nulo**. Si no hay ninguna, es
+  «Sin recibo». «Añadir nº» en el cierre inserta **otra fila** con el número (con `employee_id` y `ts`
+  de quien lo añade).
+- **Un número ya puesto no se cambia:** el caso de uso no inserta una fila con número para un origen que
+  ya tiene uno, dentro de la transacción; si dos intentos coinciden, gana el primero.
+- **Formato:** solo dígitos, de 1 a 20, sin espacios (se quitan al escribir; cualquier otro carácter lo
+  invalida).
+- **Cobros anteriores a la versión 16:** un cobro con tarjeta manual **sin ninguna fila** cuenta como
+  «Sin recibo» en la lista del cierre si es del turno abierto al instalar. Los de turnos cerrados no se
+  tocan.
+- **La lista del cierre no se guarda:** se calcula al momento (número y total de cobros del turno, «Sin
+  recibo» y «Con número»). El X y el Z llevan «Sin nº de operación: N» si N > 0; el Z guardado no cambia.
+- **Registro:** el evento del cobro con tarjeta manual y el del pago de fiado llevan el número o «sin
+  recibo». Evento nuevo `NUMERO_OPERACION_ANADIDO` («Nº de operación añadido»), sobre la venta o
+  el cliente, con el número, en la misma transacción que la fila.
+
 ## Decisiones estructurales
 
 ### 1. `sale_lines` en vez de un JSON

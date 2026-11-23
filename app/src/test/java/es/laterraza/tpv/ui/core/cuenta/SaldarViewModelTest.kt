@@ -138,6 +138,52 @@ class SaldarViewModelTest {
         assertTrue(e.ventas.ventas.isEmpty())
     }
 
+    private fun numeroDelPago() = e.numerosOperacion.guardadas.single { it.origenId == pagos().single().id }.numero
+
+    @Test
+    fun `saldar con tarjeta manual pasa el número escrito al caso de uso`() {
+        runBlocking { e.abrirCaja() }
+        val paco = cliente("Paco", Cents.of(3))
+        vm.abrirPara(paco.id)
+        vm.cambiarMetodo(MetodoPago.TARJETA_MANUAL)
+        assertFalse(vm.estado.value.numeroDecidido)
+        vm.saldarConTarjeta("482913")
+        assertEquals("Justificante P-000001 enviado a la impresora", vm.mensaje.value)
+        assertEquals("482913", numeroDelPago())
+    }
+
+    @Test
+    fun `saldar con tarjeta manual sin recibo pasa null al caso de uso`() {
+        runBlocking { e.abrirCaja() }
+        val paco = cliente("Paco", Cents.of(3))
+        vm.abrirPara(paco.id)
+        vm.cambiarMetodo(MetodoPago.TARJETA_MANUAL)
+        vm.saldarConTarjeta(null)
+        assertFalse(vm.estado.value.abierto)
+        assertNull(numeroDelPago())
+    }
+
+    @Test
+    fun `el número sigue tras el PIN y se olvida si cambia el importe`() {
+        runBlocking {
+            e.abrirCaja()
+            e.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "0")
+        }
+        val paco = cliente("Paco", Cents.of(3))
+        vm.abrirPara(paco.id)
+        vm.cambiarMetodo(MetodoPago.TARJETA_MANUAL)
+        vm.saldarConTarjeta("111")
+        assertTrue(vm.estado.value.pidePin)
+        assertTrue(vm.estado.value.numeroDecidido)
+        // Otro importe es otro cobro en el datáfono: hay que volver a decir el número.
+        vm.cambiarImporte("2")
+        assertFalse(vm.estado.value.numeroDecidido)
+        assertNull(vm.estado.value.numeroOperacion)
+        vm.saldarConTarjeta("222")
+        vm.saldar(pin = "4321")
+        assertEquals("222", numeroDelPago())
+    }
+
     @Test
     fun `el camarero sin permiso de cobrar pone el PIN del encargado`() {
         runBlocking {

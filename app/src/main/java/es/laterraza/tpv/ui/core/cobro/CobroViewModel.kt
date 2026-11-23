@@ -114,6 +114,7 @@ class CobroViewModel(
         descartarPin()
         descartarCajaDeOtraJornada()
         formaPendiente = FormaCobro.EFECTIVO
+        numeroPendiente = null
         cuentaId.value = id
     }
 
@@ -145,11 +146,13 @@ class CobroViewModel(
     }
 
     /**
-     * Cobra con «Tarjeta (manual)»: la pantalla ya ha confirmado que se cobró en el terminal. No usa lo
-     * entregado. Mismas esperas que [cobrar]: la caja cerrada y el PIN del encargado.
+     * Cobra con «Tarjeta (manual)»: la pantalla ya ha pedido el [numeroOperacion] del recibo (null es «Sin
+     * recibo»). No usa lo entregado. Mismas esperas que [cobrar], la caja cerrada y el PIN del encargado, y el
+     * número se guarda para cuando se repite.
      */
-    fun cobrarConTarjeta(pin: String? = null, alCobrar: (ventaId: String) -> Unit) {
+    fun cobrarConTarjeta(numeroOperacion: String? = null, pin: String? = null, alCobrar: (ventaId: String) -> Unit) {
         formaPendiente = FormaCobro.TARJETA_MANUAL
+        numeroPendiente = numeroOperacion
         cobrarYa(alCobrar, puedePedirCaja = true, pin)
     }
 
@@ -174,6 +177,9 @@ class CobroViewModel(
     /** La forma de cobro en curso: la que se repite tras abrir la caja o escribir el PIN. */
     private var formaPendiente = FormaCobro.EFECTIVO
 
+    /** El número de operación del cobro con tarjeta en curso; null es «Sin recibo». */
+    private var numeroPendiente: String? = null
+
     private fun cobrarYa(alCobrar: (ventaId: String) -> Unit, puedePedirCaja: Boolean, pin: String? = null) {
         val v = estado.value
         val c = v.cuenta ?: return
@@ -183,7 +189,7 @@ class CobroViewModel(
             try {
                 val ventaId = when (formaPendiente) {
                     FormaCobro.EFECTIVO -> cobrarEnEfectivo(c.id, c.version, v.entregado ?: Cents.ZERO, pin).venta.id
-                    FormaCobro.TARJETA_MANUAL -> cobrarConTarjetaManual(c.id, c.version, pin).id
+                    FormaCobro.TARJETA_MANUAL -> cobrarConTarjetaManual(c.id, c.version, numeroPendiente, pin).id
                 }
                 descartarPin()
                 alCobrar(ventaId)

@@ -20,6 +20,7 @@ const val AVISO_LIMITE_PANTALLA = "Más de 3.000 €: conviene hacer factura com
 const val AVISO_LIMITE_PAPEL = "Más de 3.000 €: conviene factura completa."
 
 private const val NO_ES_FACTURA = "*** NO ES FACTURA ***"
+private const val PAGADO_CON_TARJETA = "Pagado con tarjeta"
 private val FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 private val GRANDE = Estilo(negrita = true, dobleAlto = true, dobleAncho = true, centrado = true)
 private val CENTRADO = Estilo(centrado = true)
@@ -28,8 +29,18 @@ private val CENTRADO = Estilo(centrado = true)
 fun tituloCuenta(cuenta: Cuenta): String =
     if (cuenta.mesaId != null) "Mesa " + (cuenta.mesaNombre ?: "") else cuenta.nombre ?: "Barra"
 
-/** Factura simplificada; con [copia] lleva «COPIA» arriba (reimpresión). */
-fun maquetaTicket(venta: Venta, emisor: Emisor?, zona: ZoneId, columnas: Int, copia: Boolean = false): Documento {
+/**
+ * Factura simplificada; con [copia] lleva «COPIA» arriba (reimpresión). [numeroOperacion] es el número vigente de un
+ * cobro con tarjeta manual: «Pagado con tarjeta · Op. <n>» (si no cabe en una línea, «Op. <n>» va debajo).
+ */
+fun maquetaTicket(
+    venta: Venta,
+    emisor: Emisor?,
+    zona: ZoneId,
+    columnas: Int,
+    copia: Boolean = false,
+    numeroOperacion: String? = null,
+): Documento {
     val b = mutableListOf<Bloque>()
     if (copia) {
         b += Bloque.Texto("COPIA", GRANDE)
@@ -47,7 +58,18 @@ fun maquetaTicket(venta: Venta, emisor: Emisor?, zona: ZoneId, columnas: Int, co
         val texto = venta.clienteNombre?.trim()?.takeIf { it.isNotEmpty() }?.let { "A cuenta: $it" } ?: "A cuenta"
         partir(texto, columnas).forEach { b += Bloque.Texto(it) }
     } else if (venta.pago.metodo == MetodoPago.TARJETA_MANUAL) {
-        b += Bloque.Texto("Pagado con tarjeta")
+        if (numeroOperacion == null) {
+            b += Bloque.Texto(PAGADO_CON_TARJETA)
+        } else {
+            val operacion = "Op. $numeroOperacion"
+            val junto = "$PAGADO_CON_TARJETA · $operacion"
+            if (junto.length <= columnas) {
+                b += Bloque.Texto(junto)
+            } else {
+                b += Bloque.Texto(PAGADO_CON_TARJETA)
+                partir(operacion, columnas).forEach { b += Bloque.Texto(it) }
+            }
+        }
     } else {
         venta.pago.entregado?.let { b += Bloque.Texto(fila("Entregado", it.format(), columnas)) }
         venta.pago.cambio?.let { b += Bloque.Texto(fila("Cambio", it.format(), columnas)) }

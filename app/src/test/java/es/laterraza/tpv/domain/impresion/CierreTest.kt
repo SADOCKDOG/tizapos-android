@@ -187,6 +187,35 @@ class CierreTest {
     }
 
     @Test
+    fun `los cobros con tarjeta sin número salen debajo de las formas de pago, en el X y en el Z`() {
+        val r = resumen().copy(sinNumeroOperacion = 2)
+        for (c in listOf(cierre(), null)) {
+            val t = lineas(r, c)
+            val formas = t.indexOf("Por forma de pago")
+            assertEquals("Sin nº de operación: 2", t[formas + 1 + r.porPago.size])
+            assertTrue(t.indexOf("Sin nº de operación: 2") < t.indexOf("Por familia"))
+        }
+        listOf(32, 33, 48).forEach { assertCabe(maqueta(r, cierre(), Ejemplos.EMISOR, madrid, it), it) }
+    }
+
+    @Test
+    fun `sin cobros con tarjeta sin número no sale la línea, y un Z de antes se lee con 0`() {
+        assertFalse(lineas(resumen(), cierre()).any { it.contains("Sin nº de operación") })
+        assertFalse(lineas(resumen(), null).any { it.contains("Sin nº de operación") })
+        val json = kotlinx.serialization.json.Json.encodeToString(ResumenCaja.serializer(), resumen())
+        assertFalse(json.contains("sinNumeroOperacion"))
+        val leido = kotlinx.serialization.json.Json.decodeFromString(ResumenCaja.serializer(), json)
+        assertEquals(0, leido.sinNumeroOperacion)
+        assertEquals(lineas(resumen(), cierre(), copia = true), lineas(leido, cierre(), copia = true))
+        // Y el que lo lleva, lo guarda.
+        val con = resumen().copy(sinNumeroOperacion = 3)
+        val vuelta = kotlinx.serialization.json.Json.decodeFromString(
+            ResumenCaja.serializer(), kotlinx.serialization.json.Json.encodeToString(ResumenCaja.serializer(), con),
+        )
+        assertEquals(3, vuelta.sinNumeroOperacion)
+    }
+
+    @Test
     fun `sobran y faltan con su motivo y nota`() {
         val sobran = lineas(resumen(), cierre(Cents.of(232, 50), MotivoDescuadre.ERROR_AL_CONTAR))
         assertTrue(sobran.contains(fila("Sobran", "2,00 €", 48)))

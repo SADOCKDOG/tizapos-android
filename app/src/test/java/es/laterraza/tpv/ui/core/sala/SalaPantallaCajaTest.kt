@@ -88,7 +88,7 @@ class SalaPantallaCajaTest {
             PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra),
             ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos),
         )
-        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno))
+        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion))
         val impresion = AvisosImpresionViewModel(
             e.salud, e.impresoras, e.ajustes, e.catalogo, e.trabajos, e.sinImprimir,
             {}, e.reimprimirFallido, flowOf(e.reloj.ahora()), e.reloj,

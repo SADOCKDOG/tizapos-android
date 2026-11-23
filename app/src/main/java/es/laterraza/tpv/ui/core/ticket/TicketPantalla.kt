@@ -108,7 +108,7 @@ fun TicketPantalla(
             venta == null -> Box(Modifier.padding(relleno).fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("No se encuentra este ticket.")
             }
-            else -> EnPapel(maquetaTicket(venta, v.emisor, zona, COLUMNAS_PANTALLA).lineas(COLUMNAS_PANTALLA), relleno) {
+            else -> EnPapel(maquetaTicket(venta, v.emisor, zona, COLUMNAS_PANTALLA, numeroOperacion = v.numeroOperacion).lineas(COLUMNAS_PANTALLA), relleno) {
                 if (venta.superaLimiteSimplificada) {
                     Text(
                         AVISO_LIMITE_PANTALLA,

@@ -61,6 +61,9 @@ fun maquetaResumen(
     r.iva.forEach { (tipo, base, cuota) -> linea(tresColumnas("$tipo %", base.format(), cuota.format(), columnas)) }
 
     lineasPorGrupo("Por forma de pago", r.porPago, ::seccion, ::par, ::linea)
+    // Los cobros con tarjeta manual que siguen sin número, para cuadrar con el datáfono. Sin ninguno no hay línea, y
+    // así los Z guardados antes se reimprimen igual que entonces.
+    if (r.sinNumeroOperacion > 0) linea("Sin nº de operación: ${r.sinNumeroOperacion}")
     lineasPorGrupo("Por familia", r.porFamilia, ::seccion, ::par, ::linea)
     lineasPorGrupo("Por zona", r.porZona, ::seccion, ::par, ::linea)
     // Los Z guardados antes de la entrega 2 no traen este bloque y se reimprimen igual que entonces; un turno sin

@@ -2,9 +2,11 @@ package es.laterraza.tpv.ui.core.caja
 
 import android.app.Application
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -13,7 +15,13 @@ import androidx.compose.ui.test.performTextInput
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.MovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.Venta
+import java.time.ZoneOffset
 import es.laterraza.tpv.domain.caja.MotivoDescuadre
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.Recuento
@@ -50,7 +58,7 @@ class CierreCajaTest {
 
     private val e = Escenario().also { it.almacenPin.pin = "1234" }
     private val vm by lazy {
-        CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno))
+        CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion))
     }
 
     /** Fondo de 150 € y una entrada de 37,50 €: esperado 187,50 €. */
@@ -61,26 +69,111 @@ class CierreCajaTest {
         e.registrarMovimiento(MotivoMovimiento.CAMBIO, Cents.of(37, 50), null, null)
     }
 
-    private fun pantalla() {
+    private fun pantalla(puedeAnadir: Boolean = true) {
         compose.setContent {
             val paso = vm.pasoCierre.collectAsState().value
             val errorPin = vm.errorPin.collectAsState().value
+            val errorNumero = vm.errorNumero.collectAsState().value
             if (paso != PasoCierre.Ninguno) {
                 CierreCaja(
                     paso = paso,
                     errorPin = errorPin,
                     ocupado = false,
                     alCerrarIgualmente = vm::cerrarIgualmente,
+                    alSeguirAlRecuento = vm::seguirAlRecuento,
+                    errorNumero = errorNumero,
+                    alAnadirNumero = vm::anadirNumero,
+                    alDescartarErrorNumero = vm::descartarErrorNumero,
                     alContar = vm::contar,
                     alCerrarCaja = vm::cerrar,
                     alVolver = vm::volver,
                     alTerminar = vm::terminarCierre,
                     pidePin = false,
+                    zona = ZoneOffset.UTC,
                 )
             }
         }
-        vm.prepararCierre()
+        vm.prepararCierre(puedeAnadir)
         compose.waitForIdle()
+    }
+
+    private suspend fun canas(nombre: String, cantidad: Int) =
+        e.abrirBarra(nombre).let { e.anadir(it.id, it.version, Ejemplos.CANA.id, "fmt-cana", cantidad = cantidad) }.let { e.enviar(it.id, it.version) }
+
+    /** Con la caja de [cajaConEsperado]: 10 cañas con número (15,00 €), 15 sin recibo (22,50 €) y un fiado de 13,00 € con número. */
+    private fun tresCobrosConTarjeta(): Venta = runBlocking {
+        cajaConEsperado()
+        canas("Ana", 10).let { e.cobrarConTarjetaManual(it.id, it.version, "482913") }
+        e.reloj.ts += 1_000
+        val sinRecibo = canas("Luis", 15).let { e.cobrarConTarjetaManual(it.id, it.version, null) }
+        e.reloj.ts += 1_000
+        val lola = e.nuevoCliente("Lola")
+        e.clientes.insertarMovimiento(MovimientoFiado("alta", lola.id, TipoMovimientoFiado.ALTA, Cents.of(20), null, e.reloj.ts, "emp-encargado"))
+        e.saldarCliente(lola.id, Cents.of(13), MetodoPago.TARJETA_MANUAL, null, "555")
+        sinRecibo
+    }
+
+    private fun arriba(texto: String) = compose.onNodeWithText(texto).fetchSemanticsNode().positionInRoot.y
+
+    @Test
+    fun `con cobros con tarjeta enseña el total y los Sin recibo primero antes del recuento`() {
+        val sinRecibo = tresCobrosConTarjeta()
+        pantalla()
+        compose.onNodeWithText("Cobros con tarjeta del turno").assertExists()
+        compose.onNodeWithText("3 cobros · 50,50 €").assertExists()
+        compose.onNodeWithText("Sin recibo (1)").assertExists()
+        compose.onNodeWithText("Con número").assertExists()
+        compose.onNodeWithText("Op. 482913").assertExists()
+        compose.onNodeWithText("Op. 555").assertExists()
+        compose.onNodeWithText("Fiado Lola").assertExists()
+        compose.onAllNodesWithText("Añadir nº").assertCountEquals(1)
+        // El «Sin recibo» va arriba, antes de los que ya tienen número.
+        assertTrue(arriba(sinRecibo.ticket) < arriba("Con número"))
+        assertTrue(arriba("Con número") < arriba("Op. 482913"))
+        // Nada del recuento ni del esperado todavía.
+        compose.onNodeWithText("Cuenta lo que hay en la caja").assertDoesNotExist()
+        compose.onNodeWithText("Esperado", substring = true).assertDoesNotExist()
+
+        compose.onNodeWithText("Seguir al recuento").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cuenta lo que hay en la caja").assertExists()
+        compose.onNodeWithText("Volver").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cobros con tarjeta del turno").assertExists()
+    }
+
+    @Test
+    fun `Añadir nº abre el campo, guarda y la fila pasa a Con número`() {
+        val sinRecibo = tresCobrosConTarjeta()
+        pantalla()
+        compose.onNodeWithText("Añadir nº").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("${sinRecibo.ticket} · 22,50 €").assertExists()
+        compose.onNodeWithText("Guardar").assertIsNotEnabled()
+        compose.onNodeWithText("Nº de operación del recibo").performTextInput("777")
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Nº de operación del recibo").assertDoesNotExist()
+        compose.onNodeWithText("Op. 777").assertExists()
+        compose.onNodeWithText("Añadir nº").assertDoesNotExist()
+        compose.onNodeWithText("Sin recibo", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("3 cobros · 50,50 €").assertExists()
+    }
+
+    @Test
+    fun `sin el permiso de cobrar no sale Añadir nº`() {
+        tresCobrosConTarjeta()
+        pantalla(puedeAnadir = false)
+        compose.onNodeWithText("Sin recibo (1)").assertExists()
+        compose.onNodeWithText("Añadir nº").assertDoesNotExist()
+    }
+
+    @Test
+    fun `sin cobros con tarjeta el cierre va directo al recuento`() {
+        cajaConEsperado()
+        pantalla()
+        compose.onNodeWithText("Cobros con tarjeta del turno").assertDoesNotExist()
+        compose.onNodeWithText("Cuenta lo que hay en la caja").assertExists()
     }
 
     private fun contarTotal(texto: String) {

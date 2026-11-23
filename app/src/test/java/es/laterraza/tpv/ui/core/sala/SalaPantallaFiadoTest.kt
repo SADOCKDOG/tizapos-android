@@ -3,6 +3,7 @@ package es.laterraza.tpv.ui.core.sala
 import es.laterraza.tpv.application.nuevoCliente
 import android.app.Application
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -74,7 +75,7 @@ class SalaPantallaFiadoTest {
             PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra),
             ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos),
         )
-        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno))
+        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion))
         val impresion = AvisosImpresionViewModel(
             e.salud, e.impresoras, e.ajustes, e.catalogo, e.trabajos, e.sinImprimir,
             {}, e.reimprimirFallido, flowOf(e.reloj.ahora()), e.reloj,
@@ -136,11 +137,17 @@ class SalaPantallaFiadoTest {
         compose.onNodeWithText("Tarjeta (manual)").performClick()
         compose.onNodeWithText("Saldar").performClick()
         compose.waitForIdle()
+        // Antes del PIN, el número del recibo; «Cobrar» solo con uno válido.
+        compose.onNodeWithText("Cobrar").assertIsNotEnabled()
+        compose.onNodeWithText("Nº de operación del recibo").performTextInput("48 29 13")
+        compose.onNodeWithText("Cobrar").performClick()
+        compose.waitForIdle()
         assertTrue(pagos().isEmpty())
         compose.onNodeWithText("PIN del encargado").performTextInput("1234")
         compose.onNodeWithText("Saldar con el PIN").performClick()
         compose.waitForIdle()
         assertEquals(MetodoPago.TARJETA_MANUAL, pagos().single().formaPago)
+        assertEquals("482913", e.numerosOperacion.guardadas.single { it.origenId == pagos().single().id }.numero)
     }
 
     @Test
@@ -157,6 +164,8 @@ class SalaPantallaFiadoTest {
         compose.onNodeWithText("Luis").performClick()
         compose.onNodeWithText("Tarjeta (manual)").performClick()
         compose.onNodeWithText("Saldar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Sin recibo").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Importe en caja (€)").performTextInput("100")
         compose.onNodeWithText("Abrir").performClick()

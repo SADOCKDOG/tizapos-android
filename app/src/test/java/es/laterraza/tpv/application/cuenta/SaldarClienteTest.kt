@@ -19,8 +19,11 @@ import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.impresion.DatosJustificante
 import es.laterraza.tpv.domain.impresion.EstadoTrabajo
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.lineas
+import es.laterraza.tpv.domain.impresion.maquetaJustificante
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -173,7 +176,7 @@ class SaldarClienteTest {
         }
         val caso = SaldarCliente(
             e.tx, e.clientes, e.trabajos, e.impresoras, e.ajustes, e.emisores, e.empleados, e.exigirTurno,
-            e.reloj, e.ids, e.quien, e.exigirPermiso, falla,
+            e.reloj, e.ids, e.quien, e.exigirPermiso, falla, e.numerosOperacion,
         )
         val trabajosAntes = e.trabajos.flujo.value
         assertTrue(runCatching { caso(cliente.id, Cents.of(1), MetodoPago.EFECTIVO, Cents.of(1)) }.isFailure)
@@ -297,6 +300,110 @@ class SaldarClienteTest {
     fun `un cliente que no existe se rechaza`() = runTest {
         val e = escenario()
         esperaError<ErrorCuenta.NoEncontrado> { e.saldarCliente("nadie", Cents.of(1), MetodoPago.TARJETA_MANUAL, null) }
+    }
+
+    // --- Número de operación ---
+
+    @Test
+    fun `con tarjeta manual y número guarda la fila del pago y el justificante lo lleva`() = runTest {
+        val e = escenario().also { it.configurarCaja() }
+        val cliente = e.conDeuda()
+        e.saldarCliente(cliente.id, Cents.of(3), MetodoPago.TARJETA_MANUAL, null, numeroOperacion = "482913")
+        val pago = e.pagos().single()
+
+        val fila = e.numerosOperacion.guardadas.single()
+        assertEquals(OrigenCobroTarjeta.FIADO_PAYMENT, fila.origen)
+        assertEquals(pago.id, fila.origenId)
+        assertEquals("482913", fila.numero)
+        assertEquals(pago.ts, fila.ts)
+        assertEquals(Ejemplos.ACTOR.empleadoId, fila.empleadoId)
+        val datos = DatosJustificante.leer(e.trabajosDe(pago.id).single().textoExtra)!!
+        assertEquals("482913", datos.numeroOperacion)
+        val ev = e.auditoria.eventos.single { it.tipo == TipoEvento.PAGO_FIADO }
+        assertEquals("482913", ev.datos["numeroOperacion"])
+        assertNull(ev.datos["sinRecibo"])
+    }
+
+    @Test
+    fun `con tarjeta manual sin recibo guarda una fila sin número`() = runTest {
+        val e = escenario().also { it.configurarCaja() }
+        val cliente = e.conDeuda()
+        e.saldarCliente(cliente.id, Cents.of(3), MetodoPago.TARJETA_MANUAL, null)
+        val pago = e.pagos().single()
+
+        val fila = e.numerosOperacion.guardadas.single()
+        assertEquals(OrigenCobroTarjeta.FIADO_PAYMENT, fila.origen)
+        assertEquals(pago.id, fila.origenId)
+        assertNull(fila.numero)
+        assertNull(DatosJustificante.leer(e.trabajosDe(pago.id).single().textoExtra)!!.numeroOperacion)
+        val ev = e.auditoria.eventos.single { it.tipo == TipoEvento.PAGO_FIADO }
+        assertEquals("true", ev.datos["sinRecibo"])
+        assertNull(ev.datos["numeroOperacion"])
+    }
+
+    @Test
+    fun `en efectivo no guarda fila y con número se rechaza`() = runTest {
+        val e = escenario()
+        val cliente = e.conDeuda()
+        esperaError<ErrorCuenta.TransicionInvalida> {
+            e.saldarCliente(cliente.id, Cents.of(1), MetodoPago.EFECTIVO, Cents.of(1), numeroOperacion = "482913")
+        }
+        assertTrue(e.pagos().isEmpty())
+        e.saldarCliente(cliente.id, Cents.of(1), MetodoPago.EFECTIVO, Cents.of(1))
+        assertTrue(e.numerosOperacion.guardadas.isEmpty())
+        val ev = e.auditoria.eventos.single { it.tipo == TipoEvento.PAGO_FIADO }
+        assertNull(ev.datos["sinRecibo"])
+        assertNull(ev.datos["numeroOperacion"])
+    }
+
+    @Test
+    fun `un número no válido no salda`() = runTest {
+        val e = escenario()
+        val cliente = e.conDeuda()
+        val fallo = esperaError<ErrorCuenta.TransicionInvalida> {
+            e.saldarCliente(cliente.id, Cents.of(1), MetodoPago.TARJETA_MANUAL, null, numeroOperacion = "12-34")
+        }
+        assertEquals("Número de operación no válido", fallo.message)
+        assertTrue(e.pagos().isEmpty())
+        assertTrue(e.numerosOperacion.guardadas.isEmpty())
+    }
+
+    @Test
+    fun `si saldar falla no queda ninguna fila`() = runTest {
+        val e = escenario().also { it.configurarCaja() }
+        val cliente = e.conDeuda()
+        val falla = object : AuditLog by e.auditoria {
+            override suspend fun registrar(evento: EventoAuditoria) = error("Se ha caído la luz")
+        }
+        val caso = SaldarCliente(
+            e.tx, e.clientes, e.trabajos, e.impresoras, e.ajustes, e.emisores, e.empleados, e.exigirTurno,
+            e.reloj, e.ids, e.quien, e.exigirPermiso, falla, e.numerosOperacion,
+        )
+        assertTrue(runCatching { caso(cliente.id, Cents.of(1), MetodoPago.TARJETA_MANUAL, null, "482913") }.isFailure)
+        assertTrue(e.numerosOperacion.guardadas.isEmpty())
+    }
+
+    @Test
+    fun `un número completado después no sale en el justificante reimpreso`() = runTest {
+        val e = escenario().also { it.configurarCaja() }
+        val cliente = e.conDeuda()
+        e.saldarCliente(cliente.id, Cents.of(3), MetodoPago.TARJETA_MANUAL, null)
+        val pago = e.pagos().single()
+        val original = e.trabajosDe(pago.id).single()
+        e.trabajos.actualizar(original.impreso("imp-caja", e.reloj.ahora()))
+
+        e.anadirNumeroOperacion(OrigenCobroTarjeta.FIADO_PAYMENT, pago.id, "482913")
+        e.reimprimirJustificante(cliente.id, 1L)
+
+        val copia = e.trabajosDe(pago.id).last()
+        assertTrue(copia.esCopia)
+        assertEquals(original.textoExtra, copia.textoExtra)
+        val datos = DatosJustificante.leer(copia.textoExtra)!!
+        assertNull(datos.numeroOperacion)
+        val papel = maquetaJustificante(datos, Ejemplos.EMISOR, java.time.ZoneId.of("Europe/Madrid"), 48, copia = true).lineas(48)
+        assertTrue(papel.none { it.contains("Op.") })
+        // El número sí está en la lista del cierre.
+        assertEquals("482913", e.cobrosConTarjeta().cobros.single().numero)
     }
 
     // --- Reimprimir ---

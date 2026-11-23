@@ -379,3 +379,18 @@ val MIGRACION_14_15 = object : Migration(14, 15) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_count_lines_product_id` ON `stock_count_lines` (`product_id`)")
     }
 }
+
+/**
+ * Número de operación de la tarjeta manual (fase 6, entrega 1): la tabla `card_op_refs`, vacía. No borra ni cambia
+ * nada: las ventas y los movimientos del fiado quedan como estaban. El CREATE y el índice son copia del `createSql`
+ * de `schemas/.../16.json`.
+ */
+val MIGRACION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `card_op_refs` (`id` TEXT NOT NULL, `origin` TEXT NOT NULL, `origin_id` TEXT NOT NULL, " +
+                "`op_ref` TEXT, `ts` INTEGER NOT NULL, `employee_id` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_card_op_refs_origin_origin_id` ON `card_op_refs` (`origin`, `origin_id`)")
+    }
+}

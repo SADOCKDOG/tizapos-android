@@ -77,7 +77,7 @@ No genera registro fiscal. Su validez está pendiente del asesor (decisión abie
 1. Se elige la cuenta (mesa o pedido de barra) y se pulsa COBRAR
 2. Se elige cómo: Efectivo, A cuenta o Tarjeta (manual); opcionalmente, dividir la cuenta
 3. Efectivo → importe recibido → cambio
-   Tarjeta (manual) → se cobra antes en el terminal y se confirma «¿Cobrado en el terminal?»
+   Tarjeta (manual) → se cobra antes en el terminal y se escribe el nº de operación del recibo (o «Sin recibo»)
    (la tarjeta integrada, con CardPaymentPort.charge(), llega en la fase 6)
 4. En una sola transacción de Room:
      · se insertan la venta, sus líneas y sus pagos
@@ -150,13 +150,25 @@ con la cuenta aún abierta, es un descuadre que alguien tiene que corregir a man
   y después se apunta en el TPV con **Tarjeta (manual)** (`TARJETA_MANUAL`), en mesas,
   barra y fiado. La «Tarjeta» sin «manual» **no se ofrece en ninguna pantalla** hasta la
   fase 6.
-- **No abre el cajón** y no pide entregado ni cambio. El ticket dice «Pagado con
-  tarjeta».
+- **No abre el cajón** y no pide entregado ni cambio.
+- **Número de operación** (fase 6, entrega 1): al cobrar (y al saldar un fiado) sale el campo
+  **«Nº de operación del recibo»** (solo dígitos, de 1 a 20, sin espacios) con **Sin recibo**,
+  **Cancelar** y **Cobrar**. Ya no sale «¿Cobrado en el terminal de tarjeta?». El PIN del encargado, si
+  hace falta, se pide después. Al saldar, cambiar el importe o la forma de pago olvida el número.
+- El ticket dice «Pagado con tarjeta · Op. 123456» (la copia enseña el número vigente); el justificante
+  de fiado lleva «Op. 123456» congelado al saldar. Se guarda en `card_op_refs`, solo con inserciones, en
+  la misma transacción que el cobro (ver [modelo de datos](modelo-datos.md#tarjeta-manual-números-de-operación-versión-16-de-la-base)).
 - Mismos permisos que cobrar (interruptor «Los camareros pueden cobrar» y PIN del
   encargado si está apagado) y exige la **caja abierta de la jornada**. Queda en el
-  Registro como «Cobro con tarjeta (manual)».
+  Registro como «Cobro con tarjeta (manual)», con el número o «sin recibo».
 - En el X y el Z sale en su **propia línea** de «Por forma de pago», **fuera del
-  esperado** del cajón, y al cerrar se compara con el cierre del terminal.
+  esperado** del cajón, y al cerrar se compara con el cierre del terminal. Si hay cobros sin número,
+  el X y el Z añaden «Sin nº de operación: N».
+- **Cobros con tarjeta del turno:** paso nuevo de «Cerrar caja», después del aviso de cuentas abiertas y
+  antes del recuento, solo si hubo cobros con tarjeta manual. Enseña «N cobros · total» para compararlo
+  con el cierre del terminal, los **«Sin recibo»** primero con **Añadir nº** (solo para quien puede
+  cobrar sin PIN; un número ya puesto no se cambia; queda en el Registro como «Nº de operación
+  añadido») y después los «Con número». **Seguir al recuento** no exige completar nada.
 
 La integración con el datáfono (intento guardado antes de llamar, sin lanzar otro cobro
 mientras haya uno sin resolver, consulta del estado si el resultado es desconocido) es

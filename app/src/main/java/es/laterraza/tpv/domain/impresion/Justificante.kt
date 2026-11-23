@@ -15,6 +15,7 @@ import java.util.Locale
 private val FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 private val GRANDE = Estilo(negrita = true, dobleAlto = true, dobleAncho = true, centrado = true)
 private val TITULO = Estilo(negrita = true)
+private const val FORMA_DE_PAGO = "Forma de pago"
 
 /** Lo que dice el papel arriba: no es una factura ni entra en la serie T. */
 const val TITULO_JUSTIFICANTE = "Justificante de pago (no es factura)"
@@ -28,7 +29,9 @@ private val JSON = Json { ignoreUnknownKeys = true }
  * Lo que lleva un justificante de pago de un fiado (spec §4), fijado al guardar el pago: el nombre del cliente y
  * de quien cobró, y el saldo que quedó, tal como eran entonces. Va en el trabajo de impresión
  * ([TrabajoImpresion.textoExtra]) para que la copia salga igual que el original aunque después cambien las
- * fichas o el libro. [entregado] solo con efectivo.
+ * fichas o el libro. [entregado] solo con efectivo. [numeroOperacion], el del recibo del datáfono si se escribió al
+ * cobrar con tarjeta manual: uno completado después no entra (los datos ya están fijados). Los justificantes
+ * guardados antes no lo traen y se leen con null.
  */
 @Serializable
 data class DatosJustificante(
@@ -41,6 +44,7 @@ data class DatosJustificante(
     @Serializable(with = CentsSerializer::class) val saldoPendiente: Cents,
     val cobradoPor: String,
     val emisorId: String? = null,
+    val numeroOperacion: String? = null,
 ) {
     /** El cambio que se dio, o null si no se pagó en efectivo. */
     val cambio: Cents? get() = entregado?.let { it - importe }
@@ -57,7 +61,8 @@ data class DatosJustificante(
 /**
  * El justificante de pago de un fiado: datos del bar, título, número, fecha, cliente, importe, forma de pago (con
  * efectivo, entregado y cambio), saldo pendiente y quién cobró. Sin IVA: la deuda se facturó al fiar. Con [copia]
- * lleva «COPIA» arriba y por lo demás sale igual.
+ * lleva «COPIA» arriba y por lo demás sale igual. Con número de operación, «Op. <n>» va en la línea de la forma de
+ * pago; si no cabe, justo debajo.
  */
 fun maquetaJustificante(d: DatosJustificante, emisor: Emisor?, zona: ZoneId, columnas: Int, copia: Boolean = false): Documento {
     val b = mutableListOf<Bloque>()
@@ -73,7 +78,19 @@ fun maquetaJustificante(d: DatosJustificante, emisor: Emisor?, zona: ZoneId, col
     b += Bloque.Raya
     par("Cliente", d.cliente)
     par("Importe", d.importe.format())
-    par("Forma de pago", textoDePago(d.forma))
+    val numeroOperacion = d.numeroOperacion
+    if (numeroOperacion == null) {
+        par(FORMA_DE_PAGO, textoDePago(d.forma))
+    } else {
+        val operacion = "Op. $numeroOperacion"
+        val junto = "${textoDePago(d.forma)} · $operacion"
+        if (FORMA_DE_PAGO.length + 1 + junto.length <= columnas) {
+            b += Bloque.Texto(fila(FORMA_DE_PAGO, junto, columnas))
+        } else {
+            par(FORMA_DE_PAGO, textoDePago(d.forma))
+            b += Bloque.Texto(cortar(operacion, columnas).padStart(columnas))
+        }
+    }
     d.entregado?.let { par("Entregado", it.format()) }
     d.cambio?.let { par("Cambio", it.format()) }
     par("Saldo pendiente", d.saldoPendiente.format())

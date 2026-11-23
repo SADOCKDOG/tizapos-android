@@ -45,6 +45,9 @@ data class PermisosOperador(val rol: RolEmpleado?, val ajustes: AjustesPermisos 
     fun ofrece(permiso: Permiso): Boolean = decision(permiso) != Decision.NO
     fun pidePin(permiso: Permiso): Boolean = decision(permiso) == Decision.CON_PIN
 
+    /** Lo puede hacer sin el PIN del encargado (lo que no se pide a mitad de otro paso, como el cierre). */
+    fun sinPin(permiso: Permiso): Boolean = decision(permiso) == Decision.SI
+
     companion object {
         val NADIE = PermisosOperador(null)
         val ENCARGADO = PermisosOperador(RolEmpleado.ENCARGADO)

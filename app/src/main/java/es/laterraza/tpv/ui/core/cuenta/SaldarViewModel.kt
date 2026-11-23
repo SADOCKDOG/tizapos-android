@@ -50,6 +50,12 @@ data class VistaSaldar(
     /** Saldar ha chocado con la caja cerrada: se ofrece abrirla, como al cobrar. */
     val pideCaja: Boolean = false,
     val guardando: Boolean = false,
+    /**
+     * Con «Tarjeta (manual)», ya se ha dicho el número de operación del recibo ([numeroOperacion]; null es «Sin
+     * recibo»). Sin decirlo, «Saldar» pide antes el número. Otro importe u otra forma de pago lo olvidan.
+     */
+    val numeroDecidido: Boolean = false,
+    val numeroOperacion: String? = null,
 ) {
     /** Con efectivo, lo que hay que devolver; null si aún no se puede calcular. */
     val cambio: Cents?
@@ -127,19 +133,36 @@ class SaldarViewModel(
                 error = null,
                 pidePin = false,
                 errorPin = null,
+                numeroDecidido = false,
+                numeroOperacion = null,
             )
         }
     }
 
-    fun cambiarImporte(texto: String) = _estado.update { it.copy(importe = soloImporte(texto), errorImporte = null, error = null) }
+    fun cambiarImporte(texto: String) = _estado.update {
+        it.copy(importe = soloImporte(texto), errorImporte = null, error = null, numeroDecidido = false, numeroOperacion = null)
+    }
 
     fun cambiarEntregado(texto: String) = _estado.update { it.copy(entregado = soloImporte(texto), errorEntregado = null, error = null) }
 
-    fun cambiarMetodo(metodo: MetodoPago) = _estado.update { it.copy(metodo = metodo, errorEntregado = null, error = null) }
+    fun cambiarMetodo(metodo: MetodoPago) = _estado.update {
+        it.copy(metodo = metodo, errorEntregado = null, error = null, numeroDecidido = false, numeroOperacion = null)
+    }
 
     /** El atajo «Todo»: el saldo entero que queda. */
     fun todo() = _estado.update { v ->
-        v.saldo?.pendiente?.let { v.copy(importe = editable(it), errorImporte = null, error = null) } ?: v
+        v.saldo?.pendiente?.let {
+            v.copy(importe = editable(it), errorImporte = null, error = null, numeroDecidido = false, numeroOperacion = null)
+        } ?: v
+    }
+
+    /**
+     * Salda con «Tarjeta (manual)» y el [numero] del recibo (null es «Sin recibo»). El número se queda para
+     * repetir con el PIN del encargado o tras abrir la caja.
+     */
+    fun saldarConTarjeta(numero: String?) {
+        _estado.update { it.copy(numeroDecidido = true, numeroOperacion = numero) }
+        saldar()
     }
 
     fun descartarPin() = _estado.update { it.copy(pidePin = false, errorPin = null) }
@@ -181,7 +204,8 @@ class SaldarViewModel(
         _estado.update { it.copy(guardando = true, error = null) }
         lanzar {
             try {
-                val numero = saldarCaso(cliente.id, importe, v.metodo, entregado, pin)
+                val numeroOperacion = v.numeroOperacion.takeIf { v.metodo == MetodoPago.TARJETA_MANUAL }
+                val numero = saldarCaso(cliente.id, importe, v.metodo, entregado, numeroOperacion, pin)
                 val cambio = entregado?.let { it - importe }?.takeIf { it.isPositive() }
                 _estado.value = VistaSaldar()
                 // Encolado, no impreso: con la impresora caída aún no ha salido (se reimprime desde la ficha).

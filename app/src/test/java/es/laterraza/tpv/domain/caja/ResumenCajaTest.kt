@@ -81,6 +81,15 @@ class ResumenCajaTest {
         assertEquals(2 to Cents(600), r.anulaciones)
     }
 
+    @Test fun `los cobros con tarjeta sin número llegan al resumen, y por defecto son 0`() {
+        val r = resumir(turno, emptyList(), emptyList(), emptyList(), familia, zona, camarero, 9000, 0 to Cents.ZERO, { Cents.ZERO })
+        assertEquals(0, r.sinNumeroOperacion)
+        val con = resumir(
+            turno, emptyList(), emptyList(), emptyList(), familia, zona, camarero, 9000, 0 to Cents.ZERO, { Cents.ZERO }, sinNumeroOperacion = 2,
+        )
+        assertEquals(2, con.sinNumeroOperacion)
+    }
+
     @Test fun `dos tipos de IVA con valores literales, del mayor al menor`() {
         val v = venta(5, "c1", 6000, listOf(linea("a", "cana", 1100, 1, iva = 10), linea("b", "plato", 1210, 1, iva = 21)))
         val r = resumen(listOf(v), emptyList())

@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.ticket
 
 import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.cuenta.NumerosOperacionRepository
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.Reimprimir
 import es.laterraza.tpv.domain.impresion.EstadoImpresion
@@ -9,6 +10,8 @@ import es.laterraza.tpv.domain.impresion.estadoImpresion
 import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
+import es.laterraza.tpv.domain.venta.numeroVigente
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import kotlinx.coroutines.CancellationException
@@ -24,14 +27,20 @@ data class VistaTicket(
     val venta: Venta? = null,
     val emisor: Emisor? = null,
     val cargada: Boolean = false,
+    /** Con «Tarjeta (manual)», el número de operación vigente al abrirlo; null es «Sin recibo» o no aplica. */
+    val numeroOperacion: String? = null,
 )
 
-/** La venta no cambia una vez emitida: se lee una vez, sin observarla, con el emisor de su momento. */
+/**
+ * La venta no cambia una vez emitida: se lee una vez, sin observarla, con el emisor de su momento y, si se cobró
+ * con «Tarjeta (manual)», el número de operación vigente (como la reimpresión).
+ */
 class TicketViewModel(
     private val ventas: SaleRepository,
     private val emisores: EmisorRepository,
     private val trabajos: PrintJobRepository,
     private val reimprimirCaso: Reimprimir,
+    private val numeros: NumerosOperacionRepository,
 ) : VistaModeloBase() {
 
     private val _estado = MutableStateFlow(VistaTicket())
@@ -51,9 +60,11 @@ class TicketViewModel(
         observando?.cancel()
         observando = lanzar { trabajos.observarDe(ventaId).map(::estadoImpresion).collect { _impresion.value = it } }
         lanzar {
-            val (venta, emisor) = try {
+            val (venta, emisor, numero) = try {
                 val v = ventas.venta(ventaId)?.let { conCliente(it) }
-                v to v?.emisorId?.let { emisores.emisor(it) }
+                val numero = v?.takeIf { it.pago.metodo == MetodoPago.TARJETA_MANUAL }
+                    ?.let { numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, it.id)) }
+                Triple(v, v?.emisorId?.let { emisores.emisor(it) }, numero)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -61,7 +72,7 @@ class TicketViewModel(
                 if (_estado.value.ventaId == ventaId) _estado.value = VistaTicket(ventaId, cargada = true)
                 throw e
             }
-            if (_estado.value.ventaId == ventaId) _estado.value = VistaTicket(ventaId, venta, emisor, cargada = true)
+            if (_estado.value.ventaId == ventaId) _estado.value = VistaTicket(ventaId, venta, emisor, cargada = true, numeroOperacion = numero)
         }
     }
 

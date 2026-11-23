@@ -105,7 +105,7 @@ class DescontarAlCobrarTest {
     @Test
     fun `cobrar con tarjeta manual descuenta igual`() = runTest {
         val c = mesa()
-        val venta = e.cobrarConTarjetaManual(c.id, c.version)
+        val venta = e.cobrarConTarjetaManual(c.id, c.version, null)
         assertEquals(MetodoPago.TARJETA_MANUAL, venta.pago.metodo)
         compruebaDescuento(venta)
     }
@@ -163,9 +163,9 @@ class DescontarAlCobrarTest {
         }
         val caso = CobrarConTarjetaManual(
             e.tx, e.cuentas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, falla,
-            e.descontarVenta,
+            e.descontarVenta, e.numerosOperacion,
         )
-        assertTrue(runCatching { caso(c.id, c.version) }.isFailure)
+        assertTrue(runCatching { caso(c.id, c.version, null) }.isFailure)
         assertEquals(emptyList<MovimientoStock>(), e.stock.guardados)
         assertTrue(e.ventas.ventas.isEmpty())
         assertEquals(EstadoCuenta.ABIERTA, e.cuenta(c.id).estado)

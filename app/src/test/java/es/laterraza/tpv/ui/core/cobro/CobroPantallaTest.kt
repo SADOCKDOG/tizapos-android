@@ -1,13 +1,19 @@
 package es.laterraza.tpv.ui.core.cobro
 
 import android.app.Application
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.QuienCambiable
@@ -70,7 +76,7 @@ class CobroPantallaTest {
             c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
             e.enviar(c.id, c.version).id
         }
-        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno))
+        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion))
         compose.setContent {
             CobroPantalla(vm, caja, aCuenta, cuentaId, alVolver = {}, alCobrado = { cobrada = it }, ofreceCerrarCaja = ofreceCerrarCaja, alCerrarCaja = alCerrarCaja)
         }
@@ -92,27 +98,50 @@ class CobroPantallaTest {
         assertEquals(1, e.ventas.ventas.size)
     }
 
+    /** El «Cobrar» del diálogo del número, no el del cobro en efectivo que queda debajo. */
+    private fun cobrarDelDialogo() = compose.onNode(hasText("Cobrar") and hasAnyAncestor(isDialog()))
+
+    private fun numeroDeLaVenta() = e.numerosOperacion.guardadas.single { it.origenId == cobrada }.numero
+
     @Test
-    fun `Tarjeta manual aparece junto a Efectivo y A cuenta, no pide entregado y confirma antes de cobrar`() {
+    fun `Tarjeta manual pide el número del recibo y Cobrar solo se activa con uno válido`() {
         pantalla()
         compose.onNodeWithText("Cobrar").assertExists()
         compose.onNodeWithText("A cuenta").assertExists()
-        compose.onNodeWithText("Tarjeta (manual)").assertExists()
-        // Sin teclear nada de entregado: se puede pulsar y pide confirmar.
+        // Sin teclear nada de entregado: se puede pulsar y pide el número.
         compose.onNodeWithText("Tarjeta (manual)").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("¿Cobrado en el terminal de tarjeta?").assertExists()
-        assertNull(cobrada)
+        compose.onNodeWithText("Tarjeta (manual) · 1,50 €").assertExists()
+        compose.onNodeWithText("Sin recibo").assertExists()
+        compose.onNodeWithText("Cancelar").assertExists()
+        cobrarDelDialogo().assertIsNotEnabled()
+        compose.onNodeWithText("Nº de operación del recibo").performTextInput("48-29")
+        cobrarDelDialogo().assertIsNotEnabled()
+        compose.onNodeWithText("Nº de operación del recibo").performTextClearance()
+        compose.onNodeWithText("Nº de operación del recibo").performTextInput("482913")
+        cobrarDelDialogo().assertIsEnabled()
         assertEquals(0, e.ventas.ventas.size)
-        // El camarero sin permiso: tras confirmar pide el PIN del encargado y con él cobra con tarjeta.
-        compose.onNodeWithText("Sí, cobrado").performClick()
+        // El camarero sin permiso: tras el número pide el PIN del encargado y con él cobra con ese número.
+        cobrarDelDialogo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("PIN del encargado").assertExists()
         compose.onNodeWithText("PIN del encargado").performTextInput("4321")
         compose.onNodeWithText("Cobrar con el PIN").performClick()
         compose.waitForIdle()
         assertTrue(cobrada != null)
         assertEquals(MetodoPago.TARJETA_MANUAL, e.ventas.ventas.values.single().pago.metodo)
+        assertEquals("482913", numeroDeLaVenta())
+    }
+
+    @Test
+    fun `Sin recibo cobra con tarjeta sin número`() {
+        runBlocking { e.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "1") }
+        pantalla()
+        compose.onNodeWithText("Tarjeta (manual)").performClick()
+        compose.onNodeWithText("Sin recibo").performClick()
+        compose.waitForIdle()
+        assertTrue(cobrada != null)
+        assertEquals(MetodoPago.TARJETA_MANUAL, e.ventas.ventas.values.single().pago.metodo)
+        assertNull(numeroDeLaVenta())
     }
 
     @Test
@@ -138,14 +167,16 @@ class CobroPantallaTest {
     }
 
     @Test
-    fun `decir que no al terminal no cobra`() {
+    fun `Cancelar en el número no cobra y la cuenta sigue abierta`() {
         pantalla()
         compose.onNodeWithText("Tarjeta (manual)").performClick()
+        compose.onNodeWithText("Nº de operación del recibo").performTextInput("482913")
+        compose.onNodeWithText("Cancelar").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("No").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("¿Cobrado en el terminal de tarjeta?").assertDoesNotExist()
+        compose.onNodeWithText("Nº de operación del recibo").assertDoesNotExist()
         assertEquals(0, e.ventas.ventas.size)
+        assertNull(cobrada)
+        assertEquals(EstadoCuenta.ABIERTA, runBlocking { e.cuenta(vm.estado.value.cuentaId!!) }.estado)
     }
 
     /** La caja abierta pasa a ser de ayer; el camarero puede cobrar sin PIN, así que lo que falla es la caja. */
@@ -181,7 +212,7 @@ class CobroPantallaTest {
         var aCerrar = 0
         pantalla(ofreceCerrarCaja = true, alCerrarCaja = { aCerrar++ })
         compose.onNodeWithText("Tarjeta (manual)").performClick()
-        compose.onNodeWithText("Sí, cobrado").performClick()
+        compose.onNodeWithText("Sin recibo").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Caja sin cerrar").assertExists()
         compose.onNodeWithText("Ciérrala en Caja › Cerrar caja.").assertExists()

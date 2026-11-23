@@ -117,11 +117,25 @@ class TicketTest {
     @Test
     fun `un cobro con tarjeta manual dice Pagado con tarjeta y no lleva entregado ni cambio`() = runTest {
         val c = cuentaEnviada()
-        val venta = e.cobrarConTarjetaManual(c.id, c.version)
+        val venta = e.cobrarConTarjetaManual(c.id, c.version, null)
         val t = maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48).lineas(48)
         assertTrue(t.any { it.trim() == "Pagado con tarjeta" })
         assertFalse(t.any { it.contains("Entregado") || it.contains("Cambio") })
+        assertFalse(t.any { it.contains("Op.") })
         assertCabe(t)
+    }
+
+    @Test
+    fun `un cobro con tarjeta manual y número lleva el número de operación`() = runTest {
+        val c = cuentaEnviada()
+        val venta = e.cobrarConTarjetaManual(c.id, c.version, "482913")
+        val t = maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48, numeroOperacion = "482913").lineas(48)
+        assertTrue(t.any { it.trim() == "Pagado con tarjeta · Op. 482913" })
+        assertCabe(t)
+        // En papel estrecho, con el número más largo, se parte sin pasarse del ancho.
+        val estrecho = maquetaTicket(venta, Ejemplos.EMISOR, madrid, 32, numeroOperacion = "1".repeat(20)).lineas(32)
+        assertTrue(estrecho.all { it.length <= 32 })
+        assertTrue(estrecho.any { it.contains("Op. " + "1".repeat(20)) })
     }
 
     @Test

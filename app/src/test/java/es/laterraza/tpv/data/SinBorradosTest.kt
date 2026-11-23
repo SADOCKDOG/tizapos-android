@@ -46,6 +46,14 @@ class SinBorradosTest {
         assertTrue("REPLACE en: $culpables", culpables.isEmpty())
     }
 
+    @Test
+    fun `los números de operación solo admiten inserciones`() {
+        val texto = File(carpeta, "NumeroOperacionEntities.kt").readText()
+        assertTrue("Debe tener su INSERT", "@Insert" in texto)
+        val vetado = Regex("""@Delete\b|@Update\b|OnConflictStrategy\.(REPLACE|IGNORE)|@Query\(\s*"\s*(DELETE|UPDATE|INSERT|REPLACE)\b""", RegexOption.IGNORE_CASE)
+        assertEquals(emptyList<String>(), vetado.findAll(texto).map { it.value }.toList())
+    }
+
     /** Lo vetado que queda en un fichero tras quitar el único `DELETE FROM recipe_lines` permitido. */
     private fun infraccionesEscandallo(texto: String): List<String> {
         val permitido = Regex("""@Query\(\s*"\s*DELETE\s+FROM\s+recipe_lines\s+WHERE\s+format_id\s*=\s*:formatId\s*"\s*\)""", RegexOption.IGNORE_CASE)

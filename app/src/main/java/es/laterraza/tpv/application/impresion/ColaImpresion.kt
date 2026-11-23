@@ -12,6 +12,7 @@ import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.caja.calcularResumen
 import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
+import es.laterraza.tpv.application.cuenta.NumerosOperacionRepository
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.personal.EmpleadosRepository
 import es.laterraza.tpv.application.personal.JornadaDeNegocio
@@ -45,6 +46,8 @@ import es.laterraza.tpv.domain.impresion.ruta
 import es.laterraza.tpv.domain.impresion.tituloCuenta
 import es.laterraza.tpv.domain.sala.Puesto
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
+import es.laterraza.tpv.domain.venta.numeroVigente
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -121,6 +124,7 @@ class ColaImpresion @Inject constructor(
     private val emisores: EmisorRepository,
     private val empleados: EmpleadosRepository,
     private val clientes: CuentasClienteRepository,
+    private val numeros: NumerosOperacionRepository,
     private val codificador: CodificadorImpresion,
     private val puerto: PrinterPort,
     private val salud: SaludImpresoras,
@@ -404,7 +408,13 @@ class ColaImpresion @Inject constructor(
                 // El nombre del cliente «a cuenta» no está en la venta: va en el trabajo, tal como era al cobrar.
                 val v = if (leida.pago.metodo == MetodoPago.A_CUENTA) leida.copy(clienteNombre = t.textoExtra) else leida
                 val emisor = v.emisorId?.let { emisores.emisor(it) }
-                maquetar(t) { maquetaTicket(v, emisor, zona, columnas, copia = t.esCopia) }
+                // Con tarjeta manual, el número de operación vigente al imprimir: la copia lleva uno completado después.
+                val numeroOperacion = if (v.pago.metodo == MetodoPago.TARJETA_MANUAL) {
+                    numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
+                } else {
+                    null
+                }
+                maquetar(t) { maquetaTicket(v, emisor, zona, columnas, copia = t.esCopia, numeroOperacion = numeroOperacion) }
             }
             TipoTrabajo.PRECUENTA -> {
                 val c = cuentas.cuenta(t.origenId) ?: return noEncontrado(t, "No se encuentra la cuenta")
@@ -419,7 +429,7 @@ class ColaImpresion @Inject constructor(
                 // base sube a `aguantando` y el trabajo se reintenta; cualquier otro error lo deja fallido, para que un
                 // error que se repite no bloquee la impresora.
                 val resumen = try {
-                    calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria, clientes)
+                    calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria, clientes, numeros)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

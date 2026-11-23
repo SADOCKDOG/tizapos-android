@@ -20,7 +20,7 @@ reordenaron en consecuencia.
 | **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | ✅ **Hecha** ([5 entregas](#estado-de-la-fase-3)) |
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cuatro entregas fusionadas (PR #28, #29, #30 y #31) y la última, instalada en la tablet real el 2026-11-21 ([estado](#estado-de-la-fase-5)) |
-| **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | En parte bloqueada |
+| **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: la entrega 1 ([estado](#estado-de-la-fase-6)); Comercia, bloqueada |
 | **7. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | Bloqueada |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
@@ -245,6 +245,34 @@ La fase **está hecha** (las cuatro entregas).
       quien puede marcar agotados. El sistema **propone y una persona confirma**: nunca marca solo.
 
 **Qué hay instalado.** La tablet real tiene la **fase 5 completa** (esquema 15).
+
+## Estado de la fase 6
+
+Pago con tarjeta. El cobro integrado con el datáfono de Comercia está bloqueado: Comercia dijo que el APOS
+A8 Pro no admite integraciones y la consulta a su departamento de partners se reenvió el 2026-11-21. Decisión
+del usuario: **primero lo que sirve ya en el bar, después el cobro integrado contra el sandbox de SumUp**, y
+Comercia cuando conteste. Se hace en **tres entregas**:
+
+1. **Número de operación en «Tarjeta (manual)»** y lista para cuadrar con el cierre del datáfono (base
+   `version = 16`).
+2. **Cobro integrado**: `CardPaymentPort` ([ADR 0003](adr/0003-cobro-con-tarjeta.md)), intentos con la regla
+   contra cobrar dos veces, pantalla que espera al datáfono, recuperación al arrancar, adaptadores falso y
+   sandbox de SumUp.
+3. **Adaptador de Comercia**, cuando Comercia diga con qué terminal y cómo.
+
+- [ ] **Entrega 1, número de operación** (base `version = 16`; en curso, rama `feat/tarjeta-numero-operacion`).
+      Plan: [2026-11-21-fase6-tarjeta-1-numero-operacion](superpowers/plans/2026-11-21-fase6-tarjeta-1-numero-operacion.md).
+      Especificación: [2026-11-21-fase6-tarjeta-1-numero-operacion-design](superpowers/specs/2026-11-21-fase6-tarjeta-1-numero-operacion-design.md).
+      Al cobrar o saldar un fiado con «Tarjeta (manual)» se pide el número de operación del recibo (o «Sin
+      recibo»), que se guarda en una tabla aparte solo de inserciones (`card_op_refs`). El ticket lleva «Op.
+      <n>». «Cerrar caja» tiene un paso nuevo, «Cobros con tarjeta del turno», con el número y el total de
+      cobros para compararlos con el cierre del datáfono y los «Sin recibo» para completar; el X y el Z
+      llevan «Sin nº de operación: N».
+- [ ] **Entrega 2, cobro integrado** (pendiente).
+- [ ] **Entrega 3, adaptador de Comercia** (bloqueada: a la espera de Comercia).
+
+**Qué hay instalado.** La tablet real sigue en la **fase 5 completa** (esquema 15); la entrega 1 aún no
+está instalada.
 
 ## Impacto de la gestión de la carta en las fases siguientes
 

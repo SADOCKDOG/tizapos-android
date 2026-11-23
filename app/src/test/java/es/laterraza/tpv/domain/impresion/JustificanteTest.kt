@@ -96,5 +96,34 @@ class JustificanteTest {
         assertEquals(tarjeta, DatosJustificante.leer(tarjeta.comoTexto()))
         assertNull(DatosJustificante.leer("no es JSON"))
         assertNull(DatosJustificante.leer(null))
+        val conNumero = tarjeta.copy(numeroOperacion = "482913")
+        assertEquals(conNumero, DatosJustificante.leer(conNumero.comoTexto()))
+    }
+
+    @Test
+    fun `con número de operación lo lleva en la línea de la forma de pago`() {
+        val t = lineas(tarjeta.copy(numeroOperacion = "482913"))
+        assertTrue(t.contains(fila("Forma de pago", "Tarjeta (manual) · Op. 482913", 48)))
+        assertFalse(lineas(tarjeta).any { it.contains("Op.") })
+    }
+
+    @Test
+    fun `con un número largo en papel estrecho el número va debajo sin pasarse del ancho`() {
+        val numero = "1".repeat(20)
+        for (columnas in listOf(32, 48)) {
+            val t = lineas(tarjeta.copy(numeroOperacion = numero), columnas = columnas)
+            t.forEach { assertTrue("«$it» pasa de $columnas columnas", it.length <= columnas) }
+            assertTrue(t.contains(fila("Forma de pago", "Tarjeta (manual)", columnas)))
+            assertTrue(t.any { it.trim() == "Op. $numero" })
+        }
+    }
+
+    @Test
+    fun `los datos guardados antes del número se leen sin él`() {
+        val antiguo = """{"numero":2,"ts":${Ejemplos.T0},"cliente":"Paco","importe":2000,"forma":"TARJETA_MANUAL",""" +
+            """"entregado":null,"saldoPendiente":0,"cobradoPor":"Encargado","emisorId":null}"""
+        val d = DatosJustificante.leer(antiguo)!!
+        assertEquals(tarjeta, d)
+        assertNull(d.numeroOperacion)
     }
 }
