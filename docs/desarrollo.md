@@ -37,16 +37,30 @@ Para probar el cobro con tarjeta (fase 6), las claves de desarrollo van **tambi�
 en `local.properties`**, que está ignorado por git:
 
 ```properties
-sumup.apiKey=...           # clave de la cuenta sandbox de SumUp
-sumup.merchantCode=...
+sumup.apiKey=<clave-secreta-del-sandbox>   # sup_sk_..., del comercio sandbox
+sumup.merchantCode=<codigo-del-comercio-sandbox>
+sumup.readerId=<id-del-lector-virtual-solo>
 comercia.apiKey=...        # cuando Comercia la entregue
 ```
 
 > ⚠️ **Nunca** en `build.gradle.kts`, en el código ni en un fichero versionado.
-> Este repositorio es público. Sin estas claves la app usa `FakeCardPayment` y
-> todo lo demás funciona igual. En el Core de producción las claves se
-> introducen en Gestión y se guardan cifradas con el Android Keystore. Ver
-> [ADR 0003](adr/0003-cobro-con-tarjeta.md).
+> Este repositorio es público. Los valores de arriba son marcadores: cada uno pone los
+> suyos, solo en su `local.properties`. En el Core de producción las claves se
+> introducirán en Gestión y se guardarán cifradas con el Android Keystore (entrega 3,
+> con Comercia). Ver [ADR 0003](adr/0003-cobro-con-tarjeta.md).
+
+Las tres `sumup.*` (entrega 2 de la fase 6) las lee Gradle y las pasa a `BuildConfig` **solo en la
+variante debug** (`SUMUP_API_KEY`, `SUMUP_MERCHANT_CODE`, `SUMUP_READER_ID`):
+
+- **Solo la app de pruebas** (`es.laterraza.tpv.debug`) las usa. La **release no lleva
+  adaptador de SumUp ni esos campos** (una prueba lo comprueba), así que la caja real no ofrece
+  «Tarjeta» y su pantalla de cobro no cambia.
+- Con las **tres** puestas, la app de pruebas enseña **«Tarjeta»** en el cobro. Si falta alguna
+  (o el fichero no las tiene), no hay datáfono y todo lo demás funciona igual.
+- Hay que **volver a compilar** la app de pruebas tras cambiarlas: van dentro del APK de
+  pruebas, que solo debe ir a la tablet de pruebas.
+- Para que el lector esté **ONLINE**, el **Virtual Solo** debe estar **abierto en una pestaña del
+  navegador** (ver abajo); si no, el cobro no llega al lector.
 
 La documentación interna del bar (albaranes, números de serie y de comercio,
 borradores de correo) vive en `PRIVATE/`, también ignorada por git.
@@ -72,7 +86,10 @@ python tools/sumup_sandbox.py estado <client_transaction_id>
 python tools/sumup_sandbox.py cancelar <reader_id>
 ```
 
-Tras `cobrar`, el lector virtual muestra el importe y se aprueba con **Pay**.
+Tras `cobrar`, el lector virtual muestra el importe y se aprueba con **Pay**. Con la app de pruebas
+y las tres claves puestas, se hace lo mismo desde la pantalla de cobro con **Tarjeta** (ver el
+[runbook](runbook.md#cobrar-con-tarjeta-integrada-solo-en-la-app-de-pruebas)); el `readerId` es el
+del lector que lista el primer comando.
 
 | Situación | Qué pasa |
 |---|---|
@@ -82,8 +99,9 @@ Tras `cobrar`, el lector virtual muestra el importe y se aprueba con **Pay**.
 
 > La Cloud API **no** permite consultar un checkout por su id (404). El
 > resultado es la transacción que crea, y se busca por el
-> `client_transaction_id` que devuelve `cobrar`. El adaptador hará lo mismo en
-> `queryStatus`.
+> `client_transaction_id` que devuelve `cobrar`. El adaptador hace lo mismo en
+> `queryStatus`. Tampoco admite una referencia propia ni una clave de idempotencia al crear el
+> checkout, así que si se pierde la respuesta solo queda «Resolver a mano».
 
 ```bash
 ./gradlew :app:testDebugUnitTest    # dominio, casos de uso, Room, interfaz y aceptación
@@ -107,7 +125,7 @@ Casi todo:
 | ViewModels del Core y maqueta del ticket | |
 | Recorrido completo de la fase 1 (`AceptacionFase1Test`, en `testDebug`) | |
 | API local Core ↔ comandera, con el servidor en un puerto local | Cámara (opcional) |
-| Cobro con tarjeta contra `FakeCardPayment` | |
+| Cobro con tarjeta contra `FakeCardPayment` y el adaptador de SumUp con un servidor HTTP falso | |
 
 Las pruebas de `data/db` usan una base Room en memoria sobre Robolectric, sin
 SQLCipher, así que los DAOs y los repositorios se verifican sin dispositivo. La
