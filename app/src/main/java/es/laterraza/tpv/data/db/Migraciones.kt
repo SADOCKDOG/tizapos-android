@@ -394,3 +394,21 @@ val MIGRACION_15_16 = object : Migration(15, 16) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_card_op_refs_origin_origin_id` ON `card_op_refs` (`origin`, `origin_id`)")
     }
 }
+
+/**
+ * Cobro con tarjeta integrado (fase 6, entrega 2): la tabla `card_payment_attempts`, vacía. No borra ni cambia nada.
+ * El CREATE y los índices son copia del `createSql` de `schemas/.../17.json`.
+ */
+val MIGRACION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `card_payment_attempts` (`id` TEXT NOT NULL, `order_id` TEXT NOT NULL, " +
+                "`order_version` INTEGER NOT NULL, `amount_cents` INTEGER NOT NULL, `provider` TEXT NOT NULL, " +
+                "`client_ref` TEXT NOT NULL, `provider_ref` TEXT, `status` TEXT NOT NULL, `transaction_code` TEXT, " +
+                "`decline_reason` TEXT, `resolution` TEXT, `sale_id` TEXT, `created_ts` INTEGER NOT NULL, " +
+                "`updated_ts` INTEGER NOT NULL, `employee_id` TEXT NOT NULL, `resolved_by` TEXT, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_card_payment_attempts_order_id_status` ON `card_payment_attempts` (`order_id`, `status`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_card_payment_attempts_client_ref` ON `card_payment_attempts` (`client_ref`)")
+    }
+}
