@@ -26,7 +26,7 @@ class ExigirPermisoTest {
     private val encargado = Ejemplos.ACTOR
     private val camarero = Ejemplos.CAMARERO_TABLET
 
-    private val conPin = listOf(Permiso.ANULAR_ENVIADO, Permiso.INVITAR, Permiso.ANULAR_CUENTA, Permiso.SALIDA_CAJA)
+    private val conPin = listOf(Permiso.ANULAR_ENVIADO, Permiso.INVITAR, Permiso.ANULAR_CUENTA, Permiso.SALIDA_CAJA, Permiso.RESOLVER_COBRO_TARJETA)
     private val prohibidos = listOf(
         Permiso.INFORME_X, Permiso.CERRAR_CAJA, Permiso.REIMPRIMIR_Z, Permiso.ENTRAR_GESTION, Permiso.VENTAS_POR_CAMARERO,
     )

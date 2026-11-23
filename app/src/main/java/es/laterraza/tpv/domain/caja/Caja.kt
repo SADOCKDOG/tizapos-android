@@ -158,6 +158,10 @@ sealed class ErrorCaja(mensaje: String) : Exception(mensaje) {
     class NotaNecesaria : ErrorCaja("Escribe una nota")
 
     class ImporteNoValido : ErrorCaja("Escribe un importe mayor que cero")
+
+    /** El cierre espera: [mesa] tiene un cobro con tarjeta del que no se sabe si se cobró. */
+    class CobroTarjetaSinResolver(val mesa: String) :
+        ErrorCaja("Hay un cobro con tarjeta sin resolver en la mesa $mesa")
 }
 
 fun numeroZ(n: Int): String = String.format(Locale.ROOT, "Z-%04d", n)

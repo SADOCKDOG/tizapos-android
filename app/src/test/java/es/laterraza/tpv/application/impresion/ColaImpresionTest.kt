@@ -780,7 +780,7 @@ class ColaImpresionTest {
         runCurrent()
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
         assertEquals(caja.id, trabajos.trabajo("pj-1").impresoEnId)
-        val resumen = calcularResumen(turno, Ejemplos.T0, e.turnos, e.ventas, e.cuentas, catalogo, e.auditoria, e.clientes, e.numerosOperacion)
+        val resumen = calcularResumen(turno, Ejemplos.T0, e.turnos, e.ventas, e.cuentas, catalogo, e.auditoria, e.clientes, e.numerosOperacion, e.intentos)
         assertEquals(1, resumen.numeroTickets)
         val doc = codificador.documentos.last()
         assertEquals(maquetaResumen(resumen, null, Ejemplos.EMISOR, madrid, 48, false, nombres()), doc)

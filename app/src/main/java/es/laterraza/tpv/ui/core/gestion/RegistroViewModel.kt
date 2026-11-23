@@ -121,6 +121,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.COBRO_TARJETA_MANUAL -> "Cobro con tarjeta (manual)"
     TipoEvento.COBRO_TARJETA -> "Cobro con tarjeta"
     TipoEvento.COBRO_TARJETA_SIN_VENTA -> "Cobro con tarjeta sin venta"
+    TipoEvento.COBRO_TARJETA_RESUELTO -> "Cobro con tarjeta resuelto a mano"
     TipoEvento.PAGO_FIADO -> "Pago del fiado"
     TipoEvento.NUMERO_OPERACION_ANADIDO -> "Nº de operación añadido"
     TipoEvento.JUSTIFICANTE_REIMPRESO -> "Justificante reimpreso"

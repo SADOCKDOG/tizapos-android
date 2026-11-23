@@ -16,11 +16,16 @@ import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.application.tarjeta.FakeCardPayment
+import es.laterraza.tpv.domain.tarjeta.EstadoIntento
+import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
+import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.numeroVigente
 import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -79,6 +84,43 @@ class CobrosConTarjetaTest {
                 CobroConTarjeta(OrigenCobroTarjeta.SALE, sinNumero.id, sinNumero.ts, sinNumero.ticket, Cents.of(3), null),
                 CobroConTarjeta(OrigenCobroTarjeta.FIADO_PAYMENT, pago.id, pago.ts, "Fiado Lola", Cents.of(2), null),
                 CobroConTarjeta(OrigenCobroTarjeta.SALE, conNumero.id, conNumero.ts, conNumero.ticket, Cents.of(1, 50), "482913"),
+            ),
+            r.cobros,
+        )
+    }
+
+    @Test
+    fun `las ventas de tarjeta integrada entran, la automática con su código y la resuelta a mano con su número`() = runTest {
+        val manual = cuentaEnviada().let { e.cobrarConTarjetaManual(it.id, it.version, "482913") }
+        e.reloj.ts += 1_000
+        val fake = FakeCardPayment()
+        fake.cobrarAprobado(codigo = "TX-AUTO")
+        val c1 = cuentaEnviada(2)
+        e.cobrosTarjeta(fake, backgroundScope).also { it.empezar(c1.id, c1.version) }
+        runCurrent()
+        val auto = e.ventas.ventas.values.single { it.pago.metodo == MetodoPago.TARJETA }
+        e.reloj.ts += 1_000
+        val c2 = cuentaEnviada(3)
+        val cortado = IntentoCobroTarjeta(
+            id = "int-cortado", cuentaId = c2.id, versionCuenta = c2.version, importe = c2.total(), proveedor = ProveedorTarjeta.FAKE,
+            referenciaCliente = "ref-cortado", referenciaProveedor = null, estado = EstadoIntento.UNKNOWN, codigoTransaccion = null,
+            motivoDenegacion = null, resolucion = null, ventaId = null, creadoTs = e.reloj.ts, actualizadoTs = e.reloj.ts,
+            empleadoId = Ejemplos.ACTOR.empleadoId, resueltoPor = null,
+        )
+        e.intentos.insertar(cortado)
+        e.resolverCobroTarjeta(cortado.id, cobrado = true, numeroOperacion = null)
+        val aMano = e.ventas.ventas.values.single { it.pago.metodo == MetodoPago.TARJETA && it.id != auto.id }
+
+        val r = e.cobrosConTarjeta()
+
+        assertEquals(3, r.numero)
+        assertEquals(Cents.of(1, 50) + Cents.of(3) + Cents.of(4, 50), r.total)
+        assertEquals(1, r.sinNumero)
+        assertEquals(
+            listOf(
+                CobroConTarjeta(OrigenCobroTarjeta.SALE, aMano.id, aMano.ts, aMano.ticket, Cents.of(4, 50), null),
+                CobroConTarjeta(OrigenCobroTarjeta.SALE, manual.id, manual.ts, manual.ticket, Cents.of(1, 50), "482913"),
+                CobroConTarjeta(OrigenCobroTarjeta.SALE, auto.id, auto.ts, auto.ticket, Cents.of(3), "TX-AUTO"),
             ),
             r.cobros,
         )

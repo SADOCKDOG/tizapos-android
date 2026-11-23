@@ -6,6 +6,9 @@ enum class Permiso {
     COBRAR, ABRIR_CAJA, ENTRADA_CAJA, SALIDA_CAJA, CAJON_SIN_COBRO,
     INFORME_X, CERRAR_CAJA, REIMPRIMIR_Z, VER_TICKETS, REIMPRIMIR_TICKET,
     ENTRAR_GESTION, VENTAS_POR_CAMARERO,
+
+    /** Dar por cobrado o no un cobro con tarjeta integrado que el datáfono no resolvió (fase 6). */
+    RESOLVER_COBRO_TARJETA,
 }
 
 /** SI: se hace sin más. CON_PIN: pide el PIN del encargado en ese momento. NO: no se le ofrece. */
@@ -52,6 +55,7 @@ fun decidir(rol: RolEmpleado, permiso: Permiso, a: AjustesPermisos): Decision = 
         Permiso.INVITAR,
         Permiso.ANULAR_CUENTA,
         Permiso.SALIDA_CAJA,
+        Permiso.RESOLVER_COBRO_TARJETA,
         -> Decision.CON_PIN
         Permiso.INFORME_X,
         Permiso.CERRAR_CAJA,

@@ -11,11 +11,13 @@ import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
+import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
 import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.Permiso
+import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.ReferenciaOperacion
@@ -73,27 +75,37 @@ data class CobrosDelTurno(val cobros: List<CobroConTarjeta>) {
 }
 
 /**
- * Las ventas y los pagos de fiado con [MetodoPago.TARJETA_MANUAL] de un turno, cada uno con su número vigente. Un
- * cobro sin ninguna fila (anterior a la versión 16) cuenta como «Sin recibo».
+ * Las ventas con [MetodoPago.TARJETA_MANUAL] o [MetodoPago.TARJETA] (integrada) y los pagos de fiado con tarjeta manual
+ * de un turno, cada uno con su número. El de una venta integrada cobrada por el datáfono es el código de su operación;
+ * el de una resuelta a mano, su número vigente en `card_op_refs`. Un cobro sin ninguna fila (anterior a la versión 16)
+ * cuenta como «Sin recibo».
  */
 class CobrosConTarjeta @Inject constructor(
     private val turnos: TurnosRepository,
     private val ventas: SaleRepository,
     private val clientes: CuentasClienteRepository,
     private val numeros: NumerosOperacionRepository,
+    private val intentos: IntentosCobroRepository,
 ) {
     /** Los del turno abierto (aunque sea de otra jornada: el cierre lo usa para desbloquear); sin turno, [ErrorCaja.CajaCerrada]. */
     suspend operator fun invoke(): CobrosDelTurno = deTurno((turnos.abierto() ?: throw ErrorCaja.CajaCerrada()).id)
 
     /** Los «Sin recibo» primero; después, todos por hora. */
     suspend fun deTurno(turnoId: String): CobrosDelTurno {
-        val delTurno = ventas.ventasDelTurno(turnoId).filter { it.pago.metodo == MetodoPago.TARJETA_MANUAL }
+        val delTurno = ventas.ventasDelTurno(turnoId).filter {
+            it.pago.metodo == MetodoPago.TARJETA_MANUAL || it.pago.metodo == MetodoPago.TARJETA
+        }
         val pagos = clientes.pagosDelTurno(turnoId).filter { it.formaPago == MetodoPago.TARJETA_MANUAL }
         val deVentas = numeros.deVarios(OrigenCobroTarjeta.SALE, delTurno.map { it.id })
         val dePagos = numeros.deVarios(OrigenCobroTarjeta.FIADO_PAYMENT, pagos.map { it.id })
+        val integrados = intentos.deVentas(delTurno.filter { it.pago.metodo == MetodoPago.TARJETA }.map { it.id })
         val nombres = pagos.map { it.clienteId }.distinct().associateWith { clientes.cliente(it)?.nombre ?: it }
         val cobros = delTurno.map { v ->
-            CobroConTarjeta(OrigenCobroTarjeta.SALE, v.id, v.ts, v.ticket, v.total, numeroVigente(deVentas[v.id].orEmpty()))
+            val intento = integrados[v.id]
+            // Del datáfono: su código. A mano (o sin intento): el número vigente que escribió el encargado.
+            val numero = if (intento?.resolucion == ResolucionIntento.AUTO) intento.codigoTransaccion
+            else numeroVigente(deVentas[v.id].orEmpty())
+            CobroConTarjeta(OrigenCobroTarjeta.SALE, v.id, v.ts, v.ticket, v.total, numero)
         } + pagos.map { p ->
             CobroConTarjeta(
                 OrigenCobroTarjeta.FIADO_PAYMENT, p.id, p.ts, "Fiado ${nombres[p.clienteId]}", p.importe,

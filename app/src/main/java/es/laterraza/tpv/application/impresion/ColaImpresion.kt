@@ -434,7 +434,7 @@ class ColaImpresion @Inject constructor(
                 // base sube a `aguantando` y el trabajo se reintenta; cualquier otro error lo deja fallido, para que un
                 // error que se repite no bloquee la impresora.
                 val resumen = try {
-                    calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria, clientes, numeros)
+                    calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria, clientes, numeros, intentos)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

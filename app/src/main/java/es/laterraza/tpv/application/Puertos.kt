@@ -243,6 +243,12 @@ object TipoEvento {
      * hay venta y hay que devolverlo en el datáfono. Sobre la cuenta; lleva el `intentoId`, el importe y el motivo.
      */
     const val COBRO_TARJETA_SIN_VENTA = "COBRO_TARJETA_SIN_VENTA"
+
+    /**
+     * Un intento de cobro con tarjeta que el datáfono no resolvió, resuelto a mano. Sobre la cuenta; lleva el
+     * `intentoId`, el importe y el `resultado` («cobrado» / «no cobrado»), y `autorizadoPor` si hizo falta el PIN.
+     */
+    const val COBRO_TARJETA_RESUELTO = "COBRO_TARJETA_RESUELTO"
     const val PAGO_FIADO = "PAGO_FIADO"
 
     /**

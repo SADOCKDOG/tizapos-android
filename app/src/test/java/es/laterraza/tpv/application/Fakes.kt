@@ -148,6 +148,8 @@ import es.laterraza.tpv.application.tarjeta.CerrarConTarjeta
 import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
 import es.laterraza.tpv.application.tarjeta.ExigirSinCobroTarjeta
 import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
+import es.laterraza.tpv.application.tarjeta.PendientesTarjetaDelTurno
+import es.laterraza.tpv.application.tarjeta.ResolverCobroTarjeta
 import es.laterraza.tpv.domain.tarjeta.EstadoIntento
 import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import kotlinx.coroutines.CoroutineScope
@@ -1198,7 +1200,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val registrarMovimiento = RegistrarMovimiento(tx, turnos, exigirTurno, exigirPermiso, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
     val pedirInformeX = PedirInformeX(tx, exigirPermiso, exigirTurno, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
     val prepararCierre = PrepararCierre(turnos, ventas, cuentas, clientes)
-    val cerrarTurno = CerrarTurno(tx, turnos, ventas, exigirPermiso, trabajos, impresoras, ajustes, auditoria, catalogo, cuentas, emisores, empleados, clientes, numerosOperacion, reloj, zona, ids, quien)
+    val cerrarTurno = CerrarTurno(tx, turnos, ventas, exigirPermiso, trabajos, impresoras, ajustes, auditoria, catalogo, cuentas, emisores, empleados, clientes, numerosOperacion, intentos, reloj, zona, ids, quien)
     val reimprimirCierre = ReimprimirCierre(tx, trabajos, impresoras, ajustes, auditoria, turnos, reloj, ids, quien, exigirPermiso)
     val observarCaja = ObservarCaja(turnos, ajustes, reloj, zona)
     val cambiarAjustesCaja = CambiarAjustesCaja(tx, ajustes, sesion, auditoria, reloj, ids)
@@ -1211,7 +1213,9 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val altaCliente = AltaCliente(tx, clientes, sesion, auditoria, reloj, ids)
     val consultarClientes = ConsultarClientes(clientes)
     val saldarCliente = SaldarCliente(tx, clientes, trabajos, impresoras, ajustes, emisores, empleados, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, numerosOperacion)
-    val cobrosConTarjeta = CobrosConTarjeta(turnos, ventas, clientes, numerosOperacion)
+    val cobrosConTarjeta = CobrosConTarjeta(turnos, ventas, clientes, numerosOperacion, intentos)
+    val resolverCobroTarjeta = ResolverCobroTarjeta(tx, intentos, cerrarConTarjeta, numerosOperacion, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria)
+    val pendientesTarjeta = PendientesTarjetaDelTurno(turnos, intentos, cuentas)
     val anadirNumeroOperacion = AnadirNumeroOperacion(tx, ventas, clientes, numerosOperacion, auditoria, reloj, ids, quien, exigirPermiso)
     val reimprimirJustificante = ReimprimirJustificante(tx, clientes, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien, exigirPermiso)
     val cobrarACuenta = CobrarACuenta(tx, cuentas, clientes, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta, sinCobroTarjeta)
