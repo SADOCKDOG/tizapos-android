@@ -207,9 +207,46 @@ class CobrosConTarjetaTest {
         assertEquals("555", ev.datos["numeroOperacion"])
     }
 
+    private suspend fun intentoSinRespuesta(c: Cuenta) = IntentoCobroTarjeta(
+        id = "int-${c.id}", cuentaId = c.id, versionCuenta = c.version, importe = c.total(), proveedor = ProveedorTarjeta.FAKE,
+        referenciaCliente = "ref-${c.id}", referenciaProveedor = null, estado = EstadoIntento.UNKNOWN, codigoTransaccion = null,
+        motivoDenegacion = null, resolucion = null, ventaId = null, creadoTs = e.reloj.ts, actualizadoTs = e.reloj.ts,
+        empleadoId = Ejemplos.ACTOR.empleadoId, resueltoPor = null,
+    ).also { e.intentos.insertar(it) }
+
     @Test
-    fun `un número ya puesto no se cambia`() = runTest {
-        val venta = cuentaEnviada().let { e.cobrarConTarjetaManual(it.id, it.version, null) }
+    fun `una venta de tarjeta integrada resuelta a mano sin recibo se completa con Añadir nº`() = runTest {
+        val c = cuentaEnviada()
+        val i = intentoSinRespuesta(c)
+        e.resolverCobroTarjeta(i.id, cobrado = true, numeroOperacion = null)
+        val venta = e.ventas.ventas.values.single()
+        assertEquals(1, e.cobrosConTarjeta().sinNumero)
+
+        e.anadirNumeroOperacion(OrigenCobroTarjeta.SALE, venta.id, " 77 88 ")
+
+        val r = e.cobrosConTarjeta()
+        assertEquals(0, r.sinNumero)
+        assertEquals("7788", r.cobros.single().numero)
+        assertEquals(1, e.auditoria.eventos.count { it.tipo == TipoEvento.NUMERO_OPERACION_ANADIDO })
+    }
+
+    @Test
+    fun `una venta de tarjeta integrada cobrada por el datáfono no admite Añadir nº`() = runTest {
+        val fake = FakeCardPayment()
+        fake.cobrarAprobado(codigo = "TX-AUTO")
+        val c = cuentaEnviada()
+        e.cobrosTarjeta(fake, backgroundScope).empezar(c.id, c.version)
+        runCurrent()
+        val venta = e.ventas.ventas.values.single()
+
+        esperaError<ErrorCuenta.TransicionInvalida> { e.anadirNumeroOperacion(OrigenCobroTarjeta.SALE, venta.id, "111") }
+
+        assertTrue(e.numerosOperacion.guardadas.isEmpty())
+        assertEquals("TX-AUTO", e.cobrosConTarjeta().cobros.single().numero)
+    }
+
+    @Test
+    fun `un número ya puesto no se cambia`() = runTest {        val venta = cuentaEnviada().let { e.cobrarConTarjetaManual(it.id, it.version, null) }
         e.anadirNumeroOperacion(OrigenCobroTarjeta.SALE, venta.id, "111")
         val fallo = esperaError<ErrorCuenta.TransicionInvalida> { e.anadirNumeroOperacion(OrigenCobroTarjeta.SALE, venta.id, "222") }
         assertEquals("Ese cobro ya tiene número de operación", fallo.message)

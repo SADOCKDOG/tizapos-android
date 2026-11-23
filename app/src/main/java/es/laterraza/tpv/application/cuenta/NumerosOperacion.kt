@@ -117,8 +117,8 @@ class CobrosConTarjeta @Inject constructor(
 }
 
 /**
- * «Añadir nº» en el cierre: completa el número de operación de un cobro con tarjeta manual que quedó «Sin recibo»
- * (spec §4). Un número ya puesto no se cambia. Lo puede hacer quien tenga el permiso `COBRAR` sin PIN: a mitad del
+ * «Añadir nº» en el cierre: completa el número de operación de un cobro con tarjeta manual (o integrado resuelto a mano)
+ * que quedó «Sin recibo» (spec §4 y §6). Un número ya puesto no se cambia. Lo puede hacer quien tenga el permiso `COBRAR` sin PIN: a mitad del
  * cierre no se pide. La fila y su evento van en una sola transacción.
  */
 class AnadirNumeroOperacion @Inject constructor(
@@ -131,6 +131,7 @@ class AnadirNumeroOperacion @Inject constructor(
     private val ids: IdGenerator,
     private val quien: QuienOpera,
     private val permiso: ExigirPermiso,
+    private val intentos: IntentosCobroRepository,
 ) {
     suspend operator fun invoke(origen: OrigenCobroTarjeta, origenId: String, numero: String) {
         val actor = quien.actor()
@@ -141,7 +142,10 @@ class AnadirNumeroOperacion @Inject constructor(
             val (tipoEntidad, entidadId, datos) = when (origen) {
                 OrigenCobroTarjeta.SALE -> {
                     val venta = ventas.venta(origenId) ?: throw ErrorCuenta.NoEncontrado("el cobro $origenId")
-                    if (venta.pago.metodo != MetodoPago.TARJETA_MANUAL) throw ErrorCuenta.TransicionInvalida(NO_ES_TARJETA_MANUAL)
+                    // La integrada solo si la resolvió el encargado a mano; la del datáfono ya trae su código.
+                    val aMano = venta.pago.metodo == MetodoPago.TARJETA &&
+                        intentos.deVentas(listOf(venta.id))[venta.id]?.resolucion == ResolucionIntento.MANUAL
+                    if (venta.pago.metodo != MetodoPago.TARJETA_MANUAL && !aMano) throw ErrorCuenta.TransicionInvalida(NO_ES_TARJETA_MANUAL)
                     Triple(TipoEntidad.VENTA, venta.id, mapOf("ticket" to venta.ticket))
                 }
                 OrigenCobroTarjeta.FIADO_PAYMENT -> {
