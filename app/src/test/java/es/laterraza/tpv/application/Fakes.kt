@@ -143,6 +143,17 @@ import es.laterraza.tpv.domain.sala.Zona
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.ReferenciaOperacion
 import es.laterraza.tpv.domain.venta.Venta
+import es.laterraza.tpv.application.tarjeta.CardPaymentPort
+import es.laterraza.tpv.application.tarjeta.CerrarConTarjeta
+import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
+import es.laterraza.tpv.application.tarjeta.EsperasDatafono
+import es.laterraza.tpv.application.tarjeta.ExigirSinCobroTarjeta
+import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
+import es.laterraza.tpv.application.tarjeta.PendientesTarjetaDelTurno
+import es.laterraza.tpv.application.tarjeta.ResolverCobroTarjeta
+import es.laterraza.tpv.domain.tarjeta.EstadoIntento
+import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -543,6 +554,47 @@ class FakeNumerosOperacion : NumerosOperacionRepository, Deshacible {
         filas.value.filter { it.origen == origen && it.origenId in ids }
             .groupBy { it.origenId }
             .mapValues { (_, l) -> l.sortedWith(compareBy({ it.ts }, { it.id })) }
+}
+
+/** Intentos de cobro con tarjeta en memoria, el mismo contrato que Room (ver `RoomIntentosCobroTest`): nunca borra. */
+class FakeIntentosCobro : IntentosCobroRepository, Deshacible {
+    private val filas = MutableStateFlow<List<IntentoCobroTarjeta>>(emptyList())
+
+    override fun instantanea(): () -> Unit {
+        val f = filas.value
+        return { filas.value = f }
+    }
+
+    /** Todos los intentos, en el orden en que se guardaron. */
+    val todos: List<IntentoCobroTarjeta> get() = filas.value
+
+    override suspend fun insertar(i: IntentoCobroTarjeta) {
+        check(filas.value.none { it.id == i.id || it.referenciaCliente == i.referenciaCliente }) { "intento repetido" }
+        filas.value = filas.value + i
+    }
+
+    override suspend fun actualizar(i: IntentoCobroTarjeta) {
+        check(filas.value.any { it.id == i.id }) { "intento que no existe: ${i.id}" }
+        filas.value = filas.value.map { if (it.id == i.id) i else it }
+    }
+
+    override suspend fun intento(id: String) = filas.value.firstOrNull { it.id == id }
+
+    override suspend fun pendienteDeCuenta(cuentaId: String) = filas.value.lastOrNull { it.cuentaId == cuentaId && it.pendiente }
+
+    override suspend fun pendientes() = filas.value.filter { it.pendiente }.sortedBy { it.creadoTs }
+
+    override fun observarDeCuenta(cuentaId: String): Flow<IntentoCobroTarjeta?> =
+        filas.map { l -> l.lastOrNull { it.cuentaId == cuentaId } }
+
+    override suspend fun aprobadosSinVenta(desdeTs: Long) =
+        filas.value.filter { it.estado == EstadoIntento.APPROVED && it.ventaId == null && it.actualizadoTs >= desdeTs }
+
+    override suspend fun noCobradosAMano(desdeTs: Long) =
+        filas.value.filter { it.noCobradoAMano && it.actualizadoTs >= desdeTs }
+
+    override suspend fun deVentas(ventaIds: Collection<String>) =
+        filas.value.filter { it.ventaId != null && it.ventaId in ventaIds }.associateBy { it.ventaId!! }
 }
 
 /** Productos de stock y su libro en memoria, el mismo contrato que Room (ver `RoomStockRepositoryTest`). */
@@ -1096,17 +1148,19 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val escandallos = FakeEscandallos()
     val recuentos = FakeRecuentos()
     val numerosOperacion = FakeNumerosOperacion()
+    val intentos = FakeIntentosCobro()
+    val sinCobroTarjeta = ExigirSinCobroTarjeta(intentos)
 
     /** La carta con el coste de los formatos con escandallo ya calculado, como la inyecta Hilt. */
     val catalogoConCostes = CatalogoConCostes(catalogo, escandallos, stock)
 
     init {
         // Como en Room: si falla la transacción, ventas, cuentas, libro de clientes, trabajos, stock, escandallos,
-        // recuentos y números de operación vuelven atrás.
-        tx.participan(ventas, cuentas, clientes, trabajos, stock, escandallos, recuentos, numerosOperacion)
+        // recuentos, números de operación e intentos de cobro con tarjeta vuelven atrás.
+        tx.participan(ventas, cuentas, clientes, trabajos, stock, escandallos, recuentos, numerosOperacion, intentos)
     }
 
-    val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"))
+    val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"), sinCobroTarjeta)
     val impresoras = FakeImpresoras()
 
     val abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, quien)
@@ -1118,7 +1172,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val anotar = AnotarLinea(editor)
     val cambiarCantidad = CambiarCantidad(editor, catalogo, disponibles, auditoria, reloj, ids, quien)
     val enviar = EnviarComanda(editor, catalogo, reloj, ids, quien)
-    val enviarDesdeComandera = EnviarDesdeComandera(tx, cuentas, catalogoConCostes, disponibles, trabajos, auditoria, reloj, ids)
+    val enviarDesdeComandera = EnviarDesdeComandera(tx, cuentas, catalogoConCostes, disponibles, trabajos, auditoria, reloj, ids, sinCobroTarjeta)
     val marchar = MarcharPase(editor, reloj, ids, quien)
     val servir = MarcarServida(editor)
     val precuenta = PedirPrecuenta(editor, impresoras, ajustes, trabajos, reloj, ids, quien)
@@ -1141,15 +1195,16 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val emisores = FakeEmisores()
     val exigirTurno = ExigirTurno(turnos, ajustes, reloj, zona)
     val descontarVenta = DescontarVenta(stock, escandallos, ids)
-    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta)
-    val cobrarConTarjetaManual = CobrarConTarjetaManual(tx, cuentas, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta, numerosOperacion)
+    val cobrar = CobrarEnEfectivo(tx, cuentas, ventas, emisores, trabajos, impresoras, ajustes, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta, sinCobroTarjeta)
+    val cobrarConTarjetaManual = CobrarConTarjetaManual(tx, cuentas, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta, numerosOperacion, sinCobroTarjeta)
+    val cerrarConTarjeta = CerrarConTarjeta(cuentas, ventas, emisores, trabajos, turnos, descontarVenta, intentos, auditoria, ids)
     val salud = SaludImpresoras()
     val abrirCajon = AbrirCajon(tx, impresoras, ajustes, trabajos, salud, auditoria, exigirPermiso, exigirTurno, reloj, ids, quien)
     val abrirTurno = AbrirTurno(tx, turnos, ajustes, auditoria, reloj, zona, ids, quien)
     val registrarMovimiento = RegistrarMovimiento(tx, turnos, exigirTurno, exigirPermiso, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
     val pedirInformeX = PedirInformeX(tx, exigirPermiso, exigirTurno, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien)
     val prepararCierre = PrepararCierre(turnos, ventas, cuentas, clientes)
-    val cerrarTurno = CerrarTurno(tx, turnos, ventas, exigirPermiso, trabajos, impresoras, ajustes, auditoria, catalogo, cuentas, emisores, empleados, clientes, numerosOperacion, reloj, zona, ids, quien)
+    val cerrarTurno = CerrarTurno(tx, turnos, ventas, exigirPermiso, trabajos, impresoras, ajustes, auditoria, catalogo, cuentas, emisores, empleados, clientes, numerosOperacion, intentos, reloj, zona, ids, quien)
     val reimprimirCierre = ReimprimirCierre(tx, trabajos, impresoras, ajustes, auditoria, turnos, reloj, ids, quien, exigirPermiso)
     val observarCaja = ObservarCaja(turnos, ajustes, reloj, zona)
     val cambiarAjustesCaja = CambiarAjustesCaja(tx, ajustes, sesion, auditoria, reloj, ids)
@@ -1162,10 +1217,14 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val altaCliente = AltaCliente(tx, clientes, sesion, auditoria, reloj, ids)
     val consultarClientes = ConsultarClientes(clientes)
     val saldarCliente = SaldarCliente(tx, clientes, trabajos, impresoras, ajustes, emisores, empleados, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, numerosOperacion)
-    val cobrosConTarjeta = CobrosConTarjeta(turnos, ventas, clientes, numerosOperacion)
-    val anadirNumeroOperacion = AnadirNumeroOperacion(tx, ventas, clientes, numerosOperacion, auditoria, reloj, ids, quien, exigirPermiso)
+    val cobrosConTarjeta = CobrosConTarjeta(turnos, ventas, clientes, numerosOperacion, intentos)
+    /** Los cobros que esperan al datáfono: uno para todos los [cobrosTarjeta] del escenario, como el de Hilt. */
+    val esperasDatafono = EsperasDatafono()
+    val resolverCobroTarjeta = ResolverCobroTarjeta(tx, intentos, cerrarConTarjeta, numerosOperacion, esperasDatafono, reloj, ids, quien, exigirPermiso, auditoria)
+    val pendientesTarjeta = PendientesTarjetaDelTurno(turnos, intentos, cuentas, esperasDatafono, auditoria)
+    val anadirNumeroOperacion = AnadirNumeroOperacion(tx, ventas, clientes, numerosOperacion, auditoria, reloj, ids, quien, exigirPermiso, intentos)
     val reimprimirJustificante = ReimprimirJustificante(tx, clientes, trabajos, impresoras, ajustes, auditoria, reloj, ids, quien, exigirPermiso)
-    val cobrarACuenta = CobrarACuenta(tx, cuentas, clientes, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta)
+    val cobrarACuenta = CobrarACuenta(tx, cuentas, clientes, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta, sinCobroTarjeta)
     val bajaCliente = BajaCliente(tx, clientes, sesion, auditoria, reloj, ids)
     val recuperarCliente = RecuperarCliente(tx, clientes, sesion, auditoria, reloj, ids)
     val renombrarCliente = RenombrarCliente(tx, clientes, sesion, auditoria, reloj, ids)
@@ -1190,6 +1249,12 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     }
 
     suspend fun cuenta(id: String): Cuenta = cuentas.cuenta(id)!!
+
+    /** El cobro con tarjeta integrado con [datafono] (null = sin datáfono); sus cobros corren en [alcance]. */
+    fun cobrosTarjeta(datafono: CardPaymentPort?, alcance: CoroutineScope) = CobrosTarjeta(
+        tx, cuentas, intentos, cerrarConTarjeta, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria,
+        { datafono }, actor, esperasDatafono, alcance,
+    )
 }
 
 /** Hace [bloque] con la sesión del encargado abierta, y la deja como estaba (abierta o cerrada). */

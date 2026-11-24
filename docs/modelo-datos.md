@@ -232,7 +232,9 @@ card_payment_attempts   Intentos de cobro con tarjeta
 - **`card_payment_attempts` se escribe antes de llamar al proveedor.** Es lo que
   permite retomar un cobro tras un cierre inesperado y lo que impide lanzar un
   segundo cobro mientras otro está sin resolver. Ver
-  [ADR 0003](adr/0003-cobro-con-tarjeta.md).
+  [ADR 0003](adr/0003-cobro-con-tarjeta.md). **Las columnas de arriba son el diseño
+  inicial:** la tabla real, sin `card_last4` ni datos de tarjeta, es la de la
+  [versión 17](#cobro-con-tarjeta-integrado-intentos-de-cobro-versión-17-de-la-base).
 - **`TARJETA_MANUAL`:** el cobro hecho directamente en el datáfono cuando falla la
   integración. Hasta la fase 6 es la única tarjeta que ofrece la app y se cobra así
   siempre. Se revisa en el cierre, comparándolo
@@ -782,6 +784,60 @@ card_op_refs   Número de operación del recibo del datáfono de un cobro con «
 - **Registro:** el evento del cobro con tarjeta manual y el del pago de fiado llevan el número o «sin
   recibo». Evento nuevo `NUMERO_OPERACION_ANADIDO` («Nº de operación añadido»), sobre la venta o
   el cliente, con el número, en la misma transacción que la fila.
+
+## Cobro con tarjeta integrado: intentos de cobro (versión 17 de la base)
+
+Fase 6, entrega 2 ([especificación](superpowers/specs/2026-11-23-fase6-tarjeta-2-cobro-integrado-design.md)).
+La base pasa a `version = 17` con `MIGRACION_16_17`, que **no borra nada**: un `CREATE TABLE` y dos
+`CREATE INDEX` copiados del `createSql` de `app/schemas/.../17.json`. Se prueba en `MigracionTest` sobre una
+base 16 con datos y sobre la cadena completa. La release hace esta migración al arrancar sobre la base real,
+aunque no use la tabla.
+
+```
+card_payment_attempts   Intentos de cobro con tarjeta integrada (sin claves foráneas, como card_op_refs)
+  id (PK) · order_id · order_version · amount_cents
+  provider (SUMUP | FAKE, por nombre) · client_ref (único) · provider_ref (nulo hasta que lo da el proveedor)
+  status (IN_PROGRESS | APPROVED | DECLINED | CANCELLED | UNKNOWN | FAILED, por nombre)
+  transaction_code · decline_reason · resolution (AUTO | MANUAL, nulo mientras no se resuelve)
+  sale_id (nulo si no hay venta) · created_ts · updated_ts · employee_id · resolved_by
+  Índices: (order_id, status) y client_ref único
+```
+
+- **Sin datos de tarjeta:** ni número, ni caducidad, ni últimos dígitos. Solo el importe, las referencias y el
+  `transaction_code` del proveedor (el «Op. <código>» del ticket).
+- **Se inserta antes de llamar al proveedor**, con `IN_PROGRESS`, en su propia transacción. Después solo se
+  **actualiza el estado**; no hay `DELETE` y `SinBorradosTest` no admite ningún borrado nuevo. Los estados
+  finales (`APPROVED`, `DECLINED`, `CANCELLED`, `FAILED`) no cambian; `UNKNOWN` solo pasa a un final. Otra
+  transición falla en el dominio.
+- **Pendiente** es `IN_PROGRESS` o `UNKNOWN`. Con un intento pendiente en la cuenta no se empieza otro y la
+  cuenta no se puede cambiar ni cobrar de ninguna forma: es un `ErrorCuenta.TransicionInvalida` con «Hay un
+  cobro con tarjeta en curso en esta cuenta», que por la red viaja como el conflicto genérico ya existente
+  (`PROTOCOLO_LAN` no cambia).
+- **`order_version`** es la versión de la cuenta al empezar: se compara al cerrar. Si el cobro se aprueba y la
+  cuenta ya no está abierta o es otra versión, no se crea venta: el intento queda `APPROVED` con `sale_id` nulo
+  y el cierre de caja lo enseña («Cobro con tarjeta sin venta: revisa y devuelve en el datáfono»).
+- **Un aprobado cierra la cuenta en una sola transacción:** intento `APPROVED`, venta con `TARJETA`, ticket en
+  la cola (sin cajón), cuenta cerrada y evento. Si algo falla, todo vuelve atrás y el intento pasa a `UNKNOWN`.
+- **`client_ref`** es el id que mandamos al proveedor. SumUp no lo admite en el `checkout` del lector, así que
+  hoy no sirve para buscar el cobro allí; sigue siendo único en la tabla.
+- **Resolución a mano:** `resolution = MANUAL` y `resolved_by` (quien autorizó: el encargado). «Sí se cobró»
+  deja `APPROVED` con venta y una fila en `card_op_refs` (número del recibo o «Sin recibo»); «No se cobró» deja
+  `FAILED` y no toca la cuenta. `DECLINED` y `CANCELLED` llevan `resolution = AUTO`. No se resuelve a mano
+  un intento cuyo cobro aún espera al datáfono en el proceso. Si después llega un aprobado para un `FAILED`/`MANUAL`,
+  el intento no cambia: queda el evento `COBRO_TARJETA_SIN_VENTA` (motivo «resuelto a mano como no cobrado», con
+  el `intentoId`, el importe y el código), que el aviso del cierre también enseña. «Sí se cobró» usa la caja
+  abierta aunque sea de otro día, como el aprobado automático.
+- **Ventas `TARJETA`:** con `resolution = AUTO` su número de operación es el `transaction_code` del intento;
+  con `MANUAL`, el número vigente de `card_op_refs`, y «Añadir nº» del cierre las completa igual que las de
+  «Tarjeta (manual)». Una `TARJETA` automática no admite «Añadir nº».
+- **Cierre de caja:** `CerrarTurno` no deja cerrar si hay **cualquier** intento pendiente (el dinero puede
+  estar cobrado aunque sea de un turno anterior). El total de tarjeta de X y Z suma `TARJETA` y
+  `TARJETA_MANUAL`; el paso «Cobros con tarjeta del turno» incluye las `TARJETA`.
+- **Registro:** eventos nuevos (por nombre) `COBRO_TARJETA` («Cobro con tarjeta», sobre la venta, con el
+  importe y «Op. <código>»), `COBRO_TARJETA_SIN_VENTA` («Cobro con tarjeta sin venta») y
+  `COBRO_TARJETA_RESUELTO` («Cobro con tarjeta resuelto a mano», con «Sí se cobró» o «No se cobró»). Al empezar
+  un cobro que pidió el PIN del encargado queda además `COBRO_AUTORIZADO`.
+- **Permiso nuevo** `RESOLVER_COBRO_TARJETA`: encargado sí, camarero con el PIN del encargado.
 
 ## Decisiones estructurales
 

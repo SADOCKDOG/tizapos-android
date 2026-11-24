@@ -1,5 +1,7 @@
 package es.laterraza.tpv.data
 
+import es.laterraza.tpv.application.tarjeta.ExigirSinCobroTarjeta
+import es.laterraza.tpv.data.repo.RoomIntentosCobroRepository
 import es.laterraza.tpv.application.personal.QuienOpera
 import android.app.Application
 import android.database.sqlite.SQLiteFullException
@@ -47,7 +49,7 @@ class EnvioConTrabajosTest {
     fun cerrar() = db.close()
 
     private fun enviar(trabajos: PrintJobRepository) = EnviarComanda(
-        EditorCuenta(RoomTransaccion(db), cuentas, trabajos, FakeIds("pj")),
+        EditorCuenta(RoomTransaccion(db), cuentas, trabajos, FakeIds("pj"), ExigirSinCobroTarjeta(RoomIntentosCobroRepository(db))),
         RoomCatalogRepository(db), FakeReloj(), FakeIds(), QuienOpera { Ejemplos.ACTOR },
     )
 

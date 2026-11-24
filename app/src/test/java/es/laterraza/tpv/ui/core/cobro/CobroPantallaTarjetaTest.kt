@@ -1,0 +1,294 @@
+package es.laterraza.tpv.ui.core.cobro
+
+import android.app.Application
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.QuienCambiable
+import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.application.cuenta.CobrarACuenta
+import es.laterraza.tpv.application.cuenta.ConsultarClientes
+import es.laterraza.tpv.application.FakeCuentasCliente
+import es.laterraza.tpv.application.tarjeta.ChargeResult
+import es.laterraza.tpv.application.tarjeta.FakeCardPayment
+import es.laterraza.tpv.application.tarjeta.ProviderRef
+import es.laterraza.tpv.application.tarjeta.RespuestaFake
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.cuenta.EstadoCuenta
+import es.laterraza.tpv.domain.tarjeta.EstadoIntento
+import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
+import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
+import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
+import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
+import es.laterraza.tpv.ui.core.ReglaActividadCompose
+import es.laterraza.tpv.ui.core.ReglaMain
+import es.laterraza.tpv.ui.core.caja.CajaViewModel
+import es.laterraza.tpv.ui.core.caja.CasosDeCaja
+import es.laterraza.tpv.ui.core.cuenta.CobroACuentaViewModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** El cobro con tarjeta integrado en la pantalla de cobro, con el datáfono falso (spec §3–§5). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp")
+class CobroPantallaTarjetaTest {
+
+    @get:Rule(order = 0)
+    val main = ReglaMain()
+
+    @get:Rule(order = 1)
+    val actividad = ReglaActividadCompose()
+
+    @get:Rule(order = 2)
+    val compose = createComposeRule()
+
+    private val fake = FakeCardPayment()
+    private val alcance = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+    private var conDatafono = true
+    private var camarero = false
+
+    private val e by lazy {
+        Escenario(quien = QuienCambiable(if (camarero) Ejemplos.CAMARERO_TABLET else Ejemplos.ACTOR)).also {
+            it.almacenPin.pin = "4321"
+            runBlocking {
+                it.abrirCaja()
+                if (camarero) it.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "0")
+            }
+        }
+    }
+    private val tarjeta by lazy { e.cobrosTarjeta(if (conDatafono) fake else null, alcance) }
+    private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual, tarjeta, e.resolverCobroTarjeta) }
+    private val aCuenta by lazy {
+        val fichas = FakeCuentasCliente()
+        CobroACuentaViewModel(
+            ConsultarClientes(fichas),
+            CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, e.auditoria, e.descontarVenta, e.sinCobroTarjeta),
+        )
+    }
+    private var cobrada: String? = null
+    private lateinit var cuentaId: String
+
+    @After
+    fun cerrar() = alcance.cancel()
+
+    /** Una caña enviada en la I1: 1,50 €. */
+    private fun cuenta(): String = runBlocking {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        e.enviar(c.id, c.version).id
+    }
+
+    private fun pantalla(id: String = cuenta()) {
+        cuentaId = id
+        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion))
+        compose.setContent {
+            CobroPantalla(vm, caja, aCuenta, id, alVolver = {}, alCobrado = { cobrada = it })
+        }
+        compose.waitForIdle()
+    }
+
+    private fun esperando(despues: ChargeResult): CompletableDeferred<Unit> {
+        val puerta = CompletableDeferred<Unit>()
+        fake.programarCharge(RespuestaFake.Espera(puerta, RespuestaFake.Resultado(despues)))
+        return puerta
+    }
+
+    private fun tocar(texto: String) {
+        compose.onNodeWithText(texto).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun estadoCuenta() = runBlocking { e.cuenta(cuentaId) }.estado
+
+    private fun intento() = e.intentos.todos.last()
+
+    @Test
+    fun `sin datáfono no hay botón Tarjeta y la pantalla es la de siempre`() {
+        conDatafono = false
+        pantalla()
+        compose.onNodeWithText("Tarjeta (manual)").assertExists()
+        compose.onNodeWithText("Tarjeta").assertDoesNotExist()
+    }
+
+    @Test
+    fun `con datáfono Tarjeta enseña la espera y el aprobado va al ticket`() {
+        val puerta = esperando(ChargeResult.Approved(ProviderRef("prov-1"), "TX123"))
+        pantalla()
+        tocar("Tarjeta")
+        compose.onNodeWithText("Tarjeta · 1,50 €").assertExists()
+        compose.onNodeWithText("Esperando al datáfono…").assertExists()
+        compose.onNodeWithText("Pide al cliente que pase la tarjeta").assertExists()
+        compose.onNodeWithText("Cancelar").assertExists()
+        assertNull(cobrada)
+
+        puerta.complete(Unit)
+        compose.waitForIdle()
+        val venta = e.ventas.ventas.values.single()
+        assertEquals(venta.id, cobrada)
+        assertEquals(MetodoPago.TARJETA, venta.pago.metodo)
+        compose.onNodeWithText("Esperando al datáfono…").assertDoesNotExist()
+    }
+
+    @Test
+    fun `denegado avisa con el motivo y la cuenta sigue en el cobro`() {
+        fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Declined(ProviderRef("prov-1"), "Fondos insuficientes")))
+        pantalla()
+        tocar("Tarjeta")
+        compose.onNodeWithText("Tarjeta denegada · Fondos insuficientes").assertExists()
+        compose.onNodeWithText("Esperando al datáfono…").assertDoesNotExist()
+        assertNull(cobrada)
+        assertEquals(EstadoCuenta.ABIERTA, estadoCuenta())
+        // Se puede cobrar de otra forma.
+        compose.onNodeWithText("Tarjeta (manual)").assertExists()
+    }
+
+    @Test
+    fun `cancelado por el datáfono avisa Cobro cancelado`() {
+        fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Cancelled(ProviderRef("prov-1"))))
+        pantalla()
+        tocar("Tarjeta")
+        compose.onNodeWithText("Cobro cancelado").assertExists()
+        assertNull(cobrada)
+        assertEquals(EstadoCuenta.ABIERTA, estadoCuenta())
+    }
+
+    @Test
+    fun `Cancelar con el proveedor diciendo que no sigue esperando`() {
+        esperando(ChargeResult.Approved(ProviderRef("prov-1"), "TX123"))
+        fake.cancelarDevuelve = false
+        pantalla()
+        tocar("Tarjeta")
+        tocar("Cancelar")
+        assertEquals(1, fake.cancelaciones.size)
+        compose.onNodeWithText("Esperando al datáfono…").assertExists()
+        assertEquals(EstadoIntento.IN_PROGRESS, intento().estado)
+    }
+
+    @Test
+    fun `el camarero sin permiso da el PIN antes de llamar al datáfono`() {
+        camarero = true
+        fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Approved(ProviderRef("prov-1"), "TX123")))
+        pantalla()
+        tocar("Tarjeta")
+        compose.onNodeWithText("PIN del encargado").assertExists()
+        assertTrue(fake.cobros.isEmpty())
+        compose.onNodeWithText("PIN del encargado").performTextInput("4321")
+        tocar("Cobrar con el PIN")
+        assertEquals(1, fake.cobros.size)
+        assertTrue(cobrada != null)
+    }
+
+    /** El datáfono no contesta: queda desconocido. */
+    private fun desconocido() {
+        fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Unknown(ProviderRef("prov-1"))))
+        pantalla()
+        tocar("Tarjeta")
+    }
+
+    @Test
+    fun `desconocido enseña sus botones y comprueba solo cada 10 segundos`() {
+        desconocido()
+        compose.onNodeWithText("Tarjeta · 1,50 €").assertExists()
+        compose.onNodeWithText("No sabemos si se ha cobrado.").assertExists()
+        compose.onNodeWithText("Comprobando con el datáfono…").assertExists()
+        compose.onNodeWithText("Comprobar ahora").assertExists()
+        compose.onNodeWithText("Resolver a mano").assertExists()
+
+        fake.programarQuery(RespuestaFake.Resultado(ChargeResult.Unknown(ProviderRef("prov-1"))))
+        compose.mainClock.advanceTimeBy(10_500)
+        compose.waitForIdle()
+        assertEquals(1, fake.consultas.size)
+        compose.onNodeWithText("No sabemos si se ha cobrado.").assertExists()
+
+        // «Comprobar ahora» con el datáfono diciendo que sí se cobró: va al ticket.
+        fake.programarQuery(RespuestaFake.Resultado(ChargeResult.Approved(ProviderRef("prov-1"), "TX9")))
+        tocar("Comprobar ahora")
+        assertEquals(2, fake.consultas.size)
+        assertEquals(e.ventas.ventas.values.single().id, cobrada)
+    }
+
+    @Test
+    fun `Resolver a mano, Sí se cobró y el número cierran la cuenta y van al ticket`() {
+        desconocido()
+        tocar("Resolver a mano")
+        compose.onNodeWithText("Mira el datáfono: ¿se cobró este importe?").assertExists()
+        tocar("Sí se cobró")
+        compose.onNodeWithText("Sin recibo").assertExists()
+        compose.onNodeWithText("Nº de operación del recibo").performTextInput("482913")
+        compose.onNode(hasText("Guardar") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitForIdle()
+        val venta = e.ventas.ventas.values.single()
+        assertEquals(venta.id, cobrada)
+        assertEquals(MetodoPago.TARJETA, venta.pago.metodo)
+        assertEquals(ResolucionIntento.MANUAL, intento().resolucion)
+        assertEquals("482913", e.numerosOperacion.guardadas.single { it.origen == OrigenCobroTarjeta.SALE }.numero)
+    }
+
+    @Test
+    fun `Resolver a mano y No se cobró vuelve al cobro con la cuenta libre`() {
+        desconocido()
+        tocar("Resolver a mano")
+        tocar("No se cobró")
+        assertEquals(EstadoIntento.FAILED, intento().estado)
+        compose.onNodeWithText("No sabemos si se ha cobrado.").assertDoesNotExist()
+        assertNull(cobrada)
+        assertEquals(EstadoCuenta.ABIERTA, estadoCuenta())
+        // La cuenta queda libre: se cobra en efectivo.
+        tocar("Exacto")
+        tocar("Cobrar")
+        assertTrue(cobrada != null)
+    }
+
+    @Test
+    fun `al abrir el cobro de una cuenta con un cobro pendiente se entra en su espera`() {
+        val id = cuenta()
+        fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Unknown(null)))
+        runBlocking { e.cuenta(id).let { tarjeta.empezar(it.id, it.version) } }
+        pantalla(id)
+        compose.onNodeWithText("No sabemos si se ha cobrado.").assertExists()
+        compose.onNodeWithText("Resolver a mano").assertExists()
+    }
+
+    @Test
+    fun `un cobro en curso que ya no espera al datáfono (colgado) ofrece Comprobar ahora y Resolver a mano`() {
+        val id = cuenta()
+        val c = runBlocking { e.cuenta(id) }
+        runBlocking {
+            e.intentos.insertar(
+                IntentoCobroTarjeta(
+                    id = "int-colgado", cuentaId = id, versionCuenta = c.version, importe = c.total(), proveedor = ProveedorTarjeta.FAKE,
+                    referenciaCliente = "ref-colgado", referenciaProveedor = "prov-1", estado = EstadoIntento.IN_PROGRESS,
+                    codigoTransaccion = null, motivoDenegacion = null, resolucion = null, ventaId = null, creadoTs = e.reloj.ts,
+                    actualizadoTs = e.reloj.ts, empleadoId = Ejemplos.ACTOR.empleadoId, resueltoPor = null,
+                ),
+            )
+        }
+        pantalla(id)
+        compose.onNodeWithText("Esperando al datáfono…").assertDoesNotExist()
+        compose.onNodeWithText("Comprobar ahora").assertExists()
+        tocar("Resolver a mano")
+        tocar("No se cobró")
+        assertEquals(EstadoIntento.FAILED, intento().estado)
+        assertEquals(EstadoCuenta.ABIERTA, estadoCuenta())
+    }
+}

@@ -5,10 +5,12 @@ import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.cuenta.NumerosOperacionRepository
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.Reimprimir
+import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
 import es.laterraza.tpv.domain.impresion.EstadoImpresion
 import es.laterraza.tpv.domain.impresion.estadoImpresion
 import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.numeroVigente
@@ -27,13 +29,13 @@ data class VistaTicket(
     val venta: Venta? = null,
     val emisor: Emisor? = null,
     val cargada: Boolean = false,
-    /** Con «Tarjeta (manual)», el número de operación vigente al abrirlo; null es «Sin recibo» o no aplica. */
+    /** Con tarjeta, el número de operación (o el código del datáfono) al abrirlo; null es «Sin recibo» o no aplica. */
     val numeroOperacion: String? = null,
 )
 
 /**
  * La venta no cambia una vez emitida: se lee una vez, sin observarla, con el emisor de su momento y, si se cobró
- * con «Tarjeta (manual)», el número de operación vigente (como la reimpresión).
+ * con tarjeta, su número de operación como en la reimpresión.
  */
 class TicketViewModel(
     private val ventas: SaleRepository,
@@ -41,6 +43,7 @@ class TicketViewModel(
     private val trabajos: PrintJobRepository,
     private val reimprimirCaso: Reimprimir,
     private val numeros: NumerosOperacionRepository,
+    private val intentos: IntentosCobroRepository,
 ) : VistaModeloBase() {
 
     private val _estado = MutableStateFlow(VistaTicket())
@@ -62,8 +65,7 @@ class TicketViewModel(
         lanzar {
             val (venta, emisor, numero) = try {
                 val v = ventas.venta(ventaId)?.let { conCliente(it) }
-                val numero = v?.takeIf { it.pago.metodo == MetodoPago.TARJETA_MANUAL }
-                    ?.let { numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, it.id)) }
+                val numero = v?.let { numeroDe(it) }
                 Triple(v, v?.emisorId?.let { emisores.emisor(it) }, numero)
             } catch (e: CancellationException) {
                 throw e
@@ -74,6 +76,20 @@ class TicketViewModel(
             }
             if (_estado.value.ventaId == ventaId) _estado.value = VistaTicket(ventaId, venta, emisor, cargada = true, numeroOperacion = numero)
         }
+    }
+
+    /**
+     * Como en el papel: con «Tarjeta (manual)», el número vigente; con la tarjeta integrada, el código que dio el
+     * datáfono (resuelto por él) o, resuelto a mano, el número vigente que se escribió del recibo.
+     */
+    private suspend fun numeroDe(v: Venta): String? = when (v.pago.metodo) {
+        MetodoPago.TARJETA_MANUAL -> numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
+        MetodoPago.TARJETA -> {
+            val intento = intentos.deVentas(listOf(v.id))[v.id]
+            if (intento?.resolucion == ResolucionIntento.AUTO) intento.codigoTransaccion
+            else numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
+        }
+        else -> null
     }
 
     /** «A cuenta»: el nombre del cliente no está en la venta, sino en el trabajo del ticket, tal como era al cobrar. */

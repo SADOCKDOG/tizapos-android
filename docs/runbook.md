@@ -390,11 +390,11 @@ La TM-U220IIB es de impacto: si imprime muy claro, toca **cambiar la cinta**.
 | Situación | Qué hacer |
 |---|---|
 | El datáfono no conecta | Cobrar en el datáfono a mano y registrar **tarjeta (manual)** (ver [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)) |
-| La app dice "resultado desconocido" | **No volver a cobrar.** Esperar a que la app consulte el estado; si no lo resuelve, mirar el último recibo del datáfono |
+| La app dice «No sabemos si se ha cobrado.» (solo con cobro integrado, hoy en la app de pruebas) | **No volver a cobrar.** Esperar a que la app consulte el estado o tocar **Comprobar ahora**; si no lo resuelve, mirar el datáfono y tocar **Resolver a mano** (ver [Cobrar con tarjeta integrada](#cobrar-con-tarjeta-integrada-solo-en-la-app-de-pruebas)) |
 | El cliente dice que se le ha cobrado dos veces | Revisar los intentos de esa cuenta y los recibos del datáfono antes de devolver nada |
 
-La app **no deja lanzar otro cobro** mientras haya un intento sin resolver. Ver
-[ADR 0003](adr/0003-cobro-con-tarjeta.md).
+La app **no deja lanzar otro cobro** mientras haya un intento sin resolver, ni cambiar la cuenta, ni
+cerrar la caja. Ver [ADR 0003](adr/0003-cobro-con-tarjeta.md).
 
 ---
 
@@ -601,7 +601,8 @@ en el turno, y el Z lo cuenta en las aperturas del cajón sin cobro.
 
 Hasta la fase 6 el terminal de tarjeta de Comercia **no está integrado** con la app: se cobra en el
 terminal y después se apunta en el TPV. La forma de pago se llama **«Tarjeta (manual)»**. La
-«Tarjeta» sin «manual» **no se ofrece en ninguna pantalla** hasta la fase 6.
+«Tarjeta» sin «manual» **no se ofrece en la caja real**: solo existe en la app de pruebas con un
+datáfono de pruebas (ver [Cobrar con tarjeta integrada](#cobrar-con-tarjeta-integrada-solo-en-la-app-de-pruebas)).
 
 1. **Cobra primero en el terminal** de Comercia y espera a que salga aprobado, con el comprobante en
    la mano.
@@ -667,6 +668,112 @@ cuentan como «Sin recibo». Un cobro de un turno ya cerrado no sale en el cierr
 
 ---
 
+## Cobrar con tarjeta integrada (solo en la app de pruebas)
+
+**La caja real no cambia:** la release no lleva el adaptador ni las claves, y su pantalla de cobro es la de
+siempre (solo «Tarjeta (manual)»). Esto es para la **app de pruebas** (`es.laterraza.tpv.debug`), contra el
+**lector virtual Solo del sandbox de SumUp**, mientras Comercia no contesta. Las claves se configuran en
+`local.properties` (ver [Desarrollo](desarrollo.md#claves-de-los-proveedores-de-pago)).
+
+> **Antes de probar:** el **Virtual Solo** (virtual-solo.sumup.com) debe estar **abierto en una pestaña del
+> navegador**; con la pestaña cerrada el lector está OFFLINE y el cobro no llega. **Cobrar imprime el ticket**
+> (sin abrir el cajón) y **cerrar la caja imprime el Z**: avisa antes.
+
+### Cobrar
+
+1. En el cobro de la cuenta, con datáfono, sale **«Tarjeta»** encima de **«Tarjeta (manual)»**. Sin datáfono
+   (sin claves) no sale.
+2. Toca **«Tarjeta»**. Hace falta la caja abierta de hoy y el permiso de cobrar (si el camarero no puede, pide
+   el PIN del encargado **antes** de llamar al datáfono). Sale **«Tarjeta · <importe>»**, **«Esperando al
+   datáfono…»** y **«Pide al cliente que pase la tarjeta»**.
+3. En el Virtual Solo, aprueba con **Pay**. La cuenta se cierra sola, sale el ticket con **«Pagado con
+   tarjeta · Op. <código>»** (el código de transacción de SumUp) y no se abre el cajón.
+4. Otros finales: **«Tarjeta denegada»** (con el motivo si lo hay; también si SumUp rechaza la petición, con
+   «SumUp rechazó el cobro (HTTP n)») y **«Cobro cancelado»**: la cuenta sigue abierta y se puede cobrar de
+   otra forma, incluida **Tarjeta (manual)**.
+5. **«Cancelar»** pide al datáfono que cancele, y **solo vale si el cliente aún no ha pasado la tarjeta**. Si
+   el datáfono dice que no, la pantalla sigue esperando el resultado: no se da por cancelado sin que lo
+   confirme.
+6. **El cobro no depende de la pantalla:** si sales de ella, el cobro sigue y se aplica solo al acabar. Al volver a
+   abrir el cobro de esa cuenta, la app vuelve a la pantalla de espera o a la de «No sabemos…».
+
+Cada llamada al datáfono tiene un **tiempo máximo de 15 segundos**, y la espera del resultado llega hasta
+**unos 90 segundos**. Pasado ese tiempo, o si se cae la red, el cobro pasa a «desconocido».
+
+### Mientras hay un cobro sin acabar
+
+La cuenta queda **bloqueada**: no se puede añadir, quitar, anular, invitar, mover ni cobrar de ninguna
+forma, ni desde la tablet ni desde los móviles. El error es **«Hay un cobro con tarjeta en curso en esta
+cuenta»**. Los móviles lo enseñan sin actualizarse (no cambia el protocolo). En la sala, la mesa se ve igual
+que siempre.
+
+### «No sabemos si se ha cobrado.»
+
+Si no hay respuesta a tiempo, se corta la red o se cierra la app a mitad, sale **«No sabemos si se ha
+cobrado.»** con **«Comprobando con el datáfono…»**. **No cobres otra vez.**
+
+- La app consulta sola cada 10 segundos mientras la pantalla está abierta, y **al arrancar** retoma todos
+  los intentos pendientes (uno cortado a mitad se trata como desconocido). Si la consulta da un resultado, se
+  aplica solo: un aprobado cierra la cuenta con su venta y su ticket.
+- **«Comprobar ahora»** fuerza la consulta (por ejemplo, al volver la wifi).
+- Si no se aclara, **«Resolver a mano»**. Lo hace el **encargado**; el camarero necesita el PIN del encargado
+  (permiso `RESOLVER_COBRO_TARJETA`). Pregunta **«Mira el datáfono: ¿se cobró este importe?»**:
+  - **«Sí se cobró»**: pide el **número de operación del recibo** (o **Sin recibo**) y cierra la cuenta con su
+    venta y su ticket. En el Registro queda «Cobro con tarjeta resuelto a mano».
+  - **«No se cobró»**: la cuenta queda libre y se puede cobrar de otra forma.
+  - **«Sí se cobró» vale con la caja abierta aunque sea de otro día**: la venta entra en esa caja (como un
+    aprobado del datáfono) y así se puede cerrar. Sin ninguna caja abierta, queda como «Cobro con tarjeta sin
+    venta» para devolverlo.
+  - **No se resuelve a mano mientras el datáfono aún espera ese cobro** (el cliente todavía puede pasar la
+    tarjeta): sale **«El datáfono aún está esperando este cobro»**. Si el cobro se quedó colgado y ya no
+    espera, la pantalla de cobro lo enseña como desconocido, con «Comprobar ahora» y «Resolver a mano».
+  - Un cobro resuelto a mano **no se vuelve a consultar** y no cambia. Pero si el datáfono aprueba **después**
+    un cobro marcado «No se cobró», queda en el Registro como **«Cobro con tarjeta sin venta»** (motivo
+    «resuelto a mano como no cobrado», importe y «Op. <código>») y en el aviso del cierre: **hay que
+    devolverlo en el datáfono** (o, si la cuenta aún no se cobró de otra forma, comprobarlo con el cliente).
+- **Caso sin consulta posible:** SumUp no deja poner una referencia propia al cobro del lector, así que si se
+  pierde la respuesta justo al enviarlo, la app no puede buscarlo y **solo queda «Resolver a mano»**.
+
+### Al cerrar la caja
+
+- Si en **cualquier cuenta** hay un cobro con tarjeta sin resolver, **«Cerrar caja» no deja seguir**. Es el
+  primer paso del cierre y dice **«Hay un cobro con tarjeta sin resolver en la mesa <X>»**, con el importe y
+  **«Resolver a mano»** ahí mismo (sin abrir la mesa y sin necesidad de red). Solo se puede **Volver**. Al
+  resolver, el cierre sigue solo; si fue «No se cobró», la cuenta abierta sale en «Hay cuentas sin cobrar».
+  Si algo falla al resolver (por ejemplo, otro lo resolvió antes), el aviso sale en ese mismo paso.
+- Un cobro que **aún espera al datáfono** sale con **«Esperando al datáfono…»** y sin «Resolver a mano»:
+  sigue bloqueando el cierre. La lista se vuelve a leer sola cada pocos segundos; cuando el cliente paga o el
+  datáfono deja de esperar, desaparece o pasa a tener «Resolver a mano».
+- El paso **«Cobros con tarjeta del turno»** incluye también los cobros con **Tarjeta**: salen en «Con número»
+  con su «Op. <código>» y cuentan en «N cobros · total». Los resueltos a mano con **Sin recibo** salen en «Sin
+  recibo» y se completan con **Añadir nº**, igual que los de la tarjeta manual. Los automáticos ya traen su
+  código y no se editan.
+- Si un cobro aprobado no pudo crear la venta (la cuenta ya no estaba abierta o había cambiado), el mismo
+  paso lo enseña como **«Cobro con tarjeta sin venta: revisa y devuelve en el datáfono»**, con hora e importe.
+  También sale así un aprobado que llegó después de marcarlo «No se cobró».
+  No bloquea el cierre, pero **hay que devolver ese importe en el datáfono**.
+- En el X y el Z, el total de tarjeta suma **Tarjeta** y **Tarjeta (manual)**.
+
+### Registro
+
+«Cobro con tarjeta» (con el ticket y «Op. <código>»), «Cobro con tarjeta sin venta» y «Cobro con tarjeta
+resuelto a mano» (con quién resolvió y, si hizo falta el PIN, quién lo autorizó). **Ningún dato de tarjeta**
+(ni número, ni caducidad, ni últimos dígitos) se guarda ni se imprime.
+
+### Pruebas en el bar (tablet de pruebas)
+
+| # | Prueba |
+|---|---|
+| 1 | Cobrar con «Tarjeta» y aprobar en el Virtual Solo: ticket con «Op. …» |
+| 2 | Cobrar y denegar o cancelar en el lector: la cuenta sigue abierta |
+| 3 | «Cancelar» en la tablet antes de pasar la tarjeta |
+| 4 | Cortar la wifi a mitad: «No sabemos si se ha cobrado.»; volver la wifi y «Comprobar ahora» |
+| 5 | Cerrar la app a mitad de un cobro y volver a abrirla: retoma el intento |
+| 6 | «Resolver a mano»: «Sí se cobró» y «No se cobró» |
+| 7 | Cerrar caja con un intento sin resolver (bloquea) y después resuelto |
+| 8 | Instalar la release encima en la tablet real: sin cambios a la vista y la base pasa del esquema 16 al 17 |
+
+---
 ## La caja del dinero: abrir, apuntar y cerrar
 
 En esta parte, «la caja» es el cajón del dinero y su turno, no la tablet. Hay **un

@@ -91,6 +91,8 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         StockCountLineEntity::class,
         // Número de operación de la tarjeta manual (versión 16)
         CardOpRefEntity::class,
+        // Intentos de cobro con tarjeta integrado (versión 17)
+        CardPaymentAttemptEntity::class,
     ],
     // Versión 4: la cuenta guarda el nombre de su mesa (ver `MIGRACION_3_4`).
     // Versión 5: datos del bar en `issuer_versions` y emisor de cada venta (ver `MIGRACION_4_5`).
@@ -107,8 +109,9 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
     // Versión 15: mermas y recuentos: `count_id`, `void_reason_id` y `order_id` en `stock_movements`, y las tablas
     // `stock_counts` y `stock_count_lines` (ver `MIGRACION_14_15`).
     // Versión 16: números de operación de la tarjeta manual en `card_op_refs` (ver `MIGRACION_15_16`).
+    // Versión 17: intentos de cobro con tarjeta integrado en `card_payment_attempts` (ver `MIGRACION_16_17`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 16,
+    version = 17,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -130,6 +133,7 @@ abstract class PosDatabase : RoomDatabase() {
     abstract fun recipeLines(): RecipeLineDao
     abstract fun stockCounts(): StockCountDao
     abstract fun cardOpRefs(): CardOpRefDao
+    abstract fun cardPaymentAttempts(): CardPaymentAttemptDao
 
     companion object {
         const val NOMBRE_BASE = "terraza.db"
@@ -168,7 +172,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // motivo del comentario de esta clase. La diferencia es que
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14, MIGRACION_14_15, MIGRACION_15_16)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14, MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17)
                     .build()
                     .also { instancia = it }
             }

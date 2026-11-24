@@ -8,6 +8,7 @@ import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.carta.Disponibles
 import es.laterraza.tpv.application.impresion.PrintJobRepository
+import es.laterraza.tpv.application.tarjeta.ExigirSinCobroTarjeta
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -30,6 +31,7 @@ data class LineaBorrador(val id: String, val productoId: String, val formatoId: 
  * - Sin líneas nuevas (reintento de un envío que ya entró) no envía nada: lo pendiente de la
  *   tablet solo sale junto a alguna línea nueva del móvil, como el «Enviar» de la tablet.
  * - El actor es el camarero de la sesión, no la tablet.
+ * - Con un cobro con tarjeta pendiente en la cuenta no se añade ni se envía nada.
  */
 class EnviarDesdeComandera @Inject constructor(
     private val tx: Transaccion,
@@ -40,6 +42,7 @@ class EnviarDesdeComandera @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
+    private val sinCobroTarjeta: ExigirSinCobroTarjeta,
 ) {
     suspend operator fun invoke(cuentaId: String, lineas: List<LineaBorrador>, actor: Actor): Cuenta = tx.ejecutar {
         if (lineas.map { it.id }.distinct().size != lineas.size) {
@@ -50,6 +53,8 @@ class EnviarDesdeComandera @Inject constructor(
         val nuevas = lineas.filter { l -> actual.lineas.none { it.id == l.id } }
         // Sin líneas nuevas es un reintento de un envío que ya entró: no se envía nada.
         if (nuevas.isEmpty()) return@ejecutar actual
+        // Con un cobro con tarjeta pendiente no se cambia la cuenta (el reintento de arriba no la cambia).
+        sinCobroTarjeta(cuentaId)
         val ts = reloj.ahora()
         var cuenta = actual
         for (l in nuevas) {

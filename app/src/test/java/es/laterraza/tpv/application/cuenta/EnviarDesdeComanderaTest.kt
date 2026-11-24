@@ -9,6 +9,11 @@ import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.application.tarjeta.COBRO_TARJETA_EN_CURSO
+import es.laterraza.tpv.domain.tarjeta.EstadoIntento
+import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
+import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
+import es.laterraza.tpv.domain.tarjeta.pasarA
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -214,5 +219,35 @@ class EnviarDesdeComanderaTest {
         } catch (x: ErrorCuenta.TransicionInvalida) {
             assertEquals("La nota es demasiado larga", x.message)
         }
+    }
+
+    @Test
+    fun `con un cobro con tarjeta pendiente no se envía nada y el reintento sigue sin cambiar nada`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        e.enviarDesdeComandera(c.id, listOf(cana("l-1")), paco)
+        val actual = e.cuenta(c.id)
+        val intento = IntentoCobroTarjeta(
+            "int-1", c.id, actual.version, actual.total(), ProveedorTarjeta.FAKE, "ref-1", null, EstadoIntento.UNKNOWN,
+            null, null, null, null, e.reloj.ts, e.reloj.ts, Ejemplos.ACTOR.empleadoId, null,
+        )
+        e.intentos.insertar(intento)
+        val comandas = e.cuentas.comandas.size
+        val trabajos = e.trabajos.flujo.value
+        try {
+            e.enviarDesdeComandera(c.id, listOf(cana("l-2")), paco)
+            fail()
+        } catch (x: ErrorCuenta.TransicionInvalida) {
+            assertEquals(COBRO_TARJETA_EN_CURSO, x.message)
+        }
+        assertEquals(actual, e.cuenta(c.id))
+        assertEquals(comandas, e.cuentas.comandas.size)
+        assertEquals(trabajos, e.trabajos.flujo.value)
+        // Repetir un envío que ya entró no cambia nada: contesta como siempre.
+        assertEquals(actual, e.enviarDesdeComandera(c.id, listOf(cana("l-1")), paco))
+
+        // Resuelto el cobro, vuelve a funcionar.
+        e.intentos.actualizar(intento.pasarA(EstadoIntento.FAILED, e.reloj.ts))
+        val r = e.enviarDesdeComandera(c.id, listOf(cana("l-2")), paco)
+        assertEquals(listOf("l-1", "l-2"), r.lineas.map { it.id })
     }
 }

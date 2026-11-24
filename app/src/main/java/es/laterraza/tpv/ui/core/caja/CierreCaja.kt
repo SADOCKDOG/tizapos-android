@@ -44,13 +44,17 @@ import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.caja.numeroZ
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 import es.laterraza.tpv.ui.core.cobro.leerImporte
+import es.laterraza.tpv.ui.core.cobro.COBRO_SIN_VENTA
 import es.laterraza.tpv.ui.core.cobro.DialogoNumeroOperacion
+import es.laterraza.tpv.ui.core.cobro.DialogoResolverTarjeta
 import es.laterraza.tpv.ui.core.cuenta.CampoPinEncargado
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 
 private const val LIMITE_NOTA_CIERRE = 80
 
@@ -94,6 +98,10 @@ fun CierreCaja(
     alVolver: () -> Unit,
     alTerminar: () -> Unit,
     pidePin: Boolean,
+    alResolverTarjeta: (intentoId: String, cobrado: Boolean, numero: String?, pin: String?, alTerminar: () -> Unit) -> Unit =
+        { _, _, _, _, _ -> },
+    pidePinResolver: Boolean = false,
+    alRefrescarTarjeta: () -> Unit = {},
     zona: ZoneId = RelojDelSistema.ZONA_BAR,
 ) {
     Dialog(
@@ -104,6 +112,8 @@ fun CierreCaja(
             Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Cierre de caja", style = MaterialTheme.typography.headlineMedium)
                 when (paso) {
+                    is PasoCierre.TarjetaSinResolver ->
+                        PasoSinResolver(paso, ocupado, errorPin, pidePinResolver, alResolverTarjeta, alRefrescarTarjeta, alVolver)
                     is PasoCierre.CuentasAbiertas -> PasoCuentasAbiertas(paso.nombres, alCerrarIgualmente, alVolver)
                     is PasoCierre.Tarjeta -> PasoTarjeta(
                         paso, ocupado, errorNumero, zona, alAnadirNumero, alDescartarErrorNumero, alSeguirAlRecuento, alVolver,
@@ -115,6 +125,77 @@ fun CierreCaja(
                 }
             }
         }
+    }
+}
+
+/** El aviso de un cobro con tarjeta sin resolver (spec §6). */
+internal fun textoSinResolver(mesa: String): String = "Hay un cobro con tarjeta sin resolver en la mesa $mesa"
+
+/** Cada cuánto se vuelve a mirar, en el cierre, si los cobros que esperan al datáfono han acabado. */
+private const val CADA_REFRESCO_ESPERA_MS = 3_000L
+
+/**
+ * Los cobros con tarjeta sin resolver (spec §6): bloquean el cierre. Cada uno con «Resolver a mano», el mismo diálogo
+ * que en la pantalla de cobro, sin abrir la mesa; el que aún espera al datáfono, con «Esperando al datáfono…» y sin
+ * botón (el cliente aún puede pagar), y la lista se vuelve a leer sola hasta que acaba. El error al resolver uno
+ * sale aquí. Resueltos todos, el cierre sigue solo.
+ */
+@Composable
+private fun ColumnScope.PasoSinResolver(
+    paso: PasoCierre.TarjetaSinResolver,
+    ocupado: Boolean,
+    errorPin: String?,
+    pidePin: Boolean,
+    alResolver: (String, Boolean, String?, String?, () -> Unit) -> Unit,
+    alRefrescar: () -> Unit,
+    alVolver: () -> Unit,
+) {
+    // El intento que se está resolviendo; se olvida al resolverlo o cancelar.
+    var resolviendo by remember { mutableStateOf<IntentoCobroTarjeta?>(null) }
+    if (paso.esperando.isNotEmpty()) {
+        LaunchedEffect(paso.esperando) {
+            while (true) {
+                delay(CADA_REFRESCO_ESPERA_MS)
+                alRefrescar()
+            }
+        }
+    }
+    paso.error?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error) }
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((intento, mesa) in paso.pendientes) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    textoSinResolver(mesa),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(intento.importe.format(), style = MaterialTheme.typography.titleMedium)
+                if (intento.id in paso.esperando) {
+                    Text("Esperando al datáfono…", style = MaterialTheme.typography.titleMedium)
+                } else {
+                    OutlinedButton(onClick = { resolviendo = intento }, enabled = !ocupado) { Text("Resolver a mano") }
+                }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+        OutlinedButton(onClick = alVolver) { Text("Volver") }
+    }
+
+    resolviendo?.let { i ->
+        DialogoResolverTarjeta(
+            importe = i.importe,
+            ocupado = ocupado,
+            alResolver = { cobrado, numero, pin -> alResolver(i.id, cobrado, numero, pin) { resolviendo = null } },
+            alCancelar = { resolviendo = null },
+            pidePin = pidePin,
+            errorPin = errorPin,
+        )
     }
 }
 
@@ -157,8 +238,27 @@ private fun ColumnScope.PasoTarjeta(
 
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Cobros con tarjeta del turno", style = MaterialTheme.typography.titleLarge)
-        Text(textoCobrosTarjeta(paso.cobros), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Compáralo con el cierre del datáfono.", style = MaterialTheme.typography.bodyMedium)
+        if (paso.cobros.cobros.isNotEmpty()) {
+            Text(textoCobrosTarjeta(paso.cobros), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Compáralo con el cierre del datáfono.", style = MaterialTheme.typography.bodyMedium)
+        }
+        // Aprobados que no dejaron venta (spec §4.2): no bloquean, pero hay que devolverlos en el datáfono.
+        for (i in paso.sinVenta) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(Instant.ofEpochMilli(i.actualizadoTs).atZone(zona).format(HORA), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    COBRO_SIN_VENTA,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(i.importe.format(), style = MaterialTheme.typography.titleMedium)
+            }
+        }
         if (sinNumero.isNotEmpty()) {
             Text(
                 "Sin recibo (${sinNumero.size})",

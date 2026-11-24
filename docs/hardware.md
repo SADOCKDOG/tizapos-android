@@ -62,6 +62,16 @@ Si la impresora de cocina no responde tras los reintentos, queda caída y el Cor
 manda sus comandas a la de barra, con la cabecera «RESPALDO · PARA COCINA».
 Cuando vuelve a responder, el sondeo de cada 30 s la recupera sola.
 
+### Rollo de 58 mm en la barra (TM-m30III)
+
+La TM-m30III imprime sobre un cabezal de 80 mm. Con un rollo de 58 mm y su adaptador
+(centrado en el carro) se elige **33 columnas** en Gestión → Impresoras. Con 33
+columnas el codificador añade un margen izquierdo (`GS P 203 203` y `GS L 104 0`,
+104 puntos) para que el texto quede centrado en el papel; sin él, la parte izquierda
+caía fuera del rollo. El valor se midió con la impresora de pruebas y su adaptador:
+si otro adaptador deja el rollo en otra posición, se retoca en `EscPosCodificador.kt`.
+Con 48, 42 o 40 columnas no hay margen.
+
 ## Impresora de cocina: Epson TM-U220IIB (142)
 
 | Característica | Valor |

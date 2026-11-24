@@ -14,6 +14,7 @@ import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
+import es.laterraza.tpv.data.repo.RoomIntentosCobroRepository
 import es.laterraza.tpv.data.repo.RoomCuentasClienteRepository
 import es.laterraza.tpv.data.repo.RoomNumerosOperacionRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
@@ -69,7 +70,7 @@ class AnadirNumeroOperacionConRoomTest {
         val autorizar = AutorizarEncargado(FakeAlmacenPin(), SesionEncargado(reloj, actor), auditoria, reloj, ids)
         val anadir = AnadirNumeroOperacion(
             RoomTransaccion(db), RoomSaleRepository(db), clientes, numeros, auditoria, reloj, ids, QuienOpera { actor },
-            ExigirPermiso(autorizar, ajustes),
+            ExigirPermiso(autorizar, ajustes), RoomIntentosCobroRepository(db),
         )
 
         // Un pago de fiado con tarjeta manual que quedó «Sin recibo», y otro en efectivo.

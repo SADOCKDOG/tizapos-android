@@ -19,7 +19,11 @@ import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.impresion.Reimprimir
+import es.laterraza.tpv.application.tarjeta.ChargeResult
+import es.laterraza.tpv.application.tarjeta.FakeCardPayment
+import es.laterraza.tpv.application.tarjeta.RespuestaFake
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -33,7 +37,7 @@ class TicketViewModelTest {
     val main = ReglaMain()
 
     private val e = Escenario().also { runBlocking { it.abrirCaja() } }
-    private val vm by lazy { TicketViewModel(e.ventas, e.emisores, e.trabajos, e.reimprimir, e.numerosOperacion) }
+    private val vm by lazy { TicketViewModel(e.ventas, e.emisores, e.trabajos, e.reimprimir, e.numerosOperacion, e.intentos) }
 
     @Test
     fun `carga la venta cobrada`() = runTest {
@@ -66,7 +70,7 @@ class TicketViewModelTest {
     fun `si leer la venta falla la pantalla deja de cargar y avisa`() = runTest {
         val roto = TicketViewModel(object : SaleRepository by e.ventas {
             override suspend fun venta(id: String): Venta? = throw IllegalStateException("base rota")
-        }, e.emisores, e.trabajos, e.reimprimir, e.numerosOperacion)
+        }, e.emisores, e.trabajos, e.reimprimir, e.numerosOperacion, e.intentos)
         roto.abrir("v1")
         assertTrue(roto.estado.value.cargada)
         assertNull(roto.estado.value.venta)
@@ -118,6 +122,33 @@ class TicketViewModelTest {
         vm.abrir(venta.id)
         assertTrue(vm.estado.value.cargada)
         assertNull(vm.estado.value.numeroOperacion)
+    }
+
+    @Test
+    fun `una venta con tarjeta integrada lleva el código del datáfono, y resuelta a mano el número del recibo`() = runTest {
+        val fake = FakeCardPayment()
+        val tarjeta = e.cobrosTarjeta(fake, backgroundScope)
+        suspend fun barra(nombre: String) = e.abrirBarra(nombre)
+            .let { e.anadir(it.id, it.version, Ejemplos.CANA.id, "fmt-cana") }
+            .let { e.enviar(it.id, it.version) }
+
+        fake.cobrarAprobado(codigo = "TX123")
+        barra("Ana").let { tarjeta.empezar(it.id, it.version) }
+        runCurrent()
+        val auto = e.ventas.ventas.values.single()
+        vm.abrir(auto.id)
+        assertEquals("TX123", vm.estado.value.numeroOperacion)
+        val lineas = maquetaTicket(vm.estado.value.venta!!, null, ZoneOffset.UTC, COLUMNAS_PANTALLA, numeroOperacion = vm.estado.value.numeroOperacion)
+            .lineas(COLUMNAS_PANTALLA)
+        assertTrue(lineas.any { it.contains("Pagado con tarjeta · Op. TX123") })
+
+        fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Unknown(null)))
+        val intentoId = barra("Luis").let { tarjeta.empezar(it.id, it.version) }
+        runCurrent()
+        e.resolverCobroTarjeta(intentoId, cobrado = true, numeroOperacion = "482913")
+        val aMano = e.ventas.ventas.values.single { it.id != auto.id }
+        vm.abrir(aMano.id)
+        assertEquals("482913", vm.estado.value.numeroOperacion)
     }
 
     @Test
@@ -183,7 +214,7 @@ class TicketViewModelTest {
             }
         }
         val caso = Reimprimir(lenta, e.ventas, e.impresoras, e.ajustes, e.trabajos, e.auditoria, e.reloj, e.ids, e.quien, e.exigirPermiso)
-        val lento = TicketViewModel(e.ventas, e.emisores, e.trabajos, caso, e.numerosOperacion)
+        val lento = TicketViewModel(e.ventas, e.emisores, e.trabajos, caso, e.numerosOperacion, e.intentos)
         lento.abrir(venta.id)
         lento.reimprimir()
         assertTrue(lento.reimprimiendo.value)

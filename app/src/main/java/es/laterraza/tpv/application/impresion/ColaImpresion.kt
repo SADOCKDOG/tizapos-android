@@ -19,6 +19,7 @@ import es.laterraza.tpv.application.personal.JornadaDeNegocio
 import es.laterraza.tpv.application.personal.TramosRepository
 import es.laterraza.tpv.application.personal.nombreCsv
 import es.laterraza.tpv.application.personal.nombresParaPapel
+import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
 import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.impresion.Bloque
 import es.laterraza.tpv.domain.impresion.DatosJustificante
@@ -45,6 +46,7 @@ import es.laterraza.tpv.domain.impresion.maquetaTicket
 import es.laterraza.tpv.domain.impresion.ruta
 import es.laterraza.tpv.domain.impresion.tituloCuenta
 import es.laterraza.tpv.domain.sala.Puesto
+import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.numeroVigente
@@ -125,6 +127,7 @@ class ColaImpresion @Inject constructor(
     private val empleados: EmpleadosRepository,
     private val clientes: CuentasClienteRepository,
     private val numeros: NumerosOperacionRepository,
+    private val intentos: IntentosCobroRepository,
     private val codificador: CodificadorImpresion,
     private val puerto: PrinterPort,
     private val salud: SaludImpresoras,
@@ -409,10 +412,16 @@ class ColaImpresion @Inject constructor(
                 val v = if (leida.pago.metodo == MetodoPago.A_CUENTA) leida.copy(clienteNombre = t.textoExtra) else leida
                 val emisor = v.emisorId?.let { emisores.emisor(it) }
                 // Con tarjeta manual, el número de operación vigente al imprimir: la copia lleva uno completado después.
-                val numeroOperacion = if (v.pago.metodo == MetodoPago.TARJETA_MANUAL) {
-                    numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
-                } else {
-                    null
+                // Con tarjeta integrada, la misma regla que la pantalla y el cierre: si la cerró el datáfono (AUTO),
+                // el código de la operación que dio; si se resolvió a mano, el número vigente, como en la manual.
+                val numeroOperacion = when (v.pago.metodo) {
+                    MetodoPago.TARJETA_MANUAL -> numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
+                    MetodoPago.TARJETA -> {
+                        val intento = intentos.deVentas(listOf(v.id))[v.id]
+                        if (intento?.resolucion == ResolucionIntento.AUTO) intento.codigoTransaccion
+                        else numeroVigente(numeros.de(OrigenCobroTarjeta.SALE, v.id))
+                    }
+                    else -> null
                 }
                 maquetar(t) { maquetaTicket(v, emisor, zona, columnas, copia = t.esCopia, numeroOperacion = numeroOperacion) }
             }
@@ -429,7 +438,7 @@ class ColaImpresion @Inject constructor(
                 // base sube a `aguantando` y el trabajo se reintenta; cualquier otro error lo deja fallido, para que un
                 // error que se repite no bloquee la impresora.
                 val resumen = try {
-                    calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria, clientes, numeros)
+                    calcularResumen(turno, reloj.ahora(), turnos, ventas, cuentas, catalogo, auditoria, clientes, numeros, intentos)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

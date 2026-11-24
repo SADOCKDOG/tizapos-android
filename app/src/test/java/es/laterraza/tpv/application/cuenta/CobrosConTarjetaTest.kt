@@ -16,11 +16,16 @@ import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.application.tarjeta.FakeCardPayment
+import es.laterraza.tpv.domain.tarjeta.EstadoIntento
+import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
+import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.numeroVigente
 import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -49,7 +54,7 @@ class CobrosConTarjetaTest {
         val c = cuentaEnviada(2)
         CobrarACuenta(
             e.tx, e.cuentas, e.clientes, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso,
-            e.auditoria, e.descontarVenta,
+            e.auditoria, e.descontarVenta, e.sinCobroTarjeta,
         ).invoke(c.id, c.version, cliente.id)
         return cliente
     }
@@ -85,11 +90,48 @@ class CobrosConTarjetaTest {
     }
 
     @Test
+    fun `las ventas de tarjeta integrada entran, la automática con su código y la resuelta a mano con su número`() = runTest {
+        val manual = cuentaEnviada().let { e.cobrarConTarjetaManual(it.id, it.version, "482913") }
+        e.reloj.ts += 1_000
+        val fake = FakeCardPayment()
+        fake.cobrarAprobado(codigo = "TX-AUTO")
+        val c1 = cuentaEnviada(2)
+        e.cobrosTarjeta(fake, backgroundScope).also { it.empezar(c1.id, c1.version) }
+        runCurrent()
+        val auto = e.ventas.ventas.values.single { it.pago.metodo == MetodoPago.TARJETA }
+        e.reloj.ts += 1_000
+        val c2 = cuentaEnviada(3)
+        val cortado = IntentoCobroTarjeta(
+            id = "int-cortado", cuentaId = c2.id, versionCuenta = c2.version, importe = c2.total(), proveedor = ProveedorTarjeta.FAKE,
+            referenciaCliente = "ref-cortado", referenciaProveedor = null, estado = EstadoIntento.UNKNOWN, codigoTransaccion = null,
+            motivoDenegacion = null, resolucion = null, ventaId = null, creadoTs = e.reloj.ts, actualizadoTs = e.reloj.ts,
+            empleadoId = Ejemplos.ACTOR.empleadoId, resueltoPor = null,
+        )
+        e.intentos.insertar(cortado)
+        e.resolverCobroTarjeta(cortado.id, cobrado = true, numeroOperacion = null)
+        val aMano = e.ventas.ventas.values.single { it.pago.metodo == MetodoPago.TARJETA && it.id != auto.id }
+
+        val r = e.cobrosConTarjeta()
+
+        assertEquals(3, r.numero)
+        assertEquals(Cents.of(1, 50) + Cents.of(3) + Cents.of(4, 50), r.total)
+        assertEquals(1, r.sinNumero)
+        assertEquals(
+            listOf(
+                CobroConTarjeta(OrigenCobroTarjeta.SALE, aMano.id, aMano.ts, aMano.ticket, Cents.of(4, 50), null),
+                CobroConTarjeta(OrigenCobroTarjeta.SALE, manual.id, manual.ts, manual.ticket, Cents.of(1, 50), "482913"),
+                CobroConTarjeta(OrigenCobroTarjeta.SALE, auto.id, auto.ts, auto.ticket, Cents.of(3), "TX-AUTO"),
+            ),
+            r.cobros,
+        )
+    }
+
+    @Test
     fun `una venta con tarjeta manual sin ninguna fila sale como sin número`() = runTest {
         // Como un cobro anterior a la versión 16: la venta existe pero no tiene fila.
         val antiguo = CobrarConTarjetaManual(
             e.tx, e.cuentas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, e.auditoria,
-            e.descontarVenta, FakeNumerosOperacion(),
+            e.descontarVenta, FakeNumerosOperacion(), e.sinCobroTarjeta,
         )
         val venta = cuentaEnviada().let { antiguo(it.id, it.version, "123") }
         assertTrue(e.numerosOperacion.guardadas.isEmpty())
@@ -165,9 +207,46 @@ class CobrosConTarjetaTest {
         assertEquals("555", ev.datos["numeroOperacion"])
     }
 
+    private suspend fun intentoSinRespuesta(c: Cuenta) = IntentoCobroTarjeta(
+        id = "int-${c.id}", cuentaId = c.id, versionCuenta = c.version, importe = c.total(), proveedor = ProveedorTarjeta.FAKE,
+        referenciaCliente = "ref-${c.id}", referenciaProveedor = null, estado = EstadoIntento.UNKNOWN, codigoTransaccion = null,
+        motivoDenegacion = null, resolucion = null, ventaId = null, creadoTs = e.reloj.ts, actualizadoTs = e.reloj.ts,
+        empleadoId = Ejemplos.ACTOR.empleadoId, resueltoPor = null,
+    ).also { e.intentos.insertar(it) }
+
     @Test
-    fun `un número ya puesto no se cambia`() = runTest {
-        val venta = cuentaEnviada().let { e.cobrarConTarjetaManual(it.id, it.version, null) }
+    fun `una venta de tarjeta integrada resuelta a mano sin recibo se completa con Añadir nº`() = runTest {
+        val c = cuentaEnviada()
+        val i = intentoSinRespuesta(c)
+        e.resolverCobroTarjeta(i.id, cobrado = true, numeroOperacion = null)
+        val venta = e.ventas.ventas.values.single()
+        assertEquals(1, e.cobrosConTarjeta().sinNumero)
+
+        e.anadirNumeroOperacion(OrigenCobroTarjeta.SALE, venta.id, " 77 88 ")
+
+        val r = e.cobrosConTarjeta()
+        assertEquals(0, r.sinNumero)
+        assertEquals("7788", r.cobros.single().numero)
+        assertEquals(1, e.auditoria.eventos.count { it.tipo == TipoEvento.NUMERO_OPERACION_ANADIDO })
+    }
+
+    @Test
+    fun `una venta de tarjeta integrada cobrada por el datáfono no admite Añadir nº`() = runTest {
+        val fake = FakeCardPayment()
+        fake.cobrarAprobado(codigo = "TX-AUTO")
+        val c = cuentaEnviada()
+        e.cobrosTarjeta(fake, backgroundScope).empezar(c.id, c.version)
+        runCurrent()
+        val venta = e.ventas.ventas.values.single()
+
+        esperaError<ErrorCuenta.TransicionInvalida> { e.anadirNumeroOperacion(OrigenCobroTarjeta.SALE, venta.id, "111") }
+
+        assertTrue(e.numerosOperacion.guardadas.isEmpty())
+        assertEquals("TX-AUTO", e.cobrosConTarjeta().cobros.single().numero)
+    }
+
+    @Test
+    fun `un número ya puesto no se cambia`() = runTest {        val venta = cuentaEnviada().let { e.cobrarConTarjetaManual(it.id, it.version, null) }
         e.anadirNumeroOperacion(OrigenCobroTarjeta.SALE, venta.id, "111")
         val fallo = esperaError<ErrorCuenta.TransicionInvalida> { e.anadirNumeroOperacion(OrigenCobroTarjeta.SALE, venta.id, "222") }
         assertEquals("Ese cobro ya tiene número de operación", fallo.message)

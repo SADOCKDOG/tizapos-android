@@ -54,6 +54,15 @@ class SinBorradosTest {
         assertEquals(emptyList<String>(), vetado.findAll(texto).map { it.value }.toList())
     }
 
+    @Test
+    fun `los intentos de cobro solo admiten inserciones y cambios de estado, sin borrar ni reemplazar`() {
+        val texto = File(carpeta, "IntentoCobroEntities.kt").readText()
+        assertTrue("Debe tener su INSERT", "@Insert" in texto)
+        assertTrue("Debe tener su UPDATE", "@Update" in texto)
+        val vetado = Regex("""@Delete\b|OnConflictStrategy\.(REPLACE|IGNORE)|@Query\(\s*"\s*(DELETE|UPDATE|INSERT|REPLACE)\b""", RegexOption.IGNORE_CASE)
+        assertEquals(emptyList<String>(), vetado.findAll(texto).map { it.value }.toList())
+    }
+
     /** Lo vetado que queda en un fichero tras quitar el único `DELETE FROM recipe_lines` permitido. */
     private fun infraccionesEscandallo(texto: String): List<String> {
         val permitido = Regex("""@Query\(\s*"\s*DELETE\s+FROM\s+recipe_lines\s+WHERE\s+format_id\s*=\s*:formatId\s*"\s*\)""", RegexOption.IGNORE_CASE)

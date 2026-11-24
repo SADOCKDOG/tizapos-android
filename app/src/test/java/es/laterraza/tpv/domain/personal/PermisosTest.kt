@@ -66,6 +66,9 @@ class PermisosTest {
     @Test
     fun `camarero SALIDA_CAJA da CON_PIN`() = assertCamarero(Permiso.SALIDA_CAJA, Decision.CON_PIN)
 
+    @Test
+    fun `camarero RESOLVER_COBRO_TARJETA da CON_PIN`() = assertCamarero(Permiso.RESOLVER_COBRO_TARJETA, Decision.CON_PIN)
+
     // CAMARERO: no se le ofrece.
 
     @Test

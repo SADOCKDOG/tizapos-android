@@ -24,6 +24,8 @@ import es.laterraza.tpv.application.personal.EmpleadosRepository
 import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.application.personal.QuienOpera
+import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
+import es.laterraza.tpv.application.tarjeta.cobrosSinResolver
 import es.laterraza.tpv.domain.caja.Arqueo
 import es.laterraza.tpv.domain.caja.Cierre
 import es.laterraza.tpv.domain.caja.ErrorCaja
@@ -269,6 +271,7 @@ suspend fun calcularResumen(
     auditoria: AuditLog,
     clientes: CuentasClienteRepository,
     numeros: NumerosOperacionRepository,
+    intentos: IntentosCobroRepository,
 ): ResumenCaja {
     val delTurno = ventas.ventasDelTurno(turno.id)
     val movimientos = turnos.movimientos(turno.id)
@@ -308,7 +311,7 @@ suspend fun calcularResumen(
         anulaciones = anulaciones,
         precioDeCarta = { precios[it.productoId to it.formatoId] ?: Cents.ZERO },
         pagosFiado = clientes.pagosDelTurno(turno.id),
-        sinNumeroOperacion = CobrosConTarjeta(turnos, ventas, clientes, numeros).deTurno(turno.id).sinNumero,
+        sinNumeroOperacion = CobrosConTarjeta(turnos, ventas, clientes, numeros, intentos).deTurno(turno.id).sinNumero,
     )
 }
 
@@ -331,12 +334,16 @@ class CerrarTurno @Inject constructor(
     private val empleados: EmpleadosRepository,
     private val clientes: CuentasClienteRepository,
     private val numeros: NumerosOperacionRepository,
+    private val intentos: IntentosCobroRepository,
     private val reloj: Clock,
     private val zona: ZoneId,
     private val ids: IdGenerator,
     private val quien: QuienOpera,
 ) {
-    /** Solo el encargado: a un camarero no se le ofrece ([ErrorCuenta.SinPermiso]). */
+    /**
+     * Solo el encargado: a un camarero no se le ofrece ([ErrorCuenta.SinPermiso]). Con un cobro con tarjeta sin
+     * resolver no se cierra: [ErrorCaja.CobroTarjetaSinResolver] con la mesa del primero.
+     */
     suspend operator fun invoke(pin: String?, recuento: Recuento, motivo: MotivoDescuadre?, nota: String?): Turno {
         val actor = quien.actor()
         // Sin turno abierto no se gasta un intento de PIN.
@@ -344,6 +351,9 @@ class CerrarTurno @Inject constructor(
         val autorizadoPor = permiso(actor, Permiso.CERRAR_CAJA, pin)
         return tx.ejecutar {
             val turno = turnos.abierto() ?: throw ErrorCaja.CajaCerrada()
+            cobrosSinResolver(intentos, cuentas).firstOrNull()?.let { (_, mesa) ->
+                throw ErrorCaja.CobroTarjetaSinResolver(mesa)
+            }
             val ts = reloj.ahora()
             val arqueo = arqueoDe(turno, ventas.ventasDelTurno(turno.id), turnos.movimientos(turno.id), clientes.pagosDelTurno(turno.id))
             val esperado = arqueo.esperado
@@ -357,7 +367,7 @@ class CerrarTurno @Inject constructor(
                 m
             }
             val numeroZ = turnos.siguienteNumeroZ()
-            val calculado = calcularResumen(turno, ts, turnos, ventas, cuentas, catalogo, auditoria, clientes, numeros)
+            val calculado = calcularResumen(turno, ts, turnos, ventas, cuentas, catalogo, auditoria, clientes, numeros, intentos)
             // Los nombres de hoy quedan en la foto del Z: su copia no cambia aunque después se cambie una ficha.
             val nombre = nombresParaPapel(empleados.todos())
             val conNombre = listOf(turno.abiertoPor, actor.empleadoId) + calculado.porCamarero.map { it.nombre }

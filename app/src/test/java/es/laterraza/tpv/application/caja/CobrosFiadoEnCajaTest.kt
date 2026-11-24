@@ -35,7 +35,7 @@ class CobrosFiadoEnCajaTest {
 
     private val cobrarACuenta = CobrarACuenta(
         e.tx, e.cuentas, e.clientes, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, e.auditoria,
-        e.descontarVenta,
+        e.descontarVenta, e.sinCobroTarjeta,
     )
 
     /** Una caña (1,50 €) por cada [cantidad]. */
@@ -106,7 +106,7 @@ class CobrosFiadoEnCajaTest {
         e.saldarCliente(paco.id, Cents.of(1), MetodoPago.TARJETA_MANUAL, null, numeroOperacion = "222")
         e.saldarCliente(paco.id, Cents.of(1), MetodoPago.TARJETA_MANUAL, null)
 
-        val x = calcularResumen(turno, e.reloj.ahora(), e.turnos, e.ventas, e.cuentas, e.catalogo, e.auditoria, e.clientes, e.numerosOperacion)
+        val x = calcularResumen(turno, e.reloj.ahora(), e.turnos, e.ventas, e.cuentas, e.catalogo, e.auditoria, e.clientes, e.numerosOperacion, e.intentos)
         assertEquals(2, x.sinNumeroOperacion)
 
         // Completar uno lo quita de la cuenta.
@@ -120,7 +120,7 @@ class CobrosFiadoEnCajaTest {
         val turno = e.abrirTurno(Cents.ZERO, null)
         val paco = fiarAPaco()
         e.saldarCliente(paco.id, Cents.of(4), MetodoPago.EFECTIVO, entregado = Cents.of(4))
-        val r = calcularResumen(turno, e.reloj.ahora(), e.turnos, e.ventas, e.cuentas, e.catalogo, e.auditoria, e.clientes, e.numerosOperacion)
+        val r = calcularResumen(turno, e.reloj.ahora(), e.turnos, e.ventas, e.cuentas, e.catalogo, e.auditoria, e.clientes, e.numerosOperacion, e.intentos)
         assertEquals(listOf(LineaResumen("Efectivo", 1, Cents.of(4))), r.cobrosFiado)
         assertEquals(Cents.of(4), r.arqueo.esperado)
         assertEquals(1, r.numeroTickets)

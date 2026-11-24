@@ -18,6 +18,7 @@ import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.caja.calcularResumen
 import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.tarjeta.FakeCardPayment
 import es.laterraza.tpv.application.personal.SIN_FICHA
 import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.domain.caja.LineaResumen
@@ -60,6 +61,9 @@ import es.laterraza.tpv.domain.impresion.DatosJustificante
 import es.laterraza.tpv.domain.impresion.maquetaJustificante
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.tarjeta.EstadoIntento
+import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
+import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.money.Cents
@@ -236,7 +240,7 @@ class ColaImpresionTest {
         cat: CatalogRepository = catalogo,
         turnos: TurnosRepository = e.turnos,
     ) = ColaImpresion(
-        tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, e.empleados, e.clientes, e.numerosOperacion, codificador, p, salud,
+        tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, e.empleados, e.clientes, e.numerosOperacion, e.intentos, codificador, p, salud,
         RelojVirtual(testScheduler), madrid, tramos = e.tramos, jornada = e.jornada,
     )
 
@@ -779,7 +783,7 @@ class ColaImpresionTest {
         runCurrent()
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
         assertEquals(caja.id, trabajos.trabajo("pj-1").impresoEnId)
-        val resumen = calcularResumen(turno, Ejemplos.T0, e.turnos, e.ventas, e.cuentas, catalogo, e.auditoria, e.clientes, e.numerosOperacion)
+        val resumen = calcularResumen(turno, Ejemplos.T0, e.turnos, e.ventas, e.cuentas, catalogo, e.auditoria, e.clientes, e.numerosOperacion, e.intentos)
         assertEquals(1, resumen.numeroTickets)
         val doc = codificador.documentos.last()
         assertEquals(maquetaResumen(resumen, null, Ejemplos.EMISOR, madrid, 48, false, nombres()), doc)
@@ -970,6 +974,42 @@ class ColaImpresionTest {
         encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id)
         runCurrent()
         assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48, numeroOperacion = "777"), codificador.documentos.last())
+    }
+
+    @Test
+    fun `un ticket con tarjeta integrada lleva el código de la operación del intento`() = runTest {
+        conImpresoras(caja, cocina)
+        val c = cuentaEnviada()
+        val datafono = FakeCardPayment().apply { cobrarAprobado(codigo = "TX123") }
+        e.cobrosTarjeta(datafono, backgroundScope).empezar(c.id, c.version)
+        runCurrent()
+        val venta = e.ventas.ventas.values.single()
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id)
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48, numeroOperacion = "TX123"), codificador.documentos.last())
+    }
+
+    @Test
+    fun `un ticket con tarjeta integrada resuelta a mano lleva el número del recibo, aunque el intento tenga código`() = runTest {
+        conImpresoras(caja, cocina)
+        val c = cuentaEnviada()
+        // Un intento con un código guardado que se acabó resolviendo a mano: manda la regla única (AUTO → código).
+        e.intentos.insertar(
+            IntentoCobroTarjeta(
+                id = "int-1", cuentaId = c.id, versionCuenta = c.version, importe = c.total(), proveedor = ProveedorTarjeta.FAKE,
+                referenciaCliente = "ref-1", referenciaProveedor = "prov-1", estado = EstadoIntento.UNKNOWN,
+                codigoTransaccion = "TX-VIEJO", motivoDenegacion = null, resolucion = null, ventaId = null,
+                creadoTs = e.reloj.ts, actualizadoTs = e.reloj.ts, empleadoId = Ejemplos.ACTOR.empleadoId, resueltoPor = null,
+            ),
+        )
+        e.resolverCobroTarjeta("int-1", cobrado = true, numeroOperacion = "555")
+        val venta = e.ventas.ventas.values.single()
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id)
+        runCurrent()
+        assertEquals(maquetaTicket(venta, Ejemplos.EMISOR, madrid, 48, numeroOperacion = "555"), codificador.documentos.last())
     }
 
     @Test

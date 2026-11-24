@@ -39,6 +39,9 @@ import es.laterraza.tpv.application.impresion.SaludImpresoras
 import es.laterraza.tpv.application.lan.InfoServidor
 import es.laterraza.tpv.application.personal.CasosPersonal
 import es.laterraza.tpv.application.personal.SesionTablet
+import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
+import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
+import es.laterraza.tpv.application.tarjeta.ResolverCobroTarjeta
 import es.laterraza.tpv.application.ticket.ConsultarTickets
 import es.laterraza.tpv.application.pantalla.GestionCuenta
 import es.laterraza.tpv.ui.core.caja.CasosDeCaja
@@ -92,6 +95,9 @@ class CasosCore @Inject constructor(
     val reimprimirCierre: ReimprimirCierre,
     val sesionTablet: SesionTablet,
     val numerosOperacion: NumerosOperacionRepository,
+    val cobrosTarjeta: CobrosTarjeta,
+    val resolverCobroTarjeta: ResolverCobroTarjeta,
+    val intentos: IntentosCobroRepository,
 )
 
 /** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */

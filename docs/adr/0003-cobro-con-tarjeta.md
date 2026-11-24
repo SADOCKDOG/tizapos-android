@@ -1,7 +1,7 @@
 # ADR 0003 — Cobro con tarjeta: Comercia (DX4000) y SumUp tras un mismo puerto
 
 - **Estado:** Aceptado
-- **Fecha:** 2026-10-10
+- **Fecha:** 2026-10-10 (actualizado el 2026-11-23 con la entrega 2 de la fase 6)
 - **Sustituye a:** la decisión **D3** ("sin SumUp, otro PSP") del
   [diseño técnico](../diseno/2026-10-09-terraza-tpv-design.md), y matiza la
   restricción 1 de [ADR 0001](0001-stack-tecnologico.md)
@@ -33,23 +33,32 @@ SIF, nunca el proveedor de pago.
 
 ```kotlin
 interface CardPaymentPort {
-    /** Pide al terminal que cobre. Devuelve en cuanto hay un resultado definitivo o desconocido. */
-    suspend fun charge(request: ChargeRequest): ChargeResult
+    val proveedor: ProveedorTarjeta
+
+    /** Pide al terminal que cobre. Llama a alReferencia en cuanto el proveedor da su referencia, antes del resultado. */
+    suspend fun charge(request: ChargeRequest, alReferencia: suspend (ProviderRef) -> Unit): ChargeResult
 
     /** Consulta el estado de un intento cuyo resultado fue Unknown. */
-    suspend fun queryStatus(attemptRef: ProviderRef): ChargeResult
+    suspend fun queryStatus(referenciaCliente: String, ref: ProviderRef?): ChargeResult
 
     /** Cancela, solo si el terminal aún no ha leído la tarjeta. */
-    suspend fun cancel(attemptRef: ProviderRef): Boolean
+    suspend fun cancel(ref: ProviderRef?): Boolean
 }
 
 sealed interface ChargeResult {
-    data class Approved(val ref: ProviderRef, val authCode: String?, val cardLast4: String?) : ChargeResult
-    data class Declined(val ref: ProviderRef?, val reason: String) : ChargeResult
+    data class Approved(val ref: ProviderRef, val codigoTransaccion: String) : ChargeResult
+    data class Declined(val ref: ProviderRef?, val motivo: String?) : ChargeResult
     data class Cancelled(val ref: ProviderRef?) : ChargeResult
-    data class Unknown(val ref: ProviderRef) : ChargeResult   // timeout, red, terminal ocupado
+    data class Unknown(val ref: ProviderRef?) : ChargeResult   // timeout, red, terminal ocupado
 }
 ```
+
+**Sin datos de tarjeta.** `Approved` ya no lleva `cardLast4` (la primera versión de este
+ADR sí): la app no guarda número, caducidad ni últimos dígitos, ni en la tabla, ni en el
+log, ni en el papel. Lo que identifica el cobro es el **código de transacción** del
+proveedor, que sale en el ticket como «Op. <código>». `charge` avisa de la referencia del
+proveedor con `alReferencia` en cuanto la tiene, para guardarla en el intento antes de que
+llegue el resultado.
 
 El importe viaja siempre en **`Cents`**: los tres proveedores trabajan en céntimos
 enteros o aceptan decimales exactos.
@@ -57,11 +66,14 @@ enteros o aceptan decimales exactos.
 | Adaptador | Proveedor y terminal | Canal | Uso |
 |---|---|---|---|
 | `FakeCardPayment` | — | En memoria | Tests y desarrollo. Simula aprobado, denegado, cancelado y **desconocido** |
-| `SumUpCloudAdapter` | SumUp, lector **Solo** (virtual o real) | API Cloud de SumUp por internet, con clave API | **Banco de pruebas real** mientras no llega Comercia. En producción, solo si el dueño contrata SumUp |
+| `SumUpCloudAdapter` | SumUp, lector **Solo** (virtual o real) | API Cloud de SumUp por internet, con clave API | **Banco de pruebas real** mientras no llega Comercia, **solo en la app de pruebas (debug)**. En producción, solo si el dueño contrata SumUp |
 | `ComerciaRestAdapter` | Comercia, **DX4000** | InStore Payment REST API en la LAN (`https://<ip>:3000`) | **Producción** |
 
 Si hay más de un adaptador activo, la configuración marca uno **por defecto** y la
-caja puede elegir otro al cobrar.
+caja puede elegir otro al cobrar. Hoy (entrega 2) no hay configuración: Hilt da un
+`ProveedorDatafono` que devuelve el adaptador de SumUp en la variante debug si están las tres
+claves de `local.properties`, y `null` en cualquier otro caso. Con `null` la pantalla de cobro
+no enseña «Tarjeta» y es idéntica a la de antes.
 
 ### La regla que evita cobrar dos veces
 
@@ -73,6 +85,7 @@ charge() ──► Approved  ──► intento APPROVED ──► se cierra la c
          ├─► Declined  ──► intento DECLINED ──► la cuenta sigue abierta
          ├─► Cancelled ──► intento CANCELLED ──► la cuenta sigue abierta
          └─► Unknown   ──► intento UNKNOWN  ──► queryStatus() hasta resolverlo
+                                               o «Resolver a mano» (encargado)
 ```
 
 **Mientras una cuenta tenga un intento `IN_PROGRESS` o `UNKNOWN`, no se permite
@@ -85,8 +98,42 @@ cubre:
 - el terminal ocupado;
 - una operación con PIN que tarda más de un minuto.
 
-La venta queda `PENDIENTE_DE_CONFIRMAR` hasta saberlo: es el estado que ya
-preveía el diseño.
+La venta **no se crea hasta saber que se cobró**: el diseño preveía una venta
+`PENDIENTE_DE_CONFIRMAR`, pero en la entrega 2 la cuenta queda **bloqueada** mientras hay un
+intento `IN_PROGRESS` o `UNKNOWN` («Hay un cobro con tarjeta en curso en esta cuenta»). Así el
+importe cobrado es siempre el total de la cuenta al cerrarla, y sin cobro no hay venta ni baja
+de stock.
+
+El cobro corre en un ámbito del Core, no en la pantalla: si el camarero sale, el cobro sigue y
+se aplica solo al acabar.
+
+### Resultado que no se aclara: resolver a mano
+
+Si el proveedor no deja aclarar un `UNKNOWN` (red caída, o una respuesta perdida a la que no se
+puede preguntar), el **encargado mira el datáfono** y marca «Sí se cobró» o «No se cobró»
+(permiso `RESOLVER_COBRO_TARJETA`: encargado sí, camarero con el PIN del encargado):
+
+- «Sí se cobró» cierra la cuenta con una venta `TARJETA`, con el número de operación del recibo
+  (o «Sin recibo») en `card_op_refs`, y el intento queda `APPROVED` con resolución `MANUAL`.
+- «No se cobró» deja el intento `FAILED` con resolución `MANUAL` y la cuenta libre.
+
+Un intento resuelto a mano no se vuelve a consultar. Además, **el cierre de caja no deja
+seguir** con un intento sin resolver en ninguna cuenta.
+
+- No se resuelve a mano un intento cuyo cobro **aún espera al datáfono** en el proceso: el
+  cliente podría pagar justo después y se cobraría dos veces. En el cierre sale «Esperando al
+  datáfono…» sin botón. Un IN_PROGRESS que ya no espera (colgado) sí se resuelve.
+- Si aun así llega un aprobado para un intento marcado «No se cobró», el intento no cambia
+  (es final) pero queda el evento COBRO_TARJETA_SIN_VENTA para devolverlo en el datáfono.
+- «Sí se cobró» usa la misma comprobación de caja que el aprobado automático (la caja abierta,
+  aunque sea de otro día): exigir la de hoy dejaría sin salida honrada el cierre de una caja de
+  otro día.
+
+Un caso sin salida automática en SumUp: el `checkout` del lector **no admite referencia propia
+ni clave de idempotencia** (campos del cuerpo: importe, descripción, `return_url`, tipo de
+tarjeta, cuotas, propinas, `aade` y `affiliate`; el `client_transaction_id` solo se devuelve).
+Si se pierde la respuesta del `checkout`, no hay forma de buscar el cobro y solo queda
+«Resolver a mano». Mejora posible: una clave de afiliado y `affiliate.foreign_transaction_id`.
 
 ### Plan de contingencia: cobro manual
 
@@ -98,9 +145,9 @@ el cierre. Un fallo de integración nunca debe impedir cobrar.
 ### Credenciales
 
 - **Fuera del repositorio**: la apiKey de Comercia y la clave API de SumUp.
-- **En desarrollo**: en `local.properties`, que está ignorado por git.
-- **En el Core**: cifradas con el **Android Keystore**, igual que la clave de la
-  base de datos.
+- **En desarrollo**: en `local.properties`, que está ignorado por git. Pasan a `BuildConfig` **solo en la variante debug**: la release no lleva el adaptador de SumUp ni los campos `SUMUP_*` (una prueba lo comprueba). La clave del sandbox queda dentro del APK de pruebas, que solo va a la tablet de pruebas.
+- **En el Core de producción** (entrega 3, con Comercia): cifradas con el **Android Keystore**,
+  igual que la clave de la base de datos, y se introducen en Gestión. **Todavía no existe.**
 - **Sin OAuth2**: el TPV cobra solo para la cuenta del propio bar, así que basta la
   clave API.
 

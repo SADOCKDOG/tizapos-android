@@ -308,6 +308,9 @@ fun SalaPantalla(
             alVolver = caja::volver,
             alTerminar = caja::terminarCierre,
             pidePin = permisos.pidePin(Permiso.CERRAR_CAJA),
+            alResolverTarjeta = caja::resolverTarjeta,
+            pidePinResolver = permisos.pidePin(Permiso.RESOLVER_COBRO_TARJETA),
+            alRefrescarTarjeta = caja::refrescarSinResolver,
         )
     }
     if (confirmandoSalir) {

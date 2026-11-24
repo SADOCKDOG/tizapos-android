@@ -1,5 +1,7 @@
 package es.laterraza.tpv.data
 
+import es.laterraza.tpv.application.tarjeta.ExigirSinCobroTarjeta
+import es.laterraza.tpv.data.repo.RoomIntentosCobroRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.application.FakeAlmacenPin
 import es.laterraza.tpv.application.gestion.SesionEncargado
@@ -76,6 +78,7 @@ class EmisorEnVentasTest {
             ExigirPermiso(AutorizarEncargado(FakeAlmacenPin(), SesionEncargado(reloj, Ejemplos.ACTOR), RoomAuditLog(db), reloj, FakeIds()), RoomAjustesRepository(db)),
             RoomAuditLog(db),
             DescontarVenta(RoomStockRepository(db), RoomEscandallosRepository(db), FakeIds()),
+            ExigirSinCobroTarjeta(RoomIntentosCobroRepository(db)),
         )
         val mesa = Mesa("m-e1", Ejemplos.INTERIOR.id, "E1", 4, 50)
         RoomGestionSalaRepository(db).insertarMesa(mesa)

@@ -56,6 +56,13 @@ android {
         }
     }
 
+    // Claves del sandbox de SumUp: solo en debug, de local.properties (fuera de git). Vacías si faltan.
+    val local = rootProject.file("local.properties").takeIf { it.isFile }?.let { f ->
+        Properties().apply { f.inputStream().use(::load) }
+    }
+    fun sumUp(clave: String): String = (local?.getProperty(clave) ?: "").substringBefore(" #").trim()
+        .replace("\\", "\\\\").replace("\"", "\\\"")
+
     buildTypes {
         release {
             if (firma != null) signingConfig = signingConfigs.getByName("release")
@@ -64,6 +71,9 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField("String", "SUMUP_API_KEY", "\"${sumUp("sumup.apiKey")}\"")
+            buildConfigField("String", "SUMUP_MERCHANT_CODE", "\"${sumUp("sumup.merchantCode")}\"")
+            buildConfigField("String", "SUMUP_READER_ID", "\"${sumUp("sumup.readerId")}\"")
         }
     }
 

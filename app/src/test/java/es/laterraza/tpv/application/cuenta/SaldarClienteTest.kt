@@ -48,7 +48,7 @@ class SaldarClienteTest {
         c = anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
         c = anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
         c = enviar(c.id, c.version)
-        CobrarACuenta(tx, cuentas, clientes, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta)
+        CobrarACuenta(tx, cuentas, clientes, ventas, emisores, trabajos, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, descontarVenta, sinCobroTarjeta)
             .invoke(c.id, c.version, cliente.id)
         return cliente
     }
