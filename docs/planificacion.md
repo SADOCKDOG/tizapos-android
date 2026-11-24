@@ -20,7 +20,7 @@ reordenaron en consecuencia.
 | **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | ✅ **Hecha** ([5 entregas](#estado-de-la-fase-3)) |
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cuatro entregas fusionadas (PR #28, #29, #30 y #31) y la última, instalada en la tablet real el 2026-11-21 ([estado](#estado-de-la-fase-5)) |
-| **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: la entrega 1 hecha y la 2 en curso ([estado](#estado-de-la-fase-6)); Comercia, bloqueada |
+| **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
 | **7. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | Bloqueada |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
@@ -269,18 +269,23 @@ Comercia cuando conteste. Se hace en **tres entregas**:
       <n>». «Cerrar caja» tiene un paso nuevo, «Cobros con tarjeta del turno», con el número y el total de
       cobros para compararlos con el cierre del datáfono y los «Sin recibo» para completar; el X y el Z
       llevan «Sin nº de operación: N».
-- [ ] **Entrega 2, cobro integrado** (en curso, rama `feat/tarjeta-cobro-integrado`; base `version = 17`).
+- [x] **Entrega 2, cobro integrado** (base `version = 17`; PR #35, fusionada con squash en 086be58 el
+      2026-11-25 e instalada en la tablet real).
+      Plan: [2026-11-23-fase6-tarjeta-2-cobro-integrado](superpowers/plans/2026-11-23-fase6-tarjeta-2-cobro-integrado.md).
       Especificación: [2026-11-23-fase6-tarjeta-2-cobro-integrado-design](superpowers/specs/2026-11-23-fase6-tarjeta-2-cobro-integrado-design.md).
-      Hecho en el código: puerto `CardPaymentPort`, tabla de intentos `card_payment_attempts` (esquema 17),
-      la regla contra cobrar dos veces (intento guardado antes de llamar y cuenta bloqueada mientras está
-      pendiente), recuperación al arrancar, adaptador del sandbox de SumUp **solo en la app de pruebas**,
-      pantallas de espera, desconocido y «Resolver a mano», y el aviso del cierre de caja. La **release no
-      cambia a la vista**: no lleva adaptador ni claves. Pendiente: validar en la tablet de pruebas con el
-      Virtual Solo y la prueba 8 (la release encima del esquema 16 real), y fusionar.
+      Puerto `CardPaymentPort`, tabla de intentos `card_payment_attempts` (esquema 17), la regla contra
+      cobrar dos veces (intento guardado antes de llamar y cuenta bloqueada mientras está pendiente),
+      recuperación al arrancar, adaptador del sandbox de SumUp **solo en la app de pruebas**, pantallas de
+      espera, desconocido y «Resolver a mano», y el cierre de caja, que bloquea con un intento sin resolver.
+      La **release no cambia a la vista**: no lleva adaptador ni claves. Probado en el bar con el Virtual
+      Solo (aprobado, cancelado, wifi cortada, app cerrada a mitad, resolver a mano y cierre de caja).
+      Aplazado para la entrega 3: si falla el cobro al crearlo, el lector podría seguir esperando; el
+      refresco de 3 s del cierre; un aprobado tardío de un turno anterior; y que cancelar no deja rastro en
+      el Registro.
 - [ ] **Entrega 3, adaptador de Comercia** (bloqueada: a la espera de Comercia).
 
-**Qué hay instalado.** La tablet real tiene la **entrega 1 de la fase 6** (esquema 16), instalada el
-2026-11-23. La entrega 2 aún no está instalada en la tablet real.
+**Qué hay instalado.** La tablet real tiene la **entrega 2 de la fase 6** (esquema 17), instalada el
+2026-11-25 encima de la entrega 1 (esquema 16). La release arranca y migra; no lleva el cobro integrado.
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
