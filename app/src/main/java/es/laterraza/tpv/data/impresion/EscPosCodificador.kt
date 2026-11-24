@@ -14,6 +14,15 @@ private val INICIO = byteArrayOf(ESC, 0x40, ESC, 0x74, 19)
 private val CORTE = byteArrayOf(0x1D, 0x56, 0x42, 0x00)
 private val CAJON = byteArrayOf(ESC, 0x70, 0x00, 0x19, 0xFA.toByte())
 
+/** Con 33 columnas el papel es el de 58 mm, más estrecho que el cabezal de 80 mm. */
+private const val COLUMNAS_58_MM = 33
+
+/**
+ * `GS P 203 203` (unidad de 1/203") y `GS L 104 0`: el texto empieza 104 puntos más a la
+ * derecha para quedar centrado en el rollo de 58 mm. Medido con la TM-m30III y su adaptador.
+ */
+private val MARGEN_58_MM = byteArrayOf(0x1D, 0x50, 0xCB.toByte(), 0xCB.toByte(), 0x1D, 0x4C, 0x68, 0x00)
+
 /** Los caracteres de 0x80 a 0xFF de la página 858 (la 850 con € en 0xD5), fila a fila. */
 internal val TABLA_PC858_ALTA: String =
     "ÇüéâäàåçêëèïîìÄÅ" +
@@ -36,6 +45,7 @@ class EscPosCodificador @Inject constructor() : CodificadorImpresion {
     override fun codificar(documento: Documento, columnas: Int): ByteArray {
         val salida = ByteArrayOutputStream()
         salida.write(INICIO)
+        if (columnas == COLUMNAS_58_MM) salida.write(MARGEN_58_MM)
         documento.bloques.forEach { b ->
             when (b) {
                 is Bloque.Texto -> linea(salida, modo(b.estilo), colocar(b.texto, b.estilo, columnas))

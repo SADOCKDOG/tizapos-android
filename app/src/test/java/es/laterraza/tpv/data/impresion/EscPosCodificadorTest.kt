@@ -50,6 +50,19 @@ class EscPosCodificadorTest {
     }
 
     @Test
+    fun `con 33 columnas, papel de 58 mm, centra el texto con un margen izquierdo`() {
+        // GS P 203 203 (unidad de 1/203") y GS L 104 0 (margen de 104 puntos), tras ESC @ y ESC t.
+        val margen = listOf(0x1D, 0x50, 0xCB, 0xCB, 0x1D, 0x4C, 0x68, 0x00)
+        assertEquals(inicio + margen, bytes(columnas = 33))
+        assertEquals(inicio + margen + listOf(0x1B, 0x21, 0x00) + ascii("Hola") + 0x0A, bytes(Bloque.Texto("Hola"), columnas = 33))
+    }
+
+    @Test
+    fun `con las demás anchuras no hay margen izquierdo`() {
+        listOf(48, 42, 40).forEach { assertEquals(inicio, bytes(columnas = it)) }
+    }
+
+    @Test
     fun `la tabla alta de PC858 tiene 128 caracteres distintos`() {
         assertEquals(128, TABLA_PC858_ALTA.length)
         assertEquals(128, TABLA_PC858_ALTA.toSet().size)
