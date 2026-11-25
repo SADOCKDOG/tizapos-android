@@ -177,7 +177,7 @@ class ImportarGenerosPantallaTest {
     @Test
     fun `un fallo al leer el fichero se dice en el diálogo sin cerrar la app`() {
         val rota = object : FuenteGeneros {
-            override fun leer(): String? = throw IOException("disco")
+            override suspend fun leer(): String? = throw IOException("disco")
         }
         pantalla(casosGestion(e, fuenteGeneros = rota))
         abrirImportacion()

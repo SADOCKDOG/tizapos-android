@@ -13,7 +13,7 @@ import javax.inject.Inject
 
 /** De dónde sale el texto del fichero de géneros; `null` si no hay fichero. */
 interface FuenteGeneros {
-    fun leer(): String?
+    suspend fun leer(): String?
 }
 
 /**

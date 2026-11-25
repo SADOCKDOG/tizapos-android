@@ -36,7 +36,7 @@ class FicheroGenerosTest {
 
     @Test
     fun `con BOM y CRLF se lee igual`() {
-        val texto = "﻿" + valido.replace("\n", "\r\n")
+        val texto = "\uFEFF" + valido.replace("\n", "\r\n")
         assertEquals(leerFicheroGeneros(valido), leerFicheroGeneros(texto))
     }
 

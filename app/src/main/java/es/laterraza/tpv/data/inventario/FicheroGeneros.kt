@@ -5,7 +5,6 @@ import es.laterraza.tpv.domain.inventario.GeneroFichero
 import es.laterraza.tpv.domain.inventario.NOMBRE_STOCK_MAXIMO
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /**
@@ -16,10 +15,9 @@ import kotlinx.serialization.json.Json
  */
 fun leerFicheroGeneros(texto: String): List<GeneroFichero> {
     val fichero = try {
-        JSON.decodeFromString<FicheroGenerosJson>(texto.removePrefix("﻿"))
-    } catch (e: SerializationException) {
-        throw FicheroGenerosNoValido(listOf("El fichero no se puede leer: ${e.message}"))
+        JSON.decodeFromString<FicheroGenerosJson>(texto.removePrefix("\uFEFF"))
     } catch (e: IllegalArgumentException) {
+        // SerializationException es una IllegalArgumentException.
         throw FicheroGenerosNoValido(listOf("El fichero no se puede leer: ${e.message}"))
     }
     if (fichero.version != VERSION) {

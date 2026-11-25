@@ -70,7 +70,7 @@ import es.laterraza.tpv.data.inventario.leerFicheroGeneros
 
 /** El fichero de géneros de las pruebas: el texto que se le dé; `null` es «no hay fichero». */
 class FuenteGenerosDePrueba(var texto: String? = null) : FuenteGeneros {
-    override fun leer(): String? = texto
+    override suspend fun leer(): String? = texto
 }
 
 /**

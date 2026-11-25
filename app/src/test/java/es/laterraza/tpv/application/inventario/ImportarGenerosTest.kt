@@ -27,7 +27,7 @@ class ImportarGenerosTest {
 
     /** La fuente con el texto que se le dé; `null` es «no hay fichero». */
     private class FuenteFalsa(var texto: String?) : FuenteGeneros {
-        override fun leer(): String? = texto
+        override suspend fun leer(): String? = texto
     }
 
     private fun fichero(vararg generos: Pair<String, String>) = buildString {

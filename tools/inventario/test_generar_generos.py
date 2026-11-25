@@ -54,11 +54,11 @@ class PruebasGenerarGeneros(unittest.TestCase):
 
     def test_unir_conserva_el_que_queda(self):
         self.crear_base(
-            [("p1", "Pan de montao", "UD"), ("p2", "Pan de serranito", "UD")]
+            [("p1", "Pan A", "UD"), ("p2", "Pan B", "UD")]
         )
         self.assertEqual(
             generar(self.base, {"unir": {"p1": ["p2"]}}),
-            [{"nombre": "Pan de montao", "unidad": "UD"}],
+            [{"nombre": "Pan A", "unidad": "UD"}],
         )
 
     def test_cambiar_unidad(self):

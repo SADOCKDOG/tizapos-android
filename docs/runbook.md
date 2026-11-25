@@ -1405,11 +1405,11 @@ una hecha a mano: «Producto de stock dado de alta» en el Registro y el apunte 
    `/sdcard/Android/data/es.laterraza.tpv/files/` en la tablet real y
    `/sdcard/Android/data/es.laterraza.tpv.debug/files/` en la de pruebas. Es la misma carpeta que usa
    `carta-sala.json`; no pide permisos.
-3. **Si la app de pruebas está en la misma tablet que la real, ciérrala antes de abrir la real**: tiene
-   ocupado el puerto de las comanderas.
-4. En la tablet: **Gestión › Stock › Importar géneros**. Si no hay fichero, dice «No hay fichero de géneros en
-   la tablet»; si el fichero no trae ninguno, «No hay géneros que importar».
-5. **Revisar la vista previa**, que no escribe nada:
+3. En la tablet: **Gestión › Stock › Importar géneros**. Si no hay fichero, dice «No hay fichero de géneros en
+   la tablet». Si el fichero está vacío (`"generos": []`), sale como error, bajo «El fichero tiene errores;
+   arréglalo y vuelve a importar:», con «No hay géneros que importar». Si todos los géneros del fichero ya
+   existen, «No hay géneros que importar» sale sin errores y **Importar** queda desactivado.
+4. **Revisar la vista previa**, que no escribe nada:
    - **«Se darán de alta N géneros»** (con 1, «Se dará de alta 1 género»).
    - **«M ya existen y se saltan»** (con 1, «1 ya existe y se salta»), con su lista. Cuentan los géneros
      **activos y los de baja**, con la regla del alta (sin distinguir mayúsculas ni espacios de los
@@ -1421,12 +1421,15 @@ una hecha a mano: «Producto de stock dado de alta» en el Registro y el apunte 
    - **Errores**, si los hay, con su lista (nombre vacío o de más de 60 caracteres, unidad desconocida,
      nombre repetido dentro del fichero, versión desconocida). **Con errores no se puede importar**: se
      arregla el fichero, se vuelve a copiar y se abre de nuevo.
-6. **Importar** (o **Cancelar**, que no hace nada). Al terminar sale **«Importados N géneros»** (con 1,
+5. **Importar** (o **Cancelar**, que no hace nada). Al terminar sale **«Importados N géneros»** (con 1,
    «Importado 1 género»). Si una alta falla en ese momento, por ejemplo porque alguien creó un género con ese
    nombre entre la vista previa y la confirmación, las demás siguen y sale **«Importados N géneros; no se
    pudieron dar de alta K»**, con su lista y el motivo.
-7. **Repetir la importación no duplica nada**: los que ya están salen como «ya existen» y no se da de alta
+6. **Repetir la importación no duplica nada**: los que ya están salen como «ya existen» y no se da de alta
    ninguno. Si se corta a mitad, volver a importar termina el trabajo.
+
+Nota: si la app de pruebas está en la misma tablet que la real, ciérrala antes de abrir la real: tiene
+ocupado el puerto de las comanderas.
 
 ### Después de importar: el orden importa
 

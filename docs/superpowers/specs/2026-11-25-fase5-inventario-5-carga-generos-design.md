@@ -1,6 +1,6 @@
 # Fase 5, entrega 5: carga de los géneros desde la base preparada aparte
 
-Fecha: 2026-11-25. Estado: revisado por un constructor; pendiente de aprobar por el titular. Resuelve la [decisión abierta 14](../../planificacion.md#decisiones-abiertas).
+Fecha: 2026-11-25. Estado: aprobado por el titular el 2026-11-25. Resuelve la [decisión 14](../../planificacion.md#decisiones-cerradas).
 
 ## 1. Intención
 
