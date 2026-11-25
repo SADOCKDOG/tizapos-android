@@ -23,7 +23,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import es.laterraza.tpv.application.inventario.ResultadoVistaPrevia
+import es.laterraza.tpv.application.inventario.ResumenImportacion
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.inventario.GeneroExistente
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.motivosMermaAMano
@@ -35,10 +38,14 @@ internal const val ETIQUETA_ERROR_FICHA = "error-ficha"
 
 private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo }?.texto
 
-/** Los diálogos de Gestión › Stock: alta, ficha, entrada (con su pregunta si el coste es 0), corrección, merma y cambiar datos. */
+/**
+ * Los diálogos de Gestión › Stock: alta, importar géneros, ficha, entrada (con su pregunta si el coste es 0),
+ * corrección, merma y cambiar datos.
+ */
 @Composable
 internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
     v.alta?.let { AltaDialogo(it, vm) }
+    v.importacion?.let { ImportarGenerosDialogo(it, vm) }
     v.ficha?.let { FichaDialogo(it, v.errorFicha, vm) }
     v.ficha?.fila?.producto?.let { p ->
         v.entrada?.let { EntradaDialogo(it, p.unidad, vm) }
@@ -114,6 +121,88 @@ private fun AltaDialogo(d: AltaStockDialogo, vm: StockViewModel) {
         },
         confirmButton = { Button(onClick = vm::guardarAlta, enabled = !d.guardando) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = vm::cerrarAlta) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+/** «Se darán de alta 3 géneros» o «Se dará de alta 1 género». */
+internal fun textoAltasGeneros(n: Int): String = if (n == 1) "Se dará de alta 1 género" else "Se darán de alta $n géneros"
+
+/** «2 ya existen y se saltan» o «1 ya existe y se salta». */
+internal fun textoYaExisten(m: Int): String = if (m == 1) "1 ya existe y se salta" else "$m ya existen y se saltan"
+
+/** «Sal», «Sal · de baja» o «Aceite · en la tablet kg, en el fichero L». */
+internal fun textoGeneroExistente(g: GeneroExistente): String = listOfNotNull(
+    g.nombre,
+    "de baja".takeIf { g.deBaja },
+    "en la tablet ${g.unidadTablet.texto}, en el fichero ${g.unidadFichero.texto}".takeIf { g.otraUnidad },
+).joinToString(" · ")
+
+/** «Importados 2 géneros», «Importado 1 género» y, si alguno falló, «…; no se pudieron dar de alta K». */
+internal fun textoResumenImportacion(r: ResumenImportacion): String =
+    (if (r.importados == 1) "Importado 1 género" else "Importados ${r.importados} géneros") +
+        if (r.fallidos.isEmpty()) "" else "; no se pudieron dar de alta ${r.fallidos.size}"
+
+/**
+ * «Importar géneros»: la vista previa del fichero (nuevos, los que ya existen con sus marcas, o los errores) con
+ * «Importar» y «Cancelar» y, tras importar, el resumen con «Cerrar». Sin fichero, con un fallo o leyendo, no hay
+ * nada que importar: con errores o sin nuevos, «Importar» sale desactivado.
+ */
+@Composable
+private fun ImportarGenerosDialogo(d: ImportacionDialogo, vm: StockViewModel) {
+    val resumen = d.resumen
+    val vistaPrevia = d.vistaPrevia
+    // Sin fichero o con un fallo solo queda cerrar; tras importar, «Cerrar».
+    val soloCerrar = d.fallo != null || vistaPrevia == ResultadoVistaPrevia.SinFichero
+    AlertDialog(
+        onDismissRequest = vm::cerrarImportacion,
+        title = { Text("Importar géneros") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    d.fallo != null -> TextoError(d.fallo)
+                    resumen != null -> {
+                        Text(textoResumenImportacion(resumen), fontWeight = FontWeight.SemiBold)
+                        resumen.fallidos.forEach { (nombre, motivo) -> TextoError("$nombre: $motivo") }
+                    }
+                    vistaPrevia == null -> Text("Leyendo el fichero…")
+                    vistaPrevia == ResultadoVistaPrevia.SinFichero -> Text("No hay fichero de géneros en la tablet")
+                    vistaPrevia is ResultadoVistaPrevia.NoValido -> {
+                        Text("El fichero tiene errores; arréglalo y vuelve a importar:", fontWeight = FontWeight.SemiBold)
+                        vistaPrevia.errores.forEach { TextoError(it) }
+                    }
+                    vistaPrevia is ResultadoVistaPrevia.Lista -> {
+                        val vista = vistaPrevia.vista
+                        Text(
+                            if (vista.nuevos.isEmpty()) "No hay géneros que importar" else textoAltasGeneros(vista.nuevos.size),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        vista.nuevos.forEach { Text("${it.nombre} · ${it.unidad.texto}", style = MaterialTheme.typography.bodyMedium) }
+                        if (vista.yaExisten.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text(textoYaExisten(vista.yaExisten.size), fontWeight = FontWeight.SemiBold)
+                            vista.yaExisten.forEach { g ->
+                                Text(
+                                    textoGeneroExistente(g),
+                                    color = if (g.otraUnidad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                resumen != null -> TextButton(onClick = vm::cerrarImportacion) { Text("Cerrar") }
+                soloCerrar -> TextButton(onClick = vm::cerrarImportacion) { Text("Cancelar") }
+                else -> Button(onClick = vm::confirmarImportacion, enabled = d.sePuedeImportar) { Text("Importar") }
+            }
+        },
+        dismissButton = if (resumen != null || soloCerrar) null else {
+            { TextButton(onClick = vm::cerrarImportacion, enabled = !d.importando) { Text("Cancelar") } }
+        },
         modifier = Modifier.dialogoDeTablet(),
     )
 }

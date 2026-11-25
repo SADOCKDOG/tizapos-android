@@ -93,6 +93,8 @@ import es.laterraza.tpv.application.inventario.ConsultarStock
 import es.laterraza.tpv.application.inventario.CorregirStock
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
 import es.laterraza.tpv.application.inventario.GuardarEscandallo
+import es.laterraza.tpv.application.inventario.ImportarGeneros
+import es.laterraza.tpv.application.inventario.PrevisualizarGeneros
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.carta.ErrorCampo
@@ -203,6 +205,8 @@ class CasosGestion @Inject constructor(
     val confirmarRecuento: ConfirmarRecuento,
     val consultarRecuentos: ConsultarRecuentos,
     val informeDeMermas: InformeDeMermas,
+    val previsualizarGeneros: PrevisualizarGeneros,
+    val importarGeneros: ImportarGeneros,
 )
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }

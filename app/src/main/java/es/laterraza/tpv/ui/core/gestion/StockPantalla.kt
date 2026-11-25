@@ -3,6 +3,7 @@ package es.laterraza.tpv.ui.core.gestion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -42,6 +43,7 @@ internal const val ETIQUETA_NEGATIVAS = "existencias-negativas"
  * Gestión › Stock: la lista de productos (nombre, existencias, coste, valor y «Bajo mínimos»), con un buscador,
  * «Ocultar los de baja» y el valor del almacén al pie. Tocar un producto abre su ficha con el libro; desde ella se
  * apuntan entradas, correcciones y mermas, se cambian los datos y se da de baja o se recupera ([StockDialogos]).
+ * «Importar géneros» da de alta a cero los géneros del `generos.json` de la tablet, tras una vista previa.
  *
  * «Recuento», «Recuentos» y «Mermas» abren su pantalla en lugar de la lista, dentro de la misma pestaña (Gestión no
  * navega entre pantallas): es un estado de [StockViewModel] ([VistaStock.subpantalla]), y «Volver» deja la lista.
@@ -90,11 +92,13 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
                             Text("Ocultar los de baja", modifier = Modifier.padding(start = 8.dp))
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // Con «Importar géneros» son cinco: si no caben en una fila, pasan a la siguiente.
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = vm::nuevo, modifier = Modifier.height(56.dp)) { Text("Añadir producto") }
                         OutlinedButton(onClick = vm::verRecuento, modifier = Modifier.height(56.dp)) { Text("Recuento") }
                         OutlinedButton(onClick = vm::verRecuentos, modifier = Modifier.height(56.dp)) { Text("Recuentos") }
                         OutlinedButton(onClick = vm::verMermas, modifier = Modifier.height(56.dp)) { Text("Mermas") }
+                        OutlinedButton(onClick = vm::importarGeneros, modifier = Modifier.height(56.dp)) { Text("Importar géneros") }
                     }
                 }
             }
