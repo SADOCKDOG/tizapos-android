@@ -19,7 +19,7 @@ reordenaron en consecuencia.
 | **2. Impresión** | `EscPosTcpAdapter`, cola de impresión, comandas por puesto, ticket, precuenta, cajón, respaldo | 1 | **Comanda en cocina, ticket en barra y cajón que abre** | ✅ **Hecha** |
 | **3. Comanderas** | Servidor LAN en el Core, emparejamiento por QR, PIN, envío de comandas, marcha de pases, eventos en vivo | 1, 2 | **Un camarero pide desde el móvil y sale en cocina** | ✅ **Hecha** ([5 entregas](#estado-de-la-fase-3)) |
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
-| **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cuatro entregas fusionadas (PR #28, #29, #30 y #31) y la última, instalada en la tablet real el 2026-11-21 ([estado](#estado-de-la-fase-5)) |
+| **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
 | **7. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | Bloqueada |
@@ -209,7 +209,7 @@ Inventario. Se hizo en **cuatro entregas**, cada una con su especificación y su
    (lo confirma una persona).
 5. **Carga de géneros** desde la base preparada aparte (sin cambios de esquema).
 
-Las cuatro primeras entregas están hechas; la quinta está en curso.
+La fase **está hecha** (las cinco entregas).
 
 - [x] **Entrega 1, productos de stock** (base `version = 13`; fusionada en PR #28, release en la tablet
       real el 2026-11-15).
@@ -245,17 +245,22 @@ Las cuatro primeras entregas están hechas; la quinta está en curso.
       Insignia «Avisos (N)» en la barra de la sala de la tablet, con tres avisos calculados al momento
       (Sin existencias, Bajo mínimo y Hay otra vez) y botones «Marcar agotado» y «Quitar el agotado» para
       quien puede marcar agotados. El sistema **propone y una persona confirma**: nunca marca solo.
-- [ ] **Entrega 5, carga de géneros** (en curso; sin cambios de esquema; rama `feat/inventario-carga-generos`).
+- [x] **Entrega 5, carga de géneros** (sin cambios de esquema; fusionada con squash en PR #38, 13dcf9a; release
+      en la tablet real el 2026-11-25).
       Plan: [2026-11-25-fase5-inventario-5-carga-generos](superpowers/plans/2026-11-25-fase5-inventario-5-carga-generos.md).
       Especificación: [2026-11-25-fase5-inventario-5-carga-generos-design](superpowers/specs/2026-11-25-fase5-inventario-5-carga-generos-design.md).
       Script `tools/inventario/generar_generos.py` que genera `generos.json` desde la base preparada aparte y
       la revisión del titular, y botón **Importar géneros** en Gestión › Stock (solo el encargado): vista
       previa con nuevos, ya existentes (activos y de baja) y errores, y alta de cada género con coste 0,
       existencias 0 y sin mínimo, repetible sin duplicar. Orden en el bar: importar, recuento y escandallos
-      plato a plato. Resuelve la [decisión 14](#decisiones-cerradas).
+      plato a plato. Resuelve la [decisión 14](#decisiones-cerradas). Aplazado: tras un fallo inesperado al
+      importar, el botón dice «Cancelar» y no dice cuántos entraron.
 
-**Qué hay instalado.** La tablet real recibió la **fase 5 completa** el 2026-11-21 (esquema 15). Después se
-han instalado las entregas 1 y 2 de la fase 6 (esquemas 16 y 17): ver el [estado de la fase 6](#estado-de-la-fase-6).
+**Qué hay instalado.** La tablet real recibió las cuatro primeras entregas el 2026-11-21 (esquema 15) y la quinta
+el 2026-11-25, después de las entregas 1 y 2 de la fase 6 (esquemas 16 y 17; ver el
+[estado de la fase 6](#estado-de-la-fase-6)). Ese día el titular **importó los 98 géneros** en la tablet real,
+con el almacén vacío antes: están a 0 de existencias y de coste. Quedan el recuento y los escandallos, que
+apunta el titular plato a plato.
 
 **Base de inventario preparada aparte (2026-11-25).** El titular dejó en `C:\BARLATERRAZA`, fuera del
 repositorio, una base SQLite independiente (`inventario-la-terraza.sqlite`) hecha a partir de la carta actual,
@@ -307,7 +312,8 @@ Comercia cuando conteste. Se hace en **tres entregas**:
 - [ ] **Entrega 3, adaptador de Comercia** (bloqueada: a la espera de Comercia).
 
 **Qué hay instalado.** La tablet real tiene la **entrega 2 de la fase 6** (esquema 17), instalada el
-2026-11-25 encima de la entrega 1 (esquema 16). La release arranca y migra; no lleva el cobro integrado.
+2026-11-25 encima de la entrega 1 (esquema 16), y después la entrega 5 de la fase 5. La release arranca y
+migra; no lleva el cobro integrado.
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
