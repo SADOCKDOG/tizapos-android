@@ -18,10 +18,10 @@ private val CAJON = byteArrayOf(ESC, 0x70, 0x00, 0x19, 0xFA.toByte())
 private const val COLUMNAS_58_MM = 33
 
 /**
- * `GS P 203 203` (unidad de 1/203") y `GS L 104 0`: el texto empieza 104 puntos más a la
+ * `GS P 203 203` (unidad de 1/203") y `GS L 92 0`: el texto empieza 92 puntos más a la
  * derecha para quedar centrado en el rollo de 58 mm. Medido con la TM-m30III y su adaptador.
  */
-private val MARGEN_58_MM = byteArrayOf(0x1D, 0x50, 0xCB.toByte(), 0xCB.toByte(), 0x1D, 0x4C, 0x68, 0x00)
+private val MARGEN_58_MM = byteArrayOf(0x1D, 0x50, 0xCB.toByte(), 0xCB.toByte(), 0x1D, 0x4C, 0x5C, 0x00)
 
 /** Los caracteres de 0x80 a 0xFF de la página 858 (la 850 con € en 0xD5), fila a fila. */
 internal val TABLA_PC858_ALTA: String =
