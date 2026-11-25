@@ -199,15 +199,17 @@ con el esquema 12, y las pruebas en el bar de las correcciones se superaron.
 
 ## Estado de la fase 5
 
-Inventario. Se hace en **cuatro entregas**, cada una con su especificación y su PR:
+Inventario. Se hizo en **cuatro entregas**, cada una con su especificación y su PR, y se añade una quinta
+(carga de géneros):
 
 1. **Productos de stock y libro de movimientos** (base `version = 13`).
 2. **Escandallos**: qué consume cada plato o bebida, y las ventas empiezan a descontar.
 3. **Mermas y recuentos** (base `version = 15`).
 4. **Avisos y agotado propuesto**: aviso de mínimos y de existencias agotadas, con el agotado propuesto
    (lo confirma una persona).
+5. **Carga de géneros** desde la base preparada aparte (sin cambios de esquema).
 
-La fase **está hecha** (las cuatro entregas).
+Las cuatro primeras entregas están hechas; la quinta está en curso.
 
 - [x] **Entrega 1, productos de stock** (base `version = 13`; fusionada en PR #28, release en la tablet
       real el 2026-11-15).
@@ -243,6 +245,14 @@ La fase **está hecha** (las cuatro entregas).
       Insignia «Avisos (N)» en la barra de la sala de la tablet, con tres avisos calculados al momento
       (Sin existencias, Bajo mínimo y Hay otra vez) y botones «Marcar agotado» y «Quitar el agotado» para
       quien puede marcar agotados. El sistema **propone y una persona confirma**: nunca marca solo.
+- [ ] **Entrega 5, carga de géneros** (en curso; sin cambios de esquema; rama `feat/inventario-carga-generos`).
+      Plan: [2026-11-25-fase5-inventario-5-carga-generos](superpowers/plans/2026-11-25-fase5-inventario-5-carga-generos.md).
+      Especificación: [2026-11-25-fase5-inventario-5-carga-generos-design](superpowers/specs/2026-11-25-fase5-inventario-5-carga-generos-design.md).
+      Script `tools/inventario/generar_generos.py` que genera `generos.json` desde la base preparada aparte y
+      la revisión del titular, y botón **Importar géneros** en Gestión › Stock (solo el encargado): vista
+      previa con nuevos, ya existentes (activos y de baja) y errores, y alta de cada género con coste 0,
+      existencias 0 y sin mínimo, repetible sin duplicar. Orden en el bar: importar, recuento y escandallos
+      plato a plato. Resuelve la [decisión 14](#decisiones-cerradas).
 
 **Qué hay instalado.** La tablet real recibió la **fase 5 completa** el 2026-11-21 (esquema 15). Después se
 han instalado las entregas 1 y 2 de la fase 6 (esquemas 16 y 17): ver el [estado de la fase 6](#estado-de-la-fase-6).
@@ -255,8 +265,8 @@ campos aparte. Comparte unidades (`UD`, `KG`, `L`), milésimas y el escandallo p
 auditoría en solo lectura la dio por **integrable con cambios**: no se carga hoy porque 405 de las 421
 líneas de escandallo no tienen cantidad (el TPV exige mayor que cero), faltan en el TPV 39 platos y 55
 formatos con precio, IVA, puesto y pase, y cargar existencias a 0 dispararía los avisos de la entrega 4.
-No hay entrega planificada: queda como [decisión 14](#decisiones-abiertas) y, si se aprueba, será una
-entrega aparte sobre la fase 5 ya cerrada.
+El titular decidió el 2026-11-25 cargar solo los géneros (98 tras su revisión) y apuntar los escandallos a
+mano: es la entrega 5, que cierra la [decisión 14](#decisiones-cerradas).
 
 ## Estado de la fase 6
 
@@ -320,7 +330,6 @@ demás:
 | 2 | ¿El asesor fiscal autoriza software propio? ¿Es válida la precuenta "NO ES FACTURA"? | Asesor | 8 | Antes de la 8 |
 | 10 | **Comprar la TM-U220IIB (142)** para cocina | Titular | 2 (cocina) | Antes de la 2 |
 | 13 | **SAI** para router y Core | Titular | — | Antes de abrir con el sistema |
-| 14 | **¿Cargar la base de inventario preparada aparte?** Antes: medir las cantidades de cada escandallo, dar de alta en Gestión la parte de la carta que falta (39 platos, 6 familias), decidir qué hacer con los ingredientes de «ruido» (sal, aceite…) y los géneros partidos, y hacer el recuento y los albaranes para existencias, mínimos y costes | Titular | Carga de datos de inventario (sobre la fase 5 hecha) | Cuando el titular decida |
 
 ### Decisiones cerradas
 
@@ -339,7 +348,8 @@ demás:
 | Roles y permisos (antes decisión 8) | **Anular lo ya enviado a cocina e invitar: el camarero, con el PIN del encargado en el momento. Abrir el cajón sin cobrar: cualquier camarero, con motivo, mientras el interruptor de Gestión › Permisos lo permita (por defecto sí; apagado, con el PIN del encargado). Cierre de caja: solo el encargado** | Todo queda en el Registro con quién lo pidió y quién lo autorizó. El cajón sin cobro cuenta en el arqueo. Se aplica en la fase 4, con los empleados con nombre. Corregido en la entrega 2: ya no pide el PIN del encargado salvo con el interruptor apagado, y el motivo es de una lista fija («Dar cambio», «Error en un cobro», «Otro» con nota) |
 | Aviso por tiempo en espera (antes decisión 7) | **Cada pase que no sale al enviar puede llevar «Avisar tras … min»**, de 1 a 180, en Gestión › Carta › Pases; vacío, sin aviso | La mesa o la cuenta de barra con líneas en espera más de ese rato sale en rojo en la Sala, con «Segundos en espera desde hace 25 min». Solo en pantalla: el sonido y la impresión quedan para las fases 2 y 3 |
 | Pases y si salen al enviar (antes decisión 6 y parte de la 7) | **Los gestiona el encargado en Gestión › Carta › Pases** | Alta, nombre, orden, «Sale al enviar», baja y recuperación, con su apunte en el Registro. Ver [especificación](superpowers/specs/2026-10-15-gestion-pases-design.md) |
-| Carta, mesas y zonas (antes decisiones 4 y 5) | **Las da de alta el encargado en Gestión**, desde el papel | No hay nada que importar de la carta; la carta y la sala iniciales de release salen de `carta-sala.json`. El inventario sí tiene una base preparada aparte: [decisión 14](#decisiones-abiertas) |
+| Carta, mesas y zonas (antes decisiones 4 y 5) | **Las da de alta el encargado en Gestión**, desde el papel | No hay nada que importar de la carta; la carta y la sala iniciales de release salen de `carta-sala.json`. El inventario sí tiene una base preparada aparte: [decisión 14](#decisiones-cerradas) |
+| ¿Cargar la base de inventario preparada aparte? (antes decisión 14) | **Solo los géneros, de una vez** (98 tras la revisión del titular, con coste 0, existencias 0 y sin mínimo); los escandallos, a mano y plato a plato; la carta que falta, la da de alta el titular en Gestión | Fase 5, entrega 5: [especificación](superpowers/specs/2026-11-25-fase5-inventario-5-carga-generos-design.md). Orden en el bar: importar, recuento y escandallos |
 | ¿Impresora de cocina? | **Epson TM-U220IIB (142)**, de impacto | Aguanta el calor de cocina. Va por cable Ethernet. Ver [hardware](hardware.md) |
 
 ## Riesgos

@@ -1382,6 +1382,75 @@ anterior: carta, escandallos, ventas, cobros, caja, fiado, fichajes, productos d
 Registro siguen igual. **Hasta que no se anule algo gastado o se apunte una merma o un recuento, todo
 funciona como antes.**
 
+## Importar géneros de una vez
+
+Desde la fase 5, entrega 5, el encargado puede dar de alta de golpe los géneros que tiene preparados en un
+fichero, en lugar de uno a uno con «Añadir producto». Especificación:
+[carga de géneros](superpowers/specs/2026-11-25-fase5-inventario-5-carga-generos-design.md). Solo importa el
+**encargado** (identificado en la tablet o con su PIN), igual que el alta a mano. Va en la release y en la app
+de pruebas.
+
+**Lo que importa y lo que no.** Cada género nuevo entra con **coste 0, existencias 0 y sin mínimo**. Los
+escandallos no se importan: se apuntan a mano, plato a plato, en Gestión › Carta. Cada alta deja lo mismo que
+una hecha a mano: «Producto de stock dado de alta» en el Registro y el apunte «Existencia inicial» en el libro.
+
+### Procedimiento
+
+1. **En el PC**, generar el fichero desde la base preparada y la revisión del titular (ambas fuera de git):
+   `python -I tools/inventario/generar_generos.py <base> <revision.json> <salida.json>`. La revisión puede
+   llevar `excluir` (géneros que no se cargan), `unir` (varios géneros que pasan a ser uno) y `unidad`
+   (cambio de unidad). El script dice cuántos géneros salen, cuántos se excluyen y cuántos se unen, y falla
+   con un mensaje claro si la revisión nombra un género que no existe o si queda un nombre repetido.
+2. **Copiar el fichero** a la tablet por USB, con el nombre **`generos.json`**, a la carpeta de la app:
+   `/sdcard/Android/data/es.laterraza.tpv/files/` en la tablet real y
+   `/sdcard/Android/data/es.laterraza.tpv.debug/files/` en la de pruebas. Es la misma carpeta que usa
+   `carta-sala.json`; no pide permisos.
+3. **Si la app de pruebas está en la misma tablet que la real, ciérrala antes de abrir la real**: tiene
+   ocupado el puerto de las comanderas.
+4. En la tablet: **Gestión › Stock › Importar géneros**. Si no hay fichero, dice «No hay fichero de géneros en
+   la tablet»; si el fichero no trae ninguno, «No hay géneros que importar».
+5. **Revisar la vista previa**, que no escribe nada:
+   - **«Se darán de alta N géneros»** (con 1, «Se dará de alta 1 género»).
+   - **«M ya existen y se saltan»** (con 1, «1 ya existe y se salta»), con su lista. Cuentan los géneros
+     **activos y los de baja**, con la regla del alta (sin distinguir mayúsculas ni espacios de los
+     extremos). Uno de baja sale marcado **«de baja»** y no se vuelve a crear: si lo quieres, recupéralo a
+     mano en Gestión › Stock.
+   - Si uno que ya existe tiene **otra unidad** que la del fichero, sale marcado, por ejemplo «en la tablet
+     kg, en el fichero L». Es un aviso: no bloquea y el género se salta igual. Como la unidad no se cambia,
+     si quieres la del fichero hay que darlo de baja y crearlo de nuevo a mano.
+   - **Errores**, si los hay, con su lista (nombre vacío o de más de 60 caracteres, unidad desconocida,
+     nombre repetido dentro del fichero, versión desconocida). **Con errores no se puede importar**: se
+     arregla el fichero, se vuelve a copiar y se abre de nuevo.
+6. **Importar** (o **Cancelar**, que no hace nada). Al terminar sale **«Importados N géneros»** (con 1,
+   «Importado 1 género»). Si una alta falla en ese momento, por ejemplo porque alguien creó un género con ese
+   nombre entre la vista previa y la confirmación, las demás siguen y sale **«Importados N géneros; no se
+   pudieron dar de alta K»**, con su lista y el motivo.
+7. **Repetir la importación no duplica nada**: los que ya están salen como «ya existen» y no se da de alta
+   ninguno. Si se corta a mitad, volver a importar termina el trabajo.
+
+### Después de importar: el orden importa
+
+1. **Recuento completo** (ver [Hacer un recuento](#hacer-un-recuento)): fija las existencias reales. Antes
+   de él, todos los géneros están a 0.
+2. **Escandallos, plato a plato**, a medida que se miden (ver
+   [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)). Desde que un formato tiene
+   escandallo, sus ventas descuentan.
+3. Costes y mínimos: el coste llega con las entradas de mercancía o editando el género, y los mínimos se
+   ponen a mano.
+
+Hacerlo en este orden evita la avalancha de avisos de «Sin existencias»: un género a 0, **sin mínimo y sin
+escandallo, no da aviso** (ver [Avisos de stock](#avisos-de-stock)). Con los escandallos puestos antes del
+recuento, cada género a 0 que algún plato gaste avisaría.
+
+### Notas
+
+- **Los datos del bar no van a git.** El fichero `generos.json` y la revisión se guardan fuera del
+  repositorio; en git solo están el script y sus pruebas, con datos inventados.
+- **Formato del fichero** (versión 1), por si hay que escribirlo a mano:
+  `{ "version": 1, "generos": [ { "nombre": "Aceite de ejemplo", "unidad": "L" } ] }`. La unidad es `UD`, `KG`
+  o `L`. No lleva coste, mínimo ni existencias.
+- **Sin cambios de esquema:** la base sigue en la versión 17; instalar encima no cambia nada de lo anterior.
+
 ## Avisos de stock
 
 Desde la fase 5, entrega 4, la tablet te avisa cuando un producto de stock se acaba o baja de su mínimo,
