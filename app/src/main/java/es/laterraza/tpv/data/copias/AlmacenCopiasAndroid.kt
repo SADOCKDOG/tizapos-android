@@ -21,7 +21,8 @@ class AlmacenCopiasAndroid(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : AlmacenCopias {
 
-    override suspend fun hayContrasena(): Boolean = prefs.contains(CONTRASENA)
+    /** Solo cuenta una contraseña que se puede descifrar: la que ya no sirve es como si no hubiera. */
+    override suspend fun hayContrasena(): Boolean = contrasena() != null
 
     /**
      * La contraseña en claro, o null si no hay. Si lo guardado no se puede descifrar (clave del Keystore perdida,

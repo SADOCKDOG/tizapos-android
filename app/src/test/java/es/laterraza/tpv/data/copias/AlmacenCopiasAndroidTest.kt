@@ -75,5 +75,7 @@ class AlmacenCopiasAndroidTest {
             override fun descifrar(datos: ByteArray): ByteArray = throw javax.crypto.AEADBadTagException("clave perdida")
         }
         assertNull(AlmacenCopiasAndroid(prefs, roto).contrasena())
+        // Y la pestaña no dice «Cambiar contraseña» por una que ya no sirve.
+        assertFalse(AlmacenCopiasAndroid(prefs, roto).hayContrasena())
     }
 }
