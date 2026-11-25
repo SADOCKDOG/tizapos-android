@@ -103,6 +103,7 @@ class CierreCajaTest {
                     pidePin = false,
                     alResolverTarjeta = vm::resolverTarjeta,
                     pidePinResolver = pidePinResolver,
+                    alExportarCopia = {},
                     zona = ZoneOffset.UTC,
                 )
             }

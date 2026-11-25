@@ -460,6 +460,7 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
   cuando se cerró.
 - Todo queda en el Registro: abrir, movimientos, aperturas del cajón, X, cierre y
   reimpresiones.
+- **Aviso de copia tras el cierre:** ver [Copias de seguridad](#copias-de-seguridad).
 
 ## Gestión (solo gerente)
 
@@ -487,8 +488,44 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
   está bien: N registros» o el primer ticket donde se rompe y por qué, y enseña «Ventas sin registro» si las hay. No cambia nada, y cada comprobación
   deja «Cadena fiscal comprobada» en el Registro. Sin registros, contesta «Comprobado: todavía no hay ningún
   ticket que revisar». Ver [Legal](legal.md).
-- Estado de la nube y de la cola de sincronización.
+- **Copias** (solo el encargado, solo en la caja): copia de seguridad de toda la base. Ver
+  [Copias de seguridad](#copias-de-seguridad).
 - **Nunca** se edita a mano una venta ni un registro fiscal desde aquí.
+
+## Copias de seguridad
+
+Fase 7, entrega 1. Especificación:
+[exportar la copia](superpowers/specs/2026-11-25-fase7-copias-1-exportar-design.md). Paso a paso en el
+[runbook](runbook.md#copias-de-seguridad). **Nada va a la nube:** la app no envía nada por red; el fichero lo
+guarda el encargado con «Guardar como» en una carpeta del propietario (Drive, un pendrive o la tablet).
+
+- **Gestión › Copias**, solo para el encargado y solo en la caja (las comanderas no la tienen).
+- **Contraseña de las copias:** una sola, mínima de 8 caracteres y escrita dos veces («Contraseña de las
+  copias» y «Repítela»). La tablet la recuerda cifrada con el Keystore; no se puede ver una vez guardada. Se
+  puede cambiar («Cambiar contraseña»): las copias anteriores siguen con la antigua, y la pantalla lo dice.
+  Junto al campo: «Apúntala fuera de la tablet: si la tablet se rompe, sin ella la copia no sirve.»
+- **Sin contraseña no se exporta:** «Exportar copia» está desactivado y la pestaña dice «Fija la contraseña de
+  las copias para poder exportar.»
+- **«Exportar copia»** abre el «Guardar como» con el nombre propuesto
+  `laterraza-copia-AAAA-MM-DD-HHMM.ltcopia` (hora de Madrid); el nombre que elija el encargado es el que se
+  apunta. Cancelar el selector no hace nada. Se puede exportar en pleno servicio: un cobro no espera por la
+  copia y la venta entra entera o no entra.
+- **La copia** es toda la base, cifrada con SQLCipher y la contraseña de las copias, con una cabecera mínima
+  en claro (marca de la app, formato y versión de esquema); ningún dato del bar en claro. Se niega a
+  hacerse si la base no está en modo WAL.
+- **Resultado:** «Copia guardada: <fichero>» solo si lo escrito se relee y coincide; entonces queda «Copia
+  exportada» en el Registro, con el nombre del fichero. Si falla, «No se pudo guardar la copia. Prueba otra
+  vez o elige otra carpeta.»: se borra el fichero a medias, «Última copia» no cambia y no queda nada en el
+  Registro.
+- **«Última copia: dd/MM/aaaa HH:mm · <fichero>»** o «Aún no hay ninguna copia».
+- **Aviso tras el Z:** al terminar el cierre de caja, si hace más de 7 días naturales (Madrid) de la última
+  copia o no hay ninguna: «Hace N días que no hay copia» o «Aún no hay ninguna copia de seguridad». Quien es
+  encargado ve **«Exportar ahora»** (abre Gestión › Copias y el «Guardar como») y **«Más tarde»**; otra
+  persona ve «El encargado la hace en Gestión › Copias.» y **«Entendido»**. «Más tarde» no apunta nada.
+- **Fuera de la copia:** la contraseña de las copias y «Última copia» (viven fuera de la base), el PIN del
+  encargado y el emparejamiento de las comanderas. En una tablet restaurada (entrega 2) se fijan otra vez.
+- **Importar** llega en la entrega 2, solo en una caja sin ventas.
+- Sin cambios de esquema (sigue en `version = 17`).
 
 ## Escáner (opcional)
 
@@ -507,11 +544,10 @@ Se muestran en la barra superior del Core, siempre visibles:
 | Impresora roja | Inaccesible | Desviar a la de respaldo; se reimprime luego |
 | Datáfono rojo | Sin conexión | Cobrar en el datáfono a mano |
 | Comanderas | Cuántas están conectadas | Si una no está, revisar su Wi-Fi |
-| Nube roja | Sin conexión | **El bar sigue vendiendo** |
 
 ## La regla que atraviesa toda la aplicación
 
-> **Ninguna operación puede impedir cobrar.** Fallar la impresión, la nube, una
-> comandera o el datáfono degrada la información o la comodidad. Nunca el cobro.
+> **Ninguna operación puede impedir cobrar.** Fallar la impresión, una copia de
+> seguridad, una comandera o el datáfono degrada la información o la comodidad. Nunca el cobro.
 
 Ver [Diseño técnico](diseno/2026-10-09-terraza-tpv-design.md) §7 y §14.

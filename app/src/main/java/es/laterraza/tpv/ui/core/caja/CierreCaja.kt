@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,6 +39,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import es.laterraza.tpv.application.cuenta.CobroConTarjeta
 import es.laterraza.tpv.application.cuenta.CobrosDelTurno
+import es.laterraza.tpv.application.copias.AvisoCopia
 import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.domain.caja.DENOMINACIONES
 import es.laterraza.tpv.domain.caja.MotivoDescuadre
@@ -102,6 +105,7 @@ fun CierreCaja(
         { _, _, _, _, _ -> },
     pidePinResolver: Boolean = false,
     alRefrescarTarjeta: () -> Unit = {},
+    alExportarCopia: () -> Unit,
     zona: ZoneId = RelojDelSistema.ZONA_BAR,
 ) {
     Dialog(
@@ -120,7 +124,7 @@ fun CierreCaja(
                     )
                     PasoCierre.Recuento -> PasoRecuento(ocupado, alContar, alVolver)
                     is PasoCierre.Resultado -> PasoResultado(paso, pidePin, errorPin, ocupado, alCerrarCaja, alVolver)
-                    is PasoCierre.Hecho -> PasoHecho(paso.numeroZ, alTerminar)
+                    is PasoCierre.Hecho -> PasoHecho(paso.numeroZ, paso.avisoCopia, alExportarCopia, alTerminar)
                     PasoCierre.Ninguno -> Unit
                 }
             }
@@ -427,14 +431,30 @@ private fun ColumnScope.PasoResultado(
     }
 }
 
+/** «Hace N días que no hay copia» o «Aún no hay ninguna copia de seguridad». */
+internal fun textoAvisoCopia(dias: Int?): String =
+    if (dias == null) "Aún no hay ninguna copia de seguridad" else "Hace $dias días que no hay copia"
+
 @Composable
-private fun ColumnScope.PasoHecho(numeroZ: Int, alTerminar: () -> Unit) {
+private fun ColumnScope.PasoHecho(numeroZ: Int, aviso: AvisoCopia?, alExportarCopia: () -> Unit, alTerminar: () -> Unit) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Caja cerrada · ${numeroZ(numeroZ)}", style = MaterialTheme.typography.headlineMedium)
         Text("El Z se está imprimiendo.")
+        if (aviso != null) {
+            Text(textoAvisoCopia(aviso.dias), style = MaterialTheme.typography.titleMedium)
+            if (!aviso.puedeExportar) Text("El encargado la hace en Gestión › Copias.")
+        }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Button(onClick = alTerminar) { Text("Listo") }
+        when {
+            aviso == null -> Button(onClick = alTerminar) { Text("Listo") }
+            aviso.puedeExportar -> {
+                OutlinedButton(onClick = alTerminar) { Text("Más tarde") }
+                Spacer(Modifier.width(12.dp))
+                Button(onClick = alExportarCopia) { Text("Exportar ahora") }
+            }
+            else -> Button(onClick = alTerminar) { Text("Entendido") }
+        }
     }
 }
 

@@ -21,12 +21,13 @@ reordenaron en consecuencia.
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
-| **7. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
+| **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | **En curso**: la entrega 1, exportar la copia, en la rama `feat/copias-exportar` ([estado](#estado-de-la-fase-7)) |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | **En curso**: la entrega 1, cadena de ensayo, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-8)); el envío o la firma, bloqueados por el asesor |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
 **Solo dos cosas dependen de terceros:** el adaptador de Comercia (la apiKey) y la
-fase fiscal (el asesor). Todo lo demás se puede construir ya. El cobro con tarjeta
+fase fiscal (el asesor). Todo lo demás se puede construir ya, y la fase 7 ya no
+depende de ningún servicio en la nube. El cobro con tarjeta
 se puede desarrollar y probar entero contra el sandbox de SumUp antes de que
 llegue la apiKey.
 
@@ -315,6 +316,38 @@ Comercia cuando conteste. Se hace en **tres entregas**:
 2026-11-25 encima de la entrega 1 (esquema 16), y después la entrega 5 de la fase 5. La release arranca y
 migra; no lleva el cobro integrado.
 
+## Estado de la fase 7
+
+El 2026-11-25 el titular redefinió la fase 7: **nada en la nube**. No quiere servidor propio ni proveedor que
+reciba datos del bar. Lo que quiere es que no se pierda nada, con copias de seguridad que el propietario guarda
+en una carpeta suya. Se hace en **cuatro entregas**, en este orden:
+
+1. **Exportar la copia y el aviso**: copia cifrada con una contraseña propia, guardada con «Guardar como», y
+   un aviso tras el Z si hace más de 7 días que no hay copia.
+2. **Importar la copia**, solo en una caja sin ventas.
+3. **Avisos locales de apagado**: caja desenchufada o con poca batería, y «Caja apagada de … a …» en el
+   Registro.
+4. **Pruebas automáticas en GitHub**: solo el código; ningún dato del bar.
+
+**Aparcado** (ya no es parte de la fase): el servidor en la nube, la sincronización de la `outbox`, las alertas
+fuera del bar y ver las ventas desde casa.
+
+- [ ] **Entrega 1, exportar la copia** (**en curso**, rama `feat/copias-exportar`; sin cambio de esquema, sigue
+      en `version = 17`).
+      Plan: [2026-11-25-fase7-copias-1-exportar](superpowers/plans/2026-11-25-fase7-copias-1-exportar.md).
+      Especificación: [2026-11-25-fase7-copias-1-exportar-design](superpowers/specs/2026-11-25-fase7-copias-1-exportar-design.md).
+      En Gestión hay una pestaña **Copias**, solo para el encargado: fija la contraseña de las copias (mínimo
+      8 caracteres, escrita dos veces), exporta la copia y enseña la última. La copia es **toda la base**,
+      cifrada con SQLCipher y esa contraseña, con una cabecera en claro mínima (marca de la app, formato y
+      versión de esquema). Se hace con «Guardar como» (Drive, pendrive o la tablet), con la caja en servicio y
+      sin frenar un cobro, y solo cuenta como hecha si el fichero escrito se relee y coincide. Tras el Z, si la
+      última copia tiene más de 7 días naturales de Madrid o no hay ninguna, sale el aviso. La contraseña y la
+      «Última copia» viven fuera de la base, así que no viajan en la copia.
+- [ ] **Entrega 2, importar la copia** (pendiente; solo en una caja sin ventas; acepta copias de la misma
+      versión de esquema o anteriores).
+- [ ] **Entrega 3, avisos locales de apagado** (pendiente).
+- [ ] **Entrega 4, pruebas automáticas en GitHub** (pendiente).
+
 ## Estado de la fase 8
 
 Fiscal (RRSIF). El negocio es un autónomo y la obligación llega el **1 de julio de 2027**. Las dudas se
@@ -385,7 +418,7 @@ demás:
 
 | Riesgo | Impacto | Mitigación |
 |---|---|---|
-| Que el prototipo se interprete como producto terminado | Se instala y falla el primer día | Los drivers son `delay()`, la nube no existe. Ver [Diagnóstico](diseno/2026-10-09-terraza-tpv-design.md) §3 |
+| Que el prototipo se interprete como producto terminado | Se instala y falla el primer día | Los drivers son `delay()`, la nube está aparcada (no hay servidor hoy). Ver [Diagnóstico](diseno/2026-10-09-terraza-tpv-design.md) §3 |
 | El formato RRSIF se implementa mal | Cadena inválida, facturas rechazadas | Partir del XSD oficial, no deducirlo. Validar con el asesor antes de emitir |
 | La apiKey de Comercia tarda o el DX4000 no admite la API | Sin cobro integrado con el datáfono | Desarrollo completo contra el sandbox de SumUp; mientras tanto, cobro en el datáfono y registro como "tarjeta (manual)" |
 | Cobrar dos veces por un resultado desconocido del datáfono | Cargo duplicado al cliente | Intento guardado antes de llamar al proveedor; no se lanza otro mientras haya uno sin resolver ([ADR 0003](adr/0003-cobro-con-tarjeta.md)) |
@@ -393,7 +426,8 @@ demás:
 | Dos camareros modifican la misma mesa | Platos duplicados o perdidos | UUID por línea generado en la comandera y versión por cuenta |
 | La impresora de cocina no responde | La cocina no recibe comandas | Cola con reintentos, aviso en barra y reimpresión en la de barra |
 | Una impresora no está en red el día de instalación | Fase 2 bloqueada | Diagnóstico previo e **IP fija** antes del día de instalar |
-| El Core se apaga o se queda sin batería | Se para todo el servicio | Siempre enchufado, servicio en primer plano, exento de optimización de batería, latido con alerta |
+| El Core se apaga o se queda sin batería | Se para todo el servicio | Siempre enchufado, servicio en primer plano, exento de optimización de batería; avisos locales de apagado en la fase 7, entrega 3 |
+| Se rompe, se pierde o se borra la tablet de la caja | Se pierde todo lo guardado en ella | Copia de seguridad cifrada que el propietario guarda fuera de la tablet, y aviso tras el Z a los 7 días ([fase 7](#estado-de-la-fase-7)) |
 | `fallbackToDestructiveMigration()` en producción | **Borrado de datos** | Eliminado en la fase 0; migraciones explícitas |
 
 ## Rendimiento: qué importa
@@ -414,21 +448,25 @@ medir lo que no importa.
 
 ## Monitorización
 
-**Alertas que merecen la pena** (indican pérdida de dinero o imposibilidad de
+Sin nube no hay servidor que vigile: los avisos son **locales**, en la propia caja
+(fase 7, entrega 3). Lo de la nube queda aparcado (ver [fase 7](#estado-de-la-fase-7)).
+
+**Avisos que merecen la pena** (indican pérdida de dinero o imposibilidad de
 cobrar):
 
 ```
-AVISO     Cola de sincronización con más de 50 ventas pendientes de más de 1 hora
+AVISO     Hace más de 7 días que no hay copia de seguridad (tras el Z)
 AVISO     Descuadre de caja superior a 5 € en un turno
 AVISO     Impresora inaccesible durante más de 15 minutos
 AVISO     Intento de cobro con tarjeta sin resolver durante más de 10 minutos
-CRÍTICA   Terminal sin latido durante más de 30 minutos
-CRÍTICA   Backend caído
+AVISO     Caja desenchufada o con poca batería (fase 7, entrega 3)
 ```
 
-**Latido del Core.** La tablet de barra envía un latido cada 5 minutos. Si pasan 30
-sin recibir ninguno, salta la alerta crítica. Detecta el caso más grave y más
-frecuente en un TPV de un solo local: **la tablet está apagada y nadie lo sabe
-hasta que un cliente pide pagar.**
+**Caja apagada.** El caso más grave y más frecuente en un TPV de un solo local es
+**la tablet apagada y nadie lo sabe hasta que un cliente pide pagar.** Sin nube, no
+hay latido que alerte fuera del bar: la entrega 3 de la fase 7 avisa en la propia
+tablet y deja en el Registro «Caja apagada de … a …». La alerta fuera del bar queda
+aparcada.
 
-Ver [Diseño técnico](diseno/2026-10-09-terraza-tpv-design.md) §12, §15 y §16.
+Ver [Diseño técnico](diseno/2026-10-09-terraza-tpv-design.md) §12, §15 y §16, que
+describe la monitorización con nube que ya no se hará.

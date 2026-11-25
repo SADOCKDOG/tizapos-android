@@ -106,6 +106,7 @@ fun SalaPantalla(
     alTickets: () -> Unit,
     alGestion: () -> Unit,
     alDatosFiscales: () -> Unit,
+    alExportarCopia: () -> Unit,
     alCambiarPersona: () -> Unit,
     alFichar: () -> Unit,
     alSalir: () -> Unit,
@@ -311,6 +312,10 @@ fun SalaPantalla(
             alResolverTarjeta = caja::resolverTarjeta,
             pidePinResolver = permisos.pidePin(Permiso.RESOLVER_COBRO_TARJETA),
             alRefrescarTarjeta = caja::refrescarSinResolver,
+            alExportarCopia = {
+                caja.terminarCierre()
+                alExportarCopia()
+            },
         )
     }
     if (confirmandoSalir) {

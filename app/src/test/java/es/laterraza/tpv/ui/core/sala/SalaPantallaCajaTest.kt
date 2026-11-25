@@ -98,6 +98,7 @@ class SalaPantallaCajaTest {
                 sala, caja, impresion, avisosStockVacios(), MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
                 operador = op, permisos = permisosDe(op),
                 alAbrirCuenta = {}, alTickets = {}, alGestion = {}, alDatosFiscales = {},
+                alExportarCopia = {},
                 alCambiarPersona = { cambios++ }, alFichar = { fichajes++ }, alSalir = {},
             )
         }

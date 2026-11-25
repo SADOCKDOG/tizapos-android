@@ -440,20 +440,16 @@ cada 30 s recupera la impresora sola cuando vuelve a responder.
 
 **No es una avería. Es el diseño.**
 
-| Qué sigue funcionando | Qué deja de funcionar |
+La app **no usa internet para nada**: no envía ventas ni copias a ningún servidor.
+Sin internet sigue todo: cobrar, comanderas, comandas y mesas, imprimir, arqueo de
+caja y exportar la copia a la tablet o a un pendrive.
+
+| Qué sigue funcionando | Qué espera a que vuelva internet |
 |---|---|
-| Cobrar | Informes en la nube |
-| Comanderas, comandas y mesas | Envío del parte diario |
-| Imprimir comandas y tickets | Respaldo remoto |
-| Arqueo de caja | La copia consolidada |
+| Todo lo de la app | Que Drive suba la copia que ya está guardada en él |
 
 Ojo: **sin internet no es lo mismo que sin Wi-Fi**. Si el router sigue
 encendido, la red local funciona y el servicio sigue entero.
-
-La app sigue vendiendo y la cola de sincronización crece. Cuando vuelve la
-conexión, sube sola.
-
-**Aviso al responsable:** 50 ventas pendientes durante más de una hora.
 
 ---
 
@@ -860,6 +856,9 @@ movimiento.
 Si la impresora falla al sacar el Z, el cierre **ya está guardado**: reimprímelo
 desde Tickets › Cierres.
 
+Cuando el cierre termina, si hace **más de 7 días** que no hay copia (o no hay ninguna), sale el
+aviso de [Copias de seguridad](#el-aviso-tras-el-z).
+
 ### Caja sin cerrar de otro día
 
 Si ayer no se cerró, al cobrar o abrir el cajón sale «Hay una caja sin cerrar del
@@ -930,7 +929,7 @@ corrigen.**
 
 | Qué hacer | Por qué |
 |---|---|
-| **No** reinstalar | Se perderían las ventas sin sincronizar y la cadena fiscal |
+| **No** reinstalar | Se perderían las ventas y la cadena fiscal |
 | No borrar datos de la app | Igual que arriba |
 | Copiar la base de datos a un sitio seguro | Preservar las ventas pendientes |
 | Reiniciar la tablet | Solo **después** de copiar |
@@ -964,12 +963,13 @@ nuevo.
 En el **Core**, **solo con autorización explícita**. Antes:
 
 - [ ] No hay cuentas abiertas
-- [ ] La cola de sincronización está vacía
 - [ ] El turno de caja está cerrado
-- [ ] La base de datos está copiada
+- [ ] **Se ha exportado una copia** (ver [Copias de seguridad](#copias-de-seguridad)) y el
+      fichero está fuera de la tablet
+- [ ] La contraseña de las copias está apuntada fuera de la tablet
 
-Desinstalar borra la base de datos local, y con ella las ventas que no hayan
-llegado al servidor y toda la cadena fiscal local.
+Desinstalar borra la base de datos local, y con ella todas las ventas y toda la
+cadena fiscal local. Lo único que lo salva es la copia exportada.
 
 ---
 
@@ -983,8 +983,8 @@ volver a crear `keystore.properties` (ver [desarrollo](desarrollo.md#firmar-rele
 Si no hay copia, la única salida es desinstalar e instalar con una clave nueva,
 y desinstalar borra la base de datos: antes, seguir la lista de
 [Desinstalar y reinstalar](#desinstalar-y-reinstalar). **Nunca desinstalar para
-salir del paso** mientras haya ventas que no estén en el servidor. Hasta la
-fase 7 no hay servidor: todas las ventas viven solo en la tablet.
+salir del paso**. Hoy no hay servidor (la nube está aparcada): todas las ventas viven solo en la
+tablet, y solo una [copia exportada](#copias-de-seguridad) las salva.
 
 ---
 
@@ -1649,6 +1649,95 @@ Solo el encargado. En **Gestión › Fiscal**:
   motivo queda en el log. Avisar si crece.
 
 Las ventas anteriores a instalar esta versión no tienen registro y no cuentan como fallo.
+
+---
+
+## Copias de seguridad
+
+La tablet de la caja guarda todo (ventas, Z, cadena fiscal, carta, existencias, empleados y clientes del
+fiado) **solo dentro de ella**. Si se rompe, se pierde o se borra, se pierde todo. La app **no envía nada por
+red**: la copia es un fichero que el encargado guarda con «Guardar como» en una carpeta del propietario.
+Va **cifrada** con una contraseña propia de las copias y lleva **toda la base**.
+
+Solo el encargado ve **Gestión › Copias**, y solo en la caja (las comanderas no la tienen).
+
+### Fijar y cambiar la contraseña
+
+1. En **Gestión › Copias**, escribe la contraseña en **«Contraseña de las copias»** y otra vez en
+   **«Repítela»** (mínimo 8 caracteres; vale con espacios, tildes y «ñ»). Toca **«Guardar contraseña»**:
+   sale «Contraseña guardada».
+2. **Apúntala fuera de la tablet.** La pantalla lo recuerda: si la tablet se rompe, sin ella la copia no
+   sirve. No se puede volver a ver una vez guardada y nadie puede recuperarla.
+3. Para cambiarla, el botón pasa a **«Cambiar contraseña»**. Sale «Contraseña cambiada. Las copias
+   anteriores siguen con la contraseña antigua.»: **guarda también la antigua** mientras conserves copias
+   hechas con ella.
+
+Errores: «Mínimo 8 caracteres» y «Las dos contraseñas no coinciden». Sin contraseña, la pestaña dice «Fija
+la contraseña de las copias para poder exportar.» y **«Exportar copia»** está desactivado.
+
+### Exportar una copia
+
+Se puede hacer **en pleno servicio**: cobrar sigue funcionando y la copia queda entera (una foto de un
+instante, nunca una venta a medias).
+
+1. En **Gestión › Copias**, toca **«Exportar copia»**.
+2. Se abre el **«Guardar como»** de Android con el nombre propuesto
+   `laterraza-copia-AAAA-MM-DD-HHMM.ltcopia` (hora de Madrid). Elige dónde guardarla; si lo renombras, se
+   anota el nombre que elijas.
+3. Mientras dura, el botón dice «Exportando…». Al acabar: **«Copia guardada: <fichero>»**, y arriba
+   «Última copia: dd/MM/aaaa HH:mm · <fichero>». Queda «Copia exportada» en el Registro, con el nombre del
+   fichero (nunca la contraseña).
+
+Si cierras el selector sin elegir, no pasa nada: no sale ningún mensaje ni cuenta como copia.
+
+### Dónde guardarla
+
+| Destino | Cómo |
+|---|---|
+| **Google Drive** | En el «Guardar como», elige Drive y, en su cuenta, la carpeta. **La cuenta es la del propietario**, no la de la tablet; la elige él. Drive sube el fichero cuando hay conexión |
+| **Pendrive** | Con el pendrive conectado a la tablet, elígelo en el «Guardar como». Guárdalo **fuera del bar** |
+| **La propia tablet** | Funciona, pero **no sirve contra una tablet rota o perdida**: cópiala después a otro sitio |
+
+Drive no deja fijar una carpeta para escribir sin preguntar, por eso se usa «Guardar como» cada vez. El
+selector suele abrirse en la última carpeta usada.
+
+Comprueba la primera vez que el fichero **aparece** donde lo has guardado. «Copia guardada» solo sale si la
+app ha vuelto a leer lo escrito y coincide; lo que Drive haga después con el fichero ya no depende de la app.
+
+### El aviso tras el Z
+
+En el último paso del cierre de caja, mientras se imprime el Z, si la última copia tiene **más de 7 días
+naturales** (hora de Madrid) o no hay ninguna, sale el aviso: **«Hace N días que no hay copia»** o **«Aún no
+hay ninguna copia de seguridad»**.
+
+- **Si cierra el encargado:** **«Exportar ahora»** abre Gestión › Copias y el «Guardar como» (si falta la
+  contraseña, hay que fijarla antes), y **«Más tarde»** lo cierra.
+- **Si cierra otra persona:** «El encargado la hace en Gestión › Copias.» y **«Entendido»**.
+
+«Más tarde» no apunta nada: el aviso vuelve en el siguiente Z mientras sigan pasando de 7 días.
+
+### Si algo falla
+
+- **«No se pudo guardar la copia. Prueba otra vez o elige otra carpeta.»**: disco lleno, destino que falla a
+  mitad o la base no está en modo WAL. El fichero a medias se borra y «Última copia» **no cambia**. Prueba
+  otra vez, con otro destino o con más espacio. Si se repite con cualquier destino, avisa.
+- **No hay temporales que limpiar:** la app los borra siempre, también si falla.
+
+### Si se olvida la contraseña
+
+**Las copias hechas con ella ya no se pueden abrir**: no hay forma de recuperarla. Fija **otra contraseña** en
+Gestión › Copias (apúntala fuera de la tablet) y **exporta una copia ya**, para que haya una que sí se abra.
+Mientras la tablet siga entera, la base no se ha perdido.
+
+### Importar la copia en otra tablet
+
+**Llega en la entrega 2 de la fase 7** (solo en una caja sin ventas). Hasta entonces, las copias se guardan
+pero no se pueden restaurar desde la app. Cuando llegue, tenlo en cuenta:
+
+- **La contraseña de las copias y «Última copia» no viajan** en la copia (viven fuera de la base): en la
+  tablet restaurada hay que **fijar la contraseña otra vez**.
+- **El PIN del encargado y el emparejamiento de las comanderas tampoco viajan:** el encargado vuelve a fijar
+  su PIN, y los móviles se [emparejan](#emparejar-una-comandera) otra vez.
 
 ---
 

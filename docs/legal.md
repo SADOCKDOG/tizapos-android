@@ -176,6 +176,29 @@ dominio, solo el adaptador `FiscalPort`:
 | `Exportación` | Exporta el XML para un software de facturación existente | Si el asesor lo recomienda |
 | `Emisión` | Genera QR, firma y remite a la AEAT | Solo tras la decisión del asesor |
 
+## Copias de seguridad y datos personales
+
+La copia de seguridad (fase 7, entrega 1) contiene **toda la base de la caja**, y por tanto datos personales:
+los empleados (con sus fichajes y los PIN, guardados solo como huella `pin_hash`), los clientes del fiado
+(nombre y saldo) y el NIF y los datos del titular. Por eso:
+
+- **Va cifrada** (SQLCipher) con la **contraseña de las copias**, que fija el encargado. Solo una cabecera
+  mínima queda en claro (marca de la app, formato y versión de esquema); ningún dato del bar.
+- **La app no envía nada por red.** El fichero lo escribe Android en la carpeta que elige el encargado con
+  «Guardar como», y **queda en una carpeta del propietario** (su Drive, un pendrive o la tablet).
+- **No hay servidor ni proveedor del proyecto** que reciba la copia. Pero si el propietario la guarda en
+  **Google Drive**, es Google quien almacena el fichero cifrado por cuenta del negocio (sin la contraseña,
+  que Google no tiene). Conviene consultar con el asesor fiscal o jurídico si es adecuado usar una cuenta
+  personal de Google para esto. Un **pendrive** es la opción sin terceros.
+- La contraseña y la fecha de la última copia no viajan en el fichero, y la contraseña nunca queda en claro en
+  la tablet, los registros ni el Registro de Gestión.
+- Quien guarda copias es responsable de **dónde** las guarda y de quién tiene acceso a esa carpeta. Una copia
+  sigue siendo un dato personal mientras exista: si un cliente se anonimiza, las copias anteriores conservan
+  el dato; conviene retirar las copias viejas que ya no hagan falta. Restaurar una copia antigua (entrega 2)
+  traería de vuelta esos datos.
+
+Ver [Funciones](funciones.md#copias-de-seguridad) y el [runbook](runbook.md#copias-de-seguridad).
+
 ## Datos de tarjeta: alcance PCI
 
 Este punto se resuelve **por arquitectura**, no por configuración:

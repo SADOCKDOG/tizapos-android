@@ -302,6 +302,9 @@ object TipoEvento {
 
     /** Se comprueba la cadena fiscal de ensayo; lleva el resultado (`resultado`, `registros`, `ticket`, `motivo`…). */
     const val CADENA_FISCAL_COMPROBADA = "FISCAL_CHAIN_CHECKED"
+
+    /** Se exporta una copia de seguridad; lleva el nombre del fichero (`fichero`). Nunca la contraseña. */
+    const val COPIA_EXPORTADA = "BACKUP_EXPORTED"
 }
 
 object TipoEntidad {
@@ -329,6 +332,7 @@ object TipoEntidad {
     const val RECUENTO = "stock_count"
     const val FORMATO = "product_format"
     const val CADENA_FISCAL = "fiscal_chain"
+    const val COPIA = "backup"
 }
 
 interface CalendarioRepository {
