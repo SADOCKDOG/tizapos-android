@@ -176,6 +176,26 @@ dominio, solo el adaptador `FiscalPort`:
 | `Exportación` | Exporta el XML para un software de facturación existente | Si el asesor lo recomienda |
 | `Emisión` | Genera QR, firma y remite a la AEAT | Solo tras la decisión del asesor |
 
+## Copias de seguridad y datos personales
+
+La copia de seguridad (fase 7, entrega 1) contiene **toda la base de la caja**, y por tanto datos personales:
+los empleados, los clientes del fiado (nombre y saldo) y el NIF y los datos del titular. Por eso:
+
+- **Va cifrada** (SQLCipher) con la **contraseña de las copias**, que fija el encargado. Solo una cabecera
+  mínima queda en claro (marca de la app, formato y versión de esquema); ningún dato del bar.
+- **La app no envía nada por red.** El fichero lo escribe Android en la carpeta que elige el encargado con
+  «Guardar como», y **queda en una carpeta del propietario** (su Drive, un pendrive o la tablet).
+- **No hay encargado del tratamiento externo contratado por el bar para esto:** no hay servidor ni proveedor
+  del proyecto que reciba la copia. Si el propietario elige Drive, el servicio es el que el propio
+  propietario ya tiene con su cuenta, y el fichero llega a él cifrado.
+- La contraseña y la fecha de la última copia no viajan en el fichero, y la contraseña nunca queda en claro en
+  la tablet, los registros ni el Registro de Gestión.
+- Quien guarda copias es responsable de **dónde** las guarda y de quién tiene acceso a esa carpeta. Una copia
+  sigue siendo un dato personal mientras exista: si un cliente se anonimiza, las copias anteriores conservan
+  el dato; conviene retirar las copias viejas que ya no hagan falta.
+
+Ver [Funciones](funciones.md#copias-de-seguridad) y el [runbook](runbook.md#copias-de-seguridad).
+
 ## Datos de tarjeta: alcance PCI
 
 Este punto se resuelve **por arquitectura**, no por configuración:
