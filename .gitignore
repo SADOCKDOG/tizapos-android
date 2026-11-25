@@ -46,3 +46,6 @@ captures/
 # Información interna del negocio (fotos de hardware con números de comercio y
 # de serie, comparativas, documentos del dueño). Nunca se versiona.
 PRIVATE/
+
+# Caché de bytecode de Python
+__pycache__/

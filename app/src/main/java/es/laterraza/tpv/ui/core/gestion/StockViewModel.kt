@@ -2,9 +2,12 @@ package es.laterraza.tpv.ui.core.gestion
 
 import android.util.Log
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
+import es.laterraza.tpv.application.inventario.ResultadoVistaPrevia
+import es.laterraza.tpv.application.inventario.ResumenImportacion
 import es.laterraza.tpv.application.inventario.textoCosteStock
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.inventario.GeneroFichero
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
@@ -151,6 +154,27 @@ data class MermaStockDialogo(
     val guardando: Boolean = false,
 )
 
+/** Lo que se dice si el fichero de géneros no se puede leer: un fallo del disco, no un fichero mal escrito. */
+internal const val MENSAJE_LEER_GENEROS = "No se ha podido leer el fichero de géneros"
+
+/**
+ * El diálogo «Importar géneros». Mientras se lee el fichero, [vistaPrevia] es null; luego lleva lo que dio la vista
+ * previa y, tras «Importar», el [resumen]. [fallo] es un error inesperado (del disco o de la base) o de permiso: se dice
+ * dentro del diálogo, que taparía el aviso general.
+ */
+data class ImportacionDialogo(
+    val vistaPrevia: ResultadoVistaPrevia? = null,
+    val importando: Boolean = false,
+    val resumen: ResumenImportacion? = null,
+    val fallo: String? = null,
+) {
+    /** Los géneros que se darían de alta, si el fichero es válido. */
+    val nuevos: List<GeneroFichero> get() = (vistaPrevia as? ResultadoVistaPrevia.Lista)?.vista?.nuevos.orEmpty()
+
+    /** Hay géneros nuevos, no ha fallado nada y aún no se han importado. */
+    val sePuedeImportar: Boolean get() = nuevos.isNotEmpty() && resumen == null && fallo == null && !importando
+}
+
 /** Lo que enseña Gestión › Stock: la lista (con su ficha y diálogos) o una de las pantallas que salen de ella. */
 enum class SubpantallaStock { LISTA, RECUENTO, RECUENTOS, MERMAS }
 
@@ -183,6 +207,8 @@ data class VistaStock(
     val errorFicha: String? = null,
     /** La lista o, en su lugar, el recuento, los recuentos pasados o el informe de mermas. */
     val subpantalla: SubpantallaStock = SubpantallaStock.LISTA,
+    /** «Importar géneros»: la vista previa del fichero y, tras importar, el resumen. */
+    val importacion: ImportacionDialogo? = null,
 ) {
     /** Hay un diálogo de guardar abierto (alta, entrada, corrección, merma o cambiar datos). */
     val hayDialogo: Boolean get() = alta != null || entrada != null || correccion != null || merma != null || cambiar != null
@@ -230,6 +256,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     private var carga: Job? = null
     private var cargaFicha: Job? = null
+    private var cargaImportacion: Job? = null
 
     /** Al abrir la pestaña: empieza a mirar los productos. */
     fun abrir() {
@@ -247,12 +274,14 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         carga = null
         cargaFicha?.cancel()
         cargaFicha = null
+        cargaImportacion?.cancel()
+        cargaImportacion = null
         idFicha = null
         movimientosFicha = emptyList()
         _estado.update {
             it.copy(
                 ficha = null, alta = null, entrada = null, correccion = null, merma = null, cambiar = null, confirmarBaja = false,
-                errorFicha = null, subpantalla = SubpantallaStock.LISTA,
+                errorFicha = null, subpantalla = SubpantallaStock.LISTA, importacion = null,
             )
         }
     }
@@ -369,6 +398,64 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         }
         return marcado
     }
+
+    // --- Importar géneros ---
+
+    /** «Importar géneros»: abre el diálogo y lee la vista previa del fichero, sin escribir nada. */
+    fun importarGeneros() {
+        var abierto = false
+        _estado.update { v -> if (v.importacion != null) v else v.copy(importacion = ImportacionDialogo()).also { abierto = true } }
+        if (!abierto) return
+        cargaImportacion = lanzarEnImportacion(MENSAJE_LEER_GENEROS) {
+            val vistaPrevia = casos.previsualizarGeneros()
+            _estado.update { v -> v.copy(importacion = v.importacion?.copy(vistaPrevia = vistaPrevia)) }
+        }
+    }
+
+    /**
+     * «Importar»: da de alta los nuevos de la vista previa y deja el resumen en el diálogo. Se marca `importando` al
+     * primer toque, así que dos toques importan una sola vez. La lista se refresca sola con las altas.
+     */
+    fun confirmarImportacion() {
+        var nuevos: List<GeneroFichero> = emptyList()
+        _estado.update { v ->
+            val d = v.importacion
+            if (d == null || !d.sePuedeImportar) v else v.copy(importacion = d.copy(importando = true)).also { nuevos = d.nuevos }
+        }
+        if (nuevos.isEmpty()) return
+        lanzarEnImportacion(MENSAJE_FALLO_INESPERADO) {
+            val resumen = casos.importarGeneros(nuevos)
+            _estado.update { v -> v.copy(importacion = v.importacion?.copy(importando = false, resumen = resumen)) }
+        }
+    }
+
+    /** «Cancelar» o «Cerrar». Mientras se importa no se cierra: el resumen tiene que llegar. */
+    fun cerrarImportacion() {
+        if (_estado.value.importacion?.importando == true) return
+        cargaImportacion?.cancel()
+        cargaImportacion = null
+        _estado.update { it.copy(importacion = null) }
+    }
+
+    /**
+     * Como [lanzar], pero lo que falla se dice dentro del diálogo de importación: un `ErrorCuenta` con su texto y
+     * cualquier otra excepción (un fallo de disco al leer el fichero, de la base al dar de alta) con [textoFallo].
+     */
+    private fun lanzarEnImportacion(textoFallo: String, bloque: suspend () -> Unit): Job = lanzar {
+        try {
+            bloque()
+        } catch (e: ErrorCuenta) {
+            fallarImportacion(e.message ?: MENSAJE_FALLO_INESPERADO)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("StockViewModel", "Fallo inesperado al importar géneros", e)
+            fallarImportacion(textoFallo)
+        }
+    }
+
+    private fun fallarImportacion(texto: String) =
+        _estado.update { v -> v.copy(importacion = v.importacion?.copy(importando = false, fallo = texto)) }
 
     // --- Ficha ---
 

@@ -317,7 +317,7 @@ Paso a paso en el [runbook](runbook.md#fichaje-entrar-salir-y-corregir).
 ## Inventario
 
 Fase 5. Se hace por entregas: la 1 son los productos de stock y el libro de movimientos, la 2 los
-escandallos, la 3 las mermas y los recuentos, y la 4 añade avisos y agotado. Cómo se usa:
+escandallos, la 3 las mermas y los recuentos, la 4 añade avisos y agotado, y la 5 carga los géneros de una vez. Cómo se usa:
 [runbook](runbook.md#inventario-productos-de-stock-y-sus-movimientos).
 
 **Entrega 1, productos de stock (hecha)**
@@ -401,6 +401,24 @@ Paso a paso en el [runbook](runbook.md#avisos-de-stock).
   quien está en la caja, hasta las 6:00, con su evento en el Registro). El sistema nunca marca ni quita un
   agotado por su cuenta y nunca bloquea una venta.
 - Se calculan al momento, no se guardan y no se descartan: se van solos cuando dejan de hacer falta.
+
+**Importar géneros (entrega 5, en curso)**
+
+Especificación: [carga de géneros](superpowers/specs/2026-11-25-fase5-inventario-5-carga-generos-design.md).
+Paso a paso en el [runbook](runbook.md#importar-géneros-de-una-vez).
+
+- **Gestión › Stock › Importar géneros** (solo el encargado): lee `generos.json` de la carpeta de la app en la
+  tablet y da de alta de una vez los géneros que no existen. Cada uno entra con **coste 0, existencias 0 y
+  sin mínimo**, por el mismo camino que el alta a mano (Registro y movimiento «Existencia inicial»).
+- **Vista previa antes de tocar nada**: cuántos se darán de alta, cuáles ya existen y se saltan (activos y de
+  baja, con «de baja» y con aviso si tienen otra unidad) y los errores del fichero, que impiden importar.
+- Repetir la importación no duplica nada. Si un alta falla al confirmar, las demás siguen y el resumen lo
+  cuenta.
+- El fichero se genera en el PC con `tools/inventario/generar_generos.py` desde la base preparada aparte y la
+  revisión del titular. Los datos del bar no van a git.
+- No importa escandallos, costes, mínimos ni existencias: el orden es importar, recuento y escandallos plato
+  a plato.
+- Sin cambios de esquema (sigue en `version = 17`).
 
 ## Caja
 

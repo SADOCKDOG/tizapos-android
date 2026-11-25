@@ -62,11 +62,21 @@ import es.laterraza.tpv.application.inventario.EscandallosRepository
 import es.laterraza.tpv.application.inventario.GuardarEscandallo
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
 import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.application.inventario.FuenteGeneros
+import es.laterraza.tpv.application.inventario.ImportarGeneros
+import es.laterraza.tpv.application.inventario.LectorGeneros
+import es.laterraza.tpv.application.inventario.PrevisualizarGeneros
+import es.laterraza.tpv.data.inventario.leerFicheroGeneros
+
+/** El fichero de géneros de las pruebas: el texto que se le dé; `null` es «no hay fichero». */
+class FuenteGenerosDePrueba(var texto: String? = null) : FuenteGeneros {
+    override suspend fun leer(): String? = texto
+}
 
 /**
  * Los casos de Gestión con los fakes del [Escenario]; [almacen] permite meter uno que espere, y [ventasPorCamarero] y
  * [consultarTramos], uno vigilado. [stock] y [escandallos] permiten meter un puerto envoltorio (por ejemplo, uno que
- * espere).
+ * espere). [fuenteGeneros] es el `generos.json` de la tablet (por omisión, no lo hay).
  */
 fun casosGestion(
     e: Escenario,
@@ -75,6 +85,7 @@ fun casosGestion(
     consultarTramos: ConsultarTramos = e.consultarTramos,
     stock: StockRepository = e.stock,
     escandallos: EscandallosRepository = e.escandallos,
+    fuenteGeneros: FuenteGeneros = FuenteGenerosDePrueba(),
 ) = CasosGestion(
     almacen = almacen,
     sesion = e.sesion,
@@ -166,4 +177,6 @@ fun casosGestion(
     confirmarRecuento = ConfirmarRecuento(e.tx, e.recuentos, stock, e.cuentas, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarRecuentos = ConsultarRecuentos(e.recuentos, e.sesion),
     informeDeMermas = InformeDeMermas(stock, e.catalogo, e.sesion),
+    previsualizarGeneros = PrevisualizarGeneros(fuenteGeneros, stock, e.sesion, LectorGeneros(::leerFicheroGeneros)),
+    importarGeneros = ImportarGeneros(AltaProductoStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids), e.sesion),
 )
