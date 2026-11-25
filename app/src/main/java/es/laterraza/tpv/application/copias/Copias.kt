@@ -40,6 +40,9 @@ interface AlmacenCopias {
     suspend fun guardarContrasena(contrasena: String)
     suspend fun ultima(): UltimaCopia?
     suspend fun apuntarUltima(copia: UltimaCopia)
+
+    /** Deja vacía la «Última copia»: tras importar, la copia de esta tablet ya no es la que había. */
+    suspend fun borrarUltima()
 }
 
 /** El temporal con la copia ya hecha y comprobada; cerrarlo lo borra. */

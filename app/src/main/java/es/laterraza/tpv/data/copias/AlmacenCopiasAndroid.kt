@@ -57,6 +57,11 @@ class AlmacenCopiasAndroid(
         check(ok) { "No se pudo apuntar la última copia" }
     }
 
+    override suspend fun borrarUltima(): Unit = withContext(io) {
+        val ok = prefs.edit().remove(ULTIMA_TS).remove(ULTIMA_FICHERO).commit()
+        check(ok) { "No se pudo vaciar la última copia" }
+    }
+
     companion object {
         const val PREFERENCIAS = "copias"
         private const val CONTRASENA = "contrasena"
