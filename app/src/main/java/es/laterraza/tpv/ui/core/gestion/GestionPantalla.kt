@@ -48,7 +48,10 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
     var pestana by remember(pestanaInicial) { mutableStateOf(pestanaInicial) }
     val avisos = remember { SnackbarHostState() }
     // El «Guardar como» al llegar se lanza una vez por llegada: se gasta al lanzarlo y sobrevive a un giro.
-    var exportarPendiente by rememberSaveable(exportarCopia) { mutableStateOf(exportarCopia) }
+    // Solo vale si se llega con la pestaña Copias: con otra, la petición no se guarda para después.
+    var exportarPendiente by rememberSaveable(exportarCopia, pestanaInicial) {
+        mutableStateOf(exportarCopia && pestanaInicial == Pestana.COPIAS)
+    }
 
     // El ViewModel vive tanto como la actividad: al entrar otra vez se recalcula el paso.
     LaunchedEffect(Unit) { vm.reabrir() }

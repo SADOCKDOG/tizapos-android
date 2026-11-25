@@ -6,7 +6,9 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
@@ -87,13 +89,15 @@ class CopiasPantallaTest {
         }
     }
 
+    private var gastadas = 0
+
     private fun pantalla(exportarAlAbrir: Boolean = false, registro: RegistroFalso = RegistroFalso(null)): CopiasViewModel {
         val vm = CopiasViewModel(casosGestion(e))
         val dueno = object : ActivityResultRegistryOwner {
             override val activityResultRegistry: ActivityResultRegistry = registro
         }
         compose.setContent {
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides dueno) { CopiasPantalla(vm, exportarAlAbrir) }
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides dueno) { CopiasPantalla(vm, exportarAlAbrir, alLanzarExportacion = { gastadas++ }) }
         }
         compose.waitForIdle()
         return vm
@@ -250,10 +254,11 @@ class CopiasPantallaTest {
         val registro = RegistroFalso(null)
         pantalla(exportarAlAbrir = true, registro = registro)
         assertEquals(1, registro.nombres.size)
-        // Una recomposición (por ejemplo, al aparecer un mensaje) no lo repite.
-        compose.runOnIdle { }
+        assertEquals(1, gastadas)
+        // Una recomposición (al aparecer un mensaje) no lo repite.
+        compose.onNodeWithText("Exportar copia").performClick()
         compose.waitForIdle()
-        assertEquals(1, registro.nombres.size)
+        assertEquals(1, gastadas)
     }
 
     @Test
@@ -261,6 +266,8 @@ class CopiasPantallaTest {
         val registro = RegistroFalso(Uri.parse("file:///carpeta/x.ltcopia"))
         pantalla(exportarAlAbrir = true, registro = registro)
         assertTrue(registro.nombres.isEmpty())
+        // La petición se gasta aunque no se lance: guardar la contraseña después no abre el selector.
+        assertEquals(1, gastadas)
         compose.onNodeWithText(sinContrasena).assertExists()
         compose.onNodeWithText("Guardar contraseña").assertExists()
     }
@@ -307,7 +314,12 @@ class CopiasPantallaTest {
         override fun cerrar() = Unit
     }
 
-    private fun gestion() {
+    private fun gestion(
+        pestana: Pestana = Pestana.CARTA,
+        exportarCopia: Boolean = false,
+        registro: RegistroFalso = RegistroFalso(null),
+        restauracion: StateRestorationTester? = null,
+    ) {
         val casos = casosGestion(e)
         val dispositivos = CasosDispositivos(
             ConsultarDispositivos(e.dispositivos),
@@ -323,19 +335,29 @@ class CopiasPantallaTest {
             e.reloj,
             CasosReparto(SinReparto(), { null }, Dispatchers.Unconfined),
         )
-        compose.setContent {
+        val dueno = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = registro
+        }
+        val gestionVm = GestionViewModel(casos, e.sesionTablet::abrirGestion)
+        val copiasVm = CopiasViewModel(casos)
+        val contenido: @Composable () -> Unit = {
+          CompositionLocalProvider(LocalActivityResultRegistryOwner provides dueno) {
             GestionPantalla(
-                GestionViewModel(casos, e.sesionTablet::abrirGestion), CartaGestionViewModel(casos), SalaGestionViewModel(casos),
+                gestionVm, CartaGestionViewModel(casos), SalaGestionViewModel(casos),
                 CalendarioViewModel(casos), RegistroViewModel(casos), EmisorGestionViewModel(casos), ImpresorasGestionViewModel(casos),
                 PersonalGestionViewModel(e.personal), DispositivosGestionViewModel(dispositivos), CajaGestionViewModel(casos),
                 VentasCamareroViewModel(casos), FichajesViewModel(casos), ClientesViewModel(casos), StockViewModel(casos),
                 es.laterraza.tpv.ui.core.cuenta.SaldarViewModel(e.clientes, e.saldarCliente),
                 es.laterraza.tpv.ui.core.caja.CajaViewModel(es.laterraza.tpv.ui.core.caja.CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion)),
                 recuentoStock = RecuentoViewModel(casos), mermasStock = MermasViewModel(casos), fiscal = FiscalViewModel(casos),
-                copias = CopiasViewModel(casos),
+                copias = copiasVm,
+                pestanaInicial = pestana,
+                exportarCopia = exportarCopia,
                 alVolver = {},
             )
+          }
         }
+        if (restauracion != null) restauracion.setContent(contenido) else compose.setContent(contenido)
         compose.waitForIdle()
     }
 
@@ -363,5 +385,55 @@ class CopiasPantallaTest {
         compose.waitForIdle()
         compose.onNodeWithText(sinContrasena).assertExists()
         compose.onNodeWithText("Aún no hay ninguna copia").assertExists()
+    }
+
+    // --- El guard de «una sola vez» en Gestión ---
+
+    private fun comoEncargado() {
+        e.sesion.cerrar()
+        e.almacenCopias.clave = "claveLarga1"
+        runBlocking {
+            e.almacenPin.pin = "4321"
+            e.sesionTablet.entrar(SesionEncargado.ENCARGADO_ID, "4321")
+        }
+    }
+
+    @Test
+    fun `en Gestión llegar a Copias con exportar lanza el Guardar como una vez y un giro no lo repite`() {
+        comoEncargado()
+        val registro = RegistroFalso(null)
+        val restauracion = StateRestorationTester(compose)
+        gestion(Pestana.COPIAS, exportarCopia = true, registro = registro, restauracion = restauracion)
+        assertEquals(1, registro.nombres.size)
+
+        restauracion.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithText("Exportar copia").assertExists()
+        assertEquals(1, registro.nombres.size)
+    }
+
+    @Test
+    fun `en Gestión cambiar de pestaña y volver a Copias no relanza el Guardar como`() {
+        comoEncargado()
+        val registro = RegistroFalso(null)
+        gestion(Pestana.COPIAS, exportarCopia = true, registro = registro)
+        assertEquals(1, registro.nombres.size)
+        compose.onNodeWithText("Fiscal").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Copias").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Exportar copia").assertExists()
+        assertEquals(1, registro.nombres.size)
+    }
+
+    @Test
+    fun `en Gestión exportar solo vale si se llega con la pestaña Copias`() {
+        comoEncargado()
+        val registro = RegistroFalso(null)
+        gestion(Pestana.CARTA, exportarCopia = true, registro = registro)
+        compose.onNodeWithText("Copias").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Exportar copia").assertExists()
+        assertTrue(registro.nombres.isEmpty())
     }
 }
