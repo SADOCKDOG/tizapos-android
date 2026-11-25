@@ -1,7 +1,16 @@
 package es.laterraza.tpv.data.repo
 
+import android.database.sqlite.SQLiteDatabaseCorruptException
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteDiskIOException
+import android.database.sqlite.SQLiteFullException
+import android.database.sqlite.SQLiteOutOfMemoryException
+import android.database.sqlite.SQLiteReadOnlyDatabaseException
+import android.database.sqlite.SQLiteTableLockedException
 import android.util.Log
+import androidx.room.withTransaction
 import es.laterraza.tpv.application.CadenaFiscalRepository
+import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.ResumenCadena
 import es.laterraza.tpv.data.db.AeatStatus
 import es.laterraza.tpv.data.db.FiscalRecordEntity
@@ -37,10 +46,11 @@ class RoomCadenaFiscal @Inject constructor(private val db: PosDatabase) : Cadena
 
     override suspend fun ventasSinRegistro(): Int = dao.salesWithoutRecord()
 
-    override suspend fun resumen(): ResumenCadena {
-        val primero = dao.firstInChain() ?: return ResumenCadena(0, null, null, null)
+    /** En una transacción, para que el número y los extremos salgan de la misma foto de la cadena. */
+    override suspend fun resumen(): ResumenCadena = db.withTransaction {
+        val primero = dao.firstInChain() ?: return@withTransaction ResumenCadena(0, null, null, null)
         val ultimo = dao.lastInChain() ?: primero
-        return ResumenCadena(
+        ResumenCadena(
             registros = dao.count(),
             primerTicket = ticketDe(primero),
             ultimoTicket = ticketDe(ultimo),
@@ -60,15 +70,34 @@ private const val TAG = "CadenaFiscal"
 /**
  * Crea el registro de alta de [venta], encadenado al último, dentro de la transacción en curso.
  *
- * **Nunca bloquea un cobro ni deshace la venta.** Cualquier fallo, al calcular o al escribir, se apunta en el
- * log y la venta sigue; la comprobación de la cadena la contará como venta sin registro. Solo se relanza la
- * cancelación de la corrutina.
+ * **Nunca bloquea un cobro ni deshace la venta.** Un fallo al calcular, o al escribir que solo anula la
+ * sentencia (restricción, `RAISE(ABORT)`…), se apunta en el log y la venta sigue; la comprobación de la cadena
+ * la contará como venta sin registro.
+ *
+ * **Se relanzan**, en cambio:
+ * - la cancelación de la corrutina;
+ * - los errores graves de la base ([esErrorGrave]: disco lleno, E/S, memoria, base corrupta o bloqueada), con
+ *   los que SQLite puede deshacer la transacción entera;
+ * - cualquier error tras el cual la venta ya no está en la base (p. ej. `RAISE(ROLLBACK)`): SQLite ha deshecho
+ *   la transacción.
+ *
+ * Tragarse esos casos sería peor que no cobrar: las escrituras siguientes del caso de uso (descontar stock…)
+ * se guardarían fuera de la transacción, el `COMMIT` de fuera fallaría y la venta se perdería con el stock ya
+ * descontado. Relanzando, el caso de uso falla entero y no queda nada a medias.
  *
  * Si la huella recalculada del anterior no cuadra con la guardada, el registro se crea igual, encadenado a la
  * guardada, y se avisa en el log: la comprobación lo señala en ese ticket.
+ *
+ * [escribir] es la escritura del registro; solo las pruebas la cambian.
  */
-internal suspend fun anotarRegistroFiscal(db: PosDatabase, venta: Venta, generadoTs: Long) {
+internal suspend fun anotarRegistroFiscal(
+    db: PosDatabase,
+    venta: Venta,
+    reloj: Clock,
+    escribir: (FiscalRecordEntity) -> Unit = { insertarAislado(db, it) },
+) {
     try {
+        val generadoTs = reloj.ahora()
         val dao = db.fiscalRecords()
         val anterior = dao.lastInChain()
         if (anterior != null && registroDePayload(anterior.payloadJson)?.huella() != anterior.ownHuella) {
@@ -76,8 +105,7 @@ internal suspend fun anotarRegistroFiscal(db: PosDatabase, venta: Venta, generad
         }
         val nif = venta.emisorId?.let { db.issuers().byId(it)?.nif }
         val registro = registroAltaDe(venta, nif, anterior?.ownHuella.orEmpty(), generadoTs)
-        insertarAislado(
-            db,
+        escribir(
             FiscalRecordEntity(
                 id = "alta-${venta.id}",
                 invoiceId = venta.id,
@@ -94,9 +122,39 @@ internal suspend fun anotarRegistroFiscal(db: PosDatabase, venta: Venta, generad
         throw e
     } catch (e: Exception) {
         // Sin datos del titular: solo el número de ticket y el error de la base.
+        if (esErrorGrave(e) || !ventaSigueEnLaBase(db, venta.id)) {
+            Log.e(TAG, "Error grave al crear el registro fiscal del ticket ${venta.ticket}; se deshace el cobro", e)
+            throw e
+        }
         Log.w(TAG, "No se ha podido crear el registro fiscal del ticket ${venta.ticket}; la venta queda guardada", e)
     }
 }
+
+/**
+ * Errores de SQLite con los que la transacción puede haberse deshecho entera o la base no es de fiar. SQLCipher
+ * lanza estas mismas clases de `android.database.sqlite` (las nombra su biblioteca nativa).
+ */
+internal fun esErrorGrave(e: Throwable): Boolean =
+    e is SQLiteFullException ||
+        e is SQLiteDiskIOException ||
+        e is SQLiteOutOfMemoryException ||
+        e is SQLiteDatabaseCorruptException ||
+        e is SQLiteDatabaseLockedException ||
+        e is SQLiteTableLockedException ||
+        e is SQLiteReadOnlyDatabaseException
+
+/**
+ * Si la venta, escrita en esta misma transacción, ya no está, SQLite ha deshecho la transacción entera. Si ni
+ * siquiera se puede consultar, se da por perdida: mejor fallar el cobro entero que dejarlo a medias.
+ */
+private suspend fun ventaSigueEnLaBase(db: PosDatabase, ventaId: String): Boolean =
+    try {
+        db.sales().findById(ventaId) != null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
 
 /**
  * Escribe el registro con **una sola sentencia SQL**, sin abrir transacción ni `SAVEPOINT`.
@@ -105,14 +163,20 @@ internal suspend fun anotarRegistroFiscal(db: PosDatabase, venta: Venta, generad
  * hijo que termina sin éxito marca como fallida la de fuera, que se deshace entera al cerrarla **sin lanzar
  * nada**: la venta desaparecería en silencio (comprobado con Robolectric al escribir esto).
  *
- * Por qué no un `SAVEPOINT`: no hace falta. Una sentencia sola ya es atómica: si falla (restricción,
- * disparador…), SQLite deshace solo esa sentencia y la transacción de la venta sigue válida. Así además no se
- * depende de cómo clasifica cada versión de `SQLiteSession` (la de Android o la copia de SQLCipher) un
+ * Por qué no un `SAVEPOINT`: no hace falta. Una sentencia sola ya es atómica: si falla por una restricción o
+ * un `RAISE(ABORT)`, SQLite deshace solo esa sentencia y la transacción de la venta sigue válida. Así además no
+ * se depende de cómo clasifica cada versión de `SQLiteSession` (la de Android o la copia de SQLCipher) un
  * `ROLLBACK TO SAVEPOINT`, que en versiones antiguas tomaba por el fin de la transacción.
  *
- * Lo prueba `CadenaFiscalRoomTest` con un fallo inyectado dentro de una transacción de fuera.
+ * **No todos los fallos se quedan en la sentencia:** con disco lleno, E/S, memoria (`SQLITE_FULL`,
+ * `SQLITE_IOERR`, `SQLITE_NOMEM`) o `RAISE(ROLLBACK)`, SQLite puede deshacer la transacción entera (un
+ * `SAVEPOINT` tampoco lo evitaría). Esos casos no se tragan: los relanza [anotarRegistroFiscal].
+ *
+ * Lo prueba `CadenaFiscalRoomTest` con fallos inyectados dentro de una transacción de fuera.
  */
 private fun insertarAislado(db: PosDatabase, fila: FiscalRecordEntity) {
+    // Columnas escritas a mano: si cambia FiscalRecordEntity (columnas o nombres), hay que cambiarlas aquí.
+    // `sent_at` se omite a propósito: queda nulo.
     db.openHelper.writableDatabase.execSQL(
         "INSERT INTO fiscal_records (id, invoice_id, huella, prev_huella, payload_json, qr_payload, signature, aeat_status) " +
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

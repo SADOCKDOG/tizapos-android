@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.repo
 import androidx.room.withTransaction
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.data.db.FiscalRecordEntity
 import es.laterraza.tpv.data.db.OutboxEntity
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.SaleStatus
@@ -33,7 +34,8 @@ class RoomSaleRepository @Inject constructor(
 
     /**
      * Es el único punto que escribe una venta, así que aquí se engancha su registro fiscal de ensayo (fase 8),
-     * en la misma transacción. [anotarRegistroFiscal] no lanza: un fallo del registro deja la venta guardada.
+     * en la misma transacción. Un fallo corriente del registro deja la venta guardada; uno grave de la base
+     * (ver [anotarRegistroFiscal]) se relanza y deshace el cobro entero.
      */
     override suspend fun registrar(venta: Venta) = db.withTransaction {
         dao.recordSaleWithOutbox(
@@ -49,8 +51,12 @@ class RoomSaleRepository @Inject constructor(
                 nextAttemptTs = venta.ts,
             ),
         )
-        anotarRegistroFiscal(db, venta, reloj.ahora())
+        val escribir = escrituraFiscalDePrueba
+        if (escribir == null) anotarRegistroFiscal(db, venta, reloj) else anotarRegistroFiscal(db, venta, reloj, escribir)
     }
+
+    /** Solo para pruebas: sustituye la escritura del registro fiscal para inyectar fallos. Nulo en la app. */
+    internal var escrituraFiscalDePrueba: ((FiscalRecordEntity) -> Unit)? = null
 
     override suspend fun ultimaVentaTs(): Long? = db.sales().lastSaleTs()
 

@@ -1,6 +1,8 @@
 package es.laterraza.tpv.data.repo
 
 import android.app.Application
+import android.database.sqlite.SQLiteFullException
+import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.FakeReloj
 import es.laterraza.tpv.application.ResumenCadena
 import es.laterraza.tpv.data.baseEnMemoria
@@ -134,6 +136,60 @@ class CadenaFiscalRoomTest {
         assertEquals(listOf("venta-1", "venta-3"), db.fiscalRecords().allInChain().map { it.invoiceId })
         assertEquals(1, cadena.ventasSinRegistro())
         assertEquals(ResultadoCadena.Bien(2, 1), comprobarCadena(cadena.registros(), cadena.ventasSinRegistro()))
+    }
+
+    @Test
+    fun `un fallo al calcular el registro deja la venta guardada sin registro`() = runBlocking<Unit> {
+        cobrar(venta(1))
+        val relojRoto = object : Clock {
+            override fun ahora(): Long = error("reloj roto")
+            override fun inicioDelDia(ts: Long): Long = ts
+        }
+        val conRelojRoto = RoomSaleRepository(db, relojRoto)
+
+        tx.ejecutar { conRelojRoto.registrar(venta(2)) }
+
+        assertNotNull(db.sales().findById("venta-2"))
+        assertEquals(2, db.outbox().countByType("sale"))
+        assertEquals(listOf("venta-1"), db.fiscalRecords().allInChain().map { it.invoiceId })
+        assertEquals(1, cadena.ventasSinRegistro())
+    }
+
+    /** Lo que haría el caso de uso después de registrar la venta (p. ej. descontar stock). */
+    private fun escrituraSiguiente() =
+        db.openHelper.writableDatabase.execSQL("INSERT INTO settings (`key`, `value`) VALUES ('despues-de-la-venta', '1')")
+
+    private fun ajusteDespues(): Int =
+        db.openHelper.writableDatabase.query("SELECT COUNT(*) FROM settings WHERE `key` = 'despues-de-la-venta'").use { it.moveToFirst(); it.getInt(0) }
+
+    @Test
+    fun `un error grave de la base al escribir el registro se relanza y no deja el cobro a medias`() = runBlocking<Unit> {
+        cobrar(venta(1))
+        ventas.escrituraFiscalDePrueba = { throw SQLiteFullException("disco lleno (inyectado)") }
+
+        val r = runCatching { tx.ejecutar { ventas.registrar(venta(2)); escrituraSiguiente() } }
+
+        assertTrue(r.exceptionOrNull() is SQLiteFullException)
+        assertNull(db.sales().findById("venta-2"))
+        assertEquals(1, db.outbox().countByType("sale"))
+        assertEquals(1, db.fiscalRecords().count())
+        assertEquals(0, ajusteDespues())
+    }
+
+    @Test
+    fun `si SQLite deshace la transacción entera al escribir el registro el error se relanza`() = runBlocking<Unit> {
+        cobrar(venta(1))
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER deshace_todo BEFORE INSERT ON fiscal_records WHEN NEW.invoice_id = 'venta-2' " +
+                "BEGIN SELECT RAISE(ROLLBACK, 'deshace la transacción (inyectado)'); END",
+        )
+
+        val r = runCatching { tx.ejecutar { ventas.registrar(venta(2)); escrituraSiguiente() } }
+
+        assertTrue(r.isFailure)
+        assertNull(db.sales().findById("venta-2"))
+        assertEquals(1, db.outbox().countByType("sale"))
+        assertEquals(0, ajusteDespues())
     }
 
     @Test
