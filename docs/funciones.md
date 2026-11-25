@@ -402,7 +402,7 @@ Paso a paso en el [runbook](runbook.md#avisos-de-stock).
   agotado por su cuenta y nunca bloquea una venta.
 - Se calculan al momento, no se guardan y no se descartan: se van solos cuando dejan de hacer falta.
 
-**Importar géneros (entrega 5, en curso)**
+**Importar géneros (entrega 5)**
 
 Especificación: [carga de géneros](superpowers/specs/2026-11-25-fase5-inventario-5-carga-generos-design.md).
 Paso a paso en el [runbook](runbook.md#importar-géneros-de-una-vez).
