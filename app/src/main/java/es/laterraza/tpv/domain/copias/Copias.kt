@@ -1,5 +1,8 @@
 package es.laterraza.tpv.domain.copias
 
+import es.laterraza.tpv.domain.caja.numeroZ
+import es.laterraza.tpv.domain.impresion.numeroJustificante
+import es.laterraza.tpv.domain.venta.Venta
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -81,4 +84,52 @@ fun leerCabecera(bytes: ByteArray): CabeceraCopia? {
     val formato = campos["formato"]?.toIntOrNull() ?: return null
     val esquema = campos["esquema"]?.toIntOrNull() ?: return null
     return CabeceraCopia(formato, esquema)
+}
+
+/** Por qué no vale la cabecera de un fichero elegido para importar. */
+enum class ProblemaCabecera { NO_ES_COPIA, MAS_NUEVA }
+
+/**
+ * Comprueba la cabecera leída contra el esquema de la app. Vale el formato [FORMATO_COPIA] y un
+ * esquema entre 1 y [esquemaApp]; uno anterior se migra al importar. Devuelve `null` si vale.
+ */
+fun comprobarCabecera(cabecera: CabeceraCopia?, esquemaApp: Int): ProblemaCabecera? = when {
+    cabecera == null || cabecera.formato != FORMATO_COPIA || cabecera.esquema < 1 -> ProblemaCabecera.NO_ES_COPIA
+    cabecera.esquema > esquemaApp -> ProblemaCabecera.MAS_NUEVA
+    else -> null
+}
+
+/** Últimos números usados de ticket, Z y justificante; 0 significa que no hay ninguno. */
+data class Numeracion(val ultimoTicket: Long, val ultimoZ: Int, val ultimoJustificante: Long)
+
+/** Los tres números que lleva la [Numeracion]. */
+enum class CampoNumeracion { TICKET, Z, JUSTIFICANTE }
+
+/** Campos en los que el número [escrita] es menor que el de la [copia]. */
+fun camposMenores(copia: Numeracion, escrita: Numeracion): Set<CampoNumeracion> = buildSet {
+    if (escrita.ultimoTicket < copia.ultimoTicket) add(CampoNumeracion.TICKET)
+    if (escrita.ultimoZ < copia.ultimoZ) add(CampoNumeracion.Z)
+    if (escrita.ultimoJustificante < copia.ultimoJustificante) add(CampoNumeracion.JUSTIFICANTE)
+}
+
+/**
+ * Rangos de números usados después de la copia y antes de lo escrito, en orden ticket, Z y
+ * justificante, por ejemplo `T-000101 a T-000180`. Vacía si no hay hueco.
+ */
+fun numerosPerdidos(copia: Numeracion, escrita: Numeracion): List<String> = buildList {
+    if (escrita.ultimoTicket > copia.ultimoTicket) {
+        add(
+            Venta.numeroDeTicket("T", copia.ultimoTicket + 1) + " a " +
+                Venta.numeroDeTicket("T", escrita.ultimoTicket),
+        )
+    }
+    if (escrita.ultimoZ > copia.ultimoZ) {
+        add(numeroZ(copia.ultimoZ + 1) + " a " + numeroZ(escrita.ultimoZ))
+    }
+    if (escrita.ultimoJustificante > copia.ultimoJustificante) {
+        add(
+            numeroJustificante(copia.ultimoJustificante + 1) + " a " +
+                numeroJustificante(escrita.ultimoJustificante),
+        )
+    }
 }
