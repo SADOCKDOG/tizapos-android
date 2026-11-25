@@ -94,6 +94,7 @@ class CopiasCasosTest {
         assertEquals(r, e.almacenCopias.ultimaCopia)
         assertEquals(listOf(contrasena), e.fotoCifrada.contrasenas)
         assertTrue(e.fotoCifrada.ficheros.single().cerrado)
+        assertTrue(e.destinoCopia.borrados.isEmpty())
         val ev = eventos().single()
         assertEquals(SesionEncargado.ENCARGADO_ID, ev.empleadoId)
         assertEquals(e.reloj.ts, ev.ts)
@@ -119,15 +120,31 @@ class CopiasCasosTest {
         assertNull(e.almacenCopias.ultimaCopia)
         assertTrue(eventos().isEmpty())
         assertTrue(e.fotoCifrada.ficheros.single().cerrado)
+        assertEquals(listOf(destino), e.destinoCopia.borrados)
     }
 
     @Test
-    fun `si lo releido no coincide no se apunta nada y se cierra el temporal`() = runTest {
+    fun `si lo releido no coincide no se apunta nada, se borra el destino y se cierra el temporal`() = runTest {
         e.almacenCopias.clave = contrasena
         e.destinoCopia.shaLeido = "otro-sha"
         e.comoEncargado { esperaError<ErrorCopias.NoGuardada> { e.exportarCopia(destino, "p.ltcopia") } }
         assertNull(e.almacenCopias.ultimaCopia)
         assertTrue(eventos().isEmpty())
+        assertTrue(e.fotoCifrada.ficheros.single().cerrado)
+        assertEquals(listOf(destino), e.destinoCopia.borrados)
+        assertTrue(e.destinoCopia.escritos.isEmpty())
+    }
+
+    @Test
+    fun `si borrar tambien falla el error sigue siendo el de la escritura`() = runTest {
+        e.almacenCopias.clave = contrasena
+        val original = IOException("disco lleno")
+        e.destinoCopia.falloAlEscribir = original
+        e.destinoCopia.falloAlBorrar = IOException("no se puede borrar")
+        val error = e.comoEncargado { esperaError<ErrorCopias.NoGuardada> { e.exportarCopia(destino, "p.ltcopia") } }
+        assertTrue(error.cause === original)
+        assertEquals(listOf(destino), e.destinoCopia.borrados)
+        assertNull(e.almacenCopias.ultimaCopia)
         assertTrue(e.fotoCifrada.ficheros.single().cerrado)
     }
 
@@ -139,6 +156,7 @@ class CopiasCasosTest {
         assertNull(e.almacenCopias.ultimaCopia)
         assertTrue(eventos().isEmpty())
         assertTrue(e.destinoCopia.escritos.isEmpty())
+        assertTrue(e.destinoCopia.borrados.isEmpty())
     }
 
     @Test

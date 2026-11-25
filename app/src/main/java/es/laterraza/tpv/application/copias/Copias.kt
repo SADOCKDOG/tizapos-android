@@ -61,6 +61,9 @@ interface DestinoCopia {
 
     /** El nombre real del fichero (el encargado pudo renombrarlo); null si no se sabe. */
     suspend fun nombre(destino: String): String?
+
+    /** Borra lo que haya en [destino]: una escritura fallida o con otro SHA no debe quedar en la carpeta. */
+    suspend fun borrar(destino: String)
 }
 
 /** Por qué no se pudo hacer algo de las copias; el mensaje es el texto de la pantalla y nunca lleva la contraseña. */
@@ -125,8 +128,14 @@ class ExportarCopia @Inject constructor(
         val contrasena = almacen.contrasena() ?: throw ErrorCopias.SinContrasena()
         val nombre = try {
             foto.crear(contrasena).use { copia ->
-                destinos.escribir(destino, copia)
-                if (destinos.sha256(destino) != copia.sha256) throw ErrorCopias.NoGuardada()
+                try {
+                    destinos.escribir(destino, copia)
+                    if (destinos.sha256(destino) != copia.sha256) throw ErrorCopias.NoGuardada()
+                } catch (e: Exception) {
+                    // Lo escrito a medias, o con otro SHA, no se deja en la carpeta del encargado.
+                    borrarSinFallar(destino)
+                    throw e
+                }
                 destinos.nombre(destino) ?: nombrePropuesto
             }
         } catch (e: CancellationException) {
@@ -147,6 +156,17 @@ class ExportarCopia @Inject constructor(
             )
         }
         return ultima
+    }
+
+    /** Borra lo que quedó en [destino] sin que su propio fallo tape el error original (la cancelación sí se propaga). */
+    private suspend fun borrarSinFallar(destino: String) {
+        try {
+            destinos.borrar(destino)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Mejor esfuerzo: el error que se cuenta es el de la escritura.
+        }
     }
 }
 

@@ -1184,8 +1184,9 @@ class FakeFotoCifrada : FotoCifrada {
 }
 
 /**
- * El destino: guarda lo escrito por URI. [falloAlEscribir] (tras dejar a medias lo que sea), [shaLeido] distinto del
- * escrito y [nombreReal] (el que dejó el encargado en «Guardar como»; null = no se sabe).
+ * El destino: guarda lo escrito por URI. [falloAlEscribir] lanza sin escribir nada, [shaLeido] hace que lo releído
+ * no coincida con lo escrito, [nombreReal] es el que dejó el encargado en «Guardar como» (null = no se sabe),
+ * [borrados] apunta cada [borrar] y [falloAlBorrar] lo hace fallar. Borrar quita lo escrito en ese destino.
  */
 class FakeDestinoCopia : DestinoCopia {
     val escritos = mutableMapOf<String, String>()
@@ -1198,6 +1199,13 @@ class FakeDestinoCopia : DestinoCopia {
     }
     override suspend fun sha256(destino: String) = shaLeido ?: escritos.getValue(destino)
     override suspend fun nombre(destino: String) = nombreReal
+    val borrados = mutableListOf<String>()
+    var falloAlBorrar: Exception? = null
+    override suspend fun borrar(destino: String) {
+        borrados += destino
+        falloAlBorrar?.let { throw it }
+        escritos.remove(destino)
+    }
 }
 
 /** Quien opera en la tablet, cambiable en mitad de una prueba: el encargado de partida. */
