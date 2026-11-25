@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.copias
 import android.content.SharedPreferences
 import android.util.Base64
 import es.laterraza.tpv.application.copias.AlmacenCopias
+import es.laterraza.tpv.application.copias.ResultadoImportar
 import es.laterraza.tpv.application.copias.UltimaCopia
 import es.laterraza.tpv.data.gestion.Cifrador
 import java.security.GeneralSecurityException
@@ -60,6 +61,13 @@ class AlmacenCopiasAndroid(
     override suspend fun borrarUltima(): Unit = withContext(io) {
         val ok = prefs.edit().remove(ULTIMA_TS).remove(ULTIMA_FICHERO).commit()
         check(ok) { "No se pudo vaciar la última copia" }
+    }
+
+    override suspend fun tomarResultadoImportar(): ResultadoImportar? = withContext(io) {
+        val guardado = prefs.getString(RESULTADO_IMPORTAR, null) ?: return@withContext null
+        val ok = prefs.edit().remove(RESULTADO_IMPORTAR).commit()
+        check(ok) { "No se pudo olvidar el resultado de la importación" }
+        ResultadoImportar.entries.firstOrNull { it.name == guardado }
     }
 
     companion object {

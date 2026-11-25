@@ -12,8 +12,13 @@ import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.GestionSalaRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.copias.ConsultarCopias
+import es.laterraza.tpv.application.copias.DescartarCopia
 import es.laterraza.tpv.application.copias.ExportarCopia
 import es.laterraza.tpv.application.copias.FijarContrasenaCopias
+import es.laterraza.tpv.application.copias.ImportarCopia
+import es.laterraza.tpv.application.copias.LeerCopia
+import es.laterraza.tpv.application.copias.PuedeImportar
+import es.laterraza.tpv.application.copias.TomarResultadoImportar
 import es.laterraza.tpv.application.fiscal.ComprobarCadenaFiscal
 import es.laterraza.tpv.application.fiscal.ConsultarCadenaFiscal
 import es.laterraza.tpv.application.gestion.CambiarAjustesCaja
@@ -217,6 +222,11 @@ class CasosGestion @Inject constructor(
     val consultarCopias: ConsultarCopias,
     val fijarContrasenaCopias: FijarContrasenaCopias,
     val exportarCopia: ExportarCopia,
+    val puedeImportar: PuedeImportar,
+    val leerCopia: LeerCopia,
+    val importarCopia: ImportarCopia,
+    val descartarCopia: DescartarCopia,
+    val tomarResultadoImportar: TomarResultadoImportar,
 )
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }

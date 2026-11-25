@@ -43,6 +43,12 @@ interface AlmacenCopias {
 
     /** Deja vacía la «Última copia»: tras importar, la copia de esta tablet ya no es la que había. */
     suspend fun borrarUltima()
+
+    /**
+     * Lo que pasó con el último cambio de base al arrancar, y lo olvida: se dice una sola vez. Null si no hubo cambio
+     * o si lo apuntado no se entiende.
+     */
+    suspend fun tomarResultadoImportar(): ResultadoImportar?
 }
 
 /** El temporal con la copia ya hecha y comprobada; cerrarlo lo borra. */

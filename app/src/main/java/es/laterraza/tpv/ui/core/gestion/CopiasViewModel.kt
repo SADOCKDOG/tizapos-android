@@ -1,12 +1,21 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.copias.CopiaLeida
 import es.laterraza.tpv.application.copias.ErrorCopias
+import es.laterraza.tpv.application.copias.ErrorImportar
+import es.laterraza.tpv.application.copias.ResultadoImportar
 import es.laterraza.tpv.application.copias.UltimaCopia
+import es.laterraza.tpv.domain.caja.numeroZ
+import es.laterraza.tpv.domain.copias.CampoNumeracion
 import es.laterraza.tpv.domain.copias.ErrorContrasena
+import es.laterraza.tpv.domain.copias.Numeracion
 import es.laterraza.tpv.domain.copias.nombreCopia
+import es.laterraza.tpv.domain.impresion.numeroJustificante
+import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,11 +36,58 @@ data class VistaCopias(
     val avisoEsError: Boolean = false,
     val exportando: Boolean = false,
     val guardadas: Int = 0,
+    val puedeImportar: Boolean = false,
+    val importacion: VistaImportacion? = null,
 )
+
+/** En qué paso va la importación: la contraseña, leyendo la copia, el resumen con los números o ya importando. */
+enum class PasoImportar { CONTRASENA, LEYENDO, RESUMEN, IMPORTANDO }
+
+/**
+ * Lo que enseña la importación en curso. [error] va bajo la contraseña o bajo el resumen según el [paso];
+ * [resumen] son las líneas ya escritas y [copia] los números que trae la copia (los campos nacen con ellos).
+ */
+data class VistaImportacion(
+    val paso: PasoImportar,
+    val error: String? = null,
+    val resumen: List<String> = emptyList(),
+    val copia: Numeracion = Numeracion(0, 0, 0),
+)
+
+/** Los tres números escritos: [escrita] solo si los tres valen; [malos] no son un número válido y [menores] bajan de la copia. */
+data class NumerosEscritos(
+    val escrita: Numeracion?,
+    val malos: Set<CampoNumeracion>,
+    val menores: Set<CampoNumeracion>,
+)
+
+/** Un número escrito: solo cifras, sin signo ni espacios; null si no lo es o no cabe en un [Long]. */
+internal fun numeroEscrito(texto: String): Long? =
+    texto.takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }?.toLongOrNull()
+
+/** Interpreta lo escrito sin lanzar nunca: un campo que no es un entero ≥ 0 que quepa en su tipo es «malo». */
+internal fun numerosEscritos(copia: Numeracion, ticket: String, z: String, justificante: String): NumerosEscritos {
+    val t = numeroEscrito(ticket)
+    val zz = numeroEscrito(z)?.takeIf { it <= Int.MAX_VALUE }?.toInt()
+    val j = numeroEscrito(justificante)
+    val malos = buildSet {
+        if (t == null) add(CampoNumeracion.TICKET)
+        if (zz == null) add(CampoNumeracion.Z)
+        if (j == null) add(CampoNumeracion.JUSTIFICANTE)
+    }
+    val menores = buildSet {
+        if (t != null && t < copia.ultimoTicket) add(CampoNumeracion.TICKET)
+        if (zz != null && zz < copia.ultimoZ) add(CampoNumeracion.Z)
+        if (j != null && j < copia.ultimoJustificante) add(CampoNumeracion.JUSTIFICANTE)
+    }
+    val escrita = if (t != null && zz != null && j != null) Numeracion(t, zz, j) else null
+    return NumerosEscritos(escrita, malos, menores)
+}
 
 internal const val TEXTO_SIN_COPIAS = "Aún no hay ninguna copia"
 internal const val TEXTO_CONTRASENA_GUARDADA = "Contraseña guardada"
 internal const val TEXTO_CONTRASENA_CAMBIADA = "Contraseña cambiada. Las copias anteriores siguen con la contraseña antigua."
+internal const val TEXTO_IMPORTACION_FALLIDA = "No se pudo importar la copia. La caja sigue como estaba."
 
 /**
  * Gestión › Copias: la contraseña de las copias, la exportación y la «Última copia». Solo se ve dentro de Gestión, es
@@ -50,16 +106,141 @@ class CopiasViewModel(private val casos: CasosGestion) : VistaModeloBase() {
      */
     fun abrir() = lanzar {
         val e = casos.consultarCopias()
+        // Lo que pasó al arrancar se dice una vez: leerlo lo olvida. Si salió bien, los eventos están en el Registro.
+        val fallida = casos.tomarResultadoImportar() == ResultadoImportar.FALLIDO
         _estado.value = _estado.value.copy(
             cargado = true,
             hayContrasena = e.hayContrasena,
             ultima = textoUltima(e.ultima),
-            aviso = null,
-            avisoEsError = false,
+            aviso = TEXTO_IMPORTACION_FALLIDA.takeIf { fallida },
+            avisoEsError = fallida,
             errorUna = null,
             errorOtra = null,
+            puedeImportar = casos.puedeImportar(),
         )
     }
+
+    // --- Importar ---
+
+    /** El fichero elegido, a la espera de la contraseña. */
+    private var origenElegido: String? = null
+
+    /** La copia ya leída y la contraseña con la que se abrió; solo en memoria, nunca en el estado. */
+    private var copiaLeida: CopiaLeida? = null
+    private var contrasenaImportar: String? = null
+
+    /** Sube con cada importación cancelada: una lectura que acaba tarde ya no es de nadie. */
+    private var generacion = 0
+
+    /** El encargado eligió el fichero de la copia: se le pide la contraseña. */
+    fun elegirCopia(origen: String) {
+        if (!_estado.value.puedeImportar || _estado.value.importacion != null) return
+        origenElegido = origen
+        _estado.value = _estado.value.copy(importacion = VistaImportacion(PasoImportar.CONTRASENA), aviso = null, avisoEsError = false)
+    }
+
+    /** Lee y comprueba la copia elegida con [contrasena]. Un error de la copia se queda bajo el campo. */
+    fun leerCopia(contrasena: String) {
+        val origen = origenElegido ?: return
+        if (_estado.value.importacion?.paso != PasoImportar.CONTRASENA) return
+        _estado.value = _estado.value.copy(importacion = VistaImportacion(PasoImportar.LEYENDO))
+        val mia = generacion
+        lanzar {
+            try {
+                val copia = casos.leerCopia(origen, contrasena)
+                if (mia != generacion) {
+                    // Se canceló mientras leía: nadie va a usar esta copia.
+                    descartarSinFallar(copia)
+                    return@lanzar
+                }
+                copiaLeida = copia
+                contrasenaImportar = contrasena
+                _estado.value = _estado.value.copy(importacion = VistaImportacion(PasoImportar.RESUMEN, resumen = resumenDe(copia), copia = copia.numeracion))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Un error de la copia se queda bajo el campo; cualquier otro fallo al leer es una copia que no se pudo leer.
+                if (mia == generacion) {
+                    val texto = (e as? ErrorImportar)?.message ?: ErrorImportar.Danada(e).message
+                    _estado.value = _estado.value.copy(importacion = VistaImportacion(PasoImportar.CONTRASENA, error = texto))
+                }
+            }
+        }
+    }
+
+    /**
+     * Importa la copia leída con los últimos números impresos que se escribieron. Si no son enteros ≥ 0 o bajan de los
+     * de la copia no hace nada. Al acabar bien la app se reinicia y el cambio se hace al arrancar.
+     */
+    fun importar(ultimoTicket: String, ultimoZ: String, ultimoJustificante: String) {
+        val copia = copiaLeida ?: return
+        val contrasena = contrasenaImportar ?: return
+        if (_estado.value.importacion?.paso != PasoImportar.RESUMEN) return
+        val numeros = numerosEscritos(copia.numeracion, ultimoTicket, ultimoZ, ultimoJustificante)
+        val escrita = numeros.escrita ?: return
+        if (numeros.menores.isNotEmpty()) return
+        val resumen = _estado.value.importacion?.resumen.orEmpty()
+        _estado.value = _estado.value.copy(importacion = VistaImportacion(PasoImportar.IMPORTANDO, resumen = resumen, copia = copia.numeracion))
+        lanzar {
+            try {
+                casos.importarCopia(copia, escrita, contrasena)
+                // Sigue «importando»: la app se reinicia y la base se cambia al arrancar.
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ErrorImportar.NumerosMenores) {
+                // Nada se tocó: la copia sigue leída para corregirlo.
+                _estado.value = _estado.value.copy(importacion = VistaImportacion(PasoImportar.RESUMEN, error = e.message, resumen = resumen, copia = copia.numeracion))
+            } catch (e: Exception) {
+                // La importación ya descartó lo suyo o no llegó a preparar nada: la caja sigue como estaba.
+                descartarSinFallar(copia)
+                terminarImportacion()
+                // Con ventas ya lo dice el texto fijo bajo el botón, que se desactiva.
+                val conVentas = e is ErrorImportar.CajaConVentas
+                _estado.value = _estado.value.copy(
+                    aviso = if (conVentas) null else (e as? ErrorImportar)?.message ?: TEXTO_IMPORTACION_FALLIDA,
+                    avisoEsError = !conVentas,
+                    puedeImportar = _estado.value.puedeImportar && !conVentas,
+                )
+            }
+        }
+    }
+
+    /**
+     * Cancelar o salir de la pestaña: si ya se leyó la copia, se borran sus temporales y la base no cambia. Con la
+     * importación ya preparada no hace nada (cerrar la pantalla al reiniciar no puede deshacerla).
+     */
+    fun cancelarImportacion() {
+        val importacion = _estado.value.importacion ?: return
+        if (importacion.paso == PasoImportar.IMPORTANDO) return
+        val copia = copiaLeida
+        generacion++
+        terminarImportacion()
+        if (copia != null) lanzar { casos.descartarCopia(copia) }
+    }
+
+    private fun terminarImportacion() {
+        origenElegido = null
+        copiaLeida = null
+        contrasenaImportar = null
+        _estado.value = _estado.value.copy(importacion = null)
+    }
+
+    private suspend fun descartarSinFallar(copia: CopiaLeida) {
+        try {
+            casos.descartarCopia(copia)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Mejor esfuerzo: los temporales se borran también al arrancar.
+        }
+    }
+
+    private fun resumenDe(copia: CopiaLeida): List<String> = listOfNotNull(
+        copia.datosHasta?.let { "Datos hasta: ${Instant.ofEpochMilli(it).atZone(casos.zona).format(formato)}" },
+        "Último ticket: " + (copia.numeracion.ultimoTicket.takeIf { it > 0 }?.let { Venta.numeroDeTicket("T", it) } ?: "ninguno"),
+        "Último Z: " + (copia.numeracion.ultimoZ.takeIf { it > 0 }?.let { numeroZ(it) } ?: "ninguno"),
+        "Último justificante: " + (copia.numeracion.ultimoJustificante.takeIf { it > 0 }?.let { numeroJustificante(it) } ?: "ninguno"),
+    )
 
     /** El nombre que se propone en «Guardar como», con la hora de ahora. */
     fun nombrePropuesto(): String = nombreCopia(casos.reloj.ahora(), casos.zona)

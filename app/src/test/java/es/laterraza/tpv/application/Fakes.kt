@@ -11,6 +11,8 @@ import es.laterraza.tpv.application.caja.RegistrarMovimiento
 import es.laterraza.tpv.application.caja.ReimprimirCierre
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.copias.AlmacenCopias
+import es.laterraza.tpv.application.copias.ResultadoImportar
+import es.laterraza.tpv.application.copias.TomarResultadoImportar
 import es.laterraza.tpv.application.copias.AvisoCopiaTrasCierre
 import es.laterraza.tpv.application.copias.ConsultarCopias
 import es.laterraza.tpv.application.copias.DestinoCopia
@@ -1171,6 +1173,10 @@ class FakeAlmacenCopias : AlmacenCopias {
     override suspend fun borrarUltima() {
         ultimaCopia = null
     }
+
+    /** Lo que apuntó el arranque tras el cambio de base; se olvida al tomarlo. */
+    var resultadoImportar: ResultadoImportar? = null
+    override suspend fun tomarResultadoImportar(): ResultadoImportar? = resultadoImportar.also { resultadoImportar = null }
 }
 
 /**
@@ -1385,6 +1391,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val leerCopia = LeerCopia(restauracion, sesion)
     val importarCopia = ImportarCopia(restauracion, almacenCopias, sesion, reloj, ids)
     val descartarCopia = DescartarCopia(restauracion)
+    val tomarResultadoImportar = TomarResultadoImportar(almacenCopias, sesion)
     val impresion = FakePrinterPort()
     val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
     val altaCliente = AltaCliente(tx, clientes, sesion, auditoria, reloj, ids)

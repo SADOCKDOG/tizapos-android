@@ -145,3 +145,17 @@ class DescartarCopia @Inject constructor(private val restauracion: Restauracion)
         restauracion.descartar(copia)
     }
 }
+
+/** Cómo acabó el cambio de base de una importación al arrancar de nuevo. */
+enum class ResultadoImportar { APLICADO, FALLIDO }
+
+class TomarResultadoImportar @Inject constructor(
+    private val almacen: AlmacenCopias,
+    private val sesion: SesionEncargado,
+) {
+    /** El resultado del último arranque con un cambio de base, una sola vez; null si no lo hubo. */
+    suspend operator fun invoke(): ResultadoImportar? {
+        exigirEncargado(sesion, QUE_IMPORTAR)
+        return almacen.tomarResultadoImportar()
+    }
+}
