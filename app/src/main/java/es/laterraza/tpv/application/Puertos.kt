@@ -299,6 +299,9 @@ object TipoEvento {
 
     /** Escandallo de un formato guardado; lleva el id del formato y el antes y el después (`id=milésimas,…`). */
     const val ESCANDALLO_CAMBIADO = "RECIPE_UPDATED"
+
+    /** Se comprueba la cadena fiscal de ensayo; lleva el resultado (`resultado`, `registros`, `ticket`, `motivo`…). */
+    const val CADENA_FISCAL_COMPROBADA = "FISCAL_CHAIN_CHECKED"
 }
 
 object TipoEntidad {
@@ -325,6 +328,7 @@ object TipoEntidad {
     const val PRODUCTO_STOCK = "stock_product"
     const val RECUENTO = "stock_count"
     const val FORMATO = "product_format"
+    const val CADENA_FISCAL = "fiscal_chain"
 }
 
 interface CalendarioRepository {

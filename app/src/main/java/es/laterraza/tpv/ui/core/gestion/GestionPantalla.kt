@@ -37,10 +37,10 @@ import es.laterraza.tpv.ui.core.MostrarMensaje
 import kotlinx.coroutines.delay
 
 /** Las pestañas crecen con cada bloque. */
-enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), CAJA("Caja"), VENTAS_CAMARERO("Ventas por camarero"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal"), FICHAJES("Fichajes"), CLIENTES("Clientes"), STOCK("Stock"), DISPOSITIVOS("Dispositivos") }
+enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), CAJA("Caja"), VENTAS_CAMARERO("Ventas por camarero"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal"), FICHAJES("Fichajes"), CLIENTES("Clientes"), STOCK("Stock"), DISPOSITIVOS("Dispositivos"), FISCAL("Fiscal") }
 
 @Composable
-fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, personal: PersonalGestionViewModel, dispositivos: DispositivosGestionViewModel, cajaGestion: CajaGestionViewModel, ventasCamarero: VentasCamareroViewModel, fichajes: FichajesViewModel, clientes: ClientesViewModel, stock: StockViewModel, saldar: SaldarViewModel, caja: CajaViewModel, recuentoStock: RecuentoViewModel, mermasStock: MermasViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
+fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, personal: PersonalGestionViewModel, dispositivos: DispositivosGestionViewModel, cajaGestion: CajaGestionViewModel, ventasCamarero: VentasCamareroViewModel, fichajes: FichajesViewModel, clientes: ClientesViewModel, stock: StockViewModel, saldar: SaldarViewModel, caja: CajaViewModel, recuentoStock: RecuentoViewModel, mermasStock: MermasViewModel, fiscal: FiscalViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val errores by vm.erroresPin.collectAsStateWithLifecycle()
     val ocupado by vm.verificando.collectAsStateWithLifecycle()
@@ -73,6 +73,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
     MostrarMensaje(stock, avisos)
     MostrarMensaje(recuentoStock, avisos)
     MostrarMensaje(mermasStock, avisos)
+    MostrarMensaje(fiscal, avisos)
     MostrarMensaje(saldar, avisos)
 
     Scaffold(
@@ -118,6 +119,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
                         Pestana.CLIENTES -> ClientesPantalla(clientes, saldar, caja)
                         Pestana.STOCK -> StockPantalla(stock, recuentoStock, mermasStock)
                         Pestana.DISPOSITIVOS -> DispositivosGestionPantalla(dispositivos)
+                        Pestana.FISCAL -> FiscalPantalla(fiscal)
                     }
                 }
             }

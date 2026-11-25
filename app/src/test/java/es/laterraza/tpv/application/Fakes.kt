@@ -13,6 +13,9 @@ import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.gestion.CambiarAjustesCaja
 import es.laterraza.tpv.application.gestion.CambiarAjustesPermisos
 import es.laterraza.tpv.domain.caja.jornadaDe
+import es.laterraza.tpv.domain.fiscal.RegistroAlta
+import es.laterraza.tpv.domain.fiscal.RegistroEncadenado
+import es.laterraza.tpv.domain.fiscal.huella
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.domain.caja.Cierre
@@ -793,6 +796,32 @@ class FakeTrabajos : PrintJobRepository, Deshacible {
         flujo.map { l -> l.filter { it.estado == EstadoTrabajo.FALLIDO && it.creadoTs >= desde }.sortedBy { it.creadoTs } }
 }
 
+/**
+ * La cadena fiscal de las pruebas: los registros tal cual, las ventas sin registro y la hora de la venta del último.
+ * [encadenar] crea [n] registros bien enlazados (T-000001, T-000002…).
+ */
+class FakeCadenaFiscal : CadenaFiscalRepository {
+    var lista: List<RegistroEncadenado> = emptyList()
+    var sinRegistro = 0
+    var ultimoTs: Long? = null
+
+    fun encadenar(n: Int, nif: String = "12345678Z", ts: Long = 0L) {
+        var anterior = ""
+        lista = (1..n).map { i ->
+            val r = RegistroAlta(nif, "T-%06d".format(i), "09-10-2025", "F2", "0.14", "1.50", anterior, "2025-10-09T10:53:%02d+02:00".format(i))
+            RegistroEncadenado(r.numSerie, r, r.huella()).also { anterior = it.huellaGuardada }
+        }
+        ultimoTs = ts.takeIf { n > 0 }
+    }
+
+    override suspend fun registros() = lista
+
+    override suspend fun ventasSinRegistro() = sinRegistro
+
+    override suspend fun resumen() =
+        ResumenCadena(lista.size, lista.firstOrNull()?.ticket, lista.lastOrNull()?.ticket, ultimoTs.takeIf { lista.isNotEmpty() })
+}
+
 class FakeAuditoria : AuditLog {
     val eventos = mutableListOf<EventoAuditoria>()
     override suspend fun registrar(evento: EventoAuditoria) {
@@ -1147,6 +1176,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val stock = FakeStock()
     val escandallos = FakeEscandallos()
     val recuentos = FakeRecuentos()
+    val cadenaFiscal = FakeCadenaFiscal()
     val numerosOperacion = FakeNumerosOperacion()
     val intentos = FakeIntentosCobro()
     val sinCobroTarjeta = ExigirSinCobroTarjeta(intentos)
