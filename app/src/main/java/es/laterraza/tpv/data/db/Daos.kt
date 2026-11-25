@@ -276,7 +276,11 @@ interface FiscalRecordDao {
     @Query("SELECT * FROM fiscal_records WHERE invoice_id = :invoiceId")
     suspend fun findByInvoiceId(invoiceId: String): FiscalRecordEntity?
 
-    /** El último registro de la cadena, para encadenar el siguiente. */
+    /**
+     * El último registro de la cadena, para encadenar el siguiente.
+     * El orden de la cadena es el `rowid` implícito: nunca ejecutar VACUUM ni copiar filas sin conservar el orden
+     * (el enlace `prev_huella` permite reconstruirlo).
+     */
     @Query("SELECT * FROM fiscal_records ORDER BY rowid DESC LIMIT 1")
     suspend fun lastInChain(): FiscalRecordEntity?
 

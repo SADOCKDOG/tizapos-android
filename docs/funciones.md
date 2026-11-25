@@ -482,9 +482,9 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
   datáfono de pruebas se activa con las claves de `local.properties` solo en la app de pruebas.
 - **Fiscal** (solo el encargado): «Cadena fiscal (ensayo)». Cada ticket genera un registro con la huella
   oficial de la AEAT, encadenada a la anterior. **Es un ensayo: no se envía a la AEAT ni sale en el
-  ticket.** La pestaña enseña cuántos registros hay, el primer y el último ticket, y «Ventas sin
-  registro». **«Comprobar la cadena»** recalcula cada huella y su enlace con la anterior y dice «La cadena
-  está bien: N registros» o el primer ticket donde se rompe y por qué. No cambia nada, y cada comprobación
+  ticket.** La pestaña enseña cuántos registros hay, el primer y el último ticket.
+  **«Comprobar la cadena»** recalcula cada huella y su enlace con la anterior y dice «La cadena
+  está bien: N registros» o el primer ticket donde se rompe y por qué, y enseña «Ventas sin registro» si las hay. No cambia nada, y cada comprobación
   deja «Cadena fiscal comprobada» en el Registro. Ver [Legal](legal.md).
 - Estado de la nube y de la cola de sincronización.
 - **Nunca** se edita a mano una venta ni un registro fiscal desde aquí.

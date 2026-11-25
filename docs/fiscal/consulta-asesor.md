@@ -18,7 +18,9 @@ No se incluyen aquí datos del titular (NIF, nombre, dirección).
 1. **Modalidad.** ¿VERI*FACTU (cada registro se remite a la AEAT) o NO VERI*FACTU (cada
    registro se firma y se conserva)? ¿Y cuándo conviene darse de alta? Quien opta por
    VERI*FACTU antes de la fecha obligatoria la mantiene al menos hasta el final del año
-   natural del primer envío.
+   natural del primer envío efectivo; durante el periodo de pruebas voluntario, sin
+   obligación, los envíos de prueba no obligan a mantenerla
+   ([FAQ «Sistemas VERI*FACTU»](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/sistemas-verifactu.html)).
 2. **La cadena de ensayo.** Cuando se active la modalidad real, el TPV empieza una cadena
    nueva con `Huella=` vacía en el primer registro, en vez de seguir la de ensayo. ¿Es
    correcto, o debe continuar la de ensayo?

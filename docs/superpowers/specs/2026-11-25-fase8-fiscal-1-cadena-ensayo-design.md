@@ -24,7 +24,9 @@ asesor, **las dos cosas que no dependen de él**:
   ([FAQ procedimientos de facturación](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/procedimientos-facturacion.html)).
 - **Dos modalidades, de elección voluntaria:** VERI*FACTU (cada registro se remite a la AEAT) y NO VERI*FACTU
   (cada registro se firma y se conserva). Quien opte por VERI*FACTU antes de la fecha obligatoria la mantiene al
-  menos hasta el final del año natural del primer envío.
+  menos hasta el final del año natural del primer envío efectivo; durante el periodo de pruebas voluntario, sin
+  obligación, los envíos de prueba no obligan a mantenerla
+  ([FAQ «Sistemas VERI*FACTU»](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/sistemas-verifactu.html)).
 - **Software propio:** también se certifica, con una declaración responsable del productor que debe constar en el
   propio sistema; si lo desarrolla el propio negocio, el productor es el negocio
   ([FAQ declaración responsable](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/certificacion-sistemas-informaticos-declaracion-responsable.html)).

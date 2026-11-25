@@ -73,7 +73,8 @@ class ConsultarCadenaFiscal @Inject constructor(
 
 /**
  * Recalcula cada huella desde los valores guardados y su enlace con la anterior, y cuenta las ventas sin registro.
- * Lee los registros y las ventas en la misma transacción, para que una venta cobrada en medio no descuadre la cuenta.
+ * Lee los registros y las ventas en una sola transacción (para que una venta cobrada en medio no descuadre la
+ * cuenta), calcula los SHA-256 fuera de ella para no retener el bloqueo de escritura y anota el evento en otra.
  */
 class ComprobarCadenaFiscal @Inject constructor(
     private val tx: Transaccion,
@@ -83,15 +84,20 @@ class ComprobarCadenaFiscal @Inject constructor(
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(): ResultadoCadena = tx.ejecutar {
-        exigirEncargado(sesion, QUE_FISCAL)
-        val resultado = comprobarCadena(cadena.registros(), cadena.ventasSinRegistro())
-        auditoria.registrar(
-            nuevoEvento(
-                ids, reloj.ahora(), sesion.actor(), TipoEvento.CADENA_FISCAL_COMPROBADA, TipoEntidad.CADENA_FISCAL,
-                CADENA_ENSAYO_ID, datosResultado(resultado),
-            ),
-        )
-        resultado
+    suspend operator fun invoke(): ResultadoCadena {
+        val (registros, sinRegistro) = tx.ejecutar {
+            exigirEncargado(sesion, QUE_FISCAL)
+            cadena.registros() to cadena.ventasSinRegistro()
+        }
+        val resultado = comprobarCadena(registros, sinRegistro)
+        tx.ejecutar {
+            auditoria.registrar(
+                nuevoEvento(
+                    ids, reloj.ahora(), sesion.actor(), TipoEvento.CADENA_FISCAL_COMPROBADA, TipoEntidad.CADENA_FISCAL,
+                    CADENA_ENSAYO_ID, datosResultado(resultado),
+                ),
+            )
+        }
+        return resultado
     }
 }

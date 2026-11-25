@@ -39,7 +39,9 @@ bloquea a ninguna de las fases anteriores.
 - **Dos modalidades, de elección voluntaria:** VERI*FACTU (cada registro se remite a
   la AEAT) y NO VERI*FACTU (cada registro se firma y se conserva). Quien opte por
   VERI*FACTU antes de la fecha obligatoria la mantiene al menos hasta el final del año
-  natural del primer envío.
+  natural del primer envío efectivo; durante el periodo de pruebas voluntario, sin
+  obligación, los envíos de prueba no obligan a mantenerla
+  ([FAQ «Sistemas VERI*FACTU»](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/sistemas-verifactu.html)).
 - **Software propio:** también se certifica, con una **declaración responsable** del
   productor que debe constar en el propio sistema. Si lo desarrolla el propio negocio,
   el productor es el negocio
@@ -142,6 +144,8 @@ y [FAQ de la huella](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-inf
 - Los valores son los del XML sin espacios en los extremos. En los numéricos da
   igual uno o dos decimales. Un campo sin valor se escribe solo como `nombre=`. En
   el primer registro del sistema, `Huella=` va vacío.
+- Cuando se genere el XML (entrega 2), cada valor debe ser exactamente el texto guardado
+  en `payload_json`, para que la huella siga coincidiendo.
 - Los sistemas NO VERI*FACTU deben ofrecer la comprobación de la cadena y verificar
   el registro anterior antes de generar uno nuevo.
 - Los dos ejemplos oficiales de la especificación son las pruebas del cálculo; el
@@ -153,7 +157,7 @@ Desde la entrega 1 de la fase 8 el TPV mantiene una **cadena de ensayo**:
 
 - Cada ticket genera un registro de alta con la huella oficial encadenada a la
   anterior, en la misma transacción que la venta. Se guarda en `fiscal_records` con
-  el estado `rehearsal` y no se edita ni se borra.
+  el estado `rehearsal`; la app no lo edita ni lo borra.
 - **No se envía a la AEAT, no se firma y no sale en el ticket** (sin QR ni leyenda).
 - Nunca bloquea un cobro: si el registro falla, la venta se cierra igual y la
   comprobación la cuenta como venta sin registro.

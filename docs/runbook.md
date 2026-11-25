@@ -1630,9 +1630,10 @@ cobro: si el registro falla, la venta se cierra igual. Contexto en [Legal](legal
 
 Solo el encargado. En **Gestión › Fiscal**:
 
-1. La pantalla enseña «Registros: N», «Primero: … · Último: …» y, si las hay, «Ventas sin registro: N».
-   Sin ventas desde la instalación pone «Aún no hay registros».
-2. Pulsar **«Comprobar la cadena»**. Recalcula cada huella y su enlace con la anterior. No cambia nada y
+1. La pantalla enseña «Registros: N» y «Primero: … · Último: …». Sin ventas desde la instalación pone
+   «Aún no hay registros».
+2. Pulsar **«Comprobar la cadena»**. Recalcula cada huella y su enlace con la anterior (y, si las hay, enseña
+   «Ventas sin registro: N»). No cambia nada y
    deja «Cadena fiscal comprobada» en el Registro.
 3. Resultado normal: **«La cadena está bien: N registros»**.
 
