@@ -55,5 +55,8 @@ value class AeatStatus(val value: String) {
 
         /** Anulado por el SIF según el modelo de la AEAT. */
         val VOIDED = AeatStatus("voided")
+
+        /** Cadena de ensayo (fase 8, entrega 1): se genera y se encadena, pero nada la envía. */
+        val REHEARSAL = AeatStatus("rehearsal")
     }
 }

@@ -1,10 +1,12 @@
 package es.laterraza.tpv.data.repo
 
 import androidx.room.withTransaction
+import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.data.db.OutboxEntity
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.SaleStatus
+import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.venta.Venta
 import javax.inject.Inject
@@ -15,7 +17,11 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : SaleRepository {
+/** [reloj] da el momento de generar el registro fiscal; por defecto el del sistema, como el que inyecta Hilt. */
+class RoomSaleRepository @Inject constructor(
+    private val db: PosDatabase,
+    private val reloj: Clock = RelojDelSistema(),
+) : SaleRepository {
 
     private val dao = db.sales()
 
@@ -25,7 +31,11 @@ class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : Sale
         numero
     }
 
-    override suspend fun registrar(venta: Venta) {
+    /**
+     * Es el único punto que escribe una venta, así que aquí se engancha su registro fiscal de ensayo (fase 8),
+     * en la misma transacción. [anotarRegistroFiscal] no lanza: un fallo del registro deja la venta guardada.
+     */
+    override suspend fun registrar(venta: Venta) = db.withTransaction {
         dao.recordSaleWithOutbox(
             sale = venta.aEntidad(),
             lines = venta.lineas.map { it.aEntidad(venta.id) },
@@ -39,6 +49,7 @@ class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : Sale
                 nextAttemptTs = venta.ts,
             ),
         )
+        anotarRegistroFiscal(db, venta, reloj.ahora())
     }
 
     override suspend fun ultimaVentaTs(): Long? = db.sales().lastSaleTs()

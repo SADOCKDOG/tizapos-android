@@ -280,6 +280,26 @@ interface FiscalRecordDao {
     @Query("SELECT * FROM fiscal_records ORDER BY rowid DESC LIMIT 1")
     suspend fun lastInChain(): FiscalRecordEntity?
 
+    /** El primer registro de la cadena. */
+    @Query("SELECT * FROM fiscal_records ORDER BY rowid ASC LIMIT 1")
+    suspend fun firstInChain(): FiscalRecordEntity?
+
+    /** Toda la cadena, en el orden en que se escribió (el `rowid`). */
+    @Query("SELECT * FROM fiscal_records ORDER BY rowid ASC")
+    suspend fun allInChain(): List<FiscalRecordEntity>
+
+    /**
+     * Ventas sin registro desde que empezó la cadena: las que tienen un `ts` igual o posterior al de la venta
+     * del primer registro y ningún registro con su id en `invoice_id`. Las ventas anteriores a la cadena no
+     * cuentan. Sin registros da 0.
+     */
+    @Query(
+        "SELECT COUNT(*) FROM sales s WHERE s.ts >= (" +
+            "SELECT v.ts FROM fiscal_records f JOIN sales v ON v.id = f.invoice_id ORDER BY f.rowid ASC LIMIT 1" +
+            ") AND NOT EXISTS (SELECT 1 FROM fiscal_records r WHERE r.invoice_id = s.id)",
+    )
+    suspend fun salesWithoutRecord(): Int
+
     @Query("SELECT COUNT(*) FROM fiscal_records")
     suspend fun count(): Int
 

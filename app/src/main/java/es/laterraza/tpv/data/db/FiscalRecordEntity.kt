@@ -14,9 +14,10 @@ import androidx.room.PrimaryKey
  * de vivir dentro del JSON de la venta: aquí el índice es lo que garantiza el
  * encadenamiento, no el orden de lectura de un TEXT.
  *
- * **[huella] es la huella del registro ANTERIOR, no la propia.** Guardar la propia
- * aquí sería redundante (es [ownHuella]) y haría muy fácil invertir la cadena al
- * escribir código. Los dos campos están separados a propósito.
+ * **La columna `huella` ([ownHuella]) es la huella propia de este registro, y
+ * `prev_huella` ([prevHuella]) la del registro anterior** (vacía en el primero).
+ * Los dos campos están separados a propósito: así no se confunde una con otra al
+ * encadenar.
  *
  * **Por qué [payloadJson] es texto y no un converter a una estructura Kotlin.**
  * Es la representación exacta que se firmará y, en su día, se enviará a la AEAT.

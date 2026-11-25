@@ -11,6 +11,7 @@ import es.laterraza.tpv.domain.cuenta.ComandaPuesto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
 import es.laterraza.tpv.domain.emisor.Emisor
+import es.laterraza.tpv.domain.fiscal.RegistroEncadenado
 import es.laterraza.tpv.domain.gestion.EstadoPin
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Pase
@@ -121,6 +122,23 @@ interface EmisorRepository {
     /** Cualquier versión, también las antiguas: la usa el ticket de una venta pasada. */
     suspend fun emisor(id: String): Emisor?
 }
+
+/**
+ * Lectura de la cadena fiscal de ensayo (fase 8). La escribe `SaleRepository.registrar` con cada venta; aquí
+ * solo se lee, para comprobarla y resumirla.
+ */
+interface CadenaFiscalRepository {
+    /** Todos los registros, en el orden de la cadena. */
+    suspend fun registros(): List<RegistroEncadenado>
+
+    /** Ventas posteriores al primer registro que no tienen el suyo. */
+    suspend fun ventasSinRegistro(): Int
+
+    suspend fun resumen(): ResumenCadena
+}
+
+/** [ultimoTs]: hora de la venta del último registro. Sin registros, todo nulo y 0. */
+data class ResumenCadena(val registros: Int, val primerTicket: String?, val ultimoTicket: String?, val ultimoTs: Long?)
 
 interface AuditLog {
     suspend fun registrar(evento: EventoAuditoria)
