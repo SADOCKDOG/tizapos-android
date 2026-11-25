@@ -64,6 +64,12 @@ class AlmacenCopiasAndroid(
 
     companion object {
         const val PREFERENCIAS = "copias"
+
+        /**
+         * Lo que pasó con el último cambio de base al arrancar (`APLICADO` o `FALLIDO`, el nombre de
+         * [ResultadoCambio]); lo apunta el arranque para que la pantalla lo diga una vez y lo borre.
+         */
+        const val RESULTADO_IMPORTAR = "resultado_importar"
         private const val CONTRASENA = "contrasena"
         private const val ULTIMA_TS = "ultima_ts"
         private const val ULTIMA_FICHERO = "ultima_fichero"

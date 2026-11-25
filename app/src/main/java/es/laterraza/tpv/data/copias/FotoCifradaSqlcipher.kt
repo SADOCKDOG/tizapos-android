@@ -205,12 +205,6 @@ class FotoCifradaSqlcipher(private val context: Context) : FotoCifrada {
         }
     }
 
-    private fun entero(db: SQLiteDatabase, sql: String): Long =
-        db.rawQuery(sql, arrayOf<String>()).use { c ->
-            check(c.moveToFirst()) { "Sin resultado" }
-            c.getLong(0)
-        }
-
     /** El temporal ya comprobado; cerrarlo lo borra. */
     private class Temporal(private val fichero: File, override val sha256: String) : FicheroCopia {
         override fun abrir(): InputStream = FileInputStream(fichero)
@@ -226,11 +220,18 @@ class FotoCifradaSqlcipher(private val context: Context) : FotoCifrada {
         const val COPIA = "copia.ltcopia"
         const val REINTENTOS_COMMIT = 3
         const val ESPERA_COMMIT_MS = 200L
-
-        /** El manejador de la librería borraría la base viva si la creyera corrupta; este no hace nada. */
-        val NO_BORRAR = DatabaseErrorHandler { }
     }
 }
+
+/** El manejador de la librería borraría la base (y sus adjuntos) si la creyera corrupta; este no hace nada. */
+internal val NO_BORRAR = DatabaseErrorHandler { }
+
+/** El primer entero de la primera fila de [sql]; lanza si no hay fila. */
+internal fun entero(db: SQLiteDatabase, sql: String): Long =
+    db.rawQuery(sql, arrayOf<String>()).use { c ->
+        check(c.moveToFirst()) { "Sin resultado" }
+        c.getLong(0)
+    }
 
 /** Texto como literal SQL entre comillas simples, con las comillas simples dobladas. */
 internal fun literal(texto: String): String = "'" + texto.replace("'", "''") + "'"
@@ -239,15 +240,16 @@ internal fun literal(texto: String): String = "'" + texto.replace("'", "''") + "
 internal fun identificador(nombre: String): String = "\"" + nombre.replace("\"", "\"\"") + "\""
 
 /**
- * El error de la foto sin la contraseña: el mensaje de SQLite puede llevar el SQL entero (con el `KEY '…'`), así que
- * se tapa la contraseña (tal cual y como literal) y no se encadena la causa. Se conserva la traza.
+ * El error sin la contraseña: el mensaje de SQLite puede llevar el SQL entero (con el `KEY '…'`), así que se tapa la
+ * contraseña (tal cual y como literal) y no se encadena la causa. Se conserva la traza. [que] es lo que no se pudo
+ * hacer, para el mensaje.
  */
-internal fun sinContrasena(e: Exception, contrasena: String): IOException {
+internal fun sinContrasena(e: Exception, contrasena: String, que: String = "hacer la foto de la copia"): IOException {
     var mensaje = e.message ?: ""
     for (secreto in listOf(literal(contrasena), contrasena.replace("'", "''"), contrasena)) {
         if (secreto.isNotEmpty()) mensaje = mensaje.replace(secreto, "***")
     }
-    return IOException("No se pudo hacer la foto de la copia (${e.javaClass.name}: $mensaje)").apply {
+    return IOException("No se pudo $que (${e.javaClass.name}: $mensaje)").apply {
         stackTrace = e.stackTrace
     }
 }

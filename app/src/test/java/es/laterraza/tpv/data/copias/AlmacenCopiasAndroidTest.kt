@@ -68,6 +68,19 @@ class AlmacenCopiasAndroidTest {
     }
 
     @Test
+    fun `borrar la última copia la deja vacía y no toca la contraseña`() = runBlocking<Unit> {
+        val almacen = AlmacenCopiasAndroid(prefs, falso)
+        almacen.guardarContrasena("año pañuelo")
+        almacen.apuntarUltima(UltimaCopia(1_764_000_000_000L, "laterraza-copia-2025-11-24-1600.ltcopia"))
+
+        almacen.borrarUltima()
+
+        assertNull(almacen.ultima())
+        assertNull(AlmacenCopiasAndroid(prefs, falso).ultima())
+        assertEquals("año pañuelo", almacen.contrasena())
+    }
+
+    @Test
     fun `si no se puede descifrar la contraseña es como si no hubiera`() = runBlocking<Unit> {
         AlmacenCopiasAndroid(prefs, falso).guardarContrasena("año pañuelo")
         val roto = object : Cifrador {

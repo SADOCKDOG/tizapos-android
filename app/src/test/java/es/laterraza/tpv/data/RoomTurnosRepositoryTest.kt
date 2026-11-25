@@ -1,7 +1,9 @@
 package es.laterraza.tpv.data
 
 import android.app.Application
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.FakeReloj
+import es.laterraza.tpv.data.db.SettingEntity
 import es.laterraza.tpv.data.db.CashCountEntity
 import es.laterraza.tpv.data.db.CashShiftEntity
 import es.laterraza.tpv.data.db.PosDatabase
@@ -218,6 +220,32 @@ class RoomTurnosRepositoryTest {
         turnos.abrir(b)
         turnos.cerrar("t2", cierre(2), json(resumen(b)))
         assertEquals(3, turnos.siguienteNumeroZ())
+    }
+
+    @Test
+    fun `sin ajuste ni Z el siguiente Z es el 1`() = runBlocking<Unit> {
+        assertNull(db.gestion().setting(Ajuste.ULTIMO_Z))
+        assertEquals(1, turnos.siguienteNumeroZ())
+    }
+
+    @Test
+    fun `el último Z fijado al importar manda si es mayor que el de los turnos`() = runBlocking<Unit> {
+        val a = turno("t1")
+        turnos.abrir(a)
+        turnos.cerrar("t1", cierre(3), json(resumen(a)))
+        db.gestion().upsertSetting(SettingEntity(Ajuste.ULTIMO_Z, "14"))
+
+        assertEquals(15, turnos.siguienteNumeroZ())
+    }
+
+    @Test
+    fun `el último Z de los turnos manda si es mayor que el fijado al importar`() = runBlocking<Unit> {
+        val a = turno("t1")
+        turnos.abrir(a)
+        turnos.cerrar("t1", cierre(20), json(resumen(a)))
+        db.gestion().upsertSetting(SettingEntity(Ajuste.ULTIMO_Z, "14"))
+
+        assertEquals(21, turnos.siguienteNumeroZ())
     }
 
     @Test

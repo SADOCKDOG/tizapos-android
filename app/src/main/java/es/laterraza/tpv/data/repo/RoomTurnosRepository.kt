@@ -1,6 +1,7 @@
 package es.laterraza.tpv.data.repo
 
 import androidx.room.withTransaction
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.data.db.CashCountEntity
 import es.laterraza.tpv.data.db.CashMovementEntity
@@ -82,7 +83,14 @@ class RoomTurnosRepository @Inject constructor(private val db: PosDatabase) : Tu
         }
     }
 
-    override suspend fun siguienteNumeroZ(): Int = (dao.maxZ() ?: 0) + 1
+    /**
+     * Uno más que el mayor entre el último Z de los turnos y [Ajuste.ULTIMO_Z], que fija la importación de una
+     * copia con los Z que se imprimieron después de ella.
+     */
+    override suspend fun siguienteNumeroZ(): Int {
+        val fijado = db.gestion().setting(Ajuste.ULTIMO_Z)?.toIntOrNull() ?: 0
+        return maxOf(fijado, dao.maxZ() ?: 0) + 1
+    }
 
     override suspend fun turno(id: String): Turno? = db.withTransaction {
         dao.byId(id)?.aDominio(dao.counts(id))
