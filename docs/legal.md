@@ -12,16 +12,14 @@ huellas criptográficas y permitir al receptor comprobarlas ante la AEAT.
 
 ### Plazos de entrada en vigor obligatoria
 
-**Verificados el 9 de octubre de 2026 contra la [FAQ de la AEAT](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes.html).**
+**Verificados el 25 de noviembre de 2026** contra el [Real Decreto-ley 15/2025 en el BOE](https://www.boe.es/buscar/doc.php?id=BOE-A-2025-24446)
+y la [nota informativa de la AEAT sobre la ampliación del plazo](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/nota-informativa-ampliacion-plazo-adaptacion-facturacion.html).
+Las fechas las fija el RDL 15/2025, que modifica la disposición final cuarta del RD 1007/2023.
 
 | Obligado | Entrada en vigor obligatoria |
 |---|---|
 | Sociedades | **1 de enero de 2027** |
-| Resto de obligados tributarios | **1 de julio de 2027** |
-
-> Textuales de la AEAT: «entrará en vigor de forma obligatoria el 1 de enero de
-> 2027» y «el 1 de julio de 2027 para el resto de obligados tributarios».
-> Base: RD 1007/2023, disposición final cuarta y artículo 3.1.
+| Resto de obligados tributarios (autónomos) | **1 de julio de 2027** |
 
 **Este negocio es un autónomo**, confirmado por el cliente, así que le corresponde
 la segunda fila: **1 de julio de 2027**.
@@ -33,6 +31,26 @@ la segunda fila: **1 de julio de 2027**.
 
 **Hoy no existe ninguna obligación para este negocio.** Por eso la fase fiscal no
 bloquea a ninguna de las fases anteriores.
+
+### Lo verificado en fuentes oficiales (25 de noviembre de 2026)
+
+- **Los tickets (facturas simplificadas) están sometidos al RRSIF** y llevan QR
+  ([FAQ de procedimientos de facturación](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/procedimientos-facturacion.html)).
+- **Dos modalidades, de elección voluntaria:** VERI*FACTU (cada registro se remite a
+  la AEAT) y NO VERI*FACTU (cada registro se firma y se conserva). Quien opte por
+  VERI*FACTU antes de la fecha obligatoria la mantiene al menos hasta el final del año
+  natural del primer envío efectivo; durante el periodo de pruebas voluntario, sin
+  obligación, los envíos de prueba no obligan a mantenerla
+  ([FAQ «Sistemas VERI*FACTU»](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/sistemas-verifactu.html)).
+- **Software propio:** también se certifica, con una **declaración responsable** del
+  productor que debe constar en el propio sistema. Si lo desarrolla el propio negocio,
+  el productor es el negocio
+  ([FAQ de la declaración responsable](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/certificacion-sistemas-informaticos-declaracion-responsable.html)).
+- **Precuentas:** se permiten documentos proforma o sin validez fiscal si después se
+  sustituyen por la factura o factura simplificada oficial y esta se entrega al
+  cliente (misma FAQ de procedimientos de facturación).
+- **Huella:** especificación oficial de la AEAT, versión 0.1.2. Ver
+  [La huella](#la-huella).
 
 ## Los sistemas autonómicos no aplican
 
@@ -73,18 +91,22 @@ pasarela de facturación. La impresora se habla directamente por ESC/POS y el SI
 ## Límite de lo verificado
 
 > ⚠️ **Confirmado en fuente oficial:** fechas de entrada en vigor, periodo de
-> pruebas, y que TicketBAI es específico del País Vasco.
+> pruebas, que TicketBAI es específico del País Vasco, que los tickets entran en
+> el RRSIF, las dos modalidades, la declaración responsable y las precuentas
+> (ver arriba).
 >
 > ⚠️ **NO confirmado, y por eso no se afirma en ningún sitio de este repositorio:**
-> si un bar que emite sobre todo *tickets simplificados* queda dentro o fuera de
-> la obligación, ni la distinción exacta entre factura, factura simplificada y
-> ticket.
+> la modalidad que conviene, y todo lo que recoge la
+> [consulta al asesor](fiscal/consulta-asesor.md).
 >
-> Esa es la **primera** pregunta para el asesor fiscal, y la razón por la que la
-> fase 7 sigue bloqueada. No se escribe ninguna interpretación propia sobre ese
-> punto.
+> La fase 8 sigue bloqueada en lo que depende de esas respuestas (envío o firma).
+> La cadena de ensayo no depende de ellas. No se escribe ninguna interpretación
+> propia sobre esos puntos.
 
 ## Cómo funciona la cadena
+
+El esquema siguiente es una vista de conjunto. El cálculo real es el de
+[La huella](#la-huella).
 
 ```
  Factura N-1                     Factura N                       Factura N+1
@@ -104,21 +126,55 @@ pasarela de facturación. La impresora se habla directamente por ESC/POS y el SI
 Una factura sin su `prev_huella` válida se considera **omitida** — ese es
 exactamente el fraude que el sistema existe para detectar.
 
-> ⚠️ **El formato canónico de serialización no se inventa.** Debe tomarse del
-> esquema oficial (`XSD` publicado por la AEAT). Escribir una concatenación
-> "razonable" produce hashes que la AEAT rechaza, y corregirlo después obliga a
-> rehacer toda la cadena histórica.
+> ⚠️ **El formato canónico de serialización no se inventa.** Se toma de la
+> especificación oficial de la AEAT. Escribir una concatenación "razonable"
+> produce hashes que la AEAT rechaza, y corregirlo después obliga a rehacer toda
+> la cadena histórica.
 
-## Modos de operación del módulo fiscal
+### La huella
+
+Fuentes: [especificación de la AEAT, versión 0.1.2](https://www.agenciatributaria.es/static_files/AEAT_Desarrolladores/EEDD/IVA/VERI-FACTU/Veri-Factu_especificaciones_huella_hash_registros.pdf)
+y [FAQ de la huella](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/huella-hash.html).
+
+- SHA-256 sobre la cadena UTF-8 `nombre=valor&nombre=valor&…`, con el resultado en
+  hexadecimal en mayúsculas (64 caracteres).
+- En el registro de **alta**, los campos van en este orden: `IDEmisorFactura`,
+  `NumSerieFactura`, `FechaExpedicionFactura`, `TipoFactura`, `CuotaTotal`,
+  `ImporteTotal`, `Huella` (la del registro anterior) y `FechaHoraHusoGenRegistro`.
+- Los valores son los del XML sin espacios en los extremos. En los numéricos da
+  igual uno o dos decimales. Un campo sin valor se escribe solo como `nombre=`. En
+  el primer registro del sistema, `Huella=` va vacío.
+- Cuando se genere el XML (entrega 2), cada valor debe ser exactamente el texto guardado
+  en `payload_json`, para que la huella siga coincidiendo.
+- Los sistemas NO VERI*FACTU deben ofrecer la comprobación de la cadena y verificar
+  el registro anterior antes de generar uno nuevo.
+- Los dos ejemplos oficiales de la especificación son las pruebas del cálculo; el
+  detalle está en la [especificación de la entrega](superpowers/specs/2026-11-25-fase8-fiscal-1-cadena-ensayo-design.md).
+
+## Estado del módulo fiscal
+
+Desde la entrega 1 de la fase 8 el TPV mantiene una **cadena de ensayo**:
+
+- Cada ticket genera un registro de alta con la huella oficial encadenada a la
+  anterior, en la misma transacción que la venta. Se guarda en `fiscal_records` con
+  el estado `rehearsal`; la app no lo edita ni lo borra.
+- **No se envía a la AEAT, no se firma y no sale en el ticket** (sin QR ni leyenda).
+- Nunca bloquea un cobro: si el registro falla, la venta se cierra igual y la
+  comprobación la cuenta como venta sin registro.
+- El encargado la comprueba en Gestión › Fiscal. Ver [Funciones](funciones.md#gestión-solo-gerente)
+  y el [runbook](runbook.md#la-cadena-fiscal-de-ensayo).
+- Cuando se elija la modalidad con el asesor, se añade el envío (VERI*FACTU) o la
+  firma (NO VERI*FACTU) sobre esta cadena. Si empieza una cadena nueva o sigue la de
+  ensayo es una pregunta para el asesor.
+
+Los modos del módulo, para cuando llegue ese momento, son estos y no cambian el
+dominio, solo el adaptador `FiscalPort`:
 
 | Modo | Qué hace | Cuándo |
 |---|---|---|
-| `Lectura` | Calcula y guarda huellas; **no emite ni envía** | Desarrollo y pruebas |
+| `Lectura` | Calcula y guarda huellas; **no emite ni envía** | Hoy: la cadena de ensayo |
 | `Exportación` | Exporta el XML para un software de facturación existente | Si el asesor lo recomienda |
 | `Emisión` | Genera QR, firma y remite a la AEAT | Solo tras la decisión del asesor |
-
-El sistema arranca en `Lectura`. Cambiar de modo no requiere cambiar el dominio:
-solo cambiar el adaptador `FiscalPort`.
 
 ## Datos de tarjeta: alcance PCI
 
@@ -128,33 +184,45 @@ Este punto se resuelve **por arquitectura**, no por configuración:
 - La tarjeta se lee **en el datáfono** (DX4000 de Comercia o lector de SumUp).
   La app solo le pide un importe y recibe el resultado, así que nunca ve los datos
   de la tarjeta. Ver [ADR 0003](adr/0003-cobro-con-tarjeta.md).
-- Solo se persisten `card_last4`, `provider_tx_id` y `auth_code`.
+- La app **no guarda ningún dato de tarjeta**. Solo persiste el número de operación
+  del recibo y, en el cobro integrado, la referencia del proveedor.
 - Las **claves API** de los proveedores no se versionan: en desarrollo van en
   `local.properties` y en el Core, cifradas con el Android Keystore.
 - Los logs **nunca** incluyen datos de tarjeta. Se aplica un filtro explícito en
   el interceptor de red, no por disciplina del desarrollador.
 
-## Preguntas abiertas para el asesor fiscal
+## Preguntas del asesor fiscal: resueltas y abiertas
+
+Resueltas:
 
 1. ~~¿La empresa es SL o autónomo?~~ **Resuelto: es un autónomo.** La fecha límite
    es el **1 de julio de 2027**, no el 1 de enero de 2027.
-2. ¿Autoriza el asesor software de facturación propio, o hay que usar un
-   software existente?
-3. ¿Un bar que emite sobre todo tickets simplificados queda dentro de la
-   obligación?
-4. NIF del negocio y datos fiscales del titular.
-5. ¿Es válida una **precuenta** (ticket informativo con la leyenda "NO ES
-   FACTURA") antes del cobro, o debe generar registro fiscal?
-6. Al **dividir una cuenta por platos**, ¿basta con una factura simplificada por
-   comensal?
-7. ¿Cómo deben registrarse las **anulaciones** de líneas ya servidas y las
-   invitaciones?
+2. ~~¿Autoriza el asesor software de facturación propio?~~ **Resuelto en la
+   AEAT:** el software propio también se certifica, con declaración responsable
+   del productor (ver arriba). Queda abierto quién la firma y con qué contenido.
+3. ~~¿Un bar que emite sobre todo tickets simplificados queda dentro de la
+   obligación?~~ **Resuelto: sí.** Los tickets están sometidos al RRSIF y llevan QR.
+4. ~~NIF del negocio y datos fiscales del titular.~~ **Resuelto:** los escribe el
+   encargado en Gestión › Datos del bar; este repositorio no los guarda.
+5. ~~¿Es válida una **precuenta** antes del cobro?~~ **Resuelto: sí**, como
+   documento proforma o sin validez fiscal, si después se sustituye por el ticket
+   oficial y este se entrega al cliente.
+
+Abiertas (modalidad, cadena real, declaración responsable, invitaciones y
+anulaciones, dividir la cuenta, facturas de proveedores y certificado): ver la
+[consulta al asesor](fiscal/consulta-asesor.md).
 
 ## Fuentes
 
 - [AEAT — Sistemas Informáticos de Facturación y VERI*FACTU](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu.html)
 - [AEAT — Preguntas frecuentes](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes.html)
 - [RD 1007/2023 en el BOE](https://www.boe.es/buscar/doc.php?id=BOE-A-2023-22678)
+- [RDL 15/2025 en el BOE](https://www.boe.es/buscar/doc.php?id=BOE-A-2025-24446) y la
+  [nota de la AEAT sobre el nuevo plazo](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/nota-informativa-ampliacion-plazo-adaptacion-facturacion.html)
+- [AEAT — Procedimientos de facturación](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/procedimientos-facturacion.html)
+- [AEAT — Declaración responsable](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/certificacion-sistemas-informaticos-declaracion-responsable.html)
+- [AEAT — Huella](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/huella-hash.html) y la
+  [especificación de la huella (v0.1.2)](https://www.agenciatributaria.es/static_files/AEAT_Desarrolladores/EEDD/IVA/VERI-FACTU/Veri-Factu_especificaciones_huella_hash_registros.pdf)
 - [Epson TM-m30III Technical Reference Guide (ESC/POS)](https://files.support.epson.com/pdf/pos/bulk/tm-m30iii_trg_en_revb.pdf)
 
 Ver [Diseño técnico](diseno/2026-10-09-terraza-tpv-design.md) §6.5.

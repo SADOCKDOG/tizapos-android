@@ -3,6 +3,8 @@ package es.laterraza.tpv.ui.core.gestion
 import es.laterraza.tpv.application.AlmacenPin
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.caja.VentasPorCamarero
+import es.laterraza.tpv.application.fiscal.ComprobarCadenaFiscal
+import es.laterraza.tpv.application.fiscal.ConsultarCadenaFiscal
 import es.laterraza.tpv.application.personal.ConsultarTramos
 import es.laterraza.tpv.application.gestion.CambiarCierreGestion
 import es.laterraza.tpv.application.gestion.CambiarNoDisponibles
@@ -179,4 +181,6 @@ fun casosGestion(
     informeDeMermas = InformeDeMermas(stock, e.catalogo, e.sesion),
     previsualizarGeneros = PrevisualizarGeneros(fuenteGeneros, stock, e.sesion, LectorGeneros(::leerFicheroGeneros)),
     importarGeneros = ImportarGeneros(AltaProductoStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids), e.sesion),
+    consultarCadenaFiscal = ConsultarCadenaFiscal(e.cadenaFiscal, e.sesion),
+    comprobarCadenaFiscal = ComprobarCadenaFiscal(e.tx, e.cadenaFiscal, e.sesion, e.auditoria, e.reloj, e.ids),
 )

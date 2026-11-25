@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.fiscal.resultadoDeDatos
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.inventario.leerDatosEscandallo
 import es.laterraza.tpv.application.inventario.textoCosteStock
@@ -136,6 +137,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.STOCK_RECUENTO_DESCARTADO -> "Recuento descartado"
     TipoEvento.STOCK_RECUENTO -> "Recuento"
     TipoEvento.ESCANDALLO_CAMBIADO -> "Escandallo cambiado"
+    TipoEvento.CADENA_FISCAL_COMPROBADA -> "Cadena fiscal comprobada"
     else -> tipo
 }
 
@@ -409,6 +411,9 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 antes = textoEscandallo(d["antes"], productosStock)
                 despues = textoEscandallo(d["despues"], productosStock)
             }
+            // Lo que dijo la comprobación, con los mismos textos que la pestaña Fiscal.
+            TipoEvento.CADENA_FISCAL_COMPROBADA ->
+                despues = resultadoDeDatos(d)?.let { textosResultado(it).joinToString(" · ") }
         }
         return LineaRegistro(hora(ev.ts), quien, queEs(ev.tipo), sobre, antes, despues)
     }

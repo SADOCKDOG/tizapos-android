@@ -1619,6 +1619,36 @@ Para atender una petición de borrado de datos (RGPD). En **Gestión › Cliente
   justificante guardan el nombre en su trabajo de impresión para que una copia salga igual que el
   original. Anonimizar no lo toca.
 
+## La cadena fiscal de ensayo
+
+Desde la fase 8 (entrega 1), cada ticket que emite el Core guarda un **registro fiscal de ensayo** con la
+huella oficial de la AEAT encadenada a la del ticket anterior. **Es un ensayo: no se envía a la AEAT, no sale
+en el ticket y no hay QR.** No cambia nada de lo que ve el cliente ni de cómo se cobra, y nunca impide un
+cobro: si el registro falla, la venta se cierra igual. Contexto en [Legal](legal.md).
+
+### Comprobar la cadena
+
+Solo el encargado. En **Gestión › Fiscal**:
+
+1. La pantalla enseña «Registros: N» y «Primero: … · Último: …». Sin ventas desde la instalación pone
+   «Aún no hay registros».
+2. Pulsar **«Comprobar la cadena»**. Recalcula cada huella y su enlace con la anterior (y, si las hay, enseña
+   «Ventas sin registro: N»). No cambia nada y
+   deja «Cadena fiscal comprobada» en el Registro.
+3. Resultado normal: **«La cadena está bien: N registros»**.
+
+### Si la comprobación avisa
+
+- **«La cadena se rompe en el ticket …: la huella no cuadra»** o **«no enlaza con el anterior»**: un
+  registro no coincide con lo que se guardó. No se corrige a mano (los registros no se editan ni se borran).
+  Anotar el ticket, hacer una copia de la base de datos y avisar.
+- **«… falta el NIF del emisor»**: el ticket se emitió con «Datos del bar» sin NIF. Rellenarlo en Gestión
+  para los siguientes; el registro ya creado no cambia.
+- **«Ventas sin registro: N»**: ventas cerradas cuyo registro falló al crearse. El cobro fue válido; el
+  motivo queda en el log. Avisar si crece.
+
+Las ventas anteriores a instalar esta versión no tienen registro y no cuentan como fallo.
+
 ---
 
 ## Contacto

@@ -1,10 +1,13 @@
 package es.laterraza.tpv.data.repo
 
 import androidx.room.withTransaction
+import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.data.db.FiscalRecordEntity
 import es.laterraza.tpv.data.db.OutboxEntity
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.SaleStatus
+import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.venta.Venta
 import javax.inject.Inject
@@ -15,7 +18,11 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : SaleRepository {
+/** [reloj] da el momento de generar el registro fiscal; por defecto el del sistema, como el que inyecta Hilt. */
+class RoomSaleRepository @Inject constructor(
+    private val db: PosDatabase,
+    private val reloj: Clock = RelojDelSistema(),
+) : SaleRepository {
 
     private val dao = db.sales()
 
@@ -25,7 +32,12 @@ class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : Sale
         numero
     }
 
-    override suspend fun registrar(venta: Venta) {
+    /**
+     * Es el único punto que escribe una venta, así que aquí se engancha su registro fiscal de ensayo (fase 8),
+     * en la misma transacción. Un fallo corriente del registro deja la venta guardada; uno grave de la base
+     * (ver [anotarRegistroFiscal]) se relanza y deshace el cobro entero.
+     */
+    override suspend fun registrar(venta: Venta) = db.withTransaction {
         dao.recordSaleWithOutbox(
             sale = venta.aEntidad(),
             lines = venta.lineas.map { it.aEntidad(venta.id) },
@@ -39,7 +51,12 @@ class RoomSaleRepository @Inject constructor(private val db: PosDatabase) : Sale
                 nextAttemptTs = venta.ts,
             ),
         )
+        val escribir = escrituraFiscalDePrueba
+        if (escribir == null) anotarRegistroFiscal(db, venta, reloj) else anotarRegistroFiscal(db, venta, reloj, escribir)
     }
+
+    /** Solo para pruebas: sustituye la escritura del registro fiscal para inyectar fallos. Nulo en la app. */
+    internal var escrituraFiscalDePrueba: ((FiscalRecordEntity) -> Unit)? = null
 
     override suspend fun ultimaVentaTs(): Long? = db.sales().lastSaleTs()
 
