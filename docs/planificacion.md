@@ -334,7 +334,9 @@ elija con el asesor; la cadena de huellas, no, y se adelanta.
       VERI*FACTU), QR en el ticket y declaración responsable.
 
 **Qué hay instalado.** La tablet real lleva la cadena de ensayo desde el 2026-11-25; las ventas anteriores no
-tienen registro. Falta comprobar allí la cadena después del primer servicio (Gestión › Fiscal).
+tienen registro. Ese día se instaló también el arreglo de la comprobación con la cadena vacía, que no contestaba
+en pantalla (PR #42, 41c63de), y el titular comprobó allí la cadena con el primer ticket registrado:
+«La cadena está bien: 1 registro».
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
