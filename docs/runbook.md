@@ -1634,7 +1634,8 @@ Solo el encargado. En **Gestión › Fiscal**:
    «Aún no hay registros».
 2. Pulsar **«Comprobar la cadena»**. Recalcula cada huella y su enlace con la anterior (y, si las hay, enseña
    «Ventas sin registro: N»). No cambia nada y
-   deja «Cadena fiscal comprobada» en el Registro.
+   deja «Cadena fiscal comprobada» en el Registro. Si aún no hay registros, contesta «Comprobado: todavía no
+   hay ningún ticket que revisar».
 3. Resultado normal: **«La cadena está bien: N registros»**.
 
 ### Si la comprobación avisa

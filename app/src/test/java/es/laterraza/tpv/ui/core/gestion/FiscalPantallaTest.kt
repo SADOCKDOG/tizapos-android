@@ -78,6 +78,17 @@ class FiscalPantallaTest {
     }
 
     @Test
+    fun `comprobar sin registros contesta debajo del botón`() {
+        val aviso = "Comprobado: todavía no hay ningún ticket que revisar"
+        pantalla()
+        compose.onNodeWithText(aviso).assertDoesNotExist()
+        comprobar()
+        compose.onNodeWithText(aviso).assertExists()
+        compose.onNodeWithText("Aún no hay registros").assertExists()
+        assertEquals(1, e.auditoria.eventos.count { it.tipo == TipoEvento.CADENA_FISCAL_COMPROBADA })
+    }
+
+    @Test
     fun `con registros enseña cuántos, el primero y el último con su fecha`() {
         // Ejemplos.T0 es el 9 de octubre de 2025 a las 10:53 en Madrid.
         e.cadenaFiscal.encadenar(3, ts = Ejemplos.T0)

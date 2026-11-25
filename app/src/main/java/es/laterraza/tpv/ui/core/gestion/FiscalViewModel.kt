@@ -20,6 +20,9 @@ data class VistaFiscal(
 
 internal const val TEXTO_SIN_REGISTROS = "Aún no hay registros"
 
+/** Lo que contesta el botón con la cadena vacía: sin esto, pulsarlo no cambiaba nada en la pantalla. */
+internal const val TEXTO_NADA_QUE_COMPROBAR = "Comprobado: todavía no hay ningún ticket que revisar"
+
 /** El motivo de la rotura, tal como se lee tras «La cadena se rompe en el ticket …:». */
 internal fun textoMotivo(m: MotivoRotura): String = when (m) {
     MotivoRotura.HUELLA_NO_CUADRA -> "la huella no cuadra"
@@ -70,8 +73,9 @@ class FiscalViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     private suspend fun comprobarYa() {
         val resultado = casos.comprobarCadenaFiscal()
         val resumen = casos.consultarCadenaFiscal()
-        // Sin registros, el resumen ya lo dice: no se repite debajo del botón.
-        val textos = if (resultado == ResultadoCadena.Vacia) emptyList() else textosResultado(resultado)
+        // Sin registros no se repite el texto del resumen, pero el botón contesta.
+        val textos =
+            if (resultado == ResultadoCadena.Vacia) listOf(TEXTO_NADA_QUE_COMPROBAR) else textosResultado(resultado)
         _estado.value = vista(resumen).copy(resultado = textos)
     }
 
