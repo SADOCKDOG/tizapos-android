@@ -108,6 +108,12 @@ class CambioDeBaseTest {
         assertFalse(CambioDeBase.pendiente(trabajo))
     }
 
+    /** Aparta a [anterior] los ficheros [nombres] de la base, como un arranque cortado. */
+    private fun apartar(vararg nombres: String) {
+        anterior.mkdirs()
+        for (n in nombres) assertTrue(File(bases, n).renameTo(File(anterior, n)))
+    }
+
     @Test
     fun `si no se puede deshacer la base queda apartada y el siguiente arranque la devuelve`() {
         conMarca()
@@ -118,10 +124,10 @@ class CambioDeBaseTest {
 
         assertEquals(ResultadoCambio.FALLIDO, CambioDeBase.alArrancar(bases, importar, m))
 
-        // No hay base en su sitio y sigue apartada, con su marca: no se abre la base.
+        // No hay base en su sitio y sigue apartada entera: no se abre la base.
         assertTrue(CambioDeBase.baseApartada(bases))
-        assertEquals("vieja", File(anterior, "terraza.db").readText())
-        assertTrue(File(anterior, CambioDeBase.CAMBIANDO).exists())
+        assertEquals(setOf("terraza.db", "terraza.db-wal", "terraza.db-shm"), anterior.list()!!.toSet())
+        assertEquals(emptyList<String>(), bases.list()!!.toList())
         assertFalse(importar.exists())
 
         // El siguiente arranque, con la caché vacía, la devuelve entera.
@@ -133,27 +139,29 @@ class CambioDeBaseTest {
     }
 
     @Test
-    fun `si solo el -wal no vuelve el siguiente arranque lo devuelve junto a su base`() {
+    fun `si el -wal no vuelve no se abre la base hasta que vuelva todo`() {
         conMarca()
         val m = moverQueFalla { origen, destino ->
             origen.name == CambioDeBase.NUEVA || (origen.parentFile == anterior && destino.name == "terraza.db-wal")
         }
 
         assertEquals(ResultadoCambio.FALLIDO, CambioDeBase.alArrancar(bases, importar, m))
-        assertFalse(CambioDeBase.baseApartada(bases))
+
+        // terraza.db ha vuelto, pero sin su -wal no se abre.
+        assertEquals("vieja", contenido("terraza.db"))
         assertTrue(File(anterior, "terraza.db-wal").exists())
+        assertTrue(CambioDeBase.baseApartada(bases))
 
         assertEquals(ResultadoCambio.NADA, CambioDeBase.alArrancar(bases, importar))
 
         assertBaseVieja()
         assertFalse(anterior.exists())
+        assertFalse(CambioDeBase.baseApartada(bases))
     }
 
     @Test
     fun `con una base apartada sin devolver no se aplica otro cambio encima`() {
-        anterior.mkdirs()
-        File(anterior, CambioDeBase.CAMBIANDO).writeText("")
-        File(bases, "terraza.db").renameTo(File(anterior, "terraza.db"))
+        apartar("terraza.db-shm", "terraza.db-wal", "terraza.db")
         conMarca()
         // Devolverla falla también en este arranque.
         val m = moverQueFalla { origen, _ -> origen.parentFile == anterior && origen.name == "terraza.db" }
@@ -168,11 +176,9 @@ class CambioDeBaseTest {
     @Test
     fun `si se cortó a mitad de apartar la vieja la devuelve y cambia`() {
         conMarca()
-        // El arranque anterior apartó la base y el -wal y se cortó antes del -shm.
-        anterior.mkdirs()
-        File(anterior, CambioDeBase.CAMBIANDO).writeText("")
-        File(bases, "terraza.db").renameTo(File(anterior, "terraza.db"))
-        File(bases, "terraza.db-wal").renameTo(File(anterior, "terraza.db-wal"))
+        // El arranque anterior apartó el -shm y el -wal y se cortó antes de terraza.db.
+        apartar("terraza.db-shm", "terraza.db-wal")
+        assertTrue(CambioDeBase.baseApartada(bases))
 
         assertEquals(ResultadoCambio.APLICADO, CambioDeBase.alArrancar(bases, importar))
 
@@ -183,12 +189,12 @@ class CambioDeBaseTest {
     }
 
     @Test
-    fun `si se cortó con la nueva ya puesta solo termina`() {
+    fun `con la marca de hecho y la nueva puesta solo termina`() {
         File(trabajo, CambioDeBase.LISTO).writeText("")
-        anterior.mkdirs()
-        File(anterior, CambioDeBase.CAMBIANDO).writeText("")
-        for (n in listOf("terraza.db", "terraza.db-wal", "terraza.db-shm")) File(bases, n).renameTo(File(anterior, n))
+        apartar("terraza.db-shm", "terraza.db-wal", "terraza.db")
         File(bases, "terraza.db").writeText("nueva")
+        File(anterior, CambioDeBase.HECHO).writeText("")
+        assertFalse(CambioDeBase.baseApartada(bases))
 
         assertEquals(ResultadoCambio.APLICADO, CambioDeBase.alArrancar(bases, importar))
 
@@ -199,9 +205,48 @@ class CambioDeBaseTest {
     }
 
     @Test
-    fun `una base apartada sin marca es la ya sustituida y se borra`() {
+    fun `sin la marca de hecho la nueva puesta no cuenta y vuelve la vieja`() {
+        conMarca()
+        // Cortado entre poner la nueva y apuntar el cambio como hecho.
+        apartar("terraza.db-shm", "terraza.db-wal", "terraza.db")
+        File(trabajo, CambioDeBase.NUEVA).renameTo(File(bases, "terraza.db"))
+        assertTrue(CambioDeBase.baseApartada(bases))
+
+        assertEquals(ResultadoCambio.FALLIDO, CambioDeBase.alArrancar(bases, importar))
+
+        assertBaseVieja()
+        assertFalse(anterior.exists())
+        assertFalse(importar.exists())
+    }
+
+    @Test
+    fun `una base vacía creada encima no cuenta como cambio hecho`() {
+        apartar("terraza.db-shm", "terraza.db-wal", "terraza.db")
+        File(bases, "terraza.db").writeText("vacía de Room")
+        File(bases, "terraza.db-wal").writeText("wal de la vacía")
+
+        assertEquals(ResultadoCambio.NADA, CambioDeBase.alArrancar(bases, importar))
+
+        assertBaseVieja()
+        assertFalse(anterior.exists())
+    }
+
+    @Test
+    fun `una base apartada sin ninguna marca vuelve a su sitio y no se borra`() {
+        // Tras un corte de luz puede quedar el traslado y nada más.
+        apartar("terraza.db-shm", "terraza.db-wal", "terraza.db")
+        assertTrue(CambioDeBase.baseApartada(bases))
+
+        assertEquals(ResultadoCambio.NADA, CambioDeBase.alArrancar(bases, importar))
+
+        assertBaseVieja()
+        assertFalse(anterior.exists())
+    }
+
+    @Test
+    fun `restos sin ficheros de la base se borran`() {
         anterior.mkdirs()
-        File(anterior, "terraza.db").writeText("sustituida")
+        File(anterior, "otra-cosa").writeText("")
 
         assertEquals(ResultadoCambio.NADA, CambioDeBase.alArrancar(bases, importar))
 

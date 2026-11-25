@@ -14,15 +14,21 @@ enum class ResultadoCambio { NADA, APLICADO, FALLIDO }
  * La importación deja en un directorio de trabajo de la caché `nueva.db` (ya cifrada con la clave de esta tablet y
  * migrada) y, al final, la marca `listo`. Con la marca:
  *
- * 1. Se crea [ANTERIOR] **junto a `databases/`, fuera de la caché** (el sistema puede vaciar la caché), con la marca
- *    [CAMBIANDO] dentro, y se apartan allí `terraza.db` (la primera), `-wal`, `-shm` y `-journal`.
- * 2. Se pone `nueva.db` como `terraza.db`. Desde ese momento el cambio está hecho.
- * 3. Se borran la marca `listo`, la marca [CAMBIANDO], [ANTERIOR] y el directorio de trabajo.
+ * 1. Se apartan a [ANTERIOR], **junto a `databases/` y fuera de la caché** (el sistema puede vaciar la caché),
+ *    `-journal`, `-shm`, `-wal` y, **la última**, `terraza.db`.
+ * 2. Se pone `nueva.db` como `terraza.db`.
+ * 3. Se escribe (y se lleva al disco) la marca [HECHO] en [ANTERIOR]: solo con ella el cambio cuenta como hecho.
+ * 4. Se borran la marca `listo`, la base vieja de [ANTERIOR], la marca [HECHO], [ANTERIOR] y el directorio de trabajo.
  *
- * Si falla el 1 o el 2, se devuelve lo apartado a su sitio y se borra el directorio de trabajo → `FALLIDO`. Si ni
- * eso se puede, [ANTERIOR] se queda con su marca: no depende de la caché y el siguiente arranque lo devuelve
- * ([recuperar]). Mientras la base esté apartada y no en su sitio ([baseApartada]) no hay que abrirla: Room crearía
- * una vacía encima.
+ * Si falla el 1 o el 2, lo apartado vuelve a su sitio, `terraza.db` la primera (si ella no vuelve, no se devuelve
+ * nada más), y se borra el directorio de trabajo → `FALLIDO`.
+ *
+ * La regla: la base apartada solo se borra con la marca [HECHO] o cuando ya ha vuelto entera. Mientras quede algún
+ * fichero suyo en [ANTERIOR] sin [HECHO] ([baseApartada]) la base no se abre: Room crearía una vacía o la abriría sin
+ * su `-wal`. Cada arranque intenta devolverla ([recuperar]), sin depender de la caché.
+ *
+ * Por el orden de 1 y de la vuelta, si `terraza.db` está en [ANTERIOR] todo lo de la base vieja está allí, y lo que
+ * haya en `databases/` es de la nueva (o de una base que no es la buena): se quita antes de devolverla.
  *
  * Solo mueve ficheros (sin SQLCipher), para poder probarlo en la JVM.
  */
@@ -35,11 +41,13 @@ object CambioDeBase {
     /** Directorio hermano de `databases/` donde se aparta la base vieja mientras se cambia. */
     const val ANTERIOR = "base-anterior"
 
-    /** Marca dentro de [ANTERIOR]: lo que hay ahí es la base buena hasta que el cambio termine. */
-    const val CAMBIANDO = "cambiando"
+    /** Marca en [ANTERIOR], escrita después de poner la nueva: el cambio está hecho y la base apartada sobra. */
+    const val HECHO = "hecho"
 
-    /** La base y los ficheros que SQLite deja a su lado; se mueven juntos, la base primero. */
-    private val FICHEROS = listOf("", "-wal", "-shm", "-journal").map { PosDatabase.NOMBRE_BASE + it }
+    private val BASE = PosDatabase.NOMBRE_BASE
+
+    /** Los ficheros de la base en el orden en que se apartan: `terraza.db` la última. */
+    private val FICHEROS = listOf("-journal", "-shm", "-wal", "").map { BASE + it }
 
     /** Mueve un fichero; lanza si no se puede. Se cambia en las pruebas para simular fallos. */
     internal fun interface Mover {
@@ -60,11 +68,13 @@ object CambioDeBase {
     fun dirAnterior(dirBases: File): File = File(dirBases.absoluteFile.parentFile, ANTERIOR)
 
     /**
-     * True si `terraza.db` no está y sigue apartada en [ANTERIOR]: no hay que abrir la base (se crearía vacía), hay
-     * que recuperarla.
+     * True si queda algún fichero de la base apartado sin la marca [HECHO]: la base no está entera en su sitio y no
+     * hay que abrirla.
      */
-    fun baseApartada(dirBases: File): Boolean =
-        !File(dirBases, PosDatabase.NOMBRE_BASE).exists() && File(dirAnterior(dirBases), PosDatabase.NOMBRE_BASE).exists()
+    fun baseApartada(dirBases: File): Boolean {
+        val anterior = dirAnterior(dirBases)
+        return !File(anterior, HECHO).exists() && apartados(anterior).isNotEmpty()
+    }
 
     /**
      * Aplica el cambio de [dirTrabajo] a la base de [dirBases]. Sin marca no hace nada. Nunca lanza: un fallo es
@@ -75,8 +85,8 @@ object CambioDeBase {
     internal fun aplicar(dirBases: File, dirTrabajo: File, m: Mover): ResultadoCambio {
         if (!pendiente(dirTrabajo)) return ResultadoCambio.NADA
         val anterior = dirAnterior(dirBases)
-        // Queda una base apartada sin devolver: no se aparta otra encima.
-        if (tieneFicheros(anterior)) {
+        // Queda algo en [ANTERIOR]: no se aparta otra base encima.
+        if (anterior.exists() && !anterior.list().isNullOrEmpty()) {
             dirTrabajo.deleteRecursively()
             registrar("Cambio de base no aplicado: queda una base apartada sin devolver")
             return ResultadoCambio.FALLIDO
@@ -85,7 +95,6 @@ object CambioDeBase {
         try {
             // 1.
             if (!anterior.isDirectory && !anterior.mkdirs()) throw IOException("No se pudo crear $ANTERIOR")
-            FileOutputStream(File(anterior, CAMBIANDO)).use { it.fd.sync() }
             for (nombre in FICHEROS) {
                 val f = File(dirBases, nombre)
                 if (!f.exists()) continue
@@ -94,14 +103,21 @@ object CambioDeBase {
                 movidos += f to destino
             }
             // 2.
-            m.mover(File(dirTrabajo, NUEVA), File(dirBases, PosDatabase.NOMBRE_BASE))
+            m.mover(File(dirTrabajo, NUEVA), File(dirBases, BASE))
         } catch (e: Exception) {
             return deshacer(movidos, anterior, dirTrabajo, m, e)
         }
-        // 3. El cambio está hecho; si algo no se borra ahora, lo termina [recuperar] en el próximo arranque.
+        // 3. Desde aquí, si algo falla, el siguiente arranque ve la nueva sin [HECHO] y devuelve la vieja.
+        try {
+            FileOutputStream(File(anterior, HECHO)).use { it.fd.sync() }
+        } catch (e: Exception) {
+            registrar("No se pudo apuntar el cambio de base como hecho (${e.message}); se deshace al arrancar")
+            dirTrabajo.deleteRecursively()
+            return if (recuperar(dirBases, m)) ResultadoCambio.APLICADO else ResultadoCambio.FALLIDO
+        }
+        // 4.
         File(dirTrabajo, LISTO).delete()
-        File(anterior, CAMBIANDO).delete()
-        anterior.deleteRecursively()
+        terminar(anterior)
         dirTrabajo.deleteRecursively()
         return ResultadoCambio.APLICADO
     }
@@ -129,41 +145,52 @@ object CambioDeBase {
     }
 
     /**
-     * Lo que dejó en [ANTERIOR] un arranque cortado o un fallo al deshacer:
-     * - sin la marca [CAMBIANDO], es la base ya sustituida: se borra;
-     * - con la marca, la base vieja apartada y la nueva en su sitio: el cambio se hizo; se termina y devuelve true;
-     * - con la marca y sin eso: lo apartado vuelve a su sitio (solo lo que falte allí).
+     * Lo que haya en [ANTERIOR]:
+     * - con la marca [HECHO], el cambio se hizo: se borra la base apartada y devuelve true;
+     * - sin ficheros de la base, solo quedan restos: se borra;
+     * - con ficheros de la base y sin [HECHO], es la base buena: vuelve a su sitio. Si `terraza.db` está entre ellos,
+     *   antes se quita lo que haya en `databases/` (no es de la base buena). [ANTERIOR] solo se borra si todo volvió.
      */
     internal fun recuperar(dirBases: File, m: Mover = RENOMBRAR): Boolean {
         val anterior = dirAnterior(dirBases)
         if (!anterior.exists()) return false
-        val marca = File(anterior, CAMBIANDO)
-        if (!marca.exists()) {
+        if (File(anterior, HECHO).exists()) {
+            terminar(anterior)
+            registrar("Cambio de base cortado tras ponerla: terminado")
+            return true
+        }
+        val apartados = apartados(anterior)
+        if (apartados.isEmpty()) {
             anterior.deleteRecursively()
             return false
         }
-        if (File(anterior, PosDatabase.NOMBRE_BASE).exists() && File(dirBases, PosDatabase.NOMBRE_BASE).exists()) {
-            marca.delete()
-            anterior.deleteRecursively()
-            registrar("Cambio de base cortado tras poner la nueva: terminado")
-            return true
-        }
         var todo = true
-        anterior.listFiles()?.filter { it.name != CAMBIANDO }?.forEach { f ->
-            val destino = File(dirBases, f.name)
-            try {
-                if (destino.exists()) throw IOException("${f.name} ya está en su sitio")
-                m.mover(f, destino)
-            } catch (e: Exception) {
-                todo = false
+        try {
+            if (apartados.any { it.name == BASE }) {
+                for (nombre in FICHEROS) {
+                    val f = File(dirBases, nombre)
+                    if (f.exists() && !f.delete()) throw IOException("No se pudo quitar ${f.name}")
+                }
             }
+            // `terraza.db` la primera: sin ella no se devuelve nada más.
+            for (f in apartados.sortedByDescending { FICHEROS.indexOf(it.name) }) {
+                m.mover(f, File(dirBases, f.name))
+            }
+        } catch (e: Exception) {
+            todo = false
         }
-        if (todo) {
-            marca.delete()
-            anterior.deleteRecursively()
-        }
+        if (todo) anterior.deleteRecursively()
         registrar("Base apartada devuelta a su sitio; completa: $todo")
         return false
+    }
+
+    /** Borra la base apartada, después la marca [HECHO] y después el directorio: la marca sigue mientras quede algo. */
+    private fun terminar(anterior: File) {
+        apartados(anterior).forEach { it.delete() }
+        if (apartados(anterior).isEmpty()) {
+            File(anterior, HECHO).delete()
+            anterior.deleteRecursively()
+        }
     }
 
     private fun deshacer(
@@ -174,11 +201,13 @@ object CambioDeBase {
         causa: Exception,
     ): ResultadoCambio {
         var deshecho = true
+        // Al revés de como se apartaron: `terraza.db` la primera; si ella no vuelve, nada más.
         for ((origen, destino) in movidos.asReversed()) {
             try {
                 m.mover(destino, origen)
             } catch (e: Exception) {
                 deshecho = false
+                break
             }
         }
         // La copia preparada ya no se usa; la base de antes depende solo de [ANTERIOR], que no está en la caché.
@@ -188,7 +217,9 @@ object CambioDeBase {
         return ResultadoCambio.FALLIDO
     }
 
-    private fun tieneFicheros(dir: File): Boolean = dir.listFiles()?.any { it.name != CAMBIANDO } == true
+    /** Los ficheros de la base que hay en [anterior]. */
+    private fun apartados(anterior: File): List<File> =
+        anterior.listFiles()?.filter { it.name in FICHEROS }.orEmpty()
 
     /** Al log de Android si está; en las pruebas de la JVM, nada. */
     private fun registrar(mensaje: String) {
