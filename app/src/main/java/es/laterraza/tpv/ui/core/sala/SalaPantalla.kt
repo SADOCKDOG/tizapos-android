@@ -106,7 +106,7 @@ fun SalaPantalla(
     alTickets: () -> Unit,
     alGestion: () -> Unit,
     alDatosFiscales: () -> Unit,
-    alExportarCopia: () -> Unit = {},
+    alExportarCopia: () -> Unit,
     alCambiarPersona: () -> Unit,
     alFichar: () -> Unit,
     alSalir: () -> Unit,

@@ -80,12 +80,24 @@ class CopiasPantallaTest {
     private val fallo = "No se pudo guardar la copia. Prueba otra vez o elige otra carpeta."
 
     /** El «Guardar como» de las pruebas: apunta lo que se le pide y contesta [uri] (null = el encargado cancela). */
-    private class RegistroFalso(var uri: Uri?) : ActivityResultRegistry() {
+    private class RegistroFalso(var uri: Uri?, var contesta: Boolean = true) : ActivityResultRegistry() {
         val nombres = mutableListOf<String>()
+        private var pendiente: Int? = null
         override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
             nombres += input as String
+            if (!contesta) {
+                pendiente = requestCode
+                return
+            }
             @Suppress("UNCHECKED_CAST")
             dispatchResult(requestCode, uri as O)
+        }
+
+        /** Contesta ahora a un selector que se dejó abierto (con [contesta] en falso). */
+        fun contestar(resultado: Uri?) {
+            val codigo = pendiente ?: return
+            pendiente = null
+            dispatchResult(codigo, resultado)
         }
     }
 
@@ -232,6 +244,59 @@ class CopiasPantallaTest {
         pulsar("Exportar copia")
         assertEquals(listOf("laterraza-copia-2026-11-25-1330.ltcopia"), registro.nombres)
         compose.onNodeWithText("Copia guardada: elegido.ltcopia").assertExists()
+    }
+
+    @Test
+    fun `un segundo toque con el Guardar como abierto no abre otro, y tras cancelar se puede volver a abrir`() {
+        e.almacenCopias.clave = "claveLarga1"
+        val registro = RegistroFalso(null, contesta = false)
+        pantalla(registro = registro)
+        pulsar("Exportar copia")
+        pulsar("Exportar copia")
+        assertEquals(1, registro.nombres.size)
+        registro.contestar(null)
+        compose.waitForIdle()
+        pulsar("Exportar copia")
+        assertEquals(2, registro.nombres.size)
+    }
+
+    @Test
+    fun `el nombre de reserva es el propuesto al lanzar el selector aunque el reloj avance`() {
+        e.almacenCopias.clave = "claveLarga1"
+        val registro = RegistroFalso(null, contesta = false)
+        pantalla(registro = registro)
+        pulsar("Exportar copia")
+        assertEquals(listOf("laterraza-copia-2026-11-25-1330.ltcopia"), registro.nombres)
+        // Un minuto: la sesión del encargado caduca con el reloj y no debe cortar la prueba.
+        e.reloj.ts += 60_000L
+        registro.contestar(Uri.parse("file:///carpeta/x"))
+        compose.waitForIdle()
+        compose.onNodeWithText("Copia guardada: laterraza-copia-2026-11-25-1330.ltcopia").assertExists()
+        assertEquals("laterraza-copia-2026-11-25-1330.ltcopia", e.almacenCopias.ultimaCopia?.fichero)
+    }
+
+    @Test
+    fun `al volver a abrir la pestaña se borran el aviso y los errores de la visita anterior`() {
+        val vm = pantalla()
+        escribir("corta", "corta")
+        pulsar("Guardar contraseña")
+        compose.onNodeWithText("Mínimo 8 caracteres").assertExists()
+        assertEquals("Mínimo 8 caracteres", vm.estado.value.errorUna)
+        vm.abrir()
+        compose.waitForIdle()
+        assertNull(vm.estado.value.errorUna)
+        assertNull(vm.estado.value.errorOtra)
+        compose.onNodeWithText("Mínimo 8 caracteres").assertDoesNotExist()
+
+        e.almacenCopias.clave = "claveLarga1"
+        vm.exportar("file:///carpeta/x.ltcopia")
+        compose.waitForIdle()
+        compose.onAllNodes(hasText("Copia guardada", substring = true)).assertCountEquals(1)
+        vm.abrir()
+        compose.waitForIdle()
+        assertNull(vm.estado.value.aviso)
+        assertEquals(false, vm.estado.value.avisoEsError)
+        compose.onAllNodes(hasText("Copia guardada", substring = true)).assertCountEquals(0)
     }
 
     @Test

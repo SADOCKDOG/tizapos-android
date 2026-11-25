@@ -41,13 +41,15 @@ fun CopiasPantalla(vm: CopiasViewModel, exportarAlAbrir: Boolean, alLanzarExport
 
     val elegirDestino = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         // Cancelar el «Guardar como» no enseña ni apunta nada.
-        if (uri != null) vm.exportar(uri.toString())
+        if (uri != null) vm.exportar(uri.toString()) else vm.selectorCerrado()
     }
+    // Un segundo toque con el selector ya abierto no abre otro; el nombre propuesto se recuerda al lanzarlo.
+    val lanzarSelector: () -> Unit = { vm.abrirSelector()?.let { elegirDestino.launch(it) } }
     // Se decide con la consulta hecha: antes no se sabe si hay contraseña.
     LaunchedEffect(v.cargado) {
         if (v.cargado && exportarAlAbrir) {
             alLanzarExportacion()
-            if (v.hayContrasena) elegirDestino.launch(vm.nombrePropuesto())
+            if (v.hayContrasena) lanzarSelector()
         }
     }
 
@@ -78,7 +80,7 @@ fun CopiasPantalla(vm: CopiasViewModel, exportarAlAbrir: Boolean, alLanzarExport
         Button(onClick = { vm.guardarContrasena(una, otra) }) {
             Text(if (v.hayContrasena) "Cambiar contraseña" else "Guardar contraseña")
         }
-        Button(onClick = { elegirDestino.launch(vm.nombrePropuesto()) }, enabled = v.hayContrasena && !v.exportando) {
+        Button(onClick = lanzarSelector, enabled = v.hayContrasena && !v.exportando) {
             Text(if (v.exportando) "Exportando…" else "Exportar copia")
         }
         v.aviso?.let {

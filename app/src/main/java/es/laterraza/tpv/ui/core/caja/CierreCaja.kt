@@ -105,7 +105,7 @@ fun CierreCaja(
         { _, _, _, _, _ -> },
     pidePinResolver: Boolean = false,
     alRefrescarTarjeta: () -> Unit = {},
-    alExportarCopia: () -> Unit = {},
+    alExportarCopia: () -> Unit,
     zona: ZoneId = RelojDelSistema.ZONA_BAR,
 ) {
     Dialog(

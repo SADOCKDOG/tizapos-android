@@ -81,6 +81,8 @@ class CopiasCasosTest {
         assertEquals("Fija la contraseña de las copias para poder exportar.", error.message)
         assertTrue(e.fotoCifrada.contrasenas.isEmpty())
         assertTrue(eventos().isEmpty())
+        // El «Guardar como» ya creó el documento: sin contraseña no se deja vacío en la carpeta.
+        assertEquals(listOf(destino), e.destinoCopia.borrados)
     }
 
     @Test
@@ -88,6 +90,7 @@ class CopiasCasosTest {
         e.almacenCopias.clave = contrasena
         esperaError<ErrorCuenta.SinPermiso> { e.exportarCopia(destino, "p.ltcopia") }
         assertTrue(e.fotoCifrada.contrasenas.isEmpty())
+        assertEquals(listOf(destino), e.destinoCopia.borrados)
     }
 
     @Test
@@ -161,7 +164,27 @@ class CopiasCasosTest {
         assertNull(e.almacenCopias.ultimaCopia)
         assertTrue(eventos().isEmpty())
         assertTrue(e.destinoCopia.escritos.isEmpty())
+        // El documento ya existía vacío: también aquí se borra.
+        assertEquals(listOf(destino), e.destinoCopia.borrados)
+    }
+
+    @Test
+    fun `si nombrar el destino falla tras verificar la escritura se apunta el propuesto y se conserva el fichero`() = runTest {
+        e.almacenCopias.clave = contrasena
+        e.destinoCopia.falloAlNombrar = IOException("sin nombre")
+        val r = e.comoEncargado { e.exportarCopia(destino, "propuesto.ltcopia") }
+        assertEquals("propuesto.ltcopia", r.fichero)
+        assertEquals(r, e.almacenCopias.ultimaCopia)
         assertTrue(e.destinoCopia.borrados.isEmpty())
+        assertEquals(1, eventos().size)
+    }
+
+    @Test
+    fun `si nombrar el destino se cancela la cancelacion se propaga`() = runTest {
+        e.almacenCopias.clave = contrasena
+        e.destinoCopia.falloAlNombrar = CancellationException("cancelada")
+        e.comoEncargado { esperaError<CancellationException> { e.exportarCopia(destino, "p.ltcopia") } }
+        assertNull(e.almacenCopias.ultimaCopia)
     }
 
     @Test

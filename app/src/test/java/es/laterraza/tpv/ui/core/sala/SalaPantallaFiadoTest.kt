@@ -85,6 +85,7 @@ class SalaPantallaFiadoTest {
                 sala, caja, impresion, avisosStockVacios(), MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
                 operador = paco, permisos = permisos,
                 alAbrirCuenta = {}, alTickets = {}, alGestion = {}, alDatosFiscales = {},
+                alExportarCopia = {},
                 alCambiarPersona = {}, alFichar = {}, alSalir = {},
                 saldar = saldar,
             )

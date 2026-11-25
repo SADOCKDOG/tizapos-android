@@ -418,7 +418,7 @@ demás:
 
 | Riesgo | Impacto | Mitigación |
 |---|---|---|
-| Que el prototipo se interprete como producto terminado | Se instala y falla el primer día | Los drivers son `delay()`, la nube no existe ni existirá. Ver [Diagnóstico](diseno/2026-10-09-terraza-tpv-design.md) §3 |
+| Que el prototipo se interprete como producto terminado | Se instala y falla el primer día | Los drivers son `delay()`, la nube está aparcada (no hay servidor hoy). Ver [Diagnóstico](diseno/2026-10-09-terraza-tpv-design.md) §3 |
 | El formato RRSIF se implementa mal | Cadena inválida, facturas rechazadas | Partir del XSD oficial, no deducirlo. Validar con el asesor antes de emitir |
 | La apiKey de Comercia tarda o el DX4000 no admite la API | Sin cobro integrado con el datáfono | Desarrollo completo contra el sandbox de SumUp; mientras tanto, cobro en el datáfono y registro como "tarjeta (manual)" |
 | Cobrar dos veces por un resultado desconocido del datáfono | Cargo duplicado al cliente | Intento guardado antes de llamar al proveedor; no se lanza otro mientras haya uno sin resolver ([ADR 0003](adr/0003-cobro-con-tarjeta.md)) |

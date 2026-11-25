@@ -122,30 +122,40 @@ class ExportarCopia @Inject constructor(
 ) {
     /**
      * Hace la foto, la escribe en [destino] y la relee para comprobarla. Solo si coincide apunta la «Última copia»
-     * (con el nombre real que dé el destino, o [nombrePropuesto] si no lo sabe) y el evento. Cualquier fallo de la
-     * foto o del destino es [ErrorCopias.NoGuardada]; el temporal se borra siempre.
+     * (con el nombre real que dé el destino, o [nombrePropuesto] si no lo sabe o no lo puede leer) y el evento.
+     * Cualquier fallo de la foto o del destino es [ErrorCopias.NoGuardada]; el temporal se borra siempre.
+     *
+     * El «Guardar como» ya creó el documento al llegar aquí: cualquier fallo después de recibir [destino] (falta de
+     * permiso, sin contraseña, la foto, la escritura o la comprobación) lo borra, para no dejar un fichero vacío o
+     * a medias en la carpeta del encargado. Solo el éxito lo conserva.
      */
     suspend operator fun invoke(destino: String, nombrePropuesto: String): UltimaCopia {
-        exigirEncargado(sesion, QUE_COPIAS)
-        val contrasena = almacen.contrasena() ?: throw ErrorCopias.SinContrasena()
         val nombre = try {
-            foto.crear(contrasena).use { copia ->
-                try {
+            exigirEncargado(sesion, QUE_COPIAS)
+            val contrasena = almacen.contrasena() ?: throw ErrorCopias.SinContrasena()
+            try {
+                foto.crear(contrasena).use { copia ->
                     destinos.escribir(destino, copia)
                     if (destinos.sha256(destino) != copia.sha256) throw ErrorCopias.NoGuardada()
-                } catch (e: Exception) {
-                    // Lo escrito a medias, o con otro SHA, no se deja en la carpeta del encargado.
-                    borrarSinFallar(destino)
-                    throw e
+                    // Ya verificado: no saber el nombre real no invalida una copia buena.
+                    try {
+                        destinos.nombre(destino)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    } ?: nombrePropuesto
                 }
-                destinos.nombre(destino) ?: nombrePropuesto
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ErrorCopias) {
+                throw e
+            } catch (e: Exception) {
+                throw ErrorCopias.NoGuardada(e)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: ErrorCopias) {
-            throw e
         } catch (e: Exception) {
-            throw ErrorCopias.NoGuardada(e)
+            borrarSinFallar(destino)
+            throw e
         }
         val ultima = UltimaCopia(reloj.ahora(), nombre)
         almacen.apuntarUltima(ultima)

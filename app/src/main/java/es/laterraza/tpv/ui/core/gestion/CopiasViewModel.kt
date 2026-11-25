@@ -44,14 +44,43 @@ class CopiasViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     private val formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
-    /** Al abrir la pestaña: si hay contraseña y la última copia de ahora. Lo escrito antes (avisos) se queda. */
+    /**
+     * Al abrir la pestaña: si hay contraseña y la última copia de ahora. Los mensajes y errores de la visita anterior
+     * (aviso, errorUna, errorOtra) se borran para que no se queden de una visita a otra.
+     */
     fun abrir() = lanzar {
         val e = casos.consultarCopias()
-        _estado.value = _estado.value.copy(cargado = true, hayContrasena = e.hayContrasena, ultima = textoUltima(e.ultima))
+        _estado.value = _estado.value.copy(
+            cargado = true,
+            hayContrasena = e.hayContrasena,
+            ultima = textoUltima(e.ultima),
+            aviso = null,
+            avisoEsError = false,
+            errorUna = null,
+            errorOtra = null,
+        )
     }
 
     /** El nombre que se propone en «Guardar como», con la hora de ahora. */
     fun nombrePropuesto(): String = nombreCopia(casos.reloj.ahora(), casos.zona)
+
+    /** El nombre con el que se lanzó el «Guardar como» que sigue abierto; null si no hay ninguno. */
+    private var nombreDelSelector: String? = null
+
+    /**
+     * Al lanzar el «Guardar como»: devuelve el nombre que se propone y lo recuerda (será el de reserva si el destino no
+     * dice el real), o null si ya hay un selector abierto (un segundo toque no abre otro). El selector termina con
+     * [exportar] o, si se cancela, con [selectorCerrado].
+     */
+    fun abrirSelector(): String? {
+        if (nombreDelSelector != null) return null
+        return nombrePropuesto().also { nombreDelSelector = it }
+    }
+
+    /** El «Guardar como» se cerró sin elegir nada. */
+    fun selectorCerrado() {
+        nombreDelSelector = null
+    }
 
     /** Guarda la contraseña escrita dos veces; si no vale, el error queda bajo su campo y no se guarda nada. */
     fun guardarContrasena(una: String, otra: String) = lanzar {
@@ -74,13 +103,18 @@ class CopiasViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         }
     }
 
-    /** Exporta la copia a [destino] (el URI que eligió el encargado, en texto). Un segundo toque mientras tanto no hace nada. */
+    /**
+     * Exporta la copia a [destino] (el URI que eligió el encargado, en texto). Un segundo toque mientras tanto no hace
+     * nada. Si no lo dice el destino, el nombre apuntado es el que se propuso al lanzar el selector, no uno recalculado.
+     */
     fun exportar(destino: String) {
+        val propuesto = nombreDelSelector ?: nombrePropuesto()
+        nombreDelSelector = null
         if (_estado.value.exportando) return
         _estado.value = _estado.value.copy(exportando = true, aviso = null)
         lanzar {
             try {
-                val copia = casos.exportarCopia(destino, nombrePropuesto())
+                val copia = casos.exportarCopia(destino, propuesto)
                 _estado.value = _estado.value.copy(
                     ultima = textoUltima(copia),
                     aviso = "Copia guardada: ${copia.fichero}",

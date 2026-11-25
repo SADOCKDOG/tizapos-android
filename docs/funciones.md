@@ -513,9 +513,10 @@ guarda el encargado con «Guardar como» en una carpeta del propietario (Drive, 
 - **La copia** es toda la base, cifrada con SQLCipher y la contraseña de las copias, con una cabecera mínima
   en claro (marca de la app, formato y versión de esquema); ningún dato del bar en claro. Se niega a
   hacerse si la base no está en modo WAL.
-- **Resultado:** «Copia guardada: <fichero>» solo si lo escrito se relee y coincide. Si falla, «No se pudo
-  guardar la copia. Prueba otra vez o elige otra carpeta.»: se borra el fichero a medias y «Última copia» no
-  cambia. Queda «Copia exportada» en el Registro, con el nombre del fichero.
+- **Resultado:** «Copia guardada: <fichero>» solo si lo escrito se relee y coincide; entonces queda «Copia
+  exportada» en el Registro, con el nombre del fichero. Si falla, «No se pudo guardar la copia. Prueba otra
+  vez o elige otra carpeta.»: se borra el fichero a medias, «Última copia» no cambia y no queda nada en el
+  Registro.
 - **«Última copia: dd/MM/aaaa HH:mm · <fichero>»** o «Aún no hay ninguna copia».
 - **Aviso tras el Z:** al terminar el cierre de caja, si hace más de 7 días naturales (Madrid) de la última
   copia o no hay ninguna: «Hace N días que no hay copia» o «Aún no hay ninguna copia de seguridad». Quien es

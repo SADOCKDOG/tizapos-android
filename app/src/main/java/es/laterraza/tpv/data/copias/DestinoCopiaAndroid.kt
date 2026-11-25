@@ -11,6 +11,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.io.SyncFailedException
 import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineDispatcher
@@ -26,10 +27,14 @@ class DestinoCopiaAndroid(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : DestinoCopia {
 
-    /** Copia el temporal al destino, truncando lo que hubiera («wt»). Un fallo al escribir o al cerrar lanza. */
+    /**
+     * Copia el temporal al destino, truncando lo que hubiera («wt»). Algún proveedor (p. ej. Drive) puede no admitir
+     * «wt»: entonces se reintenta con «w», que es seguro porque el «Guardar como» acaba de crear el documento vacío.
+     * Un fallo al escribir o al cerrar lanza.
+     */
     override suspend fun escribir(destino: String, copia: FicheroCopia): Unit = withContext(io) {
         val uri = Uri.parse(destino)
-        val salida = resolver.openOutputStream(uri, "wt") ?: throw IOException("No se pudo abrir el destino de la copia")
+        val salida = abrirSalida(uri) ?: throw IOException("No se pudo abrir el destino de la copia")
         salida.use { out ->
             copia.abrir().use { it.copyTo(out) }
             out.flush()
@@ -44,6 +49,15 @@ class DestinoCopiaAndroid(
             }
         }
     }
+
+    private fun abrirSalida(uri: Uri): OutputStream? =
+        try {
+            resolver.openOutputStream(uri, "wt")
+        } catch (e: IOException) {
+            resolver.openOutputStream(uri, "w")
+        } catch (e: RuntimeException) {
+            resolver.openOutputStream(uri, "w")
+        }
 
     override suspend fun sha256(destino: String): String = withContext(io) {
         val entrada = resolver.openInputStream(Uri.parse(destino))

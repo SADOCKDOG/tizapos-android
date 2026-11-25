@@ -983,7 +983,7 @@ volver a crear `keystore.properties` (ver [desarrollo](desarrollo.md#firmar-rele
 Si no hay copia, la única salida es desinstalar e instalar con una clave nueva,
 y desinstalar borra la base de datos: antes, seguir la lista de
 [Desinstalar y reinstalar](#desinstalar-y-reinstalar). **Nunca desinstalar para
-salir del paso**. No hay servidor ni lo habrá: todas las ventas viven solo en la
+salir del paso**. Hoy no hay servidor (la nube está aparcada): todas las ventas viven solo en la
 tablet, y solo una [copia exportada](#copias-de-seguridad) las salva.
 
 ---
@@ -1706,7 +1706,7 @@ app ha vuelto a leer lo escrito y coincide; lo que Drive haga después con el fi
 
 ### El aviso tras el Z
 
-Al terminar el cierre de caja (Z impreso y cajón resuelto), si la última copia tiene **más de 7 días
+En el último paso del cierre de caja, mientras se imprime el Z, si la última copia tiene **más de 7 días
 naturales** (hora de Madrid) o no hay ninguna, sale el aviso: **«Hace N días que no hay copia»** o **«Aún no
 hay ninguna copia de seguridad»**.
 

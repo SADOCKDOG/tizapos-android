@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.caja
 
+import android.util.Log
 import es.laterraza.tpv.application.caja.AbrirTurno
 import es.laterraza.tpv.application.caja.CerrarTurno
 import es.laterraza.tpv.application.caja.EstadoCaja
@@ -347,6 +348,8 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        // Solo la clase del error: ni mensaje ni datos del bar.
+        Log.w("Copias", "No se pudo consultar el aviso de copia tras el cierre: ${e.javaClass.name}")
         null
     }
 

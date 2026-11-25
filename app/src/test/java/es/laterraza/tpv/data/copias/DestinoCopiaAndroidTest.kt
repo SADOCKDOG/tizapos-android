@@ -75,6 +75,39 @@ class DestinoCopiaAndroidTest {
         }
     }
 
+    /** Un proveedor de documentos que no admite «wt» (como puede pasar con algunos de la nube) pero sí «w» y «r». */
+    class ProveedorSinTruncar : android.content.ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): android.database.Cursor? = null
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: android.content.ContentValues?): Uri? = null
+        override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
+        override fun update(uri: Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
+        override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor {
+            modos += mode
+            if (mode == "wt") throw UnsupportedOperationException("wt no admitido")
+            return android.os.ParcelFileDescriptor.open(fichero!!, android.os.ParcelFileDescriptor.parseMode(mode))
+        }
+
+        companion object {
+            val modos = mutableListOf<String>()
+            var fichero: File? = null
+        }
+    }
+
+    @Test
+    fun `si el proveedor no admite wt se reintenta con w`() = runBlocking<Unit> {
+        val fichero = File(carpeta.root, "nube.ltcopia").apply { writeBytes(ByteArray(0)) }
+        ProveedorSinTruncar.modos.clear()
+        ProveedorSinTruncar.fichero = fichero
+        org.robolectric.Robolectric.buildContentProvider(ProveedorSinTruncar::class.java).create("copias.pruebas")
+        val destino = "content://copias.pruebas/doc/1"
+        val adaptador = DestinoCopiaAndroid(resolver)
+        adaptador.escribir(destino, falsa)
+        assertEquals(listOf("wt", "w"), ProveedorSinTruncar.modos)
+        assertArrayEquals(bytes, fichero.readBytes())
+    }
+
     @Test
     fun `borrar quita lo escrito`() = runBlocking<Unit> {
         val fichero = File(carpeta.root, "a medias.ltcopia")

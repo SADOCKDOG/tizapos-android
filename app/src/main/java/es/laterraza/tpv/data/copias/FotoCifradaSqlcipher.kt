@@ -99,6 +99,7 @@ class FotoCifradaSqlcipher(private val context: Context) : FotoCifrada {
         val passphrase = PassphraseManager.obtener(context)
         val clave = PassphraseManager.claveEnBruto(passphrase)
         // La clave solo hace falta para abrir: con una sola conexión la librería no vuelve a abrir otra.
+        val inicioApertura = SystemClock.elapsedRealtime()
         val db = try {
             SQLiteDatabase.openDatabase(
                 ruta, clave, null,
@@ -109,6 +110,8 @@ class FotoCifradaSqlcipher(private val context: Context) : FotoCifrada {
             clave.fill(0)
             passphrase.fill(0)
         }
+        // Solo la duración: ni la ruta ni la clave ni datos del bar.
+        Log.i(TAG, "Conexión de la copia abierta en ${SystemClock.elapsedRealtime() - inicioApertura} ms")
         try {
             // Solo en WAL la transacción de lectura no retiene a Room; si no, mejor fallar que bloquear los cobros.
             val modo = db.rawQuery("PRAGMA main.journal_mode", arrayOf<String>())
