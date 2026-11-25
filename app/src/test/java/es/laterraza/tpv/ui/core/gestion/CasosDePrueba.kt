@@ -183,4 +183,7 @@ fun casosGestion(
     importarGeneros = ImportarGeneros(AltaProductoStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids), e.sesion),
     consultarCadenaFiscal = ConsultarCadenaFiscal(e.cadenaFiscal, e.sesion),
     comprobarCadenaFiscal = ComprobarCadenaFiscal(e.tx, e.cadenaFiscal, e.sesion, e.auditoria, e.reloj, e.ids),
+    consultarCopias = e.consultarCopias,
+    fijarContrasenaCopias = e.fijarContrasenaCopias,
+    exportarCopia = e.exportarCopia,
 )

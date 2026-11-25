@@ -79,6 +79,7 @@ import es.laterraza.tpv.ui.core.gestion.ClientesViewModel
 import es.laterraza.tpv.ui.core.gestion.StockViewModel
 import es.laterraza.tpv.ui.core.gestion.RecuentoViewModel
 import es.laterraza.tpv.ui.core.gestion.MermasViewModel
+import es.laterraza.tpv.ui.core.gestion.CopiasViewModel
 import es.laterraza.tpv.ui.core.gestion.FiscalViewModel
 import es.laterraza.tpv.ui.core.gestion.CalendarioViewModel
 import es.laterraza.tpv.ui.core.gestion.CartaGestionViewModel
@@ -323,6 +324,7 @@ class MainActivity : ComponentActivity() {
         val recuentoStock = remember { vistaModelo { RecuentoViewModel(casos.gestion) } }
         val mermasStock = remember { vistaModelo { MermasViewModel(casos.gestion) } }
         val fiscal = remember { vistaModelo { FiscalViewModel(casos.gestion) } }
+        val copias = remember { vistaModelo { CopiasViewModel(casos.gestion) } }
         // El diálogo de saldar es el mismo en la Sala («Cobrar fiado») y en Gestión › Clientes.
         val saldar = remember { vistaModelo { SaldarViewModel(casos.gestion.cuentasCliente, casos.gestion.saldarCliente) } }
         val acceso = remember {
@@ -393,7 +395,7 @@ class MainActivity : ComponentActivity() {
                     alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
                     reimprimirCierres = permisos.ofrece(Permiso.REIMPRIMIR_Z),
                 )
-                is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, clientes, stock, saldar, caja, recuentoStock, mermasStock, fiscal, pestanaInicial = d.pestana ?: Pestana.CARTA, alVolver = navegacion::volver)
+                is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, clientes, stock, saldar, caja, recuentoStock, mermasStock, fiscal, copias, pestanaInicial = d.pestana ?: Pestana.CARTA, exportarCopia = d.exportarCopia, alVolver = navegacion::volver)
                 is Destino.Cuenta -> CuentaPantalla(
                     vm = cuenta,
                     impresion = impresion,

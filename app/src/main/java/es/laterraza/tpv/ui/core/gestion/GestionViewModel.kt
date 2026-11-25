@@ -11,6 +11,9 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.GestionSalaRepository
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.copias.ConsultarCopias
+import es.laterraza.tpv.application.copias.ExportarCopia
+import es.laterraza.tpv.application.copias.FijarContrasenaCopias
 import es.laterraza.tpv.application.fiscal.ComprobarCadenaFiscal
 import es.laterraza.tpv.application.fiscal.ConsultarCadenaFiscal
 import es.laterraza.tpv.application.gestion.CambiarAjustesCaja
@@ -211,6 +214,9 @@ class CasosGestion @Inject constructor(
     val importarGeneros: ImportarGeneros,
     val consultarCadenaFiscal: ConsultarCadenaFiscal,
     val comprobarCadenaFiscal: ComprobarCadenaFiscal,
+    val consultarCopias: ConsultarCopias,
+    val fijarContrasenaCopias: FijarContrasenaCopias,
+    val exportarCopia: ExportarCopia,
 )
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }

@@ -415,6 +415,8 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             // Lo que dijo la comprobación, con los mismos textos que la pestaña Fiscal.
             TipoEvento.CADENA_FISCAL_COMPROBADA ->
                 despues = resultadoDeDatos(d)?.let { textosResultado(it).joinToString(" · ") }
+            // El fichero que quedó en la carpeta elegida (el nombre real, no el propuesto).
+            TipoEvento.COPIA_EXPORTADA -> despues = d["fichero"]
         }
         return LineaRegistro(hora(ev.ts), quien, queEs(ev.tipo), sobre, antes, despues)
     }

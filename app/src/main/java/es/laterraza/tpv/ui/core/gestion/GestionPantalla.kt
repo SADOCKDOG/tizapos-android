@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -37,15 +38,17 @@ import es.laterraza.tpv.ui.core.MostrarMensaje
 import kotlinx.coroutines.delay
 
 /** Las pestañas crecen con cada bloque. */
-enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), CAJA("Caja"), VENTAS_CAMARERO("Ventas por camarero"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal"), FICHAJES("Fichajes"), CLIENTES("Clientes"), STOCK("Stock"), DISPOSITIVOS("Dispositivos"), FISCAL("Fiscal") }
+enum class Pestana(val titulo: String) { CARTA("Carta"), SALA("Sala"), CALENDARIO("Calendario"), PERMISOS("Permisos"), CAJA("Caja"), VENTAS_CAMARERO("Ventas por camarero"), REGISTRO("Registro"), DATOS_BAR("Datos del bar"), IMPRESORAS("Impresoras"), PERSONAL("Personal"), FICHAJES("Fichajes"), CLIENTES("Clientes"), STOCK("Stock"), DISPOSITIVOS("Dispositivos"), FISCAL("Fiscal"), COPIAS("Copias") }
 
 @Composable
-fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, personal: PersonalGestionViewModel, dispositivos: DispositivosGestionViewModel, cajaGestion: CajaGestionViewModel, ventasCamarero: VentasCamareroViewModel, fichajes: FichajesViewModel, clientes: ClientesViewModel, stock: StockViewModel, saldar: SaldarViewModel, caja: CajaViewModel, recuentoStock: RecuentoViewModel, mermasStock: MermasViewModel, fiscal: FiscalViewModel, pestanaInicial: Pestana = Pestana.CARTA, alVolver: () -> Unit) {
+fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: SalaGestionViewModel, calendario: CalendarioViewModel, registro: RegistroViewModel, emisor: EmisorGestionViewModel, impresoras: ImpresorasGestionViewModel, personal: PersonalGestionViewModel, dispositivos: DispositivosGestionViewModel, cajaGestion: CajaGestionViewModel, ventasCamarero: VentasCamareroViewModel, fichajes: FichajesViewModel, clientes: ClientesViewModel, stock: StockViewModel, saldar: SaldarViewModel, caja: CajaViewModel, recuentoStock: RecuentoViewModel, mermasStock: MermasViewModel, fiscal: FiscalViewModel, copias: CopiasViewModel, pestanaInicial: Pestana = Pestana.CARTA, exportarCopia: Boolean = false, alVolver: () -> Unit) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val errores by vm.erroresPin.collectAsStateWithLifecycle()
     val ocupado by vm.verificando.collectAsStateWithLifecycle()
     var pestana by remember(pestanaInicial) { mutableStateOf(pestanaInicial) }
     val avisos = remember { SnackbarHostState() }
+    // El «Guardar como» al llegar se lanza una vez por llegada: se gasta al lanzarlo y sobrevive a un giro.
+    var exportarPendiente by rememberSaveable(exportarCopia) { mutableStateOf(exportarCopia) }
 
     // El ViewModel vive tanto como la actividad: al entrar otra vez se recalcula el paso.
     LaunchedEffect(Unit) { vm.reabrir() }
@@ -74,6 +77,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
     MostrarMensaje(recuentoStock, avisos)
     MostrarMensaje(mermasStock, avisos)
     MostrarMensaje(fiscal, avisos)
+    MostrarMensaje(copias, avisos)
     MostrarMensaje(saldar, avisos)
 
     Scaffold(
@@ -120,6 +124,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
                         Pestana.STOCK -> StockPantalla(stock, recuentoStock, mermasStock)
                         Pestana.DISPOSITIVOS -> DispositivosGestionPantalla(dispositivos)
                         Pestana.FISCAL -> FiscalPantalla(fiscal)
+                        Pestana.COPIAS -> CopiasPantalla(copias, exportarAlAbrir = exportarPendiente, alLanzarExportacion = { exportarPendiente = false })
                     }
                 }
             }
