@@ -21,7 +21,7 @@ reordenaron en consecuencia.
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
-| **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | **En curso**: la entrega 1, exportar la copia, en la rama `feat/copias-exportar` ([estado](#estado-de-la-fase-7)) |
+| **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | **En curso**: la entrega 1, exportar la copia, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-7)) |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | **En curso**: la entrega 1, cadena de ensayo, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-8)); el envío o la firma, bloqueados por el asesor |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
@@ -332,8 +332,8 @@ en una carpeta suya. Se hace en **cuatro entregas**, en este orden:
 **Aparcado** (ya no es parte de la fase): el servidor en la nube, la sincronización de la `outbox`, las alertas
 fuera del bar y ver las ventas desde casa.
 
-- [ ] **Entrega 1, exportar la copia** (**en curso**, rama `feat/copias-exportar`; sin cambio de esquema, sigue
-      en `version = 17`).
+- [x] **Entrega 1, exportar la copia** (sin cambio de esquema, sigue en `version = 17`; fusionada con squash en
+      PR #44, 94a8aac; release en la tablet real el 2026-11-25).
       Plan: [2026-11-25-fase7-copias-1-exportar](superpowers/plans/2026-11-25-fase7-copias-1-exportar.md).
       Especificación: [2026-11-25-fase7-copias-1-exportar-design](superpowers/specs/2026-11-25-fase7-copias-1-exportar-design.md).
       En Gestión hay una pestaña **Copias**, solo para el encargado: fija la contraseña de las copias (mínimo
@@ -347,6 +347,11 @@ fuera del bar y ver las ventas desde casa.
       versión de esquema o anteriores).
 - [ ] **Entrega 3, avisos locales de apagado** (pendiente).
 - [ ] **Entrega 4, pruebas automáticas en GitHub** (pendiente).
+
+**Qué hay instalado.** La tablet real lleva la entrega 1 desde el 2026-11-25. Ese día el titular fijó allí la
+contraseña de las copias y exportó la primera. La misma release baja de 104 a 92 puntos el margen de impresión
+del papel de 58 mm (PR #45, 448be84), y el titular dio de alta en la caja real la impresora de la barra, que no
+estaba configurada: la prueba, el cajón y una comanda salieron bien.
 
 ## Estado de la fase 8
 
