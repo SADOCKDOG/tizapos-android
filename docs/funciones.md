@@ -485,7 +485,8 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
   ticket.** La pestaña enseña cuántos registros hay, el primer y el último ticket.
   **«Comprobar la cadena»** recalcula cada huella y su enlace con la anterior y dice «La cadena
   está bien: N registros» o el primer ticket donde se rompe y por qué, y enseña «Ventas sin registro» si las hay. No cambia nada, y cada comprobación
-  deja «Cadena fiscal comprobada» en el Registro. Ver [Legal](legal.md).
+  deja «Cadena fiscal comprobada» en el Registro. Sin registros, contesta «Comprobado: todavía no hay ningún
+  ticket que revisar». Ver [Legal](legal.md).
 - Estado de la nube y de la cola de sincronización.
 - **Nunca** se edita a mano una venta ni un registro fiscal desde aquí.
 
