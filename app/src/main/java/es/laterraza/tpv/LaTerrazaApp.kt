@@ -115,6 +115,11 @@ class LaTerrazaApp : Application() {
             try {
                 // Antes que nada abra la base: si hay una copia importada lista, se pone en su sitio.
                 aplicarImportacionPendiente()
+                // Si la base sigue apartada y no se pudo devolver, abrirla crearía una vacía encima: no se arranca.
+                check(!CambioDeBase.baseApartada(dirBases())) {
+                    "La base está apartada por una importación que no se pudo deshacer (${CambioDeBase.ANTERIOR}); " +
+                        "no se abre para no crear una vacía."
+                }
                 inicializador.get().asegurarDatos()
                 datos.complete(Unit)
             } catch (e: Throwable) {
@@ -174,12 +179,11 @@ class LaTerrazaApp : Application() {
      * pedir nada al grafo que abra la base. Si falla, la base de antes sigue en su sitio; el resultado se apunta
      * para que Gestión lo diga una vez. Un error aquí no impide arrancar con la base que haya.
      */
+    private fun dirBases(): File = checkNotNull(getDatabasePath(PosDatabase.NOMBRE_BASE).parentFile)
+
     private fun aplicarImportacionPendiente() {
         try {
-            val resultado = CambioDeBase.alArrancar(
-                getDatabasePath(PosDatabase.NOMBRE_BASE).parentFile ?: return,
-                File(cacheDir, CambioDeBase.DIRECTORIO),
-            )
+            val resultado = CambioDeBase.alArrancar(dirBases(), File(cacheDir, CambioDeBase.DIRECTORIO))
             if (resultado == ResultadoCambio.NADA) return
             Log.i("Copias", "Cambio de base al arrancar: $resultado")
             getSharedPreferences(AlmacenCopiasAndroid.PREFERENCIAS, MODE_PRIVATE).edit()

@@ -2,6 +2,7 @@ package es.laterraza.tpv.data.copias
 
 import android.content.Context
 import android.content.Intent
+import android.database.SQLException
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
@@ -25,6 +26,7 @@ import java.util.UUID
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -58,13 +60,19 @@ class RestauracionSqlcipher(private val context: Context) : Restauracion {
     }
 
     override suspend fun leer(origen: String, contrasena: String): CopiaLeida = una.withLock {
-        withContext(Dispatchers.IO) { leerYa(origen, contrasena) }
+        val id = UUID.randomUUID().toString()
+        try {
+            withContext(Dispatchers.IO) { leerYa(id, origen, contrasena) }
+        } catch (e: CancellationException) {
+            // Cancelada aunque la lectura hubiera terminado: nadie recibe la copia, así que fuera sus temporales.
+            withContext(NonCancellable + Dispatchers.IO) { dirDe(id).deleteRecursively() }
+            throw e
+        }
     }
 
-    private suspend fun leerYa(origen: String, contrasena: String): CopiaLeida {
+    private suspend fun leerYa(id: String, origen: String, contrasena: String): CopiaLeida {
         val inicio = SystemClock.elapsedRealtime()
-        val id = UUID.randomUUID().toString()
-        val dir = File(dirImportar, id)
+        val dir = dirDe(id)
         try {
             if (!dir.mkdirs()) throw IOException("No se pudo crear el directorio temporal de la importación")
             val uri = Uri.parse(origen)
@@ -145,7 +153,9 @@ class RestauracionSqlcipher(private val context: Context) : Restauracion {
             } finally {
                 clave.fill(0)
             }
-        } catch (e: Exception) {
+        } catch (e: SQLException) {
+            // SQLite no la puede leer con esta contraseña. Lo que no venga de SQLite (un IOException, por ejemplo)
+            // sigue hacia arriba y acaba como copia dañada.
             Log.w(TAG, "La copia no abre con la contraseña: ${sinContrasena(e, contrasena, "abrir la copia").message}")
             throw ErrorImportar.ContrasenaMala()
         }
@@ -225,11 +235,13 @@ class RestauracionSqlcipher(private val context: Context) : Restauracion {
         exitProcess(0)
     }
 
-    private fun dirDe(copia: CopiaLeida): File {
-        require(copia.id.isNotEmpty() && copia.id.none { it == '/' || it == '\\' } && copia.id != "..") {
+    private fun dirDe(copia: CopiaLeida): File = dirDe(copia.id)
+
+    private fun dirDe(id: String): File {
+        require(id.isNotEmpty() && id.none { it == '/' || it == '\\' } && id != "." && id != "..") {
             "Identificador de copia no válido"
         }
-        return File(dirImportar, copia.id)
+        return File(dirImportar, id)
     }
 
     /** Los primeros [n] bytes de [fichero], o menos si es más corto. */
