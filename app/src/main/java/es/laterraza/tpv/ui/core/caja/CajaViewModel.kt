@@ -7,6 +7,8 @@ import es.laterraza.tpv.application.caja.ObservarCaja
 import es.laterraza.tpv.application.caja.PedirInformeX
 import es.laterraza.tpv.application.caja.PrepararCierre
 import es.laterraza.tpv.application.caja.RegistrarMovimiento
+import es.laterraza.tpv.application.copias.AvisoCopia
+import es.laterraza.tpv.application.copias.AvisoCopiaTrasCierre
 import es.laterraza.tpv.application.cuenta.AnadirNumeroOperacion
 import es.laterraza.tpv.application.cuenta.CobroConTarjeta
 import es.laterraza.tpv.application.cuenta.CobrosConTarjeta
@@ -46,6 +48,8 @@ class CasosDeCaja @Inject constructor(
     /** Los cobros con tarjeta integrada sin resolver o sin venta; sin ellos (pruebas antiguas), no se miran. */
     val pendientesTarjeta: PendientesTarjetaDelTurno? = null,
     val resolverCobroTarjeta: ResolverCobroTarjeta? = null,
+    /** El aviso de copia de seguridad tras el Z; sin él (pruebas antiguas), el cierre no avisa. */
+    val avisoCopia: AvisoCopiaTrasCierre? = null,
 )
 
 /**
@@ -89,7 +93,8 @@ sealed interface PasoCierre {
         val descuadre: Cents get() = arqueo.descuadre(contado)
     }
 
-    data class Hecho(val numeroZ: Int) : PasoCierre
+    /** [avisoCopia]: la copia de seguridad que toca recordar, si toca; el Z ya está hecho. */
+    data class Hecho(val numeroZ: Int, val avisoCopia: AvisoCopia? = null) : PasoCierre
 }
 
 /**
@@ -321,7 +326,7 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
             try {
                 val turno = casos.cerrarTurno(pin, recuento, motivo, nota)
                 contado = null
-                _paso.value = PasoCierre.Hecho(turno.cerrado!!.numeroZ)
+                _paso.value = PasoCierre.Hecho(turno.cerrado!!.numeroZ, avisoDeCopia())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ErrorCuenta) {
@@ -334,6 +339,15 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
                 throw e
             }
         }
+    }
+
+    /** El aviso de copia tras el Z; si no se puede consultar, sin aviso: el cierre ya está hecho y termina igual. */
+    private suspend fun avisoDeCopia(): AvisoCopia? = try {
+        casos.avisoCopia?.invoke()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     /**

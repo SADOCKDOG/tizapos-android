@@ -382,6 +382,7 @@ class MainActivity : ComponentActivity() {
                     },
                     alGestion = { navegacion.ir(Destino.Gestion()) },
                     alDatosFiscales = { navegacion.ir(Destino.Gestion(Pestana.DATOS_BAR)) },
+                    alExportarCopia = { navegacion.ir(Destino.Gestion(Pestana.COPIAS, exportarCopia = true)) },
                     alCambiarPersona = acceso::cambiarPersona,
                     alFichar = { acceso.abrirFichar() },
                     // Todo está ya en la base: cerrar es como salir con «Atrás», sin forzar la detención. La sesión
