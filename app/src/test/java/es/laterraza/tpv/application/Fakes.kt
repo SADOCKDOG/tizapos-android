@@ -167,6 +167,7 @@ import es.laterraza.tpv.domain.tarjeta.EstadoIntento
 import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -1194,6 +1195,7 @@ class FakeDestinoCopia : DestinoCopia {
     var shaLeido: String? = null
     var nombreReal: String? = null
     override suspend fun escribir(destino: String, copia: FicheroCopia) {
+        alEscribir?.invoke()
         falloAlEscribir?.let { throw it }
         escritos[destino] = copia.sha256
     }
@@ -1201,7 +1203,14 @@ class FakeDestinoCopia : DestinoCopia {
     override suspend fun nombre(destino: String) = nombreReal
     val borrados = mutableListOf<String>()
     var falloAlBorrar: Exception? = null
+
+    /** Algo que hacer al escribir (p. ej. cancelar la corrutina), antes de [falloAlEscribir]. */
+    var alEscribir: (suspend () -> Unit)? = null
+
+    /** Como un borrado real suspendible: comprueba la cancelación antes de borrar. */
+    var borrarCooperativo = false
     override suspend fun borrar(destino: String) {
+        if (borrarCooperativo) currentCoroutineContext().ensureActive()
         borrados += destino
         falloAlBorrar?.let { throw it }
         escritos.remove(destino)

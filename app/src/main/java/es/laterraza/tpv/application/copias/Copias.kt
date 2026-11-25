@@ -19,6 +19,8 @@ import es.laterraza.tpv.domain.personal.esEncargado
 import java.io.InputStream
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /*
  * Copias de seguridad (fase 7, entrega 1): la contraseña, la exportación de la foto cifrada de la base y el aviso
@@ -158,12 +160,13 @@ class ExportarCopia @Inject constructor(
         return ultima
     }
 
-    /** Borra lo que quedó en [destino] sin que su propio fallo tape el error original (la cancelación sí se propaga). */
+    /**
+     * Borra lo que quedó en [destino] aunque la corrutina esté cancelada ([NonCancellable]), sin que su propio fallo
+     * tape el error original: quien llama vuelve a lanzar el suyo, también si era una cancelación.
+     */
     private suspend fun borrarSinFallar(destino: String) {
         try {
-            destinos.borrar(destino)
-        } catch (e: CancellationException) {
-            throw e
+            withContext(NonCancellable) { destinos.borrar(destino) }
         } catch (e: Exception) {
             // Mejor esfuerzo: el error que se cuenta es el de la escritura.
         }

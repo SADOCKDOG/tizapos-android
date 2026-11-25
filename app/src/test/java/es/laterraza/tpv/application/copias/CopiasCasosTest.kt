@@ -11,6 +11,11 @@ import es.laterraza.tpv.domain.copias.ErrorContrasena
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -160,10 +165,27 @@ class CopiasCasosTest {
     }
 
     @Test
-    fun `cancelar la exportacion se propaga y cierra el temporal`() = runTest {
+    fun `cancelar la exportacion se propaga, borra el destino y cierra el temporal`() = runTest {
         e.almacenCopias.clave = contrasena
         e.destinoCopia.falloAlEscribir = CancellationException("cancelada")
         e.comoEncargado { esperaError<CancellationException> { e.exportarCopia(destino, "p.ltcopia") } }
+        assertNull(e.almacenCopias.ultimaCopia)
+        assertTrue(e.fotoCifrada.ficheros.single().cerrado)
+        assertEquals(listOf(destino), e.destinoCopia.borrados)
+        assertTrue(eventos().isEmpty())
+    }
+
+    @Test
+    fun `con la corrutina ya cancelada el borrado se hace igual y la cancelacion se propaga`() = runTest {
+        e.almacenCopias.clave = contrasena
+        e.destinoCopia.alEscribir = { currentCoroutineContext().cancel(); currentCoroutineContext().ensureActive() }
+        e.destinoCopia.borrarCooperativo = true
+        // Una corrutina aparte (con su Job) para que cancelarla no cancele la prueba.
+        e.comoEncargado {
+            esperaError<CancellationException> { withContext(Job()) { e.exportarCopia(destino, "p.ltcopia") } }
+        }
+        assertEquals(listOf(destino), e.destinoCopia.borrados)
+        assertTrue(e.destinoCopia.escritos.isEmpty())
         assertNull(e.almacenCopias.ultimaCopia)
         assertTrue(e.fotoCifrada.ficheros.single().cerrado)
     }
