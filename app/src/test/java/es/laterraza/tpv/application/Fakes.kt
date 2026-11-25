@@ -10,6 +10,15 @@ import es.laterraza.tpv.application.caja.PrepararCierre
 import es.laterraza.tpv.application.caja.RegistrarMovimiento
 import es.laterraza.tpv.application.caja.ReimprimirCierre
 import es.laterraza.tpv.application.caja.TurnosRepository
+import es.laterraza.tpv.application.copias.AlmacenCopias
+import es.laterraza.tpv.application.copias.AvisoCopiaTrasCierre
+import es.laterraza.tpv.application.copias.ConsultarCopias
+import es.laterraza.tpv.application.copias.DestinoCopia
+import es.laterraza.tpv.application.copias.ExportarCopia
+import es.laterraza.tpv.application.copias.FicheroCopia
+import es.laterraza.tpv.application.copias.FijarContrasenaCopias
+import es.laterraza.tpv.application.copias.FotoCifrada
+import es.laterraza.tpv.application.copias.UltimaCopia
 import es.laterraza.tpv.application.gestion.CambiarAjustesCaja
 import es.laterraza.tpv.application.gestion.CambiarAjustesPermisos
 import es.laterraza.tpv.domain.caja.jornadaDe
@@ -1137,6 +1146,60 @@ class FakeSecretos : Secretos {
     override fun codigoCorto() = "K7M4Q2XP"
 }
 
+/** La contraseña de las copias y la «Última copia» en memoria. */
+class FakeAlmacenCopias : AlmacenCopias {
+    var clave: String? = null
+    var ultimaCopia: UltimaCopia? = null
+    override suspend fun hayContrasena() = clave != null
+    override suspend fun contrasena() = clave
+    override suspend fun guardarContrasena(contrasena: String) {
+        clave = contrasena
+    }
+    override suspend fun ultima() = ultimaCopia
+    override suspend fun apuntarUltima(copia: UltimaCopia) {
+        ultimaCopia = copia
+    }
+}
+
+/** El temporal de una copia: [cerrado] dice si se borró. */
+class FakeFicheroCopia(override val sha256: String = "sha-de-la-copia", val bytes: ByteArray = byteArrayOf(1, 2, 3)) : FicheroCopia {
+    var cerrado = false
+        private set
+    override fun abrir(): java.io.InputStream = bytes.inputStream()
+    override fun close() {
+        cerrado = true
+    }
+}
+
+/** La foto cifrada: recuerda con qué contraseñas se pidió, los temporales que dio y puede fallar. */
+class FakeFotoCifrada : FotoCifrada {
+    val contrasenas = mutableListOf<String>()
+    val ficheros = mutableListOf<FakeFicheroCopia>()
+    var fallo: Exception? = null
+    override suspend fun crear(contrasena: String): FicheroCopia {
+        contrasenas += contrasena
+        fallo?.let { throw it }
+        return FakeFicheroCopia().also { ficheros += it }
+    }
+}
+
+/**
+ * El destino: guarda lo escrito por URI. [falloAlEscribir] (tras dejar a medias lo que sea), [shaLeido] distinto del
+ * escrito y [nombreReal] (el que dejó el encargado en «Guardar como»; null = no se sabe).
+ */
+class FakeDestinoCopia : DestinoCopia {
+    val escritos = mutableMapOf<String, String>()
+    var falloAlEscribir: Exception? = null
+    var shaLeido: String? = null
+    var nombreReal: String? = null
+    override suspend fun escribir(destino: String, copia: FicheroCopia) {
+        falloAlEscribir?.let { throw it }
+        escritos[destino] = copia.sha256
+    }
+    override suspend fun sha256(destino: String) = shaLeido ?: escritos.getValue(destino)
+    override suspend fun nombre(destino: String) = nombreReal
+}
+
 /** Quien opera en la tablet, cambiable en mitad de una prueba: el encargado de partida. */
 class QuienCambiable(var actor: Actor = Ejemplos.ACTOR) : QuienOpera {
     override fun actor(): Actor = actor
@@ -1180,6 +1243,9 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val numerosOperacion = FakeNumerosOperacion()
     val intentos = FakeIntentosCobro()
     val sinCobroTarjeta = ExigirSinCobroTarjeta(intentos)
+    val almacenCopias = FakeAlmacenCopias()
+    val fotoCifrada = FakeFotoCifrada()
+    val destinoCopia = FakeDestinoCopia()
 
     /** La carta con el coste de los formatos con escandallo ya calculado, como la inyecta Hilt. */
     val catalogoConCostes = CatalogoConCostes(catalogo, escandallos, stock)
@@ -1242,6 +1308,10 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val reimprimir = Reimprimir(tx, ventas, impresoras, ajustes, trabajos, auditoria, reloj, ids, quien, exigirPermiso)
     val sinImprimir = ConsultarSinImprimir(trabajos, impresoras, catalogo, ajustes, cuentas, ventas, reloj)
     val reimprimirFallido = ReimprimirFallido(tx, trabajos, sinImprimir, reloj)
+    val consultarCopias = ConsultarCopias(almacenCopias, sesion)
+    val fijarContrasenaCopias = FijarContrasenaCopias(almacenCopias, sesion)
+    val exportarCopia = ExportarCopia(almacenCopias, fotoCifrada, destinoCopia, tx, sesion, auditoria, reloj, ids)
+    val avisoCopiaTrasCierre = AvisoCopiaTrasCierre(almacenCopias, reloj, quien)
     val impresion = FakePrinterPort()
     val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
     val altaCliente = AltaCliente(tx, clientes, sesion, auditoria, reloj, ids)

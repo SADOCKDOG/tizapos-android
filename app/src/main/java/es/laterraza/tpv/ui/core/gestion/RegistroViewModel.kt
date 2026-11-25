@@ -138,6 +138,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.STOCK_RECUENTO -> "Recuento"
     TipoEvento.ESCANDALLO_CAMBIADO -> "Escandallo cambiado"
     TipoEvento.CADENA_FISCAL_COMPROBADA -> "Cadena fiscal comprobada"
+    TipoEvento.COPIA_EXPORTADA -> "Copia exportada"
     else -> tipo
 }
 
