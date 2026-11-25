@@ -42,7 +42,7 @@ interface Restauracion {
     /** Deja listo el cambio de la base con la numeración [escrita] y los [eventos] del Registro, que se aplica al arrancar. */
     suspend fun preparar(copia: CopiaLeida, escrita: Numeracion, eventos: List<EventoAuditoria>)
 
-    /** Borra los temporales de [copia]; la base no cambia. */
+    /** Borra los temporales de [copia] y todo lo que dejó [preparar], incluida la marca de cambio lista; la base no cambia. */
     suspend fun descartar(copia: CopiaLeida)
 
     /** Reinicia la app para que el cambio de ficheros se haga al arrancar. */
@@ -98,7 +98,7 @@ class ImportarCopia @Inject constructor(
      * Prepara el cambio con la numeración [escrita] (lo último impreso, que puede ser más que lo de la copia),
      * fija [contrasena] como la de las copias, vacía la «Última copia» y reinicia. Un número menor que el de la
      * copia es [ErrorImportar.NumerosMenores] y no se toca nada (la copia sigue leída, para corregirlo). Si
-     * [Restauracion.preparar] falla se descartan los temporales y se relanza ese error.
+     * [Restauracion.preparar] o guardar la contraseña falla antes de reiniciar se descartan los temporales y se relanza ese error.
      */
     suspend operator fun invoke(copia: CopiaLeida, escrita: Numeracion, contrasena: String) {
         exigirEncargado(sesion, QUE_IMPORTAR)
@@ -119,12 +119,13 @@ class ImportarCopia @Inject constructor(
         )
         try {
             restauracion.preparar(copia, escrita, eventos)
+            almacen.guardarContrasena(contrasena)
+            almacen.borrarUltima()
         } catch (e: Throwable) {
+            // Cualquier fallo antes de reiniciar deja la base como estaba: se quita también la marca de cambio.
             descartarSinFallar(copia)
             throw e
         }
-        almacen.guardarContrasena(contrasena)
-        almacen.borrarUltima()
         restauracion.reiniciar()
     }
 

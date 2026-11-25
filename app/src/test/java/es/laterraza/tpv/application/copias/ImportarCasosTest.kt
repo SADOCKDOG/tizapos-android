@@ -137,6 +137,31 @@ class ImportarCasosTest {
     }
 
     @Test
+    fun `si guardar la contraseña falla se descarta, no se reinicia y el error sale`() = runTest {
+        val fallo = IOException("prefs")
+        val roto = object : AlmacenCopias by e.almacenCopias {
+            override suspend fun guardarContrasena(contrasena: String) = throw fallo
+        }
+        val importar = ImportarCopia(e.restauracion, roto, e.sesion, e.reloj, e.ids)
+        val error = e.comoEncargado { esperaError<IOException> { importar(copia, copia.numeracion, contrasena) } }
+        assertEquals(fallo, error)
+        assertEquals(listOf("preparar", "descartar"), e.restauracion.llamadas)
+        assertEquals(0, e.restauracion.reinicios)
+    }
+
+    @Test
+    fun `si preparar se cancela se descarta y la cancelacion sale`() = runTest {
+        val cancelacion = kotlinx.coroutines.CancellationException("cancelada")
+        e.restauracion.falloAlPreparar = cancelacion
+        val error = e.comoEncargado {
+            esperaError<kotlinx.coroutines.CancellationException> { e.importarCopia(copia, copia.numeracion, contrasena) }
+        }
+        assertEquals(cancelacion, error)
+        assertEquals(listOf("preparar", "descartar"), e.restauracion.llamadas)
+        assertEquals(0, e.restauracion.reinicios)
+    }
+
+    @Test
     fun `ningun evento lleva la contraseña`() = runTest {
         e.comoEncargado { e.importarCopia(copia, Numeracion(180, 14, 9), contrasena) }
         e.restauracion.preparadas.single().third.forEach { ev ->
