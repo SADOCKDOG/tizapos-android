@@ -22,7 +22,7 @@ reordenaron en consecuencia.
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
 | **7. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
-| **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | Bloqueada |
+| **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | **En curso**: la entrega 1, cadena de ensayo ([estado](#estado-de-la-fase-8)); el envío o la firma, bloqueados por el asesor |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
 **Solo dos cosas dependen de terceros:** el adaptador de Comercia (la apiKey) y la
@@ -315,6 +315,23 @@ Comercia cuando conteste. Se hace en **tres entregas**:
 2026-11-25 encima de la entrega 1 (esquema 16), y después la entrega 5 de la fase 5. La release arranca y
 migra; no lleva el cobro integrado.
 
+## Estado de la fase 8
+
+Fiscal (RRSIF). El negocio es un autónomo y la obligación llega el **1 de julio de 2027**. Las dudas se
+resolvieron en fuentes oficiales y lo que sigue abierto va al asesor ([legal](legal.md),
+[consulta al asesor](fiscal/consulta-asesor.md)). El envío a la AEAT o la firma dependen de la modalidad que se
+elija con el asesor; la cadena de huellas, no, y se adelanta.
+
+- [ ] **Entrega 1, cadena de ensayo** (en curso, rama `feat/fiscal-cadena-ensayo`; sin cambio de esquema,
+      sigue en `version = 17`).
+      Plan: [2026-11-25-fase8-fiscal-1-cadena-ensayo](superpowers/plans/2026-11-25-fase8-fiscal-1-cadena-ensayo.md).
+      Especificación: [2026-11-25-fase8-fiscal-1-cadena-ensayo-design](superpowers/specs/2026-11-25-fase8-fiscal-1-cadena-ensayo-design.md).
+      Cada ticket genera su registro de alta con la huella oficial de la AEAT encadenada a la anterior
+      (estado `rehearsal`). No se imprime QR, no se envía nada y no se firma; nunca bloquea un cobro. En
+      Gestión hay una pestaña **Fiscal** con «Comprobar la cadena», solo para el encargado.
+- [ ] **Entrega 2, modalidad real** (bloqueada: a la espera del asesor). Envío (VERI*FACTU) o firma (NO
+      VERI*FACTU), QR en el ticket y declaración responsable.
+
 ## Impacto de la gestión de la carta en las fases siguientes
 
 La gestión de la carta no está en ninguna fase posterior: se adelantó a la fase 1
@@ -333,7 +350,7 @@ demás:
 | # | Pregunta | Quién | Bloquea | Cuándo |
 |---|---|---|---|---|
 | 1 | **apiKey de Comercia** para la InStore Payment API, y si el terminal (APOS A8 Pro) admite integraciones: la consulta a su departamento de partners se reenvió el 2026-11-21 | Titular → Comercia | 6, entrega 3 (Comercia) | Cuando Comercia conteste |
-| 2 | ¿El asesor fiscal autoriza software propio? ¿Es válida la precuenta "NO ES FACTURA"? | Asesor | 8 | Antes de la 8 |
+| 2 | Modalidad (VERI*FACTU o NO VERI*FACTU) y el resto de la [consulta al asesor](fiscal/consulta-asesor.md) | Asesor | 8, envío o firma | Antes de la 8, entrega 2 |
 | 10 | **Comprar la TM-U220IIB (142)** para cocina | Titular | 2 (cocina) | Antes de la 2 |
 | 13 | **SAI** para router y Core | Titular | — | Antes de abrir con el sistema |
 
@@ -341,7 +358,7 @@ demás:
 
 | Decisión | Respuesta | Consecuencia |
 |---|---|---|
-| ¿SL o autónomo? | **Autónomo** | El RRSIF es obligatorio desde el **1 de julio de 2027**, no desde el 1 de enero. La fase 7 tiene tres meses de margen sobre la fecha que se suponía. Ver [legal](legal.md) |
+| ¿SL o autónomo? | **Autónomo** | El RRSIF es obligatorio desde el **1 de julio de 2027**, no desde el 1 de enero. La fase fiscal (la 8) tiene seis meses de margen sobre la fecha que se suponía. Ver [legal](legal.md) |
 | ¿Cifrar la base de datos? | **Sí, SQLCipher** | Implementado en la fase 0. `PassphraseManager` la envuelve con una clave del Android Keystore |
 | ¿`shift_id` en `SaleEntity` ahora? | **Sí** | Implementado en la fase 0, con el esquema aún en `version = 1`. Añadirlo después habría costado una `Migration` |
 | ¿Cómo se conecta la impresora de barra? | **Por Wi-Fi** | ESC/POS sobre TCP 9100, como ya estaba diseñado. El Core y la impresora comparten red y la impresora necesita **IP fija** |
