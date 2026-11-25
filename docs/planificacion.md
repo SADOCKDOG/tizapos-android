@@ -22,7 +22,7 @@ reordenaron en consecuencia.
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
 | **7. Nube y CI/CD** | Backend, `outbox`, idempotencia, despliegue, alertas | 1 | Sincronización real y alerta que suena | Pendiente |
-| **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | **En curso**: la entrega 1, cadena de ensayo ([estado](#estado-de-la-fase-8)); el envío o la firma, bloqueados por el asesor |
+| **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | **En curso**: la entrega 1, cadena de ensayo, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-8)); el envío o la firma, bloqueados por el asesor |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
 **Solo dos cosas dependen de terceros:** el adaptador de Comercia (la apiKey) y la
@@ -322,8 +322,9 @@ resolvieron en fuentes oficiales y lo que sigue abierto va al asesor ([legal](le
 [consulta al asesor](fiscal/consulta-asesor.md)). El envío a la AEAT o la firma dependen de la modalidad que se
 elija con el asesor; la cadena de huellas, no, y se adelanta.
 
-- [ ] **Entrega 1, cadena de ensayo** (en curso, rama `feat/fiscal-cadena-ensayo`; sin cambio de esquema,
-      sigue en `version = 17`).
+- [x] **Entrega 1, cadena de ensayo** (sin cambio de esquema, sigue en `version = 17`; fusionada con squash en
+      PR #40, 04c1b8d; release en la tablet real el 2026-11-25). Probada en la app de pruebas con tres cobros
+      (tarjeta manual y a cuenta): «La cadena está bien: 3 registros».
       Plan: [2026-11-25-fase8-fiscal-1-cadena-ensayo](superpowers/plans/2026-11-25-fase8-fiscal-1-cadena-ensayo.md).
       Especificación: [2026-11-25-fase8-fiscal-1-cadena-ensayo-design](superpowers/specs/2026-11-25-fase8-fiscal-1-cadena-ensayo-design.md).
       Cada ticket genera su registro de alta con la huella oficial de la AEAT encadenada a la anterior
@@ -331,6 +332,9 @@ elija con el asesor; la cadena de huellas, no, y se adelanta.
       Gestión hay una pestaña **Fiscal** con «Comprobar la cadena», solo para el encargado.
 - [ ] **Entrega 2, modalidad real** (bloqueada: a la espera del asesor). Envío (VERI*FACTU) o firma (NO
       VERI*FACTU), QR en el ticket y declaración responsable.
+
+**Qué hay instalado.** La tablet real lleva la cadena de ensayo desde el 2026-11-25; las ventas anteriores no
+tienen registro. Falta comprobar allí la cadena después del primer servicio (Gestión › Fiscal).
 
 ## Impacto de la gestión de la carta en las fases siguientes
 
