@@ -244,7 +244,19 @@ La fase **está hecha** (las cuatro entregas).
       (Sin existencias, Bajo mínimo y Hay otra vez) y botones «Marcar agotado» y «Quitar el agotado» para
       quien puede marcar agotados. El sistema **propone y una persona confirma**: nunca marca solo.
 
-**Qué hay instalado.** La tablet real tiene la **fase 5 completa** (esquema 15).
+**Qué hay instalado.** La tablet real recibió la **fase 5 completa** el 2026-11-21 (esquema 15). Después se
+han instalado las entregas 1 y 2 de la fase 6 (esquemas 16 y 17): ver el [estado de la fase 6](#estado-de-la-fase-6).
+
+**Base de inventario preparada aparte (2026-11-25).** El titular dejó en `C:\BARLATERRAZA`, fuera del
+repositorio, una base SQLite independiente (`inventario-la-terraza.sqlite`) hecha a partir de la carta actual,
+con el TPV solo como referencia: 111 referencias de género, 54 platos de la carta con 88 formatos y 421
+vínculos de escandallo, con los ids de los 46 platos y 69 formatos que coinciden con la carta del TPV en
+campos aparte. Comparte unidades (`UD`, `KG`, `L`), milésimas y el escandallo por formato de venta. Una
+auditoría en solo lectura la dio por **integrable con cambios**: no se carga hoy porque 405 de las 421
+líneas de escandallo no tienen cantidad (el TPV exige mayor que cero), faltan en el TPV 39 platos y 55
+formatos con precio, IVA, puesto y pase, y cargar existencias a 0 dispararía los avisos de la entrega 4.
+No hay entrega planificada: queda como [decisión 14](#decisiones-abiertas) y, si se aprueba, será una
+entrega aparte sobre la fase 5 ya cerrada.
 
 ## Estado de la fase 6
 
@@ -304,10 +316,11 @@ demás:
 
 | # | Pregunta | Quién | Bloquea | Cuándo |
 |---|---|---|---|---|
-| 1 | **apiKey de Comercia** para la InStore Payment API, y si el DX4000 portátil la admite | Titular → Comercia | 6 (Comercia) | Pedirla ya: tarda unos 21 días |
+| 1 | **apiKey de Comercia** para la InStore Payment API, y si el terminal (APOS A8 Pro) admite integraciones: la consulta a su departamento de partners se reenvió el 2026-11-21 | Titular → Comercia | 6, entrega 3 (Comercia) | Cuando Comercia conteste |
 | 2 | ¿El asesor fiscal autoriza software propio? ¿Es válida la precuenta "NO ES FACTURA"? | Asesor | 8 | Antes de la 8 |
 | 10 | **Comprar la TM-U220IIB (142)** para cocina | Titular | 2 (cocina) | Antes de la 2 |
 | 13 | **SAI** para router y Core | Titular | — | Antes de abrir con el sistema |
+| 14 | **¿Cargar la base de inventario preparada aparte?** Antes: medir las cantidades de cada escandallo, dar de alta en Gestión la parte de la carta que falta (39 platos, 6 familias), decidir qué hacer con los ingredientes de «ruido» (sal, aceite…) y los géneros partidos, y hacer el recuento y los albaranes para existencias, mínimos y costes | Titular | Carga de datos de inventario (sobre la fase 5 hecha) | Cuando el titular decida |
 
 ### Decisiones cerradas
 
@@ -326,7 +339,7 @@ demás:
 | Roles y permisos (antes decisión 8) | **Anular lo ya enviado a cocina e invitar: el camarero, con el PIN del encargado en el momento. Abrir el cajón sin cobrar: cualquier camarero, con motivo, mientras el interruptor de Gestión › Permisos lo permita (por defecto sí; apagado, con el PIN del encargado). Cierre de caja: solo el encargado** | Todo queda en el Registro con quién lo pidió y quién lo autorizó. El cajón sin cobro cuenta en el arqueo. Se aplica en la fase 4, con los empleados con nombre. Corregido en la entrega 2: ya no pide el PIN del encargado salvo con el interruptor apagado, y el motivo es de una lista fija («Dar cambio», «Error en un cobro», «Otro» con nota) |
 | Aviso por tiempo en espera (antes decisión 7) | **Cada pase que no sale al enviar puede llevar «Avisar tras … min»**, de 1 a 180, en Gestión › Carta › Pases; vacío, sin aviso | La mesa o la cuenta de barra con líneas en espera más de ese rato sale en rojo en la Sala, con «Segundos en espera desde hace 25 min». Solo en pantalla: el sonido y la impresión quedan para las fases 2 y 3 |
 | Pases y si salen al enviar (antes decisión 6 y parte de la 7) | **Los gestiona el encargado en Gestión › Carta › Pases** | Alta, nombre, orden, «Sale al enviar», baja y recuperación, con su apunte en el Registro. Ver [especificación](superpowers/specs/2026-10-15-gestion-pases-design.md) |
-| Carta, mesas y zonas (antes decisiones 4 y 5) | **Las da de alta el encargado en Gestión**, desde el papel | No hay nada que importar; la carta y la sala iniciales de release salen de `carta-sala.json` |
+| Carta, mesas y zonas (antes decisiones 4 y 5) | **Las da de alta el encargado en Gestión**, desde el papel | No hay nada que importar de la carta; la carta y la sala iniciales de release salen de `carta-sala.json`. El inventario sí tiene una base preparada aparte: [decisión 14](#decisiones-abiertas) |
 | ¿Impresora de cocina? | **Epson TM-U220IIB (142)**, de impacto | Aguanta el calor de cocina. Va por cable Ethernet. Ver [hardware](hardware.md) |
 
 ## Riesgos
