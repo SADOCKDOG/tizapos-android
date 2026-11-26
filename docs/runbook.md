@@ -42,13 +42,70 @@ ha ensayado antes.
 
 **Todo depende de él.** Mientras no vuelve: comanda en papel.
 
-1. Enchufarlo y encenderlo. La app arranca sola y recupera las cuentas abiertas:
-   están guardadas en su base de datos.
-2. Comprobar que las comanderas vuelven a conectar.
-3. Pasar al Core lo apuntado en papel.
+1. Enchufar la tablet y encenderla (si está colgada, apagarla y volver a encenderla).
+   Si tiene PIN o patrón de bloqueo, **desbloquearla**: hasta entonces la caja no se
+   pone en marcha.
+2. La caja **se pone en marcha sola** y atiende a los móviles sin abrir la app. Lo que
+   quedara pendiente de imprimir puede salir en ese momento. Sale la notificación
+   **«Toca para abrir la caja»**, sin sonido.
+3. Tocar la notificación (o el icono de la app) e identificarse, como siempre. Las
+   cuentas abiertas siguen ahí: están guardadas en su base de datos.
+4. Comprobar que las comanderas vuelven a conectar; cada móvil pide el PIN otra vez.
+   **Si no conectan, abrir la app en la tablet.** Si siguen sin conectar, ver
+   [Una comandera no conecta](#una-comandera-no-conecta).
+5. Pasar al Core lo apuntado en papel.
 
-**Prevención:** el Core va siempre enchufado y en el SAI, con la app exenta de la
-optimización de batería. Si deja de enviar latido, salta una alerta.
+**La caja no se pone en marcha sola** en estos casos; hay que abrir la app:
+
+- Se ha **forzado la detención** de la app en los ajustes de Android. No volverá a
+  arrancar al encender hasta que se abra otra vez.
+- Se acaba de **actualizar** la app.
+- Es la **app de pruebas**: solo la real arranca sola.
+
+**Prevención:** el Core va siempre enchufado y en el SAI. **No hay avisos fuera del
+bar:** una tablet apagada no avisa a nadie.
+
+### El permiso de notificaciones
+
+En Android 13 o posterior, la caja pide **una sola vez**, al abrirla, permiso para
+enviar notificaciones: **aceptarlo**. Sin él todo funciona igual, pero no se ve
+«Toca para abrir la caja»; se puede activar después en los ajustes de Android, en las
+notificaciones de la app. Al abrir la app, la notificación pasa a «Atendiendo
+comanderas». En Android 14 o posterior se puede descartar y la caja sigue en marcha.
+
+### La banda de batería
+
+Sale arriba en la **Sala** cuando la caja está abierta (hay turno) y la tablet **no
+está enchufada**:
+
+| Banda | Qué hacer |
+|---|---|
+| «Caja desenchufada · batería N %» (30 % o más) | Enchufar la tablet |
+| «Batería baja: N %. Enchufa la caja ya» (menos del 30 %) | Enchufarla **ahora** y revisar el cargador, el cable y la corriente |
+
+Se quita sola al enchufar o al cerrar la caja. Si la tablet está enchufada pero carga
+mal, la banda no sale.
+
+### «Caja apagada» en el Registro
+
+Si la tablet se apagó (también por agotarse la batería), queda un apunte en
+**Gestión › Registro**, a nombre de **«Caja»**, un minuto después de volver a ponerse
+en marcha la app:
+
+- «Caja apagada. Última señal HH:mm · encendida HH:mm»; si son días distintos,
+  «Caja apagada. Última señal dd/MM HH:mm · encendida dd/MM HH:mm».
+- «Caja apagada (la hora de la tablet no cuadra)»: revisar la fecha y la hora de la
+  tablet.
+
+**La última señal no es la hora exacta del apagado.** La caja la guarda cada minuto,
+pero puede ser bastante anterior: con la pantalla apagada y desenchufada Android puede
+retrasarla, incluso horas, y tampoco se guarda si la app estaba parada (por ejemplo,
+actualizada y sin abrir). «Encendida» es la hora a la que se encendió la tablet, no a
+la que se abrió la app.
+
+Solo se apunta si la tablet **se reinició** y pasaron **5 minutos o más** entre la
+última señal y el encendido (o si la hora no cuadra). Cerrar o actualizar la app sin
+reiniciar la tablet no apunta nada.
 
 ## Se ha perdido un móvil de camarero
 
@@ -169,7 +226,8 @@ Quien prepara la release (con el ordenador, no en el bar):
    (`domain/lan/Versiones.kt`). Añadir rutas no es romperla. Subirlo obliga a todos los móviles a
    actualizar antes de poder trabajar.
 3. **Instalar la release encima, en la tablet, por USB.** La caja no se actualiza sola. Se instala
-   con la misma firma, sin desinstalar (desinstalar borra la base de datos).
+   con la misma firma, sin desinstalar (desinstalar borra la base de datos). Después, **abrir la app**
+   en la tablet: tras actualizar no se pone en marcha sola.
 4. Los móviles la ven **al reconectar con la caja** (al reiniciarse esta). Cada camarero decide
    cuándo actualizar, salvo que el protocolo haya cambiado.
 
@@ -327,12 +385,14 @@ está solo en la tablet.
 ### Reiniciar la caja
 
 Al reiniciar la caja (la app del Core o la tablet), las sesiones se cierran: **cada móvil
-pide el PIN otra vez**. No hace falta emparejar de nuevo.
+pide el PIN otra vez**. No hace falta emparejar de nuevo. Tras reiniciar la tablet, la caja real
+[se pone en marcha sola](#el-core-está-apagado-o-colgado).
 
 ### La caja real y la de pruebas a la vez
 
 Si están abiertas las dos en la misma tablet, la segunda muestra «Las comanderas no
-pueden conectarse» porque el puerto 8443 ya está ocupado. Cerrar una de las dos.
+pueden conectarse» porque el puerto 8443 ya está ocupado. Cerrar una de las dos. La real puede
+estar en marcha sin verse, porque arranca sola al encender la tablet; la de pruebas no.
 
 ### La cuenta ha cambiado desde otro sitio
 
@@ -358,6 +418,7 @@ Hay que revocar y **volver a emparejar todas las comanderas**.
 - En una instalación nueva la app **pregunta el rol**: «Comandera» o «Caja (Core)».
   Solo hay una caja en el bar.
 - Una instalación **que ya tiene base de datos** sigue siendo Core, sin preguntar.
+- La **caja** pide además el [permiso de notificaciones](#el-permiso-de-notificaciones): aceptarlo.
 - En la **debug**, para cargar la carta y la sala, copiar `carta-sala.json` a
   `/sdcard/Android/data/es.laterraza.tpv.debug/files/` **antes** de la primera
   apertura con base nueva. En Git Bash, anteponer `MSYS_NO_PATHCONV=1` a `adb`
@@ -459,12 +520,13 @@ Causas habituales:
 
 | Causa | Cómo se comprueba |
 |---|---|
-| Batería agotada | Nivel de carga al llegar la tarde |
+| Batería agotada | Nivel de carga al llegar la tarde; si la tablet se apagó, [«Caja apagada» en el Registro](#caja-apagada-en-el-registro) |
 | Falta de memoria | Cerrar otras apps |
 | Un fallo real | Ver los logs |
 
-**Prevención:** bloqueo de pantalla con espera larga y aviso de carga. Una tablet
-que se apaga a mitad del servicio es la avería más cara.
+**Prevención:** bloqueo de pantalla con espera larga y hacer caso a
+[la banda de batería](#la-banda-de-batería). Una tablet que se apaga a mitad del
+servicio es la avería más cara.
 
 ---
 
