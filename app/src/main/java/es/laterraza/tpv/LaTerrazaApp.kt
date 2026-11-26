@@ -174,13 +174,13 @@ class LaTerrazaApp : Application() {
         }
     }
 
+    private fun dirBases(): File = checkNotNull(getDatabasePath(PosDatabase.NOMBRE_BASE).parentFile)
+
     /**
      * El cambio de base que deja preparado la importación de una copia (fase 7). Va en el hilo de fondo y antes de
      * pedir nada al grafo que abra la base. Si falla, la base de antes sigue en su sitio; el resultado se apunta
      * para que Gestión lo diga una vez. Un error aquí no impide arrancar con la base que haya.
      */
-    private fun dirBases(): File = checkNotNull(getDatabasePath(PosDatabase.NOMBRE_BASE).parentFile)
-
     private fun aplicarImportacionPendiente() {
         try {
             val resultado = CambioDeBase.alArrancar(dirBases(), File(cacheDir, CambioDeBase.DIRECTORIO))

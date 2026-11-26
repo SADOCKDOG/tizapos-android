@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -105,7 +104,7 @@ fun CopiasPantalla(vm: CopiasViewModel, exportarAlAbrir: Boolean, alLanzarExport
         Button(onClick = { elegirCopia.launch(arrayOf("*/*")) }, enabled = v.puedeImportar && v.importacion == null) {
             Text("Importar copia")
         }
-        if (!v.puedeImportar) Text(TEXTO_CAJA_CON_VENTAS, style = MaterialTheme.typography.bodyMedium)
+        if (v.cargado && !v.puedeImportar) Text(TEXTO_CAJA_CON_VENTAS, style = MaterialTheme.typography.bodyMedium)
         v.aviso?.let {
             Text(
                 it,

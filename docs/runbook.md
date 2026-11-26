@@ -1776,7 +1776,11 @@ Qué cambia en la tablet restaurada:
 Si sale **«No se pudo importar la copia. La caja sigue como estaba.»** (una sola vez, en Gestión › Copias): el
 cambio al arrancar ha fallado y la tablet conserva lo que tenía. Prueba otra vez. Si la base original no se ha
 podido devolver, la app **no arranca** antes que abrir una base vacía y sale el error de arranque de siempre:
-**no reinstales**, avisa.
+**no reinstales**, avisa. Aun así, la contraseña de las copias ya es la de la copia y «Última copia» queda
+vacía.
+
+Si sale **«La contraseña no abre la copia.»** y estás seguro de la contraseña, el fichero puede estar
+truncado (copiado a medias): prueba con otra copia.
 
 Si falta la contraseña de la copia, mira [Si se olvida la contraseña](#si-se-olvida-la-contraseña).
 

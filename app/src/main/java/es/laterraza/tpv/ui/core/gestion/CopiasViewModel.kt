@@ -61,15 +61,19 @@ data class NumerosEscritos(
     val menores: Set<CampoNumeracion>,
 )
 
-/** Un número escrito: solo cifras, sin signo ni espacios; null si no lo es o no cabe en un [Long]. */
-internal fun numeroEscrito(texto: String): Long? =
-    texto.takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }?.toLongOrNull()
+/** Tope de los números escritos: de sobra para una caja, y deja que «+1» nunca desborde. */
+internal const val MAXIMO_TICKET_JUSTIFICANTE = 999_999L
+internal const val MAXIMO_Z = 9_999L
+
+/** Un número escrito: solo cifras, sin signo ni espacios; null si no lo es o pasa de [maximo]. */
+internal fun numeroEscrito(texto: String, maximo: Long): Long? =
+    texto.takeIf { it.isNotEmpty() && it.length <= 9 && it.all { c -> c in '0'..'9' } }?.toLongOrNull()?.takeIf { it <= maximo }
 
 /** Interpreta lo escrito sin lanzar nunca: un campo que no es un entero ≥ 0 que quepa en su tipo es «malo». */
 internal fun numerosEscritos(copia: Numeracion, ticket: String, z: String, justificante: String): NumerosEscritos {
-    val t = numeroEscrito(ticket)
-    val zz = numeroEscrito(z)?.takeIf { it <= Int.MAX_VALUE }?.toInt()
-    val j = numeroEscrito(justificante)
+    val t = numeroEscrito(ticket, MAXIMO_TICKET_JUSTIFICANTE)
+    val zz = numeroEscrito(z, MAXIMO_Z)?.toInt()
+    val j = numeroEscrito(justificante, MAXIMO_TICKET_JUSTIFICANTE)
     val malos = buildSet {
         if (t == null) add(CampoNumeracion.TICKET)
         if (zz == null) add(CampoNumeracion.Z)

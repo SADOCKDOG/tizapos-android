@@ -1193,10 +1193,19 @@ class FakeRestauracion : Restauracion {
     val preparadas = mutableListOf<Triple<CopiaLeida, Numeracion, List<EventoAuditoria>>>()
     val descartadas = mutableListOf<CopiaLeida>()
     var reinicios = 0
-    override suspend fun cajaVacia(): Boolean = vacia
+    /** Si hay una, la consulta de caja vacía espera a que se complete. */
+    var puertaCajaVacia: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Si hay una, la lectura de la copia espera a que se complete (la copia se lee despacio). */
+    var puertaLeer: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun cajaVacia(): Boolean {
+        puertaCajaVacia?.await()
+        return vacia
+    }
     override suspend fun leer(origen: String, contrasena: String): CopiaLeida {
         llamadas += "leer"
         leidas += origen to contrasena
+        puertaLeer?.await()
         fallo?.let { throw it }
         return copiaLeida
     }

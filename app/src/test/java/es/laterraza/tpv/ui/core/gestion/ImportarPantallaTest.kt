@@ -125,6 +125,18 @@ class ImportarPantallaTest {
     }
 
     @Test
+    fun `antes de cargar no sale el texto de ventas`() {
+        e.restauracion.vacia = false
+        val puerta = kotlinx.coroutines.CompletableDeferred<Unit>()
+        e.restauracion.puertaCajaVacia = puerta
+        pantalla()
+        compose.onNodeWithText("Solo se puede importar en una caja sin ventas.").assertDoesNotExist()
+        puerta.complete(Unit)
+        compose.waitForIdle()
+        compose.onNodeWithText("Solo se puede importar en una caja sin ventas.").assertExists()
+    }
+
+    @Test
     fun `el selector pide cualquier tipo de fichero`() {
         pantalla()
         pulsarImportarCopia()
@@ -200,10 +212,10 @@ class ImportarPantallaTest {
             compose.onNodeWithText("Importar").assertIsNotEnabled()
         }
         compose.onNode(campoTicket).performTextReplacement("150")
-        compose.onNode(campoZ).performTextReplacement("2147483648")
+        compose.onNode(campoZ).performTextReplacement("10000")
         compose.waitForIdle()
         compose.onNodeWithText("Importar").assertIsNotEnabled()
-        compose.onNode(campoZ).performTextReplacement("2147483647")
+        compose.onNode(campoZ).performTextReplacement("9999")
         compose.waitForIdle()
         compose.onNodeWithText("Importar").assertIsEnabled()
         assertTrue(e.restauracion.preparadas.isEmpty())
