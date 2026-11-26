@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.sala
 
+import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
@@ -52,6 +53,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.lan.EstadoServidor
 import es.laterraza.tpv.application.personal.Operador
+import es.laterraza.tpv.domain.apagado.EstadoBateria
+import es.laterraza.tpv.domain.apagado.avisoBateria
 import es.laterraza.tpv.domain.cuenta.AvisoEspera
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.avisoEspera
@@ -83,7 +86,9 @@ import es.laterraza.tpv.ui.core.caja.DialogoMovimiento
 import es.laterraza.tpv.ui.core.cuenta.DialogoSaldar
 import es.laterraza.tpv.ui.core.cuenta.SaldarViewModel
 import es.laterraza.tpv.ui.core.minutosDesde
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /**
@@ -91,6 +96,7 @@ import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
  * [permisos] no le deja hacer no se le ofrece (Gestión, Informe X, Cerrar caja) y lo que pide el PIN del encargado
  * lo pide. **Cobrar fiado** ([saldar]) sirve a cualquiera que pueda cobrar: se elige el cliente y se salda su deuda.
  * **Avisos (N)** ([avisosStock]) sale solo cuando algún producto de stock se acaba, baja del mínimo o vuelve a haber.
+ * Con la caja abierta y la tablet sin enchufar, una banda encima de las demás dice cuánta [bateria] queda.
  */
 @Composable
 fun SalaPantalla(
@@ -100,6 +106,7 @@ fun SalaPantalla(
     avisosStock: AvisosStockViewModel,
     servidor: StateFlow<EstadoServidor>,
     reloj: Clock,
+    bateria: Flow<EstadoBateria?>,
     operador: Operador,
     permisos: PermisosOperador,
     alAbrirCuenta: (String) -> Unit,
@@ -139,6 +146,14 @@ fun SalaPantalla(
     var mostrandoCaja by rememberSaveable { mutableStateOf(false) }
     var pidiendoMovimiento by rememberSaveable { mutableStateOf(false) }
     var pidiendoInformeX by rememberSaveable { mutableStateOf(false) }
+    // Si la batería no se puede leer no hay banda y la Sala sigue. Recordado: sin esto, cada recomposición
+    // crearía otro flujo y volvería a escuchar desde cero.
+    val estadoBateria by remember(bateria) {
+        bateria.catch { e ->
+            Log.e("SalaPantalla", "No se ha podido leer la batería", e)
+            emit(null)
+        }
+    }.collectAsStateWithLifecycle(initialValue = null)
 
     val gestion = permisos.ofrece(Permiso.ENTRAR_GESTION)
     Scaffold(topBar = { BarraSuperior("Sala", acciones = {
@@ -153,6 +168,16 @@ fun SalaPantalla(
             AccionBarra("Salir", onClick = { confirmandoSalir = true })
         }) }, snackbarHost = { SnackbarHost(avisos) }) { relleno ->
         Column(Modifier.padding(relleno).fillMaxSize()) {
+            // La primera: sin corriente, la caja entera tiene las horas contadas.
+            avisoBateria(estadoBateria, cajaAbierta = estadoCaja.turno != null)?.let { texto ->
+                Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        texto,
+                        modifier = Modifier.padding(12.dp),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
             if (emisor.cargado && emisor.emisor == null) {
                 // Solo quien entra en Gestión puede ir a rellenarlos; los demás ven el aviso.
                 Surface(

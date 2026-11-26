@@ -9,6 +9,7 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.apagado.Bateria
 import es.laterraza.tpv.application.cuenta.AbrirCuentaBarra
 import es.laterraza.tpv.application.cuenta.AbrirCuentaMesa
 import es.laterraza.tpv.application.cuenta.AnadirLinea
@@ -98,6 +99,7 @@ class CasosCore @Inject constructor(
     val cobrosTarjeta: CobrosTarjeta,
     val resolverCobroTarjeta: ResolverCobroTarjeta,
     val intentos: IntentosCobroRepository,
+    val bateria: Bateria,
 )
 
 /** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */

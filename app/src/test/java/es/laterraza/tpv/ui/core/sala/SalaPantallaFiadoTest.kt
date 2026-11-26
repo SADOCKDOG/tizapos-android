@@ -83,6 +83,7 @@ class SalaPantallaFiadoTest {
         compose.setContent {
             SalaPantalla(
                 sala, caja, impresion, avisosStockVacios(), MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
+                bateria = flowOf(null),
                 operador = paco, permisos = permisos,
                 alAbrirCuenta = {}, alTickets = {}, alGestion = {}, alDatosFiscales = {},
                 alExportarCopia = {},
