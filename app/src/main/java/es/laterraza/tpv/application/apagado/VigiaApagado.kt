@@ -81,7 +81,7 @@ class VigiaApagado @Inject constructor(
      * [ESPERA_APUNTE_MS] y apunta el apagado; después guarda una señal cada [CADA_SENAL_MS]. Un fallo no la para:
      * se pasa a [alFallar] y se reintenta en el siguiente ciclo. Sin número de arranque no guarda ni apunta nada.
      */
-    suspend fun vigilar(alFallar: (Exception) -> Unit = {}) {
+    suspend fun vigilar(alFallar: (Exception) -> Unit) {
         val numero = arranque.numero() ?: awaitCancellation()
         var yaEsperado = false
         while (true) {
@@ -108,7 +108,7 @@ class VigiaApagado @Inject constructor(
      * Guarda una señal ahora (Android avisa de que la tablet se apaga). No hace nada hasta que [vigilar] haya
      * resuelto el apunte pendiente. Nunca lanza por un fallo al guardar: se pasa a [alFallar].
      */
-    fun senalar(alFallar: (Exception) -> Unit = {}) {
+    fun senalar(alFallar: (Exception) -> Unit) {
         val numero = arranqueResuelto ?: return
         aguantando(alFallar) { guardar(numero) }
     }
