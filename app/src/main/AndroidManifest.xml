@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Solo la comandera instala (el actualizador de la entrega 5); la tablet lo lleva por ser el mismo APK. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- La caja se pone en marcha al encender la tablet (el receptor, solo en release) y enseña su notificación. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
         allowBackup=false: la base cifrada y su clave no deben salir de la tablet

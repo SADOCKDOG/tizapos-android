@@ -256,6 +256,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Core(casos: CasosCore) {
         LaunchedEffect(Unit) { ServicioCore.arrancar(applicationContext) }
+        PedirPermisoNotificaciones()
         val navegacion = remember { vistaModelo { Navegacion() } }
         val sala = remember {
             vistaModelo {
