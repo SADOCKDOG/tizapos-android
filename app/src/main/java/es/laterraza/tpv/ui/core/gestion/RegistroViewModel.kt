@@ -4,11 +4,14 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.apagado.EMPLEADO_CAJA
+import es.laterraza.tpv.application.apagado.apagonDeDatos
 import es.laterraza.tpv.application.fiscal.resultadoDeDatos
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.inventario.leerDatosEscandallo
 import es.laterraza.tpv.application.inventario.textoCosteStock
 import es.laterraza.tpv.application.personal.MotivoSalidaTablet
+import es.laterraza.tpv.domain.apagado.textoApagon
 import es.laterraza.tpv.domain.caja.MotivoCajon
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.TipoMovimiento
@@ -141,6 +144,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.COPIA_EXPORTADA -> "Copia exportada"
     TipoEvento.COPIA_IMPORTADA -> "Copia importada"
     TipoEvento.NUMEROS_PERDIDOS -> "Tickets perdidos con la tablet anterior"
+    TipoEvento.CAJA_APAGADA -> "Caja apagada"
     else -> tipo
 }
 
@@ -245,6 +249,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             ENCARGADO_ID -> "Encargado"
             SesionEncargado.CAMARERO_ID -> "Camarero"
             EMPLEADO_ADB -> "Técnico (adb)"
+            EMPLEADO_CAJA -> "Caja"
             else -> nombresEmpleado[ev.empleadoId] ?: ev.empleadoId
         }
         // Lo hecho desde una comandera lleva también el nombre del móvil.
@@ -256,6 +261,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         var sobre = d["producto"] ?: d["nombre"]
         var antes = d["antes"]
         var despues = d["despues"]
+        var que = queEs(ev.tipo)
         when (ev.tipo) {
             TipoEvento.NO_DISPONIBLES_CAMBIADOS -> {
                 sobre = franjas[ev.entidadId] ?: ev.entidadId
@@ -426,7 +432,9 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             ).joinToString(" · ").ifEmpty { null }
             // Los rangos que se usaron después de la copia y antes de lo escrito.
             TipoEvento.NUMEROS_PERDIDOS -> despues = d["rangos"]?.ifEmpty { null } ?: "Sin números perdidos"
+            // Todo se dice en «qué», con las horas del bar; sin las dos horas, se queda en «Caja apagada».
+            TipoEvento.CAJA_APAGADA -> apagonDeDatos(d)?.let { que = textoApagon(it, casos.zona) }
         }
-        return LineaRegistro(hora(ev.ts), quien, queEs(ev.tipo), sobre, antes, despues)
+        return LineaRegistro(hora(ev.ts), quien, que, sobre, antes, despues)
     }
 }

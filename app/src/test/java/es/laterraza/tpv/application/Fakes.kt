@@ -1,5 +1,9 @@
 package es.laterraza.tpv.application
 
+import es.laterraza.tpv.application.apagado.AlmacenSenal
+import es.laterraza.tpv.application.apagado.DatosDeArranque
+import es.laterraza.tpv.application.apagado.VigiaApagado
+import es.laterraza.tpv.domain.apagado.Senal
 import es.laterraza.tpv.application.carta.Disponibles
 import es.laterraza.tpv.application.caja.AbrirTurno
 import es.laterraza.tpv.application.caja.CerrarTurno
@@ -1288,6 +1292,29 @@ class QuienCambiable(var actor: Actor = Ejemplos.ACTOR) : QuienOpera {
     override fun actor(): Actor = actor
 }
 
+/** La última señal en memoria: [senal] es lo guardado y [guardadas] apunta cada [guardar] de la prueba. */
+class FakeAlmacenSenal : AlmacenSenal {
+    var senal: Senal? = null
+    val guardadas = mutableListOf<Senal>()
+    var falloAlLeer: Exception? = null
+    var falloAlGuardar: Exception? = null
+    override fun leer(): Senal? {
+        falloAlLeer?.let { throw it }
+        return senal
+    }
+    override fun guardar(senal: Senal) {
+        falloAlGuardar?.let { throw it }
+        this.senal = senal
+        guardadas += senal
+    }
+}
+
+/** El arranque de la tablet: su número (null = Android no lo da) y la hora a la que se encendió. */
+class FakeDatosDeArranque(var numero: Int? = 1, var encendida: Long = Ejemplos.T0) : DatosDeArranque {
+    override fun numero(): Int? = numero
+    override fun encendida(): Long = encendida
+}
+
 /**
  * Todos los casos de uso cableados con los fakes, como lo hará Hilt con Room. [quien] es quien opera en la
  * tablet: el encargado, como hacía el actor fijo; una prueba puede pasar otro (o uno sin nadie identificado).
@@ -1330,6 +1357,9 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val fotoCifrada = FakeFotoCifrada()
     val destinoCopia = FakeDestinoCopia()
     val restauracion = FakeRestauracion()
+    val almacenSenal = FakeAlmacenSenal()
+    val arranque = FakeDatosDeArranque()
+    val vigia = VigiaApagado(almacenSenal, arranque, tx, auditoria, reloj, ids)
 
     /** La carta con el coste de los formatos con escandallo ya calculado, como la inyecta Hilt. */
     val catalogoConCostes = CatalogoConCostes(catalogo, escandallos, stock)

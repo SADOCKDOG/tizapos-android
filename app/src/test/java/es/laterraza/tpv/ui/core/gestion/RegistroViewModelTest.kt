@@ -768,6 +768,55 @@ class RegistroViewModelTest {
         assertNull(l[1].despues)
     }
 
+    private suspend fun apagado(id: String, datos: Map<String, String>) {
+        e.reloj.ts += 1_000
+        e.auditoria.registrar(
+            EventoAuditoria(id, e.reloj.ts, "caja", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.CAJA_APAGADA, TipoEntidad.TABLET, "core", null, datos),
+        )
+    }
+
+    private fun enElBar(dia: Int, hora: Int, minuto: Int) =
+        LocalDateTime.of(2026, 11, dia, hora, minuto).atZone(e.zona).toInstant().toEpochMilli().toString()
+
+    @Test
+    fun `un apagado sale como Caja con el texto completo y las horas del bar`() = runTest {
+        apagado("ev-1", mapOf("ultimaSenal" to enElBar(25, 16, 5), "encendida" to enElBar(25, 18, 40)))
+        apagado("ev-2", mapOf("ultimaSenal" to enElBar(25, 23, 10), "encendida" to enElBar(26, 6, 32)))
+        apagado("ev-3", mapOf("ultimaSenal" to enElBar(26, 12, 0), "encendida" to enElBar(26, 11, 0)))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(
+            listOf(
+                "Caja apagada (la hora de la tablet no cuadra)",
+                "Caja apagada. Última señal 25/11 23:10 · encendida 26/11 06:32",
+                "Caja apagada. Última señal 16:05 · encendida 18:40",
+            ),
+            l.map { it.que },
+        )
+        assertEquals(List(3) { "Caja" }, l.map { it.quien })
+        l.forEach {
+            assertNull(it.sobre)
+            assertNull(it.antes)
+            assertNull(it.despues)
+        }
+    }
+
+    @Test
+    fun `un apagado con datos rotos dice solo Caja apagada`() = runTest {
+        val hora = enElBar(25, 16, 5)
+        apagado("ev-1", emptyMap())
+        apagado("ev-2", mapOf("ultimaSenal" to hora))
+        apagado("ev-3", mapOf("encendida" to hora))
+        apagado("ev-4", mapOf("ultimaSenal" to "ayer", "encendida" to hora))
+        apagado("ev-5", mapOf("ultimaSenal" to hora, "encendida" to ""))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals(List(5) { "Caja apagada" }, vm.lineas.value.map { it.que })
+        assertEquals(List(5) { "Caja" }, vm.lineas.value.map { it.quien })
+        assertEquals("Caja apagada", queEs(TipoEvento.CAJA_APAGADA))
+    }
+
     @Test
     fun `un escandallo cambiado enseña el plato, el formato y los ingredientes legibles`() = runTest {
         e.sesion.abrir()
