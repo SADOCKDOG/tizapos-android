@@ -965,11 +965,11 @@ En el **Core**, **solo con autorización explícita**. Antes:
 - [ ] No hay cuentas abiertas
 - [ ] El turno de caja está cerrado
 - [ ] **Se ha exportado una copia** (ver [Copias de seguridad](#copias-de-seguridad)) y el
-      fichero está fuera de la tablet
+      fichero está fuera de la tablet. Se recupera con [Restaurar una copia en una tablet nueva](#restaurar-una-copia-en-una-tablet-nueva)
 - [ ] La contraseña de las copias está apuntada fuera de la tablet
 
 Desinstalar borra la base de datos local, y con ella todas las ventas y toda la
-cadena fiscal local. Lo único que lo salva es la copia exportada.
+cadena fiscal local. Lo único que lo salva es la copia exportada, que se importa en una caja sin ventas.
 
 ---
 
@@ -1729,15 +1729,57 @@ hay ninguna copia de seguridad»**.
 Gestión › Copias (apúntala fuera de la tablet) y **exporta una copia ya**, para que haya una que sí se abra.
 Mientras la tablet siga entera, la base no se ha perdido.
 
-### Importar la copia en otra tablet
+### Restaurar una copia en una tablet nueva
 
-**Llega en la entrega 2 de la fase 7** (solo en una caja sin ventas). Hasta entonces, las copias se guardan
-pero no se pueden restaurar desde la app. Cuando llegue, tenlo en cuenta:
+Solo se puede importar en una **caja sin ventas**: sin ventas, sin Z, sin movimientos de fiado y sin registros
+fiscales. Una tablet recién instalada lo es. Si no lo es, el botón sale desactivado y dice «Solo se puede
+importar en una caja sin ventas.»
 
-- **La contraseña de las copias y «Última copia» no viajan** en la copia (viven fuera de la base): en la
-  tablet restaurada hay que **fijar la contraseña otra vez**.
-- **El PIN del encargado y el emparejamiento de las comanderas tampoco viajan:** el encargado vuelve a fijar
-  su PIN, y los móviles se [emparejan](#emparejar-una-comandera) otra vez.
+Necesitas el fichero `.ltcopia` y la **contraseña de las copias**. **Sin la contraseña no se puede abrir la
+copia**: no hay forma de saltársela ni de recuperarla.
+
+1. Instala la app en la tablet nueva.
+2. Elige **«Caja (Core)»**.
+3. Fija el **PIN del encargado**.
+4. Ve a **Gestión › Copias › «Importar copia»** y elige el fichero `.ltcopia`. Escribe la **«Contraseña de la
+   copia»**. Si hay un fallo, sale uno de estos:
+   - «Este fichero no es una copia de La Terraza.»
+   - «La copia es de una versión más nueva de la app: actualiza la app primero.»
+   - «La contraseña no abre la copia.»
+   - «La copia está dañada.»
+5. Revisa el resumen: **«Datos hasta: …»** (no sale si la copia no tiene eventos) y **«Último ticket»**, **«Último
+   Z»** y **«Último justificante»** de la copia, o «ninguno».
+6. Escribe los **últimos números impresos**: «Último ticket impreso», «Último Z impreso» y «Último justificante
+   impreso». Salen en el último Z o en el último ticket. Vienen rellenados con los de la copia. Si después de
+   la copia se imprimieron más, sube el número. Uno menor que el de la copia sale como «No puede ser menor
+   que el de la copia.»
+7. Confirma con **«Importar»**: «Se sustituye todo lo de esta tablet por la copia. No se puede deshacer.»
+   **«Cancelar»**, o salir de la pantalla, descarta la copia leída y no cambia nada.
+8. Espera a que la app **se reinicie**. El cambio se hace al arrancar.
+9. [Empareja otra vez los móviles](#emparejar-una-comandera): las comanderas de la copia quedan dadas de
+   baja.
+10. Da de alta la **impresora** si no estaba en la copia.
+
+Qué cambia en la tablet restaurada:
+
+- **Los números siguen donde los escribiste:** el siguiente ticket, Z y justificante son los siguientes a los
+  escritos.
+- **La contraseña que usaste pasa a ser la de las copias.** «Última copia» queda vacía: exporta una copia
+  nueva cuando puedas.
+- **El PIN del encargado es el fijado en esta tablet**, no el de la copia.
+- **Registro:** «Copia importada» (con el nombre del fichero) y «Tickets perdidos con la tablet anterior»,
+  con los rangos, por ejemplo «T-000101 a T-000180 · Z-0011 a Z-0014», o «Sin números perdidos». Guárdalo:
+  es el hueco que se pregunta al [asesor](fiscal/consulta-asesor.md).
+- **La cadena fiscal de ensayo** sigue diciendo «La cadena está bien»: los tickets perdidos no existen en la
+  base restaurada, así que no hay nada roto que ver.
+
+Si sale **«No se pudo importar la copia. La caja sigue como estaba.»** (una sola vez, en Gestión › Copias): el
+cambio al arrancar ha fallado y la tablet conserva lo que tenía. Prueba otra vez. Si la base original no se ha
+podido devolver, la app **no arranca** antes que abrir una base vacía y sale el error de arranque de siempre:
+**no reinstales**, avisa.
+
+Si falta la contraseña de la copia, mira [Si se olvida la contraseña](#si-se-olvida-la-contraseña).
+
 
 ---
 
