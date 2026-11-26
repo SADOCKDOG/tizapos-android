@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import es.laterraza.tpv.ServicioCore
 import es.laterraza.tpv.data.apagado.AlmacenSenalAndroid
 import kotlinx.coroutines.CancellationException
 
@@ -22,13 +23,17 @@ fun hayQuePedirNotificaciones(sdk: Int, concedido: Boolean, yaPedido: Boolean): 
     sdk >= Build.VERSION_CODES.TIRAMISU && !concedido && !yaPedido
 
 /**
- * Pide el permiso de notificaciones para que se vea la de [es.laterraza.tpv.ServicioCore]. Si se niega, todo lo demás
- * funciona igual, así que no se mira la respuesta. Un fallo queda en el registro y la caja sigue.
+ * Pide el permiso de notificaciones para que se vea la de [ServicioCore]. Al concederlo se arranca otra vez el
+ * servicio: Android no enseña después la notificación que se puso estando bloqueada. Si se niega, todo lo demás
+ * funciona igual. Un fallo queda en el registro y la caja sigue.
  */
 @Composable
 fun PedirPermisoNotificaciones() {
     val context = LocalContext.current.applicationContext
-    val dialogo = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val dialogo = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
+        // Los fallos al arrancarlo los recoge y registra el propio [ServicioCore.arrancar].
+        if (concedido) ServicioCore.arrancar(context)
+    }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
         try {

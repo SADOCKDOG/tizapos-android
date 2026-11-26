@@ -15,10 +15,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
+import es.laterraza.tpv.ServicioCore
 import es.laterraza.tpv.data.apagado.AlmacenSenalAndroid
 import es.laterraza.tpv.domain.apagado.Senal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +45,9 @@ class PermisoNotificacionesTest {
     /** Cada petición: el permiso pedido y si en ese momento ya estaba apuntado. */
     private val peticiones = mutableListOf<Pair<Any?, Boolean>>()
 
+    /** El código de cada petición, para contestar a su diálogo. */
+    private val codigos = mutableListOf<Int>()
+
     private val registro = object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
@@ -52,6 +57,7 @@ class PermisoNotificacionesTest {
                 options: ActivityOptionsCompat?,
             ) {
                 peticiones += input to prefs.getBoolean("notificaciones_pedidas", false)
+                codigos += requestCode
             }
         }
     }
@@ -64,6 +70,13 @@ class PermisoNotificacionesTest {
                 // Cambiar `vez` desecha la pantalla y la compone de nuevo, como al volver a abrir la caja.
                 key(vez) { PedirPermisoNotificaciones() }
             }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun contestar(concedido: Boolean) {
+        compose.runOnUiThread {
+            assertTrue(registro.activityResultRegistry.dispatchResult(codigos.single(), concedido))
         }
         compose.waitForIdle()
     }
@@ -121,6 +134,29 @@ class PermisoNotificacionesTest {
 
         assertTrue(peticiones.isEmpty())
         assertFalse(prefs.contains("notificaciones_pedidas"))
+    }
+
+    /** Android no enseña después la notificación que se puso estando bloqueada: hay que ponerla otra vez. */
+    @Test
+    fun `al conceder el permiso se arranca el servicio sin el extra de encendido`() {
+        componer()
+        assertNull(shadowOf(app).nextStartedService)
+
+        contestar(concedido = true)
+
+        val lanzado = checkNotNull(shadowOf(app).nextStartedService) { "No se ha arrancado el servicio" }
+        assertEquals(ServicioCore::class.java.name, lanzado.component?.className)
+        assertFalse(lanzado.hasExtra(ServicioCore.EXTRA_AL_ENCENDER))
+        assertNull(shadowOf(app).nextStartedService)
+    }
+
+    @Test
+    fun `al negar el permiso no se arranca nada`() {
+        componer()
+
+        contestar(concedido = false)
+
+        assertNull(shadowOf(app).nextStartedService)
     }
 
     /** 28: una versión anterior a la 13 que Robolectric ya tiene descargada. */
