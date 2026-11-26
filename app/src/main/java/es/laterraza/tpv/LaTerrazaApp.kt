@@ -1,9 +1,15 @@
 package es.laterraza.tpv
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.util.Log
+import androidx.core.content.ContextCompat
 import dagger.hilt.android.HiltAndroidApp
 import es.laterraza.tpv.application.Rol
+import es.laterraza.tpv.application.apagado.VigiaApagado
 import es.laterraza.tpv.application.arrancaElCore
 import es.laterraza.tpv.application.impresion.ColaImpresion
 import es.laterraza.tpv.application.guardarRolSiFalta
@@ -65,6 +71,10 @@ class LaTerrazaApp : Application() {
     @Inject
     lateinit var cobrosTarjeta: Provider<CobrosTarjeta>
 
+    /** Con `Provider`, como la cola: escribe en el Registro, así que no se construye antes de que los datos estén listos. */
+    @Inject
+    lateinit var vigia: Provider<VigiaApagado>
+
     /** Vive lo que vive el proceso: la Application no se destruye antes. */
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -108,7 +118,7 @@ class LaTerrazaApp : Application() {
         if (arrancaElCore(r)) arrancarCore()
     }
 
-    /** Datos, servidor y cola de impresión: solo cuando el rol es CORE. */
+    /** Datos, servidor, cola de impresión y vigía del apagado: solo cuando el rol es CORE. */
     private fun arrancarCore() {
         if (!coreArrancado.compareAndSet(false, true)) return
         alcance.launch {
@@ -172,6 +182,59 @@ class LaTerrazaApp : Application() {
                 delay(ESPERA_AVERIA_MS)
             }
         }
+        arrancarVigiaApagado()
+    }
+
+    /**
+     * La señal de vida de la caja y el apunte de «Caja apagada». Va en su propia corrutina: no retrasa a nada de lo
+     * anterior y ningún fallo suyo para la caja.
+     */
+    private fun arrancarVigiaApagado() {
+        alcance.launch {
+            try {
+                datos.await()
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                return@launch // Ya está en el registro.
+            }
+            escucharApagado()
+            while (isActive) {
+                try {
+                    vigia.get().vigilar(::registrarFalloVigia)
+                } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
+                    Log.e("VigiaApagado", "La vigilancia del apagado se ha parado; se vuelve a arrancar", e)
+                }
+                delay(ESPERA_AVERIA_MS)
+            }
+        }
+    }
+
+    /**
+     * Cuando Android avisa de que la tablet se apaga, se guarda una última señal. El receptor dura lo que el proceso.
+     * Se registra con los datos ya listos: pedir el vigía desde el hilo principal no toca el Keystore.
+     */
+    private fun escucharApagado() {
+        val receptor = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                try {
+                    vigia.get().senalar(::registrarFalloVigia)
+                } catch (e: Throwable) {
+                    Log.e("VigiaApagado", "No se ha podido guardar la señal al apagarse la tablet", e)
+                }
+            }
+        }
+        try {
+            ContextCompat.registerReceiver(
+                this, receptor, IntentFilter(Intent.ACTION_SHUTDOWN), ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        } catch (e: Throwable) {
+            Log.e("VigiaApagado", "No se ha podido escuchar el aviso de apagado; se sigue sin él", e)
+        }
+    }
+
+    private fun registrarFalloVigia(e: Exception) {
+        Log.e("VigiaApagado", "Fallo al vigilar el apagado; se reintenta", e)
     }
 
     private fun dirBases(): File = checkNotNull(getDatabasePath(PosDatabase.NOMBRE_BASE).parentFile)

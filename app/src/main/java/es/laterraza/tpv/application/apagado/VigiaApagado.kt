@@ -8,6 +8,7 @@ import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.domain.apagado.Apagon
+import es.laterraza.tpv.domain.apagado.EstadoBateria
 import es.laterraza.tpv.domain.apagado.Senal
 import es.laterraza.tpv.domain.apagado.apagonDesde
 import es.laterraza.tpv.domain.cuenta.Actor
@@ -16,6 +17,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 
 /** La última señal de vida de la caja, guardada fuera de la base. */
 interface AlmacenSenal {
@@ -30,6 +32,12 @@ interface DatosDeArranque {
 
     /** Hora (milisegundos) a la que se encendió la tablet, según su reloj de ahora. */
     fun encendida(): Long
+}
+
+/** La batería de la tablet. */
+interface Bateria {
+    /** El estado de ahora y sus cambios; `null` cuando Android no da el dato. */
+    fun observar(): Flow<EstadoBateria?>
 }
 
 /** Quien firma en el Registro lo que apunta la caja sola. */
