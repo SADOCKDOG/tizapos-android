@@ -186,4 +186,9 @@ fun casosGestion(
     consultarCopias = e.consultarCopias,
     fijarContrasenaCopias = e.fijarContrasenaCopias,
     exportarCopia = e.exportarCopia,
+    puedeImportar = e.puedeImportar,
+    leerCopia = e.leerCopia,
+    importarCopia = e.importarCopia,
+    descartarCopia = e.descartarCopia,
+    tomarResultadoImportar = e.tomarResultadoImportar,
 )

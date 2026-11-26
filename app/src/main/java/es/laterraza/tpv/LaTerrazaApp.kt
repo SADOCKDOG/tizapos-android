@@ -10,6 +10,9 @@ import es.laterraza.tpv.application.guardarRolSiFalta
 import es.laterraza.tpv.application.lan.EstadoServidor
 import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
 import es.laterraza.tpv.application.rolInicial
+import es.laterraza.tpv.data.copias.AlmacenCopiasAndroid
+import es.laterraza.tpv.data.copias.CambioDeBase
+import es.laterraza.tpv.data.copias.ResultadoCambio
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.lan.AnuncioNsd
 import es.laterraza.tpv.data.lan.CasosLan
@@ -19,6 +22,7 @@ import es.laterraza.tpv.data.lan.moduloLan
 import es.laterraza.tpv.data.seed.Inicializador
 import es.laterraza.tpv.data.sistema.AlmacenRol
 import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Provider
@@ -109,6 +113,13 @@ class LaTerrazaApp : Application() {
         if (!coreArrancado.compareAndSet(false, true)) return
         alcance.launch {
             try {
+                // Antes que nada abra la base: si hay una copia importada lista, se pone en su sitio.
+                aplicarImportacionPendiente()
+                // Si la base sigue apartada y no se pudo devolver, abrirla crearía una vacía encima: no se arranca.
+                check(!CambioDeBase.baseApartada(dirBases())) {
+                    "La base está apartada por una importación que no se pudo deshacer (${CambioDeBase.ANTERIOR}); " +
+                        "no se abre para no crear una vacía."
+                }
                 inicializador.get().asegurarDatos()
                 datos.complete(Unit)
             } catch (e: Throwable) {
@@ -160,6 +171,26 @@ class LaTerrazaApp : Application() {
                 }
                 delay(ESPERA_AVERIA_MS)
             }
+        }
+    }
+
+    private fun dirBases(): File = checkNotNull(getDatabasePath(PosDatabase.NOMBRE_BASE).parentFile)
+
+    /**
+     * El cambio de base que deja preparado la importación de una copia (fase 7). Va en el hilo de fondo y antes de
+     * pedir nada al grafo que abra la base. Si falla, la base de antes sigue en su sitio; el resultado se apunta
+     * para que Gestión lo diga una vez. Un error aquí no impide arrancar con la base que haya.
+     */
+    private fun aplicarImportacionPendiente() {
+        try {
+            val resultado = CambioDeBase.alArrancar(dirBases(), File(cacheDir, CambioDeBase.DIRECTORIO))
+            if (resultado == ResultadoCambio.NADA) return
+            Log.i("Copias", "Cambio de base al arrancar: $resultado")
+            getSharedPreferences(AlmacenCopiasAndroid.PREFERENCIAS, MODE_PRIVATE).edit()
+                .putString(AlmacenCopiasAndroid.RESULTADO_IMPORTAR, resultado.name)
+                .commit()
+        } catch (e: Exception) {
+            Log.e("Copias", "No se pudo revisar si había una copia importada pendiente", e)
         }
     }
 }

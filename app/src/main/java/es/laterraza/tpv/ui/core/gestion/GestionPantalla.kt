@@ -135,7 +135,7 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
     }
 }
 
-private tailrec fun Context.actividad(): Activity? = when (this) {
+internal tailrec fun Context.actividad(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.actividad()
     else -> null

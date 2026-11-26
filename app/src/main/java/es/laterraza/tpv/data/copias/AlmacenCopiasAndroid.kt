@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.copias
 import android.content.SharedPreferences
 import android.util.Base64
 import es.laterraza.tpv.application.copias.AlmacenCopias
+import es.laterraza.tpv.application.copias.ResultadoImportar
 import es.laterraza.tpv.application.copias.UltimaCopia
 import es.laterraza.tpv.data.gestion.Cifrador
 import java.security.GeneralSecurityException
@@ -57,8 +58,26 @@ class AlmacenCopiasAndroid(
         check(ok) { "No se pudo apuntar la última copia" }
     }
 
+    override suspend fun borrarUltima(): Unit = withContext(io) {
+        val ok = prefs.edit().remove(ULTIMA_TS).remove(ULTIMA_FICHERO).commit()
+        check(ok) { "No se pudo vaciar la última copia" }
+    }
+
+    override suspend fun tomarResultadoImportar(): ResultadoImportar? = withContext(io) {
+        val guardado = prefs.getString(RESULTADO_IMPORTAR, null) ?: return@withContext null
+        val ok = prefs.edit().remove(RESULTADO_IMPORTAR).commit()
+        check(ok) { "No se pudo olvidar el resultado de la importación" }
+        ResultadoImportar.entries.firstOrNull { it.name == guardado }
+    }
+
     companion object {
         const val PREFERENCIAS = "copias"
+
+        /**
+         * Lo que pasó con el último cambio de base al arrancar (`APLICADO` o `FALLIDO`, el nombre de
+         * [ResultadoCambio]); lo apunta el arranque para que la pantalla lo diga una vez y lo borre.
+         */
+        const val RESULTADO_IMPORTAR = "resultado_importar"
         private const val CONTRASENA = "contrasena"
         private const val ULTIMA_TS = "ultima_ts"
         private const val ULTIMA_FICHERO = "ultima_fichero"

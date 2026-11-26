@@ -21,7 +21,7 @@ reordenaron en consecuencia.
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
-| **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | **En curso**: la entrega 1, exportar la copia, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-7)) |
+| **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | **En curso**: la entrega 1, exportar la copia, instalada en la tablet real el 2026-11-25; la entrega 2, importarla, en curso ([estado](#estado-de-la-fase-7)) |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | **En curso**: la entrega 1, cadena de ensayo, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-8)); el envío o la firma, bloqueados por el asesor |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
@@ -343,8 +343,11 @@ fuera del bar y ver las ventas desde casa.
       sin frenar un cobro, y solo cuenta como hecha si el fichero escrito se relee y coincide. Tras el Z, si la
       última copia tiene más de 7 días naturales de Madrid o no hay ninguna, sale el aviso. La contraseña y la
       «Última copia» viven fuera de la base, así que no viajan en la copia.
-- [ ] **Entrega 2, importar la copia** (pendiente; solo en una caja sin ventas; acepta copias de la misma
-      versión de esquema o anteriores).
+- [ ] **Entrega 2, importar la copia** (en curso; sin cambio de esquema, sigue en `version = 17`; solo en una caja
+      sin ventas; acepta copias de la misma versión de esquema o anteriores).
+      Plan: [2026-11-25-fase7-copias-2-importar](superpowers/plans/2026-11-25-fase7-copias-2-importar.md).
+      Especificación: [2026-11-25-fase7-copias-2-importar-design](superpowers/specs/2026-11-25-fase7-copias-2-importar-design.md).
+      Código hecho; faltan la revisión, la fusión y la release en la tablet.
 - [ ] **Entrega 3, avisos locales de apagado** (pendiente).
 - [ ] **Entrega 4, pruebas automáticas en GitHub** (pendiente).
 

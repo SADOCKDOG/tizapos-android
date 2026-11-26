@@ -35,6 +35,11 @@ No se incluyen aquí datos del titular (NIF, nombre, dirección).
    negocio y en qué forma?
 7. **Certificado electrónico.** Si se elige VERI*FACTU, ¿qué certificado hace falta, a nombre
    de quién y quién lo gestiona?
+8. **Hueco de números tras restaurar una copia.** Si la tablet se pierde y se restaura una copia, los
+   tickets, Z y justificantes hechos después de la copia no están en la base nueva. Se retoma la numeración
+   desde los últimos números impresos, y la cadena de huellas sigue sin esos registros. ¿Cómo hay que tratar
+   ese hueco? ¿Debe constar en algún sitio además del Registro de la app, donde queda como «Tickets perdidos
+   con la tablet anterior»?
 
 ## Cómo se usará la respuesta
 

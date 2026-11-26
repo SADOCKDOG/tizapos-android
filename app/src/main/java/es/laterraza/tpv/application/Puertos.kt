@@ -305,6 +305,12 @@ object TipoEvento {
 
     /** Se exporta una copia de seguridad; lleva el nombre del fichero (`fichero`). Nunca la contraseña. */
     const val COPIA_EXPORTADA = "BACKUP_EXPORTED"
+
+    /** Se importa una copia de seguridad; lleva el nombre del fichero (`fichero`) y hasta cuándo llegan sus datos (`datosHasta`). Nunca la contraseña. */
+    const val COPIA_IMPORTADA = "BACKUP_IMPORTED"
+
+    /** Números usados con la tablet anterior y que la copia no trae; lleva los rangos (`rangos`), vacío si no hay hueco. */
+    const val NUMEROS_PERDIDOS = "NUMBERS_LOST"
 }
 
 object TipoEntidad {
@@ -383,6 +389,9 @@ object Ajuste {
 
     /** Último número de justificante de pago de fiado dado (`P-000001`…); valor ausente = ninguno. No se edita a mano. */
     const val ULTIMO_JUSTIFICANTE = "last_payment_receipt"
+
+    /** Último número de Z dado; el siguiente Z es el mayor entre este y el último Z de los turnos, más uno. Lo fija la importación de una copia. */
+    const val ULTIMO_Z = "last_z_number"
 }
 
 data class FamiliaGestion(val familia: Familia, val activa: Boolean)

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 /**
@@ -138,6 +139,13 @@ abstract class PosDatabase : RoomDatabase() {
     companion object {
         const val NOMBRE_BASE = "terraza.db"
 
+        /** Todas las migraciones, de la 1 a la versión actual; las mismas para la base y para una copia importada. */
+        val MIGRACIONES: Array<Migration> = arrayOf(
+            MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8,
+            MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14,
+            MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17,
+        )
+
         @Volatile
         private var instancia: PosDatabase? = null
 
@@ -172,7 +180,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // motivo del comentario de esta clase. La diferencia es que
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14, MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17)
+                    .addMigrations(*MIGRACIONES)
                     .build()
                     .also { instancia = it }
             }

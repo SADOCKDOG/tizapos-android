@@ -523,8 +523,21 @@ guarda el encargado con «Guardar como» en una carpeta del propietario (Drive, 
   encargado ve **«Exportar ahora»** (abre Gestión › Copias y el «Guardar como») y **«Más tarde»**; otra
   persona ve «El encargado la hace en Gestión › Copias.» y **«Entendido»**. «Más tarde» no apunta nada.
 - **Fuera de la copia:** la contraseña de las copias y «Última copia» (viven fuera de la base), el PIN del
-  encargado y el emparejamiento de las comanderas. En una tablet restaurada (entrega 2) se fijan otra vez.
-- **Importar** llega en la entrega 2, solo en una caja sin ventas.
+  encargado y el emparejamiento de las comanderas. En una tablet restaurada el encargado conserva el PIN fijado en ella, las comanderas hay que emparejarlas otra
+  vez y la contraseña pasa a ser la de la copia.
+- **Importar copia** (entrega 2; paso a paso en el
+  [runbook](runbook.md#restaurar-una-copia-en-una-tablet-nueva)): solo el encargado y solo en una caja sin
+  ventas, sin Z, sin movimientos de fiado y sin registros fiscales; si no, «Solo se puede importar en una
+  caja sin ventas.». Se elige el `.ltcopia`, se escribe la «Contraseña de la copia» y se comprueba (que sea una
+  copia, que no sea de una versión más nueva, que la contraseña la abra, que no esté dañada). El resumen enseña
+  «Datos hasta», «Último ticket», «Último Z» y «Último justificante» (o «ninguno»). Se escriben los últimos
+  números impresos, que no pueden ser menores que los de la copia. Al confirmar, la app se reinicia y el
+  cambio de base se hace al arrancar; cancelar antes descarta la copia leída.
+- **Tras importar:** el siguiente ticket, Z y justificante siguen de lo escrito; el Registro lleva «Copia
+  importada» y «Tickets perdidos con la tablet anterior» (rangos, o «Sin números perdidos»); las comanderas
+  de la copia quedan dadas de baja; la contraseña usada pasa a ser la de las copias y «Última copia» queda
+  vacía. Si el cambio falla, la caja sigue como estaba y Gestión › Copias dice «No se pudo importar la copia.
+  La caja sigue como estaba.».
 - Sin cambios de esquema (sigue en `version = 17`).
 
 ## Escáner (opcional)

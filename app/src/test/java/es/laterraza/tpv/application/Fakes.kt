@@ -11,10 +11,20 @@ import es.laterraza.tpv.application.caja.RegistrarMovimiento
 import es.laterraza.tpv.application.caja.ReimprimirCierre
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.copias.AlmacenCopias
+import es.laterraza.tpv.application.copias.ResultadoImportar
+import es.laterraza.tpv.application.copias.TomarResultadoImportar
 import es.laterraza.tpv.application.copias.AvisoCopiaTrasCierre
 import es.laterraza.tpv.application.copias.ConsultarCopias
 import es.laterraza.tpv.application.copias.DestinoCopia
+import es.laterraza.tpv.application.copias.CopiaLeida
+import es.laterraza.tpv.application.copias.DescartarCopia
+import es.laterraza.tpv.application.copias.ErrorImportar
 import es.laterraza.tpv.application.copias.ExportarCopia
+import es.laterraza.tpv.application.copias.ImportarCopia
+import es.laterraza.tpv.application.copias.LeerCopia
+import es.laterraza.tpv.application.copias.PuedeImportar
+import es.laterraza.tpv.application.copias.Restauracion
+import es.laterraza.tpv.domain.copias.Numeracion
 import es.laterraza.tpv.application.copias.FicheroCopia
 import es.laterraza.tpv.application.copias.FijarContrasenaCopias
 import es.laterraza.tpv.application.copias.FotoCifrada
@@ -1160,6 +1170,58 @@ class FakeAlmacenCopias : AlmacenCopias {
     override suspend fun apuntarUltima(copia: UltimaCopia) {
         ultimaCopia = copia
     }
+    override suspend fun borrarUltima() {
+        ultimaCopia = null
+    }
+
+    /** Lo que apuntó el arranque tras el cambio de base; se olvida al tomarlo. */
+    var resultadoImportar: ResultadoImportar? = null
+    override suspend fun tomarResultadoImportar(): ResultadoImportar? = resultadoImportar.also { resultadoImportar = null }
+}
+
+/**
+ * La restauración: [vacia] y [copiaLeida] son lo que responde, [fallo] hace fallar [leer] y [falloAlPreparar]
+ * [preparar]; [llamadas] apunta el orden de lo que se llama.
+ */
+class FakeRestauracion : Restauracion {
+    var vacia = true
+    var copiaLeida = CopiaLeida("copia-1", "mi-copia.ltcopia", 1_000L, Numeracion(100, 10, 3))
+    var fallo: ErrorImportar? = null
+    var falloAlPreparar: Exception? = null
+    val llamadas = mutableListOf<String>()
+    val leidas = mutableListOf<Pair<String, String>>()
+    val preparadas = mutableListOf<Triple<CopiaLeida, Numeracion, List<EventoAuditoria>>>()
+    val descartadas = mutableListOf<CopiaLeida>()
+    var reinicios = 0
+    /** Si hay una, la consulta de caja vacía espera a que se complete. */
+    var puertaCajaVacia: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Si hay una, la lectura de la copia espera a que se complete (la copia se lee despacio). */
+    var puertaLeer: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun cajaVacia(): Boolean {
+        puertaCajaVacia?.await()
+        return vacia
+    }
+    override suspend fun leer(origen: String, contrasena: String): CopiaLeida {
+        llamadas += "leer"
+        leidas += origen to contrasena
+        puertaLeer?.await()
+        fallo?.let { throw it }
+        return copiaLeida
+    }
+    override suspend fun preparar(copia: CopiaLeida, escrita: Numeracion, eventos: List<EventoAuditoria>) {
+        llamadas += "preparar"
+        preparadas += Triple(copia, escrita, eventos)
+        falloAlPreparar?.let { throw it }
+    }
+    override suspend fun descartar(copia: CopiaLeida) {
+        llamadas += "descartar"
+        descartadas += copia
+    }
+    override fun reiniciar() {
+        llamadas += "reiniciar"
+        reinicios++
+    }
 }
 
 /** El temporal de una copia: [cerrado] dice si se borró. */
@@ -1267,6 +1329,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val almacenCopias = FakeAlmacenCopias()
     val fotoCifrada = FakeFotoCifrada()
     val destinoCopia = FakeDestinoCopia()
+    val restauracion = FakeRestauracion()
 
     /** La carta con el coste de los formatos con escandallo ya calculado, como la inyecta Hilt. */
     val catalogoConCostes = CatalogoConCostes(catalogo, escandallos, stock)
@@ -1333,6 +1396,11 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val fijarContrasenaCopias = FijarContrasenaCopias(almacenCopias, sesion)
     val exportarCopia = ExportarCopia(almacenCopias, fotoCifrada, destinoCopia, tx, sesion, auditoria, reloj, ids)
     val avisoCopiaTrasCierre = AvisoCopiaTrasCierre(almacenCopias, reloj, quien)
+    val puedeImportar = PuedeImportar(restauracion, sesion)
+    val leerCopia = LeerCopia(restauracion, sesion)
+    val importarCopia = ImportarCopia(restauracion, almacenCopias, sesion, reloj, ids)
+    val descartarCopia = DescartarCopia(restauracion)
+    val tomarResultadoImportar = TomarResultadoImportar(almacenCopias, sesion)
     val impresion = FakePrinterPort()
     val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
     val altaCliente = AltaCliente(tx, clientes, sesion, auditoria, reloj, ids)

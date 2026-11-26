@@ -139,6 +139,8 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.ESCANDALLO_CAMBIADO -> "Escandallo cambiado"
     TipoEvento.CADENA_FISCAL_COMPROBADA -> "Cadena fiscal comprobada"
     TipoEvento.COPIA_EXPORTADA -> "Copia exportada"
+    TipoEvento.COPIA_IMPORTADA -> "Copia importada"
+    TipoEvento.NUMEROS_PERDIDOS -> "Tickets perdidos con la tablet anterior"
     else -> tipo
 }
 
@@ -417,6 +419,13 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 despues = resultadoDeDatos(d)?.let { textosResultado(it).joinToString(" · ") }
             // El fichero que quedó en la carpeta elegida (el nombre real, no el propuesto).
             TipoEvento.COPIA_EXPORTADA -> despues = d["fichero"]
+            // La copia que se importó y hasta cuándo llegaban sus datos (vacío = la copia no tenía eventos).
+            TipoEvento.COPIA_IMPORTADA -> despues = listOfNotNull(
+                d["fichero"]?.ifEmpty { null },
+                d["datosHasta"]?.toLongOrNull()?.let { "Datos hasta ${hora(it)}" },
+            ).joinToString(" · ").ifEmpty { null }
+            // Los rangos que se usaron después de la copia y antes de lo escrito.
+            TipoEvento.NUMEROS_PERDIDOS -> despues = d["rangos"]?.ifEmpty { null } ?: "Sin números perdidos"
         }
         return LineaRegistro(hora(ev.ts), quien, queEs(ev.tipo), sobre, antes, despues)
     }

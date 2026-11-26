@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.copias
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import es.laterraza.tpv.application.copias.ResultadoImportar
 import es.laterraza.tpv.application.copias.UltimaCopia
 import es.laterraza.tpv.data.gestion.Cifrador
 import kotlinx.coroutines.runBlocking
@@ -65,6 +66,40 @@ class AlmacenCopiasAndroidTest {
         val copia = UltimaCopia(1_764_000_000_000L, "laterraza-copia-2025-11-24-1600.ltcopia")
         AlmacenCopiasAndroid(prefs, falso).apuntarUltima(copia)
         assertEquals(copia, AlmacenCopiasAndroid(prefs, falso).ultima())
+    }
+
+    @Test
+    fun `borrar la última copia la deja vacía y no toca la contraseña`() = runBlocking<Unit> {
+        val almacen = AlmacenCopiasAndroid(prefs, falso)
+        almacen.guardarContrasena("año pañuelo")
+        almacen.apuntarUltima(UltimaCopia(1_764_000_000_000L, "laterraza-copia-2025-11-24-1600.ltcopia"))
+
+        almacen.borrarUltima()
+
+        assertNull(almacen.ultima())
+        assertNull(AlmacenCopiasAndroid(prefs, falso).ultima())
+        assertEquals("año pañuelo", almacen.contrasena())
+    }
+
+    @Test
+    fun `el resultado del arranque se lee una sola vez y no toca lo demás`() = runBlocking<Unit> {
+        val almacen = AlmacenCopiasAndroid(prefs, falso)
+        almacen.guardarContrasena("año pañuelo")
+        assertNull(almacen.tomarResultadoImportar())
+
+        prefs.edit().putString(AlmacenCopiasAndroid.RESULTADO_IMPORTAR, ResultadoCambio.FALLIDO.name).commit()
+        assertEquals(ResultadoImportar.FALLIDO, almacen.tomarResultadoImportar())
+        assertNull(almacen.tomarResultadoImportar())
+        assertFalse(prefs.contains(AlmacenCopiasAndroid.RESULTADO_IMPORTAR))
+
+        prefs.edit().putString(AlmacenCopiasAndroid.RESULTADO_IMPORTAR, ResultadoCambio.APLICADO.name).commit()
+        assertEquals(ResultadoImportar.APLICADO, almacen.tomarResultadoImportar())
+
+        // Lo que no se entiende se olvida sin lanzar.
+        prefs.edit().putString(AlmacenCopiasAndroid.RESULTADO_IMPORTAR, "RARO").commit()
+        assertNull(almacen.tomarResultadoImportar())
+        assertFalse(prefs.contains(AlmacenCopiasAndroid.RESULTADO_IMPORTAR))
+        assertEquals("año pañuelo", almacen.contrasena())
     }
 
     @Test
