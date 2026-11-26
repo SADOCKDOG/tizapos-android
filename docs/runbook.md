@@ -46,8 +46,9 @@ ha ensayado antes.
    Si tiene PIN o patrón de bloqueo, **desbloquearla**: hasta entonces la caja no se
    pone en marcha.
 2. La caja **se pone en marcha sola** y atiende a los móviles sin abrir la app. Lo que
-   quedara pendiente de imprimir puede salir en ese momento. Sale la notificación
-   **«Toca para abrir la caja»**, sin sonido.
+   quedara pendiente de imprimir puede salir en ese momento: eso **se pidió antes del
+   apagado**. **Avisar a cocina y a barra**; lo que ya se haya hecho en papel **no se
+   repite**. Sale la notificación **«Toca para abrir la caja»**, sin sonido.
 3. Tocar la notificación (o el icono de la app) e identificarse, como siempre. Las
    cuentas abiertas siguen ahí: están guardadas en su base de datos.
 4. Comprobar que las comanderas vuelven a conectar; cada móvil pide el PIN otra vez.
@@ -391,7 +392,7 @@ pide el PIN otra vez**. No hace falta emparejar de nuevo. Tras reiniciar la tabl
 ### La caja real y la de pruebas a la vez
 
 Si están abiertas las dos en la misma tablet, la segunda muestra «Las comanderas no
-pueden conectarse» porque el puerto 8443 ya está ocupado. Cerrar una de las dos. La real puede
+pueden conectarse» porque el puerto 8443 ya está ocupado. Cerrar la de pruebas. La real puede
 estar en marcha sin verse, porque arranca sola al encender la tablet; la de pruebas no.
 
 ### La cuenta ha cambiado desde otro sitio
