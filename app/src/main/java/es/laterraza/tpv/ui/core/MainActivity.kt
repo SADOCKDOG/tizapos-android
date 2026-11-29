@@ -256,6 +256,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Core(casos: CasosCore) {
         LaunchedEffect(Unit) { ServicioCore.arrancar(applicationContext) }
+        PedirPermisoNotificaciones()
         val navegacion = remember { vistaModelo { Navegacion() } }
         val sala = remember {
             vistaModelo {
@@ -335,6 +336,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        // Una sola vez: la Sala escucha este flujo solo mientras se ve.
+        val bateria = remember { casos.bateria.observar() }
         val zona = RelojDelSistema.ZONA_BAR
 
         // Sin nadie identificado (al arrancar, al cambiar de persona o tras el tiempo sin uso), «¿Quién eres?».
@@ -373,6 +376,7 @@ class MainActivity : ComponentActivity() {
             when (val d = destino) {
                 Destino.Sala -> SalaPantalla(
                     sala, caja, impresion, avisosStock, casos.infoServidor.estado, casos.reloj,
+                    bateria = bateria,
                     operador = operador,
                     permisos = permisos,
                     alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) },

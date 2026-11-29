@@ -311,6 +311,9 @@ object TipoEvento {
 
     /** Números usados con la tablet anterior y que la copia no trae; lleva los rangos (`rangos`), vacío si no hay hueco. */
     const val NUMEROS_PERDIDOS = "NUMBERS_LOST"
+
+    /** La tablet ha estado apagada; lleva la última señal antes del apagado (`ultimaSenal`) y la hora de encendido (`encendida`). */
+    const val CAJA_APAGADA = "POWER_GAP"
 }
 
 object TipoEntidad {
@@ -339,6 +342,7 @@ object TipoEntidad {
     const val FORMATO = "product_format"
     const val CADENA_FISCAL = "fiscal_chain"
     const val COPIA = "backup"
+    const val TABLET = "tablet"
 }
 
 interface CalendarioRepository {

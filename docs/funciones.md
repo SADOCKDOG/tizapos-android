@@ -475,7 +475,7 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
 - **Ventas por camarero**: tickets e importe por quien abrió la cuenta, por día o por rango.
 - **Clientes**: los clientes «a cuenta», con su saldo y sus movimientos; alta, baja
   lógica, recuperar, renombrar, anonimizar y saldar el saldo (ver
-  [Cobrar «a cuenta»](#cobrar--a-cuenta-fiado)).
+  [Cobrar «a cuenta»](#cobrar-a-cuenta-fiado)).
 - **Stock**: productos de stock con sus existencias, entradas y correcciones (ver
   [Inventario](#inventario)).
 - Las pestañas de Gestión se desplazan hacia los lados cuando no caben en la pantalla.
@@ -539,6 +539,37 @@ guarda el encargado con «Guardar como» en una carpeta del propietario (Drive, 
   vacía. Si el cambio falla, la caja sigue como estaba y Gestión › Copias dice «No se pudo importar la copia.
   La caja sigue como estaba.».
 - Sin cambios de esquema (sigue en `version = 17`).
+
+## Batería, apagado y arranque de la caja
+
+Fase 7, entrega 3 (en curso: pendientes las pruebas en dispositivo y la instalación). Especificación:
+[avisos y arranque](superpowers/specs/2026-11-26-fase7-avisos-apagado-design.md). Paso a paso en el
+[runbook](runbook.md#el-core-está-apagado-o-colgado). Todo es local: **no hay avisos fuera del bar**.
+
+- **Banda de batería:** en la **Sala**, encima de las demás bandas, con la caja abierta (hay turno) y la
+  tablet sin enchufar a ninguna fuente:
+  - batería del 30 % o más: «Caja desenchufada · batería N %»;
+  - menos del 30 %: «Batería baja: N %. Enchufa la caja ya».
+- La banda no se toca ni abre nada. Cambia sola con el cargador y el porcentaje, y desaparece al enchufar o
+  al cerrar la caja. Enchufada pero cargando mal cuenta como enchufada. Si Android no da el dato, no sale.
+- **«Caja apagada»:** la app de la caja guarda fuera de la base una señal (hora y número de arranque) cada
+  minuto y cuando Android avisa de que la tablet se apaga. Al volver a ponerse en marcha, apunta en el
+  Registro, a nombre de **«Caja»**, si la tablet **se ha reiniciado** y pasaron **5 minutos o más** entre la
+  última señal y el encendido (o si la hora no cuadra):
+  - «Caja apagada. Última señal HH:mm · encendida HH:mm»;
+  - si son días distintos (hora de Madrid): «Caja apagada. Última señal dd/MM HH:mm · encendida dd/MM HH:mm»;
+  - si el encendido es anterior a la última señal: «Caja apagada (la hora de la tablet no cuadra)».
+- El apunte se escribe **un minuto después** de ponerse en marcha, una sola vez, con la caja abierta o
+  cerrada. Si la tablet se vuelve a apagar antes, sale en un arranque posterior, desde la misma señal. Sin
+  reinicio (app cerrada, actualizada o parada por Android) no se apunta nada; la primera vez, tampoco.
+- **Límites:** la última señal es aproximada y **no es la hora del apagado**. Suele quedar a un minuto, pero
+  con la pantalla apagada y la tablet desenchufada Android puede retrasarla incluso horas, y no se guarda
+  mientras la app está parada. «Encendida» es la hora de encendido de la tablet, no la de apertura de la app.
+- **Arranque al encender:** solo la app real y solo con el rol **Caja (Core)** se pone en marcha sola
+  (datos, comanderas e impresión) y avisa con «Toca para abrir la caja»; al abrirla hay que identificarse.
+  Permiso de notificaciones y casos en que no arranca, en el
+  [runbook](runbook.md#el-core-está-apagado-o-colgado).
+- Nada de esto bloquea ni retrasa un cobro. Sin cambios de esquema (sigue en `version = 17`).
 
 ## Escáner (opcional)
 

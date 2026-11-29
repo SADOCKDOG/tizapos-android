@@ -21,7 +21,7 @@ reordenaron en consecuencia.
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
-| **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | **En curso**: las entregas 1 (exportar) y 2 (importar) instaladas en la tablet real; faltan la 3 y la 4 ([estado](#estado-de-la-fase-7)) |
+| **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | **En curso**: las entregas 1 (exportar) y 2 (importar) instaladas en la tablet real; la 3 (avisos de apagado) en curso, sin instalar; falta la 4 ([estado](#estado-de-la-fase-7)) |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | **En curso**: la entrega 1, cadena de ensayo, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-8)); el envío o la firma, bloqueados por el asesor |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
@@ -325,8 +325,8 @@ en una carpeta suya. Se hace en **cuatro entregas**, en este orden:
 1. **Exportar la copia y el aviso**: copia cifrada con una contraseña propia, guardada con «Guardar como», y
    un aviso tras el Z si hace más de 7 días que no hay copia.
 2. **Importar la copia**, solo en una caja sin ventas.
-3. **Avisos locales de apagado**: caja desenchufada o con poca batería, y «Caja apagada de … a …» en el
-   Registro.
+3. **Avisos locales de apagado**: caja desenchufada o con poca batería, «Caja apagada» en el Registro y
+   caja en marcha al encender la tablet.
 4. **Pruebas automáticas en GitHub**: solo el código; ningún dato del bar.
 
 **Aparcado** (ya no es parte de la fase): el servidor en la nube, la sincronización de la `outbox`, las alertas
@@ -351,7 +351,13 @@ fuera del bar y ver las ventas desde casa.
       Probada en el emulador del ordenador con una copia de la app de pruebas: importación con hueco de números,
       reinicio solo, apuntes en el Registro y cadena fiscal bien. Sin probar en dispositivo: contraseña mala, número
       del siguiente ticket y copia de una versión anterior.
-- [ ] **Entrega 3, avisos locales de apagado** (pendiente).
+- [ ] **Entrega 3, avisos locales de apagado** (en curso: pendientes las pruebas en dispositivo y la
+      instalación; sin cambio de esquema, sigue en `version = 17`).
+      Plan: [2026-11-26-fase7-avisos-apagado](superpowers/plans/2026-11-26-fase7-avisos-apagado.md).
+      Especificación: [2026-11-26-fase7-avisos-apagado-design](superpowers/specs/2026-11-26-fase7-avisos-apagado-design.md).
+      En la Sala, una banda con la caja abierta y la tablet desenchufada; en el Registro, «Caja apagada» con la
+      última señal y la hora de encendido; y la app real, con el rol Caja, se pone en marcha al encender la
+      tablet y lo dice con una notificación (la caja pide el permiso de notificaciones una vez).
 - [ ] **Entrega 4, pruebas automáticas en GitHub** (pendiente).
 
 **Qué hay instalado.** La tablet real lleva la entrega 1 desde el 2026-11-25. Ese día el titular fijó allí la
@@ -437,7 +443,7 @@ demás:
 | Dos camareros modifican la misma mesa | Platos duplicados o perdidos | UUID por línea generado en la comandera y versión por cuenta |
 | La impresora de cocina no responde | La cocina no recibe comandas | Cola con reintentos, aviso en barra y reimpresión en la de barra |
 | Una impresora no está en red el día de instalación | Fase 2 bloqueada | Diagnóstico previo e **IP fija** antes del día de instalar |
-| El Core se apaga o se queda sin batería | Se para todo el servicio | Siempre enchufado, servicio en primer plano, exento de optimización de batería; avisos locales de apagado en la fase 7, entrega 3 |
+| El Core se apaga o se queda sin batería | Se para todo el servicio | Siempre enchufado y servicio en primer plano; banda de batería, apunte «Caja apagada» y arranque al encender (fase 7, entrega 3, en curso) |
 | Se rompe, se pierde o se borra la tablet de la caja | Se pierde todo lo guardado en ella | Copia de seguridad cifrada que el propietario guarda fuera de la tablet, y aviso tras el Z a los 7 días ([fase 7](#estado-de-la-fase-7)) |
 | `fallbackToDestructiveMigration()` en producción | **Borrado de datos** | Eliminado en la fase 0; migraciones explícitas |
 
@@ -470,14 +476,14 @@ AVISO     Hace más de 7 días que no hay copia de seguridad (tras el Z)
 AVISO     Descuadre de caja superior a 5 € en un turno
 AVISO     Impresora inaccesible durante más de 15 minutos
 AVISO     Intento de cobro con tarjeta sin resolver durante más de 10 minutos
-AVISO     Caja desenchufada o con poca batería (fase 7, entrega 3)
+AVISO     Caja desenchufada o con poca batería, con la caja abierta (fase 7, entrega 3)
 ```
 
 **Caja apagada.** El caso más grave y más frecuente en un TPV de un solo local es
 **la tablet apagada y nadie lo sabe hasta que un cliente pide pagar.** Sin nube, no
 hay latido que alerte fuera del bar: la entrega 3 de la fase 7 avisa en la propia
-tablet y deja en el Registro «Caja apagada de … a …». La alerta fuera del bar queda
-aparcada.
+tablet antes de que se agote la batería y deja en el Registro «Caja apagada», con la
+última señal y la hora de encendido. La alerta fuera del bar queda aparcada.
 
 Ver [Diseño técnico](diseno/2026-10-09-terraza-tpv-design.md) §12, §15 y §16, que
 describe la monitorización con nube que ya no se hará.

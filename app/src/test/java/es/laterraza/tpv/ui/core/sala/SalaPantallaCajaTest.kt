@@ -96,6 +96,7 @@ class SalaPantallaCajaTest {
         compose.setContent {
             SalaPantalla(
                 sala, caja, impresion, avisosStockVacios(), MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
+                bateria = flowOf(null),
                 operador = op, permisos = permisosDe(op),
                 alAbrirCuenta = {}, alTickets = {}, alGestion = {}, alDatosFiscales = {},
                 alExportarCopia = {},
