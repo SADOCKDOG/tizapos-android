@@ -212,7 +212,8 @@ python -I tools/inventario/test_generar_generos.py -v                          #
 
 Es lo mismo que pasa GitHub en cada PR ([Pruebas en GitHub](#pruebas-en-github)).
 
-El escáner de texto (`python tools/scan_texto.py app docs`) se pasa a mano: existe
+El escáner de texto (`python tools/scan_texto.py app` y `python tools/scan_texto.py docs`;
+lee una sola carpeta por vez) se pasa a mano: existe
 porque el texto en castellano de este repositorio se ha escrito en muchos sitios y
 se han colado caracteres de otros alfabetos varias veces. Avisa también de
 caracteres que se usan a propósito (`›`, `▾`, `⋮`), así que hay que mirar sus avisos

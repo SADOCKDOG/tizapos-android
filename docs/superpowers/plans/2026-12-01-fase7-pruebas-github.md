@@ -123,8 +123,9 @@ Run: `python -I tools/check_enlaces.py` → `0 roto(s)`.
   Si algo falla solo en GitHub: depurar en la rama (sin amend ni force push) y repetir.
 
 - [ ] **Step 3: El rojo funciona** (con confirmación): rama de usar y tirar desde `feat/pruebas-github` con una
-  aserción rota a propósito en una prueba de dominio; lanzar «Pruebas» a mano sobre esa rama; debe acabar en rojo
-  con el adjunto `informes-pruebas`. Después borrar la rama en GitHub y en local.
+  aserción rota a propósito en una prueba de dominio y una **PR borrador** de esa rama a `main` (el lanzamiento a
+  mano solo existe cuando el flujo ya está en `main`); debe acabar en rojo con el adjunto `informes-pruebas`.
+  Después cerrar la PR sin fusionar y borrar la rama en GitHub y en local.
 
 - [ ] **Step 4: Solo documentación**: la PR de planificación posterior (solo `docs/`) debe lanzar únicamente
   «Comprobaciones». Se mira al abrirla.
