@@ -50,6 +50,6 @@ class AvisoEsperaTest {
     fun `con dos envíos cuenta el que lleva más rato`() {
         val (c, p) = enviada(20)
         val otra = c.anadirLinea(Ejemplos.linea(SECRETO)).enviar(p, Ejemplos.PUESTOS, T0 + 10 * min, ACTOR, ids).cuenta
-        assertEquals(30L, otra.avisoEspera(p, T0 + 30 * min)!!.minutos)
+        assertEquals(31L, otra.avisoEspera(p, T0 + 30 * min)!!.minutos) // ROTA A PROPÓSITO: prueba del rojo en GitHub
     }
 }
