@@ -205,14 +205,49 @@ equivocado.
 ## Comprobaciones antes de subir cambios
 
 ```bash
-./gradlew :app:testDebugUnitTest    # todo en verde
-./gradlew :app:assembleDebug        # compila
-python tools/scan_texto.py .        # sin texto corrupto
+./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug   # todo en verde
+python -I tools/check_enlaces.py                                               # 0 enlaces rotos
+python -I tools/inventario/test_generar_generos.py -v                          # OK
 ```
 
-El escáner de texto existe porque el texto en castellano de este repositorio se
-ha escrito en muchos sitios y se han colado caracteres de otros alfabetos
-varias veces. Es una comprobación barata que evita un commit raro.
+Es lo mismo que pasa GitHub en cada PR ([Pruebas en GitHub](#pruebas-en-github)).
+
+El escáner de texto (`python tools/scan_texto.py app docs`) se pasa a mano: existe
+porque el texto en castellano de este repositorio se ha escrito en muchos sitios y
+se han colado caracteres de otros alfabetos varias veces. Avisa también de
+caracteres que se usan a propósito (`›`, `▾`, `⋮`), así que hay que mirar sus avisos
+en los ficheros tocados, no esperar cero.
+
+## Pruebas en GitHub
+
+Cada PR a `main` lanza dos flujos, que salen en la propia PR en verde o en rojo:
+
+| Flujo | Qué hace | Cuándo | Tarda |
+|---|---|---|---|
+| **Comprobaciones / Python** | Enlaces de la documentación y pruebas del generador de géneros | En toda PR | Un par de minutos |
+| **Pruebas / Gradle** | Pruebas de debug y de release, y el APK de pruebas | Si la PR toca algo fuera de `docs/` y de los `.md` | Unos 15-20 minutos |
+
+Los dos se pueden lanzar a mano desde la pestaña **Actions** de GitHub (**Run workflow**).
+Si llega un cambio nuevo a la misma PR, la ejecución anterior se cancela.
+
+- **Solo comprueba.** No firma, no fabrica la release y no instala nada: la release
+  firmada se sigue haciendo en el PC ([Firmar release](#firmar-release)). No usa ningún
+  secreto ni `keystore.properties` ni `local.properties`, y solo ve lo que está en git:
+  nada de `PRIVATE/` ni datos del bar.
+- **Avisa, pero no bloquea.** Con el repositorio privado en el plan gratuito, GitHub no
+  deja exigir el verde para fusionar. **No fusionar una PR en rojo.**
+- **Si sale en rojo:** abrir la ejecución desde la PR y ver el paso que falla. Si son las
+  pruebas, descargar el adjunto **informes-pruebas** (se guarda 7 días) y reproducirlo en
+  el PC con el mismo comando de arriba. Arreglarlo en la rama con un commit nuevo (sin
+  amend ni force push); la PR se vuelve a comprobar sola.
+- **Minutos.** El plan gratuito trae unos 2.000 al mes para repositorios privados. Una PR
+  de código gasta unos 15-20; una de documentación, un par.
+- **Caché.** Gradle y los binarios de Android de Robolectric se guardan entre ejecuciones.
+  GitHub solo comparte entre PR la caché guardada desde `main`: lanzar **Pruebas** a mano
+  sobre `main` de vez en cuando la deja lista para las siguientes PR. Robolectric descarga
+  esos binarios en los servidores de GitHub, no en el PC.
+
+Los flujos están en `.github/workflows/` (`pruebas.yml` y `comprobaciones.yml`).
 
 ## Estructura de ramas
 
