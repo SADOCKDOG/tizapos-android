@@ -363,7 +363,12 @@ fuera del bar y ver las ventas desde casa.
       apagarla 10 minutos (la caja se pone en marcha al desbloquear la tablet, sin abrir la app), con la
       notificación «Toca para abrir la caja» y el apunte «Caja apagada» en el Registro. Sin probar: un móvil
       conectando tras ese arranque y la banda con poca batería real (en la tablet no se puede simular).
-- [ ] **Entrega 4, pruebas automáticas en GitHub** (pendiente).
+- [ ] **Entrega 4, pruebas automáticas en GitHub** (en curso: pendiente la comprobación en GitHub).
+      Plan: [2026-12-01-fase7-pruebas-github](superpowers/plans/2026-12-01-fase7-pruebas-github.md).
+      Especificación: [2026-12-01-fase7-pruebas-github-design](superpowers/specs/2026-12-01-fase7-pruebas-github-design.md).
+      En cada PR a `main`, GitHub pasa las pruebas de debug y release y compila el APK de pruebas (si la PR toca
+      algo más que documentación), y comprueba los enlaces de la documentación. Solo comprueba: sin secretos ni
+      datos del bar; avisa, pero no bloquea la fusión ([Pruebas en GitHub](desarrollo.md#pruebas-en-github)).
 
 **Qué hay instalado.** La tablet real lleva la entrega 1 desde el 2026-11-25. Ese día el titular fijó allí la
 contraseña de las copias y exportó la primera. La misma release baja de 104 a 92 puntos el margen de impresión

@@ -1,0 +1,35 @@
+# Comprobaciones rápidas, sin Gradle, en toda PR a main (también las que solo tocan documentación).
+# Solo usa lo que está en git: ningún secreto ni dato del bar.
+name: Comprobaciones
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Enlaces de la documentación
+        run: python -I tools/check_enlaces.py
+
+      - name: Pruebas del generador de géneros
+        run: python -I tools/inventario/test_generar_generos.py -v
