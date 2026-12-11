@@ -21,7 +21,7 @@ reordenaron en consecuencia.
 | **4. Caja y empleados** | Turnos, arqueo, descuadres, empleados y roles, dispositivos | 1 | Cierre de caja con descuadre visible, por empleado | ✅ **Hecha**: entregas 1 a 4 y [correcciones](#estado-de-la-fase-4), instaladas en la tablet real (esquema 12) |
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
-| **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | **En curso**: las entregas 1 (exportar), 2 (importar) y 3 (avisos de apagado) instaladas en la tablet real; falta la 4 ([estado](#estado-de-la-fase-7)) |
+| **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | ✅ **Hecha**: las entregas 1 a 3 están instaladas en la tablet real y la 4 está integrada en GitHub ([estado](#estado-de-la-fase-7)) |
 | **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | **En curso**: la entrega 1, cadena de ensayo, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-8)); el envío o la firma, bloqueados por el asesor |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
@@ -363,12 +363,16 @@ fuera del bar y ver las ventas desde casa.
       apagarla 10 minutos (la caja se pone en marcha al desbloquear la tablet, sin abrir la app), con la
       notificación «Toca para abrir la caja» y el apunte «Caja apagada» en el Registro. Sin probar: un móvil
       conectando tras ese arranque y la banda con poca batería real (en la tablet no se puede simular).
-- [ ] **Entrega 4, pruebas automáticas en GitHub** (en curso: pendiente la comprobación en GitHub).
+- [x] **Entrega 4, pruebas automáticas en GitHub** (fusionada con squash el 2026-12-11 en el PR #51, `811006a`).
       Plan: [2026-12-01-fase7-pruebas-github](superpowers/plans/2026-12-01-fase7-pruebas-github.md).
       Especificación: [2026-12-01-fase7-pruebas-github-design](superpowers/specs/2026-12-01-fase7-pruebas-github-design.md).
       En cada PR a `main`, GitHub pasa las pruebas de debug y release y compila el APK de pruebas (si la PR toca
       algo más que documentación), y comprueba los enlaces de la documentación. Solo comprueba: sin secretos ni
       datos del bar; avisa, pero no bloquea la fusión ([Pruebas en GitHub](desarrollo.md#pruebas-en-github)).
+      El 2026-12-01 los dos flujos pasaron en el [PR #51](https://github.com/SADOCKDOG/LA_TERRAZA/pull/51).
+      La [primera ejecución de Gradle](https://github.com/SADOCKDOG/LA_TERRAZA/actions/runs/46745452077)
+      tardó 20 min 31 s. Una prueba rota a propósito hizo fallar Gradle y dejó el informe adjunto en el
+      [PR #52](https://github.com/SADOCKDOG/LA_TERRAZA/pull/52), que se cerró sin fusionar.
 
 **Qué hay instalado.** La tablet real lleva la entrega 1 desde el 2026-11-25. Ese día el titular fijó allí la
 contraseña de las copias y exportó la primera. La misma release baja de 104 a 92 puntos el margen de impresión
