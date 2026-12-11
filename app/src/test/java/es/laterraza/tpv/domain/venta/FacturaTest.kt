@@ -131,4 +131,101 @@ class FacturaTest {
         )
         assertEquals("03", identificacion.tipoIdOtro?.codigo)
     }
+
+    @Test
+    fun `IDOtro distinto de 02 requiere codigo de pais`() {
+        val errores = validarIdentificacionAlternativa(
+            codigoPais = null,
+            tipo = TipoIdOtroAeat.PASAPORTE,
+        )
+
+        assertTrue(errores.contains(ErrorFiscal.CodigoPaisRequerido))
+    }
+
+    @Test
+    fun `NIF con codigo de pais se rechaza como identificacion inconsistente`() {
+        val errores = validarDatosFactura(
+            DatosFactura(
+                tipoDocumento = TipoDocumentoFactura.COMPLETA_ART_6,
+                destinatario = destinatario.copy(
+                    identificacion = IdentificacionDestinatario(
+                        nif = "12345678Z",
+                        codigoPais = "ZZ",
+                    ),
+                ),
+            ),
+            Cents.of(10),
+            OperacionFacturable.NO_SIMPLIFICABLE,
+        )
+
+        assertEquals(listOf(ErrorFiscal.IdentificacionInconsistente), errores)
+    }
+
+    @Test
+    fun `IDOtro 02 acepta ausencia de codigo de pais`() {
+        val errores = validarIdentificacionAlternativa(
+            codigoPais = null,
+            tipo = TipoIdOtroAeat.NIF_IVA,
+        )
+
+        assertTrue(errores.isEmpty())
+    }
+
+    @Test
+    fun `IDOtro 02 no admite ES como codigo de pais`() {
+        val errores = validarIdentificacionAlternativa(
+            codigoPais = "ES",
+            tipo = TipoIdOtroAeat.NIF_IVA,
+        )
+
+        assertTrue(errores.contains(ErrorFiscal.CombinacionIdentificacionInvalida))
+    }
+
+    @Test
+    fun `ES se admite para 03 y 07`() {
+        listOf(TipoIdOtroAeat.PASAPORTE, TipoIdOtroAeat.NO_CENSADO).forEach { tipo ->
+            val errores = validarIdentificacionAlternativa(codigoPais = "ES", tipo = tipo)
+            assertFalse("$tipo con ES no debe generar errores", errores.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun `IDOtro 07 requiere codigo de pais ES`() {
+        val errores = validarIdentificacionAlternativa(
+            codigoPais = "FR",
+            tipo = TipoIdOtroAeat.NO_CENSADO,
+        )
+
+        assertTrue(errores.contains(ErrorFiscal.CombinacionIdentificacionInvalida))
+    }
+
+    @Test
+    fun `ES no se admite para IDType 04 05 ni 06`() {
+        listOf(
+            TipoIdOtroAeat.DOCUMENTO_OFICIAL_RESIDENCIA,
+            TipoIdOtroAeat.CERTIFICADO_RESIDENCIA,
+            TipoIdOtroAeat.OTRO_DOCUMENTO_PROBATORIO,
+        ).forEach { tipo ->
+            val errores = validarIdentificacionAlternativa(codigoPais = "ES", tipo = tipo)
+            assertTrue("$tipo con ES debe rechazarse", errores.contains(ErrorFiscal.CombinacionIdentificacionInvalida))
+        }
+    }
+
+    private fun validarIdentificacionAlternativa(
+        codigoPais: String?,
+        tipo: TipoIdOtroAeat,
+    ): List<ErrorFiscal> = validarDatosFactura(
+        DatosFactura(
+            tipoDocumento = TipoDocumentoFactura.COMPLETA_ART_6,
+            destinatario = destinatario.copy(
+                identificacion = IdentificacionDestinatario(
+                    codigoPais = codigoPais,
+                    idFiscalAlternativo = "ID-123",
+                    tipoIdOtro = tipo,
+                ),
+            ),
+        ),
+        Cents.of(10),
+        OperacionFacturable.NO_SIMPLIFICABLE,
+    )
 }

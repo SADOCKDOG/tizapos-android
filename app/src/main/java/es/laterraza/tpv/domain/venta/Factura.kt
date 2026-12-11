@@ -82,6 +82,8 @@ sealed interface ErrorFiscal {
     data object DatosDestinatarioRequeridos : ErrorFiscal
     data object IdentificacionDestinatarioRequerida : ErrorFiscal
     data object TipoIdentificacionAlternativaRequerido : ErrorFiscal
+    data object CodigoPaisRequerido : ErrorFiscal
+    data object CombinacionIdentificacionInvalida : ErrorFiscal
     data object IdentificacionInconsistente : ErrorFiscal
 }
 
@@ -133,7 +135,23 @@ private fun MutableList<ErrorFiscal>.validarDestinatario(destinatario: Destinata
         !tieneNif && !tieneIdOtro -> add(ErrorFiscal.IdentificacionDestinatarioRequerida)
         tieneIdOtro && identificacion.tipoIdOtro == null ->
             add(ErrorFiscal.TipoIdentificacionAlternativaRequerido)
-        tieneNif && identificacion.tipoIdOtro != null ->
+        tieneNif &&
+            (identificacion.codigoPais != null || identificacion.tipoIdOtro != null) ->
             add(ErrorFiscal.IdentificacionInconsistente)
+    }
+
+    if (tieneIdOtro) {
+        val tipoIdOtro = identificacion.tipoIdOtro ?: return
+        val codigoPais = identificacion.codigoPais
+        if (tipoIdOtro != TipoIdOtroAeat.NIF_IVA && codigoPais.isNullOrBlank()) {
+            add(ErrorFiscal.CodigoPaisRequerido)
+        }
+
+        val esEspana = codigoPais.equals("ES", ignoreCase = true)
+        if ((esEspana && tipoIdOtro !in setOf(TipoIdOtroAeat.PASAPORTE, TipoIdOtroAeat.NO_CENSADO)) ||
+            (tipoIdOtro == TipoIdOtroAeat.NO_CENSADO && !esEspana)
+        ) {
+            add(ErrorFiscal.CombinacionIdentificacionInvalida)
+        }
     }
 }
