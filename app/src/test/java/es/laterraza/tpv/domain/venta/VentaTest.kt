@@ -26,6 +26,70 @@ class VentaTest {
     }
 
     @Test
+    fun `la venta conserva los datos documentales sin inferirlos del cliente de fiado`() {
+        val datos = DatosFactura(
+            tipoDocumento = TipoDocumentoFactura.COMPLETA_ART_6,
+            destinatario = DestinatarioFiscal("Cliente sintético", "Domicilio sintético"),
+        )
+        val venta = Venta(
+            id = "v", serieId = "F", numero = 1, cuentaId = "c", ts = T0, empleadoId = "e",
+            dispositivoId = "d", lineas = emptyList(), pago = Pago.efectivo(Cents.ZERO, Cents.ZERO),
+            clienteId = "cliente-de-fiado", clienteNombre = "No usar fiscalmente", datosFactura = datos,
+        )
+
+        assertEquals(datos, venta.datosFactura)
+        assertEquals("cliente-de-fiado", venta.clienteId)
+        assertEquals("Cliente sintético", venta.datosFactura.destinatario?.nombreRazon)
+    }
+
+    @Test
+    fun `la fabrica de venta rechaza una simplificada superior al limite`() {
+        val cuenta = Ejemplos.mesaI1().anadirLinea(
+            Ejemplos.linea(CANA).copy(precioUnitario = Cents.of(3000, 1)),
+        )
+
+        esperaError<IllegalArgumentException> {
+            Venta.deCuenta(
+                cuenta = cuenta,
+                id = "v-limite",
+                serieId = "T",
+                numero = 1,
+                ts = T0,
+                actor = ACTOR,
+                pago = Pago.efectivo(cuenta.total(), cuenta.total()),
+                datosFactura = DatosFactura(TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA),
+                nuevoId = Ejemplos.ids(),
+            )
+        }
+    }
+
+    @Test
+    fun `la fabrica de venta exige la serie que corresponde al documento`() {
+        val cuenta = Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(CANA))
+
+        esperaError<IllegalArgumentException> {
+            Venta.deCuenta(
+                cuenta = cuenta,
+                id = "v-serie",
+                serieId = "T",
+                numero = 1,
+                ts = T0,
+                actor = ACTOR,
+                pago = Pago.efectivo(cuenta.total(), cuenta.total()),
+                datosFactura = DatosFactura(
+                    TipoDocumentoFactura.COMPLETA_ART_6,
+                    destinatario = DestinatarioFiscal(
+                        "Cliente sintético",
+                        "Domicilio sintético",
+                        IdentificacionDestinatario(nif = "12345678Z"),
+                    ),
+                ),
+                nuevoId = Ejemplos.ids(),
+            )
+        }
+    }
+
+    @Test
     fun `desglose de IVA con precios que ya lo incluyen`() {
         val d = desglosarIva(listOf(VatRate.REDUCED to Cents.of(21))).single()
         assertEquals(Cents(1909), d.base)

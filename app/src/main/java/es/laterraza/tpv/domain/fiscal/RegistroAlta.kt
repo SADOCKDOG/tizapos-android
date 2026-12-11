@@ -1,6 +1,7 @@
 package es.laterraza.tpv.domain.fiscal
 
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.tipoFacturaAeat
 import es.laterraza.tpv.domain.venta.Venta
 import java.security.MessageDigest
 import java.time.Instant
@@ -11,7 +12,7 @@ import java.util.Locale
 /** Zona horaria en la que la AEAT espera las fechas del registro. */
 val ZONA_FISCAL: ZoneId = ZoneId.of("Europe/Madrid")
 
-/** Tipo de factura de la factura simplificada (ticket) en el registro de alta. */
+/** Compatibilidad con las altas simplificadas ordinarias históricas. */
 const val TIPO_FACTURA_SIMPLIFICADA = "F2"
 
 private val FORMATO_FECHA: DateTimeFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.ROOT)
@@ -73,7 +74,7 @@ fun registroAltaDe(venta: Venta, nif: String?, huellaAnterior: String, generadoT
         idEmisor = nif?.trim().orEmpty(),
         numSerie = venta.ticket,
         fechaExpedicion = fechaExpedicion(venta.ts),
-        tipoFactura = TIPO_FACTURA_SIMPLIFICADA,
+        tipoFactura = tipoFacturaAeat(venta.datosFactura.tipoDocumento).codigo,
         cuotaTotal = importeFiscal(venta.cuota),
         importeTotal = importeFiscal(venta.total),
         huellaAnterior = huellaAnterior,
