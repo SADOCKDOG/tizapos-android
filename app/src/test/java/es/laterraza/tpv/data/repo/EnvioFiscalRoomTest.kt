@@ -1,0 +1,280 @@
+package es.laterraza.tpv.data.repo
+
+import android.app.Application
+import es.laterraza.tpv.application.FakeReloj
+import es.laterraza.tpv.application.fiscal.EmisionFiscalPreparada
+import es.laterraza.tpv.application.fiscal.RespuestaRemision
+import es.laterraza.tpv.application.fiscal.ResultadoRegistroAeat
+import es.laterraza.tpv.data.baseEnMemoria
+import es.laterraza.tpv.data.cargarFixture
+import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.CashShiftEntity
+import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.fiscal.CabeceraRemision
+import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
+import es.laterraza.tpv.domain.fiscal.EncadenamientoFiscal
+import es.laterraza.tpv.domain.fiscal.EstadoGlobalAeat
+import es.laterraza.tpv.domain.fiscal.EstadoRegistroAeat
+import es.laterraza.tpv.domain.fiscal.EstadoTransporteFiscal
+import es.laterraza.tpv.domain.fiscal.IdentidadSif
+import es.laterraza.tpv.domain.fiscal.InstantaneaFiscal
+import es.laterraza.tpv.domain.fiscal.ReferenciaFacturaAnterior
+import es.laterraza.tpv.domain.fiscal.RegistroAlta
+import es.laterraza.tpv.domain.fiscal.TipoRemision
+import es.laterraza.tpv.domain.fiscal.huella
+import es.laterraza.tpv.domain.fiscal.registroAltaDe
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.DatosFactura
+import es.laterraza.tpv.domain.venta.DestinatarioFiscal
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
+import es.laterraza.tpv.domain.venta.Venta
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class EnvioFiscalRoomTest {
+    private lateinit var db: PosDatabase
+    private lateinit var repo: RoomSaleRepository
+
+    @Before
+    fun abrir() = runBlocking {
+        db = baseEnMemoria()
+        cargarFixture(db)
+        RoomEmisorRepository(db).insertar(Ejemplos.EMISOR)
+        repo = RoomSaleRepository(db, FakeReloj(Ejemplos.T0))
+    }
+
+    @After
+    fun cerrar() = db.close()
+
+    private fun venta(numero: Long, id: String = "fiscal-$numero"): Venta {
+        val cuenta = Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(Ejemplos.CANA, cantidad = 2))
+        var linea = 0
+        return Venta.deCuenta(
+            cuenta, id, "T", numero, Ejemplos.T0 + numero * 60_000, Ejemplos.ACTOR,
+            Pago.efectivo(cuenta.total(), Cents.of(20)),
+        ) { "fiscal-$numero-line-${linea++}" }.copy(emisorId = Ejemplos.EMISOR.id)
+    }
+
+    private fun preparada(v: Venta, anterior: String = ""): EmisionFiscalPreparada {
+        val registro = registroAltaDe(v, Ejemplos.EMISOR.nif, anterior, v.ts + 1_000)
+        val encadenamiento = EncadenamientoFiscal(
+            anterior.takeIf(String::isNotEmpty)?.let {
+                ReferenciaFacturaAnterior(Ejemplos.EMISOR.nif, "T-000001", "01-01-2026", it)
+            },
+        )
+        return EmisionFiscalPreparada(
+            instantanea = InstantaneaFiscal(
+                venta = v,
+                emisor = Ejemplos.EMISOR,
+                sistema = IdentidadSif("Productor test", "X0000000T", "TPV test", "T", "1", "TEST", true, false, false),
+                cabeceraRemision = CabeceraRemision(DatosObligadoAeat("Obligado test", "X0000000T"), TipoRemision.VOLUNTARIA),
+                encadenamiento = encadenamiento,
+                registroAlta = registro,
+                generadoTs = v.ts + 1_000,
+            ),
+            xmlPayload = "<RegistroAlta id=\"${v.id}\"/>",
+            qrPayload = "https://example.test/qr/${v.id}",
+        )
+    }
+
+    @Test
+    fun `registro fiscal preparado persiste instantanea versionada XML QR y outbox en conjunto`() = runBlocking<Unit> {
+        val v = venta(1)
+        repo.registrarFiscal(v, preparada(v))
+
+        val record = db.fiscalRecords().findByInvoiceId(v.id)!!
+        assertTrue(record.payloadJson.contains("\"version\":1"))
+        assertEquals("<RegistroAlta id=\"${v.id}\"/>", record.xmlPayload)
+        assertEquals("https://example.test/qr/${v.id}", record.qrPayload)
+        assertEquals(1, db.fiscalOutbox().count())
+        assertEquals("pending", record.aeatStatus)
+        assertEquals(v.datosFactura, repo.venta(v.id)!!.datosFactura)
+    }
+
+    @Test
+    fun `fallo en cada insercion fiscal revierte venta y colas completas`() = runBlocking<Unit> {
+        val puntos = listOf("sales", "outbox", "fiscal_records", "fiscal_outbox")
+        for (tabla in puntos) {
+            val v = venta((puntos.indexOf(tabla) + 1).toLong(), "fallo-$tabla")
+            db.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER fallo_${tabla} BEFORE INSERT ON `$tabla` " +
+                    "BEGIN SELECT RAISE(ABORT, 'fallo inyectado'); END",
+            )
+
+            val resultado = runCatching { repo.registrarFiscal(v, preparada(v)) }
+
+            assertTrue("Debe fallar inserción en $tabla", resultado.isFailure)
+            assertNull(db.sales().findById(v.id))
+            assertNull(db.fiscalRecords().findByInvoiceId(v.id))
+            assertEquals(0, db.outbox().countByType("sale"))
+            assertEquals(0, db.fiscalOutbox().count())
+            db.openHelper.writableDatabase.execSQL("DROP TRIGGER fallo_${tabla}")
+        }
+    }
+
+    @Test
+    fun `registro fiscal rechaza una instantanea que no corresponde a la venta`() = runBlocking<Unit> {
+        val v = venta(1)
+        val incoherente = preparada(v.copy(numero = 2))
+        assertTrue(runCatching { repo.registrarFiscal(v, incoherente) }.isFailure)
+        assertEquals(0, db.sales().countSales())
+    }
+
+    @Test
+    fun `una referencia anterior obsoleta aborta la emision sin escribir`() = runBlocking<Unit> {
+        val primera = venta(1)
+        repo.registrarFiscal(primera, preparada(primera))
+        val segunda = venta(2)
+        val obsoleta = preparada(segunda, "F".repeat(64))
+
+        assertTrue(runCatching { repo.registrarFiscal(segunda, obsoleta) }.isFailure)
+        assertNull(db.sales().findById(segunda.id))
+        assertEquals(1, db.fiscalOutbox().count())
+    }
+
+    @Test
+    fun `la API legacy conserva rehearsal y no genera fiscal outbox`() = runBlocking<Unit> {
+        val v = venta(1)
+        repo.registrar(v)
+        assertEquals("rehearsal", db.fiscalRecords().findByInvoiceId(v.id)!!.aeatStatus)
+        assertEquals(0, db.fiscalOutbox().count())
+    }
+
+    @Test
+    fun `la cadena VERIFACTU comienza separada del historico rehearsal`() = runBlocking<Unit> {
+        val historica = venta(1, "legacy-rehearsal")
+        repo.registrar(historica)
+        val fiscal = venta(2, "fiscal-pruebas")
+
+        repo.registrarFiscal(fiscal, preparada(fiscal))
+
+        val registroFiscal = db.fiscalRecords().findByInvoiceId(fiscal.id)!!
+        assertEquals("", registroFiscal.prevHuella)
+        assertEquals(listOf(fiscal.ticket), RoomCadenaFiscal(db).registros().map { it.ticket })
+    }
+
+    @Test
+    fun `guardarPeticion fija XML byte a byte idempotente y reservar tras reinicio lo recupera`() = runBlocking<Unit> {
+        val v = venta(1)
+        repo.registrarFiscal(v, preparada(v))
+        val entrega = RoomFiscalDeliveryRepository(db)
+        val ahora = Ejemplos.T0 + 120_000
+        val lote = entrega.reservarLote(ahora, 10)!!
+        assertNull(lote.requestXml)
+        val xmlExacto = "<Peticion lote=\"sintetico\"><Registro id=\"${v.id}\"/></Peticion>"
+
+        entrega.guardarPeticion(lote.id, lote.leaseToken, xmlExacto)
+        entrega.guardarPeticion(lote.id, lote.leaseToken, xmlExacto)
+        assertTrue(runCatching { entrega.guardarPeticion(lote.id, lote.leaseToken, "$xmlExacto ") }.isFailure)
+
+        val trasReinicio = RoomFiscalDeliveryRepository(db).reservarLote(ahora + 6 * 60_000, 10)!!
+        assertEquals(lote.id, trasReinicio.id)
+        assertTrue(lote.leaseToken != trasReinicio.leaseToken)
+        assertEquals(xmlExacto, trasReinicio.requestXml)
+        assertTrue(runCatching { entrega.guardarPeticion(lote.id, lote.leaseToken, xmlExacto) }.isFailure)
+        entrega.guardarPeticion(trasReinicio.id, trasReinicio.leaseToken, xmlExacto)
+    }
+
+    @Test
+    fun `guardarRespuesta exige que el XML de solicitud ya esté fijado`() = runBlocking<Unit> {
+        val v = venta(1)
+        repo.registrarFiscal(v, preparada(v))
+        val entrega = RoomFiscalDeliveryRepository(db)
+        val lote = entrega.reservarLote(Ejemplos.T0 + 120_000, 10)!!
+        val respuesta = RespuestaRemision(
+            idPeticion = "peticion-sintetica",
+            csv = "CSV-SINTETICO",
+            tiempoEsperaEnvio = 60,
+            resultadoGlobal = EstadoGlobalAeat.CORRECTO,
+            registros = emptyList(),
+        )
+
+        assertTrue(runCatching { entrega.guardarRespuesta(lote.id, lote.leaseToken, respuesta, Ejemplos.T0 + 121_000) }.isFailure)
+    }
+
+    @Test
+    fun `la respuesta conserva id CSV espera transporte y resultado por linea`() = runBlocking<Unit> {
+        val v = venta(1)
+        repo.registrarFiscal(v, preparada(v))
+        val record = db.fiscalRecords().findByInvoiceId(v.id)!!
+        val entrega = RoomFiscalDeliveryRepository(db)
+        val lote = entrega.reservarLote(Ejemplos.T0 + 120_000, 10)!!
+        val submission = lote.id
+        entrega.guardarPeticion(submission, lote.leaseToken, "<Peticion id=\"${v.id}\"/>")
+        val incompleta = RespuestaRemision(
+            idPeticion = "peticion-sintetica",
+            csv = "CSV-SINTETICO",
+            tiempoEsperaEnvio = 60,
+            resultadoGlobal = EstadoGlobalAeat.CORRECTO,
+            registros = emptyList(),
+        )
+        assertTrue(runCatching {
+            entrega.guardarRespuesta(submission, lote.leaseToken, incompleta, Ejemplos.T0 + 121_000)
+        }.isFailure)
+        assertEquals(1, db.fiscalOutbox().countByState("reserved"))
+        entrega.guardarRespuesta(
+            submission,
+            lote.leaseToken,
+            RespuestaRemision(
+                idPeticion = "peticion-sintetica",
+                csv = "CSV-SINTETICO",
+                tiempoEsperaEnvio = 60,
+                resultadoGlobal = EstadoGlobalAeat.PARCIALMENTE_CORRECTO,
+                registros = listOf(
+                    ResultadoRegistroAeat(record.id, EstadoRegistroAeat.ACEPTADO_CON_ERRORES, listOf("1150"), listOf("Aviso sintético")),
+                ),
+            ),
+            Ejemplos.T0 + 121_000,
+        )
+
+        val guardada = db.aeatSubmissions().findById(submission)!!
+        assertEquals("peticion-sintetica", guardada.idPeticion)
+        assertEquals("CSV-SINTETICO", guardada.csv)
+        assertEquals(60, guardada.tiempoEsperaEnvio)
+        assertEquals(EstadoTransporteFiscal.RESPUESTA_RECIBIDA.name, guardada.estadoTransporte)
+        assertEquals("[\"1150\"]", db.aeatSubmissions().records(submission).single().codigosError)
+        assertFalse(db.fiscalOutbox().hasReservados(Ejemplos.T0 + 130_000))
+    }
+
+    @Test
+    fun `lecturas de ventas en lote rehidratan los datos de factura desde la instantanea`() = runBlocking<Unit> {
+        db.cashShifts().insert(
+            CashShiftEntity(
+                id = "turno-sintetico",
+                openedTs = Ejemplos.T0,
+                closedTs = null,
+                initialCents = 0,
+                countedCents = null,
+                discrepancyCents = null,
+                notes = null,
+            ),
+        )
+        val v = venta(1).copy(turnoId = "turno-sintetico").copy(
+            datosFactura = DatosFactura(
+                tipoDocumento = TipoDocumentoFactura.COMPLETA_ART_6,
+                destinatario = DestinatarioFiscal("Cliente de prueba", "Calle de prueba 1"),
+            ),
+        )
+        val emision = preparada(v)
+        assertEquals(v.datosFactura, emision.instantanea.venta.datosFactura)
+        val payload = instantaneaFiscalJson(emision.instantanea)
+        assertTrue(payload, payload.contains("Cliente de prueba"))
+        repo.registrarFiscal(v, emision)
+
+        assertEquals(v.datosFactura, repo.ventasEntre(0, Long.MAX_VALUE).single().datosFactura)
+        assertEquals(v.datosFactura, repo.completadasEntre(0, Long.MAX_VALUE).single().datosFactura)
+        assertEquals(v.datosFactura, repo.ventasDelTurno(requireNotNull(v.turnoId)).single().datosFactura)
+    }
+}

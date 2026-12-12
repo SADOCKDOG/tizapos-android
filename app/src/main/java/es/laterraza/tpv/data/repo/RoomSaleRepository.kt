@@ -3,14 +3,41 @@ package es.laterraza.tpv.data.repo
 import androidx.room.withTransaction
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.fiscal.EmisionFiscalPreparada
+import es.laterraza.tpv.application.fiscal.EstadoEnvioFiscal
+import es.laterraza.tpv.application.fiscal.FiscalDeliveryRepository
+import es.laterraza.tpv.application.fiscal.FiscalSaleRepository
+import es.laterraza.tpv.application.fiscal.LoteFiscal
+import es.laterraza.tpv.application.fiscal.RegistroFiscalPendiente
+import es.laterraza.tpv.application.fiscal.RespuestaRemision
+import es.laterraza.tpv.application.fiscal.ResultadoRegistroAeat
 import es.laterraza.tpv.data.db.FiscalRecordEntity
+import es.laterraza.tpv.data.db.FiscalOutboxEntity
+import es.laterraza.tpv.data.db.AeatSubmissionEntity
+import es.laterraza.tpv.data.db.AeatSubmissionRecordEntity
+import es.laterraza.tpv.data.db.AeatStatus
+import es.laterraza.tpv.data.db.FiscalOutboxState
 import es.laterraza.tpv.data.db.OutboxEntity
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.SaleStatus
+import es.laterraza.tpv.domain.fiscal.CabeceraRemision
+import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
+import es.laterraza.tpv.domain.fiscal.ErrorEnvioFiscal
+import es.laterraza.tpv.domain.fiscal.EstadoTransporteFiscal
+import es.laterraza.tpv.domain.fiscal.EstadoGlobalAeat
+import es.laterraza.tpv.domain.fiscal.EstadoRegistroAeat
+import es.laterraza.tpv.domain.fiscal.TipoRemision
+import es.laterraza.tpv.domain.fiscal.huella
 import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.venta.Venta
 import javax.inject.Inject
+import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -22,7 +49,7 @@ import kotlinx.serialization.json.putJsonObject
 class RoomSaleRepository @Inject constructor(
     private val db: PosDatabase,
     private val reloj: Clock = RelojDelSistema(),
-) : SaleRepository {
+) : SaleRepository, FiscalSaleRepository {
 
     private val dao = db.sales()
 
@@ -55,25 +82,91 @@ class RoomSaleRepository @Inject constructor(
         if (escribir == null) anotarRegistroFiscal(db, venta, reloj) else anotarRegistroFiscal(db, venta, reloj, escribir)
     }
 
+    override suspend fun registrarFiscal(venta: Venta, preparada: EmisionFiscalPreparada) {
+        val snapshot = preparada.instantanea
+        require(snapshot.venta == venta) { "La instantánea fiscal no corresponde a la venta." }
+        require(snapshot.emisor.id == venta.emisorId) { "El emisor de la instantánea no corresponde a la venta." }
+        require(preparada.xmlPayload.isNotBlank() && preparada.qrPayload.isNotBlank())
+        val registro = snapshot.registroAlta
+        require(registro == es.laterraza.tpv.domain.fiscal.registroAltaDe(
+            venta, snapshot.emisor.nif, registro.huellaAnterior, snapshot.generadoTs,
+        )) { "RegistroAlta no corresponde a la venta y su instantánea." }
+        require(snapshot.encadenamiento.anterior?.huella.orEmpty() == registro.huellaAnterior) {
+            "La referencia anterior y el RegistroAlta no coinciden."
+        }
+
+        db.withTransaction {
+            val ultimo = db.fiscalRecords().lastInFiscalChain(AeatStatus.REHEARSAL.value)
+            val hashVigente = ultimo?.ownHuella.orEmpty()
+            require(registro.huellaAnterior == hashVigente) {
+                "La cadena fiscal cambió; hay que preparar de nuevo el documento."
+            }
+
+            val recordId = UUID.randomUUID().toString()
+            val record = FiscalRecordEntity(
+                id = recordId,
+                invoiceId = venta.id,
+                ownHuella = registro.huella(),
+                prevHuella = registro.huellaAnterior,
+                payloadJson = instantaneaFiscalJson(snapshot),
+                xmlPayload = preparada.xmlPayload,
+                qrPayload = preparada.qrPayload,
+                signature = "",
+                sentAt = null,
+                aeatStatus = AeatStatus.PENDING.value,
+            )
+            dao.insertSale(venta.aEntidad().copy(fiscalRecordId = recordId))
+            dao.insertLines(venta.lineas.map { it.aEntidad(venta.id) })
+            dao.insertPayments(listOf(venta.pagoAEntidad()))
+            dao.insertOutboxEntry(
+                OutboxEntity(
+                    id = "venta-${venta.id}",
+                    entityType = "sale",
+                    entityId = venta.id,
+                    payloadJson = cuerpo(venta).toString(),
+                    createdTs = venta.ts,
+                    nextAttemptTs = venta.ts,
+                ),
+            )
+            db.fiscalRecords().insert(record)
+            db.fiscalOutbox().insert(
+                FiscalOutboxEntity(
+                    recordId = recordId,
+                    state = FiscalOutboxState.PENDING.value,
+                    createdTs = snapshot.generadoTs,
+                    nextAttemptTs = snapshot.generadoTs,
+                ),
+            )
+        }
+    }
+
     /** Solo para pruebas: sustituye la escritura del registro fiscal para inyectar fallos. Nulo en la app. */
     internal var escrituraFiscalDePrueba: ((FiscalRecordEntity) -> Unit)? = null
 
     override suspend fun ultimaVentaTs(): Long? = db.sales().lastSaleTs()
 
     override suspend fun venta(id: String): Venta? = db.withTransaction {
-        dao.findById(id)?.aDominio(dao.linesOf(id), dao.paymentsOf(id))
+        val fila = dao.findById(id) ?: return@withTransaction null
+        val venta = fila.aDominio(dao.linesOf(id), dao.paymentsOf(id))
+        val registro = db.fiscalRecords().findByInvoiceId(id)
+        venta.copy(datosFactura = datosFacturaDePayload(registro?.payloadJson))
     }
 
     override suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta> = db.withTransaction {
-        dao.salesBetween(desde, hasta).map { it.aDominio(dao.linesOf(it.id), dao.paymentsOf(it.id)) }
+        dao.salesBetween(desde, hasta).map { ventaConSnapshot(it) }
     }
 
     override suspend fun completadasEntre(desde: Long, hasta: Long): List<Venta> = db.withTransaction {
-        dao.salesBetweenWithStatus(desde, hasta, SaleStatus.COMPLETED.value).map { it.aDominio(dao.linesOf(it.id), dao.paymentsOf(it.id)) }
+        dao.salesBetweenWithStatus(desde, hasta, SaleStatus.COMPLETED.value).map { ventaConSnapshot(it) }
     }
 
     override suspend fun ventasDelTurno(turnoId: String): List<Venta> = db.withTransaction {
-        dao.salesOfShift(turnoId, SaleStatus.COMPLETED.value).map { it.aDominio(dao.linesOf(it.id), dao.paymentsOf(it.id)) }
+        dao.salesOfShift(turnoId, SaleStatus.COMPLETED.value).map { ventaConSnapshot(it) }
+    }
+
+    private suspend fun ventaConSnapshot(fila: es.laterraza.tpv.data.db.SaleEntity): Venta {
+        val venta = fila.aDominio(dao.linesOf(fila.id), dao.paymentsOf(fila.id))
+        return venta.copy(datosFactura = datosFacturaDePayload(db.fiscalRecords().findByInvoiceId(fila.id)?.payloadJson))
     }
 
     /**
@@ -114,5 +207,157 @@ class RoomSaleRepository @Inject constructor(
             put("entregadoCents", venta.pago.entregado?.value)
             put("cambioCents", venta.pago.cambio?.value)
         }
+    }
+}
+
+/** Repositorio durable de entrega fiscal. Toda mutación de lote/respuesta es transaccional. */
+class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDatabase) : FiscalDeliveryRepository {
+    private val outbox = db.fiscalOutbox()
+    private val submissions = db.aeatSubmissions()
+
+    override suspend fun reservarLote(ahora: Long, limite: Int): LoteFiscal? = db.withTransaction {
+        require(limite in 1..1000) { "El límite de lote debe estar entre 1 y 1000." }
+        val existente = submissions.recoverable(ahora)
+        if (existente != null) {
+            val lineas = submissions.records(existente.id)
+            val ids = lineas.map { it.recordId }
+            if (ids.isEmpty()) return@withTransaction null
+            val token = UUID.randomUUID().toString()
+            check(submissions.lease(existente.id, token, ahora + LEASE_MS, ahora) == 1) {
+                "No se pudo recuperar el lease del lote fiscal."
+            }
+            check(outbox.lease(ids, FiscalOutboxState.RESERVED.value, token, ahora + LEASE_MS, ahora) == ids.size) {
+                "No se pudo recuperar el lease de todos los registros fiscales."
+            }
+            lote(existente.id, token, existente.requestXml, ids)
+        } else {
+            val ids = outbox.readyRecordIds(ahora, limite)
+            if (ids.isEmpty()) return@withTransaction null
+            val id = UUID.randomUUID().toString()
+            val filas = ids.mapNotNull { db.fiscalRecords().findById(it) }
+            if (filas.size != ids.size) throw IllegalStateException("La cola fiscal contiene un registro inexistente.")
+            val token = UUID.randomUUID().toString()
+            submissions.insert(
+                AeatSubmissionEntity(
+                    id = id, requestXml = null, createdTs = ahora, receivedTs = null, idPeticion = null, csv = null,
+                    resultadoGlobal = null, tiempoEsperaEnvio = null,
+                    estadoTransporte = EstadoTransporteFiscal.PENDIENTE.name, summaryJson = null,
+                    leaseToken = token, leaseUntilTs = ahora + LEASE_MS,
+                ),
+            )
+            submissions.insertRecords(ids.map { AeatSubmissionRecordEntity(id, it, null, null, null) })
+            check(outbox.lease(ids, FiscalOutboxState.RESERVED.value, token, ahora + LEASE_MS, ahora) == ids.size) {
+                "No se pudo reservar el lease de todos los registros fiscales."
+            }
+            LoteFiscal(
+                id,
+                token,
+                cabeceraFiscalDePayload(filas.first().payloadJson),
+                filas.mapIndexed { index, fila ->
+                    RegistroFiscalPendiente(fila.id, fila.xmlPayload, index.toLong())
+                },
+                null,
+            )
+        }
+    }
+
+    private suspend fun lote(id: String, leaseToken: String, requestXml: String?, ids: List<String>): LoteFiscal {
+        val filas = ids.map { db.fiscalRecords().findById(it) ?: error("Registro fiscal ausente: $it") }
+        return LoteFiscal(
+            id = id,
+            leaseToken = leaseToken,
+            cabecera = cabeceraFiscalDePayload(filas.first().payloadJson),
+            registros = filas.mapIndexed { index, fila -> RegistroFiscalPendiente(fila.id, fila.xmlPayload, index.toLong()) },
+            requestXml = requestXml,
+        )
+    }
+
+    override suspend fun guardarPeticion(idPeticionLocal: String, leaseToken: String, requestXml: String) = db.withTransaction {
+        require(requestXml.isNotEmpty()) { "La petición XML no puede estar vacía." }
+        val actual = submissions.findById(idPeticionLocal) ?: throw IllegalArgumentException("Lote fiscal inexistente.")
+        check(actual.leaseToken == leaseToken) { "El lease del lote fiscal ya no pertenece a esta reserva." }
+        val fijada = actual.requestXml
+        if (fijada != null) {
+            check(fijada == requestXml) { "La petición XML ya está fijada y no se puede sustituir." }
+        } else {
+            check(submissions.setRequestXmlIfAbsent(idPeticionLocal, requestXml) == 1) {
+                "No se pudo fijar la petición XML."
+            }
+        }
+    }
+
+    override suspend fun guardarRespuesta(
+        idPeticionLocal: String,
+        leaseToken: String,
+        respuesta: RespuestaRemision,
+        recibidaTs: Long,
+    ) = db.withTransaction {
+        val envio = submissions.findById(idPeticionLocal) ?: throw IllegalArgumentException("Lote fiscal inexistente.")
+        check(envio.leaseToken == leaseToken) { "El lease del lote fiscal ya no pertenece a esta reserva." }
+        check(envio.requestXml != null) { "No se puede guardar respuesta sin petición XML persistida." }
+        val lineas = submissions.records(idPeticionLocal)
+        val permitidos = lineas.map { it.recordId }.toSet()
+        val recibidos = respuesta.registros.map { it.recordId }
+        check(recibidos.size == permitidos.size && recibidos.toSet() == permitidos) {
+            "La respuesta debe incluir exactamente una línea para cada registro del lote."
+        }
+        val resumen = buildString {
+            append("{\"resultado\":\"").append(respuesta.resultadoGlobal.name).append("\",\"registros\":")
+            append(Json.encodeToString(respuesta.registros.map { it.recordId }))
+            append('}')
+        }
+        submissions.saveResponse(
+            idPeticionLocal, recibidaTs, respuesta.idPeticion, respuesta.csv, respuesta.resultadoGlobal.name,
+            respuesta.tiempoEsperaEnvio, EstadoTransporteFiscal.RESPUESTA_RECIBIDA.name, resumen,
+        )
+        respuesta.registros.forEach { resultado ->
+            val codigos = Json.encodeToString(resultado.codigosError)
+            val mensajes = Json.encodeToString(resultado.mensajesMinimizados)
+            check(submissions.updateRecord(idPeticionLocal, resultado.recordId, resultado.estado.name, codigos, mensajes) == 1)
+            val estado = when (resultado.estado) {
+                EstadoRegistroAeat.CORRECTO -> AeatStatus.ACCEPTED.value
+                EstadoRegistroAeat.ACEPTADO_CON_ERRORES -> AeatStatus.ACCEPTED_WITH_ERRORS.value
+                EstadoRegistroAeat.INCORRECTO -> AeatStatus.INCORRECT.value
+            }
+            db.fiscalRecords().markSent(resultado.recordId, recibidaTs, estado)
+        }
+        outbox.finish(
+            lineas.map { it.recordId },
+            if (respuesta.resultadoGlobal == EstadoGlobalAeat.INCORRECTO) FiscalOutboxState.ATTENTION.value else FiscalOutboxState.SENT.value,
+        )
+    }
+
+    override suspend fun reprogramar(
+        idPeticionLocal: String,
+        leaseToken: String,
+        registroIds: List<String>,
+        proximoIntentoTs: Long,
+        error: ErrorEnvioFiscal,
+    ) =
+        db.withTransaction {
+            if (registroIds.isEmpty()) return@withTransaction
+            val envio = submissions.findById(idPeticionLocal) ?: throw IllegalArgumentException("Lote fiscal inexistente.")
+            check(envio.leaseToken == leaseToken) { "El lease del lote fiscal ya no pertenece a esta reserva." }
+            val idsDelLote = submissions.records(idPeticionLocal).map { it.recordId }.toSet()
+            check(registroIds.toSet() == idsDelLote && registroIds.size == idsDelLote.size) {
+                "Solo se pueden reprogramar todos los registros únicos del lote."
+            }
+            outbox.reprogram(
+                registroIds, FiscalOutboxState.PENDING.value, proximoIntentoTs, error::class.simpleName.orEmpty(),
+            )
+            db.aeatSubmissions().allForRecords(registroIds).forEach {
+                submissions.updateTransport(it.id, EstadoTransporteFiscal.ERROR_REINTENTABLE.name)
+            }
+        }
+
+    override suspend fun proximoEnvioTs(): Long? = outbox.nextAttemptTs()
+
+    override fun observarEstado(): Flow<EstadoEnvioFiscal> =
+        combine(outbox.observePendingCount(), outbox.observeNextAttempt(), submissions.observeLatest()) { pendientes, proximo, ultima ->
+            EstadoEnvioFiscal(pendientes, proximo, ultima?.idPeticion, ultima?.csv)
+        }
+
+    private companion object {
+        const val LEASE_MS = 5 * 60 * 1000L
     }
 }

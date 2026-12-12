@@ -53,10 +53,30 @@ value class AeatStatus(val value: String) {
         /** Enviado y rechazado. Hay que corregir y reenviar. */
         val REJECTED = AeatStatus("rejected")
 
+        /** AEAT aceptó el registro con errores/avisos que requieren atención. */
+        val ACCEPTED_WITH_ERRORS = AeatStatus("accepted_with_errors")
+
+        /** AEAT rechazó el registro; no se crea otra factura automáticamente. */
+        val INCORRECT = AeatStatus("incorrect")
+
+        /** El transporte falló y el mismo XML puede reintentarse según la respuesta. */
+        val RETRYABLE = AeatStatus("retryable")
+
         /** Anulado por el SIF según el modelo de la AEAT. */
         val VOIDED = AeatStatus("voided")
 
         /** Cadena de ensayo (fase 8, entrega 1): se genera y se encadena, pero nada la envía. */
         val REHEARSAL = AeatStatus("rehearsal")
+    }
+}
+
+@JvmInline
+value class FiscalOutboxState(val value: String) {
+    companion object {
+        val PENDING = FiscalOutboxState("pending")
+        val RESERVED = FiscalOutboxState("reserved")
+        val SENT = FiscalOutboxState("sent")
+        val ATTENTION = FiscalOutboxState("attention")
+        val FAILED = FiscalOutboxState("failed")
     }
 }

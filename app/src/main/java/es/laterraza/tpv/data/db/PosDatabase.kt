@@ -58,6 +58,9 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         AuditEventEntity::class,
         CashShiftEntity::class,
         FiscalRecordEntity::class,
+        FiscalOutboxEntity::class,
+        AeatSubmissionEntity::class,
+        AeatSubmissionRecordEntity::class,
         OutboxEntity::class,
         // Gestión de la carta (versión 2)
         ServiceSlotEntity::class,
@@ -112,7 +115,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
     // Versión 16: números de operación de la tarjeta manual en `card_op_refs` (ver `MIGRACION_15_16`).
     // Versión 17: intentos de cobro con tarjeta integrado en `card_payment_attempts` (ver `MIGRACION_16_17`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 17,
+    version = 18,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -122,6 +125,8 @@ abstract class PosDatabase : RoomDatabase() {
     abstract fun sales(): SaleDao
     abstract fun cashShifts(): CashShiftDao
     abstract fun fiscalRecords(): FiscalRecordDao
+    abstract fun fiscalOutbox(): FiscalOutboxDao
+    abstract fun aeatSubmissions(): AeatSubmissionDao
     abstract fun outbox(): OutboxDao
     abstract fun gestion(): GestionDao
     abstract fun issuers(): IssuerDao
@@ -143,7 +148,7 @@ abstract class PosDatabase : RoomDatabase() {
         val MIGRACIONES: Array<Migration> = arrayOf(
             MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8,
             MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14,
-            MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17,
+            MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18,
         )
 
         @Volatile

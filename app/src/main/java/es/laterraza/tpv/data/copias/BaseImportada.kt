@@ -30,6 +30,7 @@ internal fun cajaVaciaEn(db: SupportSQLiteDatabase): Boolean =
  */
 internal fun numeracionDe(db: SupportSQLiteDatabase): Numeracion {
     val siguiente = enteroONulo(db, "SELECT next_number FROM invoice_series WHERE id = ?", SERIE_TICKETS) ?: 1L
+    val siguienteF = enteroONulo(db, "SELECT next_number FROM invoice_series WHERE id = ?", DatosDeReferencia.SERIE_FACTURAS_COMPLETAS) ?: 1L
     val z = maxOf(
         enteroONulo(db, "SELECT MAX(z_number) FROM cash_shifts") ?: 0L,
         ajuste(db, Ajuste.ULTIMO_Z),
@@ -38,7 +39,12 @@ internal fun numeracionDe(db: SupportSQLiteDatabase): Numeracion {
         enteroONulo(db, "SELECT MAX(receipt_number) FROM account_movements") ?: 0L,
         ajuste(db, Ajuste.ULTIMO_JUSTIFICANTE),
     )
-    return Numeracion(ultimoTicket = (siguiente - 1).coerceAtLeast(0), ultimoZ = z.toInt(), ultimoJustificante = justificante)
+    return Numeracion(
+        ultimoTicket = (siguiente - 1).coerceAtLeast(0),
+        ultimoZ = z.toInt(),
+        ultimoJustificante = justificante,
+        ultimoF = (siguienteF - 1).coerceAtLeast(0),
+    )
 }
 
 /** El evento del Registro más reciente (milisegundos), o null si no hay ninguno. */
@@ -54,7 +60,12 @@ internal suspend fun escribirImportacion(db: PosDatabase, escrita: Numeracion, e
         val sql = db.openHelper.writableDatabase
         // La serie existe en toda base que haya cobrado; si no, se crea como la crearía el arranque.
         db.sales().insertSeries(DatosDeReferencia.SERIE)
+        db.sales().insertSeries(DatosDeReferencia.SERIE_COMPLETAS)
         sql.execSQL("UPDATE invoice_series SET next_number = ? WHERE id = ?", arrayOf<Any>(escrita.ultimoTicket + 1, SERIE_TICKETS))
+        sql.execSQL(
+            "UPDATE invoice_series SET next_number = ? WHERE id = ?",
+            arrayOf<Any>(escrita.ultimoF + 1, DatosDeReferencia.SERIE_FACTURAS_COMPLETAS),
+        )
         db.gestion().upsertSetting(SettingEntity(Ajuste.ULTIMO_Z, escrita.ultimoZ.toString()))
         db.gestion().upsertSetting(SettingEntity(Ajuste.ULTIMO_JUSTIFICANTE, escrita.ultimoJustificante.toString()))
         sql.execSQL("UPDATE devices SET revoked_ts = ? WHERE revoked_ts IS NULL", arrayOf<Any>(ts))
