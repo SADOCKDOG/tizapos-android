@@ -29,8 +29,8 @@ import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
 import es.laterraza.tpv.domain.tarjeta.pasarA
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.DatosFactura
 import es.laterraza.tpv.domain.venta.Venta
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
@@ -40,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /** La cuenta tiene un intento de cobro con tarjeta sin resolver (spec §4.1). */
 const val COBRO_TARJETA_EN_CURSO = "Hay un cobro con tarjeta en curso en esta cuenta"
@@ -116,6 +117,7 @@ class CerrarConTarjeta @Inject constructor(
         codigoTransaccion: String?,
         referenciaProveedor: String? = null,
         resueltoPor: String? = null,
+        datosFactura: DatosFactura? = null,
     ): Venta? {
         val cuenta = cuentas.cuenta(intento.cuentaId)
         val turno = turnos.abierto()
@@ -132,7 +134,7 @@ class CerrarConTarjeta @Inject constructor(
                 intento.pasarA(
                     EstadoIntento.APPROVED, ts, referenciaProveedor, codigoTransaccion,
                     resolucion = resolucion, resueltoPor = resueltoPor,
-                ),
+                ).copy(datosFactura = null),
             )
             auditoria.registrar(
                 nuevoEvento(
@@ -150,6 +152,7 @@ class CerrarConTarjeta @Inject constructor(
         }
         val (_, cobrada, venta) = cerrarConVenta(
             cuentas, ventas, emisores, descontar, ids, actor, turno.id, turno.jornada, intento.cuentaId, intento.versionCuenta, ts,
+            datosFactura ?: intento.datosFactura,
         ) { Pago(MetodoPago.TARJETA, it.total(), null, null) }
         // Solo el ticket: la tarjeta no abre el cajón.
         trabajos.insertar(listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.TICKET, venta.id, ts, actor.empleadoId)))
@@ -158,7 +161,7 @@ class CerrarConTarjeta @Inject constructor(
             intento.pasarA(
                 EstadoIntento.APPROVED, ts, referenciaProveedor, codigoTransaccion,
                 resolucion = resolucion, ventaId = venta.id, resueltoPor = resueltoPor,
-            ),
+            ).copy(datosFactura = null),
         )
         auditoria.registrar(
             nuevoEvento(
@@ -225,7 +228,6 @@ class CobrosTarjeta internal constructor(
 
     private val datafono: CardPaymentPort? by lazy { proveedor.datafono() }
     private val sinCobro = ExigirSinCobroTarjeta(intentos)
-
     /** false sin datáfono: la pantalla de cobro es la de siempre. */
     val disponible: Boolean get() = datafono != null
 
@@ -242,7 +244,12 @@ class CobrosTarjeta internal constructor(
      * PIN, deja [TipoEvento.COBRO_AUTORIZADO]. Solo entonces lanza el cobro en el ámbito del Core. Devuelve el id
      * del intento.
      */
-    suspend fun empezar(cuentaId: String, version: Long, pin: String? = null): String {
+    suspend fun empezar(
+        cuentaId: String,
+        version: Long,
+        pin: String? = null,
+        datosFactura: DatosFactura? = null,
+    ): String {
         val d = datafono ?: throw ErrorCuenta.TransicionInvalida(SIN_DATAFONO)
         val actor = quien.actor()
         exigirTurno()
@@ -251,7 +258,7 @@ class CobrosTarjeta internal constructor(
         val intentoId = ids.nuevo()
         enCurso.empieza(intentoId)
         val intento = try {
-            guardarIntento(intentoId, cuentaId, version, actor, autorizadoPor, d)
+            guardarIntento(intentoId, cuentaId, version, actor, autorizadoPor, d, datosFactura)
         } catch (e: Throwable) {
             enCurso.acaba(intentoId)
             throw e
@@ -267,6 +274,7 @@ class CobrosTarjeta internal constructor(
         actor: Actor,
         autorizadoPor: String,
         d: CardPaymentPort,
+        datosFactura: DatosFactura?,
     ): IntentoCobroTarjeta =
         tx.ejecutar {
             exigirTurno()
@@ -283,6 +291,7 @@ class CobrosTarjeta internal constructor(
                 referenciaCliente = ids.nuevo(), referenciaProveedor = null, estado = EstadoIntento.IN_PROGRESS,
                 codigoTransaccion = null, motivoDenegacion = null, resolucion = null, ventaId = null,
                 creadoTs = ts, actualizadoTs = ts, empleadoId = actor.empleadoId, resueltoPor = null,
+                datosFactura = datosFactura,
             )
             intentos.insertar(nuevo)
             if (autorizadoPor != actor.empleadoId) {
@@ -428,7 +437,8 @@ class CobrosTarjeta internal constructor(
      * intento resuelto a mano como «No se cobró» no se descarta sin rastro: el datáfono sí cobró y no hay venta, así
      * que deja el evento [TipoEvento.COBRO_TARJETA_SIN_VENTA] para devolverlo en el datáfono.
      */
-    private suspend fun aplicar(intentoId: String, r: ChargeResult) = tx.ejecutar<Unit> {
+    private suspend fun aplicar(intentoId: String, r: ChargeResult) {
+        tx.ejecutar<Unit> {
         val i = intentos.intento(intentoId) ?: return@ejecutar
         val ts = reloj.ahora()
         if (!i.pendiente) {
@@ -437,18 +447,24 @@ class CobrosTarjeta internal constructor(
         }
         when (r) {
             is ChargeResult.Approved ->
-                cerrar(i, Actor(i.empleadoId, core.dispositivoId), ts, ResolucionIntento.AUTO, r.codigoTransaccion, r.ref.valor)
+                cerrar(
+                    i, Actor(i.empleadoId, core.dispositivoId), ts, ResolucionIntento.AUTO,
+                    r.codigoTransaccion, r.ref.valor,
+                )
             is ChargeResult.Declined -> intentos.actualizar(
-                i.pasarA(EstadoIntento.DECLINED, ts, r.ref?.valor, motivoDenegacion = r.motivo, resolucion = ResolucionIntento.AUTO),
+                i.pasarA(EstadoIntento.DECLINED, ts, r.ref?.valor, motivoDenegacion = r.motivo, resolucion = ResolucionIntento.AUTO)
+                    .copy(datosFactura = null),
             )
             is ChargeResult.Cancelled -> intentos.actualizar(
-                i.pasarA(EstadoIntento.CANCELLED, ts, r.ref?.valor, resolucion = ResolucionIntento.AUTO),
+                i.pasarA(EstadoIntento.CANCELLED, ts, r.ref?.valor, resolucion = ResolucionIntento.AUTO)
+                    .copy(datosFactura = null),
             )
             is ChargeResult.Unknown -> when {
                 i.estado == EstadoIntento.IN_PROGRESS -> intentos.actualizar(i.pasarA(EstadoIntento.UNKNOWN, ts, r.ref?.valor))
                 r.ref != null && i.referenciaProveedor == null ->
                     intentos.actualizar(i.copy(referenciaProveedor = r.ref.valor, actualizadoTs = ts))
             }
+        }
         }
     }
 

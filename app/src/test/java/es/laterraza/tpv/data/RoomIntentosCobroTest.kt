@@ -1,6 +1,9 @@
 package es.laterraza.tpv.data
 
 import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
 import android.database.sqlite.SQLiteConstraintException
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.repo.RoomIntentosCobroRepository
@@ -10,6 +13,10 @@ import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
 import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
 import es.laterraza.tpv.domain.tarjeta.pasarA
+import es.laterraza.tpv.domain.venta.DatosFactura
+import es.laterraza.tpv.domain.venta.DestinatarioFiscal
+import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -122,6 +129,33 @@ class RoomIntentosCobroTest {
         assertEquals(setOf("venta-1"), r.keys)
         assertEquals("i-1", r.getValue("venta-1").id)
         assertEquals(emptyMap<String, IntentoCobroTarjeta>(), repo.deVentas(emptyList()))
+    }
+
+    @Test
+    fun `datos de factura del intento sobreviven a cerrar y reabrir la base`() = runBlocking<Unit> {
+        val contexto = ApplicationProvider.getApplicationContext<Context>()
+        val nombre = "intentos-fiscales-${System.nanoTime()}.db"
+        val factura = DatosFactura(
+            TipoDocumentoFactura.COMPLETA_ART_6,
+            DestinatarioFiscal(
+                nombreRazon = "Cliente de prueba",
+                domicilio = "Calle de prueba 1",
+                identificacion = IdentificacionDestinatario(nif = "12345678Z"),
+            ),
+        )
+        try {
+            db.close()
+            db = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).build()
+            RoomIntentosCobroRepository(db).insertar(intento("reinicio").copy(datosFactura = factura))
+            db.close()
+
+            db = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).build()
+            repo = RoomIntentosCobroRepository(db)
+            assertEquals(factura, repo.intento("reinicio")!!.datosFactura)
+        } finally {
+            db.close()
+            contexto.deleteDatabase(nombre)
+        }
     }
 
     @Test

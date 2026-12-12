@@ -41,10 +41,12 @@ import es.laterraza.tpv.domain.impresion.numeroJustificante
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.Permiso
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.DatosFactura
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.ReferenciaOperacion
 import es.laterraza.tpv.domain.venta.Venta
+import es.laterraza.tpv.domain.venta.serieDe
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -336,14 +338,27 @@ class CobrarACuenta @Inject constructor(
      * ALTA de la deuda, el descuento de existencias, la cola del ticket y el cierre de la cuenta van en una
      * sola transacción. No abre el cajón ni pide entregado.
      */
-    suspend operator fun invoke(cuentaId: String, version: Long, clienteId: String, pin: String? = null): Cobro {
+    suspend operator fun invoke(
+        cuentaId: String,
+        version: Long,
+        clienteId: String,
+        pin: String? = null,
+        datosFactura: DatosFactura? = null,
+    ): Cobro {
         val actor = quien.actor()
         exigir()
         val autorizadoPor = permiso(actor, Permiso.COBRAR, pin)
-        return tx.ejecutar { cobrar(actor, cuentaId, version, clienteId, autorizadoPor) }
+        return tx.ejecutar { cobrar(actor, cuentaId, version, clienteId, autorizadoPor, datosFactura) }
     }
 
-    private suspend fun cobrar(actor: Actor, cuentaId: String, version: Long, clienteId: String, autorizadoPor: String): Cobro {
+    private suspend fun cobrar(
+        actor: Actor,
+        cuentaId: String,
+        version: Long,
+        clienteId: String,
+        autorizadoPor: String,
+        datosFactura: DatosFactura?,
+    ): Cobro {
         val turno = exigir()
         sinCobroTarjeta(cuentaId)
         val cuenta = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
@@ -361,9 +376,15 @@ class CobrarACuenta @Inject constructor(
         // Las reglas primero (nada sin enviar, cliente activo); el número, al final.
         val cobrada = cuenta.cobrar(ventaId, ts)
         val pago = Pago(MetodoPago.A_CUENTA, cuenta.total(), null, null)
-        val numero = ventas.siguienteNumero(SERIE_TICKETS)
-        val venta = Venta.deCuenta(cuenta, ventaId, SERIE_TICKETS, numero, ts, actor, pago, ids::nuevo)
-            .copy(emisorId = emisores.vigente()?.id, turnoId = turno.id, clienteId = cliente.id, clienteNombre = cliente.nombre)
+        val documento = datosFactura
+        val serie = documento?.let { serieDe(it.tipoDocumento) } ?: SERIE_TICKETS
+        val numero = ventas.siguienteNumero(serie)
+        val ventaBase = if (documento == null) {
+            Venta.deCuenta(cuenta, ventaId, serie, numero, ts, actor, pago, ids::nuevo)
+        } else {
+            Venta.deCuenta(cuenta, ventaId, serie, numero, ts, actor, pago, documento, ids::nuevo)
+        }
+        val venta = ventaBase.copy(emisorId = emisores.vigente()?.id, turnoId = turno.id, clienteId = cliente.id, clienteNombre = cliente.nombre)
         ventas.registrar(venta)
         descontar(venta, cuenta.lineasVendidas(), ts, turno.jornada, actor.empleadoId)
         clientes.insertarMovimiento(

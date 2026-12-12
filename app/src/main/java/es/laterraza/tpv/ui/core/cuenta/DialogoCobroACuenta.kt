@@ -30,6 +30,9 @@ import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
  * con el método «A cuenta». Un cliente con el saldo por revisar sale desactivado
  * con el aviso «Saldo por revisar».
  *
+ * No incluye aún selector fiscal: T7 debe habilitar cualquier formulario solo tras comprobar
+ * ModoFiscal.PRUEBAS en debug con datos sintéticos; no se debe inferir ese permiso de una preferencia UI.
+ *
  * Sin clientes activos se avisa que hay que dar de alta uno en Gestión y no se
  * cobra. Un camarero sin permiso pone el PIN del encargado en el propio
  * diálogo, como al anular o invitar; un PIN malo deja el error bajo el campo.

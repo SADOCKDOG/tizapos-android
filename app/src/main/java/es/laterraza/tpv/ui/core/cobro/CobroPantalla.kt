@@ -62,6 +62,8 @@ fun CobroPantalla(
     ofreceCerrarCaja: Boolean = false,
     alCerrarCaja: () -> Unit = {},
 ) {
+    // El selector/formulario fiscal no se presenta hasta que T7 aporte ModoFiscal.PRUEBAS
+    // con gating real de debug y datos sintéticos. Hasta entonces, release permanece ENSAYO.
     // Un cobro a medias no se corta porque la sesión de la tablet lleve un rato sin toques (spec §7).
     RetenerSesion()
     LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }

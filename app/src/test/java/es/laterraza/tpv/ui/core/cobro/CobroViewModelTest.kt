@@ -11,11 +11,16 @@ import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.DatosFactura
+import es.laterraza.tpv.domain.venta.DestinatarioFiscal
+import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -108,6 +113,26 @@ class CobroViewModelTest {
         assertEquals("T-000001", venta.ticket)
         assertEquals(Cents.of(29), venta.pago.cambio)
         assertEquals(EstadoCuenta.COBRADA, e.cuenta(id).estado)
+    }
+
+    @Test
+    fun `efectivo propaga factura completa y serie F desde antes del cobro`() = runTest {
+        lista()
+        runCurrent()
+        val datos = DatosFactura(
+            TipoDocumentoFactura.COMPLETA_ART_6,
+            DestinatarioFiscal("Cliente de pruebas", "Calle Sintética 1", IdentificacionDestinatario(nif = "X1234567T")),
+        )
+        vm.prepararDatosFactura(datos)
+        vm.exacto()
+        runCurrent()
+        assertEquals(Cents.of(21), vm.estado.value.total)
+        assertTrue(vm.estado.value.puedeCobrar)
+        vm.cobrar { }
+        runCurrent()
+
+        assertEquals(datos, e.ventas.ventas.values.single().datosFactura)
+        assertEquals("F-000001", e.ventas.ventas.values.single().ticket)
     }
 
     @Test

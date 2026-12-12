@@ -14,6 +14,7 @@ import es.laterraza.tpv.domain.tarjeta.EstadoIntento
 import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import es.laterraza.tpv.domain.venta.DesgloseIva
 import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.DatosFactura
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.domain.venta.desgloseIva
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -130,6 +131,11 @@ class CobroViewModel(
 
     private val cuentaId = MutableStateFlow<String?>(null)
     private val texto = MutableStateFlow("")
+    /**
+     * Instantánea elegida antes del pago. La pantalla no la edita mientras no exista
+     * la puerta debug/sintética de ModoFiscal, pero se conserva durante el cobro y sus reintentos.
+     */
+    private var datosFactura: DatosFactura? = null
     private val cobrando = MutableStateFlow(false)
     private val pideCaja = MutableStateFlow(false)
 
@@ -232,6 +238,7 @@ class CobroViewModel(
         descartarCajaDeOtraJornada()
         formaPendiente = FormaCobro.EFECTIVO
         numeroPendiente = null
+        datosFactura = null
         seguido = null
         ultimo = null
         _intento.value = null
@@ -256,6 +263,11 @@ class CobroViewModel(
 
     fun borrar() {
         texto.value = ""
+    }
+
+    /** Punto de entrada para el selector fiscal debug que se incorporará en T7. */
+    fun prepararDatosFactura(datos: DatosFactura?) {
+        datosFactura = datos
     }
 
     /**
@@ -358,11 +370,11 @@ class CobroViewModel(
         lanzar {
             try {
                 val ventaId = when (formaPendiente) {
-                    FormaCobro.EFECTIVO -> cobrarEnEfectivo(c.id, c.version, v.entregado ?: Cents.ZERO, pin).venta.id
-                    FormaCobro.TARJETA_MANUAL -> cobrarConTarjetaManual(c.id, c.version, numeroPendiente, pin).id
+                    FormaCobro.EFECTIVO -> cobrarEnEfectivo(c.id, c.version, v.entregado ?: Cents.ZERO, pin, datosFactura).venta.id
+                    FormaCobro.TARJETA_MANUAL -> cobrarConTarjetaManual(c.id, c.version, numeroPendiente, pin, datosFactura).id
                     FormaCobro.TARJETA -> {
                         val t = tarjeta ?: return@lanzar
-                        val id = t.empezar(c.id, c.version, pin)
+                        val id = t.empezar(c.id, c.version, pin, datosFactura)
                         descartarPin()
                         seguir(id)
                         null
@@ -372,7 +384,7 @@ class CobroViewModel(
                         val i = _intento.value ?: return@lanzar
                         // El final lo trae el intento: «Sí se cobró» va al ticket, como un aprobado.
                         seguido = i.id
-                        r(i.id, cobradoPendiente, numeroPendiente, pin)
+                        r(i.id, cobradoPendiente, numeroPendiente, pin, datosFactura)
                         descartarPin()
                         null
                     }

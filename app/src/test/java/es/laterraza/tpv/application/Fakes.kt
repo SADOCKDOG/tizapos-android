@@ -339,7 +339,7 @@ class FakeCuentas(private val catalogo: CatalogRepository? = null) : OrderReposi
 
 class FakeVentas : SaleRepository, Deshacible {
     val ventas = mutableMapOf<String, Venta>()
-    private val siguiente = mutableMapOf("T" to 1L)
+    private val siguiente = mutableMapOf("T" to 1L, "F" to 1L)
 
     override fun instantanea(): () -> Unit {
         val v = ventas.toMap()

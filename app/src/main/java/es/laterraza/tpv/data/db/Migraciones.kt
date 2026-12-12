@@ -447,3 +447,10 @@ val MIGRACION_17_18 = object : Migration(17, 18) {
         )
     }
 }
+
+/** Conserva los datos documentales asociados a un cobro con tarjeta ante cierres o reinicios del proceso. */
+val MIGRACION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `card_payment_attempts` ADD COLUMN `invoice_data_json` TEXT")
+    }
+}

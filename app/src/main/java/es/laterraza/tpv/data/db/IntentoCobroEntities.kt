@@ -40,6 +40,7 @@ data class CardPaymentAttemptEntity(
     @ColumnInfo(name = "updated_ts") val updatedTs: Long,
     @ColumnInfo(name = "employee_id") val employeeId: String,
     @ColumnInfo(name = "resolved_by") val resolvedBy: String?,
+    @ColumnInfo(name = "invoice_data_json") val invoiceDataJson: String? = null,
 )
 
 /** Acceso a los intentos de cobro (versión 17). Solo `INSERT`, `UPDATE` y consultas. */

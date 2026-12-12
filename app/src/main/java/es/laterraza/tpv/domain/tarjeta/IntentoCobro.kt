@@ -1,6 +1,7 @@
 package es.laterraza.tpv.domain.tarjeta
 
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.DatosFactura
 
 /** Estado de un cobro con tarjeta integrado. Se guarda por nombre en `card_payment_attempts.status`. */
 enum class EstadoIntento { IN_PROGRESS, APPROVED, DECLINED, CANCELLED, UNKNOWN, FAILED }
@@ -35,6 +36,8 @@ data class IntentoCobroTarjeta(
     val actualizadoTs: Long,
     val empleadoId: String,
     val resueltoPor: String?,
+    /** Datos documentales elegidos antes de iniciar el cobro, recuperables tras reinicio. */
+    val datosFactura: DatosFactura? = null,
 ) {
     /** Sin resolver: bloquea la cuenta (no se empieza otro cobro ni se cambia la cuenta). */
     val pendiente: Boolean
