@@ -15,6 +15,8 @@ import java.net.URL
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.Provider
+import java.security.Security
 import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
 import java.util.Date
@@ -37,10 +39,35 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 
-/** El cliente contra un servidor HTTPS local que exige certificado, con certificados inventados. Nunca sale a la red. */
+/**
+ * El cliente contra un servidor HTTPS local que exige certificado, con certificados inventados. Nunca sale a la red.
+ *
+ * Usa el TLS de Java. Las pruebas con Robolectric dejan instalado en el proceso un Conscrypt antiguo que, en Java 21,
+ * no sabe comprobar certificados como servidor: se aparta mientras duran estas. El Conscrypt de Android de verdad se
+ * prueba en el emulador (Tarea 10).
+ */
 class AeatSoapClientTest {
+
+    @get:Rule
+    val sinConscrypt = object : ExternalResource() {
+        private var apartado: Pair<Int, Provider>? = null
+
+        override fun before() {
+            val puesto = Security.getProviders().indexOfFirst { it.name.contains("Conscrypt") }
+            if (puesto < 0) return
+            val proveedor = Security.getProviders()[puesto]
+            Security.removeProvider(proveedor.name)
+            apartado = puesto + 1 to proveedor
+        }
+
+        override fun after() {
+            apartado?.let { (posicion, proveedor) -> Security.insertProviderAt(proveedor, posicion) }
+        }
+    }
 
     private class Identidad(val par: KeyPair, val cert: X509Certificate)
 

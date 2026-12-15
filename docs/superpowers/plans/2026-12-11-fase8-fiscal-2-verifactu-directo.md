@@ -339,7 +339,8 @@
 > - El QR depende de `ModoFiscal`, no de `BuildConfig.DEBUG`, en el papel y en la pantalla.
 > - El selector de factura está solo en la pantalla de cobro y vale también para «A cuenta»; ese diálogo no lo repite.
 > - Falta la forma de elegir el certificado, activar el perfil sintético y abrir la sesión desde la app: va en T9.
-> - No se ha llamado a la AEAT. El cliente se probó contra un servidor HTTPS local con certificados inventados.
+> - No se ha llamado a la AEAT. El cliente se probó contra un servidor HTTPS local con certificados inventados y el TLS
+>   de Java; con el de Android falta probarlo en el emulador (Tarea 10, paso 4).
 
 **Archivos:**
 - Crear: `app/src/main/java/es/laterraza/tpv/application/fiscal/AeatPort.kt`
@@ -563,6 +564,9 @@ T7 (necesita `ModoFiscal`) y antes de T8.
 - [ ] **Paso 4: Pruebas visuales en emulador y dispositivo con Android Studio**
 
   En Medium Phone, usar solo facturas sintéticas y transporte falso para recorrer F1 completa, F2 ordinaria, simplificada cualificada (AEAT F1/serie T), timeout y UI. En Samsung Core, usar únicamente el paquete `.debug` con base sintética separada y configurar su impresora de prueba para comprobar un QR impreso de 58 mm/80 mm; no tocar la base release ni enviar tickets reales del bar o usar credenciales de producción. Sin tercer dispositivo y sin `adb`.
+  Además, en el emulador y contra un servidor HTTPS local: certificado aceptado, certificado rechazado, nombre de
+  servidor cambiado y envío sin respuesta. Android usa Conscrypt y clasifica esos cortes con otras excepciones que el
+  Java del PC; un certificado rechazado tiene que salir como `CONFIGURACION` y no como `TIMEOUT`.
 - [ ] **Paso 5: Puerta manual de preproducción AEAT (no automática)**
 
   Solo cuando el titular aporte un certificado de pruebas por un flujo aprobado, identidad/valores sintéticos y autorización expresa para la petición, usar Medium Phone o la Samsung autorizada con endpoint fijo de preproducción. Guardar CSV/IdPeticion localmente y verificar F1 completa, F2 ordinaria, simplificada cualificada (AEAT F1/serie T), timeout/reintento y categorías de respuesta. Si falta un prerrequisito, dejar la puerta pendiente; no sustituir por KubiFACTU ni tickets reales.
