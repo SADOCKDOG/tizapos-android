@@ -48,6 +48,7 @@ import es.laterraza.tpv.application.pantalla.GestionCuenta
 import es.laterraza.tpv.ui.core.caja.CasosDeCaja
 import es.laterraza.tpv.ui.core.gestion.CasosDispositivos
 import es.laterraza.tpv.ui.core.gestion.CasosGestion
+import es.laterraza.tpv.application.fiscal.ModoFiscalActual
 import javax.inject.Inject
 
 /**
@@ -100,6 +101,7 @@ class CasosCore @Inject constructor(
     val resolverCobroTarjeta: ResolverCobroTarjeta,
     val intentos: IntentosCobroRepository,
     val bateria: Bateria,
+    val modoFiscal: ModoFiscalActual,
 )
 
 /** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */

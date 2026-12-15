@@ -325,6 +325,22 @@
 
 ### Tarea 7: Certificado de pruebas y transporte SOAP AEAT
 
+> **Hecha el 2026-12-16.** Cambios respecto a lo escrito abajo:
+>
+> - El cliente SOAP, el lector de respuestas, el certificado y la dirección de la AEAT están en `src/debug`, como
+>   SumUp, y no en `main`: la release no lleva esas clases. `FiscalEnvironmentReleaseTest` lo comprueba, y también
+>   que ningún código de `main` o `release` nombra un servicio de envío.
+> - `AeatPort` devuelve `ResultadoEnvio` (`Recibida` o `Fallo`), no excepciones. `ErrorEnvioFiscal` lleva el código de
+>   la AEAT y una `clave` para guardar. `Red` es que no salió nada; `Timeout`, que salió y no se sabe.
+> - La AEAT identifica cada línea por emisor, número y fecha, no por nuestro id: se empareja con el XML guardado, y si
+>   falta, sobra o se repite alguna, la respuesta entera es `RespuestaInvalida`.
+> - La respuesta al envío no trae `IdPeticion` (solo la consulta y los duplicados): queda a null y manda el CSV.
+> - Un duplicado dice además cómo consta en la AEAT (`ResultadoRegistroAeat.duplicado`), para T8.
+> - El QR depende de `ModoFiscal`, no de `BuildConfig.DEBUG`, en el papel y en la pantalla.
+> - El selector de factura está solo en la pantalla de cobro y vale también para «A cuenta»; ese diálogo no lo repite.
+> - Falta la forma de elegir el certificado, activar el perfil sintético y abrir la sesión desde la app: va en T9.
+> - No se ha llamado a la AEAT. El cliente se probó contra un servidor HTTPS local con certificados inventados.
+
 **Archivos:**
 - Crear: `app/src/main/java/es/laterraza/tpv/application/fiscal/AeatPort.kt`
 - Crear: `app/src/main/java/es/laterraza/tpv/data/fiscal/aeat/AndroidKeyChainCertificateProvider.kt`
@@ -350,25 +366,25 @@
 - En `debug`, Hilt expone por defecto `AeatPortFalso`; un control de sesión de pruebas explícito puede usar `AeatSoapClient` con hostnames AEAT fijados y datos sintéticos. En `release`, Hilt expone `AeatPortDeshabilitado`; no compila hostnames ni selector de producción. Ningún endpoint AEAT se lee de BuildConfig/local.properties.
 - `enum class ModoFiscal { ENSAYO, PRUEBAS }`; `debug` exige el perfil sintético explícito para pasar a `PRUEBAS`, `release` entrega siempre `ENSAYO` y `AeatPortDeshabilitado`.
 
-- [ ] **Paso 1: Pruebas de contrato y seguridad que fallan**
+- [x] **Paso 1: Pruebas de contrato y seguridad que fallan**
   - Cliente crea envelope con SOAPAction/header según WSDL y manda XML original byte por byte.
   - Acepta solo hostnames de pruebas fijados; hostname incorrecto, certificado de servidor inválido, certificado cliente ausente/malo y timeout producen error tipado, sin desactivar validación TLS.
   - Parser distingue respuesta normal, respuesta XML malformada y SOAP Fault `Client`/`Server`; parser deshabilita DOCTYPE/entidades externas.
   - El grafo `release` entrega `AeatPortDeshabilitado` y no contiene endpoints AEAT; el grafo `debug` solo permite el perfil `PRUEBAS` fijado.
   - El perfil `debug` recién instalado usa `AeatPortFalso` y no abre sockets; activar el transporte externo requiere iniciar explícitamente una sesión de pruebas.
   - El proveedor obtiene clave y cadena solo tras concesión KeyChain, no persiste P12/contraseña y no expone secretos en logs/SharedPreferences no cifrado.
-- [ ] **Paso 2: Ejecutar pruebas del adaptador**
+- [x] **Paso 2: Ejecutar pruebas del adaptador**
 
   Ejecutar: `rtk proxy .\gradlew.bat :app:testDebugUnitTest --tests "*AndroidKeyChainCertificateProviderTest" --tests "*AeatSoapClientTest"`
   Resultado esperado: FAIL por puerto, almacén y cliente ausentes.
   Ejecutar después, sin paralelismo: `rtk proxy .\gradlew.bat :app:testReleaseUnitTest --tests "*FiscalEnvironmentReleaseTest"`; la variante release debe devolver solo `AeatPortDeshabilitado`.
-- [ ] **Paso 3: Implementar transporte de pruebas**
+- [x] **Paso 3: Implementar transporte de pruebas**
 
   Implementar solo endpoints AEAT `PRUEBAS` fijados por contrato y enlazarlo solo desde el módulo Hilt `debug`; límites de conexión/lectura explícitos; bodies SOAP generados por tarea previa; parseo namespace-aware con DTD/XXE prohibidos. No registrar cuerpo, NIF, contraseña, clave privada o XML completo.
-- [ ] **Paso 4: Repetir pruebas**
+- [x] **Paso 4: Repetir pruebas**
 
   Repetir los comandos debug y release; resultado esperado: PASS con servidor HTTPS local y certificado sintético, y release deshabilitado. No se llama a AEAT en esta tarea.
-- [ ] **Paso 5: Commit**
+- [x] **Paso 5: Commit**
 
   Mensaje: `Fase 8: añadir cliente SOAP AEAT de pruebas con TLS`.
 
@@ -492,7 +508,9 @@ T7 (necesita `ModoFiscal`) y antes de T8.
 
 **Interfaces:**
 - Extender `VistaFiscal` con cantidad/estado de pendientes, última espera, último CSV/IdPeticion, estado de certificado y resumen por registro; solo exponer NIF de forma redactada o no mostrarlo.
-- En `debug`, mostrar acción «Seleccionar certificado de pruebas» que abre Android KeyChain y guarda solo alias/concesión. En `release` esa acción no existe.
+- En `debug`, mostrar acción «Seleccionar certificado de pruebas» que abre Android KeyChain y guarda solo alias/concesión
+  (`AndroidKeyChainCertificateProvider.alias`), el interruptor del perfil sintético (`ModoFiscalDePruebas`) y abrir o
+  cerrar la sesión con la AEAT de pruebas (`SesionAeatPruebas`). En `release` nada de eso existe.
 - La vista es solo para encargado; estados de red, `Incorrecto`, `AceptadoConErrores`, duplicado, próxima hora de intento y resultado de la cadena tienen textos operativos distintos. No ofrecer toggle a producción.
 
 - [ ] **Paso 1: Escribir tests de vista y permisos**

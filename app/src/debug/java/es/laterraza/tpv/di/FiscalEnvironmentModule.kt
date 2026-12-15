@@ -1,0 +1,46 @@
+package es.laterraza.tpv.di
+
+import android.content.Context
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.application.fiscal.AeatPort
+import es.laterraza.tpv.application.fiscal.ModoFiscalActual
+import es.laterraza.tpv.data.fiscal.AeatPortDePruebas
+import es.laterraza.tpv.data.fiscal.AeatPortFalso
+import es.laterraza.tpv.data.fiscal.ModoFiscalDePruebas
+import es.laterraza.tpv.data.fiscal.SesionAeatPruebas
+import es.laterraza.tpv.data.fiscal.aeat.AeatSoapClient
+import es.laterraza.tpv.data.fiscal.aeat.AndroidKeyChainCertificateProvider
+import javax.inject.Singleton
+
+/**
+ * Lo fiscal de la app de pruebas. Recién instalada está en ENSAYO y con la AEAT de mentira: para emitir facturas hay
+ * que activar el perfil sintético, y para salir a la red, además, abrir una sesión.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+object FiscalEnvironmentModule {
+    @Provides
+    @Singleton
+    fun modoDePruebas(@ApplicationContext contexto: Context) =
+        ModoFiscalDePruebas(contexto.getSharedPreferences(ModoFiscalDePruebas.PREFERENCIAS, Context.MODE_PRIVATE))
+
+    @Provides
+    fun modo(dePruebas: ModoFiscalDePruebas): ModoFiscalActual = dePruebas
+
+    @Provides
+    @Singleton
+    fun sesion() = SesionAeatPruebas()
+
+    @Provides
+    @Singleton
+    fun certificado(@ApplicationContext contexto: Context) = AndroidKeyChainCertificateProvider(contexto)
+
+    @Provides
+    @Singleton
+    fun aeat(sesion: SesionAeatPruebas, certificado: AndroidKeyChainCertificateProvider): AeatPort =
+        AeatPortDePruebas(sesion, AeatPortFalso()) { AeatSoapClient.pruebas(certificado) }
+}

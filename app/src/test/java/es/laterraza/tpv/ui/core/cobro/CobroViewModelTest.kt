@@ -10,6 +10,7 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.application.fiscal.ModoFiscal
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.DatosFactura
 import es.laterraza.tpv.domain.venta.DestinatarioFiscal
@@ -20,7 +21,6 @@ import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -115,24 +115,71 @@ class CobroViewModelTest {
         assertEquals(EstadoCuenta.COBRADA, e.cuenta(id).estado)
     }
 
-    @Test
-    fun `efectivo propaga factura completa y serie F desde antes del cobro`() = runTest {
-        lista()
-        runCurrent()
-        val datos = DatosFactura(
-            TipoDocumentoFactura.COMPLETA_ART_6,
-            DestinatarioFiscal("Cliente de pruebas", "Calle Sintética 1", IdentificacionDestinatario(nif = "X1234567T")),
-        )
-        vm.prepararDatosFactura(datos)
-        vm.exacto()
-        runCurrent()
-        assertEquals(Cents.of(21), vm.estado.value.total)
-        assertTrue(vm.estado.value.puedeCobrar)
-        vm.cobrar { }
-        runCurrent()
+    private fun vmEn(modo: ModoFiscal) = CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual, modoFiscal = { modo })
 
-        assertEquals(datos, e.ventas.ventas.values.single().datosFactura)
+    private val completa = DatosFactura(
+        TipoDocumentoFactura.COMPLETA_ART_6,
+        DestinatarioFiscal("Cliente de pruebas", "Calle Sintética 1", IdentificacionDestinatario(nif = "X1234567T")),
+    )
+
+    @Test
+    fun `en PRUEBAS la factura completa elegida llega a la venta con la serie F`() = runTest {
+        val id = lista()
+        val pruebas = vmEn(ModoFiscal.PRUEBAS).also { it.abrir(id) }
+        assertTrue(pruebas.estado.value.emiteFacturas)
+        pruebas.elegirFactura(completa)
+        pruebas.exacto()
+        assertEquals(completa, pruebas.estado.value.factura)
+        pruebas.cobrar { }
+
+        assertEquals(completa, e.ventas.ventas.values.single().datosFactura)
         assertEquals("F-000001", e.ventas.ventas.values.single().ticket)
+    }
+
+    @Test
+    fun `en ENSAYO elegir factura no hace nada y el ticket es el de siempre`() = runTest {
+        lista()
+        assertFalse(vm.estado.value.emiteFacturas)
+        vm.elegirFactura(completa)
+        vm.exacto()
+        vm.cobrar { }
+        assertEquals("T-000001", e.ventas.ventas.values.single().ticket)
+    }
+
+    @Test
+    fun `en PRUEBAS una factura sin los datos del cliente no deja cobrar de ninguna forma`() = runTest {
+        val id = lista()
+        val pruebas = vmEn(ModoFiscal.PRUEBAS).also { it.abrir(id) }
+        pruebas.exacto()
+        assertTrue(pruebas.estado.value.puedeCobrar)
+        pruebas.elegirFactura(DatosFactura(TipoDocumentoFactura.COMPLETA_ART_6))
+        assertFalse(pruebas.estado.value.puedeCobrar)
+        assertFalse(pruebas.estado.value.puedeCobrarSinEntregado)
+        assertEquals(listOf("Faltan el nombre y el domicilio del cliente"), pruebas.estado.value.avisosFactura)
+    }
+
+    @Test
+    fun `en PRUEBAS por encima de 3000 euros solo se cobra con factura completa`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-racion", cantidad = 170)
+        e.enviar(c.id, c.version)
+        vm.abrir(c.id)
+        assertTrue(vm.estado.value.puedeCobrarSinEntregado)
+        val pruebas = vmEn(ModoFiscal.PRUEBAS).also { it.abrir(c.id) }
+        assertEquals(Cents.of(3060), pruebas.estado.value.total)
+        assertFalse(pruebas.estado.value.puedeCobrarSinEntregado)
+        assertEquals(listOf("Pasa de 3.000 €: hace falta factura completa"), pruebas.estado.value.avisosFactura)
+        pruebas.elegirFactura(completa)
+        assertTrue(pruebas.estado.value.puedeCobrarSinEntregado)
+    }
+
+    @Test
+    fun `abrir otra cuenta olvida la factura elegida`() = runTest {
+        val id = lista()
+        val pruebas = vmEn(ModoFiscal.PRUEBAS).also { it.abrir(id) }
+        pruebas.elegirFactura(completa)
+        pruebas.abrir("otra")
+        assertNull(pruebas.estado.value.factura)
     }
 
     @Test

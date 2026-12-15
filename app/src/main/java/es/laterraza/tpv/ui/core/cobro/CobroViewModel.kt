@@ -14,7 +14,13 @@ import es.laterraza.tpv.domain.tarjeta.EstadoIntento
 import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import es.laterraza.tpv.domain.venta.DesgloseIva
 import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.application.fiscal.ModoFiscal
+import es.laterraza.tpv.application.fiscal.ModoFiscalActual
+import es.laterraza.tpv.application.fiscal.emiteFacturas
 import es.laterraza.tpv.domain.venta.DatosFactura
+import es.laterraza.tpv.domain.venta.OperacionFacturable
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
+import es.laterraza.tpv.domain.venta.validarDatosFactura
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.domain.venta.desgloseIva
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -57,17 +63,31 @@ data class VistaCobro(
     val cobrando: Boolean = false,
     /** El cobro ha chocado con la caja cerrada: la pantalla ofrece abrirla. */
     val pideCaja: Boolean = false,
+    /** Solo en la app de pruebas con el perfil sintético: la pantalla deja elegir la factura. */
+    val emiteFacturas: Boolean = false,
+    /** La factura elegida; null es la simplificada de siempre. */
+    val factura: DatosFactura? = null,
 ) {
+    /** Por qué no se puede cobrar con esta factura, ya en texto. Sin facturas no hay nada que avisar. */
+    val avisosFactura: List<String>
+        get() = if (!emiteFacturas || cuenta == null) {
+            emptyList()
+        } else {
+            validarDatosFactura(factura ?: FACTURA_SIMPLIFICADA, total, OperacionFacturable.HOSTELERIA_RESTAURACION).map(::textoDe)
+        }
+
     val total: Cents get() = cuenta?.total() ?: Cents.ZERO
     val desglose: List<DesgloseIva> get() = cuenta?.desgloseIva().orEmpty()
     val entregado: Cents? get() = leerImporte(texto)
     val cambio: Cents? get() = entregado?.let { Pago.cambio(total, it) }
     val superaLimite: Boolean get() = Venta.superaLimite(total)
-    val puedeCobrar: Boolean get() = cuenta?.estado?.viva == true && cambio != null && !cobrando
+    val puedeCobrar: Boolean get() = puedeCobrarSinEntregado && cambio != null
 
     /** «A cuenta» y «Tarjeta (manual)» no piden entregado: basta con que la cuenta se pueda cobrar. */
-    val puedeCobrarSinEntregado: Boolean get() = cuenta?.estado?.viva == true && !cobrando
+    val puedeCobrarSinEntregado: Boolean get() = cuenta?.estado?.viva == true && !cobrando && avisosFactura.isEmpty()
 }
+
+private val FACTURA_SIMPLIFICADA = DatosFactura(TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA)
 
 /** Texto del aviso de un cobro con tarjeta denegado: «Tarjeta denegada», con el motivo detrás si lo hay. */
 internal fun textoDenegada(motivo: String?): String =
@@ -87,6 +107,7 @@ class CobroViewModel(
     private val cobrarConTarjetaManual: CobrarConTarjetaManual,
     private val tarjeta: CobrosTarjeta? = null,
     private val resolverTarjeta: ResolverCobroTarjeta? = null,
+    private val modoFiscal: ModoFiscalActual = ModoFiscalActual { ModoFiscal.ENSAYO },
 ) : VistaModeloBase() {
 
     /** Hay datáfono: la pantalla enseña «Tarjeta». */
@@ -131,11 +152,9 @@ class CobroViewModel(
 
     private val cuentaId = MutableStateFlow<String?>(null)
     private val texto = MutableStateFlow("")
-    /**
-     * Instantánea elegida antes del pago. La pantalla no la edita mientras no exista
-     * la puerta debug/sintética de ModoFiscal, pero se conserva durante el cobro y sus reintentos.
-     */
-    private var datosFactura: DatosFactura? = null
+
+    /** La factura elegida antes del pago: se conserva durante el cobro y sus reintentos. */
+    private val factura = MutableStateFlow<DatosFactura?>(null)
     private val cobrando = MutableStateFlow(false)
     private val pideCaja = MutableStateFlow(false)
 
@@ -167,8 +186,10 @@ class CobroViewModel(
         if (id == null) flowOf(null to false) else cuentas.observarCuenta(id).map { it to true }
     }
 
-    val estado: StateFlow<VistaCobro> = combine(cuentaId, cuenta, texto, cobrando, pideCaja) { id, (c, cargada), t, enCurso, caja ->
-        VistaCobro(id, c?.takeIf { it.id == id }, t, cargada, enCurso, caja)
+    val estado: StateFlow<VistaCobro> = combine(
+        cuentaId, cuenta, texto, cobrando, combine(pideCaja, factura, ::Pair),
+    ) { id, (c, cargada), t, enCurso, (caja, f) ->
+        VistaCobro(id, c?.takeIf { it.id == id }, t, cargada, enCurso, caja, modoFiscal.emiteFacturas, f)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCobro())
 
     init {
@@ -238,7 +259,7 @@ class CobroViewModel(
         descartarCajaDeOtraJornada()
         formaPendiente = FormaCobro.EFECTIVO
         numeroPendiente = null
-        datosFactura = null
+        factura.value = null
         seguido = null
         ultimo = null
         _intento.value = null
@@ -265,9 +286,9 @@ class CobroViewModel(
         texto.value = ""
     }
 
-    /** Punto de entrada para el selector fiscal debug que se incorporará en T7. */
-    fun prepararDatosFactura(datos: DatosFactura?) {
-        datosFactura = datos
+    /** La factura para este cobro. Sin emitir facturas no hace nada: el ticket es el de siempre. */
+    fun elegirFactura(datos: DatosFactura) {
+        if (modoFiscal.emiteFacturas) factura.value = datos
     }
 
     /**
@@ -367,6 +388,7 @@ class CobroViewModel(
         val c = v.cuenta ?: return
         if (cobrando.value) return
         cobrando.value = true
+        val datosFactura = if (modoFiscal.emiteFacturas) factura.value ?: FACTURA_SIMPLIFICADA else null
         lanzar {
             try {
                 val ventaId = when (formaPendiente) {
@@ -384,7 +406,8 @@ class CobroViewModel(
                         val i = _intento.value ?: return@lanzar
                         // El final lo trae el intento: «Sí se cobró» va al ticket, como un aprobado.
                         seguido = i.id
-                        r(i.id, cobradoPendiente, numeroPendiente, pin, datosFactura)
+                        // La factura es la que se eligió al empezar: va guardada en el intento.
+                        r(i.id, cobradoPendiente, numeroPendiente, pin)
                         descartarPin()
                         null
                     }

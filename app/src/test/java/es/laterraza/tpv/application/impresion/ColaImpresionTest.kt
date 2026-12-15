@@ -1,6 +1,6 @@
 package es.laterraza.tpv.application.impresion
 
-import es.laterraza.tpv.BuildConfig
+import es.laterraza.tpv.application.fiscal.ModoFiscal
 import es.laterraza.tpv.application.nuevoCliente
 import kotlinx.coroutines.runBlocking
 import es.laterraza.tpv.application.abrirCaja
@@ -240,9 +240,11 @@ class ColaImpresionTest {
         tx: Transaccion = FakeTransaccion(),
         cat: CatalogRepository = catalogo,
         turnos: TurnosRepository = e.turnos,
+        modo: ModoFiscal = ModoFiscal.ENSAYO,
     ) = ColaImpresion(
         tx, t, impresoras, cat, ajustes, e.cuentas, e.ventas, turnos, e.auditoria, e.emisores, e.empleados, e.clientes, e.numerosOperacion, e.intentos, codificador, p, salud,
         RelojVirtual(testScheduler), madrid, tramos = e.tramos, jornada = e.jornada,
+        modoFiscal = { modo },
     )
 
     private fun TestScope.lanzar(cola: ColaImpresion): Job {
@@ -918,28 +920,36 @@ class ColaImpresionTest {
         assertEquals(Ejemplos.T0, trabajos.comandasImpresas["c1"])
     }
 
-    @Test
-    fun `un ticket fiscal carga el QR persistido de la venta y lo conserva en la copia`() = runTest {
+    /** Los documentos de un ticket con QR guardado y de su copia, impresos en [modo]. */
+    private suspend fun TestScope.ticketYCopiaConQr(modo: ModoFiscal, qr: String): List<Documento> {
         conImpresoras(caja, cocina)
-        val qr = "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=X1234567L&numserie=T-000001&fecha=09-10-2025&importe=1.50"
         val venta = cobrarUnaCana()
         e.ventas.ventas[venta.id] = venta.copy(qrPayload = qr)
-        arrancar()
+        lanzar(cola(modo = modo))
         encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id)
         runCurrent()
         encolarCaja("pj-2", TipoTrabajo.TICKET, venta.id, copia = true)
         runCurrent()
+        return codificador.documentos.takeLast(2)
+    }
 
-        val documentos = codificador.documentos.takeLast(2)
-        if (BuildConfig.DEBUG) {
-            assertEquals(2, documentos.count { documento -> documento.bloques.any { it is Bloque.CodigoQr && it.url == qr } })
-            assertEquals(
-                documentos[0].bloques.filterNot { it is Bloque.Texto && it.texto == "COPIA" },
-                documentos[1].bloques.drop(2),
-            )
-        } else {
-            assertTrue(documentos.all { documento -> documento.bloques.none { it is Bloque.CodigoQr } })
-        }
+    private val qrGuardado = "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=X1234567L&numserie=T-000001&fecha=09-10-2025&importe=1.50"
+
+    @Test
+    fun `en PRUEBAS el ticket y su copia llevan el QR guardado en la venta`() = runTest {
+        val documentos = ticketYCopiaConQr(ModoFiscal.PRUEBAS, qrGuardado)
+        assertEquals(2, documentos.count { d -> d.bloques.any { it is Bloque.CodigoQr && it.url == qrGuardado } })
+        assertEquals(
+            documentos[0].bloques.filterNot { it is Bloque.Texto && it.texto == "COPIA" },
+            documentos[1].bloques.drop(2),
+        )
+    }
+
+    @Test
+    fun `en ENSAYO el ticket sale sin QR ni leyenda aunque la venta lo tenga guardado`() = runTest {
+        val documentos = ticketYCopiaConQr(ModoFiscal.ENSAYO, qrGuardado)
+        assertTrue(documentos.all { d -> d.bloques.none { it is Bloque.CodigoQr } })
+        assertTrue(documentos.all { d -> d.bloques.none { it is Bloque.Texto && ("QR tributario" in it.texto || "VERI*FACTU" in it.texto) } })
     }
 
     @Test

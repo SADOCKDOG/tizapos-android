@@ -22,7 +22,7 @@ reordenaron en consecuencia.
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
 | **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | ✅ **Hecha**: las entregas 1 a 3 están instaladas en la tablet real y la 4 está integrada en GitHub ([estado](#estado-de-la-fase-7)) |
-| **8. Fiscal** | Cadena RRSIF, facturas F1/F2, QR y remisión directa VERI*FACTU de pruebas | Asesor fiscal para decisiones legales y apertura de producción | Factura y registro inmutables, QR verificable y remisión durable | **En curso**: entrega 1 instalada; T1–T6 de la entrega 2 implementadas en `codex/fase8-verifactu-implementation`, aún no fusionada. T7–T10 pendientes; no hay envío AEAT ni producción |
+| **8. Fiscal** | Cadena RRSIF, facturas F1/F2, QR y remisión directa VERI*FACTU de pruebas | Asesor fiscal para decisiones legales y apertura de producción | Factura y registro inmutables, QR verificable y remisión durable | **En curso**: entrega 1 instalada; T1–T7 de la entrega 2 implementadas en `codex/fase8-verifactu-implementation`, aún no fusionada. T7b–T10 pendientes; no hay envío AEAT ni producción |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
 **Solo dos cosas dependen de terceros:** el adaptador de Comercia (la apiKey) y la
@@ -395,8 +395,8 @@ externos, producción ni el uso de datos reales.
       (estado `rehearsal`). No se imprime QR, no se envía nada y no se firma; nunca bloquea un cobro. En
       Gestión hay una pestaña **Fiscal** con «Comprobar la cadena», solo para el encargado.
 - [ ] **Entrega 2, integración directa VERI*FACTU** (en desarrollo; SPEC aprobada, Plan parcialmente
-      ejecutado). Tareas T1–T6 están implementadas en la rama `codex/fase8-verifactu-implementation`;
-      T7–T10 siguen pendientes. El estado detallado, los commits, las pruebas y las puertas pendientes se
+      ejecutado). Tareas T1–T7 están implementadas en la rama `codex/fase8-verifactu-implementation`;
+      T7b–T10 siguen pendientes. El estado detallado, los commits, las pruebas y las puertas pendientes se
       registran en [SPEC](superpowers/specs/2026-12-11-fase8-fiscal-2-verifactu-directo-design.md),
       [Plan](superpowers/plans/2026-12-11-fase8-fiscal-2-verifactu-directo.md),
       [revisión de subagentes](superpowers/reviews/2026-12-15-fase8-verifactu-subagentes.md) e
@@ -411,8 +411,8 @@ externos, producción ni el uso de datos reales.
 | T3. Instantánea, outbox y migración | Implementada | Commit `fef550b`; persistencia local en Room. No equivale a disponer del procesador de envío. |
 | T4. Selección de factura en cobros | Implementada | Commit `08a3355`; recorridos cubiertos sin alterar el protocolo del datáfono. |
 | T5. XML, huella y URL/QR | Implementada con restricciones conservadoras | Commit `a619c8c`; XML/XSD y QR sintético. Sigue bloqueada la aceptación fiscal integral de `1150`, art. 6.1.d), IVA 0 %, invitaciones/total cero y remisión por requerimiento hasta resolverlos y probarlos. |
-| T6. Ticket ESC/POS y reimpresión | Implementada en código y pruebas | Commits `e7b6c7b` y `0017fe7`; pruebas sintéticas. La guarda `BuildConfig.DEBUG` no sustituye el gate `ModoFiscal` que debe cerrarse en T7. Sin impresora física. |
-| T7. Certificado y transporte SOAP | Pendiente | No se ha llamado a AEAT. El puerto falso debe seguir siendo el predeterminado y release no debe poder enviar. |
+| T6. Ticket ESC/POS y reimpresión | Implementada en código y pruebas | Commits `e7b6c7b` y `0017fe7`; pruebas sintéticas. Sin impresora física. |
+| T7. Certificado y transporte SOAP | Implementada | 2026-12-16. Cliente solo en la app de pruebas, con el puerto falso por defecto; la release no lo lleva. El QR depende de `ModoFiscal`. Probado contra un servidor local: no se ha llamado a la AEAT. |
 | T7b. Emitir al cobrar | Pendiente | Añadida el 2026-12-16: ninguna tarea conectaba el cobro con la emisión fiscal. |
 | T8. Procesador, respuesta y reintentos durables | Pendiente | La estructura de persistencia existe; falta el procesador que garantice el orden persistir solicitud → enviar → persistir respuesta y recuperar tras reinicio. |
 | T9. Estado en Gestión › Fiscal | Pendiente | No se muestra aún el estado de remisión y errores del transporte. |

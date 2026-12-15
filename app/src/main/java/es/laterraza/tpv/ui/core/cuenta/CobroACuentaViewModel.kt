@@ -64,7 +64,7 @@ class CobroACuentaViewModel(
     private val _clienteElegido =MutableStateFlow<String?>(null)
     val clienteElegido: StateFlow<String?> = _clienteElegido.asStateFlow()
 
-    // Preparación fiscal para el diálogo debug futuro; no se expone selector hasta T7.
+    /** La factura elegida en la pantalla de cobro, o null: este diálogo no la cambia. */
     private var datosFactura: DatosFactura? = null
 
     fun prepararDatosFactura(datos: DatosFactura?) {
