@@ -9,6 +9,7 @@ import es.laterraza.tpv.data.baseEnMemoria
 import es.laterraza.tpv.data.cargarFixture
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.CashShiftEntity
+import es.laterraza.tpv.data.fiscal.aeat.AeatXmlBuilder
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.fiscal.CabeceraRemision
 import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
@@ -18,18 +19,25 @@ import es.laterraza.tpv.domain.fiscal.EstadoRegistroAeat
 import es.laterraza.tpv.domain.fiscal.EstadoTransporteFiscal
 import es.laterraza.tpv.domain.fiscal.IdentidadSif
 import es.laterraza.tpv.domain.fiscal.InstantaneaFiscal
+import es.laterraza.tpv.domain.fiscal.QrFiscal
 import es.laterraza.tpv.domain.fiscal.ReferenciaFacturaAnterior
 import es.laterraza.tpv.domain.fiscal.RegistroAlta
 import es.laterraza.tpv.domain.fiscal.TipoRemision
+import es.laterraza.tpv.domain.fiscal.construirUrlVerificacion
 import es.laterraza.tpv.domain.fiscal.huella
 import es.laterraza.tpv.domain.fiscal.registroAltaDe
+import es.laterraza.tpv.domain.fiscal.urlVerificacionCorresponde
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.money.VatRate
+import es.laterraza.tpv.domain.venta.ClasificacionFiscalAeat
 import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.DatosFactura
 import es.laterraza.tpv.domain.venta.DestinatarioFiscal
+import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
 import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.runBlocking
+import java.net.URI
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,33 +82,96 @@ class EnvioFiscalRoomTest {
                 ReferenciaFacturaAnterior(Ejemplos.EMISOR.nif, "T-000001", "01-01-2026", it)
             },
         )
+        val instantanea = InstantaneaFiscal(
+            venta = v,
+            emisor = Ejemplos.EMISOR,
+            sistema = IdentidadSif("Productor test", "X0000000T", "TPV test", "T", "1", "TEST", true, false, false),
+            cabeceraRemision = CabeceraRemision(DatosObligadoAeat("Obligado test", "X0000000T"), TipoRemision.VOLUNTARIA),
+            encadenamiento = encadenamiento,
+            registroAlta = registro,
+            generadoTs = v.ts + 1_000,
+        )
         return EmisionFiscalPreparada(
-            instantanea = InstantaneaFiscal(
-                venta = v,
-                emisor = Ejemplos.EMISOR,
-                sistema = IdentidadSif("Productor test", "X0000000T", "TPV test", "T", "1", "TEST", true, false, false),
-                cabeceraRemision = CabeceraRemision(DatosObligadoAeat("Obligado test", "X0000000T"), TipoRemision.VOLUNTARIA),
-                encadenamiento = encadenamiento,
-                registroAlta = registro,
-                generadoTs = v.ts + 1_000,
-            ),
-            xmlPayload = "<RegistroAlta id=\"${v.id}\"/>",
-            qrPayload = "https://example.test/qr/${v.id}",
+            instantanea = instantanea,
+            xmlPayload = AeatXmlBuilder.construirRegistroFactura(instantanea),
+            qrPayload = construirUrlVerificacion(
+                QrFiscal.desde(instantanea),
+                URI("https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR"),
+            ).toASCIIString(),
         )
     }
 
     @Test
     fun `registro fiscal preparado persiste instantanea versionada XML QR y outbox en conjunto`() = runBlocking<Unit> {
         val v = venta(1)
-        repo.registrarFiscal(v, preparada(v))
+        val emision = preparada(v)
+        repo.registrarFiscal(v, emision)
 
         val record = db.fiscalRecords().findByInvoiceId(v.id)!!
-        assertTrue(record.payloadJson.contains("\"version\":1"))
-        assertEquals("<RegistroAlta id=\"${v.id}\"/>", record.xmlPayload)
-        assertEquals("https://example.test/qr/${v.id}", record.qrPayload)
+        assertTrue(record.payloadJson.contains("\"version\":2"))
+        assertTrue(record.payloadJson.contains("\"clasificacionFiscal\":\"S1\""))
+        assertEquals(emision.xmlPayload, record.xmlPayload)
+        assertTrue(urlVerificacionCorresponde(record.qrPayload, QrFiscal.desde(emision.instantanea)))
         assertEquals(1, db.fiscalOutbox().count())
         assertEquals("pending", record.aeatStatus)
         assertEquals(v.datosFactura, repo.venta(v.id)!!.datosFactura)
+    }
+
+    @Test
+    fun `instantanea congela clasificacion fiscal explicitada independiente del porcentaje`() {
+        val base = venta(2)
+        val ventaExenta = base.copy(
+            lineas = base.lineas.map {
+                it.copy(iva = VatRate(0), clasificacionFiscal = ClasificacionFiscalAeat.EXENTA_E2)
+            },
+        )
+        val payload = instantaneaFiscalJson(preparada(ventaExenta).instantanea)
+
+        assertTrue(payload.contains("\"version\":2"))
+        assertTrue(payload.contains("\"iva\":0"))
+        assertTrue(payload.contains("\"clasificacionFiscal\":\"E2\""))
+    }
+
+    @Test
+    fun `XML valido de otra instantanea se rechaza sin persistir venta ni registros y con error generico`() = runBlocking<Unit> {
+        val v = venta(1, "sensible-venta-uno")
+        val otraInstantanea = preparada(venta(2, "sensible-venta-dos"))
+        val emisionIncoherente = preparada(v).copy(xmlPayload = otraInstantanea.xmlPayload)
+
+        val error = runCatching { repo.registrarFiscal(v, emisionIncoherente) }.exceptionOrNull()
+
+        assertTrue("El rechazo debe indicar un error genérico", error is IllegalArgumentException)
+        assertEquals("El XML fiscal no coincide con la instantánea.", error?.message)
+        assertFalse(error?.message.orEmpty().contains("sensible-"))
+        assertFalse(error?.message.orEmpty().contains("X0000000T"))
+        assertFalse(error?.message.orEmpty().contains("<lr:"))
+        assertNull(db.sales().findById(v.id))
+        assertNull(db.fiscalRecords().findByInvoiceId(v.id))
+        assertEquals(0, db.sales().countSales())
+        assertEquals(0, db.fiscalRecords().count())
+        assertEquals(0, db.outbox().countByType("sale"))
+        assertEquals(0, db.fiscalOutbox().count())
+    }
+
+    @Test
+    fun `QR con datos de otra factura o destino ajeno se rechaza antes de persistir`() = runBlocking<Unit> {
+        val v = venta(1, "qr-sensible")
+        val preparada = preparada(v)
+        val qrDeOtraFactura = preparada(venta(2, "otra-factura")).qrPayload
+        val casos = listOf(
+            preparada.copy(qrPayload = qrDeOtraFactura),
+            preparada.copy(qrPayload = preparada.qrPayload.replace("prewww2.aeat.es", "example.test")),
+        )
+
+        casos.forEach { incoherente ->
+            val error = runCatching { repo.registrarFiscal(v, incoherente) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+            assertEquals("El QR fiscal no coincide con la instantánea.", error?.message)
+            assertFalse(error?.message.orEmpty().contains("qr-sensible"))
+            assertNull(db.sales().findById(v.id))
+            assertNull(db.fiscalRecords().findByInvoiceId(v.id))
+            assertEquals(0, db.fiscalOutbox().count())
+        }
     }
 
     @Test
@@ -261,10 +332,14 @@ class EnvioFiscalRoomTest {
                 notes = null,
             ),
         )
-        val v = venta(1).copy(turnoId = "turno-sintetico").copy(
+        val v = venta(1).copy(serieId = "F", turnoId = "turno-sintetico").copy(
             datosFactura = DatosFactura(
                 tipoDocumento = TipoDocumentoFactura.COMPLETA_ART_6,
-                destinatario = DestinatarioFiscal("Cliente de prueba", "Calle de prueba 1"),
+                destinatario = DestinatarioFiscal(
+                    "Cliente de prueba",
+                    "Calle de prueba 1",
+                    IdentificacionDestinatario(nif = "12345678Z"),
+                ),
             ),
         )
         val emision = preparada(v)

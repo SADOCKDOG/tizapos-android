@@ -34,6 +34,7 @@ import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
 import es.laterraza.tpv.domain.venta.TipoIdOtroAeat
 import es.laterraza.tpv.domain.venta.DestinatarioFiscal
+import es.laterraza.tpv.domain.venta.ClasificacionFiscalAeat
 import es.laterraza.tpv.domain.venta.LineaVenta
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.Pago
@@ -262,7 +263,7 @@ internal fun instantaneaFiscalJson(foto: InstantaneaFiscal): String = buildJsonO
     put("Huella", r.huellaAnterior)
     put("FechaHoraHusoGenRegistro", r.fechaHoraGeneracion)
     putJsonObject("snapshot") {
-        put("version", 1)
+        put("version", 2)
         put("generadoTs", foto.generadoTs)
         putJsonObject("datosFactura") {
             put("tipoDocumento", foto.venta.datosFactura.tipoDocumento.name)
@@ -299,6 +300,11 @@ internal fun instantaneaFiscalJson(foto: InstantaneaFiscal): String = buildJsonO
                 put("nombre", l.nombre); put("nombreFormato", l.nombreFormato); put("cantidad", l.cantidad)
                 put("precioUnitarioCents", l.precioUnitario.value); put("costeUnitarioCents", l.costeUnitario?.value)
                 put("iva", l.iva.percent); put("esInvitacion", l.esInvitacion)
+                put(
+                    "clasificacionFiscal",
+                    l.clasificacionFiscal?.codigo
+                        ?: if (l.iva.percent > 0) ClasificacionFiscalAeat.SUJETA_NO_EXENTA_SIN_INVERSION.codigo else null,
+                )
                 put("familiaId", l.familiaId); put("nombreFamilia", l.nombreFamilia); put("nombreFormatoId", l.nombreFormatoId)
             }) } }
             putJsonObject("pago") {

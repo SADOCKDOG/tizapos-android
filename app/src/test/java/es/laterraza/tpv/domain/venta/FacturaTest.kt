@@ -3,6 +3,7 @@ package es.laterraza.tpv.domain.venta
 import es.laterraza.tpv.domain.money.Cents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -88,7 +89,7 @@ class FacturaTest {
     }
 
     @Test
-    fun `factura completa exige destinatario salvo supuesto art 6 1 d`() {
+    fun `indicador art 6 1 d pertenece a F2 y no amplia elegibilidad legal`() {
         val errores = validarDatosFactura(
             DatosFactura(TipoDocumentoFactura.COMPLETA_ART_6),
             Cents.of(10),
@@ -96,15 +97,31 @@ class FacturaTest {
         )
         assertTrue(errores.any { it is ErrorFiscal.DatosDestinatarioRequeridos })
 
-        val exenta = validarDatosFactura(
+        assertThrows(IllegalArgumentException::class.java) {
             DatosFactura(
-                tipoDocumento = TipoDocumentoFactura.COMPLETA_ART_6,
+                TipoDocumentoFactura.COMPLETA_ART_6,
                 facturaSinIdentifDestinatarioArt61d = true,
-            ),
-            Cents.of(10),
-            OperacionFacturable.NO_SIMPLIFICABLE,
+            )
+        }
+
+        val simplificada = DatosFactura(
+            TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA,
+            facturaSinIdentifDestinatarioArt61d = true,
         )
-        assertFalse(exenta.any { it is ErrorFiscal.DatosDestinatarioRequeridos })
+        assertTrue(
+            validarDatosFactura(
+                simplificada,
+                Cents.of(3000),
+                OperacionFacturable.HOSTELERIA_RESTAURACION,
+            ).isEmpty(),
+        )
+        assertTrue(
+            validarDatosFactura(
+                simplificada,
+                Cents.of(3000, 1),
+                OperacionFacturable.HOSTELERIA_RESTAURACION,
+            ).any { it is ErrorFiscal.LimiteSimplificada },
+        )
     }
 
     @Test

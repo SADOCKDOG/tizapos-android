@@ -20,14 +20,17 @@ import es.laterraza.tpv.data.db.FiscalOutboxState
 import es.laterraza.tpv.data.db.OutboxEntity
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.SaleStatus
+import es.laterraza.tpv.data.fiscal.aeat.AeatXmlBuilder
 import es.laterraza.tpv.domain.fiscal.CabeceraRemision
 import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
 import es.laterraza.tpv.domain.fiscal.ErrorEnvioFiscal
 import es.laterraza.tpv.domain.fiscal.EstadoTransporteFiscal
 import es.laterraza.tpv.domain.fiscal.EstadoGlobalAeat
 import es.laterraza.tpv.domain.fiscal.EstadoRegistroAeat
+import es.laterraza.tpv.domain.fiscal.QrFiscal
 import es.laterraza.tpv.domain.fiscal.TipoRemision
 import es.laterraza.tpv.domain.fiscal.huella
+import es.laterraza.tpv.domain.fiscal.urlVerificacionCorresponde
 import es.laterraza.tpv.data.sistema.RelojDelSistema
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.venta.Venta
@@ -87,6 +90,13 @@ class RoomSaleRepository @Inject constructor(
         require(snapshot.venta == venta) { "La instantánea fiscal no corresponde a la venta." }
         require(snapshot.emisor.id == venta.emisorId) { "El emisor de la instantánea no corresponde a la venta." }
         require(preparada.xmlPayload.isNotBlank() && preparada.qrPayload.isNotBlank())
+        val xmlEsperado = AeatXmlBuilder.construirRegistroFactura(snapshot)
+        require(preparada.xmlPayload.toByteArray(Charsets.UTF_8).contentEquals(xmlEsperado.toByteArray(Charsets.UTF_8))) {
+            "El XML fiscal no coincide con la instantánea."
+        }
+        require(urlVerificacionCorresponde(preparada.qrPayload, QrFiscal.desde(snapshot))) {
+            "El QR fiscal no coincide con la instantánea."
+        }
         val registro = snapshot.registroAlta
         require(registro == es.laterraza.tpv.domain.fiscal.registroAltaDe(
             venta, snapshot.emisor.nif, registro.huellaAnterior, snapshot.generadoTs,

@@ -22,56 +22,54 @@ import javax.xml.validation.SchemaFactory
 
 data class ResultadoValidacionXml(val valido: Boolean, val errores: List<String>)
 
-/** Valida el elemento fiscal, no el sobre SOAP ni las reglas de negocio de AEAT. */
+/** Valida elementos fiscales locales; no valida el sobre SOAP ni reglas de negocio AEAT. */
 class AeatXmlValidator internal constructor(abrirXsd: (String) -> InputStream) {
     constructor(assets: AssetManager) : this({ assets.open("$DIRECTORIO/$it") })
 
-    private val esquema = ResolverXsdLocal(abrirXsd).let { resolver ->
+    // Compilar cada raíz por separado impide que una gramática ya cacheada oculte imports alterados.
+    private val esquemas = RAICES.associateWith { raiz ->
+        val resolver = ResolverXsdLocal(abrirXsd)
         crearProveedorXsd().apply {
             setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
             setFeature(SIN_DOCTYPE, true)
             setFeature("$XERCES_FEATURES/internal/validation/schema/use-grammar-pool-only", true)
             resourceResolver = resolver
-            // Una dependencia ausente puede notificarse como advertencia de compilación.
             errorHandler = object : DefaultHandler() {
                 override fun warning(e: SAXParseException) = throw e
                 override fun error(e: SAXParseException) = throw e
                 override fun fatalError(e: SAXParseException) = throw e
             }
-        }.newSchema(RAICES.map(resolver::fuente).toTypedArray())
+        }.newSchema(arrayOf(resolver.fuente(raiz)))
     }
 
     fun validar(xml: String): ResultadoValidacionXml {
-        val lector = SAXParser(XIncludeAwareParserConfiguration()).apply {
-            setFeature("http://xml.org/sax/features/namespaces", true)
-            setFeature(SIN_DOCTYPE, true)
-            setFeature("http://xml.org/sax/features/external-general-entities", false)
-            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-            setFeature("$XERCES_FEATURES/nonvalidating/load-external-dtd", false)
-            setFeature("$XERCES_FEATURES/xinclude", false)
-            setProperty("http://apache.org/xml/properties/security-manager", SecurityManager())
+        for (esquema in esquemas.values) {
+            val lector = SAXParser(XIncludeAwareParserConfiguration()).apply {
+                setFeature("http://xml.org/sax/features/namespaces", true)
+                setFeature(SIN_DOCTYPE, true)
+                setFeature("http://xml.org/sax/features/external-general-entities", false)
+                setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+                setFeature("$XERCES_FEATURES/nonvalidating/load-external-dtd", false)
+                setFeature("$XERCES_FEATURES/xinclude", false)
+                setProperty("http://apache.org/xml/properties/security-manager", SecurityManager())
+            }
+            val validador = esquema.newValidator().apply {
+                resourceResolver = LSResourceResolver { _, _, _, _, _ -> throw recursoNoPermitido() }
+            }
+            try {
+                validador.validate(SAXSource(lector, InputSource(StringReader(xml))))
+                return ResultadoValidacionXml(true, emptyList())
+            } catch (_: SAXException) {
+                // Otro contrato raíz del catálogo puede corresponder al documento de entrada.
+            } catch (_: LSException) {
+                // Nunca se delegan recursos aportados por el documento.
+            }
         }
-        val validador = esquema.newValidator().apply {
-            // Xerces también usa este resolver para el lector SAX del documento.
-            resourceResolver = LSResourceResolver { _, _, _, _, _ -> throw recursoNoPermitido() }
-        }
-        return try {
-            validador.validate(SAXSource(lector, InputSource(StringReader(xml))))
-            ResultadoValidacionXml(true, emptyList())
-        } catch (_: SAXException) {
-            xmlInvalido()
-        } catch (_: LSException) {
-            xmlInvalido()
-        }
+        return ResultadoValidacionXml(false, listOf("XML mal formado o no conforme al contrato AEAT."))
     }
-
-    // Los mensajes de Xerces pueden incluir nombres y valores procedentes del XML.
-    private fun xmlInvalido() =
-        ResultadoValidacionXml(false, listOf("XML mal formado o no conforme al contrato AEAT."))
 }
 
-// Constructor directo: independiente del JDK, ServiceLoader y las propiedades globales JAXP;
-// no necesita nombres de clase reflectivos que R8 deba conservar.
+// Independiente de ServiceLoader/propiedades JAXP y del nombre reflectivo que R8 deba conservar.
 internal fun crearProveedorXsd(): SchemaFactory = XMLSchemaFactory()
 
 private class ResolverXsdLocal(private val abrirXsd: (String) -> InputStream) : LSResourceResolver {
@@ -110,4 +108,9 @@ private const val NS_AEAT =
     "https://www2.agenciatributaria.gob.es/static_files/common/internet/dep/aplicaciones/es/aeat/tike/cont/ws"
 private const val XERCES_FEATURES = "http://apache.org/xml/features"
 private const val SIN_DOCTYPE = "$XERCES_FEATURES/disallow-doctype-decl"
-private val RAICES = listOf("ConsultaLR.xsd", "RespuestaConsultaLR.xsd", "RespuestaSuministro.xsd")
+private val RAICES = listOf(
+    "SuministroLR.xsd",
+    "ConsultaLR.xsd",
+    "RespuestaConsultaLR.xsd",
+    "RespuestaSuministro.xsd",
+)

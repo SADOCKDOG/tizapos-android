@@ -36,6 +36,8 @@ data class LineaVenta(
     val familiaId: String? = null,
     val nombreFamilia: String? = null,
     val nombreFormatoId: String? = null,
+    /** Clasificación AEAT explícita; null solo permite inferir S1 con tipo positivo. */
+    val clasificacionFiscal: ClasificacionFiscalAeat? = null,
 ) {
     val importe: Cents get() = precioUnitario * cantidad
 }

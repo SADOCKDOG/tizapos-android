@@ -66,8 +66,8 @@ data class DatosFactura(
         ) { "La factura simplificada cualificada requiere destinatario identificado." }
         require(
             !facturaSinIdentifDestinatarioArt61d ||
-                tipoDocumento == TipoDocumentoFactura.COMPLETA_ART_6,
-        ) { "La excepción del artículo 6.1.d) solo corresponde a factura completa." }
+                (tipoDocumento == TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA && destinatario == null),
+        ) { "El indicador del artículo 6.1.d) solo se admite para F2 sin destinatario." }
     }
 }
 
@@ -104,9 +104,7 @@ fun validarDatosFactura(
         add(ErrorFiscal.LimiteSimplificada(total, Venta.LIMITE_SIMPLIFICADA))
     }
 
-    if (datos.tipoDocumento == TipoDocumentoFactura.COMPLETA_ART_6 &&
-        !datos.facturaSinIdentifDestinatarioArt61d
-    ) {
+    if (datos.tipoDocumento == TipoDocumentoFactura.COMPLETA_ART_6) {
         if (datos.destinatario == null) {
             add(ErrorFiscal.DatosDestinatarioRequeridos)
         } else {
