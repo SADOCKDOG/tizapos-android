@@ -1,5 +1,9 @@
 package es.laterraza.tpv.data.impresion
 
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import es.laterraza.tpv.application.impresion.CodificadorImpresion
 import es.laterraza.tpv.domain.impresion.Bloque
 import es.laterraza.tpv.domain.impresion.Documento
@@ -49,6 +53,7 @@ class EscPosCodificador @Inject constructor() : CodificadorImpresion {
         documento.bloques.forEach { b ->
             when (b) {
                 is Bloque.Texto -> linea(salida, modo(b.estilo), colocar(b.texto, b.estilo, columnas))
+                is Bloque.CodigoQr -> rasterQr(salida, b.url, b.anchoDots)
                 Bloque.Raya -> linea(salida, 0, "-".repeat(columnas))
                 Bloque.Salto -> salida.write(LF)
                 Bloque.Corte -> salida.write(CORTE)
@@ -56,6 +61,51 @@ class EscPosCodificador @Inject constructor() : CodificadorImpresion {
             }
         }
         return salida.toByteArray()
+    }
+
+    /**
+     * `GS v 0 m xL xH yL yH` con una fila de bits por línea. La matriz la crea
+     * ZXing con corrección M y quiet zone de cuatro módulos; no se convierte a
+     * texto ni se altera la cuadrícula antes de enviarla a la impresora.
+     */
+    private fun rasterQr(salida: ByteArrayOutputStream, url: String, anchoDots: Int) {
+        require(url.isNotBlank()) { "El QR fiscal no puede estar vacío." }
+        require(anchoDots > 0) { "El ancho del QR debe ser positivo." }
+        val matriz = QRCodeWriter().encode(
+            url,
+            BarcodeFormat.QR_CODE,
+            anchoDots,
+            anchoDots,
+            mapOf(
+                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+                EncodeHintType.MARGIN to 4,
+                EncodeHintType.CHARACTER_SET to "UTF-8",
+            ),
+        )
+        val bytesPorFila = (anchoDots + 7) / 8
+        salida.write(
+            byteArrayOf(
+                0x1D,
+                0x76,
+                0x30,
+                0x00,
+                (bytesPorFila and 0xFF).toByte(),
+                ((bytesPorFila shr 8) and 0xFF).toByte(),
+                (anchoDots and 0xFF).toByte(),
+                ((anchoDots shr 8) and 0xFF).toByte(),
+            ),
+        )
+        for (y in 0 until anchoDots) {
+            for (xByte in 0 until bytesPorFila) {
+                var valor = 0
+                for (bit in 0 until 8) {
+                    val x = xByte * 8 + bit
+                    if (x < anchoDots && matriz.get(x, y)) valor = valor or (0x80 shr bit)
+                }
+                salida.write(valor)
+            }
+        }
+        salida.write(LF)
     }
 
     private fun linea(salida: ByteArrayOutputStream, modo: Int, texto: String) {

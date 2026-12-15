@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.impresion
 
+import es.laterraza.tpv.BuildConfig
 import es.laterraza.tpv.application.nuevoCliente
 import kotlinx.coroutines.runBlocking
 import es.laterraza.tpv.application.abrirCaja
@@ -915,6 +916,30 @@ class ColaImpresionTest {
         runCurrent()
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
         assertEquals(Ejemplos.T0, trabajos.comandasImpresas["c1"])
+    }
+
+    @Test
+    fun `un ticket fiscal carga el QR persistido de la venta y lo conserva en la copia`() = runTest {
+        conImpresoras(caja, cocina)
+        val qr = "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=X1234567L&numserie=T-000001&fecha=09-10-2025&importe=1.50"
+        val venta = cobrarUnaCana()
+        e.ventas.ventas[venta.id] = venta.copy(qrPayload = qr)
+        arrancar()
+        encolarCaja("pj-1", TipoTrabajo.TICKET, venta.id)
+        runCurrent()
+        encolarCaja("pj-2", TipoTrabajo.TICKET, venta.id, copia = true)
+        runCurrent()
+
+        val documentos = codificador.documentos.takeLast(2)
+        if (BuildConfig.DEBUG) {
+            assertEquals(2, documentos.count { documento -> documento.bloques.any { it is Bloque.CodigoQr && it.url == qr } })
+            assertEquals(
+                documentos[0].bloques.filterNot { it is Bloque.Texto && it.texto == "COPIA" },
+                documentos[1].bloques.drop(2),
+            )
+        } else {
+            assertTrue(documentos.all { documento -> documento.bloques.none { it is Bloque.CodigoQr } })
+        }
     }
 
     @Test

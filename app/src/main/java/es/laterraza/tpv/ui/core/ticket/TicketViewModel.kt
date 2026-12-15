@@ -31,6 +31,8 @@ data class VistaTicket(
     val cargada: Boolean = false,
     /** Con tarjeta, el número de operación (o el código del datáfono) al abrirlo; null es «Sin recibo» o no aplica. */
     val numeroOperacion: String? = null,
+    /** URL QR fiscal congelada en el registro; nula para ensayo y tickets históricos sin QR. */
+    val qrPayload: String? = null,
 )
 
 /**
@@ -74,7 +76,16 @@ class TicketViewModel(
                 if (_estado.value.ventaId == ventaId) _estado.value = VistaTicket(ventaId, cargada = true)
                 throw e
             }
-            if (_estado.value.ventaId == ventaId) _estado.value = VistaTicket(ventaId, venta, emisor, cargada = true, numeroOperacion = numero)
+            if (_estado.value.ventaId == ventaId) {
+                _estado.value = VistaTicket(
+                    ventaId,
+                    venta,
+                    emisor,
+                    cargada = true,
+                    numeroOperacion = numero,
+                    qrPayload = venta?.qrPayload,
+                )
+            }
         }
     }
 

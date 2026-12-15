@@ -35,6 +35,20 @@ class ReimprimirTest {
     }
 
     @Test
+    fun `la reimpresion mantiene el mismo registro fiscal de la venta`() = runTest {
+        val qr = "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=X1234567L&numserie=T-000001&fecha=09-10-2025&importe=1.50"
+        val venta = cobrada().copy(qrPayload = qr)
+        e.ventas.ventas[venta.id] = venta
+        marcarTicket(EstadoTrabajo.IMPRESO)
+
+        assertTrue(e.reimprimir(venta.id))
+        val reimpresa = e.ventas.venta(venta.id)
+        assertEquals(qr, reimpresa?.qrPayload)
+        assertEquals(venta.datosFactura, reimpresa?.datosFactura)
+        assertEquals(venta.id, e.trabajos.flujo.value.last { it.tipo == TipoTrabajo.TICKET }.origenId)
+    }
+
+    @Test
     fun `si el ticket ya salió la reimpresión es COPIA`() = runTest {
         val venta = cobrada()
         marcarTicket(EstadoTrabajo.IMPRESO)

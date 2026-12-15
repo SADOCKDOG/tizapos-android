@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.impresion
 
+import es.laterraza.tpv.BuildConfig
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
@@ -423,7 +424,19 @@ class ColaImpresion @Inject constructor(
                     }
                     else -> null
                 }
-                maquetar(t) { maquetaTicket(v, emisor, zona, columnas, copia = t.esCopia, numeroOperacion = numeroOperacion) }
+                val qrPayload = v.qrPayload?.takeIf { BuildConfig.DEBUG && it.isNotBlank() }
+                maquetar(t) {
+                    maquetaTicket(
+                        v,
+                        emisor,
+                        zona,
+                        columnas,
+                        copia = t.esCopia,
+                        numeroOperacion = numeroOperacion,
+                        datosFactura = qrPayload?.let { v.datosFactura },
+                        qrPayload = qrPayload,
+                    )
+                }
             }
             TipoTrabajo.PRECUENTA -> {
                 val c = cuentas.cuenta(t.origenId) ?: return noEncontrado(t, "No se encuentra la cuenta")

@@ -1,15 +1,21 @@
 package es.laterraza.tpv.data.impresion
 
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.LuminanceSource
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.common.HybridBinarizer
 import es.laterraza.tpv.domain.impresion.Bloque
 import es.laterraza.tpv.domain.impresion.Documento
 import es.laterraza.tpv.domain.impresion.Estilo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EscPosCodificadorTest {
 
     private val cod = EscPosCodificador()
     private val inicio = listOf(0x1B, 0x40, 0x1B, 0x74, 0x13)
+    private val qrSintetico = "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=X1234567L&numserie=T-000001&fecha=09-10-2025&importe=21.00"
 
     private fun bytes(vararg b: Bloque, columnas: Int = 10): List<Int> =
         cod.codificar(Documento(b.toList()), columnas).map { it.toInt() and 0xFF }
@@ -108,5 +114,44 @@ class EscPosCodificadorTest {
         val b = bytes(Bloque.Texto(t), columnas = 48)
         assertEquals(inicio.size + 3 + t.length + 1, b.size)
         assertEquals(listOf('"'.code, 'C'.code, 'a'.code, 'f'.code, 0x82, '"'.code, '-'.code, '?'.code, 0xA2, 'd'.code, 'z'.code, '.'.code, ' '.code, 0xA4), b.subList(8, 8 + t.length))
+    }
+
+    @Test
+    fun `el raster QR mide 30 mm tanto en 58 como en 80 mm y vuelve al mismo URL`() {
+        listOf(33, 48).forEach { columnas ->
+            val salida = cod.codificar(Documento(listOf(Bloque.CodigoQr(qrSintetico, 240))), columnas)
+            val bytes = salida.map { it.toInt() and 0xFF }
+            val inicioRaster = bytes.windowed(4).indexOfFirst { it == listOf(0x1D, 0x76, 0x30, 0x00) }
+            assertTrue("No se encuentra GS v 0 para $columnas columnas", inicioRaster >= 0)
+            val xBytes = bytes[inicioRaster + 4] or (bytes[inicioRaster + 5] shl 8)
+            val alto = bytes[inicioRaster + 6] or (bytes[inicioRaster + 7] shl 8)
+            assertEquals(30, xBytes)
+            assertEquals(240, alto)
+            val pixels = BooleanArray(xBytes * 8 * alto)
+            var cursor = inicioRaster + 8
+            for (y in 0 until alto) {
+                for (xByte in 0 until xBytes) {
+                    val fila = bytes[cursor++]
+                    for (bit in 0 until 8) pixels[y * xBytes * 8 + xByte * 8 + bit] = fila and (0x80 shr bit) != 0
+                }
+            }
+            val resultado = MultiFormatReader().decode(
+                BinaryBitmap(HybridBinarizer(RasterSource(xBytes * 8, alto, pixels))),
+            )
+            assertEquals(qrSintetico, resultado.text)
+        }
+    }
+
+    private class RasterSource(
+        private val ancho: Int,
+        private val alto: Int,
+        private val negro: BooleanArray,
+    ) : LuminanceSource(ancho, alto) {
+        override fun getRow(y: Int, row: ByteArray?): ByteArray =
+            (row?.takeIf { it.size >= ancho } ?: ByteArray(ancho)).also { fila ->
+                for (x in 0 until ancho) fila[x] = if (negro[y * ancho + x]) 0 else 0xFF.toByte()
+            }
+
+        override fun getMatrix(): ByteArray = ByteArray(ancho * alto) { i -> if (negro[i]) 0 else 0xFF.toByte() }
     }
 }

@@ -69,6 +69,8 @@ data class Venta(
     val clienteId: String? = null,
     /** Datos documentales elegidos para esta factura; no se deducen de la ficha de fiado. */
     val datosFactura: DatosFactura = DatosFactura(TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA),
+    /** URL QR fiscal inmutable recuperada del registro fiscal; null en tickets de ensayo/legacy. */
+    val qrPayload: String? = null,
 ) {
     val ticket: String get() = numeroDeTicket(serieId, numero)
     val total: Cents get() = lineas.fold(Cents.ZERO) { acc, l -> acc + l.importe }

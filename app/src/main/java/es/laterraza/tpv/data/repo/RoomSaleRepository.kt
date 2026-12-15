@@ -159,7 +159,10 @@ class RoomSaleRepository @Inject constructor(
         val fila = dao.findById(id) ?: return@withTransaction null
         val venta = fila.aDominio(dao.linesOf(id), dao.paymentsOf(id))
         val registro = db.fiscalRecords().findByInvoiceId(id)
-        venta.copy(datosFactura = datosFacturaDePayload(registro?.payloadJson))
+        venta.copy(
+            datosFactura = datosFacturaDePayload(registro?.payloadJson),
+            qrPayload = registro?.qrPayload?.takeIf { it.isNotBlank() },
+        )
     }
 
     override suspend fun ventasEntre(desde: Long, hasta: Long): List<Venta> = db.withTransaction {
@@ -176,7 +179,11 @@ class RoomSaleRepository @Inject constructor(
 
     private suspend fun ventaConSnapshot(fila: es.laterraza.tpv.data.db.SaleEntity): Venta {
         val venta = fila.aDominio(dao.linesOf(fila.id), dao.paymentsOf(fila.id))
-        return venta.copy(datosFactura = datosFacturaDePayload(db.fiscalRecords().findByInvoiceId(fila.id)?.payloadJson))
+        val registro = db.fiscalRecords().findByInvoiceId(fila.id)
+        return venta.copy(
+            datosFactura = datosFacturaDePayload(registro?.payloadJson),
+            qrPayload = registro?.qrPayload?.takeIf { it.isNotBlank() },
+        )
     }
 
     /**

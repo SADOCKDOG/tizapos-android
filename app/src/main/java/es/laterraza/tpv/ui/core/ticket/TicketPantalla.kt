@@ -34,6 +34,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.BuildConfig
 import es.laterraza.tpv.domain.impresion.AVISO_LIMITE_PANTALLA
 import es.laterraza.tpv.domain.impresion.COLUMNAS_PANTALLA
 import es.laterraza.tpv.domain.impresion.EstadoImpresion
@@ -99,6 +100,7 @@ fun TicketPantalla(
     MostrarMensaje(vm, avisos)
 
     val venta = v.venta.takeIf { v.cargada && v.ventaId == ventaId }
+    val qrFiscal = v.qrPayload?.takeIf { BuildConfig.DEBUG && it.isNotBlank() }
     Scaffold(
         topBar = { BarraSuperior(venta?.ticket ?: "Ticket", alVolver = alTerminar) },
         snackbarHost = { SnackbarHost(avisos) },
@@ -108,8 +110,19 @@ fun TicketPantalla(
             venta == null -> Box(Modifier.padding(relleno).fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("No se encuentra este ticket.")
             }
-            else -> EnPapel(maquetaTicket(venta, v.emisor, zona, COLUMNAS_PANTALLA, numeroOperacion = v.numeroOperacion).lineas(COLUMNAS_PANTALLA), relleno) {
-                if (venta.superaLimiteSimplificada) {
+            else -> EnPapel(
+                maquetaTicket(
+                    venta,
+                    v.emisor,
+                    zona,
+                    COLUMNAS_PANTALLA,
+                    numeroOperacion = v.numeroOperacion,
+                    datosFactura = qrFiscal?.let { venta.datosFactura },
+                    qrPayload = qrFiscal,
+                ).lineas(COLUMNAS_PANTALLA),
+                relleno,
+            ) {
+                if (venta.superaLimiteSimplificada && qrFiscal == null) {
                     Text(
                         AVISO_LIMITE_PANTALLA,
                         color = MaterialTheme.colorScheme.error,

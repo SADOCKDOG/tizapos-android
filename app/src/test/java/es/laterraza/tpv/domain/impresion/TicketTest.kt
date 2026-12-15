@@ -7,8 +7,12 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.emisor.SIN_DATOS_FISCALES
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.DatosFactura
+import es.laterraza.tpv.domain.venta.DestinatarioFiscal
+import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -20,6 +24,7 @@ import java.time.ZoneId
 class TicketTest {
 
     private val madrid = ZoneId.of("Europe/Madrid")
+    private val qrSintetico = "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=X1234567L&numserie=T-000001&fecha=09-10-2025&importe=21.00"
     private val e = Escenario().also { runBlocking { it.abrirCaja() } }
 
     /** Dos cañas y un secreto en ración: 21,00 €, todo al 10 %. */
@@ -34,6 +39,55 @@ class TicketTest {
     private suspend fun venta(): Venta {
         val c = cuentaEnviada()
         return e.cobrar(c.id, c.version, Cents.of(50)).venta
+    }
+
+    @Test
+    fun `F2 fiscal imprime QR tributario y leyenda sin cambiar la presentacion simplificada`() = runTest {
+        val venta = venta().copy(qrPayload = qrSintetico)
+        val documento = maquetaTicket(
+            venta,
+            Ejemplos.EMISOR,
+            madrid,
+            48,
+            datosFactura = venta.datosFactura,
+            qrPayload = venta.qrPayload,
+        )
+
+        assertTrue(documento.bloques.any { it is Bloque.CodigoQr && it.url == qrSintetico && it.anchoDots == 240 })
+        val lineas = documento.lineas(48)
+        assertTrue(lineas.any { it.contains("Factura simplificada") })
+        assertTrue(lineas.any { it.contains("QR tributario:") })
+        assertTrue(lineas.any { it.contains("VERI*FACTU") })
+        assertCabe(lineas)
+    }
+
+    @Test
+    fun `F1 fiscal muestra tipo y destinatario y no conserva el aviso del limite`() = runTest {
+        val destinatario = DestinatarioFiscal(
+            nombreRazon = "Cliente Fiscal",
+            domicilio = "Calle Sintetica 1",
+            identificacion = IdentificacionDestinatario(nif = "X1234567L"),
+        )
+        val ventaBase = venta()
+        val venta = ventaBase.copy(
+            lineas = ventaBase.lineas.map { it.copy(precioUnitario = Cents.of(2000)) },
+            datosFactura = DatosFactura(TipoDocumentoFactura.COMPLETA_ART_6, destinatario),
+            qrPayload = qrSintetico,
+        )
+        val lineas = maquetaTicket(
+            venta,
+            Ejemplos.EMISOR,
+            madrid,
+            48,
+            datosFactura = venta.datosFactura,
+            qrPayload = venta.qrPayload,
+        ).lineas(48)
+
+        assertTrue(lineas.any { it.contains("Factura completa") })
+        assertTrue(lineas.any { it.contains("Cliente Fiscal") })
+        assertTrue(lineas.any { it.contains("Calle Sintetica 1") })
+        assertTrue(lineas.any { it.contains("X1234567L") })
+        assertFalse(lineas.any { it.contains("3.000") || it.contains("factura completa.") })
     }
 
     private fun assertCabe(lineas: List<String>, columnas: Int = 48) {
