@@ -1,13 +1,9 @@
 package es.laterraza.tpv.data.impresion
 
 import com.google.zxing.BinaryBitmap
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
 import com.google.zxing.LuminanceSource
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeWriter
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import es.laterraza.tpv.domain.fiscal.QrFiscal
 import es.laterraza.tpv.domain.fiscal.construirUrlVerificacion
 import es.laterraza.tpv.domain.money.Cents
@@ -124,79 +120,53 @@ class EscPosCodificadorTest {
         assertEquals(listOf('"'.code, 'C'.code, 'a'.code, 'f'.code, 0x82, '"'.code, '-'.code, '?'.code, 0xA2, 'd'.code, 'z'.code, '.'.code, ' '.code, 0xA4), b.subList(8, 8 + t.length))
     }
 
-    @Test
-    fun `el raster QR mide 30 mm tanto en 58 como en 80 mm y vuelve al mismo URL`() {
-        listOf(33, 48).forEach { columnas ->
-            val salida = cod.codificar(Documento(listOf(Bloque.CodigoQr(qrSintetico, 240))), columnas)
-            val bytes = salida.map { it.toInt() and 0xFF }
-            val inicioRaster = bytes.windowed(4).indexOfFirst { it == listOf(0x1D, 0x76, 0x30, 0x00) }
-            assertTrue("No se encuentra GS v 0 para $columnas columnas", inicioRaster >= 0)
-            val xBytes = bytes[inicioRaster + 4] or (bytes[inicioRaster + 5] shl 8)
-            val alto = bytes[inicioRaster + 6] or (bytes[inicioRaster + 7] shl 8)
-            assertEquals(30, xBytes)
-            assertEquals(240, alto)
-            val pixels = BooleanArray(xBytes * 8 * alto)
-            var cursor = inicioRaster + 8
-            for (y in 0 until alto) {
-                for (xByte in 0 until xBytes) {
-                    val fila = bytes[cursor++]
-                    for (bit in 0 until 8) pixels[y * xBytes * 8 + xByte * 8 + bit] = fila and (0x80 shr bit) != 0
-                }
-            }
-            val resultado = MultiFormatReader().decode(
-                BinaryBitmap(HybridBinarizer(RasterSource(xBytes * 8, alto, pixels))),
-            )
-            assertEquals(qrSintetico, resultado.text)
-        }
-    }
+    /** 8 puntos por milímetro (203 ppp): el símbolo, sin su zona de silencio, va de 30 a 40 mm. */
+    private val puntosDelSimbolo = 240..320
 
     @Test
-    fun `el raster conserva URL con UTF-8 percent-encoded y quiet zone exacta de cuatro modulos`() {
-        val url = construirUrlVerificacion(
-            QrFiscal("B12345678", "T-Ñ & 1", "09-12-2026", Cents(1234)),
+    fun `el simbolo del QR mide de 30 a 40 mm con su zona de silencio en 58 y 80 mm`() {
+        val largo = construirUrlVerificacion(
+            QrFiscal("B12345678", "T-" + "Ñ".repeat(20), "09-12-2026", Cents(123_456)),
             URI("https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR"),
         ).toASCIIString()
-        assertTrue(url.contains("numserie=T-%C3%91%20%26%201"))
-
-        val ancho = 240
-        val salida = cod.codificar(Documento(listOf(Bloque.CodigoQr(url, ancho))), 48)
-        val bytes = salida.map { it.toInt() and 0xFF }
-        val inicioRaster = bytes.windowed(4).indexOfFirst { it == listOf(0x1D, 0x76, 0x30, 0x00) }
-        assertTrue(inicioRaster >= 0)
-        val xBytes = bytes[inicioRaster + 4] or (bytes[inicioRaster + 5] shl 8)
-        val alto = bytes[inicioRaster + 6] or (bytes[inicioRaster + 7] shl 8)
-        assertEquals(30, xBytes)
-        assertEquals(ancho, alto)
-        val pixels = BooleanArray(xBytes * 8 * alto)
-        var cursor = inicioRaster + 8
-        for (y in 0 until alto) {
-            for (xByte in 0 until xBytes) {
-                val fila = bytes[cursor++]
-                for (bit in 0 until 8) pixels[y * xBytes * 8 + xByte * 8 + bit] = fila and (0x80 shr bit) != 0
-            }
+        for (url in listOf("https://a.es", qrSintetico, largo)) for (columnas in listOf(33, 48)) {
+            val r = raster(url, columnas)
+            val caso = "$columnas columnas, URL de ${url.length}"
+            assertEquals("Ancho del papel: $caso", (columnas * 12 + 7) / 8 * 8, r.ancho)
+            val xs = (0 until r.ancho).filter { x -> (0 until r.alto).any { y -> r.negro(x, y) } }
+            val ys = (0 until r.alto).filter { y -> (0 until r.ancho).any { x -> r.negro(x, y) } }
+            val lado = xs.last() - xs.first() + 1
+            assertTrue("Símbolo de $lado puntos: $caso", lado in puntosDelSimbolo)
+            assertEquals("Cuadrado: $caso", lado, ys.last() - ys.first() + 1)
+            // La fila de arriba empieza con el borde del patrón de posición: 7 módulos negros seguidos.
+            val modulo = generateSequence(xs.first()) { it + 1 }.takeWhile { r.negro(it, ys.first()) }.count() / 7
+            val silencio = modulo * 4
+            assertTrue("Silencio arriba: $caso", ys.first() >= silencio)
+            assertTrue("Silencio abajo: $caso", r.alto - 1 - ys.last() >= silencio)
+            assertTrue("Silencio a la izquierda: $caso", xs.first() >= silencio)
+            assertTrue("Silencio a la derecha: $caso", columnas * 12 - 1 - xs.last() >= silencio)
+            assertTrue("Centrado: $caso", kotlin.math.abs(xs.first() - (columnas * 12 - 1 - xs.last())) <= 1)
+            assertEquals(url, r.leer())
         }
-        val esperado = QRCodeWriter().encode(
-            url,
-            BarcodeFormat.QR_CODE,
-            ancho,
-            ancho,
-            mapOf(
-                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-                EncodeHintType.MARGIN to 4,
-                EncodeHintType.CHARACTER_SET to "UTF-8",
-            ),
-        )
-        for (y in 0 until ancho) {
-            for (x in 0 until ancho) {
-                assertEquals("pixel ($x,$y)", esperado.get(x, y), pixels[y * ancho + x])
-            }
-        }
-        val resultado = MultiFormatReader().decode(
-            BinaryBitmap(HybridBinarizer(RasterSource(ancho, alto, pixels))),
-        )
-        assertEquals(url, resultado.text)
     }
 
+    /** Los puntos de `GS v 0` que salen al codificar un QR de [url]. */
+    private fun raster(url: String, columnas: Int): Raster {
+        val bytes = cod.codificar(Documento(listOf(Bloque.CodigoQr(url))), columnas).map { it.toInt() and 0xFF }
+        val inicio = bytes.windowed(4).indexOfFirst { it == listOf(0x1D, 0x76, 0x30, 0x00) }
+        assertTrue("No se encuentra GS v 0", inicio >= 0)
+        val porFila = bytes[inicio + 4] or (bytes[inicio + 5] shl 8)
+        val alto = bytes[inicio + 6] or (bytes[inicio + 7] shl 8)
+        val puntos = BooleanArray(porFila * 8 * alto) { i ->
+            bytes[inicio + 8 + i / 8] and (0x80 shr (i % 8)) != 0
+        }
+        return Raster(porFila * 8, alto, puntos)
+    }
+
+    private class Raster(val ancho: Int, val alto: Int, private val puntos: BooleanArray) {
+        fun negro(x: Int, y: Int) = puntos[y * ancho + x]
+        fun leer(): String = MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(RasterSource(ancho, alto, puntos)))).text
+    }
     private class RasterSource(
         private val ancho: Int,
         private val alto: Int,

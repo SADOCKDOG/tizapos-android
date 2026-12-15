@@ -22,7 +22,6 @@ const val AVISO_LIMITE_PANTALLA = "Más de 3.000 €: conviene hacer factura com
 const val AVISO_LIMITE_PAPEL = "Más de 3.000 €: conviene factura completa."
 
 private const val NO_ES_FACTURA = "*** NO ES FACTURA ***"
-const val ANCHO_QR_FISCAL_DOTS = 240
 const val LEYENDA_QR_FISCAL = "Factura verificable en la sede electronica de la AEAT · VERI*FACTU"
 private const val PAGADO_CON_TARJETA = "Pagado con tarjeta"
 private val FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
@@ -113,7 +112,7 @@ fun maquetaTicket(
     if (fiscal) {
         b += Bloque.Salto
         b += Bloque.Texto("QR tributario:", CENTRADO)
-        b += Bloque.CodigoQr(qrPayload!!, ANCHO_QR_FISCAL_DOTS)
+        b += Bloque.CodigoQr(qrPayload!!)
         partir(LEYENDA_QR_FISCAL, columnas).forEach { b += Bloque.Texto(it, CENTRADO) }
     }
     b += Bloque.Salto

@@ -88,7 +88,7 @@ class TicketTest {
         )
 
         val urlQr = venta.qrPayload!!
-        assertTrue(documento.bloques.any { it is Bloque.CodigoQr && it.url == urlQr && it.anchoDots == 240 })
+        assertTrue(documento.bloques.any { it is Bloque.CodigoQr && it.url == urlQr })
         assertEquals(
             mapOf(
                 "nif" to Ejemplos.EMISOR.nif,

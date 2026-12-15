@@ -16,8 +16,8 @@ data class Estilo(
 sealed interface Bloque {
     /** Una línea; las maquetas se encargan de que quepa en el ancho. */
     data class Texto(val texto: String, val estilo: Estilo = Estilo.NORMAL) : Bloque
-    /** QR fiscal; el dominio conserva el URL, el codificador decide cómo rasterizarlo. */
-    data class CodigoQr(val url: String, val anchoDots: Int) : Bloque
+    /** QR fiscal; el dominio conserva el URL y el codificador decide el tamaño y cómo rasterizarlo. */
+    data class CodigoQr(val url: String) : Bloque
     data object Raya : Bloque
     data object Salto : Bloque
     data object Corte : Bloque

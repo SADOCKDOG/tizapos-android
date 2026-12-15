@@ -21,6 +21,14 @@ private val CAJON = byteArrayOf(ESC, 0x70, 0x00, 0x19, 0xFA.toByte())
 /** Con 33 columnas el papel es el de 58 mm, más estrecho que el cabezal de 80 mm. */
 private const val COLUMNAS_58_MM = 33
 
+/** La fuente A de la TM-m30III: 12 puntos por carácter (576 puntos en 48 columnas). */
+private const val PUNTOS_POR_COLUMNA = 12
+
+/** De 30 a 40 mm a 203 puntos por pulgada (8 por milímetro). */
+private const val LADO_MINIMO_QR = 240
+private const val LADO_MAXIMO_QR = 320
+private const val MODULOS_DE_SILENCIO = 4
+
 /**
  * `GS P 203 203` (unidad de 1/203") y `GS L 92 0`: el texto empieza 92 puntos más a la
  * derecha para quedar centrado en el rollo de 58 mm. Medido con la TM-m30III y su adaptador.
@@ -53,7 +61,7 @@ class EscPosCodificador @Inject constructor() : CodificadorImpresion {
         documento.bloques.forEach { b ->
             when (b) {
                 is Bloque.Texto -> linea(salida, modo(b.estilo), colocar(b.texto, b.estilo, columnas))
-                is Bloque.CodigoQr -> rasterQr(salida, b.url, b.anchoDots)
+                is Bloque.CodigoQr -> rasterQr(salida, b.url, columnas)
                 Bloque.Raya -> linea(salida, 0, "-".repeat(columnas))
                 Bloque.Salto -> salida.write(LF)
                 Bloque.Corte -> salida.write(CORTE)
@@ -64,25 +72,31 @@ class EscPosCodificador @Inject constructor() : CodificadorImpresion {
     }
 
     /**
-     * `GS v 0 m xL xH yL yH` con una fila de bits por línea. La matriz la crea
-     * ZXing con corrección M y quiet zone de cuatro módulos; no se convierte a
-     * texto ni se altera la cuadrícula antes de enviarla a la impresora.
+     * `GS v 0 m xL xH yL yH` con una fila de bits por línea. ZXing da la matriz con corrección M, un punto por
+     * módulo; aquí se amplía con el menor módulo entero que deja el símbolo en 30 mm o más (la AEAT pide de 30 a
+     * 40, sin contar la zona de silencio de cuatro módulos) y se centra en el ancho del papel.
      */
-    private fun rasterQr(salida: ByteArrayOutputStream, url: String, anchoDots: Int) {
+    private fun rasterQr(salida: ByteArrayOutputStream, url: String, columnas: Int) {
         require(url.isNotBlank()) { "El QR fiscal no puede estar vacío." }
-        require(anchoDots > 0) { "El ancho del QR debe ser positivo." }
         val matriz = QRCodeWriter().encode(
             url,
             BarcodeFormat.QR_CODE,
-            anchoDots,
-            anchoDots,
+            0,
+            0,
             mapOf(
                 EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-                EncodeHintType.MARGIN to 4,
+                EncodeHintType.MARGIN to 0,
                 EncodeHintType.CHARACTER_SET to "UTF-8",
             ),
         )
-        val bytesPorFila = (anchoDots + 7) / 8
+        val modulo = (LADO_MINIMO_QR + matriz.width - 1) / matriz.width
+        val lado = matriz.width * modulo
+        val silencio = MODULOS_DE_SILENCIO * modulo
+        val papel = columnas * PUNTOS_POR_COLUMNA
+        check(lado <= LADO_MAXIMO_QR && lado + 2 * silencio <= papel) { "El QR fiscal no cabe en el papel." }
+        val izquierda = (papel - lado) / 2
+        val alto = lado + 2 * silencio
+        val bytesPorFila = (papel + 7) / 8
         salida.write(
             byteArrayOf(
                 0x1D,
@@ -91,23 +105,25 @@ class EscPosCodificador @Inject constructor() : CodificadorImpresion {
                 0x00,
                 (bytesPorFila and 0xFF).toByte(),
                 ((bytesPorFila shr 8) and 0xFF).toByte(),
-                (anchoDots and 0xFF).toByte(),
-                ((anchoDots shr 8) and 0xFF).toByte(),
+                (alto and 0xFF).toByte(),
+                ((alto shr 8) and 0xFF).toByte(),
             ),
         )
-        for (y in 0 until anchoDots) {
-            for (xByte in 0 until bytesPorFila) {
-                var valor = 0
-                for (bit in 0 until 8) {
-                    val x = xByte * 8 + bit
-                    if (x < anchoDots && matriz.get(x, y)) valor = valor or (0x80 shr bit)
+        for (y in 0 until alto) {
+            val fila = ByteArray(bytesPorFila)
+            val my = y - silencio
+            if (my in 0 until lado) {
+                for (x in 0 until lado) {
+                    if (matriz.get(x / modulo, my / modulo)) {
+                        val punto = izquierda + x
+                        fila[punto / 8] = (fila[punto / 8].toInt() or (0x80 shr (punto % 8))).toByte()
+                    }
                 }
-                salida.write(valor)
             }
+            salida.write(fila)
         }
         salida.write(LF)
     }
-
     private fun linea(salida: ByteArrayOutputStream, modo: Int, texto: String) {
         salida.write(byteArrayOf(ESC, 0x21, modo.toByte()))
         salida.write(ByteArray(texto.length) { byteDe(texto[it]) })
