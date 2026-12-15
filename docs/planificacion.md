@@ -22,7 +22,7 @@ reordenaron en consecuencia.
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
 | **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | ✅ **Hecha**: las entregas 1 a 3 están instaladas en la tablet real y la 4 está integrada en GitHub ([estado](#estado-de-la-fase-7)) |
-| **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | **En curso**: la entrega 1, cadena de ensayo, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-8)); el envío o la firma, bloqueados por el asesor |
+| **8. Fiscal** | Cadena RRSIF, facturas F1/F2, QR y remisión directa VERI*FACTU de pruebas | Asesor fiscal para decisiones legales y apertura de producción | Factura y registro inmutables, QR verificable y remisión durable | **En curso**: entrega 1 instalada; T1–T6 de la entrega 2 implementadas en `codex/fase8-verifactu-implementation`, aún no fusionada. T7–T10 pendientes; no hay envío AEAT ni producción |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
 **Solo dos cosas dependen de terceros:** el adaptador de Comercia (la apiKey) y la
@@ -381,10 +381,10 @@ estaba configurada: la prueba, el cajón y una comanda salieron bien. Desde el 2
 
 ## Estado de la fase 8
 
-Fiscal (RRSIF). El negocio es un autónomo y la obligación llega el **1 de julio de 2027**. Las dudas se
-resolvieron en fuentes oficiales y lo que sigue abierto va al asesor ([legal](legal.md),
-[consulta al asesor](fiscal/consulta-asesor.md)). El envío a la AEAT o la firma dependen de la modalidad que se
-elija con el asesor; la cadena de huellas, no, y se adelanta.
+Fiscal (RRSIF). El negocio es un autónomo. La fecha obligatoria documentada en esta planificación es el
+**1 de julio de 2027**. La SPEC aprobada el 2026-12-11 para esta entrega elige una implementación directa
+VERI*FACTU en Kotlin; no adopta KubiFACTU ni un toolkit Node.js. La aprobación de diseño no autoriza envíos
+externos, producción ni el uso de datos reales.
 
 - [x] **Entrega 1, cadena de ensayo** (sin cambio de esquema, sigue en `version = 17`; fusionada con squash en
       PR #40, 04c1b8d; release en la tablet real el 2026-11-25). Probada en la app de pruebas con tres cobros
@@ -394,13 +394,38 @@ elija con el asesor; la cadena de huellas, no, y se adelanta.
       Cada ticket genera su registro de alta con la huella oficial de la AEAT encadenada a la anterior
       (estado `rehearsal`). No se imprime QR, no se envía nada y no se firma; nunca bloquea un cobro. En
       Gestión hay una pestaña **Fiscal** con «Comprobar la cadena», solo para el encargado.
-- [ ] **Entrega 2, modalidad real** (bloqueada: a la espera del asesor). Envío (VERI*FACTU) o firma (NO
-      VERI*FACTU), QR en el ticket y declaración responsable.
+- [ ] **Entrega 2, integración directa VERI*FACTU** (en desarrollo; SPEC aprobada, Plan parcialmente
+      ejecutado). Tareas T1–T6 están implementadas en la rama `codex/fase8-verifactu-implementation`;
+      T7–T10 siguen pendientes. El estado detallado, los commits, las pruebas y las puertas pendientes se
+      registran en [SPEC](superpowers/specs/2026-12-11-fase8-fiscal-2-verifactu-directo-design.md),
+      [Plan](superpowers/plans/2026-12-11-fase8-fiscal-2-verifactu-directo.md),
+      [revisión de subagentes](superpowers/reviews/2026-12-15-fase8-verifactu-subagentes.md) e
+      [informe T6](../task-6-report.md).
+
+### Estado verificable de la entrega 2
+
+| Tarea | Estado | Evidencia / límite |
+|---|---|---|
+| T1. Contratos y validación XSD offline | Implementada | Commit `a4430da`; esquemas AEAT versionados en `app/src/main/assets/verifactu/xsd/`; WSDL y procedencia documentados. |
+| T2. Modelo F1/F2, series y destinatario | Implementada | Commits `e61006d` y `e8db3db`; casos de identificación y destinatario modelados. Revisar la nota de discrepancia fiscal antes de cerrar aceptación. |
+| T3. Instantánea, outbox y migración | Implementada | Commit `fef550b`; persistencia local en Room. No equivale a disponer del procesador de envío. |
+| T4. Selección de factura en cobros | Implementada | Commit `08a3355`; recorridos cubiertos sin alterar el protocolo del datáfono. |
+| T5. XML, huella y URL/QR | Implementada con restricciones conservadoras | Commit `a619c8c`; XML/XSD y QR sintético. Sigue bloqueada la aceptación fiscal integral de `1150`, art. 6.1.d), IVA 0 %, invitaciones/total cero y remisión por requerimiento hasta resolverlos y probarlos. |
+| T6. Ticket ESC/POS y reimpresión | Implementada en código y pruebas | Commits `e7b6c7b` y `0017fe7`; pruebas sintéticas. La guarda `BuildConfig.DEBUG` no sustituye el gate `ModoFiscal` que debe cerrarse en T7. Sin impresora física. |
+| T7. Certificado y transporte SOAP | Pendiente | No se ha llamado a AEAT. El puerto falso debe seguir siendo el predeterminado y release no debe poder enviar. |
+| T8. Procesador, respuesta y reintentos durables | Pendiente | La estructura de persistencia existe; falta el procesador que garantice el orden persistir solicitud → enviar → persistir respuesta y recuperar tras reinicio. |
+| T9. Estado en Gestión › Fiscal | Pendiente | No se muestra aún el estado de remisión y errores del transporte. |
+| T10. Aceptación y runbook | Pendiente | Sin prueba vertical final, sin prueba física en impresora, sin instalación de aceptación en dispositivos ni prueba externa AEAT. |
 
 **Qué hay instalado.** La tablet real lleva la cadena de ensayo desde el 2026-11-25; las ventas anteriores no
 tienen registro. Ese día se instaló también el arreglo de la comprobación con la cadena vacía, que no contestaba
 en pantalla (PR #42, 41c63de), y el titular comprobó allí la cadena con el primer ticket registrado:
 «La cadena está bien: 1 registro».
+
+**No confundir estado de rama con despliegue.** La entrega 2 descrita arriba todavía no está fusionada ni
+instalada en la Samsung Core. Medium Phone y la tablet Samsung son los únicos destinos previstos para la
+aceptación futura; no se necesita un tercer dispositivo. No usar `adb`, datos reales ni endpoint de producción
+como sustituto de las pruebas sintéticas.
 
 ## Impacto de la gestión de la carta en las fases siguientes
 

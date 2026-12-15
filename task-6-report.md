@@ -171,3 +171,13 @@ Resultado final completo: `BUILD SUCCESSFUL in 13s`; `38 actionable tasks: 4 exe
 - Sin impresión física, dispositivo, `adb`, red ni llamada a AEAT. Los registros, ventas y destinatarios usados son sintéticos.
 
 Riesgo pendiente: hasta que T7 cierre el gate anterior, una compilación `debug` en modo ENSAYO podría llegar a la ruta de QR si una venta conserva `qrPayload`; T6 sigue sin aprobación global aunque los hallazgos de cobertura de esta ronda estén atendidos.
+
+
+## Verificación completa final — 2026-12-15
+
+Tras integrar los cambios del fix round, se ejecutaron de nuevo las suites completas en serie desde el worktree de esta rama, con JDK 21.0.12:
+
+1. `:app:testDebugUnitTest` — `BUILD SUCCESSFUL`; resultados XML: 282 suites, 2.999 pruebas, 0 fallos, 0 errores y 0 omitidas.
+2. `:app:testReleaseUnitTest` — `BUILD SUCCESSFUL`; resultados XML: 279 suites, 2.955 pruebas, 0 fallos, 0 errores y 0 omitidas.
+
+Estos resultados verifican las pruebas unitarias JVM del estado actual de la rama. No son una prueba de impresora física, dispositivo Android, conectividad AEAT ni cumplimiento jurídico; T7–T10 siguen pendientes.

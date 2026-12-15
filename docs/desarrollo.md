@@ -278,3 +278,25 @@ No se crean vacíos para «dejar la estructura lista». Una carpeta vacía sugie
 que hay algo dentro que revisar y no lo hay.
 
 Ver [Arquitectura](arquitectura.md) y [Runbook](runbook.md).
+
+## Estado de desarrollo VERI*FACTU
+
+La integración directa AEAT en Kotlin está en desarrollo en la rama
+`codex/fase8-verifactu-implementation`. La [SPEC aprobada](superpowers/specs/2026-12-11-fase8-fiscal-2-verifactu-directo-design.md)
+y el [Plan con el avance por tarea](superpowers/plans/2026-12-11-fase8-fiscal-2-verifactu-directo.md) describen el alcance.
+T1–T6 tienen implementación local; el transporte SOAP, el procesador de respuestas, la vista de estado y la
+aceptación final (T7–T10) siguen pendientes. No está lista para uso fiscal real.
+
+Las pruebas automatizadas hasta T6 usan datos sintéticos, XSD locales y, para el transporte, no hay una llamada
+real: el procesador AEAT todavía no está implementado. El 2026-12-15 se reejecutaron las suites completas sobre la rama: 2.999 pruebas debug y 2.955 release,
+ambas sin fallos, errores ni omitidas. El fix round previo había ejecutado además 123 pruebas focales, sin
+fallos. Los XML de JUnit generados y el detalle se documentan en `task-6-report.md`. Estos resultados no prueban impresora física,
+comunicación con AEAT ni cumplimiento fiscal integral.
+
+**Dispositivos y privacidad:** Samsung es el Core operativo y Medium Phone el emulador para datos sintéticos;
+no se necesita tercer dispositivo. No usar `adb`, datos reales del bar, secretos ni endpoints de producción para
+las tareas pendientes. La prueba externa AEAT, si se autoriza más adelante, requiere certificado de pruebas,
+datos sintéticos y autorización expresa en ese momento. La producción permanece deshabilitada.
+
+Consultar también el [estado de las fases](planificacion.md#estado-de-la-fase-8) y la
+[revisión de trabajo de subagentes](superpowers/reviews/2026-12-15-fase8-verifactu-subagentes.md).
