@@ -400,7 +400,7 @@ externos, producción ni el uso de datos reales.
       registran en [SPEC](superpowers/specs/2026-12-11-fase8-fiscal-2-verifactu-directo-design.md),
       [Plan](superpowers/plans/2026-12-11-fase8-fiscal-2-verifactu-directo.md),
       [revisión de subagentes](superpowers/reviews/2026-12-15-fase8-verifactu-subagentes.md) e
-      [informe T6](../task-6-report.md).
+      [informe T6](superpowers/reviews/2026-12-15-fase8-verifactu-t6.md).
 
 ### Estado verificable de la entrega 2
 
@@ -413,6 +413,7 @@ externos, producción ni el uso de datos reales.
 | T5. XML, huella y URL/QR | Implementada con restricciones conservadoras | Commit `a619c8c`; XML/XSD y QR sintético. Sigue bloqueada la aceptación fiscal integral de `1150`, art. 6.1.d), IVA 0 %, invitaciones/total cero y remisión por requerimiento hasta resolverlos y probarlos. |
 | T6. Ticket ESC/POS y reimpresión | Implementada en código y pruebas | Commits `e7b6c7b` y `0017fe7`; pruebas sintéticas. La guarda `BuildConfig.DEBUG` no sustituye el gate `ModoFiscal` que debe cerrarse en T7. Sin impresora física. |
 | T7. Certificado y transporte SOAP | Pendiente | No se ha llamado a AEAT. El puerto falso debe seguir siendo el predeterminado y release no debe poder enviar. |
+| T7b. Emitir al cobrar | Pendiente | Añadida el 2026-12-16: ninguna tarea conectaba el cobro con la emisión fiscal. |
 | T8. Procesador, respuesta y reintentos durables | Pendiente | La estructura de persistencia existe; falta el procesador que garantice el orden persistir solicitud → enviar → persistir respuesta y recuperar tras reinicio. |
 | T9. Estado en Gestión › Fiscal | Pendiente | No se muestra aún el estado de remisión y errores del transporte. |
 | T10. Aceptación y runbook | Pendiente | Sin prueba vertical final, sin prueba física en impresora, sin instalación de aceptación en dispositivos ni prueba externa AEAT. |
@@ -421,6 +422,10 @@ externos, producción ni el uso de datos reales.
 tienen registro. Ese día se instaló también el arreglo de la comprobación con la cadena vacía, que no contestaba
 en pantalla (PR #42, 41c63de), y el titular comprobó allí la cadena con el primer ticket registrado:
 «La cadena está bien: 1 registro».
+
+**Correcciones del 2026-12-16.** Una revisión de T1–T6 corrigió el tamaño del QR (medía 22,5 mm), las esperas, el
+orden y los rechazos de la cola, y la importación de copias con facturas completas. Detalle en el
+[Plan](superpowers/plans/2026-12-11-fase8-fiscal-2-verifactu-directo.md).
 
 **No confundir estado de rama con despliegue.** La entrega 2 descrita arriba todavía no está fusionada ni
 instalada en la Samsung Core. Medium Phone y la tablet Samsung son los únicos destinos previstos para la

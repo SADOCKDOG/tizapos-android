@@ -290,7 +290,7 @@ aceptación final (T7–T10) siguen pendientes. No está lista para uso fiscal r
 Las pruebas automatizadas hasta T6 usan datos sintéticos, XSD locales y, para el transporte, no hay una llamada
 real: el procesador AEAT todavía no está implementado. El 2026-12-15 se reejecutaron las suites completas sobre la rama: 2.999 pruebas debug y 2.955 release,
 ambas sin fallos, errores ni omitidas. El fix round previo había ejecutado además 123 pruebas focales, sin
-fallos. Los XML de JUnit generados y el detalle se documentan en `task-6-report.md`. Estos resultados no prueban impresora física,
+fallos. Los XML de JUnit generados y el detalle se documentan en el [informe T6](superpowers/reviews/2026-12-15-fase8-verifactu-t6.md). Estos resultados no prueban impresora física,
 comunicación con AEAT ni cumplimiento fiscal integral.
 
 **Dispositivos y privacidad:** Samsung es el Core operativo y Medium Phone el emulador para datos sintéticos;

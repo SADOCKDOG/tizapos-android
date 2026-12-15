@@ -181,3 +181,6 @@ Tras integrar los cambios del fix round, se ejecutaron de nuevo las suites compl
 2. `:app:testReleaseUnitTest` — `BUILD SUCCESSFUL`; resultados XML: 279 suites, 2.955 pruebas, 0 fallos, 0 errores y 0 omitidas.
 
 Estos resultados verifican las pruebas unitarias JVM del estado actual de la rama. No son una prueba de impresora física, dispositivo Android, conectividad AEAT ni cumplimiento jurídico; T7–T10 siguen pendientes.
+
+> **Corrección del 2026-12-16.** Los 240 puntos no daban 30 mm: con la zona de silencio y el relleno de ZXing, el símbolo
+> medía 22,5 mm. Corregido en `21b5873`.

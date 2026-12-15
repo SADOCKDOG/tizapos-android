@@ -321,7 +321,7 @@
 
   Mensaje: `Fase 8: imprimir QR fiscal y preservar reimpresiones`.
 
-> **Límite de revisión de T6:** la revisión inicial pidió una puerta explícita para `ModoFiscal.ENSAYO`; las pruebas nuevas cubren coherencia del QR, separación entre ventas, UTF-8 y zona de silencio. Una revisión posterior del vínculo QR/instantánea no halló bloqueantes en ese control, pero no reejecutó Gradle ni cerró la aceptación integral. T7 debe aplicar la puerta: solo `PRUEBAS` en debug puede imprimir QR; `ENSAYO` en debug y todas las variantes release no. Véase [informe de subagentes](../reviews/2026-12-15-fase8-verifactu-subagentes.md) y [reporte T6](../../../task-6-report.md).
+> **Límite de revisión de T6:** la revisión inicial pidió una puerta explícita para `ModoFiscal.ENSAYO`; las pruebas nuevas cubren coherencia del QR, separación entre ventas, UTF-8 y zona de silencio. Una revisión posterior del vínculo QR/instantánea no halló bloqueantes en ese control, pero no reejecutó Gradle ni cerró la aceptación integral. T7 debe aplicar la puerta: solo `PRUEBAS` en debug puede imprimir QR; `ENSAYO` en debug y todas las variantes release no. Véase [informe de subagentes](../reviews/2026-12-15-fase8-verifactu-subagentes.md) y [reporte T6](../reviews/2026-12-15-fase8-verifactu-t6.md).
 
 ### Tarea 7: Certificado de pruebas y transporte SOAP AEAT
 
@@ -372,6 +372,68 @@
 
   Mensaje: `Fase 8: añadir cliente SOAP AEAT de pruebas con TLS`.
 
+### Correcciones de T3, T4 y T6 (2026-12-16)
+
+Una revisión del código de T1–T6 encontró fallos que las pruebas no veían. Corregidos en `21b5873`, `08a0869` y
+`cccc8ae`, cada uno con su prueba vista en rojo:
+
+- [x] El QR impreso medía 22,5 mm: ZXing reparte los 240 puntos entre símbolo, silencio y relleno. Ahora el
+  símbolo mide de 30 a 40 mm sin contar la zona de silencio, y va centrado. `Bloque.CodigoQr(url)` ya no lleva ancho.
+- [x] Un lote reprogramado volvía a salir al momento, un registro posterior lo adelantaba y podía haber dos lotes en
+  vuelo. `reservarLote` devuelve `null` mientras haya un lote sin respuesta en vuelo o antes de su hora.
+- [x] La espera de la AEAT se guardaba, pero no se aplicaba. Se respeta (60 s si la respuesta no la trae) salvo con un
+  lote lleno de 1.000.
+- [x] En un lote parcialmente correcto, las líneas `INCORRECTO` quedaban como enviadas. El estado en la cola sale
+  ahora de cada línea; `INCORRECTO` y `ACEPTADO_CON_ERRORES` quedan en `attention`.
+- [x] Una copia con facturas de la serie F no se podía importar: faltaba su campo en la pantalla.
+
+El esquema de la rama es el **19**, no el 18: T4 añadió `MIGRACION_18_19` (`invoice_data_json` en los intentos de
+cobro con tarjeta). Donde este Plan dice 17→18, léase 17→19.
+
+### Tarea 7b: Emitir la factura fiscal al cobrar en `PRUEBAS`
+
+Ninguna tarea conectaba el cobro con `registrarFiscal` ni decía de dónde sale la identidad del SIF. Va después de
+T7 (necesita `ModoFiscal`) y antes de T8.
+
+**Archivos:**
+- Crear: `app/src/main/java/es/laterraza/tpv/application/fiscal/EmitirVenta.kt`
+- Crear: `app/src/main/java/es/laterraza/tpv/data/fiscal/PreparadorFiscalRoom.kt`
+- Crear: `app/src/debug/java/es/laterraza/tpv/data/fiscal/PerfilFiscalPruebas.kt`
+- Modificar: `Cobrar.kt` (`cerrarConVenta`), `Clientes.kt` (`CobrarACuenta`), `CobrosTarjeta.kt`,
+  `di/RepositoryModule.kt` y los dos `FiscalEnvironmentModule.kt` de T7
+- Test: crear `application/fiscal/EmitirVentaTest.kt` y `data/fiscal/PreparadorFiscalRoomTest.kt`; ampliar
+  `CobrosTarjetaTest.kt` y `ClientesTest.kt`
+
+**Interfaces:**
+- `data class PerfilFiscal(val sistema: IdentidadSif, val obligado: DatosObligadoAeat, val baseQr: URI)`. Solo existe
+  `PerfilFiscalPruebas`, en `src/debug`, con datos sintéticos. `release` inyecta `null`. La identidad de producción
+  (productor, número de instalación y su conservación al reinstalar) sigue abierta: SPEC §11.4.
+- `interface PreparadorFiscal { suspend fun preparar(venta: Venta, emisor: Emisor): EmisionFiscalPreparada }`. Dentro de
+  la transacción del cobro lee el último registro no `REHEARSAL`, construye instantánea, XML y QR, y valida el XML con
+  `AeatXmlValidator`.
+- `class EmitirVenta { suspend operator fun invoke(venta: Venta); fun comprobar(cuenta: Cuenta, datos: DatosFactura?): List<ErrorFiscal> }`.
+  En `ENSAYO`, `invoke` llama a `SaleRepository.registrar`, como hoy. En `PRUEBAS` prepara y llama a
+  `registrarFiscal`; si falla, la excepción deshace el cobro entero. Es el **único** sitio que registra ventas:
+  sustituye a `ventas.registrar` en `cerrarConVenta` y `CobrarACuenta`.
+- `comprobar` se llama **antes de lanzar el datáfono**: una cuenta que no se puede facturar (total cero, invitación,
+  IVA 0 % sin clasificar, más de 3.000 € sin factura completa) no llega a cobrarse en la tarjeta. Las invitaciones
+  siguen bloqueadas en `PRUEBAS` hasta que haya política fiscal; `ENSAYO` no cambia.
+- Sin `datosFactura` en `PRUEBAS`, la factura es simplificada ordinaria.
+
+- [ ] **Paso 1: Pruebas que fallan**
+  - `en ENSAYO registra como hasta ahora y no toca la cola fiscal`.
+  - `en PRUEBAS un cobro en efectivo, tarjeta manual, integrada y a cuenta deja venta, registro, QR y cola juntos`.
+  - `dos cobros seguidos de series T y F quedan encadenados`.
+  - `si la preparación falla la cuenta sigue abierta, sin número gastado, ticket ni cajón`.
+  - `una cuenta no facturable no llega al datáfono`.
+  - `el ticket recién cobrado en PRUEBAS lleva el QR del registro guardado`.
+  - En `testRelease`: `release no tiene perfil fiscal y emite en ENSAYO`.
+- [ ] **Paso 2: Ejecutarlas.** Resultado esperado: FAIL.
+  `.\gradlew.bat :app:testDebugUnitTest --tests "*EmitirVentaTest" --tests "*PreparadorFiscalRoomTest" --tests "*CobrosTarjetaTest" --tests "*ClientesTest"`
+- [ ] **Paso 3: Implementar** con las interfaces de arriba.
+- [ ] **Paso 4: Repetir** (PASS) y pasar después las suites completas de debug y release, una tras otra.
+- [ ] **Paso 5: Commit:** `Fase 8: emitir la factura fiscal al cobrar en pruebas`.
+
 ### Tarea 8: Respuestas, lote durable, espera y procesador solo en Core
 
 **Archivos:**
@@ -384,6 +446,10 @@
 - Reutilizar: prueba `EnvioFiscalRoomTest.kt` creada en la Tarea 3
 
 **Interfaces:**
+- La cola ya respeta orden, esperas y un solo lote en vuelo (correcciones de 2026-12-16): el procesador no repite esa
+  lógica. Le queda distinguir `TIMEOUT_INDETERMINADO` y `ERROR_FINAL`, que `reprogramar` hoy no separa, y decidir qué
+  pasa con la cadena tras un `SoapClient`.
+- `LoteFiscal` y `RegistroFiscalPendiente` son `data class` con NIF y XML: nunca se escriben en el log.
 - `data class ResultadoProcesamiento(val enviados: Int, val pendientes: Int, val proximoIntentoTs: Long?)` vive junto al procesador; `LoteFiscal` y `RegistroFiscalPendiente` los define `FiscalDeliveryRepository.kt` en la Tarea 3.
 - `ProcesadorFiscal.procesarPendientes(): ResultadoProcesamiento` reclama secuencialmente la cadena, máximo 1.000 registros y un solo envío concurrente.
 - ProcesadorFiscal usa el request_xml recuperado de LoteFiscal si ya estaba preparado. Para lote nuevo construye la petición, llama guardarPeticion(idLocal, requestXml) y confirma persistencia antes de AeatPort.registrar; tras reinicio nunca regenera una solicitud ya guardada.
@@ -471,6 +537,8 @@
 
   Ejecutar `rtk proxy .\gradlew.bat :app:testDebugUnitTest` y después `rtk proxy .\gradlew.bat :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease`.
   Resultado esperado: ambos `BUILD SUCCESSFUL`; sin llamadas a AEAT ni API de terceros.
+  Con R8 activo, Xerces carga clases por nombre y no tiene reglas propias: comprobar sobre el APK de release que
+  arranca, y si el validador llega a usarse en release, añadir sus reglas y una prueba. GitHub no compila la release.
 - [ ] **Paso 3: Revisar la migración y el comportamiento de copias**
 
   Migrar a 18 una base de esquema 17 con ventas, cierres Z y cadena `rehearsal`; restaurarla y comparar recuentos, números, huellas y cola. Resultado esperado: ningún histórico perdido, ningún envío de `rehearsal` y ninguna cadena reiniciada.
