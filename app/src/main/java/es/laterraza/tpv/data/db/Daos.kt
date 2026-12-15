@@ -344,6 +344,13 @@ interface FiscalOutboxDao {
     @Query("SELECT MIN(next_attempt_ts) FROM fiscal_outbox WHERE state IN ('pending','reserved')")
     suspend fun nextAttemptTs(): Long?
 
+    /** Cuándo toca (re)intentar el lote [submissionId]: la hora más tardía de sus registros. */
+    @Query(
+        "SELECT MAX(o.next_attempt_ts) FROM fiscal_outbox o JOIN aeat_submission_records r ON r.record_id = o.record_id " +
+            "WHERE r.submission_id = :submissionId",
+    )
+    suspend fun proximoIntentoDe(submissionId: String): Long?
+
     @Query("SELECT COUNT(*) FROM fiscal_outbox WHERE lease_until_ts IS NOT NULL AND lease_until_ts > :ahora")
     suspend fun hasReservados(ahora: Long): Boolean
 
@@ -372,17 +379,19 @@ interface AeatSubmissionDao {
     @Query("SELECT * FROM aeat_submissions WHERE id = :id")
     suspend fun findById(id: String): AeatSubmissionEntity?
 
-    @Query("SELECT * FROM aeat_submissions WHERE estado_transporte IN ('PENDIENTE','ERROR_REINTENTABLE','TIMEOUT_INDETERMINADO') AND (lease_until_ts IS NULL OR lease_until_ts <= :ahora) ORDER BY created_ts LIMIT 1")
-    suspend fun pending(ahora: Long): AeatSubmissionEntity?
 
     @Query("SELECT * FROM aeat_submissions ORDER BY created_ts DESC LIMIT 1")
     fun observeLatest(): Flow<AeatSubmissionEntity?>
 
+    /** El lote aún sin respuesta, en vuelo o a la espera de reintento. Mientras exista, no sale ninguno posterior. */
     @Query(
-        "SELECT * FROM aeat_submissions WHERE estado_transporte IN ('PENDIENTE','ERROR_REINTENTABLE','TIMEOUT_INDETERMINADO') " +
-            "AND (lease_until_ts IS NULL OR lease_until_ts <= :ahora) ORDER BY created_ts LIMIT 1",
+        "SELECT * FROM aeat_submissions WHERE estado_transporte IN " +
+            "('PENDIENTE','EN_CURSO','ERROR_REINTENTABLE','TIMEOUT_INDETERMINADO') ORDER BY created_ts LIMIT 1",
     )
-    suspend fun recoverable(ahora: Long): AeatSubmissionEntity?
+    suspend fun abierto(): AeatSubmissionEntity?
+
+    @Query("SELECT * FROM aeat_submissions WHERE received_ts IS NOT NULL ORDER BY received_ts DESC LIMIT 1")
+    suspend fun ultimaRespuesta(): AeatSubmissionEntity?
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(submission: AeatSubmissionEntity)

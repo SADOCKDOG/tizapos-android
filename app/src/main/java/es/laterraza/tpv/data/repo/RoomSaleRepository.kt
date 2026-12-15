@@ -25,7 +25,6 @@ import es.laterraza.tpv.domain.fiscal.CabeceraRemision
 import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
 import es.laterraza.tpv.domain.fiscal.ErrorEnvioFiscal
 import es.laterraza.tpv.domain.fiscal.EstadoTransporteFiscal
-import es.laterraza.tpv.domain.fiscal.EstadoGlobalAeat
 import es.laterraza.tpv.domain.fiscal.EstadoRegistroAeat
 import es.laterraza.tpv.domain.fiscal.QrFiscal
 import es.laterraza.tpv.domain.fiscal.TipoRemision
@@ -234,8 +233,11 @@ class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDataba
 
     override suspend fun reservarLote(ahora: Long, limite: Int): LoteFiscal? = db.withTransaction {
         require(limite in 1..1000) { "El límite de lote debe estar entre 1 y 1000." }
-        val existente = submissions.recoverable(ahora)
+        val existente = submissions.abierto()
         if (existente != null) {
+            // En vuelo o esperando su reintento: ni se repite antes de hora ni lo adelanta un registro posterior.
+            if ((existente.leaseUntilTs ?: 0) > ahora) return@withTransaction null
+            if ((outbox.proximoIntentoDe(existente.id) ?: 0) > ahora) return@withTransaction null
             val lineas = submissions.records(existente.id)
             val ids = lineas.map { it.recordId }
             if (ids.isEmpty()) return@withTransaction null
@@ -248,6 +250,7 @@ class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDataba
             }
             lote(existente.id, token, existente.requestXml, ids)
         } else {
+            if (ahora < finDeEspera() && !loteLleno()) return@withTransaction null
             val ids = outbox.readyRecordIds(ahora, limite)
             if (ids.isEmpty()) return@withTransaction null
             val id = UUID.randomUUID().toString()
@@ -277,6 +280,16 @@ class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDataba
             )
         }
     }
+
+    /** Hasta cuándo pide esperar la última respuesta de la AEAT; 0 si aún no hubo ninguna. */
+    private suspend fun finDeEspera(): Long =
+        submissions.ultimaRespuesta()?.let { it.receivedTs!! + (it.tiempoEsperaEnvio ?: ESPERA_INICIAL_S) * 1000L } ?: 0
+
+    /** Con un lote completo, la AEAT admite enviar sin agotar la espera. */
+    private suspend fun loteLleno(): Boolean = outbox.countByState(FiscalOutboxState.PENDING.value) >= registrosPorLote
+
+    /** Máximo de registros de una petición a la AEAT; solo lo cambian las pruebas. */
+    internal var registrosPorLote = 1000
 
     private suspend fun lote(id: String, leaseToken: String, requestXml: String?, ids: List<String>): LoteFiscal {
         val filas = ids.map { db.fiscalRecords().findById(it) ?: error("Registro fiscal ausente: $it") }
@@ -338,10 +351,10 @@ class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDataba
             }
             db.fiscalRecords().markSent(resultado.recordId, recibidaTs, estado)
         }
-        outbox.finish(
-            lineas.map { it.recordId },
-            if (respuesta.resultadoGlobal == EstadoGlobalAeat.INCORRECTO) FiscalOutboxState.ATTENTION.value else FiscalOutboxState.SENT.value,
-        )
+        // Manda el resultado de cada línea, no el global: un lote parcialmente correcto trae rechazos.
+        val (correctas, conAviso) = respuesta.registros.partition { it.estado == EstadoRegistroAeat.CORRECTO }
+        outbox.finish(correctas.map { it.recordId }, FiscalOutboxState.SENT.value)
+        outbox.finish(conAviso.map { it.recordId }, FiscalOutboxState.ATTENTION.value)
     }
 
     override suspend fun reprogramar(
@@ -367,14 +380,22 @@ class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDataba
             }
         }
 
-    override suspend fun proximoEnvioTs(): Long? = outbox.nextAttemptTs()
+    override suspend fun proximoEnvioTs(): Long? = db.withTransaction {
+        val abierto = submissions.abierto()
+        if (abierto != null) return@withTransaction outbox.proximoIntentoDe(abierto.id)
+        val proximo = outbox.nextAttemptTs() ?: return@withTransaction null
+        if (loteLleno()) proximo else maxOf(proximo, finDeEspera())
+    }
 
     override fun observarEstado(): Flow<EstadoEnvioFiscal> =
-        combine(outbox.observePendingCount(), outbox.observeNextAttempt(), submissions.observeLatest()) { pendientes, proximo, ultima ->
-            EstadoEnvioFiscal(pendientes, proximo, ultima?.idPeticion, ultima?.csv)
+        combine(outbox.observePendingCount(), outbox.observeNextAttempt(), submissions.observeLatest()) { pendientes, _, ultima ->
+            EstadoEnvioFiscal(pendientes, proximoEnvioTs(), ultima?.idPeticion, ultima?.csv)
         }
 
     private companion object {
         const val LEASE_MS = 5 * 60 * 1000L
+
+        /** Espera entre envíos mientras la AEAT no indique otra. */
+        const val ESPERA_INICIAL_S = 60
     }
 }

@@ -14,6 +14,7 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.fiscal.CabeceraRemision
 import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
 import es.laterraza.tpv.domain.fiscal.EncadenamientoFiscal
+import es.laterraza.tpv.domain.fiscal.ErrorEnvioFiscal
 import es.laterraza.tpv.domain.fiscal.EstadoGlobalAeat
 import es.laterraza.tpv.domain.fiscal.EstadoRegistroAeat
 import es.laterraza.tpv.domain.fiscal.EstadoTransporteFiscal
@@ -352,4 +353,143 @@ class EnvioFiscalRoomTest {
         assertEquals(v.datosFactura, repo.completadasEntre(0, Long.MAX_VALUE).single().datosFactura)
         assertEquals(v.datosFactura, repo.ventasDelTurno(requireNotNull(v.turnoId)).single().datosFactura)
     }
+
+    // --- Orden, esperas y resultado por línea de la cola ---
+
+    private val ahora = Ejemplos.T0 + 600_000
+
+    /** Emite [cuantas] ventas encadenadas y devuelve los ids de sus registros, en orden de cadena. */
+    private suspend fun emitir(cuantas: Int, desde: Long = 1): List<String> = (desde until desde + cuantas).map { n ->
+        val anterior = db.fiscalRecords().lastInFiscalChain("rehearsal")?.ownHuella.orEmpty()
+        val v = venta(n)
+        repo.registrarFiscal(v, preparada(v, anterior))
+        db.fiscalRecords().findByInvoiceId(v.id)!!.id
+    }
+
+    private fun respuesta(global: EstadoGlobalAeat, espera: Int?, lineas: List<Pair<String, EstadoRegistroAeat>>) = RespuestaRemision(
+        idPeticion = "peticion", csv = "CSV", tiempoEsperaEnvio = espera, resultadoGlobal = global,
+        registros = lineas.map { (id, estado) -> ResultadoRegistroAeat(id, estado, emptyList(), emptyList()) },
+    )
+
+    /** Reserva, fija la petición y contesta todo correcto a las [recibida]. */
+    private suspend fun enviarBien(entrega: RoomFiscalDeliveryRepository, espera: Int?, recibida: Long = ahora) {
+        val lote = entrega.reservarLote(recibida, 1000)!!
+        entrega.guardarPeticion(lote.id, lote.leaseToken, "<Peticion/>")
+        entrega.guardarRespuesta(
+            lote.id, lote.leaseToken,
+            respuesta(EstadoGlobalAeat.CORRECTO, espera, lote.registros.map { it.id to EstadoRegistroAeat.CORRECTO }), recibida,
+        )
+    }
+
+    @Test
+    fun `un lote reprogramado no se recupera antes de su hora y luego vuelve con el mismo XML`() = runBlocking<Unit> {
+        val entrega = RoomFiscalDeliveryRepository(db)
+        val ids = emitir(1)
+        val lote = entrega.reservarLote(ahora, 1000)!!
+        entrega.guardarPeticion(lote.id, lote.leaseToken, "<Peticion/>")
+        entrega.reprogramar(lote.id, lote.leaseToken, ids, ahora + 300_000, ErrorEnvioFiscal.SoapServer)
+
+        assertNull(entrega.reservarLote(ahora + 299_999, 1000))
+        assertEquals(ahora + 300_000, entrega.proximoEnvioTs())
+        val otraVez = entrega.reservarLote(ahora + 300_000, 1000)!!
+        assertEquals(lote.id, otraVez.id)
+        assertEquals("<Peticion/>", otraVez.requestXml)
+    }
+
+    @Test
+    fun `un registro posterior no adelanta al lote que espera su reintento`() = runBlocking<Unit> {
+        val entrega = RoomFiscalDeliveryRepository(db)
+        val ids = emitir(1)
+        val lote = entrega.reservarLote(ahora, 1000)!!
+        entrega.reprogramar(lote.id, lote.leaseToken, ids, ahora + 300_000, ErrorEnvioFiscal.SoapServer)
+        emitir(1, desde = 2)
+
+        assertNull(entrega.reservarLote(ahora + 1_000, 1000))
+    }
+
+    @Test
+    fun `con un lote en vuelo no se reserva otro`() = runBlocking<Unit> {
+        val entrega = RoomFiscalDeliveryRepository(db)
+        emitir(1)
+        entrega.reservarLote(ahora, 1000)!!
+        emitir(1, desde = 2)
+
+        assertNull(entrega.reservarLote(ahora + 1_000, 1000))
+    }
+
+    @Test
+    fun `la espera que indica la AEAT retrasa el lote siguiente`() = runBlocking<Unit> {
+        val entrega = RoomFiscalDeliveryRepository(db)
+        emitir(1)
+        enviarBien(entrega, espera = 120)
+        emitir(1, desde = 2)
+
+        val trasReinicio = RoomFiscalDeliveryRepository(db)
+        assertNull(trasReinicio.reservarLote(ahora + 119_999, 1000))
+        assertEquals(ahora + 120_000, trasReinicio.proximoEnvioTs())
+        assertEquals(1, trasReinicio.reservarLote(ahora + 120_000, 1000)!!.registros.size)
+    }
+
+    @Test
+    fun `si la respuesta no trae espera se aplican 60 segundos`() = runBlocking<Unit> {
+        val entrega = RoomFiscalDeliveryRepository(db)
+        emitir(1)
+        enviarBien(entrega, espera = null)
+        emitir(1, desde = 2)
+
+        assertNull(entrega.reservarLote(ahora + 59_999, 1000))
+        assertEquals(1, entrega.reservarLote(ahora + 60_000, 1000)!!.registros.size)
+    }
+
+    @Test
+    fun `con un lote lleno se envía sin agotar la espera`() = runBlocking<Unit> {
+        val entrega = RoomFiscalDeliveryRepository(db).also { it.registrosPorLote = 2 }
+        emitir(1)
+        enviarBien(entrega, espera = 120)
+        emitir(1, desde = 2)
+        assertNull(entrega.reservarLote(ahora + 1_000, 2))
+        emitir(1, desde = 3)
+
+        assertEquals(2, entrega.reservarLote(ahora + 1_000, 2)!!.registros.size)
+    }
+
+    @Test
+    fun `una linea incorrecta en un lote parcialmente correcto pide atencion`() = runBlocking<Unit> {
+        val entrega = RoomFiscalDeliveryRepository(db)
+        val (buena, mala) = emitir(2)
+        val lote = entrega.reservarLote(ahora, 1000)!!
+        entrega.guardarPeticion(lote.id, lote.leaseToken, "<Peticion/>")
+        entrega.guardarRespuesta(
+            lote.id, lote.leaseToken,
+            respuesta(
+                EstadoGlobalAeat.PARCIALMENTE_CORRECTO, 60,
+                listOf(buena to EstadoRegistroAeat.CORRECTO, mala to EstadoRegistroAeat.INCORRECTO),
+            ),
+            ahora,
+        )
+
+        assertEquals("sent", estadoEnCola(buena))
+        assertEquals("attention", estadoEnCola(mala))
+    }
+
+    @Test
+    fun `una linea aceptada con errores pide atencion y no se reenvia`() = runBlocking<Unit> {
+        val entrega = RoomFiscalDeliveryRepository(db)
+        val id = emitir(1).single()
+        val lote = entrega.reservarLote(ahora, 1000)!!
+        entrega.guardarPeticion(lote.id, lote.leaseToken, "<Peticion/>")
+        entrega.guardarRespuesta(
+            lote.id, lote.leaseToken,
+            respuesta(EstadoGlobalAeat.PARCIALMENTE_CORRECTO, 60, listOf(id to EstadoRegistroAeat.ACEPTADO_CON_ERRORES)), ahora,
+        )
+
+        assertEquals("attention", estadoEnCola(id))
+        assertNull(entrega.reservarLote(ahora + 3_600_000, 1000))
+    }
+
+    private fun estadoEnCola(recordId: String): String =
+        db.openHelper.readableDatabase.query("SELECT state FROM fiscal_outbox WHERE record_id = ?", arrayOf(recordId)).use {
+            check(it.moveToFirst())
+            it.getString(0)
+        }
 }
