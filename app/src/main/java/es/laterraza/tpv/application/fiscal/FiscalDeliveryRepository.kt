@@ -2,6 +2,7 @@ package es.laterraza.tpv.application.fiscal
 
 import es.laterraza.tpv.domain.fiscal.CabeceraRemision
 import es.laterraza.tpv.domain.fiscal.ErrorEnvioFiscal
+import es.laterraza.tpv.domain.fiscal.EstadoEnAeat
 import es.laterraza.tpv.domain.fiscal.EstadoGlobalAeat
 import es.laterraza.tpv.domain.fiscal.EstadoRegistroAeat
 import es.laterraza.tpv.domain.fiscal.InstantaneaFiscal
@@ -31,6 +32,8 @@ data class ResultadoRegistroAeat(
     val estado: EstadoRegistroAeat,
     val codigosError: List<String>,
     val mensajesMinimizados: List<String>,
+    /** Rechazado por repetido: cómo consta en la AEAT el registro que ya tenía. */
+    val duplicado: EstadoEnAeat? = null,
 )
 
 data class RespuestaRemision(

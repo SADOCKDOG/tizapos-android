@@ -387,7 +387,7 @@ class EnvioFiscalRoomTest {
         val ids = emitir(1)
         val lote = entrega.reservarLote(ahora, 1000)!!
         entrega.guardarPeticion(lote.id, lote.leaseToken, "<Peticion/>")
-        entrega.reprogramar(lote.id, lote.leaseToken, ids, ahora + 300_000, ErrorEnvioFiscal.SoapServer)
+        entrega.reprogramar(lote.id, lote.leaseToken, ids, ahora + 300_000, ErrorEnvioFiscal.SoapServer())
 
         assertNull(entrega.reservarLote(ahora + 299_999, 1000))
         assertEquals(ahora + 300_000, entrega.proximoEnvioTs())
@@ -401,7 +401,7 @@ class EnvioFiscalRoomTest {
         val entrega = RoomFiscalDeliveryRepository(db)
         val ids = emitir(1)
         val lote = entrega.reservarLote(ahora, 1000)!!
-        entrega.reprogramar(lote.id, lote.leaseToken, ids, ahora + 300_000, ErrorEnvioFiscal.SoapServer)
+        entrega.reprogramar(lote.id, lote.leaseToken, ids, ahora + 300_000, ErrorEnvioFiscal.SoapServer())
         emitir(1, desde = 2)
 
         assertNull(entrega.reservarLote(ahora + 1_000, 1000))

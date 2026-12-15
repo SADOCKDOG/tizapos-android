@@ -373,7 +373,7 @@ class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDataba
                 "Solo se pueden reprogramar todos los registros únicos del lote."
             }
             outbox.reprogram(
-                registroIds, FiscalOutboxState.PENDING.value, proximoIntentoTs, error::class.simpleName.orEmpty(),
+                registroIds, FiscalOutboxState.PENDING.value, proximoIntentoTs, error.clave,
             )
             db.aeatSubmissions().allForRecords(registroIds).forEach {
                 submissions.updateTransport(it.id, EstadoTransporteFiscal.ERROR_REINTENTABLE.name)
