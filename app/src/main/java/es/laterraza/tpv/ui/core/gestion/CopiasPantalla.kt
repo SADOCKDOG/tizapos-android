@@ -129,10 +129,11 @@ private fun DialogoImportar(importacion: VistaImportacion, vm: CopiasViewModel) 
     var contrasena by remember { mutableStateOf("") }
     val copia = importacion.copia
     var ticket by rememberSaveable(copia) { mutableStateOf(copia.ultimoTicket.toString()) }
+    var completa by rememberSaveable(copia) { mutableStateOf(copia.ultimoF.toString()) }
     var z by rememberSaveable(copia) { mutableStateOf(copia.ultimoZ.toString()) }
     var justificante by rememberSaveable(copia) { mutableStateOf(copia.ultimoJustificante.toString()) }
     var confirmando by rememberSaveable { mutableStateOf(false) }
-    val numeros = numerosEscritos(copia, ticket, z, justificante)
+    val numeros = numerosEscritos(copia, ticket, z, justificante, completa)
     val leyendo = importacion.paso == PasoImportar.LEYENDO
     val enResumen = importacion.paso == PasoImportar.RESUMEN
 
@@ -165,6 +166,7 @@ private fun DialogoImportar(importacion: VistaImportacion, vm: CopiasViewModel) 
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         CampoNumero("Último ticket impreso", ticket, CampoNumeracion.TICKET in numeros.malos, CampoNumeracion.TICKET in numeros.menores) { ticket = it }
+                        CampoNumero("Última factura completa impresa", completa, CampoNumeracion.FACTURA_COMPLETA in numeros.malos, CampoNumeracion.FACTURA_COMPLETA in numeros.menores) { completa = it }
                         CampoNumero("Último Z impreso", z, CampoNumeracion.Z in numeros.malos, CampoNumeracion.Z in numeros.menores) { z = it }
                         CampoNumero("Último justificante impreso", justificante, CampoNumeracion.JUSTIFICANTE in numeros.malos, CampoNumeracion.JUSTIFICANTE in numeros.menores) { justificante = it }
                         importacion.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
@@ -178,7 +180,7 @@ private fun DialogoImportar(importacion: VistaImportacion, vm: CopiasViewModel) 
                 !enResumen -> Button(onClick = { vm.leerCopia(contrasena) }, enabled = contrasena.isNotEmpty() && !leyendo) {
                     Text(if (leyendo) "Leyendo…" else "Continuar")
                 }
-                confirmando -> Button(onClick = { vm.importar(ticket, z, justificante) }) { Text("Importar") }
+                confirmando -> Button(onClick = { vm.importar(ticket, z, justificante, completa) }) { Text("Importar") }
                 else -> Button(onClick = { confirmando = true }, enabled = numeros.escrita != null && numeros.menores.isEmpty()) {
                     Text("Importar")
                 }
