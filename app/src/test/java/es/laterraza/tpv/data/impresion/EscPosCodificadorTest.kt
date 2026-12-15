@@ -1,15 +1,23 @@
 package es.laterraza.tpv.data.impresion
 
 import com.google.zxing.BinaryBitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
 import com.google.zxing.LuminanceSource
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import es.laterraza.tpv.domain.fiscal.QrFiscal
+import es.laterraza.tpv.domain.fiscal.construirUrlVerificacion
+import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.impresion.Bloque
 import es.laterraza.tpv.domain.impresion.Documento
 import es.laterraza.tpv.domain.impresion.Estilo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.URI
 
 class EscPosCodificadorTest {
 
@@ -140,6 +148,53 @@ class EscPosCodificadorTest {
             )
             assertEquals(qrSintetico, resultado.text)
         }
+    }
+
+    @Test
+    fun `el raster conserva URL con UTF-8 percent-encoded y quiet zone exacta de cuatro modulos`() {
+        val url = construirUrlVerificacion(
+            QrFiscal("B12345678", "T-Ñ & 1", "09-12-2026", Cents(1234)),
+            URI("https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR"),
+        ).toASCIIString()
+        assertTrue(url.contains("numserie=T-%C3%91%20%26%201"))
+
+        val ancho = 240
+        val salida = cod.codificar(Documento(listOf(Bloque.CodigoQr(url, ancho))), 48)
+        val bytes = salida.map { it.toInt() and 0xFF }
+        val inicioRaster = bytes.windowed(4).indexOfFirst { it == listOf(0x1D, 0x76, 0x30, 0x00) }
+        assertTrue(inicioRaster >= 0)
+        val xBytes = bytes[inicioRaster + 4] or (bytes[inicioRaster + 5] shl 8)
+        val alto = bytes[inicioRaster + 6] or (bytes[inicioRaster + 7] shl 8)
+        assertEquals(30, xBytes)
+        assertEquals(ancho, alto)
+        val pixels = BooleanArray(xBytes * 8 * alto)
+        var cursor = inicioRaster + 8
+        for (y in 0 until alto) {
+            for (xByte in 0 until xBytes) {
+                val fila = bytes[cursor++]
+                for (bit in 0 until 8) pixels[y * xBytes * 8 + xByte * 8 + bit] = fila and (0x80 shr bit) != 0
+            }
+        }
+        val esperado = QRCodeWriter().encode(
+            url,
+            BarcodeFormat.QR_CODE,
+            ancho,
+            ancho,
+            mapOf(
+                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+                EncodeHintType.MARGIN to 4,
+                EncodeHintType.CHARACTER_SET to "UTF-8",
+            ),
+        )
+        for (y in 0 until ancho) {
+            for (x in 0 until ancho) {
+                assertEquals("pixel ($x,$y)", esperado.get(x, y), pixels[y * ancho + x])
+            }
+        }
+        val resultado = MultiFormatReader().decode(
+            BinaryBitmap(HybridBinarizer(RasterSource(ancho, alto, pixels))),
+        )
+        assertEquals(url, resultado.text)
     }
 
     private class RasterSource(

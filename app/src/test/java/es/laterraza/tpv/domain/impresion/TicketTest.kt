@@ -5,6 +5,15 @@ import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
+import es.laterraza.tpv.domain.fiscal.CabeceraRemision
+import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
+import es.laterraza.tpv.domain.fiscal.EncadenamientoFiscal
+import es.laterraza.tpv.domain.fiscal.IdentidadSif
+import es.laterraza.tpv.domain.fiscal.InstantaneaFiscal
+import es.laterraza.tpv.domain.fiscal.QrFiscal
+import es.laterraza.tpv.domain.fiscal.TipoRemision
+import es.laterraza.tpv.domain.fiscal.construirUrlVerificacion
+import es.laterraza.tpv.domain.fiscal.registroAltaDe
 import es.laterraza.tpv.domain.emisor.SIN_DATOS_FISCALES
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.DatosFactura
@@ -19,13 +28,38 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import java.time.ZoneId
 
 class TicketTest {
 
     private val madrid = ZoneId.of("Europe/Madrid")
-    private val qrSintetico = "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=X1234567L&numserie=T-000001&fecha=09-10-2025&importe=21.00"
     private val e = Escenario().also { runBlocking { it.abrirCaja() } }
+
+    private fun qrDe(venta: Venta): String {
+        val emisor = Ejemplos.EMISOR
+        val snapshot = InstantaneaFiscal(
+            venta = venta,
+            emisor = emisor,
+            sistema = IdentidadSif("Productor sintético", "X0000000T", "TPV", "01", "1.0", "test-1", true, false, false),
+            cabeceraRemision = CabeceraRemision(DatosObligadoAeat(emisor.titular, emisor.nif), TipoRemision.VOLUNTARIA),
+            encadenamiento = EncadenamientoFiscal(null),
+            registroAlta = registroAltaDe(venta, emisor.nif, "", venta.ts),
+            generadoTs = venta.ts,
+        )
+        return construirUrlVerificacion(
+            QrFiscal.desde(snapshot),
+            URI("https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR"),
+        ).toASCIIString()
+    }
+
+    private fun parametros(url: String): Map<String, String> =
+        URI(url).rawQuery.split("&").associate { parte ->
+            val (clave, valor) = parte.split("=", limit = 2)
+            clave to URLDecoder.decode(valor, StandardCharsets.UTF_8)
+        }
 
     /** Dos cañas y un secreto en ración: 21,00 €, todo al 10 %. */
     private suspend fun cuentaEnviada(): Cuenta {
@@ -43,7 +77,7 @@ class TicketTest {
 
     @Test
     fun `F2 fiscal imprime QR tributario y leyenda sin cambiar la presentacion simplificada`() = runTest {
-        val venta = venta().copy(qrPayload = qrSintetico)
+        val venta = venta().let { it.copy(qrPayload = qrDe(it)) }
         val documento = maquetaTicket(
             venta,
             Ejemplos.EMISOR,
@@ -53,7 +87,17 @@ class TicketTest {
             qrPayload = venta.qrPayload,
         )
 
-        assertTrue(documento.bloques.any { it is Bloque.CodigoQr && it.url == qrSintetico && it.anchoDots == 240 })
+        val urlQr = venta.qrPayload!!
+        assertTrue(documento.bloques.any { it is Bloque.CodigoQr && it.url == urlQr && it.anchoDots == 240 })
+        assertEquals(
+            mapOf(
+                "nif" to Ejemplos.EMISOR.nif,
+                "numserie" to venta.ticket,
+                "fecha" to registroAltaDe(venta, Ejemplos.EMISOR.nif, "", venta.ts).fechaExpedicion,
+                "importe" to java.math.BigDecimal(venta.total.value).movePointLeft(2).toPlainString(),
+            ),
+            parametros(urlQr),
+        )
         val lineas = documento.lineas(48)
         assertTrue(lineas.any { it.contains("Factura simplificada") })
         assertTrue(lineas.any { it.contains("QR tributario:") })
@@ -69,25 +113,36 @@ class TicketTest {
             identificacion = IdentificacionDestinatario(nif = "X1234567L"),
         )
         val ventaBase = venta()
-        val venta = ventaBase.copy(
-            lineas = ventaBase.lineas.map { it.copy(precioUnitario = Cents.of(2000)) },
+        val ventaSinQr = ventaBase.copy(
+            serieId = "F",
             datosFactura = DatosFactura(TipoDocumentoFactura.COMPLETA_ART_6, destinatario),
-            qrPayload = qrSintetico,
         )
-        val lineas = maquetaTicket(
+        val venta = ventaSinQr.copy(qrPayload = qrDe(ventaSinQr))
+        val documento = maquetaTicket(
             venta,
             Ejemplos.EMISOR,
             madrid,
             48,
             datosFactura = venta.datosFactura,
             qrPayload = venta.qrPayload,
-        ).lineas(48)
+        )
+        val lineas = documento.lineas(48)
 
+        assertTrue(documento.bloques.any { it is Bloque.CodigoQr && it.url == venta.qrPayload })
         assertTrue(lineas.any { it.contains("Factura completa") })
         assertTrue(lineas.any { it.contains("Cliente Fiscal") })
         assertTrue(lineas.any { it.contains("Calle Sintetica 1") })
         assertTrue(lineas.any { it.contains("X1234567L") })
         assertFalse(lineas.any { it.contains("3.000") || it.contains("factura completa.") })
+        assertEquals(
+            mapOf(
+                "nif" to Ejemplos.EMISOR.nif,
+                "numserie" to venta.ticket,
+                "fecha" to registroAltaDe(venta, Ejemplos.EMISOR.nif, "", venta.ts).fechaExpedicion,
+                "importe" to java.math.BigDecimal(venta.total.value).movePointLeft(2).toPlainString(),
+            ),
+            parametros(venta.qrPayload!!),
+        )
     }
 
     private fun assertCabe(lineas: List<String>, columnas: Int = 48) {

@@ -136,3 +136,38 @@ rtk proxy git.exe status --short
 3. La previsualización textual de `TicketPantalla` muestra rótulos/leyenda, pero no dibuja el bitmap del QR; el bitmap solo lo genera `EscPosCodificador` para el dispositivo de impresión.
 4. No se hizo ninguna llamada AEAT ni se verificó un endpoint real. Los QR y facturas de prueba son sintéticos.
 5. El puente `Venta.qrPayload` y su hidratación Room es el único cambio auxiliar fuera de los ficheros enumerados de impresión; se añadió porque sin exponer `FiscalRecordEntity.qrPayload` la reimpresión no podría conservar el QR original.
+
+## Fix round 1 — 2026-12-15
+
+Base de revisión: `e7b6c7b92499d070784ad09f7073c45204654981`. Se conservaron SPEC, Plan y `docs/fiscal/**`; no se implementó `ModoFiscal` ni se tocó producción porque los hallazgos se resuelven con pruebas más fieles y el código existente ya satisface esos casos con datos persistidos.
+
+### Cambios de pruebas
+
+- `app/src/test/java/es/laterraza/tpv/domain/impresion/TicketTest.kt`
+  - F1/F2 ya no comparten `qrSintetico` fijo. Cada caso construye una `InstantaneaFiscal` sintética, genera `QrFiscal.desde(snapshot)` y llama a `construirUrlVerificacion`.
+  - Comprueba que el bloque impreso contiene esa URL y que `nif`, serie/número, fecha e importe decodificados coinciden con la venta/documento; F1 usa serie `F` y F2 serie `T`.
+- `app/src/test/java/es/laterraza/tpv/application/impresion/ReimprimirTest.kt`
+  - Añade dos ventas fiscales sintéticas con series/números y destinatarios distintos. Reimprime A, B y A intercaladamente; para cada copia comprueba el identificador de venta en la cola, el mismo QR original, la serie/número, el destinatario correcto y la ausencia del otro destinatario.
+- `app/src/test/java/es/laterraza/tpv/data/impresion/EscPosCodificadorTest.kt`
+  - Construye una URL cuyo componente de serie contiene `Ñ`, espacio y `&`, y verifica `%C3%91%20%26`.
+  - Compara cada píxel del raster ESC/POS con ZXing configurado explícitamente en UTF-8, corrección M y `MARGIN=4`; además decodifica de vuelta la misma URL percent-encoded.
+
+No se modificó código de producción. En la primera ejecución del caso de dos ventas el fixture intentó configurar dos veces la misma impresora; se ajustó el fixture para configurarla una vez y marcar cada copia como impresa antes de solicitar la siguiente. La primera compilación también detectó un import faltante en el test, corregido antes de validar comportamiento.
+
+### Prueba focal
+
+Comando exacto:
+
+```text
+rtk proxy powershell.exe -NoProfile -Command '$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; & ".\gradlew.bat" ":app:testDebugUnitTest" "--tests" "*TicketTest" "--tests" "*ColaImpresionTest" "--tests" "*EscPosCodificadorTest" "--tests" "*ReimprimirTest"'
+```
+
+Resultado final completo: `BUILD SUCCESSFUL in 13s`; `38 actionable tasks: 4 executed, 34 up-to-date`; los XML focales registran 123 tests, 0 fallos, 0 errores y 0 omitidos. No se ejecutó la suite completa en esta ronda, conforme al alcance solicitado.
+
+### Privacidad y gate trasladado a T7
+
+- El diff de esta ronda solo añade/ajusta pruebas: no añade logs, telemetría ni estado productivo. La inspección de la ruta de T6 encontró `VistaTicket.qrPayload` ya existente en `TicketViewModel`, que contiene la URL durante la pantalla de ticket; no se registra ni se envía a auditoría. No se encontró una exposición nueva de URL/NIF en esta ronda.
+- **Gate obligatorio antes de aprobar el conjunto fiscal:** T7 implementará y probará `ModoFiscal`; únicamente `ModoFiscal.PRUEBAS` en `debug` puede entregar QR/leyenda a impresión. `ModoFiscal.ENSAYO` en `debug` y cualquier `release` deben conservar la maqueta actual sin QR ni leyenda. La guarda actual `BuildConfig.DEBUG` no demuestra por sí sola este requisito. No se implementó `ModoFiscal` en T6.
+- Sin impresión física, dispositivo, `adb`, red ni llamada a AEAT. Los registros, ventas y destinatarios usados son sintéticos.
+
+Riesgo pendiente: hasta que T7 cierre el gate anterior, una compilación `debug` en modo ENSAYO podría llegar a la ruta de QR si una venta conserva `qrPayload`; T6 sigue sin aprobación global aunque los hallazgos de cobertura de esta ronda estén atendidos.
