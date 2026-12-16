@@ -557,7 +557,8 @@ guardar, y se resuelve a mano.
 >   desconocido o con el nombre cambiado, corte, sin respuesta y sin red. **Fallo encontrado:** con TLS 1.3 Android
 >   se entera del certificado rechazado al leer la respuesta, y salía como `TIMEOUT`. Ya sale como `CONFIGURACION`.
 > - Los XSD se compilan y validan en Android. La primera factura tras abrir la app tarda de 2 a 4 s más en el
->   emulador; las siguientes, unas décimas. Antes de producción hay que medirlo en la tablet y prepararlo al arrancar.
+>   emulador; las siguientes, unas décimas. Desde el 2026-12-16 se compilan en segundo plano al arrancar la app, o al
+>   activar la facturación. Queda medirlo en la tablet antes de producción.
 >
 > - Recorrido en la tablet el mismo día, en la app de pruebas y con su impresora: F2, F1 cualificada y F1 completa
 >   cobradas e impresas, los tres QR leídos de fotos del papel, la cola a cero con la AEAT de mentira, la cadena bien

@@ -2,6 +2,7 @@ package es.laterraza.tpv.di
 
 import android.content.Context
 import android.security.KeyChain
+import dagger.Lazy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -23,6 +24,7 @@ import es.laterraza.tpv.data.fiscal.EnviosDePruebas
 import es.laterraza.tpv.data.fiscal.ModoFiscalDePruebas
 import es.laterraza.tpv.data.fiscal.PerfilFiscal
 import es.laterraza.tpv.data.fiscal.SesionAeatPruebas
+import es.laterraza.tpv.data.fiscal.TareaFiscalDePruebas
 import es.laterraza.tpv.data.fiscal.VentasFiscales
 import es.laterraza.tpv.data.fiscal.aeat.AeatSoapClient
 import es.laterraza.tpv.data.fiscal.aeat.AeatXmlBuilder
@@ -67,7 +69,13 @@ object FiscalEnvironmentModule {
         ProcesadorFiscal(entrega, aeat, AeatXmlBuilder::construirPeticionRemision, modo, reloj)
 
     @Provides
-    fun tarea(procesador: ProcesadorFiscal): TareaFiscal = procesador
+    fun tarea(procesador: ProcesadorFiscal, modo: ModoFiscalDePruebas, validador: Lazy<AeatXmlValidator>): TareaFiscal =
+        TareaFiscalDePruebas(modo.perfil, { validador.get() }, procesador)
+
+    /** Crearlo compila los esquemas, que tarda: se pide siempre con [Lazy]. */
+    @Provides
+    @Singleton
+    fun validador(@ApplicationContext contexto: Context) = AeatXmlValidator(contexto.assets)
 
     @Provides
     @Singleton
@@ -93,10 +101,7 @@ object FiscalEnvironmentModule {
         emisores: EmisorRepository,
         modo: ModoFiscalActual,
         reloj: Clock,
-        @ApplicationContext contexto: Context,
-    ): SaleRepository {
-        // Compilar los esquemas tarda: se hace con la primera factura, no al arrancar.
-        val validador by lazy { AeatXmlValidator(contexto.assets) }
-        return VentasFiscales(room, db, emisores, modo, PerfilFiscal.SINTETICO, reloj) { validador.validar(it).valido }
-    }
+        validador: Lazy<AeatXmlValidator>,
+    ): SaleRepository =
+        VentasFiscales(room, db, emisores, modo, PerfilFiscal.SINTETICO, reloj) { validador.get().validar(it).valido }
 }
