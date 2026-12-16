@@ -85,6 +85,7 @@ class RoomCadenaFiscal @Inject constructor(private val db: PosDatabase) : Cadena
             primerTicket = ticketDe(primero),
             ultimoTicket = ticketDe(ultimo),
             ultimoTs = db.sales().findById(ultimo.invoiceId)?.timestamp,
+            conFacturas = primero.aeatStatus != AeatStatus.REHEARSAL.value,
         )
     }
 

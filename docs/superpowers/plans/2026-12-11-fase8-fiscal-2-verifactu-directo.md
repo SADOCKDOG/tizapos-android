@@ -559,7 +559,12 @@ guardar, y se resuelve a mano.
 > - Los XSD se compilan y validan en Android. La primera factura tras abrir la app tarda de 2 a 4 s más en el
 >   emulador; las siguientes, unas décimas. Antes de producción hay que medirlo en la tablet y prepararlo al arrancar.
 >
-> Falta: el recorrido a mano en emulador y tablet (paso 4), el QR impreso y la puerta de la AEAT (paso 5).
+> - Recorrido en la tablet el mismo día, en la app de pruebas y con su impresora: F2, F1 cualificada y F1 completa
+>   cobradas e impresas, los tres QR leídos de fotos del papel, la cola a cero con la AEAT de mentira, la cadena bien
+>   y el Z con las dos series separadas. De ahí salieron la tilde de la leyenda y que Fiscal enseñara los registros
+>   de ensayo como si fueran facturas; corregidos.
+>
+> Falta: medir el QR con regla, el otro ancho de papel y la puerta de la AEAT (paso 5).
 
 **Archivos:**
 - Modificar: `app/src/test/java/es/laterraza/tpv/data/MigracionTest.kt` y `app/src/test/java/es/laterraza/tpv/data/copias/BaseImportadaTest.kt` para cierre/restore con datos F1/F2 y outbox

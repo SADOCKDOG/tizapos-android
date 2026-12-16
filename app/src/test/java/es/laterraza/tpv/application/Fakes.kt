@@ -826,6 +826,7 @@ class FakeTrabajos : PrintJobRepository, Deshacible {
  */
 class FakeCadenaFiscal : CadenaFiscalRepository {
     var lista: List<RegistroEncadenado> = emptyList()
+    var conFacturas = false
     var sinRegistro = 0
     var ultimoTs: Long? = null
 
@@ -843,7 +844,7 @@ class FakeCadenaFiscal : CadenaFiscalRepository {
     override suspend fun ventasSinRegistro() = sinRegistro
 
     override suspend fun resumen() =
-        ResumenCadena(lista.size, lista.firstOrNull()?.ticket, lista.lastOrNull()?.ticket, ultimoTs.takeIf { lista.isNotEmpty() })
+        ResumenCadena(lista.size, lista.firstOrNull()?.ticket, lista.lastOrNull()?.ticket, ultimoTs.takeIf { lista.isNotEmpty() }, conFacturas)
 }
 
 class FakeAuditoria : AuditLog {

@@ -146,8 +146,17 @@ interface CadenaFiscalRepository {
     suspend fun resumen(): ResumenCadena
 }
 
-/** [ultimoTs]: hora de la venta del último registro. Sin registros, todo nulo y 0. */
-data class ResumenCadena(val registros: Int, val primerTicket: String?, val ultimoTicket: String?, val ultimoTs: Long?)
+/**
+ * [ultimoTs]: hora de la venta del último registro. Sin registros, todo nulo y 0. [conFacturas]: la cadena es la de
+ * facturas; si no, lo que se resume son los registros de ensayo.
+ */
+data class ResumenCadena(
+    val registros: Int,
+    val primerTicket: String?,
+    val ultimoTicket: String?,
+    val ultimoTs: Long?,
+    val conFacturas: Boolean = false,
+)
 
 interface AuditLog {
     suspend fun registrar(evento: EventoAuditoria)

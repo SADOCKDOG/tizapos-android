@@ -187,6 +187,7 @@ class VentasFiscalesTest {
         val registros = RoomCadenaFiscal(db).registros()
         assertEquals(listOf("T-000001", "F-000001", "F-000002", "T-000002"), registros.map { it.ticket })
         assertEquals(ResultadoCadena.Bien(4, 0), comprobarCadena(registros, 0))
+        assertTrue(RoomCadenaFiscal(db).resumen().conFacturas)
         // Y lo que hay en la cola se puede enviar tal cual.
         val lote = RoomFiscalDeliveryRepository(db).reservarLote(reloj.ts + 1, 1000)!!
         assertEquals(4, lote.registros.size)

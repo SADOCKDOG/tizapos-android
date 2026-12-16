@@ -43,6 +43,10 @@ fun FiscalPantalla(vm: FiscalViewModel) {
         val resumen = v.resumen ?: return@Column
         if (resumen.registros == 0) {
             Text(TEXTO_SIN_REGISTROS, style = MaterialTheme.typography.bodyLarge)
+        } else if (emite && !resumen.conFacturas) {
+            val n = resumen.registros
+            val anteriores = if (n == 1) "1 registro de ensayo anterior" else "$n registros de ensayo anteriores"
+            Text("Aún no hay facturas. Hay $anteriores.", style = MaterialTheme.typography.bodyLarge)
         } else {
             Text("Registros: ${resumen.registros}", style = MaterialTheme.typography.bodyLarge)
             val primero = resumen.primerTicket

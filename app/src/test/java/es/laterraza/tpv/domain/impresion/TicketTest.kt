@@ -76,6 +76,11 @@ class TicketTest {
     }
 
     @Test
+    fun `la leyenda del QR lleva la frase oficial con su tilde`() {
+        org.junit.Assert.assertEquals("Factura verificable en la sede electrónica de la AEAT · VERI*FACTU", LEYENDA_QR_FISCAL)
+    }
+
+    @Test
     fun `F2 fiscal imprime QR tributario y leyenda sin cambiar la presentacion simplificada`() = runTest {
         val venta = venta().let { it.copy(qrPayload = qrDe(it)) }
         val documento = maquetaTicket(

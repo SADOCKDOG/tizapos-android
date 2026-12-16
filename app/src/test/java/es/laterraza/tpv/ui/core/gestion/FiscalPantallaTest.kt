@@ -99,6 +99,37 @@ class FiscalPantallaTest {
         compose.onNodeWithText(explicacion).assertExists()
     }
 
+    private object Emitiendo : SeccionEnvios {
+        override val emite: StateFlow<Boolean> = MutableStateFlow(true)
+
+        @androidx.compose.runtime.Composable
+        override fun Contenido() = Unit
+    }
+
+    private fun pantallaEmitiendo() {
+        val vm = FiscalViewModel(casosGestion(e, seccionEnvios = Emitiendo))
+        compose.setContent { FiscalPantalla(vm) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `al empezar a facturar los registros de ensayo no pasan por facturas`() {
+        e.cadenaFiscal.encadenar(3, ts = Ejemplos.T0)
+        pantallaEmitiendo()
+        compose.onNodeWithText("Aún no hay facturas. Hay 3 registros de ensayo anteriores.").assertExists()
+        compose.onNodeWithText("Registros: 3").assertDoesNotExist()
+        compose.onNodeWithText("Primero: T-000001", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `con la primera factura se ve la cadena de facturas`() {
+        e.cadenaFiscal.encadenar(3, ts = Ejemplos.T0)
+        e.cadenaFiscal.conFacturas = true
+        pantallaEmitiendo()
+        compose.onNodeWithText("Registros: 3").assertExists()
+        compose.onNodeWithText("Aún no hay facturas", substring = true).assertDoesNotExist()
+    }
+
     @Test
     fun `comprobar una cadena bien lo dice con el número de registros`() {
         e.cadenaFiscal.encadenar(3, ts = Ejemplos.T0)
