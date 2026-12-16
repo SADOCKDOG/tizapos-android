@@ -57,6 +57,9 @@ fun maquetaResumen(
     par("Tickets", r.numeroTickets.toString())
     par("Primero", r.primerTicket ?: "-")
     par("Último", r.ultimoTicket ?: "-")
+    // Las facturas completas llevan su propia numeración. Sin ninguna no hay líneas, como en los Z de antes.
+    r.primeraCompleta?.let { par("Primera completa", it) }
+    r.ultimaCompleta?.let { par("Última completa", it) }
     linea(tresColumnas("IVA", "Base", "Cuota", columnas))
     r.iva.forEach { (tipo, base, cuota) -> linea(tresColumnas("$tipo %", base.format(), cuota.format(), columnas)) }
 

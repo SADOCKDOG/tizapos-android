@@ -34,6 +34,14 @@ class DetalleCierreTest {
     )
 
     @Test
+    fun `las facturas completas llevan su propia línea`() {
+        val r = resumen(emptyList(), Cents.ZERO)
+        val l = detalleDeCierre(turno(r.arqueo.esperado), r.copy(primeraCompleta = "F-000004", ultimaCompleta = "F-000006"), madrid).lineas
+        assertTrue(l.contains(LineaDetalle("Facturas completas", "F-000004 a F-000006")))
+        assertFalse(detalleDeCierre(turno(r.arqueo.esperado), r, madrid).lineas.any { it.etiqueta == "Facturas completas" })
+    }
+
+    @Test
     fun `con cobros de fiado enseña el bloque y su efectivo en el arqueo`() {
         val r = resumen(listOf(LineaResumen("Efectivo", 1, Cents.of(3)), LineaResumen("Tarjeta (manual)", 1, Cents.of(2))), Cents.of(3))
         val l = detalleDeCierre(turno(r.arqueo.esperado), r, madrid).lineas

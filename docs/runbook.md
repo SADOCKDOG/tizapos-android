@@ -1715,6 +1715,49 @@ Las ventas anteriores a instalar esta versión no tienen registro y no cuentan c
 
 ---
 
+## Facturas y envíos a la AEAT (solo en la app de pruebas)
+
+**La caja real no factura ni envía nada a la AEAT.** Esto es solo para la app de pruebas, con datos inventados: sus
+tickets no valen y no se entregan a un cliente. Todo está en **Gestión › Fiscal**, con la sesión del encargado.
+
+### Activar y apagar
+
+1. Activar **«Facturar con datos inventados»** y confirmar. Cambia los datos fiscales del bar *de esa app* por unos
+   inventados. Desde entonces cada cobro saca su factura con QR y entra en la cola.
+2. Sin más, contesta una AEAT de mentira: no sale nada a internet.
+3. Al apagarlo vuelve el ensayo. Los datos fiscales inventados se quedan: si hacen falta los de antes, se escriben otra
+   vez en «Datos del bar».
+
+### Conectar con el entorno de pruebas de la AEAT
+
+Solo con autorización del titular en ese momento, y con un certificado suyo.
+
+1. Instalar el certificado en Android (Ajustes › Seguridad › Instalar un certificado › Certificado de usuario para VPN y
+   apps). El fichero y su contraseña los maneja solo el titular, y el fichero se borra después de instalarlo.
+2. **«Elegir certificado de pruebas»**. La app guarda solo su nombre en Android, nunca la clave.
+3. Activar **«Conectar con la AEAT de pruebas»** y confirmar. Se desconecta sola al cerrar la app.
+
+### Qué dice la cola
+
+| Lo que se ve | Qué hacer |
+|---|---|
+| «Pendientes de enviar: N» con «Próximo envío» | Nada: sale sola a su hora y sigue tras un reinicio. |
+| «No hay conexión a internet» | Nada: prueba cada minuto. |
+| «La AEAT no contestó» o «tiene una avería» | Nada: reenvía lo mismo, cada vez más tarde (hasta una hora). |
+| «Falta el certificado o la AEAT no lo acepta» | Revisar que no haya caducado y elegirlo otra vez. |
+| «Envíos detenidos» con un código | Anotar el código y avisar. «Volver a enviar» solo después de arreglarlo: antes volverá a pararse. |
+| «T-…: rechazada» o «aceptada con errores» | Anotar número y código y avisar. **No se vuelve a cobrar ni se repite el ticket.** |
+
+Los cobros siguen funcionando aunque la cola esté parada.
+
+### Antes de usarlo en la caja real
+
+No está hecho y no se activa con un ajuste: necesita otra versión de la app. Falta lo de
+[las preguntas al asesor](fiscal/consulta-asesor.md), el certificado y la identidad del productor, la declaración
+responsable, una prueba correcta en el entorno de la AEAT y la autorización del titular.
+
+---
+
 ## Copias de seguridad
 
 La tablet de la caja guarda todo (ventas, Z, cadena fiscal, carta, existencias, empleados y clientes del

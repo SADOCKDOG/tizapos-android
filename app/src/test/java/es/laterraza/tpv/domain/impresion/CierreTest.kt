@@ -111,6 +111,14 @@ class CierreTest {
     }
 
     @Test
+    fun `las facturas completas salen aparte y sin ellas no hay línea`() {
+        val t = lineas(resumen().copy(primeraCompleta = "F-000004", ultimaCompleta = "F-000006"), cierre())
+        assertTrue(t.contains(fila("Primera completa", "F-000004", 48)))
+        assertTrue(t.contains(fila("Última completa", "F-000006", 48)))
+        assertFalse(lineas(resumen(), cierre()).any { it.contains("completa") })
+    }
+
+    @Test
     fun `ventas con total, tickets, primero, último e IVA en tres columnas`() {
         val t = lineas(resumen(), cierre())
         assertTrue(t.contains(fila("TOTAL", "75,50 €", 48)))

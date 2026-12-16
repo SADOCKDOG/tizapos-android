@@ -546,6 +546,21 @@ guardar, y se resuelve a mano.
 
 ### Tarea 10: Aceptación sintética, puertas de producción y documentación
 
+> **En curso desde el 2026-12-16.** Hecho sin dispositivo:
+>
+> - `AceptacionFiscalTest`: ensayo previo, F2, F1 cualificada y F1 completa; corte sin respuesta, reinicio con la base
+>   cerrada y abierta, reenvío del mismo mensaje, CSV y avisos guardados; y seguir con una copia importada.
+> - Migración de 9 a 19 y de 17 a 19 (la de la tablet real) sin perder ventas, Z ni cadena de ensayo.
+> - **Fallo encontrado:** el Z mezclaba las dos series («Primero T-000001, Último F-000001»). Ahora las facturas
+>   completas llevan sus propias líneas. Sin ellas el Z es igual que antes.
+> - `AeatEnAndroidTest` en el emulador (Android 16), con un servidor propio: certificado aceptado y rechazado, servidor
+>   desconocido o con el nombre cambiado, corte, sin respuesta y sin red. **Fallo encontrado:** con TLS 1.3 Android
+>   se entera del certificado rechazado al leer la respuesta, y salía como `TIMEOUT`. Ya sale como `CONFIGURACION`.
+> - Los XSD se compilan y validan en Android. La primera factura tras abrir la app tarda de 2 a 4 s más en el
+>   emulador; las siguientes, unas décimas. Antes de producción hay que medirlo en la tablet y prepararlo al arrancar.
+>
+> Falta: el recorrido a mano en emulador y tablet (paso 4), el QR impreso y la puerta de la AEAT (paso 5).
+
 **Archivos:**
 - Modificar: `app/src/test/java/es/laterraza/tpv/data/MigracionTest.kt` y `app/src/test/java/es/laterraza/tpv/data/copias/BaseImportadaTest.kt` para cierre/restore con datos F1/F2 y outbox
 - Crear: `app/src/testDebug/java/es/laterraza/tpv/AceptacionFiscalTest.kt` para la prueba vertical y las guardas de variante, sin modificar la configuración de producción
@@ -557,7 +572,7 @@ guardar, y se resuelve a mano.
 - Las pruebas de migración/restauración sin conexión conservan `rehearsal`, siguiente número de serie T/F, tipo legal, código AEAT, instantánea fiscal, QR y marcas de la cola.
 - Release no contiene endpoint de producción ni puede habilitarlo; el endpoint de pruebas en debug requiere un perfil explícito. La conexión externa AEAT es una puerta manual separada.
 
-- [ ] **Paso 1: Prueba vertical sintética que falla**
+- [x] **Paso 1: Prueba vertical sintética que falla**
   - Una factura nacida del cobro existe junto con instantánea fiscal, QR y un trabajo outbox antes de llamar al transporte falso.
   - Una respuesta correcta falsa guarda estado global/por línea, CSV, `IdPeticion`, espera y estado de pantalla; la reimpresión conserva URL/píxeles/serie.
   - Tras reiniciar el proceso se recuperan los pendientes y se omiten filas `rehearsal` sin cambiar recuento/huella.
@@ -568,7 +583,7 @@ guardar, y se resuelve a mano.
   Resultado esperado: ambos `BUILD SUCCESSFUL`; sin llamadas a AEAT ni API de terceros.
   Con R8 activo, Xerces carga clases por nombre y no tiene reglas propias: comprobar sobre el APK de release que
   arranca, y si el validador llega a usarse en release, añadir sus reglas y una prueba. GitHub no compila la release.
-- [ ] **Paso 3: Revisar la migración y el comportamiento de copias**
+- [x] **Paso 3: Revisar la migración y el comportamiento de copias**
 
   Migrar a 18 una base de esquema 17 con ventas, cierres Z y cadena `rehearsal`; restaurarla y comparar recuentos, números, huellas y cola. Resultado esperado: ningún histórico perdido, ningún envío de `rehearsal` y ninguna cadena reiniciada.
 - [ ] **Paso 4: Pruebas visuales en emulador y dispositivo con Android Studio**

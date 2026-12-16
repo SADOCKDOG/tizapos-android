@@ -864,7 +864,7 @@ class MigracionTest {
     }
 
     @Test
-    fun `de la 17 a la 18 conserva venta rehearsal y añade series sin encolar el histórico`() {
+    fun `de la 17 a la 19, como en la tablet real, conserva venta y cadena de ensayo y añade series sin encolar el histórico`() {
         ayudante.createDatabase(nombre, 17).apply {
             execSQL(
                 "INSERT INTO sales (id, ticket_number, ts, order_id, series_id, number, subtotal_cents, vat_cents, total_cents, status, employee_id, device_id, shift_id, fiscal_record_id, sync_state, issuer_id) " +
@@ -877,10 +877,12 @@ class MigracionTest {
             close()
         }
 
-        val db = ayudante.runMigrationsAndValidate(nombre, 18, true, MIGRACION_17_18)
+        ayudante.runMigrationsAndValidate(nombre, 18, true, MIGRACION_17_18).close()
+        val db = ayudante.runMigrationsAndValidate(nombre, 19, true, MIGRACION_18_19)
         try {
             assertEquals(1, db.query("SELECT COUNT(*) FROM sales").use { it.moveToFirst(); it.getInt(0) })
             assertEquals("rehearsal", db.query("SELECT aeat_status FROM fiscal_records WHERE id='alta-legacy'").use { it.moveToFirst(); it.getString(0) })
+            assertEquals("A".repeat(64), db.query("SELECT huella FROM fiscal_records WHERE id='alta-legacy'").use { it.moveToFirst(); it.getString(0) })
             assertEquals(0, db.query("SELECT COUNT(*) FROM fiscal_outbox").use { it.moveToFirst(); it.getInt(0) })
             assertEquals(1, db.query("SELECT COUNT(*) FROM invoice_series WHERE id='T'").use { it.moveToFirst(); it.getInt(0) })
             assertEquals(1, db.query("SELECT COUNT(*) FROM invoice_series WHERE id='F'").use { it.moveToFirst(); it.getInt(0) })
@@ -905,7 +907,7 @@ class MigracionTest {
             "\"nombres\":{\"emp-encargado\":\"Encargado\",\"emp-paco\":\"Paco\"}}"
 
     @Test
-    fun `de la 9 a la 17 de una vez, como en la tablet real, conserva empleados, ventas, turnos y Z`() {
+    fun `de la 9 a la 19 de una vez conserva empleados, ventas, turnos y Z`() {
         ayudante.createDatabase(nombre, 9).apply {
             execSQL(
                 "INSERT INTO employees (id, name, role, pin_hash, is_active) VALUES " +
@@ -936,9 +938,9 @@ class MigracionTest {
         }
 
         val db = ayudante.runMigrationsAndValidate(
-            nombre, 17, true,
+            nombre, 19, true,
             migracion9a10(alas(2026, 11, 8, 12, 0), { madrid }), MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14,
-            MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17,
+            MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18, MIGRACION_18_19,
         )
 
         fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }

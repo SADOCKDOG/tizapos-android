@@ -284,7 +284,11 @@ Ver [Arquitectura](arquitectura.md) y [Runbook](runbook.md).
 La integración directa AEAT en Kotlin está en desarrollo en la rama
 `codex/fase8-verifactu-implementation`. La [SPEC aprobada](superpowers/specs/2026-12-11-fase8-fiscal-2-verifactu-directo-design.md)
 y el [Plan con el avance por tarea](superpowers/plans/2026-12-11-fase8-fiscal-2-verifactu-directo.md) describen el alcance.
-T1–T9 tienen implementación local; la aceptación final (T10) sigue pendiente. No está lista para uso fiscal real.
+T1–T9 tienen implementación local; de la aceptación final (T10) faltan las pruebas a mano, el QR impreso y el entorno de la AEAT.
+
+Las pruebas de `app/src/androidTest` son solo para el emulador: se compilan con `:app:assembleDebugAndroidTest`, se instalan con
+`adb -s <emulador> install -r` y se lanzan con `am instrument`. **No usar `connectedAndroidTest`:** corre en todos los
+dispositivos conectados y al acabar desinstala la app de pruebas con sus datos. No está lista para uso fiscal real.
 
 Las pruebas automatizadas hasta T6 usan datos sintéticos, XSD locales y, para el transporte, no hay una llamada
 real: la app de pruebas usa una AEAT de mentira mientras no se abra una sesión. El 2026-12-15 se reejecutaron las suites completas sobre la rama: 2.999 pruebas debug y 2.955 release,

@@ -21,6 +21,7 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLProtocolException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManager
@@ -104,6 +105,7 @@ class AeatSoapClient internal constructor(
         } catch (e: IOException) {
             ResultadoEnvio.Fallo(
                 when {
+                    e.avisaElServidor() -> ErrorEnvioFiscal.Configuracion
                     enviando -> ErrorEnvioFiscal.Timeout
                     e is SSLException -> ErrorEnvioFiscal.Configuracion
                     else -> ErrorEnvioFiscal.Red
@@ -113,6 +115,12 @@ class AeatSoapClient internal constructor(
             con.disconnect()
         }
     }
+
+    /**
+     * Con TLS 1.3 el servidor rechaza nuestro certificado cuando para Android el saludo ya ha acabado: llega al leer, como
+     * un aviso TLS (`..._ALERT_CERTIFICATE_UNKNOWN`). No es un corte: la petición no se ha atendido.
+     */
+    private fun IOException.avisaElServidor() = this is SSLProtocolException && message.orEmpty().contains("_ALERT_")
 
     /** Sin SOAP no hay código de la AEAT: manda el HTTP. Sin un certificado que valga contesta 403 o redirige. */
     private fun porEstadoHttp(estado: Int): ErrorEnvioFiscal = when {

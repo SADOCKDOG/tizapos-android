@@ -24,6 +24,9 @@ android {
         // MigrationTestHelper necesita aquí los esquemas exportados. Solo en debug,
         // que no se distribuye; MigracionTest se excluye de las pruebas de release.
         getByName("debug").assets.srcDir("$projectDir/schemas")
+        // El servidor que hace de AEAT: lo usan las pruebas del PC y las de Android.
+        getByName("testDebug").java.srcDir("src/aeatLocal/java")
+        getByName("androidTest").java.srcDir("src/aeatLocal/java")
     }
     compileSdk = 36
 
@@ -173,6 +176,8 @@ dependencies {
     testImplementation(libs.ktor.server.test.host)
 
     testImplementation(libs.junit)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
     testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
 

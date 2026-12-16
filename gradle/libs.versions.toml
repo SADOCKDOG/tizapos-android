@@ -40,6 +40,8 @@ mockk = "1.13.17"
 # JVM sin emulador. Ver docs/adr/0001-stack-tecnologico.md.
 robolectric = "4.14.1"
 androidxTestCore = "1.6.1"
+# Solo para las pruebas en emulador (androidTest). Ya estaba en la caché local.
+androidxTestRunner = "1.5.2"
 
 [libraries]
 # --- Android base ---
@@ -103,6 +105,7 @@ junit = { module = "junit:junit", version.ref = "junit" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 
 [plugins]
