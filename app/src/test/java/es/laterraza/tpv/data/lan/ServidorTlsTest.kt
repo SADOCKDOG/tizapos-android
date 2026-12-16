@@ -35,14 +35,23 @@ class ServidorTlsTest {
     private lateinit var claves: ClavesEnMemoria
     private lateinit var certificados: CertificadoLan
     private lateinit var servidor: ServidorLan
-    private val puerto = ServerSocket(0).use { it.localPort }
+    private var puerto = 0
 
     @Before
     fun preparar() {
         claves = ClavesEnMemoria()
         certificados = CertificadoLan(File(carpeta.root, "core.p12"), claves)
         servidor = ServidorLan(certificados)
-        servidor.arrancar(puerto) { moduloLan(casosVacios()) }
+        // Entre soltar el puerto libre y usarlo se lo puede quedar otro proceso (las dos variantes se prueban a la vez).
+        repeat(INTENTOS_DE_PUERTO) { intento ->
+            puerto = ServerSocket(0).use { it.localPort }
+            try {
+                servidor.arrancar(puerto) { moduloLan(casosVacios()) }
+                return
+            } catch (e: java.net.BindException) {
+                if (intento == INTENTOS_DE_PUERTO - 1) throw e
+            }
+        }
     }
 
     private fun casosVacios(): CasosLan {
@@ -205,5 +214,9 @@ class ServidorTlsTest {
         val otroPuerto = ServerSocket(0).use { it.localPort }
         otro.arrancar(otroPuerto) { moduloLan(casosVacios()) }
         otro.detener()
+    }
+
+    private companion object {
+        const val INTENTOS_DE_PUERTO = 5
     }
 }
