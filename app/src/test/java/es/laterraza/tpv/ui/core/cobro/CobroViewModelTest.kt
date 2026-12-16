@@ -174,6 +174,23 @@ class CobroViewModelTest {
     }
 
     @Test
+    fun `en PRUEBAS una cuenta con invitaciones avisa y no deja cobrar`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-racion")
+        c = e.enviar(c.id, c.version)
+        e.cuentas.actualizar(
+            c.copy(lineas = c.lineas.mapIndexed { i, l -> if (i == 0) l.copy(esInvitacion = true, precioUnitario = Cents.ZERO) else l }),
+            c.version,
+        )
+        vm.abrir(c.id)
+        assertTrue(vm.estado.value.puedeCobrarSinEntregado)
+        val pruebas = vmEn(ModoFiscal.PRUEBAS).also { it.abrir(c.id) }
+        assertEquals(listOf("Hay invitaciones: todavía no se pueden facturar"), pruebas.estado.value.avisosFactura)
+        assertFalse(pruebas.estado.value.puedeCobrarSinEntregado)
+    }
+
+    @Test
     fun `abrir otra cuenta olvida la factura elegida`() = runTest {
         val id = lista()
         val pruebas = vmEn(ModoFiscal.PRUEBAS).also { it.abrir(id) }

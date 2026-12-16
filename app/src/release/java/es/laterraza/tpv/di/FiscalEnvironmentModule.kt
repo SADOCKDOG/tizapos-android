@@ -4,12 +4,14 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.fiscal.AeatPort
 import es.laterraza.tpv.application.fiscal.FacturaEnAeat
 import es.laterraza.tpv.application.fiscal.LoteFiscal
 import es.laterraza.tpv.application.fiscal.ModoFiscal
 import es.laterraza.tpv.application.fiscal.ModoFiscalActual
 import es.laterraza.tpv.application.fiscal.ResultadoEnvio
+import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
 import es.laterraza.tpv.domain.fiscal.ErrorEnvioFiscal
 
@@ -22,6 +24,10 @@ object FiscalEnvironmentModule {
 
     @Provides
     fun aeat(): AeatPort = AeatPortDeshabilitado
+
+    /** Las de siempre, con su registro de ensayo. */
+    @Provides
+    fun ventas(room: RoomSaleRepository): SaleRepository = room
 }
 
 internal object AeatPortDeshabilitado : AeatPort {

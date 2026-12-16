@@ -25,11 +25,11 @@ import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.DatosFactura
 import es.laterraza.tpv.domain.venta.DestinatarioFiscal
-import es.laterraza.tpv.domain.venta.ErrorFiscal
 import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
 import es.laterraza.tpv.domain.venta.OperacionFacturable
 import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import es.laterraza.tpv.domain.venta.TipoIdOtroAeat
+import es.laterraza.tpv.domain.venta.textoDe
 import es.laterraza.tpv.domain.venta.validarDatosFactura
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
@@ -37,17 +37,6 @@ internal fun nombreDe(tipo: TipoDocumentoFactura): String = when (tipo) {
     TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA -> "Factura simplificada"
     TipoDocumentoFactura.SIMPLIFICADA_CUALIFICADA_ART_7_2_7_3 -> "Simplificada con datos del cliente"
     TipoDocumentoFactura.COMPLETA_ART_6 -> "Factura completa"
-}
-
-internal fun textoDe(e: ErrorFiscal): String = when (e) {
-    is ErrorFiscal.LimiteSimplificada -> "Pasa de 3.000 €: hace falta factura completa"
-    ErrorFiscal.OperacionNoElegible -> "Esta venta necesita factura completa"
-    ErrorFiscal.DatosDestinatarioRequeridos -> "Faltan el nombre y el domicilio del cliente"
-    ErrorFiscal.IdentificacionDestinatarioRequerida -> "Falta el NIF o el documento del cliente"
-    ErrorFiscal.TipoIdentificacionAlternativaRequerido -> "Elige el tipo de documento"
-    ErrorFiscal.CodigoPaisRequerido -> "Falta el país del documento"
-    ErrorFiscal.CombinacionIdentificacionInvalida -> "Ese tipo de documento no vale para ese país"
-    ErrorFiscal.IdentificacionInconsistente -> "Escribe el NIF o el otro documento, no los dos"
 }
 
 private fun nombreDe(tipo: TipoIdOtroAeat): String = when (tipo) {

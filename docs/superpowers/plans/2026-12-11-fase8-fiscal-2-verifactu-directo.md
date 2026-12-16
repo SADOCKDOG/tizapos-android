@@ -409,47 +409,26 @@ cobro con tarjeta). Donde este Plan dice 17→18, léase 17→19.
 
 ### Tarea 7b: Emitir la factura fiscal al cobrar en `PRUEBAS`
 
-Ninguna tarea conectaba el cobro con `registrarFiscal` ni decía de dónde sale la identidad del SIF. Va después de
-T7 (necesita `ModoFiscal`) y antes de T8.
+> **Hecha el 2026-12-16.** Ninguna tarea conectaba el cobro con `registrarFiscal` ni decía de dónde sale la identidad
+> del SIF.
 
-**Archivos:**
-- Crear: `app/src/main/java/es/laterraza/tpv/application/fiscal/EmitirVenta.kt`
-- Crear: `app/src/main/java/es/laterraza/tpv/data/fiscal/PreparadorFiscalRoom.kt`
-- Crear: `app/src/debug/java/es/laterraza/tpv/data/fiscal/PerfilFiscalPruebas.kt`
-- Modificar: `Cobrar.kt` (`cerrarConVenta`), `Clientes.kt` (`CobrarACuenta`), `CobrosTarjeta.kt`,
-  `di/RepositoryModule.kt` y los dos `FiscalEnvironmentModule.kt` de T7
-- Test: crear `application/fiscal/EmitirVentaTest.kt` y `data/fiscal/PreparadorFiscalRoomTest.kt`; ampliar
-  `CobrosTarjetaTest.kt` y `ClientesTest.kt`
+**Cómo quedó:**
+- Todos los cobros guardan su venta por `SaleRepository.registrar`, así que es ahí donde se emite. En `debug` lo
+  implementa `VentasFiscales`: en `ENSAYO` hace lo de siempre y en `PRUEBAS` encadena, construye XML y QR, valida con los
+  XSD y llama a `registrarFiscal`, dentro de la transacción del cobro. Si algo falla, el cobro entero se deshace.
+- En `release`, `SaleRepository` es directamente `RoomSaleRepository`, como antes: esa clase no está en la app real.
+- `SaleRepository.comprobarFactura` ensaya la factura entera sin guardar nada. `CobrosTarjeta` lo llama **antes del
+  datáfono**, para que no se cobre en la tarjeta algo que luego no se pueda facturar.
+- `PerfilFiscal.SINTETICO` tiene la identidad inventada del SIF y un NIF inventado. Si los datos fiscales de la app no
+  llevan ese NIF, no se factura: el de verdad no puede acabar en un registro. La identidad de producción sigue abierta.
+- `motivosNoFacturable` (dominio) reúne lo que bloquea: invitaciones, líneas a cero e IVA 0 % sin clasificar, además de
+  los datos del documento. La pantalla de cobro lo enseña y desactiva los botones.
 
-**Interfaces:**
-- `data class PerfilFiscal(val sistema: IdentidadSif, val obligado: DatosObligadoAeat, val baseQr: URI)`. Solo existe
-  `PerfilFiscalPruebas`, en `src/debug`, con datos sintéticos. `release` inyecta `null`. La identidad de producción
-  (productor, número de instalación y su conservación al reinstalar) sigue abierta: SPEC §11.4.
-- `interface PreparadorFiscal { suspend fun preparar(venta: Venta, emisor: Emisor): EmisionFiscalPreparada }`. Dentro de
-  la transacción del cobro lee el último registro no `REHEARSAL`, construye instantánea, XML y QR, y valida el XML con
-  `AeatXmlValidator`.
-- `class EmitirVenta { suspend operator fun invoke(venta: Venta); fun comprobar(cuenta: Cuenta, datos: DatosFactura?): List<ErrorFiscal> }`.
-  En `ENSAYO`, `invoke` llama a `SaleRepository.registrar`, como hoy. En `PRUEBAS` prepara y llama a
-  `registrarFiscal`; si falla, la excepción deshace el cobro entero. Es el **único** sitio que registra ventas:
-  sustituye a `ventas.registrar` en `cerrarConVenta` y `CobrarACuenta`.
-- `comprobar` se llama **antes de lanzar el datáfono**: una cuenta que no se puede facturar (total cero, invitación,
-  IVA 0 % sin clasificar, más de 3.000 € sin factura completa) no llega a cobrarse en la tarjeta. Las invitaciones
-  siguen bloqueadas en `PRUEBAS` hasta que haya política fiscal; `ENSAYO` no cambia.
-- Sin `datosFactura` en `PRUEBAS`, la factura es simplificada ordinaria.
+**Pruebas:** `VentasFiscalesTest` recorre los cuatro cobros con la base de verdad y los XSD oficiales.
 
-- [ ] **Paso 1: Pruebas que fallan**
-  - `en ENSAYO registra como hasta ahora y no toca la cola fiscal`.
-  - `en PRUEBAS un cobro en efectivo, tarjeta manual, integrada y a cuenta deja venta, registro, QR y cola juntos`.
-  - `dos cobros seguidos de series T y F quedan encadenados`.
-  - `si la preparación falla la cuenta sigue abierta, sin número gastado, ticket ni cajón`.
-  - `una cuenta no facturable no llega al datáfono`.
-  - `el ticket recién cobrado en PRUEBAS lleva el QR del registro guardado`.
-  - En `testRelease`: `release no tiene perfil fiscal y emite en ENSAYO`.
-- [ ] **Paso 2: Ejecutarlas.** Resultado esperado: FAIL.
-  `.\gradlew.bat :app:testDebugUnitTest --tests "*EmitirVentaTest" --tests "*PreparadorFiscalRoomTest" --tests "*CobrosTarjetaTest" --tests "*ClientesTest"`
-- [ ] **Paso 3: Implementar** con las interfaces de arriba.
-- [ ] **Paso 4: Repetir** (PASS) y pasar después las suites completas de debug y release, una tras otra.
-- [ ] **Paso 5: Commit:** `Fase 8: emitir la factura fiscal al cobrar en pruebas`.
+**Límites:** la primera factura tras arrancar compila los esquemas y tarda más; hay que medirlo en la tablet (Tarea 10).
+Un cobro con el datáfono ya aprobado cuya factura falle por otra causa queda «desconocido», como cualquier otro fallo al
+guardar, y se resuelve a mano.
 
 ### Tarea 8: Respuestas, lote durable, espera y procesador solo en Core
 
@@ -510,7 +489,8 @@ T7 (necesita `ModoFiscal`) y antes de T8.
 **Interfaces:**
 - Extender `VistaFiscal` con cantidad/estado de pendientes, última espera, último CSV/IdPeticion, estado de certificado y resumen por registro; solo exponer NIF de forma redactada o no mostrarlo.
 - En `debug`, mostrar acción «Seleccionar certificado de pruebas» que abre Android KeyChain y guarda solo alias/concesión
-  (`AndroidKeyChainCertificateProvider.alias`), el interruptor del perfil sintético (`ModoFiscalDePruebas`) y abrir o
+  (`AndroidKeyChainCertificateProvider.alias`), el interruptor del perfil sintético (`ModoFiscalDePruebas`; al
+  activarlo, guardar unos datos fiscales con el NIF de `PerfilFiscal.SINTETICO`) y abrir o
   cerrar la sesión con la AEAT de pruebas (`SesionAeatPruebas`). En `release` nada de eso existe.
 - La vista es solo para encargado; estados de red, `Incorrecto`, `AceptadoConErrores`, duplicado, próxima hora de intento y resultado de la cadena tienen textos operativos distintos. No ofrecer toggle a producción.
 

@@ -18,9 +18,9 @@ import es.laterraza.tpv.application.fiscal.ModoFiscal
 import es.laterraza.tpv.application.fiscal.ModoFiscalActual
 import es.laterraza.tpv.application.fiscal.emiteFacturas
 import es.laterraza.tpv.domain.venta.DatosFactura
-import es.laterraza.tpv.domain.venta.OperacionFacturable
 import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
-import es.laterraza.tpv.domain.venta.validarDatosFactura
+import es.laterraza.tpv.domain.venta.motivosNoFacturable
+import es.laterraza.tpv.domain.venta.textoDe
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.domain.venta.desgloseIva
 import es.laterraza.tpv.ui.core.VistaModeloBase
@@ -73,7 +73,7 @@ data class VistaCobro(
         get() = if (!emiteFacturas || cuenta == null) {
             emptyList()
         } else {
-            validarDatosFactura(factura ?: FACTURA_SIMPLIFICADA, total, OperacionFacturable.HOSTELERIA_RESTAURACION).map(::textoDe)
+            motivosNoFacturable(cuenta, factura ?: FACTURA_SIMPLIFICADA).map(::textoDe)
         }
 
     val total: Cents get() = cuenta?.total() ?: Cents.ZERO

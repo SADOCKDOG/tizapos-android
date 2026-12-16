@@ -34,7 +34,7 @@ class FiscalEnvironmentReleaseTest {
 
     @Test
     fun `no lleva el cliente ni el perfil de pruebas`() {
-        listOf("data.fiscal.aeat.AeatSoapClient", "data.fiscal.aeat.AndroidKeyChainCertificateProvider", "data.fiscal.ModoFiscalDePruebas")
+        listOf("data.fiscal.aeat.AeatSoapClient", "data.fiscal.aeat.AndroidKeyChainCertificateProvider", "data.fiscal.ModoFiscalDePruebas", "data.fiscal.VentasFiscales")
             .forEach { assertFalse(it, runCatching { Class.forName("es.laterraza.tpv.$it") }.isSuccess) }
     }
 

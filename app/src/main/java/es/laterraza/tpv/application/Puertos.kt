@@ -19,6 +19,7 @@ import es.laterraza.tpv.domain.sala.PlanoSala
 import es.laterraza.tpv.domain.sala.Puesto
 import es.laterraza.tpv.domain.sala.SalaGestion
 import es.laterraza.tpv.domain.sala.Zona
+import es.laterraza.tpv.domain.venta.DatosFactura
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.flow.Flow
 
@@ -97,7 +98,15 @@ interface SaleRepository {
      * la serie no tiene huecos.
      */
     suspend fun siguienteNumero(serieId: String): Long
+
+    /** Guarda la venta (y, donde se emiten facturas, su factura). Si lanza, el cobro entero se deshace. */
     suspend fun registrar(venta: Venta)
+
+    /**
+     * Lanza [es.laterraza.tpv.domain.cuenta.ErrorCuenta] si [cuenta] no se podría facturar con [datos]. Se mira antes
+     * de pedir dinero a quien no lo sabe devolver (el datáfono). Donde no se emiten facturas no comprueba nada.
+     */
+    suspend fun comprobarFactura(cuenta: Cuenta, datos: DatosFactura?) = Unit
     suspend fun venta(id: String): Venta?
 
     /** Hora de la última venta registrada, si hay alguna. */

@@ -6,14 +6,22 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.EmisorRepository
+import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.fiscal.AeatPort
 import es.laterraza.tpv.application.fiscal.ModoFiscalActual
+import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.fiscal.AeatPortDePruebas
 import es.laterraza.tpv.data.fiscal.AeatPortFalso
+import es.laterraza.tpv.data.fiscal.AeatXmlValidator
 import es.laterraza.tpv.data.fiscal.ModoFiscalDePruebas
+import es.laterraza.tpv.data.fiscal.PerfilFiscal
 import es.laterraza.tpv.data.fiscal.SesionAeatPruebas
+import es.laterraza.tpv.data.fiscal.VentasFiscales
 import es.laterraza.tpv.data.fiscal.aeat.AeatSoapClient
 import es.laterraza.tpv.data.fiscal.aeat.AndroidKeyChainCertificateProvider
+import es.laterraza.tpv.data.repo.RoomSaleRepository
 import javax.inject.Singleton
 
 /**
@@ -43,4 +51,19 @@ object FiscalEnvironmentModule {
     @Singleton
     fun aeat(sesion: SesionAeatPruebas, certificado: AndroidKeyChainCertificateProvider): AeatPort =
         AeatPortDePruebas(sesion, AeatPortFalso()) { AeatSoapClient.pruebas(certificado) }
+
+    @Provides
+    @Singleton
+    fun ventas(
+        room: RoomSaleRepository,
+        db: PosDatabase,
+        emisores: EmisorRepository,
+        modo: ModoFiscalActual,
+        reloj: Clock,
+        @ApplicationContext contexto: Context,
+    ): SaleRepository {
+        // Compilar los esquemas tarda: se hace con la primera factura, no al arrancar.
+        val validador by lazy { AeatXmlValidator(contexto.assets) }
+        return VentasFiscales(room, db, emisores, modo, PerfilFiscal.SINTETICO, reloj) { validador.validar(it).valido }
+    }
 }

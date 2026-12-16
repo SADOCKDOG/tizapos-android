@@ -19,6 +19,7 @@ import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.application.personal.SesionTablet
 import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
@@ -98,6 +99,9 @@ class CerrarConTarjeta @Inject constructor(
     private val auditoria: AuditLog,
     private val ids: IdGenerator,
 ) {
+    /** Ver [SaleRepository.comprobarFactura]. */
+    internal suspend fun comprobarFactura(cuenta: Cuenta, datos: DatosFactura?) = ventas.comprobarFactura(cuenta, datos)
+
     /**
      * Si la cuenta sigue abierta, en la versión y con el importe del intento, y hay caja abierta: la cierra con una
      * venta [MetodoPago.TARJETA] por el total (en el turno abierto), encola su ticket (sin cajón), deja el intento
@@ -286,6 +290,8 @@ class CobrosTarjeta internal constructor(
             cuenta.cobrar("", ts)
             val total = cuenta.total()
             if (!total.isPositive()) throw ErrorCuenta.TransicionInvalida("Una cuenta a cero no se cobra con tarjeta")
+            // Cobrado en el datáfono y sin poder facturarlo sería lo peor: se ensaya antes.
+            cerrar.comprobarFactura(cuenta, datosFactura)
             val nuevo = IntentoCobroTarjeta(
                 id = intentoId, cuentaId = cuentaId, versionCuenta = version, importe = total, proveedor = d.proveedor,
                 referenciaCliente = ids.nuevo(), referenciaProveedor = null, estado = EstadoIntento.IN_PROGRESS,

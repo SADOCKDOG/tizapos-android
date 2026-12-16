@@ -1,5 +1,6 @@
 package es.laterraza.tpv.domain.venta
 
+import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.money.Cents
 
 /** Naturaleza legal y presentación de la factura, independiente del código AEAT del registro. */
@@ -85,7 +86,36 @@ sealed interface ErrorFiscal {
     data object CodigoPaisRequerido : ErrorFiscal
     data object CombinacionIdentificacionInvalida : ErrorFiscal
     data object IdentificacionInconsistente : ErrorFiscal
+
+    // Sin política fiscal aprobada (SPEC §11.6 y §11.10): se bloquean, no se interpreta la ley.
+    data object ConInvitaciones : ErrorFiscal
+    data object LineaACero : ErrorFiscal
+    data object IvaSinClasificar : ErrorFiscal
 }
+
+/** El motivo, tal como se enseña en la caja. */
+fun textoDe(e: ErrorFiscal): String = when (e) {
+    is ErrorFiscal.LimiteSimplificada -> "Pasa de 3.000 €: hace falta factura completa"
+    ErrorFiscal.OperacionNoElegible -> "Esta venta necesita factura completa"
+    ErrorFiscal.DatosDestinatarioRequeridos -> "Faltan el nombre y el domicilio del cliente"
+    ErrorFiscal.IdentificacionDestinatarioRequerida -> "Falta el NIF o el documento del cliente"
+    ErrorFiscal.TipoIdentificacionAlternativaRequerido -> "Elige el tipo de documento"
+    ErrorFiscal.CodigoPaisRequerido -> "Falta el país del documento"
+    ErrorFiscal.CombinacionIdentificacionInvalida -> "Ese tipo de documento no vale para ese país"
+    ErrorFiscal.IdentificacionInconsistente -> "Escribe el NIF o el otro documento, no los dos"
+    ErrorFiscal.ConInvitaciones -> "Hay invitaciones: todavía no se pueden facturar"
+    ErrorFiscal.LineaACero -> "Hay líneas a cero: todavía no se pueden facturar"
+    ErrorFiscal.IvaSinClasificar -> "Hay productos al 0 % de IVA: todavía no se pueden facturar"
+}
+
+/** Todo lo que impide facturar [cuenta] con [datos]: los datos del documento y lo que lleva la cuenta. */
+fun motivosNoFacturable(cuenta: Cuenta, datos: DatosFactura): List<ErrorFiscal> =
+    validarDatosFactura(datos, cuenta.total(), OperacionFacturable.HOSTELERIA_RESTAURACION) + buildList {
+        val lineas = cuenta.lineasVivas
+        if (lineas.any { it.esInvitacion }) add(ErrorFiscal.ConInvitaciones)
+        if (lineas.any { !it.esInvitacion && it.importe == Cents.ZERO }) add(ErrorFiscal.LineaACero)
+        if (lineas.any { !it.esInvitacion && it.iva.percent == 0 }) add(ErrorFiscal.IvaSinClasificar)
+    }
 
 /**
  * Comprueba la elegibilidad legal del documento y los datos mínimos de su destinatario.
