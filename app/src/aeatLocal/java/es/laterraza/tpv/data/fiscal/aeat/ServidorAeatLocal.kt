@@ -1,6 +1,8 @@
 package es.laterraza.tpv.data.fiscal.aeat
 
 import java.math.BigInteger
+import java.net.ServerSocket
+import java.net.Socket
 import java.net.URL
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -11,7 +13,6 @@ import java.util.Date
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
@@ -55,7 +56,7 @@ internal fun confiarEn(cert: X509Certificate): Array<TrustManager> {
  * usan las pruebas del PC y las de Android. Nada sale a la red.
  */
 internal class ServidorAeatLocal(titular: Identidad, sede: Identidad, contestar: (SSLSocket) -> Unit) : AutoCloseable {
-    private val socket: SSLServerSocket
+    private val socket = ServerSocket(0)
 
     /** Cabecera y cuerpo de cada petición recibida entera. */
     val peticiones = CopyOnWriteArrayList<Pair<String, ByteArray>>()
@@ -67,16 +68,37 @@ internal class ServidorAeatLocal(titular: Identidad, sede: Identidad, contestar:
         }
         val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, CharArray(0)) }
         val ssl = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, confiarEn(titular.cert), null) }
-        socket = (ssl.serverSocketFactory.createServerSocket(0) as SSLServerSocket).apply { needClientAuth = true }
         thread(isDaemon = true) {
             while (!socket.isClosed) {
                 runCatching {
-                    (socket.accept() as SSLSocket).use { c ->
-                        peticiones += leerPeticion(c)
-                        contestar(c)
+                    socket.accept().use { crudo ->
+                        // Sin cerrar el socket de debajo con el de TLS: antes hay que despedirse bien.
+                        val c = ssl.socketFactory.createSocket(crudo, null, crudo.port, false) as SSLSocket
+                        c.useClientMode = false
+                        c.needClientAuth = true
+                        runCatching {
+                            peticiones += leerPeticion(c)
+                            contestar(c)
+                        }
+                        runCatching { c.close() }
+                        despedir(crudo)
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Espera a que el cliente lea lo último (la respuesta o el aviso de que su certificado no vale) antes de cerrar.
+     * Cerrar con datos suyos sin leer manda un RST, y con él Windows tira lo que el cliente aún no había leído.
+     */
+    private fun despedir(crudo: Socket) {
+        runCatching {
+            crudo.shutdownOutput()
+            crudo.soTimeout = 500
+            val entrada = crudo.getInputStream()
+            val bloque = ByteArray(4096)
+            while (entrada.read(bloque) >= 0) Unit
         }
     }
 
