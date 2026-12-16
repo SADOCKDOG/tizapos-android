@@ -21,6 +21,7 @@ import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
 import java.util.Date
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
@@ -202,6 +203,20 @@ class AeatSoapClientTest {
         val url = servir(impostor) { it.responder(buena) }
         assertEquals(fallo(ErrorEnvioFiscal.Configuracion), cliente(url, confianza = impostor.cert).registrar(lote("T-000001")))
         assertTrue(peticiones.isEmpty())
+    }
+
+    @Test
+    fun `el nombre del servidor se comprueba aunque otro haya relajado el ajuste comun de la app`() = runBlocking<Unit> {
+        val comun = HttpsURLConnection.getDefaultHostnameVerifier()
+        HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }
+        try {
+            val impostor = identidad("Impostor", dns = "otra.sede.test")
+            val url = servir(impostor) { it.responder(buena) }
+            assertEquals(fallo(ErrorEnvioFiscal.Configuracion), cliente(url, confianza = impostor.cert).registrar(lote("T-000001")))
+            assertTrue(peticiones.isEmpty())
+        } finally {
+            HttpsURLConnection.setDefaultHostnameVerifier(comun)
+        }
     }
 
     @Test

@@ -11,6 +11,7 @@ import es.laterraza.tpv.domain.fiscal.ErrorEnvioFiscal
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.InetAddress
 import java.net.Socket
 import java.net.URL
 import java.security.Principal
@@ -20,6 +21,8 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509ExtendedKeyManager
 import kotlinx.coroutines.Dispatchers
@@ -73,8 +76,9 @@ class AeatSoapClient internal constructor(
         // Desde que empieza a salir la petición, un corte deja en duda si la AEAT la tiene.
         var enviando = false
         return try {
-            con.sslSocketFactory = SSLContext.getInstance("TLS")
-                .apply { init(arrayOf(ClaveUnica(material)), confianza, null) }.socketFactory
+            con.sslSocketFactory = ConNombreComprobado(
+                SSLContext.getInstance("TLS").apply { init(arrayOf(ClaveUnica(material)), confianza, null) }.socketFactory,
+            )
             con.connectTimeout = conexionMs
             con.readTimeout = lecturaMs
             con.instanceFollowRedirects = false
@@ -127,6 +131,29 @@ class AeatSoapClient internal constructor(
             salida.write(bloque, 0, n)
             if (salida.size() > RESPUESTA_MAXIMA) throw IOException("Respuesta demasiado grande")
         }
+    }
+
+    /**
+     * Comprueba en el propio saludo TLS que el certificado es del servidor al que se llama, antes de enseñarle el
+     * nuestro. El verificador de nombres de `HttpsURLConnection` es común a toda la app: no se depende de él.
+     */
+    private class ConNombreComprobado(private val fabrica: SSLSocketFactory) : SSLSocketFactory() {
+        private fun Socket.comprobado(): Socket = apply {
+            this as SSLSocket
+            sslParameters = sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+        }
+
+        override fun getDefaultCipherSuites(): Array<String> = fabrica.defaultCipherSuites
+        override fun getSupportedCipherSuites(): Array<String> = fabrica.supportedCipherSuites
+        override fun createSocket() = fabrica.createSocket().comprobado()
+        override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean) =
+            fabrica.createSocket(s, host, port, autoClose).comprobado()
+        override fun createSocket(host: String, port: Int) = fabrica.createSocket(host, port).comprobado()
+        override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int) =
+            fabrica.createSocket(host, port, local, localPort).comprobado()
+        override fun createSocket(host: InetAddress, port: Int) = fabrica.createSocket(host, port).comprobado()
+        override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int) =
+            fabrica.createSocket(host, port, local, localPort).comprobado()
     }
 
     /**
