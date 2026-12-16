@@ -564,7 +564,9 @@ guardar, y se resuelve a mano.
 >   y el Z con las dos series separadas. De ahí salieron la tilde de la leyenda y que Fiscal enseñara los registros
 >   de ensayo como si fueran facturas; corregidos.
 >
-> Falta: medir el QR con regla, el otro ancho de papel y la puerta de la AEAT (paso 5).
+> - El QR impreso mide 35 mm de lado, medido con regla por el titular (la AEAT pide entre 30 y 40).
+>
+> Falta: el otro ancho de papel y la puerta de la AEAT (paso 5).
 
 **Archivos:**
 - Modificar: `app/src/test/java/es/laterraza/tpv/data/MigracionTest.kt` y `app/src/test/java/es/laterraza/tpv/data/copias/BaseImportadaTest.kt` para cierre/restore con datos F1/F2 y outbox
