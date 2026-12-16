@@ -1,0 +1,686 @@
+# Manual técnico de configuración
+
+Cómo montar, configurar, actualizar y mantener el TPV de Bar La Terraza. Es para quien
+administra el sistema: se supone que sabes de ordenadores, no que conozcas el proyecto.
+
+Qué hay en cada documento:
+
+| Necesitas | Documento |
+|---|---|
+| Usar la app en el día a día | [Manual de usuario](manual-usuario.md) |
+| Montarla, configurarla o actualizarla | Este manual |
+| Algo ha fallado en el bar | [Runbook](runbook.md) |
+| Tocar el código | [Desarrollo](desarrollo.md) y [Arquitectura](arquitectura.md) |
+| Detalle de impresoras, cajón y equipos | [Hardware](hardware.md) |
+
+Describe lo que hay en la rama `main`. Si un documento y el código no coinciden, manda el código.
+Los comandos son para PowerShell 7 en Windows 11, desde la raíz del repositorio. Lo que va
+entre `<...>` es un marcador que sustituyes tú.
+
+## Índice
+
+1. [Antes de tocar nada](#1-antes-de-tocar-nada)
+2. [Arquitectura en una página](#2-arquitectura-en-una-página)
+3. [Hardware y requisitos](#3-hardware-y-requisitos)
+4. [Red local y puertos](#4-red-local-y-puertos)
+5. [Entorno de desarrollo](#5-entorno-de-desarrollo)
+6. [Las dos apps: release y debug](#6-las-dos-apps-release-y-debug)
+7. [Compilar](#7-compilar)
+8. [Firma de release y custodia de la clave](#8-firma-de-release-y-custodia-de-la-clave)
+9. [Primera instalación](#9-primera-instalación)
+10. [Puesta en marcha inicial](#10-puesta-en-marcha-inicial)
+11. [Impresoras ESC/POS y cajón](#11-impresoras-escpos-y-cajón)
+12. [Comanderas](#12-comanderas)
+13. [Permisos de Android, batería y arranque](#13-permisos-de-android-batería-y-arranque)
+14. [Base de datos, cifrado y migraciones](#14-base-de-datos-cifrado-y-migraciones)
+15. [Copias de seguridad y recuperación](#15-copias-de-seguridad-y-recuperación)
+16. [Release a la tablet de producción](#16-release-a-la-tablet-de-producción)
+17. [Actualizar las comanderas y protocolo LAN](#17-actualizar-las-comanderas-y-protocolo-lan)
+18. [SumUp sandbox (solo debug)](#18-sumup-sandbox-solo-debug)
+19. [Pruebas, CI y enlaces](#19-pruebas-ci-y-enlaces)
+20. [Diagnóstico](#20-diagnóstico)
+21. [Seguridad](#21-seguridad)
+22. [VERI*FACTU (en desarrollo)](#22-verifactu-en-desarrollo)
+
+## 1. Antes de tocar nada
+
+Todos los datos del bar (ventas, cierres, carta, personal, fiado, stock) viven **solo dentro de la
+app real, en la tablet de la caja**. No hay servidor ni nube.
+
+Sobre la tablet de producción, **nunca**:
+
+| Nunca | Por qué |
+|---|---|
+| Desinstalar `es.laterraza.tpv` | Borra la base de datos con todas las ventas |
+| `adb shell pm clear es.laterraza.tpv` o «Borrar datos» en Ajustes | Igual |
+| `gradlew connectedAndroidTest` (o `connectedCheck`) con la tablet conectada | Instala y **desinstala** paquetes en todos los dispositivos conectados. Las pruebas del proyecto corren en la JVM y no lo necesitan |
+| `gradlew uninstallAll`, `uninstallRelease` | Desinstalan |
+| Instalar sobre la app real un APK de otra rama o con un esquema de base mayor | La base migra hacia delante y no hay vuelta atrás |
+| Restablecer la tablet de fábrica | Se pierde la clave del Keystore: la base ya no se puede abrir |
+| `git clean -x` en el repositorio | Borra los ficheros ignorados, incluidos el almacén de firma y `keystore.properties` |
+
+Si algo parece exigir desinstalar la caja, para y lee
+[Desinstalar y reinstalar](runbook.md#desinstalar-y-reinstalar).
+
+## 2. Arquitectura en una página
+
+Una sola app Android con dos roles, que se elige la primera vez que se abre:
+
+- **Caja (Core)**: la tablet de la barra. Tiene la base de datos, cobra, imprime, abre el cajón y
+  sirve una API HTTPS a las comanderas.
+- **Comandera**: el móvil de un camarero. No tiene base de ventas; pide las cosas a la caja.
+
+```mermaid
+flowchart LR
+    subgraph LAN["Wi-Fi / red local del bar"]
+        M1["Móvil<br/>rol Comandera"]
+        M2["Móvil<br/>rol Comandera"]
+        subgraph T["Tablet de barra: rol Caja (Core)"]
+            UI["Interfaz Compose"]
+            SRV["Servidor HTTPS :8443<br/>Ktor + certificado propio"]
+            REP["Reparto del APK :8080<br/>HTTP, solo 5 min a demanda"]
+            COLA["Cola de impresión"]
+            DB[("terraza.db<br/>Room + SQLCipher")]
+        end
+        PB["Impresora de barra<br/>Epson TM-m30III"]
+        PC["Impresora de cocina<br/>(opcional)"]
+    end
+    CAJ["Cajón APG"]
+
+    M1 -->|"HTTPS 8443"| SRV
+    M2 -->|"HTTPS 8443"| SRV
+    SRV -.->|"anuncio mDNS/NSD<br/>_laterraza._tcp"| M1
+    M1 -.->|"HTTP 8080<br/>primera instalación"| REP
+    UI --> DB
+    SRV --> DB
+    COLA --> DB
+    COLA -->|"ESC/POS TCP 9100"| PB
+    COLA -->|"ESC/POS TCP 9100"| PC
+    PB -->|"RJ-11, pulso 24 V"| CAJ
+```
+
+El servicio no depende de internet. El detalle está en [Arquitectura](arquitectura.md) y en los
+[ADR](adr/).
+
+## 3. Hardware y requisitos
+
+| Elemento | Requisito |
+|---|---|
+| Tablet de la caja | Android 8.0 o posterior (`minSdk` 26; la app compila para API 36). Siempre enchufada, idealmente con SAI |
+| Móviles comandera | Android 8.0 o posterior, en el Wi-Fi del bar. Para emparejar por QR hacen falta Google Play Services (e internet la primera vez, para descargar el escáner); sin ellos se empareja con código |
+| Impresora de barra | ESC/POS por red (TCP 9100). En uso: Epson TM-m30III |
+| Impresora de cocina | Opcional, ESC/POS por red. Sin ella, todo sale por la impresora de caja |
+| Cajón | Electromecánico, conectado por RJ-11 **a la impresora de caja**, no a la tablet. En uso: APG ECD330B |
+| Router | Wi-Fi sin aislamiento de clientes, con reservas DHCP |
+| Datáfono | No hace falta integración: la app real registra la tarjeta como cobro manual |
+| PC de mantenimiento | Windows 11, JDK, Android SDK, cable USB |
+
+Modelos, referencias y decisiones de compra: [Hardware](hardware.md).
+
+## 4. Red local y puertos
+
+| Puerto | Quién escucha | Quién conecta | Protocolo | Cuándo |
+|---|---|---|---|---|
+| 8443/TCP | Tablet (caja) | Comanderas | HTTPS con certificado autofirmado, fijado por huella en cada móvil | Mientras la app de la caja está en marcha |
+| 8080/TCP | Tablet (caja) | Navegador del móvil | HTTP sin cifrar, ruta `/laterraza.apk` | Solo con **Gestión › Dispositivos › Repartir la app** abierto, 5 minutos como máximo |
+| 9100/TCP | Impresoras | Tablet (caja) | ESC/POS en crudo | Al imprimir y en los sondeos de estado. El puerto es configurable por impresora |
+| mDNS/NSD | Tablet (caja) | Comanderas | Servicio `_laterraza._tcp` | Sirve para que los móviles reencuentren la caja si cambia de IP |
+
+Configuración del router:
+
+1. Reserva DHCP para la tablet de la caja y para cada impresora.
+2. Tablet, móviles e impresoras en la **misma subred**. Desactiva el aislamiento de clientes
+   (*AP isolation*) en esa red. No uses la red de invitados.
+3. No abras ningún puerto hacia internet. Ninguno de estos servicios está pensado para eso.
+4. Las impresoras solo admiten IP privada (`10.x`, `172.16-31.x`, `192.168.x`): la app valida la IP.
+
+Comprobar desde el PC, conectado a la misma red:
+
+```powershell
+Test-NetConnection <ip-tablet> -Port 8443
+Test-NetConnection <ip-impresora> -Port 9100
+```
+
+`TcpTestSucceeded : True` indica que el puerto responde.
+
+## 5. Entorno de desarrollo
+
+Versiones fijadas en [`gradle/libs.versions.toml`](../gradle/libs.versions.toml) y
+[`app/build.gradle.kts`](../app/build.gradle.kts). No subas una sin leer el
+[ADR 0001](adr/0001-stack-tecnologico.md).
+
+| Componente | Versión |
+|---|---|
+| JDK | 17 o posterior (bytecode 17; CI usa Temurin 21) |
+| Gradle | 9.5.0, por el wrapper. No se instala |
+| Android Gradle Plugin | 8.13.0 (**no** 9.x) |
+| Kotlin / KSP | 2.2.20 / 2.2.20-2.0.4 |
+| Android SDK | Plataforma API 36, más `platform-tools` (adb) y `build-tools` (apksigner) |
+| Python | 3.12, solo para las herramientas de `tools/` |
+
+Pasos:
+
+1. Instala un JDK y el Android SDK (con Android Studio es lo más rápido).
+2. Define las variables de usuario y abre una terminal nueva:
+
+   ```powershell
+   [Environment]::SetEnvironmentVariable('JAVA_HOME', '<ruta-al-jdk>', 'User')
+   [Environment]::SetEnvironmentVariable('ANDROID_HOME', "$env:LOCALAPPDATA\Android\Sdk", 'User')
+   ```
+
+3. Comprueba:
+
+   ```powershell
+   & "$env:JAVA_HOME\bin\java.exe" -version
+   & "$env:ANDROID_HOME\platform-tools\adb.exe" version
+   ```
+
+   El resto del manual escribe `adb` a secas; añade `platform-tools` al `PATH` o usa la ruta completa.
+
+4. Clona y crea `local.properties` en la raíz (git lo ignora). La ruta va **con barras `/`**: con
+   `\` el build falla.
+
+   ```powershell
+   git clone https://github.com/SADOCKDOG/LA_TERRAZA.git
+   cd LA_TERRAZA
+   "sdk.dir=$($env:ANDROID_HOME -replace '\\','/')" | Set-Content local.properties
+   ```
+
+   El comando crea el fichero de cero: no lo ejecutes si ya tienes uno con otras claves.
+
+5. Verifica el entorno:
+
+   ```powershell
+   .\gradlew.bat :app:testDebugUnitTest
+   ```
+
+## 6. Las dos apps: release y debug
+
+Del mismo código salen dos apps que **pueden convivir en la misma tablet**, cada una con sus datos.
+
+| | Release (la del bar) | Debug (la de pruebas) |
+|---|---|---|
+| `applicationId` | `es.laterraza.tpv` | `es.laterraza.tpv.debug` |
+| Nombre visible | **La Terraza TPV** | **La Terraza TPV** (el mismo) |
+| Firma | Clave propia del proyecto | Clave de depuración de cada PC |
+| R8 (minificado) | Sí | No |
+| Base recién creada | Sin carta ni mesas, salvo que exista `carta-sala.json` | Carta y sala de ejemplo, salvo que exista `carta-sala.json` |
+| Arranca al encender la tablet | Sí (`ArranqueReceiver`, solo en el manifiesto de release) | No |
+| Cobro integrado con tarjeta (SumUp sandbox) | No existe en el APK | Sí, si se compiló con las tres claves |
+| Carpeta externa | `/sdcard/Android/data/es.laterraza.tpv/files/` | `/sdcard/Android/data/es.laterraza.tpv.debug/files/` |
+
+### Cómo distinguirlas
+
+> **Atención.** El icono y el nombre son idénticos, y la app no muestra ningún rótulo de «pruebas».
+> Es fácil cobrar de verdad en la de pruebas o hacer pruebas en la real.
+
+- Con adb, qué hay instalado y cuál está en pantalla:
+
+  ```powershell
+  adb shell pm list packages es.laterraza
+  adb shell dumpsys activity activities | Select-String 'ResumedActivity'
+  ```
+
+  La línea de `ResumedActivity` lleva `es.laterraza.tpv/...` (real) o `es.laterraza.tpv.debug/...` (pruebas).
+- Sin PC: por los datos (carta de ejemplo frente a la carta del bar). No es infalible.
+- Recomendación: en el escritorio de la tablet deja solo el icono de la real, o mete el de
+  pruebas en una carpeta rotulada.
+- **No tengas las dos abiertas a la vez**: ambas usan el puerto 8443 y la segunda se queda sin
+  comanderas. Ver [La caja real y la de pruebas a la vez](runbook.md#la-caja-real-y-la-de-pruebas-a-la-vez).
+
+## 7. Compilar
+
+```powershell
+# App de pruebas
+.\gradlew.bat :app:assembleDebug
+# Resultado: app\build\outputs\apk\debug\app-debug.apk
+
+# App del bar (necesita keystore.properties para salir firmada)
+.\gradlew.bat :app:assembleRelease
+# Resultado firmado:  app\build\outputs\apk\release\app-release.apk
+# Sin firma:          app\build\outputs\apk\release\app-release-unsigned.apk  (no se puede instalar)
+```
+
+La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 2`,
+`versionName = "0.2.0"`. Cuándo subirla: [sección 17](#17-actualizar-las-comanderas-y-protocolo-lan).
+
+## 8. Firma de release y custodia de la clave
+
+Android solo instala una actualización encima de una app si está firmada con **la misma clave**.
+Perder la clave equivale a no poder actualizar la caja sin borrar sus datos.
+
+El build lee `keystore.properties` de la raíz, con cuatro campos (`storeFile`, `storePassword`,
+`keyAlias`, `keyPassword`). La plantilla es
+[`keystore.properties.example`](../keystore.properties.example).
+
+**Instalación ya existente** (lo normal): recupera el `.jks` y su contraseña de la copia de custodia,
+colócalo en la ruta de `storeFile` y crea `keystore.properties` a partir de la plantilla. **No generes
+una clave nueva.**
+
+**Proyecto desde cero, sin ninguna caja instalada**: crea la clave una sola vez, siguiendo
+[Desarrollo › Firmar release](desarrollo.md#firmar-release).
+
+Comprobar la firma de un APK:
+
+```powershell
+$bt = Get-ChildItem "$env:ANDROID_HOME\build-tools" | Sort-Object Name | Select-Object -Last 1
+& "$($bt.FullName)\apksigner.bat" verify --print-certs app\build\outputs\apk\release\app-release.apk
+```
+
+Custodia:
+
+- El `.jks` y su contraseña, en **dos sitios fuera de este PC** (por ejemplo, un USB guardado y un
+  gestor de contraseñas).
+- Nunca en git, en chats, en correos ni en CI. `.gitignore` excluye `*.jks`, `*.keystore`,
+  `keystore.properties` y `PRIVATE/`.
+- Comprueba de vez en cuando que la copia de custodia firma de verdad.
+- Si se pierde: [Se ha perdido la clave de firma](runbook.md#se-ha-perdido-la-clave-de-firma).
+
+## 9. Primera instalación
+
+Solo para una tablet **que no tiene la app**. Si ya la tiene, ve a la
+[sección 16](#16-release-a-la-tablet-de-producción).
+
+1. En la tablet: activa **Opciones de desarrollador** y **Depuración por USB**. En Xiaomi/MIUI,
+   también «Instalar vía USB» y «Depuración USB (ajustes de seguridad)».
+2. Pon bien la fecha, la hora y la zona horaria (Europe/Madrid), y conéctala al Wi-Fi del bar.
+3. Conecta por USB, acepta la huella del PC en la tablet y comprueba que aparece:
+
+   ```powershell
+   adb devices
+   ```
+
+   Si hay más de un dispositivo o emulador, añade `-s <serie>` a **todos** los comandos `adb`.
+
+4. Confirma que la app no está ya instalada (no debe salir `package:es.laterraza.tpv` a secas):
+
+   ```powershell
+   adb shell pm list packages es.laterraza
+   ```
+
+5. Instala la release firmada:
+
+   ```powershell
+   adb install app\build\outputs\apk\release\app-release.apk
+   ```
+
+6. Opcional, **antes de abrir la app**: si tienes la carta y la sala preparadas en un
+   `carta-sala.json`, cópialo a la carpeta de la app.
+
+   ```powershell
+   adb shell mkdir -p /sdcard/Android/data/es.laterraza.tpv/files
+   adb push <ruta-local>\carta-sala.json /sdcard/Android/data/es.laterraza.tpv/files/carta-sala.json
+   ```
+
+   Solo se lee mientras la base no tenga ningún producto ni ninguna zona con mesas. Un fichero no
+   válido no carga nada a medias: la app muestra los errores. El formato está en
+   `app/src/main/java/es/laterraza/tpv/data/seed/FicheroCarta.kt`.
+
+7. Sigue con la [puesta en marcha](#10-puesta-en-marcha-inicial).
+
+## 10. Puesta en marcha inicial
+
+En la tablet, por este orden:
+
+1. **Elegir rol.** Abre la app y pulsa **Caja (Core)** → **Usar como caja**. El rol no se puede
+   cambiar después desde la app. (Una instalación que ya tiene base de datos no pregunta.)
+2. **Permiso de notificaciones** (Android 13 o posterior): aceptar.
+3. **PIN del encargado.** En «¿Quién eres?», elige **Encargado**: la primera vez pide crearlo.
+   De 4 a 6 cifras. Si se olvida: [Olvido del PIN](runbook.md#olvido-del-pin-del-encargado).
+4. **Gestión › Datos del bar.** Nombre comercial, titular, NIF, dirección y teléfono. El NIF y el
+   titular son obligatorios. La pantalla enseña cómo sale en el ticket. Hazlo antes de la primera venta.
+5. **Gestión › Impresoras.** Ver [sección 11](#11-impresoras-escpos-y-cajón).
+6. **Gestión › Sala.** Zonas, mesas (de una en una o con **Nueva serie**) y, en **Puestos**, la
+   impresora principal y la de respaldo de cada puesto. La zona de barra, sin mesas, se crea sola.
+7. **Gestión › Carta.** Familias, productos con su IVA, puesto, pase y formatos con precio. Revisa
+   también **Gestión › Calendario** (franjas de Comidas y Cenas, que deciden qué se ofrece con y sin cocina).
+8. **Gestión › Personal.** Da de alta a cada empleado con su PIN.
+9. **Gestión › Permisos.** Revisa qué puede hacer cada rol. Ver
+   [Interruptores de Permisos](runbook.md#interruptores-de-gestión--permisos).
+10. **Gestión › Stock** (si se va a usar). Ver [Importar géneros de una vez](runbook.md#importar-géneros-de-una-vez).
+11. **Gestión › Dispositivos.** Emparejar los móviles: [sección 12](#12-comanderas).
+12. **Gestión › Copias.** Fija la contraseña de las copias, apúntala fuera de la tablet y exporta
+    la primera copia: [sección 15](#15-copias-de-seguridad-y-recuperación).
+13. **Prueba de extremo a extremo**, avisando antes a quien esté en el bar porque imprime papel
+    y puede abrir el cajón: abrir caja, abrir una mesa desde un móvil, enviar una comanda y ver
+    que sale por su impresora. Un cobro en la app real **es una venta real**, con su número de
+    ticket: haz las pruebas de cobro en la app de pruebas.
+
+Para cobrar tiene que haber una **caja abierta** (turno). Ver
+[Abrir la caja](runbook.md#abrir-la-caja).
+
+## 11. Impresoras ESC/POS y cajón
+
+**Gestión › Impresoras › Añadir impresora.**
+
+| Campo | Valor |
+|---|---|
+| Nombre | El que la identifique, p. ej. «Barra» |
+| IP | La reservada en el router. Solo IPv4 privada |
+| Puerto | 9100 salvo que la impresora diga otra cosa |
+| Columnas | 48 o 42 para papel de 80 mm, 40 para matricial de 76 mm, 33 para rollo de 58 mm |
+| Tiene cajón | Sí en la impresora a la que va enchufado el RJ-11 |
+
+Después:
+
+1. **Usar para caja** en la impresora de la barra: es la que saca tickets, precuentas, cierres y
+   abre el cajón.
+2. **Imprimir de prueba** en cada impresora. Comprueba acentos, `ñ` y `€`, que las líneas no se
+   parten y que corta. Si no cuadra el ancho, cambia **Columnas**.
+3. **Gestión › Sala › Puestos**: principal y respaldo de cada puesto. Un puesto sin principal
+   imprime en la de caja. Principal y respaldo no pueden ser la misma.
+4. Prueba la apertura del cajón desde la app (avisando antes: se abre de verdad).
+
+Notas:
+
+- La codificación es PC858 (`ESC t 19`) y el pulso del cajón `ESC p 0 25 250`; están en el código,
+  no se configuran. Detalle y ajuste del rollo de 58 mm en [Hardware](hardware.md).
+- Cada trabajo se intenta 3 veces (0 s, 2 s, 5 s). Lo que no sale queda en **Tickets › Sin imprimir**.
+- Averías: [La impresora no imprime](runbook.md#la-impresora-no-imprime) y
+  [El cajón no abre](runbook.md#el-cajón-no-abre).
+
+## 12. Comanderas
+
+Requisitos: la caja en marcha, el móvil en el Wi-Fi del bar y el empleado dado de alta con PIN.
+
+1. **Instalar la app en el móvil.** En la tablet, **Gestión › Dispositivos › Repartir la app**; en
+   el móvil, abrir el QR o el enlace `http://<ip-tablet>:8080/laterraza.apk`. Los avisos de Android
+   y de Play Protect están paso a paso en
+   [Instalar la app en un móvil nuevo](runbook.md#instalar-la-app-en-un-móvil-nuevo).
+   La tablet reparte **el APK que tiene instalado**: hazlo desde la app real.
+2. En el móvil, abrir la app y elegir **Comandera**.
+3. **Emparejar.** En la tablet, **Gestión › Dispositivos › Emparejar comandera**, nombre del móvil,
+   empleado por defecto, **Mostrar QR**.
+   - Con cámara: escanear el QR.
+   - Sin cámara: **Emparejar con código**, escribir dirección y código, y **comparar la huella** que
+     enseña el móvil con la de la tablet antes de confirmar.
+4. En la tablet, **Aceptar** la solicitud.
+5. En el móvil, elegir al camarero y poner su PIN.
+
+El código caduca a los 5 minutos y sirve una vez. Para dar de baja un móvil:
+**Gestión › Dispositivos › Revocar**. Si se reinstala la caja o se restaura en otra tablet, hay
+que **volver a emparejar todos los móviles**.
+
+Más casos: [Comanderas en el runbook](runbook.md#comanderas).
+
+## 13. Permisos de Android, batería y arranque
+
+Permisos declarados en `app/src/main/AndroidManifest.xml`:
+
+| Permiso | Para qué | ¿Hay que hacer algo? |
+|---|---|---|
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Red local: servidor, cliente e impresoras | No |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | Mantener el servidor de comanderas vivo con la pantalla apagada | No |
+| `POST_NOTIFICATIONS` | Notificación de la caja | **Aceptarlo** en Android 13+ |
+| `RECEIVE_BOOT_COMPLETED` | Arranque al encender (solo tiene efecto en release) | No |
+| `REQUEST_INSTALL_PACKAGES` | Que la comandera se actualice sola | En cada móvil, permitir «instalar aplicaciones desconocidas» para la app |
+
+No pide cámara ni almacenamiento: el QR lo lee el escáner de Google Play Services y las copias se
+guardan con el selector de archivos de Android.
+
+Ajustes recomendados en la tablet de la caja (dependen del fabricante):
+
+- Batería de la app **sin restricciones** y, si existe, «inicio automático» permitido.
+- Actualizaciones automáticas del sistema fuera del horario de servicio.
+- Tablet siempre enchufada. La app avisa en la Sala si hay turno abierto y está desenchufada.
+
+Comportamiento del arranque:
+
+- Al encender la tablet, la app real levanta el servidor y muestra «Toca para abrir la caja». Si
+  hay PIN o patrón de bloqueo, **no ocurre hasta desbloquearla**.
+- **No arranca sola** después de actualizar la app ni después de «Forzar detención»: hay que abrirla.
+- Prueba obligatoria tras la instalación: reiniciar la tablet, desbloquearla, ver la notificación
+  **sin abrir la app** y comprobar que un móvil conecta.
+
+Ver [El Core está apagado o colgado](runbook.md#el-core-está-apagado-o-colgado).
+
+## 14. Base de datos, cifrado y migraciones
+
+- Fichero `terraza.db`, en el almacenamiento privado de la app. Room 2.7.1 sobre SQLCipher 4.6.1.
+- La clave son 32 bytes aleatorios generados en la primera apertura y guardados cifrados con una
+  clave AES-GCM del **Android Keystore**, que no se puede exportar
+  (`data/db/PassphraseManager.kt`).
+- Consecuencia: **copiar `terraza.db` a otro aparato no sirve de nada**. La única copia útil es la
+  que exporta la app (`.ltcopia`).
+- `android:allowBackup="false"`: la copia de Google no incluye la app.
+- **Esquema actual en `main`: versión 17** (`data/db/PosDatabase.kt`), con migraciones de la 1 a la
+  17 en `data/db/Migraciones.kt` y los esquemas exportados en `app/schemas/`.
+- Las migraciones se aplican solas al abrir la app actualizada. No hay
+  `fallbackToDestructiveMigration()`: si falta una migración, la app no abre antes que borrar datos.
+- **No hay vuelta a un esquema anterior.** Antes de instalar una release que sube el esquema, copia
+  exportada y fuera de la tablet.
+- Regla al desarrollar: subir `version` exige su migración, su esquema exportado y su caso en
+  `MigracionTest` (se ejecuta en `testDebugUnitTest`). Ver [Modelo de datos](modelo-datos.md).
+
+## 15. Copias de seguridad y recuperación
+
+No hay copia automática. La hace el encargado desde la app.
+
+**Exportar** (se puede en pleno servicio):
+
+1. **Gestión › Copias**. La primera vez, fijar la contraseña (mínimo 8 caracteres) y **apuntarla
+   fuera de la tablet**. No se puede recuperar.
+2. **Exportar copia** y elegir destino en el «Guardar como» de Android: Drive o un pendrive. Se
+   propone `laterraza-copia-AAAA-MM-DD-HHMM.ltcopia`.
+3. Comprobar que el fichero está en el destino. Si es Drive, que ha terminado de subir.
+
+Frecuencia: como mínimo semanal (la app avisa en el cierre Z si han pasado más de 7 días) y
+**siempre antes de actualizar la app**.
+
+El `.ltcopia` contiene la base entera, cifrada con esa contraseña, con una cabecera en claro que
+indica formato y versión de esquema.
+
+**Recuperación si se pierde o se rompe la tablet:**
+
+1. Tablet nueva: [primera instalación](#9-primera-instalación) con la misma release o una posterior
+   (una copia de un esquema más nuevo que la app se rechaza). No copies `carta-sala.json`.
+2. Abrir, **Caja (Core)**, crear el PIN del encargado. **No hagas ninguna venta**: solo se puede
+   importar en una caja sin ventas, sin cierres Z, sin fiado y sin registros fiscales.
+3. **Gestión › Copias › Importar copia**, fichero y contraseña.
+4. Escribir los **últimos números impresos** de ticket, Z y justificante (míralos en el último papel
+   emitido) para no repetir numeración. **Importar** y esperar a que la app se reinicie.
+5. Reservar en el router la IP de la tablet nueva, revisar impresoras, **emparejar otra vez todos
+   los móviles** y exportar una copia nueva.
+
+Lo posterior a la última copia se pierde. El procedimiento completo, con los mensajes de error:
+[Restaurar una copia en una tablet nueva](runbook.md#restaurar-una-copia-en-una-tablet-nueva).
+
+## 16. Release a la tablet de producción
+
+Fuera del horario de servicio. La caja no se actualiza sola: se instala por USB, **encima**.
+
+### Antes
+
+- [ ] El cambio está fusionado en `main` y la CI está en verde.
+- [ ] Estás en `main`, al día y sin cambios locales en el código (`git status`).
+- [ ] `versionCode` subido en `app/build.gradle.kts` si los móviles deben recibir esta versión
+      (ver [sección 17](#17-actualizar-las-comanderas-y-protocolo-lan)).
+- [ ] Sabes si la versión sube el esquema de la base. Si lo sube, lo has probado antes en la app de pruebas.
+- [ ] Pruebas en verde en local:
+
+  ```powershell
+  .\gradlew.bat :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug
+  ```
+
+- [ ] Release compilada, y `apksigner verify --print-certs` da **el mismo certificado** que la versión anterior.
+- [ ] Sin cuentas abiertas, caja cerrada (Z hecho) y nada en **Tickets › Sin imprimir**
+      (lo pendiente puede salir por la impresora al arrancar).
+- [ ] **Copia `.ltcopia` exportada hoy**, fuera de la tablet, y su contraseña a mano.
+- [ ] Anotado el último ticket, el último Z y la versión instalada:
+
+  ```powershell
+  adb shell dumpsys package es.laterraza.tpv | Select-String 'versionCode|versionName|lastUpdateTime'
+  ```
+
+- [ ] App de pruebas cerrada en la tablet.
+
+### Instalar
+
+```powershell
+adb devices                     # solo la tablet de la caja; si hay más, usa -s <serie>
+adb install -r app\build\outputs\apk\release\app-release.apk
+```
+
+`-r` reinstala conservando los datos. Si adb contesta `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (firma
+distinta) o `INSTALL_FAILED_VERSION_DOWNGRADE`, **para**: corrige el APK. La solución nunca es
+desinstalar.
+
+### Después
+
+- [ ] **Abrir la app a mano** (tras actualizar no arranca sola) e identificarse.
+- [ ] `lastUpdateTime` ha cambiado (mismo comando `dumpsys` de arriba).
+- [ ] Están la carta, las mesas, el personal y el historial: el último ticket y el último Z son los anotados.
+- [ ] **Gestión › Fiscal › Comprobar la cadena** dice que está bien.
+- [ ] **Gestión › Impresoras**: estado correcto. Prueba de impresión, avisando antes.
+- [ ] Un móvil conecta, pide PIN y ve la sala.
+- [ ] Reinicio de la tablet: la notificación sale sola tras desbloquear.
+- [ ] Copia nueva exportada con la versión nueva.
+
+## 17. Actualizar las comanderas y protocolo LAN
+
+Los móviles se actualizan **desde la caja**: comparan su `versionCode` con el de la app instalada
+en la tablet y descargan ese mismo APK por el servidor 8443.
+
+| Situación | Qué ve el móvil |
+|---|---|
+| Caja con `versionCode` mayor, mismo protocolo | Banda «Hay una versión nueva». Opcional |
+| Caja con `PROTOCOLO_LAN` mayor | «Hay que actualizar». No manda órdenes hasta hacerlo |
+| Caja con `PROTOCOLO_LAN` menor | «Hay que actualizar la caja». Hay que instalar la release en la tablet |
+| Mismo `versionCode` y protocolo | Nada, **aunque el APK sea distinto** |
+
+Reglas:
+
+- **Sube `versionCode` en cada release que deba llegar a los móviles.** Si no lo subes, la caja se
+  actualiza y los móviles se quedan con la versión vieja sin avisar.
+- **`PROTOCOLO_LAN`** (`app/src/main/java/es/laterraza/tpv/domain/lan/Versiones.kt`, hoy `1`) se sube
+  solo si un cambio rompe la compatibilidad móvil-caja. Añadir rutas no la rompe.
+- Antes de subir `PROTOCOLO_LAN` por primera vez hay dos avisos pendientes, descritos en
+  [Publicar una versión nueva](runbook.md#publicar-una-versión-nueva).
+- Orden: primero la caja, después los móviles.
+
+## 18. SumUp sandbox (solo debug)
+
+Sirve para probar el cobro integrado con tarjeta contra un comercio de pruebas. **No tiene nada que
+ver con la caja real**, cuyo APK no incluye ni el adaptador ni las claves.
+
+1. Añade a `local.properties` (ignorado por git) las tres claves, con tus valores:
+
+   ```properties
+   sumup.apiKey=<clave-secreta-del-comercio-sandbox>
+   sumup.merchantCode=<codigo-del-comercio-sandbox>
+   sumup.readerId=<id-del-lector-virtual>
+   ```
+
+2. Recompila e instala la app de pruebas. Si falta alguna de las tres, no aparece el botón
+   **Tarjeta** y el resto funciona igual.
+3. Ten abierto el lector virtual de SumUp en el navegador: solo está en línea con la pestaña abierta.
+
+> **El APK de debug lleva la clave dentro y se puede extraer.** No lo compartas, no lo adjuntes a
+> nada y no uses «Repartir la app» desde una app de pruebas compilada con claves. Usa solo claves
+> de sandbox.
+
+Procedimiento y script de consola: [Desarrollo](desarrollo.md#probar-el-cobro-contra-el-sandbox-de-sumup).
+
+## 19. Pruebas, CI y enlaces
+
+Todas las pruebas corren en la JVM (JUnit y Robolectric). **No necesitan tablet ni emulador.**
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest       # incluye migraciones y aceptación
+.\gradlew.bat :app:testReleaseUnitTest     # variante del bar (excluye MigracionTest)
+python -I tools/check_enlaces.py           # enlaces internos de los .md
+python -I tools/inventario/test_generar_generos.py -v
+```
+
+Informe de fallos: `app\build\reports\tests\`.
+
+GitHub Actions, en cada PR a `main` y también a mano desde **Actions**:
+
+| Workflow | Fichero | Qué ejecuta |
+|---|---|---|
+| Comprobaciones | `.github/workflows/comprobaciones.yml` | Enlaces y pruebas del generador de géneros. En toda PR |
+| Pruebas | `.github/workflows/pruebas.yml` | Pruebas de debug y release y `assembleDebug`. Se salta si la PR solo toca `docs/` o `.md` |
+
+CI no firma, no publica y no usa secretos. No bloquea la fusión: no fusiones en rojo. Ver
+[Pruebas en GitHub](desarrollo.md#pruebas-en-github).
+
+## 20. Diagnóstico
+
+Primero mira la app: **Gestión › Registro** (quién hizo qué, apagados de la caja),
+**Gestión › Impresoras** y **Tickets › Sin imprimir** resuelven la mayoría de los casos.
+
+### adb de solo lectura
+
+Ninguno de estos comandos cambia nada en la tablet:
+
+```powershell
+adb devices -l
+adb shell pm list packages es.laterraza
+adb shell dumpsys package es.laterraza.tpv | Select-String 'versionCode|versionName|firstInstallTime|lastUpdateTime'
+adb shell dumpsys activity services es.laterraza.tpv     # ¿está en marcha ServicioCore?
+adb shell dumpsys battery
+adb shell date
+adb shell ip -f inet addr show wlan0                     # IP de la tablet
+```
+
+### Logs
+
+```powershell
+# Todo lo de la app real, mientras está en marcha
+$appPid = (adb shell pidof es.laterraza.tpv).Trim()
+adb logcat -d --pid=$appPid
+
+# Solo las etiquetas más útiles
+adb logcat -d -s LaTerrazaApp ServidorLan ColaImpresion NsdCaja Copias CadenaFiscal VigiaApagado ArranqueReceiver ServicioCore AndroidRuntime
+```
+
+`-d` vuelca y sale. No uses `logcat -c`: borra las pistas. Un volcado puede contener datos del bar;
+no lo publiques.
+
+### Problemas típicos
+
+| Síntoma | Mira primero | Más |
+|---|---|---|
+| Ningún móvil conecta | ¿App real abierta? ¿Está abierta también la de pruebas? `Test-NetConnection <ip-tablet> -Port 8443` | [Una comandera no conecta](runbook.md#una-comandera-no-conecta) |
+| Un móvil no reencuentra la caja tras cambiar la IP | Aislamiento de clientes en el router, reserva DHCP | [La IP de la tablet ha cambiado](runbook.md#la-ip-de-la-tablet-ha-cambiado) |
+| No imprime | `Test-NetConnection <ip-impresora> -Port 9100`, IP, papel | [La impresora no imprime](runbook.md#la-impresora-no-imprime) |
+| No deja cobrar | ¿Hay caja abierta? ¿Quién está identificado? | [Abrir la caja](runbook.md#abrir-la-caja) |
+| No arranca sola al encender | ¿Desbloqueada? ¿Recién actualizada o con la detención forzada? | [El Core está apagado o colgado](runbook.md#el-core-está-apagado-o-colgado) |
+| Los móviles no ven la versión nueva | ¿Se subió `versionCode`? | [Sección 17](#17-actualizar-las-comanderas-y-protocolo-lan) |
+| La app no abre la base de datos | **No reinstalar ni borrar datos.** Guarda el logcat | [Error «la base de datos no se puede abrir»](runbook.md#error-la-base-de-datos-no-se-puede-abrir) |
+| PIN del encargado olvidado | Procedimiento por USB | [Olvido del PIN](runbook.md#olvido-del-pin-del-encargado) |
+
+## 21. Seguridad
+
+| Tema | Cómo está | Qué te toca |
+|---|---|---|
+| Datos en reposo | Base cifrada con SQLCipher, clave envuelta por el Keystore | Bloqueo de pantalla en la tablet |
+| Caja ↔ comanderas | HTTPS con certificado propio fijado por huella; emparejamiento con aceptación en la caja | Comparar la huella al emparejar con código. Revocar móviles perdidos |
+| Reparto del APK | **HTTP sin cifrar** en 8080, sin autenticación, solo con esa pantalla abierta (riesgo aceptado en el [ADR 0002](adr/0002-core-y-comanderas.md)) | Abrirlo solo el tiempo justo y con gente de confianza en el Wi-Fi |
+| Impresoras | ESC/POS en claro y sin autenticación: cualquiera en esa red puede imprimir o abrir el cajón | Wi-Fi del bar con contraseña propia; clientes del bar en otra red |
+| PIN | De 4 a 6 cifras, derivado con PBKDF2, con espera tras fallos | Un PIN por persona, sin compartir |
+| Borrado del PIN del encargado | Receptor protegido con el permiso `DUMP`: se lanza por adb y queda en el Registro | **Desactivar la depuración USB** cuando no se esté manteniendo la tablet: con ella y acceso físico se puede borrar el PIN |
+| Copias | Cifradas con la contraseña de las copias | Contraseña fuera de la tablet y distinta de los PIN |
+| Clave de firma | Fuera de git | [Custodia](#8-firma-de-release-y-custodia-de-la-clave). Quien la tenga puede publicar una actualización que lea los datos |
+| Repositorio | Sin secretos ni datos del bar | Nada de IP reales, claves, NIF, nombres, fotos ni ficheros `carta-sala.json` o `generos.json` en git, issues o PR |
+
+## 22. VERI*FACTU (en desarrollo)
+
+**La app instalada en la caja no envía nada a la AEAT, no imprime QR y no emite facturas
+VERI\*FACTU.** En `main` solo existe una *cadena fiscal de ensayo*: cada ticket guarda un registro
+con la huella encadenada, que se revisa en **Gestión › Fiscal**. Ver
+[La cadena fiscal de ensayo](runbook.md#la-cadena-fiscal-de-ensayo).
+
+El envío a la AEAT, el QR y la serie F se desarrollan en la rama
+`codex/fase8-verifactu-implementation` (PR #54, borrador, sin fusionar). Allí funcionan solo en la
+app de pruebas, con datos inventados y una AEAT simulada o, con certificado y autorización del
+titular, contra el entorno de pruebas de la AEAT. Su procedimiento está en el runbook de esa rama,
+sección «Facturas y envíos a la AEAT (solo en la app de pruebas)».
+
+Para quien mantiene el sistema:
+
+- **No instales esa rama sobre `es.laterraza.tpv`.** Su base es de esquema 19 y `main` está en el 17:
+  no se podría volver a la app de `main`, y sus copias serían rechazadas por ella.
+- Activarlo en la caja real no será un ajuste: hará falta otra release, con certificado, declaración
+  responsable, prueba correcta en el entorno de la AEAT y autorización del titular.
+- Contexto legal y plazos: [Documentación legal](legal.md).

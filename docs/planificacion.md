@@ -5,6 +5,39 @@
 Cada fase deja el sistema **en un estado usable**. Nada de esperar al final para
 tener algo que probar en el bar.
 
+## Estado actual (2026-12-16)
+
+| Fase | Estado | Qué hay en la caja real | Qué queda |
+|---|---|---|---|
+| 0. Cimientos | ✅ Hecha | Todo | — |
+| 1. Carta, mesas y cuentas | ✅ Hecha | Todo | [Detalles menores](#estado-de-la-fase-1) |
+| 2. Impresión | ✅ Hecha | Todo; impresora de la barra con cajón | Impresora de cocina: comprarla e instalarla |
+| 3. Comanderas | ✅ Hecha | Todo | — |
+| 4. Caja y empleados | ✅ Hecha | Todo | — |
+| 5. Inventario | ✅ Hecha | Todo, con 98 géneros dados de alta | Uso: primer recuento y escandallos plato a plato |
+| 6. Pago con tarjeta | 🟡 En curso | Tarjeta (manual) con nº de operación | Entrega 3, Comercia: **bloqueada por Comercia** |
+| 7. Copias y avisos locales | ✅ Hecha | Todo | Comprobaciones sueltas, abajo |
+| 8. Fiscal (VERI\*FACTU) | 🟡 En curso | Solo la cadena de ensayo, sin QR ni envíos | Entrega 2 programada en la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54): **falta el certificado y el asesor** |
+| Opcional: QR y cámara | ⚪ Sin empezar | — | Sin fecha |
+| Compras y proveedores | ⚪ Idea | — | Proveedores, pedidos según stock y albaranes. Después de las fases actuales |
+
+### Tareas pendientes
+
+| Tarea | Quién | Bloqueada por | Fecha límite |
+|---|---|---|---|
+| Sacar un certificado nuevo de la FNMT (el actual está revocado) | Titular | — | Antes de probar el envío a la AEAT |
+| Enviar tres facturas de prueba al entorno de pruebas de la AEAT | Claude, con autorización del titular | El certificado | Antes de fusionar la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) |
+| Resolver la [consulta al asesor](fiscal/consulta-asesor.md) | Titular → asesor | El asesor | Con margen antes del 1 de julio de 2027 |
+| Declaración responsable e identidad del productor del programa | Titular, con el asesor | El asesor | Antes del 1 de julio de 2027 |
+| Fusionar la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) y preparar la versión de producción con VERI\*FACTU | Titular decide, Claude prepara | Las cuatro anteriores | **1 de julio de 2027** |
+| Cobro integrado con Comercia | Claude | Respuesta de Comercia sobre el APOS A8 Pro | Sin fecha |
+| Comprar e instalar la impresora de cocina (TM-U220IIB) | Titular | — | Sin fecha |
+| SAI para router y tablet | Titular | — | Sin fecha |
+| Primer recuento del almacén y escandallos plato a plato | Titular | — | Sin fecha |
+| Guardar una copia de seguridad fuera de la tablet (Drive o pendrive) con regularidad | Titular | — | Cada semana |
+| Probar una comandera contra la caja después de un arranque automático | Titular, con Claude | — | Sin fecha |
+| Revisar textos y campos que se descuadran en pantallas de móvil | Claude | Acordar el alcance con el titular | Sin fecha |
+
 ## Fases
 
 El 2026-10-10 el proyecto pasó de TPV de mostrador a **hostelería con mesas y
@@ -22,7 +55,7 @@ reordenaron en consecuencia.
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
 | **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | ✅ **Hecha**: las entregas 1 a 3 están instaladas en la tablet real y la 4 está integrada en GitHub ([estado](#estado-de-la-fase-7)) |
-| **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | **En curso**: la entrega 1, cadena de ensayo, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-8)); el envío o la firma, bloqueados por el asesor |
+| **8. Fiscal** | Cadena RRSIF, QR, firma, modo lectura | **Asesor fiscal** | Hashes encadenados verificables | **En curso**: la entrega 1, cadena de ensayo, instalada en la tablet real el 2026-11-25; la entrega 2, VERI\*FACTU, programada y sin fusionar ([estado](#estado-de-la-fase-8)) |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
 **Solo dos cosas dependen de terceros:** el adaptador de Comercia (la apiKey) y la
@@ -384,7 +417,8 @@ estaba configurada: la prueba, el cajón y una comanda salieron bien. Desde el 2
 Fiscal (RRSIF). El negocio es un autónomo y la obligación llega el **1 de julio de 2027**. Las dudas se
 resolvieron en fuentes oficiales y lo que sigue abierto va al asesor ([legal](legal.md),
 [consulta al asesor](fiscal/consulta-asesor.md)). El envío a la AEAT o la firma dependen de la modalidad que se
-elija con el asesor; la cadena de huellas, no, y se adelanta.
+elija con el asesor; la cadena de huellas, no, y se adelanta. El 2026-12-11 se aprobó la modalidad **VERI\*FACTU con
+envío directo** desde la app para desarrollar y probar; emitir de verdad sigue pendiente del asesor.
 
 - [x] **Entrega 1, cadena de ensayo** (sin cambio de esquema, sigue en `version = 17`; fusionada con squash en
       PR #40, 04c1b8d; release en la tablet real el 2026-11-25). Probada en la app de pruebas con tres cobros
@@ -394,8 +428,23 @@ elija con el asesor; la cadena de huellas, no, y se adelanta.
       Cada ticket genera su registro de alta con la huella oficial de la AEAT encadenada a la anterior
       (estado `rehearsal`). No se imprime QR, no se envía nada y no se firma; nunca bloquea un cobro. En
       Gestión hay una pestaña **Fiscal** con «Comprobar la cadena», solo para el encargado.
-- [ ] **Entrega 2, modalidad real** (bloqueada: a la espera del asesor). Envío (VERI*FACTU) o firma (NO
-      VERI*FACTU), QR en el ticket y declaración responsable.
+- [ ] **Entrega 2, integración directa VERI\*FACTU** (en la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54), en borrador, sin fusionar; base `version = 19`).
+      El plan, la especificación y el detalle de commits y pruebas están en esa rama. Todo lo que factura o envía
+      está solo en la app de pruebas: la release no lo lleva.
+
+| Tarea | Estado a 2026-12-16 |
+|---|---|
+| T1. Contratos y validación contra los esquemas de la AEAT | ✅ Hecha |
+| T2. Facturas simplificadas y completas, series T y F, destinatario | ✅ Hecha |
+| T3. Instantánea fiscal, cola de envíos y migración de la base | ✅ Hecha |
+| T4. Elegir el tipo de factura al cobrar | ✅ Hecha |
+| T5. XML, huella y QR | ✅ Hecha. Sin cerrar: regla 1150, art. 6.1.d), IVA 0 %, invitaciones y total cero, requerimientos |
+| T6. Ticket con QR y reimpresión | ✅ Hecha |
+| T7. Certificado y conexión con la AEAT de pruebas | ✅ Hecha |
+| T7b. Emitir la factura al cobrar | ✅ Hecha |
+| T8. Cola de envíos, respuestas y reintentos | ✅ Hecha |
+| T9. Estado de los envíos en Gestión › Fiscal | ✅ Hecha |
+| T10. Aceptación | 🟡 Hecho: pruebas de punta a punta y en Android, tres facturas impresas en la tablet con QR de 35 mm legible y Z con las dos series. **Falta: el envío al entorno de pruebas de la AEAT** (se intentó el 2026-12-16; el certificado del titular está revocado) |
 
 **Qué hay instalado.** La tablet real lleva la cadena de ensayo desde el 2026-11-25; las ventas anteriores no
 tienen registro. Ese día se instaló también el arreglo de la comprobación con la cadena vacía, que no contestaba
@@ -420,7 +469,7 @@ demás:
 | # | Pregunta | Quién | Bloquea | Cuándo |
 |---|---|---|---|---|
 | 1 | **apiKey de Comercia** para la InStore Payment API, y si el terminal (APOS A8 Pro) admite integraciones: la consulta a su departamento de partners se reenvió el 2026-11-21 | Titular → Comercia | 6, entrega 3 (Comercia) | Cuando Comercia conteste |
-| 2 | Modalidad (VERI*FACTU o NO VERI*FACTU) y el resto de la [consulta al asesor](fiscal/consulta-asesor.md) | Asesor | 8, envío o firma | Antes de la 8, entrega 2 |
+| 2 | El resto de la [consulta al asesor](fiscal/consulta-asesor.md). La modalidad para desarrollar es VERI\*FACTU desde el 2026-12-11 | Asesor | 8, emitir de verdad | Antes del 2027-07-01 |
 | 10 | **Comprar la TM-U220IIB (142)** para cocina | Titular | 2 (cocina) | Antes de la 2 |
 | 13 | **SAI** para router y Core | Titular | — | Antes de abrir con el sistema |
 
