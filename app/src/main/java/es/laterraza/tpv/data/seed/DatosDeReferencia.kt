@@ -57,6 +57,8 @@ object DatosDeReferencia {
     )
 
     val SERIE = InvoiceSeriesEntity(SERIE_TICKETS, "Facturas simplificadas", nextNumber = 1, isRectifying = false)
+    const val SERIE_FACTURAS_COMPLETAS = "F"
+    val SERIE_COMPLETAS = InvoiceSeriesEntity(SERIE_FACTURAS_COMPLETAS, "Facturas completas", nextNumber = 1, isRectifying = false)
 
     suspend fun cargar(db: PosDatabase) {
         db.catalog().insertVoidReasons(MOTIVOS)
@@ -65,6 +67,7 @@ object DatosDeReferencia {
         db.gestion().insertSettingsIgnore(AJUSTES)
         db.gestion().insertFormatNamesIgnore(NOMBRES_FORMATO_FIJOS)
         db.sales().insertSeries(SERIE)
+        db.sales().insertSeries(SERIE_COMPLETAS)
     }
 
     const val ID_BARRA = "barra"

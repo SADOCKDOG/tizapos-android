@@ -22,6 +22,7 @@ import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
 import es.laterraza.tpv.domain.tarjeta.pasarA
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
+import es.laterraza.tpv.domain.venta.DatosFactura
 import es.laterraza.tpv.domain.venta.ReferenciaOperacion
 import javax.inject.Inject
 
@@ -60,7 +61,13 @@ class ResolverCobroTarjeta @Inject constructor(
      * ([COBRO_YA_RESUELTO]); uno que el datáfono aún espera → [ErrorCuenta.TransicionInvalida] ([DATAFONO_ESPERANDO]).
      * Sin caja abierta, «Sí se cobró» deja el intento aprobado sin venta, como el aprobado del datáfono.
      */
-    suspend operator fun invoke(intentoId: String, cobrado: Boolean, numeroOperacion: String?, pin: String? = null) {
+    suspend operator fun invoke(
+        intentoId: String,
+        cobrado: Boolean,
+        numeroOperacion: String?,
+        pin: String? = null,
+        datosFactura: DatosFactura? = null,
+    ) {
         val numero = if (cobrado) numeroOperacionValido(numeroOperacion) else null
         val actor = quien.actor()
         val autorizadoPor = permiso(actor, Permiso.RESOLVER_COBRO_TARJETA, pin)
@@ -70,12 +77,13 @@ class ResolverCobroTarjeta @Inject constructor(
             if (intento.id in esperas) throw ErrorCuenta.TransicionInvalida(DATAFONO_ESPERANDO)
             val ts = reloj.ahora()
             val venta = if (cobrado) {
-                cerrar(intento, actor, ts, ResolucionIntento.MANUAL, null, null, autorizadoPor)?.also {
+                cerrar(intento, actor, ts, ResolucionIntento.MANUAL, null, null, autorizadoPor, datosFactura)?.also {
                     numeros.insertar(ReferenciaOperacion(ids.nuevo(), OrigenCobroTarjeta.SALE, it.id, numero, ts, actor.empleadoId))
                 }
             } else {
                 intentos.actualizar(
-                    intento.pasarA(EstadoIntento.FAILED, ts, resolucion = ResolucionIntento.MANUAL, resueltoPor = autorizadoPor),
+                    intento.pasarA(EstadoIntento.FAILED, ts, resolucion = ResolucionIntento.MANUAL, resueltoPor = autorizadoPor)
+                        .copy(datosFactura = null),
                 )
                 null
             }

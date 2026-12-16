@@ -6,10 +6,13 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.data.baseEnMemoria
 import es.laterraza.tpv.data.cargarFixture
 import es.laterraza.tpv.data.db.CashShiftEntity
+import es.laterraza.tpv.data.db.InvoiceSeriesEntity
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.SettingEntity
 import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.domain.copias.Numeracion
+import es.laterraza.tpv.domain.copias.CampoNumeracion
+import es.laterraza.tpv.domain.copias.camposMenores
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -105,5 +108,30 @@ class BaseImportadaTest {
         escribirImportacion(db, Numeracion(0, 0, 0), emptyList(), ts = 9_000)
 
         assertEquals(1L, db.sales().nextNumber("T"))
+    }
+
+    @Test
+    fun `la numeración e importación manual conservan por separado las series T y F`() = runBlocking<Unit> {
+        db.sales().insertSeries(InvoiceSeriesEntity("F", "Facturas completas", 8, isRectifying = false))
+        sql.execSQL("UPDATE invoice_series SET next_number = 13 WHERE id = 'T'")
+
+        assertEquals(Numeracion(ultimoTicket = 12, ultimoZ = 0, ultimoJustificante = 0, ultimoF = 7), numeracionDe(sql))
+        assertEquals(
+            setOf(CampoNumeracion.TICKET, CampoNumeracion.FACTURA_COMPLETA),
+            camposMenores(
+                Numeracion(ultimoTicket = 15, ultimoZ = 0, ultimoJustificante = 0, ultimoF = 9),
+                Numeracion(ultimoTicket = 12, ultimoZ = 0, ultimoJustificante = 0, ultimoF = 7),
+            ),
+        )
+
+        escribirImportacion(
+            db,
+            Numeracion(ultimoTicket = 20, ultimoZ = 0, ultimoJustificante = 0, ultimoF = 10),
+            emptyList(),
+            ts = 9_000,
+        )
+
+        assertEquals(21L, db.sales().nextNumber("T"))
+        assertEquals(11L, db.sales().nextNumber("F"))
     }
 }

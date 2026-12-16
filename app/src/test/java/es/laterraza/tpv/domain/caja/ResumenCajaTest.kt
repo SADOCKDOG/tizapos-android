@@ -49,6 +49,16 @@ class ResumenCajaTest {
     private fun resumen(ventas: List<Venta>, movs: List<Movimiento>, cajon: List<Pair<Long, String>> = emptyList()) =
         resumir(turno, ventas, movs, cajon, familia, zona, camarero, hastaTs = 9000, anulaciones = anuladas, precioDeCarta = { carta })
 
+    @Test fun `tickets y facturas completas llevan cada uno su primero y su último`() {
+        fun completa(n: Long, ts: Long) = v1.copy(id = "f$n", serieId = "F", numero = n, ts = ts)
+        val r = resumen(listOf(completa(4, 1500), v1, completa(5, 2500), v2, completa(6, 4000)), emptyList())
+        assertEquals(5, r.numeroTickets)
+        assertEquals("T-000001" to "T-000002", r.primerTicket to r.ultimoTicket)
+        assertEquals("F-000004" to "F-000006", r.primeraCompleta to r.ultimaCompleta)
+        assertNull(resumen(listOf(v1), emptyList()).primeraCompleta)
+        assertNull(resumen(listOf(completa(4, 1500)), emptyList()).primerTicket)
+    }
+
     @Test fun `dos ventas, una invitación, una entrada y una salida`() {
         val r = resumen(listOf(v2, v1), listOf(entrada, salida), listOf(3000L to "Cambio para el vecino"))
         assertEquals(2, r.numeroTickets)

@@ -64,6 +64,7 @@ class ImportarPantallaTest {
     private val confirmacion = "Se sustituye todo lo de esta tablet por la copia. No se puede deshacer."
     private val fallida = "No se pudo importar la copia. La caja sigue como estaba."
     private val campoTicket = hasText("Último ticket impreso") and hasSetTextAction()
+    private val campoCompleta = hasText("Última factura completa impresa") and hasSetTextAction()
     private val campoZ = hasText("Último Z impreso") and hasSetTextAction()
     private val campoJustificante = hasText("Último justificante impreso") and hasSetTextAction()
 
@@ -285,6 +286,29 @@ class ImportarPantallaTest {
         assertEquals(Numeracion(0, 0, 0), e.restauracion.preparadas.single().second)
         val perdidos = e.restauracion.preparadas.single().third[1]
         assertEquals("", perdidos.datos["rangos"])
+    }
+
+    @Test
+    fun `una copia con facturas completas enseña la última, no deja bajarla y se importa con la escrita`() {
+        e.restauracion.copiaLeida = CopiaLeida("copia-3", null, null, Numeracion(100, 10, 3, ultimoF = 7))
+        pantalla()
+        leer()
+        compose.onNodeWithText("Última factura completa: F-000007").assertExists()
+        compose.onNode(campoCompleta).assertTextContains("7")
+        compose.onNodeWithText("Importar").assertIsEnabled()
+        compose.onNode(campoCompleta).performTextReplacement("6")
+        compose.waitForIdle()
+        compose.onNodeWithText(menor).assertExists()
+        compose.onNodeWithText("Importar").assertIsNotEnabled()
+        compose.onNode(campoCompleta).performTextReplacement("")
+        compose.waitForIdle()
+        compose.onNodeWithText("Importar").assertIsNotEnabled()
+        compose.onNode(campoCompleta).performTextReplacement("9")
+        compose.waitForIdle()
+        pulsar("Importar")
+        pulsar("Importar")
+        assertEquals(Numeracion(100, 10, 3, ultimoF = 9), e.restauracion.preparadas.single().second)
+        assertEquals("F-000008 a F-000009", e.restauracion.preparadas.single().third[1].datos["rangos"])
     }
 
     @Test

@@ -13,6 +13,11 @@ ticket. Ver [especificación](../superpowers/specs/2026-11-25-fase8-fiscal-1-cad
 
 No se incluyen aquí datos del titular (NIF, nombre, dirección).
 
+**Estado de desarrollo (2026-12-15).** La rama de trabajo contiene una implementación parcial de la
+integración directa VERI*FACTU (T1–T6), todavía no desplegada ni conectada a AEAT. Las preguntas que afectan
+a la cadena real, la modalidad, certificado, declaración y operaciones con IVA 0 %, invitaciones o casos
+especiales siguen sin convertirse en autorización de producción. Véase el [estado de fase 8](../planificacion.md#estado-de-la-fase-8).
+
 ## Preguntas
 
 1. **Modalidad.** ¿VERI*FACTU (cada registro se remite a la AEAT) o NO VERI*FACTU (cada

@@ -8,9 +8,83 @@ import es.laterraza.tpv.domain.tarjeta.EstadoIntento
 import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
 import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
+import es.laterraza.tpv.domain.venta.DatosFactura
+import es.laterraza.tpv.domain.venta.DestinatarioFiscal
+import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
+import es.laterraza.tpv.domain.venta.TipoIdOtroAeat
 import javax.inject.Inject
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+
+private fun DatosFactura.aJson(): String = Json.encodeToString(
+    buildJsonObject {
+        put("tipoDocumento", tipoDocumento.name)
+        put("numeroAcuerdoFacturacion", numeroAcuerdoFacturacion)
+        put("facturaSinIdentifDestinatarioArt61d", facturaSinIdentifDestinatarioArt61d)
+        val d = destinatario
+        if (d == null) {
+            put("destinatario", JsonNull)
+        } else {
+            put(
+                "destinatario",
+                buildJsonObject {
+                    put("nombreRazon", d.nombreRazon)
+                    put("domicilio", d.domicilio)
+                    val i = d.identificacion
+                    if (i == null) {
+                        put("identificacion", JsonNull)
+                    } else {
+                        put(
+                            "identificacion",
+                            buildJsonObject {
+                                put("nif", i.nif)
+                                put("codigoPais", i.codigoPais)
+                                put("idFiscalAlternativo", i.idFiscalAlternativo)
+                                put("tipoIdOtro", i.tipoIdOtro?.name)
+                            },
+                        )
+                    }
+                },
+            )
+        }
+    },
+)
+
+private fun String.aDatosFactura(): DatosFactura {
+    val root = Json.parseToJsonElement(this).jsonObject
+    val destinatario = root["destinatario"]?.takeUnless { it is JsonNull }?.jsonObject?.let { d ->
+        val identificacion = d["identificacion"]?.takeUnless { it is JsonNull }?.jsonObject?.let { i ->
+            IdentificacionDestinatario(
+                nif = i["nif"]?.jsonPrimitive?.contentOrNull,
+                codigoPais = i["codigoPais"]?.jsonPrimitive?.contentOrNull,
+                idFiscalAlternativo = i["idFiscalAlternativo"]?.jsonPrimitive?.contentOrNull,
+                tipoIdOtro = i["tipoIdOtro"]?.jsonPrimitive?.contentOrNull?.let(TipoIdOtroAeat::valueOf),
+            )
+        }
+        DestinatarioFiscal(
+            nombreRazon = d.getValue("nombreRazon").jsonPrimitive.content,
+            domicilio = d.getValue("domicilio").jsonPrimitive.content,
+            identificacion = identificacion,
+        )
+    }
+    return DatosFactura(
+        tipoDocumento = TipoDocumentoFactura.valueOf(root.getValue("tipoDocumento").jsonPrimitive.content),
+        destinatario = destinatario,
+        numeroAcuerdoFacturacion = root["numeroAcuerdoFacturacion"]?.jsonPrimitive?.contentOrNull,
+        facturaSinIdentifDestinatarioArt61d =
+            root["facturaSinIdentifDestinatarioArt61d"]?.jsonPrimitive?.booleanOrNull ?: false,
+    )
+}
 
 private fun CardPaymentAttemptEntity.aDominio() = IntentoCobroTarjeta(
     id = id,
@@ -29,6 +103,7 @@ private fun CardPaymentAttemptEntity.aDominio() = IntentoCobroTarjeta(
     actualizadoTs = updatedTs,
     empleadoId = employeeId,
     resueltoPor = resolvedBy,
+    datosFactura = invoiceDataJson?.aDatosFactura(),
 )
 
 private fun IntentoCobroTarjeta.aEntidad() = CardPaymentAttemptEntity(
@@ -48,6 +123,7 @@ private fun IntentoCobroTarjeta.aEntidad() = CardPaymentAttemptEntity(
     updatedTs = actualizadoTs,
     employeeId = empleadoId,
     resolvedBy = resueltoPor,
+    invoiceDataJson = datosFactura?.aJson(),
 )
 
 /** Repositorio Room de los intentos de cobro con tarjeta (versión 17). Enums por nombre; nunca borra. */

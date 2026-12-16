@@ -227,6 +227,7 @@ class CasosGestion @Inject constructor(
     val importarCopia: ImportarCopia,
     val descartarCopia: DescartarCopia,
     val tomarResultadoImportar: TomarResultadoImportar,
+    val seccionEnvios: SeccionEnvios,
 )
 
 enum class PasoPin { CARGANDO, CREAR, PEDIR, DENTRO }

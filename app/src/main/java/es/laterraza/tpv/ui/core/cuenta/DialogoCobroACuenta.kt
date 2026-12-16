@@ -30,6 +30,8 @@ import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
  * con el método «A cuenta». Un cliente con el saldo por revisar sale desactivado
  * con el aviso «Saldo por revisar».
  *
+ * La factura, cuando se emiten, es la elegida en la pantalla de cobro: aquí no se cambia.
+ *
  * Sin clientes activos se avisa que hay que dar de alta uno en Gestión y no se
  * cobra. Un camarero sin permiso pone el PIN del encargado en el propio
  * diálogo, como al anular o invitar; un PIN malo deja el error bajo el campo.

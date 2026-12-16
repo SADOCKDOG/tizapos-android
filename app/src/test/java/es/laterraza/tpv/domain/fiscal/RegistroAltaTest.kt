@@ -4,7 +4,12 @@ import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.domain.venta.LineaVenta
 import es.laterraza.tpv.domain.venta.Pago
+import es.laterraza.tpv.domain.venta.DatosFactura
+import es.laterraza.tpv.domain.venta.DestinatarioFiscal
+import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import es.laterraza.tpv.domain.venta.Venta
+import es.laterraza.tpv.domain.venta.serieDe
 import java.time.Instant
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -25,11 +30,15 @@ class RegistroAltaTest {
         cantidad = cantidad, precioUnitario = precio, costeUnitario = null, iva = iva, esInvitacion = false,
     )
 
-    private fun venta(lineas: List<LineaVenta>, ts: Long = ts("2026-11-25T02:02:10Z")): Venta {
+    private fun venta(
+        lineas: List<LineaVenta>,
+        ts: Long = ts("2026-11-25T02:02:10Z"),
+        datosFactura: DatosFactura = DatosFactura(TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA),
+    ): Venta {
         val total = lineas.fold(Cents.ZERO) { acc, l -> acc + l.importe }
         return Venta(
-            id = "v-1", serieId = "T", numero = 10, cuentaId = "c-1", ts = ts, empleadoId = "e-1",
-            dispositivoId = "d-1", lineas = lineas, pago = Pago.efectivo(total, total),
+            id = "v-1", serieId = serieDe(datosFactura.tipoDocumento), numero = 10, cuentaId = "c-1", ts = ts, empleadoId = "e-1",
+            dispositivoId = "d-1", lineas = lineas, pago = Pago.efectivo(total, total), datosFactura = datosFactura,
         )
     }
 
@@ -139,5 +148,35 @@ class RegistroAltaTest {
     fun `la huella anterior se copia al registro`() {
         val v = venta(listOf(linea("a", Cents.of(2))))
         assertEquals(huella1, registroAltaDe(v, "X", huella1, 0L).huellaAnterior)
+    }
+
+    @Test
+    fun `la factura completa se registra como F1`() {
+        val datos = DatosFactura(
+            TipoDocumentoFactura.COMPLETA_ART_6,
+            destinatario = DestinatarioFiscal(
+                "Cliente sintético", "Domicilio sintético",
+                IdentificacionDestinatario(nif = "12345678Z"),
+            ),
+        )
+        val registro = registroAltaDe(venta(listOf(linea("a", Cents.of(2))), datosFactura = datos), "X", "", 0L)
+
+        assertEquals("F1", registro.tipoFactura)
+        assertEquals("F-000010", registro.numSerie)
+    }
+
+    @Test
+    fun `la simplificada cualificada conserva F1 en el registro aunque mantenga la serie T`() {
+        val datos = DatosFactura(
+            TipoDocumentoFactura.SIMPLIFICADA_CUALIFICADA_ART_7_2_7_3,
+            destinatario = DestinatarioFiscal(
+                "Cliente sintético", "Domicilio sintético",
+                IdentificacionDestinatario(nif = "12345678Z"),
+            ),
+        )
+        val registro = registroAltaDe(venta(listOf(linea("a", Cents.of(2))), datosFactura = datos), "X", "", 0L)
+
+        assertEquals("F1", registro.tipoFactura)
+        assertEquals("T-000010", registro.numSerie)
     }
 }

@@ -54,7 +54,7 @@ data class VistaImportacion(
     val copia: Numeracion = Numeracion(0, 0, 0),
 )
 
-/** Los tres números escritos: [escrita] solo si los tres valen; [malos] no son un número válido y [menores] bajan de la copia. */
+/** Los números escritos: [escrita] solo si todos valen; [malos] no son un número válido y [menores] bajan de la copia. */
 data class NumerosEscritos(
     val escrita: Numeracion?,
     val malos: Set<CampoNumeracion>,
@@ -70,21 +70,24 @@ internal fun numeroEscrito(texto: String, maximo: Long): Long? =
     texto.takeIf { it.isNotEmpty() && it.length <= 9 && it.all { c -> c in '0'..'9' } }?.toLongOrNull()?.takeIf { it <= maximo }
 
 /** Interpreta lo escrito sin lanzar nunca: un campo que no es un entero ≥ 0 que quepa en su tipo es «malo». */
-internal fun numerosEscritos(copia: Numeracion, ticket: String, z: String, justificante: String): NumerosEscritos {
+internal fun numerosEscritos(copia: Numeracion, ticket: String, z: String, justificante: String, completa: String): NumerosEscritos {
     val t = numeroEscrito(ticket, MAXIMO_TICKET_JUSTIFICANTE)
     val zz = numeroEscrito(z, MAXIMO_Z)?.toInt()
     val j = numeroEscrito(justificante, MAXIMO_TICKET_JUSTIFICANTE)
+    val f = numeroEscrito(completa, MAXIMO_TICKET_JUSTIFICANTE)
     val malos = buildSet {
         if (t == null) add(CampoNumeracion.TICKET)
+        if (f == null) add(CampoNumeracion.FACTURA_COMPLETA)
         if (zz == null) add(CampoNumeracion.Z)
         if (j == null) add(CampoNumeracion.JUSTIFICANTE)
     }
     val menores = buildSet {
         if (t != null && t < copia.ultimoTicket) add(CampoNumeracion.TICKET)
+        if (f != null && f < copia.ultimoF) add(CampoNumeracion.FACTURA_COMPLETA)
         if (zz != null && zz < copia.ultimoZ) add(CampoNumeracion.Z)
         if (j != null && j < copia.ultimoJustificante) add(CampoNumeracion.JUSTIFICANTE)
     }
-    val escrita = if (t != null && zz != null && j != null) Numeracion(t, zz, j) else null
+    val escrita = if (t != null && zz != null && j != null && f != null) Numeracion(t, zz, j, f) else null
     return NumerosEscritos(escrita, malos, menores)
 }
 
@@ -176,11 +179,11 @@ class CopiasViewModel(private val casos: CasosGestion) : VistaModeloBase() {
      * Importa la copia leída con los últimos números impresos que se escribieron. Si no son enteros ≥ 0 o bajan de los
      * de la copia no hace nada. Al acabar bien la app se reinicia y el cambio se hace al arrancar.
      */
-    fun importar(ultimoTicket: String, ultimoZ: String, ultimoJustificante: String) {
+    fun importar(ultimoTicket: String, ultimoZ: String, ultimoJustificante: String, ultimaCompleta: String) {
         val copia = copiaLeida ?: return
         val contrasena = contrasenaImportar ?: return
         if (_estado.value.importacion?.paso != PasoImportar.RESUMEN) return
-        val numeros = numerosEscritos(copia.numeracion, ultimoTicket, ultimoZ, ultimoJustificante)
+        val numeros = numerosEscritos(copia.numeracion, ultimoTicket, ultimoZ, ultimoJustificante, ultimaCompleta)
         val escrita = numeros.escrita ?: return
         if (numeros.menores.isNotEmpty()) return
         val resumen = _estado.value.importacion?.resumen.orEmpty()
@@ -242,6 +245,7 @@ class CopiasViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     private fun resumenDe(copia: CopiaLeida): List<String> = listOfNotNull(
         copia.datosHasta?.let { "Datos hasta: ${Instant.ofEpochMilli(it).atZone(casos.zona).format(formato)}" },
         "Último ticket: " + (copia.numeracion.ultimoTicket.takeIf { it > 0 }?.let { Venta.numeroDeTicket("T", it) } ?: "ninguno"),
+        "Última factura completa: " + (copia.numeracion.ultimoF.takeIf { it > 0 }?.let { Venta.numeroDeTicket("F", it) } ?: "ninguna"),
         "Último Z: " + (copia.numeracion.ultimoZ.takeIf { it > 0 }?.let { numeroZ(it) } ?: "ninguno"),
         "Último justificante: " + (copia.numeracion.ultimoJustificante.takeIf { it > 0 }?.let { numeroJustificante(it) } ?: "ninguno"),
     )

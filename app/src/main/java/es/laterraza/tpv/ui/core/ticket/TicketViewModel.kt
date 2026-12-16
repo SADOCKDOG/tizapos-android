@@ -2,6 +2,9 @@ package es.laterraza.tpv.ui.core.ticket
 
 import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.fiscal.ModoFiscal
+import es.laterraza.tpv.application.fiscal.ModoFiscalActual
+import es.laterraza.tpv.application.fiscal.emiteFacturas
 import es.laterraza.tpv.application.cuenta.NumerosOperacionRepository
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.Reimprimir
@@ -31,6 +34,8 @@ data class VistaTicket(
     val cargada: Boolean = false,
     /** Con tarjeta, el número de operación (o el código del datáfono) al abrirlo; null es «Sin recibo» o no aplica. */
     val numeroOperacion: String? = null,
+    /** URL QR fiscal congelada en el registro; nula si la venta no la tiene y siempre en ENSAYO. */
+    val qrPayload: String? = null,
 )
 
 /**
@@ -44,6 +49,7 @@ class TicketViewModel(
     private val reimprimirCaso: Reimprimir,
     private val numeros: NumerosOperacionRepository,
     private val intentos: IntentosCobroRepository,
+    private val modoFiscal: ModoFiscalActual = ModoFiscalActual { ModoFiscal.ENSAYO },
 ) : VistaModeloBase() {
 
     private val _estado = MutableStateFlow(VistaTicket())
@@ -74,7 +80,16 @@ class TicketViewModel(
                 if (_estado.value.ventaId == ventaId) _estado.value = VistaTicket(ventaId, cargada = true)
                 throw e
             }
-            if (_estado.value.ventaId == ventaId) _estado.value = VistaTicket(ventaId, venta, emisor, cargada = true, numeroOperacion = numero)
+            if (_estado.value.ventaId == ventaId) {
+                _estado.value = VistaTicket(
+                    ventaId,
+                    venta,
+                    emisor,
+                    cargada = true,
+                    numeroOperacion = numero,
+                    qrPayload = venta?.qrPayload?.takeIf { modoFiscal.emiteFacturas && it.isNotBlank() },
+                )
+            }
         }
     }
 

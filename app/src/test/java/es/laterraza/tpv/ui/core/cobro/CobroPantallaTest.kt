@@ -26,7 +26,13 @@ import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.application.fiscal.ModoFiscal
+import es.laterraza.tpv.domain.venta.DatosFactura
+import es.laterraza.tpv.domain.venta.DestinatarioFiscal
+import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
+import es.laterraza.tpv.domain.venta.TipoIdOtroAeat
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.ui.core.caja.CajaViewModel
@@ -60,7 +66,8 @@ class CobroPantallaTest {
         it.almacenPin.pin = "4321"
         runBlocking { it.abrirCaja(); it.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "0") }
     }
-    private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual) }
+    private var modo = ModoFiscal.ENSAYO
+    private val vm by lazy { CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual, modoFiscal = { modo }) }
     private val fichas = FakeCuentasCliente()
     private val aCuenta by lazy {
         CobroACuentaViewModel(
@@ -142,6 +149,88 @@ class CobroPantallaTest {
         assertTrue(cobrada != null)
         assertEquals(MetodoPago.TARJETA_MANUAL, e.ventas.ventas.values.single().pago.metodo)
         assertNull(numeroDeLaVenta())
+    }
+
+    @Test
+    fun `en ENSAYO no hay nada de elegir factura`() {
+        pantalla()
+        compose.onNodeWithText("Cambiar factura").assertDoesNotExist()
+        compose.onNodeWithText("Factura simplificada").assertDoesNotExist()
+    }
+
+    private fun enPruebasConPermiso() {
+        modo = ModoFiscal.PRUEBAS
+        runBlocking { e.ajustes.guardar(Ajuste.CAMAREROS_COBRAN, "1") }
+        pantalla()
+    }
+
+    @Test
+    fun `en PRUEBAS se piden los datos del cliente y la factura completa sale con ellos`() {
+        enPruebasConPermiso()
+        compose.onNodeWithText("Factura simplificada").assertExists()
+        compose.onNodeWithText("Cambiar factura").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Factura completa").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Usar esta factura").assertIsNotEnabled()
+        compose.onNodeWithText("Nombre o razón social").performTextInput("Cliente de pruebas")
+        compose.onNodeWithText("Domicilio").performTextInput("Calle Sintética 1")
+        compose.onNodeWithText("NIF").performTextInput("x123")
+        compose.onNodeWithText("Usar esta factura").assertIsNotEnabled()
+        compose.onNodeWithText("NIF").performTextClearance()
+        compose.onNodeWithText("NIF").performTextInput("x1234567t")
+        compose.onNodeWithText("Usar esta factura").assertIsEnabled()
+        compose.onNodeWithText("Usar esta factura").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Factura completa").assertExists()
+        compose.onNodeWithText("Cliente de pruebas").assertExists()
+        compose.onNodeWithText("Exacto").performClick()
+        compose.onNodeWithText("Cobrar").performClick()
+        compose.waitForIdle()
+        val venta = e.ventas.ventas.values.single()
+        assertEquals("F-000001", venta.ticket)
+        assertEquals("X1234567T", venta.datosFactura.destinatario?.identificacion?.nif)
+    }
+
+    @Test
+    fun `en PRUEBAS la factura elegida vale también para cobrar a cuenta`() {
+        runBlocking { fichas.insertar(CuentaCliente("c-paco", "Paco"), Ejemplos.T0, "emp-encargado") }
+        enPruebasConPermiso()
+        vm.elegirFactura(
+            DatosFactura(
+                TipoDocumentoFactura.COMPLETA_ART_6,
+                DestinatarioFiscal("Cliente de pruebas", "Calle 1", IdentificacionDestinatario(nif = "X1234567T")),
+            ),
+        )
+        compose.onNodeWithText("A cuenta").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Paco").performClick()
+        compose.onNodeWithText("Cobrar a cuenta").performClick()
+        compose.waitForIdle()
+        assertEquals("F-000001", e.ventas.ventas.values.single().ticket)
+    }
+
+    @Test
+    fun `con otro documento se pide el tipo y el país`() {
+        enPruebasConPermiso()
+        compose.onNodeWithText("Cambiar factura").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Simplificada con datos del cliente").performClick()
+        compose.onNodeWithText("Nombre o razón social").performTextInput("Cliente")
+        compose.onNodeWithText("Domicilio").performTextInput("Rue 1")
+        compose.onNodeWithText("Otro documento").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Pasaporte").performClick()
+        compose.onNodeWithText("Número del documento").performTextInput("AB123")
+        compose.onNodeWithText("Usar esta factura").assertIsNotEnabled()
+        compose.onNodeWithText("País (dos letras)").performTextInput("fr")
+        compose.onNodeWithText("Usar esta factura").performClick()
+        compose.waitForIdle()
+        val identificacion = vm.estado.value.factura?.destinatario?.identificacion
+        assertEquals("FR", identificacion?.codigoPais)
+        assertEquals(TipoIdOtroAeat.PASAPORTE, identificacion?.tipoIdOtro)
+        assertEquals("AB123", identificacion?.idFiscalAlternativo)
+        assertNull(identificacion?.nif)
     }
 
     @Test

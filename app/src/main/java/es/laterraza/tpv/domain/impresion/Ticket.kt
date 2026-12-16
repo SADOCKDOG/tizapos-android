@@ -4,8 +4,10 @@ import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.emisor.Emisor
 import es.laterraza.tpv.domain.emisor.cabeceraTicket
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.venta.DatosFactura
 import es.laterraza.tpv.domain.venta.DesgloseIva
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.domain.venta.desgloseIva
 import java.time.Instant
@@ -20,6 +22,7 @@ const val AVISO_LIMITE_PANTALLA = "Más de 3.000 €: conviene hacer factura com
 const val AVISO_LIMITE_PAPEL = "Más de 3.000 €: conviene factura completa."
 
 private const val NO_ES_FACTURA = "*** NO ES FACTURA ***"
+const val LEYENDA_QR_FISCAL = "Factura verificable en la sede electrónica de la AEAT · VERI*FACTU"
 private const val PAGADO_CON_TARJETA = "Pagado con tarjeta"
 private val FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 private val GRANDE = Estilo(negrita = true, dobleAlto = true, dobleAncho = true, centrado = true)
@@ -41,15 +44,42 @@ fun maquetaTicket(
     columnas: Int,
     copia: Boolean = false,
     numeroOperacion: String? = null,
+    datosFactura: DatosFactura? = null,
+    qrPayload: String? = null,
 ): Documento {
     val b = mutableListOf<Bloque>()
+    val fiscal = datosFactura != null && !qrPayload.isNullOrBlank()
+    if (fiscal) {
+        require(venta.total > Cents.ZERO) { "La impresión fiscal no admite una factura de total cero." }
+        require(venta.lineas.none { it.esInvitacion || it.importe == Cents.ZERO }) {
+            "La impresión fiscal no admite invitaciones ni líneas de importe cero."
+        }
+    }
     if (copia) {
         b += Bloque.Texto("COPIA", GRANDE)
         b += Bloque.Salto
     }
     cabecera(b, emisor, columnas)
-    b += Bloque.Texto(fila("Factura simplificada", venta.ticket, columnas))
+    val titulo = if (fiscal && datosFactura!!.tipoDocumento == TipoDocumentoFactura.COMPLETA_ART_6) {
+        "Factura completa"
+    } else {
+        "Factura simplificada"
+    }
+    b += Bloque.Texto(fila(titulo, venta.ticket, columnas))
     b += Bloque.Texto(fecha(venta.ts, zona))
+    if (fiscal) {
+        val destinatario = datosFactura!!.destinatario
+        if (destinatario != null) {
+            partir("Destinatario: ${destinatario.nombreRazon}", columnas).forEach { b += Bloque.Texto(it) }
+            partir(destinatario.domicilio, columnas).forEach { b += Bloque.Texto(it) }
+            destinatario.identificacion?.let { identificacion ->
+                val id = identificacion.nif ?: identificacion.idFiscalAlternativo
+                id?.let { valor ->
+                    partir("ID fiscal: $valor", columnas).forEach { b += Bloque.Texto(it) }
+                }
+            }
+        }
+    }
     b += Bloque.Raya
     venta.lineas.forEach { b += filaProducto(it.cantidad, it.nombre, it.nombreFormato, it.esInvitacion, it.importe, columnas) }
     pie(b, venta.total, venta.desglose, columnas)
@@ -75,9 +105,15 @@ fun maquetaTicket(
         venta.pago.entregado?.let { b += Bloque.Texto(fila("Entregado", it.format(), columnas)) }
         venta.pago.cambio?.let { b += Bloque.Texto(fila("Cambio", it.format(), columnas)) }
     }
-    if (venta.superaLimiteSimplificada) {
+    if (!fiscal && venta.superaLimiteSimplificada) {
         b += Bloque.Salto
         b += Bloque.Texto(AVISO_LIMITE_PAPEL)
+    }
+    if (fiscal) {
+        b += Bloque.Salto
+        b += Bloque.Texto("QR tributario:", CENTRADO)
+        b += Bloque.CodigoQr(qrPayload!!)
+        partir(LEYENDA_QR_FISCAL, columnas).forEach { b += Bloque.Texto(it, CENTRADO) }
     }
     b += Bloque.Salto
     b += Bloque.Texto("Gracias por su visita", CENTRADO)
@@ -113,6 +149,7 @@ fun Documento.lineas(columnas: Int): List<String> = bloques.mapNotNull { bl ->
             val ocupa = bl.texto.length * if (bl.estilo.dobleAncho) 2 else 1
             if (bl.estilo.centrado) " ".repeat(((columnas - ocupa) / 2).coerceAtLeast(0)) + bl.texto else bl.texto
         }
+        is Bloque.CodigoQr -> null
         Bloque.Raya -> "-".repeat(columnas)
         Bloque.Salto -> ""
         Bloque.Corte, Bloque.Cajon -> null

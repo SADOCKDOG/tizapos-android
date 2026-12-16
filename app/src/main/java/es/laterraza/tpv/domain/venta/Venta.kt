@@ -36,6 +36,8 @@ data class LineaVenta(
     val familiaId: String? = null,
     val nombreFamilia: String? = null,
     val nombreFormatoId: String? = null,
+    /** Clasificación AEAT explícita; null solo permite inferir S1 con tipo positivo. */
+    val clasificacionFiscal: ClasificacionFiscalAeat? = null,
 ) {
     val importe: Cents get() = precioUnitario * cantidad
 }
@@ -65,6 +67,10 @@ data class Venta(
     val clienteNombre: String? = null,
     /** Id de la ficha del cliente en una venta «a cuenta» (esquema 12); null en el resto y en las anteriores. */
     val clienteId: String? = null,
+    /** Datos documentales elegidos para esta factura; no se deducen de la ficha de fiado. */
+    val datosFactura: DatosFactura = DatosFactura(TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA),
+    /** URL QR fiscal inmutable recuperada del registro fiscal; null en tickets de ensayo/legacy. */
+    val qrPayload: String? = null,
 ) {
     val ticket: String get() = numeroDeTicket(serieId, numero)
     val total: Cents get() = lineas.fold(Cents.ZERO) { acc, l -> acc + l.importe }
@@ -75,9 +81,9 @@ data class Venta(
 
     companion object {
         /**
-         * Límite de la factura simplificada en hostelería: RD 1619/2012, art.
-         * 4.2 (pendiente de verificar en el BOE). Por encima se avisa de que
-         * conviene una factura completa, pero no se impide cobrar.
+         * Límite inclusivo de factura simplificada para operaciones elegibles de hostelería:
+         * RD 1619/2012, art. 4.2.e. La emisión debe rechazar una simplificada por encima
+         * de este importe y requerir factura completa.
          */
         val LIMITE_SIMPLIFICADA: Cents = Cents.of(3000)
 
@@ -96,6 +102,62 @@ data class Venta(
             actor: Actor,
             pago: Pago,
             nuevoId: () -> String,
+        ): Venta = deCuentaInterna(
+            cuenta = cuenta,
+            id = id,
+            serieId = serieId,
+            numero = numero,
+            ts = ts,
+            actor = actor,
+            pago = pago,
+            datosFactura = DatosFactura(TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA),
+            nuevoId = nuevoId,
+            operacionFacturable = OperacionFacturable.HOSTELERIA_RESTAURACION,
+            validarDatosFiscales = false,
+        )
+
+        /** Crea una venta asignando explícitamente su naturaleza documental fiscal. */
+        fun deCuenta(
+            cuenta: Cuenta,
+            id: String,
+            serieId: String,
+            numero: Long,
+            ts: Long,
+            actor: Actor,
+            pago: Pago,
+            datosFactura: DatosFactura,
+            nuevoId: () -> String,
+            operacionFacturable: OperacionFacturable = OperacionFacturable.HOSTELERIA_RESTAURACION,
+        ): Venta = deCuentaInterna(
+            cuenta = cuenta,
+            id = id,
+            serieId = serieId,
+            numero = numero,
+            ts = ts,
+            actor = actor,
+            pago = pago,
+            datosFactura = datosFactura,
+            nuevoId = nuevoId,
+            operacionFacturable = operacionFacturable,
+            validarDatosFiscales = true,
+        )
+
+        /**
+         * Compatibilidad con ventas `rehearsal` anteriores a la selección fiscal. El cobro
+         * VERI*FACTU debe usar el overload que recibe [DatosFactura].
+         */
+        private fun deCuentaInterna(
+            cuenta: Cuenta,
+            id: String,
+            serieId: String,
+            numero: Long,
+            ts: Long,
+            actor: Actor,
+            pago: Pago,
+            datosFactura: DatosFactura,
+            nuevoId: () -> String,
+            operacionFacturable: OperacionFacturable,
+            validarDatosFiscales: Boolean,
         ): Venta {
             val lineas = cuenta.lineasVivas.map { l ->
                 LineaVenta(
@@ -106,7 +168,20 @@ data class Venta(
                     familiaId = l.familiaId, nombreFamilia = l.nombreFamilia, nombreFormatoId = l.nombreFormatoId,
                 )
             }
-            val venta = Venta(id, serieId, numero, cuenta.id, ts, actor.empleadoId, actor.dispositivoId, lineas, pago)
+            if (validarDatosFiscales) {
+                val total = lineas.fold(Cents.ZERO) { acc, linea -> acc + linea.importe }
+                val erroresFiscales = validarDatosFactura(datosFactura, total, operacionFacturable)
+                require(erroresFiscales.isEmpty()) {
+                    "Los datos fiscales no permiten emitir esta factura: $erroresFiscales"
+                }
+                require(serieId == serieDe(datosFactura.tipoDocumento)) {
+                    "La serie $serieId no corresponde al documento ${datosFactura.tipoDocumento}."
+                }
+            }
+            val venta = Venta(
+                id, serieId, numero, cuenta.id, ts, actor.empleadoId, actor.dispositivoId, lineas, pago,
+                datosFactura = datosFactura,
+            )
             require(pago.importe == venta.total) {
                 "El pago (${pago.importe.format()}) no cuadra con el total (${venta.total.format()})"
             }

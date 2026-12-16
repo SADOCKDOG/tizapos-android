@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.SaleRepository
+import es.laterraza.tpv.application.fiscal.ModoFiscal
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.impresion.COLUMNAS_PANTALLA
 import es.laterraza.tpv.domain.impresion.EstadoImpresion
@@ -49,6 +50,21 @@ class TicketViewModelTest {
         vm.abrir(venta.id)
         assertTrue(vm.estado.value.cargada)
         assertEquals(venta, vm.estado.value.venta)
+    }
+
+    @Test
+    fun `el QR guardado solo se enseña en PRUEBAS`() = runTest {
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        val venta = e.cobrar(c.id, c.version, Cents.of(5)).venta
+        e.ventas.ventas[venta.id] = venta.copy(qrPayload = "https://qr.test/")
+        fun qrEn(modo: ModoFiscal) = TicketViewModel(
+            e.ventas, e.emisores, e.trabajos, e.reimprimir, e.numerosOperacion, e.intentos, { modo },
+        ).also { it.abrir(venta.id) }.estado.value.qrPayload
+
+        assertNull(qrEn(ModoFiscal.ENSAYO))
+        assertEquals("https://qr.test/", qrEn(ModoFiscal.PRUEBAS))
     }
 
     @Test

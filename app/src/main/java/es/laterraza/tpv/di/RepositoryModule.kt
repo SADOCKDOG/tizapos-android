@@ -15,7 +15,6 @@ import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.GestionSalaRepository
 import es.laterraza.tpv.application.OrderRepository
-import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.Transaccion
 import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
@@ -39,19 +38,20 @@ import es.laterraza.tpv.data.repo.RoomPrinterRepository
 import es.laterraza.tpv.data.repo.RoomIntentosCobroRepository
 import es.laterraza.tpv.data.repo.RoomNumerosOperacionRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
-import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.repo.RoomRecuentosRepository
 import es.laterraza.tpv.data.repo.RoomStockRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
 import es.laterraza.tpv.data.repo.RoomTurnosRepository
 
-/** Une cada puerto de `application/` con su adaptador de Room. La carta de la sala va aparte: `CatalogoModule`. */
+/**
+ * Une cada puerto de `application/` con su adaptador de Room. La carta de la sala va aparte
+ * (`CatalogoModule`) y las ventas también: cada variante tiene las suyas en `FiscalEnvironmentModule`.
+ */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
     @Binds abstract fun transaccion(impl: RoomTransaccion): Transaccion
     @Binds abstract fun cuentas(impl: RoomOrderRepository): OrderRepository
-    @Binds abstract fun ventas(impl: RoomSaleRepository): SaleRepository
     @Binds abstract fun emisores(impl: RoomEmisorRepository): EmisorRepository
     @Binds abstract fun cadenaFiscal(impl: RoomCadenaFiscal): CadenaFiscalRepository
     @Binds abstract fun auditoria(impl: RoomAuditLog): AuditLog

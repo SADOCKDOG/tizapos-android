@@ -11,6 +11,7 @@ import dagger.hilt.android.HiltAndroidApp
 import es.laterraza.tpv.application.Rol
 import es.laterraza.tpv.application.apagado.VigiaApagado
 import es.laterraza.tpv.application.arrancaElCore
+import es.laterraza.tpv.application.fiscal.TareaFiscal
 import es.laterraza.tpv.application.impresion.ColaImpresion
 import es.laterraza.tpv.application.guardarRolSiFalta
 import es.laterraza.tpv.application.lan.EstadoServidor
@@ -74,6 +75,10 @@ class LaTerrazaApp : Application() {
     /** Con `Provider`, como la cola: escribe en el Registro, así que no se construye antes de que los datos estén listos. */
     @Inject
     lateinit var vigia: Provider<VigiaApagado>
+
+    /** Con `Provider`, como la cola. En la release no hace nada. */
+    @Inject
+    lateinit var tareaFiscal: Provider<TareaFiscal>
 
     /** Vive lo que vive el proceso: la Application no se destruye antes. */
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -162,6 +167,15 @@ class LaTerrazaApp : Application() {
                 } catch (e: Throwable) {
                     if (e is CancellationException) throw e
                     Log.e("CobrosTarjeta", "No se han podido recuperar los cobros con tarjeta pendientes", e)
+                }
+            }
+            launch {
+                // Los envíos a la AEAT de pruebas. Un fallo suyo no afecta a la caja.
+                try {
+                    tareaFiscal.get().atender { e -> Log.w("Fiscal", "Fallo al atender los envíos fiscales; se reintenta", e) }
+                } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
+                    Log.e("Fiscal", "Los envíos fiscales se han parado hasta reiniciar la app", e)
                 }
             }
             launch {

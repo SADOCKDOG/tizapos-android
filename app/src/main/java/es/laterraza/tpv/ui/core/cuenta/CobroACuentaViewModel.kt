@@ -7,6 +7,7 @@ import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.domain.caja.ErrorCaja
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoSaldo
+import es.laterraza.tpv.domain.venta.DatosFactura
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import es.laterraza.tpv.ui.core.esDelPin
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +64,13 @@ class CobroACuentaViewModel(
     private val _clienteElegido =MutableStateFlow<String?>(null)
     val clienteElegido: StateFlow<String?> = _clienteElegido.asStateFlow()
 
+    /** La factura elegida en la pantalla de cobro, o null: este diálogo no la cambia. */
+    private var datosFactura: DatosFactura? = null
+
+    fun prepararDatosFactura(datos: DatosFactura?) {
+        datosFactura = datos
+    }
+
     private val _cobrando = MutableStateFlow(false)
     val cobrando: StateFlow<Boolean> = _cobrando.asStateFlow()
 
@@ -84,6 +92,7 @@ class CobroACuentaViewModel(
     fun preparar() {
         _clienteElegido.value = null
         _error.value = null
+        datosFactura = null
         descartarPin()
     }
 
@@ -117,7 +126,7 @@ class CobroACuentaViewModel(
         _cobrando.value = true
         lanzar {
             try {
-                val cobro = cobrarAcuenta(cuentaId, version, clienteId, pin)
+                val cobro = cobrarAcuenta(cuentaId, version, clienteId, pin, datosFactura)
                 descartarPin()
                 _error.value = null
                 alCobrado(cobro.venta.id)

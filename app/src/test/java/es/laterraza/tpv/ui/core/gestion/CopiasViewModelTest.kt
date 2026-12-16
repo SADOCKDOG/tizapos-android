@@ -21,19 +21,19 @@ class CopiasViewModelTest {
 
     @Test
     fun `ticket y justificante valen hasta 999999 y Z hasta 9999`() {
-        val tope = numerosEscritos(copia, "999999", "9999", "999999")
+        val tope = numerosEscritos(copia, "999999", "9999", "999999", "0")
         assertEquals(Numeracion(999_999, 9_999, 999_999), tope.escrita)
         assertTrue(tope.malos.isEmpty())
     }
 
     @Test
     fun `por encima del tope el campo es malo y no hay números`() {
-        val t = numerosEscritos(copia, "1000000", "10", "3")
+        val t = numerosEscritos(copia, "1000000", "10", "3", "0")
         assertNull(t.escrita)
         assertEquals(setOf(CampoNumeracion.TICKET), t.malos)
-        val j = numerosEscritos(copia, "100", "10", "1000000")
+        val j = numerosEscritos(copia, "100", "10", "1000000", "0")
         assertEquals(setOf(CampoNumeracion.JUSTIFICANTE), j.malos)
-        val z = numerosEscritos(copia, "100", "10000", "3")
+        val z = numerosEscritos(copia, "100", "10000", "3", "0")
         assertNull(z.escrita)
         assertEquals(setOf(CampoNumeracion.Z), z.malos)
     }
@@ -54,7 +54,7 @@ class CopiasViewModelTest {
         assertEquals(listOf(e.restauracion.copiaLeida), e.restauracion.descartadas)
         assertNull(vm.estado.value.importacion)
         // Y no queda nada que importar.
-        vm.importar("100", "10", "3")
+        vm.importar("100", "10", "3", "0")
         assertTrue(e.restauracion.preparadas.isEmpty())
     }
 }

@@ -100,14 +100,15 @@ fun comprobarCabecera(cabecera: CabeceraCopia?, esquemaApp: Int): ProblemaCabece
 }
 
 /** Últimos números usados de ticket, Z y justificante; 0 significa que no hay ninguno. */
-data class Numeracion(val ultimoTicket: Long, val ultimoZ: Int, val ultimoJustificante: Long)
+data class Numeracion(val ultimoTicket: Long, val ultimoZ: Int, val ultimoJustificante: Long, val ultimoF: Long = 0)
 
-/** Los tres números que lleva la [Numeracion]. */
-enum class CampoNumeracion { TICKET, Z, JUSTIFICANTE }
+/** Los números que lleva la [Numeracion]. */
+enum class CampoNumeracion { TICKET, FACTURA_COMPLETA, Z, JUSTIFICANTE }
 
 /** Campos en los que el número [escrita] es menor que el de la [copia]. */
 fun camposMenores(copia: Numeracion, escrita: Numeracion): Set<CampoNumeracion> = buildSet {
     if (escrita.ultimoTicket < copia.ultimoTicket) add(CampoNumeracion.TICKET)
+    if (escrita.ultimoF < copia.ultimoF) add(CampoNumeracion.FACTURA_COMPLETA)
     if (escrita.ultimoZ < copia.ultimoZ) add(CampoNumeracion.Z)
     if (escrita.ultimoJustificante < copia.ultimoJustificante) add(CampoNumeracion.JUSTIFICANTE)
 }
@@ -121,6 +122,12 @@ fun numerosPerdidos(copia: Numeracion, escrita: Numeracion): List<String> = buil
         add(
             Venta.numeroDeTicket("T", copia.ultimoTicket + 1) + " a " +
                 Venta.numeroDeTicket("T", escrita.ultimoTicket),
+        )
+    }
+    if (escrita.ultimoF > copia.ultimoF) {
+        add(
+            Venta.numeroDeTicket("F", copia.ultimoF + 1) + " a " +
+                Venta.numeroDeTicket("F", escrita.ultimoF),
         )
     }
     if (escrita.ultimoZ > copia.ultimoZ) {

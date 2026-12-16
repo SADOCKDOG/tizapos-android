@@ -412,3 +412,45 @@ val MIGRACION_16_17 = object : Migration(16, 17) {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_card_payment_attempts_client_ref` ON `card_payment_attempts` (`client_ref`)")
     }
 }
+
+/** Snapshot fiscal completo, outbox aislada y submissions durables; no promociona filas rehearsal. */
+val MIGRACION_17_18 = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `fiscal_records` ADD COLUMN `xml_payload` TEXT NOT NULL DEFAULT ''")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `fiscal_outbox` (`record_id` TEXT NOT NULL, `state` TEXT NOT NULL, " +
+                "`created_ts` INTEGER NOT NULL, `next_attempt_ts` INTEGER NOT NULL, `attempts` INTEGER NOT NULL, " +
+                "`lease_token` TEXT, `lease_until_ts` INTEGER, `last_error` TEXT, PRIMARY KEY(`record_id`), " +
+                "FOREIGN KEY(`record_id`) REFERENCES `fiscal_records`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION)",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_fiscal_outbox_record_id` ON `fiscal_outbox` (`record_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_fiscal_outbox_state_next_attempt_ts` ON `fiscal_outbox` (`state`, `next_attempt_ts`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `aeat_submissions` (`id` TEXT NOT NULL, `request_xml` TEXT, `created_ts` INTEGER NOT NULL, " +
+                "`received_ts` INTEGER, `id_peticion` TEXT, `csv` TEXT, `resultado_global` TEXT, `tiempo_espera_envio` INTEGER, " +
+                "`estado_transporte` TEXT NOT NULL, `summary_json` TEXT, `lease_token` TEXT, `lease_until_ts` INTEGER, PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `aeat_submission_records` (`submission_id` TEXT NOT NULL, `record_id` TEXT NOT NULL, " +
+                "`estado` TEXT, `codigos_error` TEXT, `mensajes_minimizados` TEXT, PRIMARY KEY(`submission_id`, `record_id`), " +
+                "FOREIGN KEY(`submission_id`) REFERENCES `aeat_submissions`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION, " +
+                "FOREIGN KEY(`record_id`) REFERENCES `fiscal_records`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_aeat_submission_records_record_id` ON `aeat_submission_records` (`record_id`)")
+        db.execSQL(
+            "INSERT OR IGNORE INTO `invoice_series` (`id`, `description`, `next_number`, `is_rectifying`) " +
+                "VALUES ('F', 'Facturas completas', 1, 0)",
+        )
+        db.execSQL(
+            "INSERT OR IGNORE INTO `invoice_series` (`id`, `description`, `next_number`, `is_rectifying`) " +
+                "VALUES ('T', 'Tickets', 1, 0)",
+        )
+    }
+}
+
+/** Conserva los datos documentales asociados a un cobro con tarjeta ante cierres o reinicios del proceso. */
+val MIGRACION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `card_payment_attempts` ADD COLUMN `invoice_data_json` TEXT")
+    }
+}

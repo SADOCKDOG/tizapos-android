@@ -284,6 +284,13 @@ interface FiscalRecordDao {
     @Query("SELECT * FROM fiscal_records ORDER BY rowid DESC LIMIT 1")
     suspend fun lastInChain(): FiscalRecordEntity?
 
+    /** La cadena VERI*FACTU de pruebas no se inicia sobre el histórico `rehearsal`. */
+    @Query("SELECT * FROM fiscal_records WHERE aeat_status != :estadoEnsayo ORDER BY rowid DESC LIMIT 1")
+    suspend fun lastInFiscalChain(estadoEnsayo: String): FiscalRecordEntity?
+
+    @Query("SELECT * FROM fiscal_records WHERE aeat_status != :estadoEnsayo ORDER BY rowid ASC")
+    suspend fun allInFiscalChain(estadoEnsayo: String): List<FiscalRecordEntity>
+
     /** El primer registro de la cadena. */
     @Query("SELECT * FROM fiscal_records ORDER BY rowid ASC LIMIT 1")
     suspend fun firstInChain(): FiscalRecordEntity?
@@ -315,4 +322,159 @@ interface FiscalRecordDao {
 
     @Query("UPDATE fiscal_records SET sent_at = :sentAt, aeat_status = :status WHERE id = :id")
     suspend fun markSent(id: String, sentAt: Long, status: String)
+}
+
+/** Una fila de [FiscalOutboxDao.observarAvisos]. */
+data class AvisoFiscalFila(val payload: String, val estado: String, val codigos: String?)
+
+@Dao
+interface FiscalOutboxDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(entry: FiscalOutboxEntity)
+
+    @Query("SELECT COUNT(*) FROM fiscal_outbox")
+    suspend fun count(): Int
+
+    @Query("SELECT COUNT(*) FROM fiscal_outbox WHERE state = :state")
+    suspend fun countByState(state: String): Int
+
+    /** Lo que falta por enviar; lo que pide atención ya tuvo respuesta y va en [observarAvisos]. */
+    @Query("SELECT COUNT(*) FROM fiscal_outbox WHERE state IN ('pending','reserved')")
+    fun observePendingCount(): Flow<Int>
+
+    @Query("SELECT MIN(next_attempt_ts) FROM fiscal_outbox WHERE state IN ('pending','reserved')")
+    fun observeNextAttempt(): Flow<Long?>
+
+    @Query("SELECT MIN(next_attempt_ts) FROM fiscal_outbox WHERE state IN ('pending','reserved')")
+    suspend fun nextAttemptTs(): Long?
+
+    @Query(
+        "SELECT COALESCE(MAX(o.attempts), 0) FROM fiscal_outbox o JOIN aeat_submission_records r ON r.record_id = o.record_id " +
+            "WHERE r.submission_id = :submissionId",
+    )
+    suspend fun intentosDe(submissionId: String): Int
+
+    /** El fallo del último intento de lo que sigue pendiente, o null. */
+    @Query(
+        "SELECT last_error FROM fiscal_outbox WHERE state IN ('pending','reserved') AND last_error IS NOT NULL " +
+            "ORDER BY next_attempt_ts DESC LIMIT 1",
+    )
+    suspend fun ultimoError(): String?
+
+    @Query(
+        "SELECT f.payload_json AS payload, f.aeat_status AS estado, r.codigos_error AS codigos FROM fiscal_outbox o " +
+            "JOIN fiscal_records f ON f.id = o.record_id JOIN aeat_submission_records r ON r.record_id = o.record_id " +
+            "WHERE o.state = 'attention' AND r.estado IS NOT NULL ORDER BY f.rowid DESC LIMIT 20",
+    )
+    fun observarAvisos(): Flow<List<AvisoFiscalFila>>
+
+    /** El error del lote en el que está detenida la cola, o null. */
+    @Query(
+        "SELECT o.last_error FROM fiscal_outbox o JOIN aeat_submission_records r ON r.record_id = o.record_id " +
+            "JOIN aeat_submissions s ON s.id = r.submission_id WHERE s.estado_transporte = 'ERROR_FINAL' LIMIT 1",
+    )
+    suspend fun motivoDeLaParada(): String?
+
+    @Query("UPDATE fiscal_outbox SET state = 'pending', next_attempt_ts = :ahora, attempts = 0, last_error = NULL WHERE record_id IN (:ids)")
+    suspend fun reanudar(ids: List<String>, ahora: Long)
+
+    /** Cuándo toca (re)intentar el lote [submissionId]: la hora más tardía de sus registros. */
+    @Query(
+        "SELECT MAX(o.next_attempt_ts) FROM fiscal_outbox o JOIN aeat_submission_records r ON r.record_id = o.record_id " +
+            "WHERE r.submission_id = :submissionId",
+    )
+    suspend fun proximoIntentoDe(submissionId: String): Long?
+
+    @Query("SELECT COUNT(*) FROM fiscal_outbox WHERE lease_until_ts IS NOT NULL AND lease_until_ts > :ahora")
+    suspend fun hasReservados(ahora: Long): Boolean
+
+    @Query(
+        "SELECT o.record_id FROM fiscal_outbox o JOIN fiscal_records f ON f.id = o.record_id " +
+            "WHERE o.state IN ('pending', 'reserved') AND o.next_attempt_ts <= :ahora " +
+            "AND (o.lease_until_ts IS NULL OR o.lease_until_ts <= :ahora) " +
+            "AND NOT EXISTS (SELECT 1 FROM aeat_submission_records sr JOIN aeat_submissions s ON s.id = sr.submission_id " +
+            "WHERE sr.record_id = o.record_id AND s.estado_transporte = 'RESPUESTA_RECIBIDA') " +
+            "ORDER BY f.rowid LIMIT :limite",
+    )
+    suspend fun readyRecordIds(ahora: Long, limite: Int): List<String>
+
+    @Query("UPDATE fiscal_outbox SET state = :state, lease_token = :token, lease_until_ts = :hasta WHERE record_id IN (:ids) AND (lease_until_ts IS NULL OR lease_until_ts <= :ahora)")
+    suspend fun lease(ids: List<String>, state: String, token: String, hasta: Long, ahora: Long): Int
+
+    @Query("UPDATE fiscal_outbox SET state = :state, next_attempt_ts = :proximo, attempts = attempts + 1, last_error = :error, lease_token = NULL, lease_until_ts = NULL WHERE record_id IN (:ids)")
+    suspend fun reprogram(ids: List<String>, state: String, proximo: Long, error: String)
+
+    @Query("UPDATE fiscal_outbox SET state = :state, lease_token = NULL, lease_until_ts = NULL WHERE record_id IN (:ids)")
+    suspend fun finish(ids: List<String>, state: String)
+}
+
+@Dao
+interface AeatSubmissionDao {
+    @Query("SELECT * FROM aeat_submissions WHERE id = :id")
+    suspend fun findById(id: String): AeatSubmissionEntity?
+
+
+    @Query("SELECT * FROM aeat_submissions ORDER BY created_ts DESC LIMIT 1")
+    fun observeLatest(): Flow<AeatSubmissionEntity?>
+
+    /** El lote aún sin respuesta: en vuelo, a la espera de reintento o detenido. Mientras exista, no sale ninguno posterior. */
+    @Query(
+        "SELECT * FROM aeat_submissions WHERE estado_transporte IN " +
+            "('PENDIENTE','EN_CURSO','ERROR_REINTENTABLE','TIMEOUT_INDETERMINADO','ERROR_FINAL') ORDER BY created_ts LIMIT 1",
+    )
+    suspend fun abierto(): AeatSubmissionEntity?
+
+    @Query("SELECT * FROM aeat_submissions WHERE received_ts IS NOT NULL ORDER BY received_ts DESC LIMIT 1")
+    suspend fun ultimaRespuesta(): AeatSubmissionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(submission: AeatSubmissionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRecords(records: List<AeatSubmissionRecordEntity>)
+
+    @Query("SELECT * FROM aeat_submission_records WHERE submission_id = :submissionId ORDER BY rowid")
+    suspend fun records(submissionId: String): List<AeatSubmissionRecordEntity>
+
+    @Query("SELECT DISTINCT s.* FROM aeat_submissions s JOIN aeat_submission_records r ON r.submission_id = s.id WHERE r.record_id IN (:recordIds)")
+    suspend fun allForRecords(recordIds: List<String>): List<AeatSubmissionEntity>
+
+    @Query("UPDATE aeat_submissions SET lease_token = :token, lease_until_ts = :hasta WHERE id = :id AND (lease_until_ts IS NULL OR lease_until_ts <= :ahora)")
+    suspend fun lease(id: String, token: String, hasta: Long, ahora: Long): Int
+
+    @Query("UPDATE aeat_submissions SET request_xml = :xml WHERE id = :id AND request_xml IS NULL")
+    suspend fun setRequestXmlIfAbsent(id: String, xml: String): Int
+
+    @Query(
+        "UPDATE aeat_submissions SET received_ts = :receivedTs, id_peticion = :idPeticion, csv = :csv, " +
+            "resultado_global = :global, tiempo_espera_envio = :wait, estado_transporte = :transport, " +
+            "summary_json = :summary, lease_token = NULL, lease_until_ts = NULL WHERE id = :id",
+    )
+    suspend fun saveResponse(
+        id: String,
+        receivedTs: Long,
+        idPeticion: String?,
+        csv: String?,
+        global: String,
+        wait: Int?,
+        transport: String,
+        summary: String,
+    )
+
+    @Query("UPDATE aeat_submissions SET estado_transporte = :transport, lease_token = NULL, lease_until_ts = NULL WHERE id = :id")
+    suspend fun updateTransport(id: String, transport: String)
+
+    @Query("UPDATE aeat_submission_records SET estado = :state, codigos_error = :codes, mensajes_minimizados = :messages WHERE submission_id = :submissionId AND record_id = :recordId")
+    suspend fun updateRecord(submissionId: String, recordId: String, state: String, codes: String, messages: String): Int
+
+    @Query("SELECT id_peticion FROM aeat_submissions WHERE id_peticion IS NOT NULL ORDER BY received_ts DESC LIMIT 1")
+    suspend fun latestRequestId(): String?
+
+    @Query("SELECT csv FROM aeat_submissions WHERE csv IS NOT NULL ORDER BY received_ts DESC LIMIT 1")
+    suspend fun latestCsv(): String?
+
+    @Query(
+        "SELECT MIN(o.next_attempt_ts) FROM fiscal_outbox o WHERE o.state IN ('pending','reserved')",
+    )
+    suspend fun nextAttemptTs(): Long?
 }

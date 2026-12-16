@@ -278,3 +278,28 @@ No se crean vacíos para «dejar la estructura lista». Una carpeta vacía sugie
 que hay algo dentro que revisar y no lo hay.
 
 Ver [Arquitectura](arquitectura.md) y [Runbook](runbook.md).
+
+## Estado de desarrollo VERI*FACTU
+
+La integración directa AEAT en Kotlin está en desarrollo en la rama
+`codex/fase8-verifactu-implementation`. La [SPEC aprobada](superpowers/specs/2026-12-11-fase8-fiscal-2-verifactu-directo-design.md)
+y el [Plan con el avance por tarea](superpowers/plans/2026-12-11-fase8-fiscal-2-verifactu-directo.md) describen el alcance.
+T1–T9 tienen implementación local; de la aceptación final (T10) falta el entorno de pruebas de la AEAT.
+
+Las pruebas de `app/src/androidTest` son solo para el emulador: se compilan con `:app:assembleDebugAndroidTest`, se instalan con
+`adb -s <emulador> install -r` y se lanzan con `am instrument`. **No usar `connectedAndroidTest`:** corre en todos los
+dispositivos conectados y al acabar desinstala la app de pruebas con sus datos. No está lista para uso fiscal real.
+
+Las pruebas automatizadas hasta T6 usan datos sintéticos, XSD locales y, para el transporte, no hay una llamada
+real: la app de pruebas usa una AEAT de mentira mientras no se abra una sesión. El 2026-12-15 se reejecutaron las suites completas sobre la rama: 2.999 pruebas debug y 2.955 release,
+ambas sin fallos, errores ni omitidas. El fix round previo había ejecutado además 123 pruebas focales, sin
+fallos. Los XML de JUnit generados y el detalle se documentan en el [informe T6](superpowers/reviews/2026-12-15-fase8-verifactu-t6.md). Estos resultados no prueban impresora física,
+comunicación con AEAT ni cumplimiento fiscal integral.
+
+**Dispositivos y privacidad:** Samsung es el Core operativo y Medium Phone el emulador para datos sintéticos;
+no se necesita tercer dispositivo. No usar `adb`, datos reales del bar, secretos ni endpoints de producción para
+las tareas pendientes. La prueba externa AEAT, si se autoriza más adelante, requiere certificado de pruebas,
+datos sintéticos y autorización expresa en ese momento. La producción permanece deshabilitada.
+
+Consultar también el [estado de las fases](planificacion.md#estado-de-la-fase-8) y la
+[revisión de trabajo de subagentes](superpowers/reviews/2026-12-15-fase8-verifactu-subagentes.md).

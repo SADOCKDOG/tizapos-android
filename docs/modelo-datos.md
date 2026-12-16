@@ -839,6 +839,33 @@ card_payment_attempts   Intentos de cobro con tarjeta integrada (sin claves for�
   un cobro que pidió el PIN del encargado queda además `COBRO_AUTORIZADO`.
 - **Permiso nuevo** `RESOLVER_COBRO_TARJETA`: encargado sí, camarero con el PIN del encargado.
 
+## VERI*FACTU: registro completo y cola de envío (versiones 18 y 19 de la base)
+
+Fase 8, entrega 2, **en desarrollo y sin instalar**
+([especificación](superpowers/specs/2026-12-11-fase8-fiscal-2-verifactu-directo-design.md)). `MIGRACION_17_18` y
+`MIGRACION_18_19` **no borran nada** y se prueban en `MigracionTest`. Al instalar, la release las hará sobre la base
+real aunque siga en modo ensayo.
+
+```
+fiscal_records          + xml_payload (RegistroFactura exacto; vacío en los de ensayo)
+invoice_series          + serie F, facturas completas (T sigue siendo la de los tickets)
+card_payment_attempts   + invoice_data_json (versión 19): datos de la factura mientras se cobra con tarjeta
+fiscal_outbox           Un registro por enviar
+  record_id (PK, a fiscal_records) · state (pending | reserved | sent | attention | failed)
+  created_ts · next_attempt_ts · attempts · lease_token · lease_until_ts · last_error
+aeat_submissions        Una petición (lote) a la AEAT
+  id (PK) · request_xml (fijo desde que se guarda) · created_ts · received_ts · id_peticion · csv
+  resultado_global · tiempo_espera_envio · estado_transporte · summary_json · lease_token · lease_until_ts
+aeat_submission_records   Resultado de cada registro del lote
+  submission_id + record_id (PK) · estado · codigos_error · mensajes_minimizados
+```
+
+- **Los registros `rehearsal` no entran en la cola** ni forman parte de la cadena que se envía.
+- **Un solo lote a la vez y en orden.** Mientras uno no tenga respuesta, no sale ningún registro posterior. Uno en
+  `ERROR_FINAL` (la AEAT no admite la petición) deja la cola detenida hasta reanudarla a mano.
+- **El estado en la cola sale de cada línea,** no del resultado global: `Incorrecto` y `AceptadoConErrores` quedan en
+  `attention`, con el detalle en `aeat_submission_records`.
+
 ## Decisiones estructurales
 
 ### 1. `sale_lines` en vez de un JSON

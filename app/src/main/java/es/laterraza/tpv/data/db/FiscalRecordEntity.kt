@@ -58,6 +58,10 @@ data class FiscalRecordEntity(
     @ColumnInfo(name = "payload_json")
     val payloadJson: String,
 
+    /** Fragmento RegistroFactura exacto e inmutable para reintentos; vacío solo en histórico. */
+    @ColumnInfo(name = "xml_payload", defaultValue = "''")
+    val xmlPayload: String = "",
+
     /** Contenido del QR de verificación que debe imprimirse en el ticket. */
     @ColumnInfo(name = "qr_payload")
     val qrPayload: String,

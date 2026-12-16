@@ -4,7 +4,9 @@ import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.LineaVenta
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import es.laterraza.tpv.domain.venta.Venta
+import es.laterraza.tpv.domain.venta.serieDe
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 
@@ -66,6 +68,12 @@ data class ResumenCaja(
      * si no queda ninguno y en los Z guardados antes, que se reimprimen sin la línea.
      */
     val sinNumeroOperacion: Int = 0,
+    /**
+     * Primera y última factura completa (serie F) del turno: llevan su propia numeración, aparte de [primerTicket] y
+     * [ultimoTicket]. Null si no hubo y en los Z guardados antes, que se reimprimen sin las líneas.
+     */
+    val primeraCompleta: String? = null,
+    val ultimaCompleta: String? = null,
 ) {
     /** La parte en efectivo de [cobrosFiado], que suma al esperado del cajón. */
     val efectivoFiado: Cents get() = arqueo.efectivoFiado
@@ -125,6 +133,7 @@ fun resumir(
     sinNumeroOperacion: Int = 0,
 ): ResumenCaja {
     val ordenadas = ventas.sortedWith(compareBy({ it.ts }, { it.numero }))
+    val (completas, tickets) = ordenadas.partition { it.serieId == serieDe(TipoDocumentoFactura.COMPLETA_ART_6) }
 
     // El IVA se suma ticket a ticket, igual que lo imprime cada ticket, para que el Z cuadre con ellos.
     val iva = ordenadas.flatMap { it.desglose }
@@ -163,8 +172,8 @@ fun resumir(
     return ResumenCaja(
         jornada = turno.jornada, abiertoTs = turno.abiertoTs, abiertoPor = turno.abiertoPor, hastaTs = hastaTs,
         numeroTickets = ordenadas.size,
-        primerTicket = ordenadas.firstOrNull()?.ticket,
-        ultimoTicket = ordenadas.lastOrNull()?.ticket,
+        primerTicket = tickets.firstOrNull()?.ticket,
+        ultimoTicket = tickets.lastOrNull()?.ticket,
         total = suma(ordenadas.map { it.total }),
         iva = iva, porPago = porPago, porFamilia = porFamilia, porZona = porZona,
         invitaciones = invitaciones, anulaciones = anulaciones,
@@ -173,5 +182,7 @@ fun resumir(
         porCamarero = porCamarero,
         cobrosFiado = cobrosFiado,
         sinNumeroOperacion = sinNumeroOperacion,
+        primeraCompleta = completas.firstOrNull()?.ticket,
+        ultimaCompleta = completas.lastOrNull()?.ticket,
     )
 }

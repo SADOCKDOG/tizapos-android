@@ -3,6 +3,9 @@ package es.laterraza.tpv.application.impresion
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.fiscal.ModoFiscal
+import es.laterraza.tpv.application.fiscal.ModoFiscalActual
+import es.laterraza.tpv.application.fiscal.emiteFacturas
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.EmisorRepository
@@ -135,6 +138,7 @@ class ColaImpresion @Inject constructor(
     private val zona: ZoneId,
     private val tramos: TramosRepository? = null,
     private val jornada: JornadaDeNegocio? = null,
+    private val modoFiscal: ModoFiscalActual = ModoFiscalActual { ModoFiscal.ENSAYO },
 ) {
     private class Contexto(
         val impresoras: List<Impresora>,
@@ -423,7 +427,19 @@ class ColaImpresion @Inject constructor(
                     }
                     else -> null
                 }
-                maquetar(t) { maquetaTicket(v, emisor, zona, columnas, copia = t.esCopia, numeroOperacion = numeroOperacion) }
+                val qrPayload = v.qrPayload?.takeIf { modoFiscal.emiteFacturas && it.isNotBlank() }
+                maquetar(t) {
+                    maquetaTicket(
+                        v,
+                        emisor,
+                        zona,
+                        columnas,
+                        copia = t.esCopia,
+                        numeroOperacion = numeroOperacion,
+                        datosFactura = qrPayload?.let { v.datosFactura },
+                        qrPayload = qrPayload,
+                    )
+                }
             }
             TipoTrabajo.PRECUENTA -> {
                 val c = cuentas.cuenta(t.origenId) ?: return noEncontrado(t, "No se encuentra la cuenta")

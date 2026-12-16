@@ -18,6 +18,10 @@ import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
 import es.laterraza.tpv.domain.tarjeta.ResolucionIntento
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.domain.venta.DatosFactura
+import es.laterraza.tpv.domain.venta.DestinatarioFiscal
+import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
@@ -32,6 +36,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CobrosTarjetaTest {
+
+    @Test
+    fun `tarjeta integrada conserva simplificada cualificada tras respuesta desconocida y aprobacion`() = runTest {
+        val e = escenario()
+        val c = e.mesaEnviada()
+        val datos = DatosFactura(
+            TipoDocumentoFactura.SIMPLIFICADA_CUALIFICADA_ART_7_2_7_3,
+            DestinatarioFiscal("Cliente de pruebas", "Calle Sintética 1", IdentificacionDestinatario(nif = "X1234567T")),
+        )
+        fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Unknown(ProviderRef("p-unknown"))))
+        val cobros = cobros(e)
+        val id = cobros.empezar(c.id, c.version, datosFactura = datos)
+        runCurrent()
+        assertEquals(EstadoIntento.UNKNOWN, e.intento(id).estado)
+
+        fake.programarQuery(RespuestaFake.Resultado(ChargeResult.Approved(ProviderRef("p-unknown"), "TX")))
+        cobros.comprobar(id)
+
+        val venta = e.ventas.ventas.values.single()
+        assertEquals(datos, venta.datosFactura)
+        assertEquals("T-000001", venta.ticket)
+    }
 
     private val fake = FakeCardPayment()
 

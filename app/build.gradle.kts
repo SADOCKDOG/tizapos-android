@@ -24,6 +24,9 @@ android {
         // MigrationTestHelper necesita aquí los esquemas exportados. Solo en debug,
         // que no se distribuye; MigracionTest se excluye de las pruebas de release.
         getByName("debug").assets.srcDir("$projectDir/schemas")
+        // El servidor que hace de AEAT: lo usan las pruebas del PC y las de Android.
+        getByName("testDebug").java.srcDir("src/aeatLocal/java")
+        getByName("androidTest").java.srcDir("src/aeatLocal/java")
     }
     compileSdk = 36
 
@@ -150,6 +153,14 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
 
+    // Proveedor genérico XSD 1.0; Android aporta las interfaces JAXP/SAX/DOM.
+    implementation(libs.xerces.impl) {
+        exclude(group = "xml-apis", module = "xml-apis")
+    }
+    // R8 comprueba también las rutas opcionales StAX/DOM de Xerces. El validador
+    // usa solo SAX/Stream/LSInput; las API de referencia no se empaquetan.
+    compileOnly(libs.xml.apis)
+
     // Comanderas (fase 3): servidor en el Core, cliente en el móvil, certificado y QR.
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.netty)
@@ -165,6 +176,8 @@ dependencies {
     testImplementation(libs.ktor.server.test.host)
 
     testImplementation(libs.junit)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
     testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
 

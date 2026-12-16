@@ -16,6 +16,10 @@ import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
+import es.laterraza.tpv.domain.venta.DatosFactura
+import es.laterraza.tpv.domain.venta.DestinatarioFiscal
+import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -25,6 +29,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CobrarConTarjetaManualTest {
+
+    @Test
+    fun `tarjeta manual conserva factura simplificada cualificada y serie T`() = runTest {
+        val e = escenario().also { it.configurarCaja() }
+        val c = e.mesaEnviada()
+        val datos = DatosFactura(
+            TipoDocumentoFactura.SIMPLIFICADA_CUALIFICADA_ART_7_2_7_3,
+            DestinatarioFiscal("Cliente de pruebas", "Calle Sintética 1", IdentificacionDestinatario(nif = "X1234567T")),
+        )
+
+        val venta = e.cobrarConTarjetaManual(c.id, c.version, null, datosFactura = datos)
+
+        assertEquals(datos, venta.datosFactura)
+        assertEquals("T", venta.serieId)
+    }
+
+    @Test
+    fun `una simplificada sobre 3000 no cierra ni consume serie y permite completar con F`() = runTest {
+        val e = escenario().also { it.configurarCaja() }
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.SECRETO.id, "fmt-secreto-racion", cantidad = 167)
+        c = e.enviar(c.id, c.version)
+        val simplificada = DatosFactura(TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA)
+
+        val rechazo = runCatching {
+            e.cobrarConTarjetaManual(c.id, c.version, null, datosFactura = simplificada)
+        }.exceptionOrNull()
+        assertTrue(rechazo is IllegalArgumentException)
+        assertTrue(e.ventas.ventas.isEmpty())
+        assertEquals(EstadoCuenta.ABIERTA, e.cuenta(c.id).estado)
+
+        val completa = DatosFactura(
+            TipoDocumentoFactura.COMPLETA_ART_6,
+            DestinatarioFiscal("Cliente de pruebas", "Calle Sintética 1", IdentificacionDestinatario(nif = "X1234567T")),
+        )
+        val venta = e.cobrarConTarjetaManual(c.id, c.version, null, datosFactura = completa)
+        assertEquals("F-000001", venta.ticket)
+    }
 
     private fun escenario(camarero: Boolean = false, conCaja: Boolean = true) =
         Escenario(quien = QuienCambiable(if (camarero) Ejemplos.CAMARERO_TABLET else Ejemplos.ACTOR)).also {

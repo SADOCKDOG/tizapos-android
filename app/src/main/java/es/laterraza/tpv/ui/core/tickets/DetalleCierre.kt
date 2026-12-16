@@ -40,6 +40,7 @@ fun detalleDeCierre(turno: Turno, r: ResumenCaja, zona: ZoneId): DetalleCierre {
     l += LineaDetalle("Abierta", hora(r.abiertoTs))
     l += LineaDetalle("Cerrada", hora(cierre.ts))
     l += LineaDetalle("Tickets", r.numeroTickets.toString() + if (r.primerTicket != null) " (${r.primerTicket} a ${r.ultimoTicket})" else "")
+    if (r.primeraCompleta != null) l += LineaDetalle("Facturas completas", "${r.primeraCompleta} a ${r.ultimaCompleta}")
     l += LineaDetalle("Total", r.total.format())
     if (r.iva.isNotEmpty()) {
         l += LineaDetalle("IVA")

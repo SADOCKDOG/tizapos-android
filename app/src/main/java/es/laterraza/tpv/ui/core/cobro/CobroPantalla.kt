@@ -38,6 +38,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.domain.gestion.ReglasPin
 import es.laterraza.tpv.domain.impresion.AVISO_LIMITE_PANTALLA
 import es.laterraza.tpv.domain.tarjeta.EstadoIntento
+import es.laterraza.tpv.domain.venta.DatosFactura
+import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.MostrarMensaje
@@ -73,6 +75,7 @@ fun CobroPantalla(
     val ocupadoCaja by caja.ocupado.collectAsStateWithLifecycle()
     var mostrarACuenta by remember { mutableStateOf(false) }
     var confirmandoTarjeta by remember { mutableStateOf(false) }
+    var eligiendoFactura by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = { BarraSuperior("Cobro", alVolver = alVolver) },
@@ -86,12 +89,16 @@ fun CobroPantalla(
                     Text("Esta cuenta ya no se puede cobrar.")
                 }
                 else -> Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                    Total(v, Modifier.weight(1f).fillMaxHeight())
+                    Total(v, Modifier.weight(1f).fillMaxHeight()) { eligiendoFactura = true }
                     Entregado(
                         v, vm, alCobrado, Modifier.weight(1f).fillMaxHeight(),
                         alTarjeta = { confirmandoTarjeta = true },
                         alDatafono = if (vm.conDatafono) vm::cobrarConDatafono else null,
-                    ) { aCuenta.preparar(); mostrarACuenta = true }
+                    ) {
+                        aCuenta.preparar()
+                        if (v.emiteFacturas) aCuenta.prepararDatosFactura(v.factura)
+                        mostrarACuenta = true
+                    }
                 }
             }
         }
@@ -121,6 +128,14 @@ fun CobroPantalla(
                 confirmandoTarjeta = false
                 vm.cobrarConTarjeta(null, alCobrar = alCobrado)
             },
+        )
+    }
+    if (eligiendoFactura) {
+        DialogoFactura(
+            inicial = v.factura ?: DatosFactura(TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA),
+            total = v.total,
+            alUsar = { vm.elegirFactura(it); eligiendoFactura = false },
+            alCancelar = { eligiendoFactura = false },
         )
     }
     // El diálogo «A cuenta» se cierra al cobrar (el ticket es quien sigue), como el resto del cobro.
@@ -240,9 +255,9 @@ private fun DialogosDatafono(vm: CobroViewModel, v: VistaCobro, alCobrado: (Stri
     }
 }
 
-/** Izquierda: el total en grande, el IVA desglosado y el aviso de los 3.000 €. */
+/** Izquierda: el total en grande, el IVA desglosado, el aviso de los 3.000 € y, emitiendo facturas, cuál se hace. */
 @Composable
-private fun Total(v: VistaCobro, modifier: Modifier) {
+private fun Total(v: VistaCobro, modifier: Modifier, alCambiarFactura: () -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Total", style = MaterialTheme.typography.titleLarge)
         Text(v.total.format(), style = MaterialTheme.typography.displayLarge)
@@ -252,7 +267,12 @@ private fun Total(v: VistaCobro, modifier: Modifier) {
                 style = MaterialTheme.typography.bodyLarge,
             )
         }
-        if (v.superaLimite) {
+        if (v.emiteFacturas) {
+            Text(nombreDe(v.factura?.tipoDocumento ?: TipoDocumentoFactura.SIMPLIFICADA_ORDINARIA), style = MaterialTheme.typography.titleLarge)
+            v.factura?.destinatario?.let { Text(it.nombreRazon, style = MaterialTheme.typography.bodyLarge) }
+            v.avisosFactura.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium) }
+            OutlinedButton(onClick = alCambiarFactura, enabled = !v.cobrando) { Text("Cambiar factura") }
+        } else if (v.superaLimite) {
             Text(
                 "$AVISO_LIMITE_PANTALLA Se puede cobrar igualmente.",
                 color = MaterialTheme.colorScheme.error,
