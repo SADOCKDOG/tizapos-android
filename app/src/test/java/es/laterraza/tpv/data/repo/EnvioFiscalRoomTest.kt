@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.repo
 import android.app.Application
 import es.laterraza.tpv.application.FakeReloj
 import es.laterraza.tpv.application.fiscal.EmisionFiscalPreparada
+import es.laterraza.tpv.application.fiscal.FacturaConAviso
 import es.laterraza.tpv.application.fiscal.RespuestaRemision
 import es.laterraza.tpv.application.fiscal.ResultadoRegistroAeat
 import es.laterraza.tpv.data.baseEnMemoria
@@ -37,6 +38,7 @@ import es.laterraza.tpv.domain.venta.DestinatarioFiscal
 import es.laterraza.tpv.domain.venta.IdentificacionDestinatario
 import es.laterraza.tpv.domain.venta.TipoDocumentoFactura
 import es.laterraza.tpv.domain.venta.Venta
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.net.URI
 import org.junit.After
@@ -391,6 +393,7 @@ class EnvioFiscalRoomTest {
 
         assertNull(entrega.reservarLote(ahora + 299_999, 1000))
         assertEquals(ahora + 300_000, entrega.proximoEnvioTs())
+        assertEquals("SOAP_SERVER", entrega.observarEstado().first().ultimoError)
         val otraVez = entrega.reservarLote(ahora + 300_000, 1000)!!
         assertEquals(lote.id, otraVez.id)
         assertEquals("<Peticion/>", otraVez.requestXml)
@@ -470,6 +473,8 @@ class EnvioFiscalRoomTest {
 
         assertEquals("sent", estadoEnCola(buena))
         assertEquals("attention", estadoEnCola(mala))
+        assertEquals("ya no están por enviar", 0, entrega.observarEstado().first().pendientes)
+        assertEquals(listOf(FacturaConAviso("T-000002", aceptada = false, codigos = emptyList())), entrega.observarAvisos().first())
     }
 
     @Test

@@ -15,6 +15,7 @@ import es.laterraza.tpv.application.fiscal.TareaFiscal
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
 import es.laterraza.tpv.domain.fiscal.ErrorEnvioFiscal
+import es.laterraza.tpv.ui.core.gestion.SeccionEnvios
 
 /** La caja real: siempre en ENSAYO y sin forma de enviar nada. El cliente de la AEAT no está en esta app. */
 @Module
@@ -29,6 +30,9 @@ object FiscalEnvironmentModule {
     /** No hay nada que enviar: la caja real ni arranca el procesador. */
     @Provides
     fun tarea() = TareaFiscal { }
+
+    @Provides
+    fun seccionEnvios(): SeccionEnvios = SeccionEnvios.Ninguna
 
     /** Las de siempre, con su registro de ensayo. */
     @Provides

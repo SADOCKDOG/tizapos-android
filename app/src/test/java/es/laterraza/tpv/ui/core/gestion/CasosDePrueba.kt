@@ -88,6 +88,7 @@ fun casosGestion(
     stock: StockRepository = e.stock,
     escandallos: EscandallosRepository = e.escandallos,
     fuenteGeneros: FuenteGeneros = FuenteGenerosDePrueba(),
+    seccionEnvios: SeccionEnvios = SeccionEnvios.Ninguna,
 ) = CasosGestion(
     almacen = almacen,
     sesion = e.sesion,
@@ -191,4 +192,5 @@ fun casosGestion(
     importarCopia = e.importarCopia,
     descartarCopia = e.descartarCopia,
     tomarResultadoImportar = e.tomarResultadoImportar,
+    seccionEnvios = seccionEnvios,
 )

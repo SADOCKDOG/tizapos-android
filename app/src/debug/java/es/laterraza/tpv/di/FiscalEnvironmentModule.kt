@@ -1,6 +1,7 @@
 package es.laterraza.tpv.di
 
 import android.content.Context
+import android.security.KeyChain
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -13,10 +14,12 @@ import es.laterraza.tpv.application.fiscal.AeatPort
 import es.laterraza.tpv.application.fiscal.ModoFiscalActual
 import es.laterraza.tpv.application.fiscal.ProcesadorFiscal
 import es.laterraza.tpv.application.fiscal.TareaFiscal
+import es.laterraza.tpv.application.gestion.GuardarEmisor
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.fiscal.AeatPortDePruebas
 import es.laterraza.tpv.data.fiscal.AeatPortFalso
 import es.laterraza.tpv.data.fiscal.AeatXmlValidator
+import es.laterraza.tpv.data.fiscal.EnviosDePruebas
 import es.laterraza.tpv.data.fiscal.ModoFiscalDePruebas
 import es.laterraza.tpv.data.fiscal.PerfilFiscal
 import es.laterraza.tpv.data.fiscal.SesionAeatPruebas
@@ -26,6 +29,8 @@ import es.laterraza.tpv.data.fiscal.aeat.AeatXmlBuilder
 import es.laterraza.tpv.data.fiscal.aeat.AndroidKeyChainCertificateProvider
 import es.laterraza.tpv.data.repo.RoomFiscalDeliveryRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
+import es.laterraza.tpv.ui.core.gestion.SeccionEnvios
+import java.time.ZoneId
 import javax.inject.Singleton
 
 /**
@@ -63,6 +68,22 @@ object FiscalEnvironmentModule {
 
     @Provides
     fun tarea(procesador: ProcesadorFiscal): TareaFiscal = procesador
+
+    @Provides
+    @Singleton
+    fun seccionEnvios(
+        modo: ModoFiscalDePruebas,
+        sesion: SesionAeatPruebas,
+        certificado: AndroidKeyChainCertificateProvider,
+        entrega: RoomFiscalDeliveryRepository,
+        guardarEmisor: GuardarEmisor,
+        reloj: Clock,
+        zona: ZoneId,
+    ): SeccionEnvios =
+        EnviosDePruebas(modo, sesion, certificado, entrega, guardarEmisor, reloj, zona) { actividad, alElegir ->
+            // El selector es de Android: enseña los certificados instalados y contesta con el nombre del elegido.
+            KeyChain.choosePrivateKeyAlias(actividad, alElegir, null, null, null, -1, null)
+        }
 
     @Provides
     @Singleton

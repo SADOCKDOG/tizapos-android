@@ -54,6 +54,9 @@ class FiscalViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     private val _estado = MutableStateFlow(VistaFiscal())
     val estado: StateFlow<VistaFiscal> = _estado.asStateFlow()
 
+    /** Los envíos a la AEAT, donde los hay. */
+    val envios: SeccionEnvios get() = casos.seccionEnvios
+
     private val formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
     /** Al abrir la pestaña: el resumen de ahora, sin el resultado de una comprobación anterior. */

@@ -5,6 +5,9 @@ import android.content.SharedPreferences
 import android.security.KeyChain
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** El certificado con el que la caja se identifica ante la AEAT, solo en memoria y mientras dura la conexión. */
 class MaterialCertificadoAeat(val clavePrivada: PrivateKey, val cadena: List<X509Certificate>) {
@@ -36,7 +39,15 @@ class AndroidKeyChainCertificateProvider(
     /** El alias que eligió el encargado en el selector de Android; null quita el certificado. */
     var alias: String?
         get() = preferencias.getString(ALIAS, null)
-        set(valor) = preferencias.edit().putString(ALIAS, valor).apply()
+        set(valor) {
+            preferencias.edit().putString(ALIAS, valor).apply()
+            _elegido.value = valor != null
+        }
+
+    private val _elegido = MutableStateFlow(preferencias.getString(ALIAS, null) != null)
+
+    /** Hay un certificado elegido (que Android aún deje usarlo se sabe al conectar). */
+    val elegido: StateFlow<Boolean> = _elegido.asStateFlow()
 
     override fun obtenerMaterialTls(): MaterialCertificadoAeat? {
         val elegido = alias ?: return null

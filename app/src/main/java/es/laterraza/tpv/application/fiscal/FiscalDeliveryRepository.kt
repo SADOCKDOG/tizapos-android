@@ -36,7 +36,12 @@ data class EstadoEnvioFiscal(
     val ultimoCsv: String?,
     /** Por qué está detenida la cola, si lo está: no se envía nada hasta reanudarla. */
     val detenidaPor: String? = null,
+    /** Por qué falló el último intento de lo que sigue pendiente (clave de [ErrorEnvioFiscal]). */
+    val ultimoError: String? = null,
 )
+
+/** Una factura que la AEAT ha rechazado, o aceptado con errores, y que alguien tiene que mirar. */
+data class FacturaConAviso(val numSerie: String, val aceptada: Boolean, val codigos: List<String>)
 
 data class ResultadoRegistroAeat(
     val recordId: String,
@@ -75,6 +80,9 @@ interface FiscalDeliveryRepository {
     /** Cuándo toca enviar; null si no hay nada pendiente o la cola está detenida. */
     suspend fun proximoEnvioTs(): Long?
     fun observarEstado(): Flow<EstadoEnvioFiscal>
+
+    /** Las últimas facturas que piden atención, la más reciente primero. */
+    fun observarAvisos(): Flow<List<FacturaConAviso>>
 }
 
 data class EmisionFiscalPreparada(

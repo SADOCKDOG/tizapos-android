@@ -22,7 +22,7 @@ reordenaron en consecuencia.
 | **5. Inventario** | Productos de stock, escandallos, movimientos, mermas, recuentos | 1 | Existencias que cuadran con un recuento real | ✅ **Hecha**: las cinco entregas fusionadas (PR #28, #29, #30, #31 y #38) y la última, instalada en la tablet real el 2026-11-25 ([estado](#estado-de-la-fase-5)) |
 | **6. Pago con tarjeta** | `CardPaymentPort`: Fake → **sandbox de SumUp** → Comercia | Fake y SumUp: 1. Comercia: **apiKey** | Cobro aprobado contra el lector virtual Solo; después, contra el DX4000 | **En curso**: las entregas 1 y 2 hechas ([estado](#estado-de-la-fase-6)); la 3, con Comercia, bloqueada |
 | **7. Copias y avisos locales** | Copia de seguridad cifrada, importarla en una caja sin ventas, avisos locales de apagado, pruebas automáticas en GitHub | 1 | **Una copia exportada que se abre con la contraseña y deja otra tablet igual** | ✅ **Hecha**: las entregas 1 a 3 están instaladas en la tablet real y la 4 está integrada en GitHub ([estado](#estado-de-la-fase-7)) |
-| **8. Fiscal** | Cadena RRSIF, facturas F1/F2, QR y remisión directa VERI*FACTU de pruebas | Asesor fiscal para decisiones legales y apertura de producción | Factura y registro inmutables, QR verificable y remisión durable | **En curso**: entrega 1 instalada; T1–T8 de la entrega 2 implementadas en `codex/fase8-verifactu-implementation`, aún no fusionada. T9 y T10 pendientes; no hay envío AEAT ni producción |
+| **8. Fiscal** | Cadena RRSIF, facturas F1/F2, QR y remisión directa VERI*FACTU de pruebas | Asesor fiscal para decisiones legales y apertura de producción | Factura y registro inmutables, QR verificable y remisión durable | **En curso**: entrega 1 instalada; T1–T9 de la entrega 2 implementadas en `codex/fase8-verifactu-implementation`, aún no fusionada. T10 pendiente; no hay envío AEAT ni producción |
 | Opcional: QR y cámara | CameraX + ML Kit, búsqueda por código | 1 | Escaneo real de un código | Sin fecha |
 
 **Solo dos cosas dependen de terceros:** el adaptador de Comercia (la apiKey) y la
@@ -395,8 +395,8 @@ externos, producción ni el uso de datos reales.
       (estado `rehearsal`). No se imprime QR, no se envía nada y no se firma; nunca bloquea un cobro. En
       Gestión hay una pestaña **Fiscal** con «Comprobar la cadena», solo para el encargado.
 - [ ] **Entrega 2, integración directa VERI*FACTU** (en desarrollo; SPEC aprobada, Plan parcialmente
-      ejecutado). Tareas T1–T8 están implementadas en la rama `codex/fase8-verifactu-implementation`;
-      T9 y T10 siguen pendientes. El estado detallado, los commits, las pruebas y las puertas pendientes se
+      ejecutado). Tareas T1–T9 están implementadas en la rama `codex/fase8-verifactu-implementation`;
+      T10 sigue pendiente. El estado detallado, los commits, las pruebas y las puertas pendientes se
       registran en [SPEC](superpowers/specs/2026-12-11-fase8-fiscal-2-verifactu-directo-design.md),
       [Plan](superpowers/plans/2026-12-11-fase8-fiscal-2-verifactu-directo.md),
       [revisión de subagentes](superpowers/reviews/2026-12-15-fase8-verifactu-subagentes.md) e
@@ -415,7 +415,7 @@ externos, producción ni el uso de datos reales.
 | T7. Certificado y transporte SOAP | Implementada | 2026-12-16. Cliente solo en la app de pruebas, con el puerto falso por defecto; la release no lo lleva. El QR depende de `ModoFiscal`. Probado contra un servidor local: no se ha llamado a la AEAT. |
 | T7b. Emitir al cobrar | Implementada | 2026-12-16. Los cuatro cobros dejan venta, registro, QR y envío pendiente juntos, solo en la app de pruebas y con datos inventados. Antes del datáfono se ensaya la factura. La caja real no cambia. |
 | T8. Procesador, respuesta y reintentos durables | Implementada | 2026-12-16. Envía en orden, guarda la petición antes de salir y la respuesta antes de seguir, reenvía lo mismo si no hay respuesta y se detiene si la AEAT no admite la petición. Solo en la app de pruebas, contra una AEAT de mentira por defecto. |
-| T9. Estado en Gestión › Fiscal | Pendiente | No se muestra aún el estado de remisión y errores del transporte. |
+| T9. Estado en Gestión › Fiscal | Implementada | 2026-12-16. Solo en la app de pruebas: facturar con datos inventados, elegir certificado, conectar con la AEAT de pruebas y ver la cola, los fallos y lo que pide atención. La pestaña de la caja real no cambia. |
 | T10. Aceptación y runbook | Pendiente | Sin prueba vertical final, sin prueba física en impresora, sin instalación de aceptación en dispositivos ni prueba externa AEAT. |
 
 **Qué hay instalado.** La tablet real lleva la cadena de ensayo desde el 2026-11-25; las ventas anteriores no

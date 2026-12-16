@@ -324,6 +324,9 @@ interface FiscalRecordDao {
     suspend fun markSent(id: String, sentAt: Long, status: String)
 }
 
+/** Una fila de [FiscalOutboxDao.observarAvisos]. */
+data class AvisoFiscalFila(val payload: String, val estado: String, val codigos: String?)
+
 @Dao
 interface FiscalOutboxDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -335,7 +338,8 @@ interface FiscalOutboxDao {
     @Query("SELECT COUNT(*) FROM fiscal_outbox WHERE state = :state")
     suspend fun countByState(state: String): Int
 
-    @Query("SELECT COUNT(*) FROM fiscal_outbox WHERE state IN ('pending','reserved','attention')")
+    /** Lo que falta por enviar; lo que pide atención ya tuvo respuesta y va en [observarAvisos]. */
+    @Query("SELECT COUNT(*) FROM fiscal_outbox WHERE state IN ('pending','reserved')")
     fun observePendingCount(): Flow<Int>
 
     @Query("SELECT MIN(next_attempt_ts) FROM fiscal_outbox WHERE state IN ('pending','reserved')")
@@ -350,6 +354,20 @@ interface FiscalOutboxDao {
     )
     suspend fun intentosDe(submissionId: String): Int
 
+    /** El fallo del último intento de lo que sigue pendiente, o null. */
+    @Query(
+        "SELECT last_error FROM fiscal_outbox WHERE state IN ('pending','reserved') AND last_error IS NOT NULL " +
+            "ORDER BY next_attempt_ts DESC LIMIT 1",
+    )
+    suspend fun ultimoError(): String?
+
+    @Query(
+        "SELECT f.payload_json AS payload, f.aeat_status AS estado, r.codigos_error AS codigos FROM fiscal_outbox o " +
+            "JOIN fiscal_records f ON f.id = o.record_id JOIN aeat_submission_records r ON r.record_id = o.record_id " +
+            "WHERE o.state = 'attention' AND r.estado IS NOT NULL ORDER BY f.rowid DESC LIMIT 20",
+    )
+    fun observarAvisos(): Flow<List<AvisoFiscalFila>>
+
     /** El error del lote en el que está detenida la cola, o null. */
     @Query(
         "SELECT o.last_error FROM fiscal_outbox o JOIN aeat_submission_records r ON r.record_id = o.record_id " +
@@ -357,7 +375,7 @@ interface FiscalOutboxDao {
     )
     suspend fun motivoDeLaParada(): String?
 
-    @Query("UPDATE fiscal_outbox SET state = 'pending', next_attempt_ts = :ahora, attempts = 0 WHERE record_id IN (:ids)")
+    @Query("UPDATE fiscal_outbox SET state = 'pending', next_attempt_ts = :ahora, attempts = 0, last_error = NULL WHERE record_id IN (:ids)")
     suspend fun reanudar(ids: List<String>, ahora: Long)
 
     /** Cuándo toca (re)intentar el lote [submissionId]: la hora más tardía de sus registros. */

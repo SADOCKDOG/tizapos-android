@@ -284,7 +284,7 @@ Ver [Arquitectura](arquitectura.md) y [Runbook](runbook.md).
 La integración directa AEAT en Kotlin está en desarrollo en la rama
 `codex/fase8-verifactu-implementation`. La [SPEC aprobada](superpowers/specs/2026-12-11-fase8-fiscal-2-verifactu-directo-design.md)
 y el [Plan con el avance por tarea](superpowers/plans/2026-12-11-fase8-fiscal-2-verifactu-directo.md) describen el alcance.
-T1–T8 tienen implementación local; la vista de estado (T9) y la aceptación final (T10) siguen pendientes. No está lista para uso fiscal real.
+T1–T9 tienen implementación local; la aceptación final (T10) sigue pendiente. No está lista para uso fiscal real.
 
 Las pruebas automatizadas hasta T6 usan datos sintéticos, XSD locales y, para el transporte, no hay una llamada
 real: la app de pruebas usa una AEAT de mentira mientras no se abra una sesión. El 2026-12-15 se reejecutaron las suites completas sobre la rama: 2.999 pruebas debug y 2.955 release,

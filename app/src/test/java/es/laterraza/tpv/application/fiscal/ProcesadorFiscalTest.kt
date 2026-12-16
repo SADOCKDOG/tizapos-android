@@ -302,6 +302,7 @@ class ProcesadorFiscalTest {
         override suspend fun reanudar(ahora: Long) = Unit
         override suspend fun proximoEnvioTs(): Long? = null
         override fun observarEstado() = estado
+        override fun observarAvisos() = MutableStateFlow(emptyList<FacturaConAviso>())
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

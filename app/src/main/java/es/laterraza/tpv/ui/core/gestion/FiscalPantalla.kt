@@ -18,20 +18,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * Gestión › Fiscal (spec §5.3): cuántos registros tiene la cadena de ensayo, el primero y el último, y el botón que
- * la comprueba. La explicación de que es un ensayo se ve siempre.
+ * la comprueba. La explicación de si es un ensayo se ve siempre. Debajo, los envíos a la AEAT donde los haya.
  */
 @Composable
 fun FiscalPantalla(vm: FiscalViewModel) {
     val v by vm.estado.collectAsStateWithLifecycle()
-    // La consulta se hace al abrir la pestaña, no al arrancar la app.
-    LaunchedEffect(Unit) { vm.abrir() }
+    val emite by vm.envios.emite.collectAsStateWithLifecycle()
+    // La consulta se hace al abrir la pestaña, no al arrancar la app; y otra vez si se empieza o deja de facturar.
+    LaunchedEffect(emite) { vm.abrir() }
 
     Column(
         Modifier.padding(16.dp).verticalScroll(rememberScrollState()).widthIn(max = 720.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Cadena fiscal (ensayo)", style = MaterialTheme.typography.titleMedium)
-        Text("Es un ensayo: no se envía a la AEAT ni sale en el ticket.", style = MaterialTheme.typography.bodyMedium)
+        Text(if (emite) "Cadena fiscal (pruebas)" else "Cadena fiscal (ensayo)", style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (emite) {
+                "Se factura con datos inventados y el ticket lleva su QR. No vale como factura."
+            } else {
+                "Es un ensayo: no se envía a la AEAT ni sale en el ticket."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
         val resumen = v.resumen ?: return@Column
         if (resumen.registros == 0) {
             Text(TEXTO_SIN_REGISTROS, style = MaterialTheme.typography.bodyLarge)
@@ -46,5 +54,6 @@ fun FiscalPantalla(vm: FiscalViewModel) {
         }
         Button(onClick = vm::comprobar) { Text("Comprobar la cadena") }
         v.resultado.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
+        vm.envios.Contenido()
     }
 }

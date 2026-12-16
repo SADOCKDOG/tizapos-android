@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.fiscal.EmisionFiscalPreparada
 import es.laterraza.tpv.application.fiscal.EstadoEnvioFiscal
+import es.laterraza.tpv.application.fiscal.FacturaConAviso
 import es.laterraza.tpv.application.fiscal.FacturaEnAeat
 import es.laterraza.tpv.application.fiscal.FiscalDeliveryRepository
 import es.laterraza.tpv.application.fiscal.FiscalSaleRepository
@@ -420,8 +421,18 @@ class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDataba
 
     override fun observarEstado(): Flow<EstadoEnvioFiscal> =
         combine(outbox.observePendingCount(), outbox.observeNextAttempt(), submissions.observeLatest()) { pendientes, _, ultima ->
-            EstadoEnvioFiscal(pendientes, proximoEnvioTs(), ultima?.idPeticion, ultima?.csv, outbox.motivoDeLaParada())
+            EstadoEnvioFiscal(pendientes, proximoEnvioTs(), ultima?.idPeticion, ultima?.csv, outbox.motivoDeLaParada(), outbox.ultimoError())
         }
+
+    override fun observarAvisos(): Flow<List<FacturaConAviso>> = outbox.observarAvisos().map { filas ->
+        filas.map {
+            FacturaConAviso(
+                registroDePayload(it.payload)?.numSerie ?: "?",
+                aceptada = it.estado == AeatStatus.ACCEPTED_WITH_ERRORS.value,
+                codigos = it.codigos?.let { c -> Json.decodeFromString<List<String>>(c) }.orEmpty(),
+            )
+        }
+    }
 
     private companion object {
         const val LEASE_MS = 5 * 60 * 1000L

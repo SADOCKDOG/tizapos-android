@@ -8,10 +8,12 @@ import es.laterraza.tpv.domain.fiscal.CabeceraRemision
 import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
 import es.laterraza.tpv.domain.fiscal.ErrorEnvioFiscal
 import es.laterraza.tpv.domain.fiscal.TipoRemision
+import es.laterraza.tpv.ui.core.gestion.SeccionEnvios
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,6 +23,11 @@ class FiscalEnvironmentReleaseTest {
     @Test
     fun `el modo es ENSAYO`() {
         assertEquals(ModoFiscal.ENSAYO, FiscalEnvironmentModule.modo().modo())
+    }
+
+    @Test
+    fun `Gestion no tiene nada de envios`() {
+        assertSame(SeccionEnvios.Ninguna, FiscalEnvironmentModule.seccionEnvios())
     }
 
     @Test
@@ -34,7 +41,7 @@ class FiscalEnvironmentReleaseTest {
 
     @Test
     fun `no lleva el cliente ni el perfil de pruebas`() {
-        listOf("data.fiscal.aeat.AeatSoapClient", "data.fiscal.aeat.AndroidKeyChainCertificateProvider", "data.fiscal.ModoFiscalDePruebas", "data.fiscal.VentasFiscales")
+        listOf("data.fiscal.aeat.AeatSoapClient", "data.fiscal.aeat.AndroidKeyChainCertificateProvider", "data.fiscal.ModoFiscalDePruebas", "data.fiscal.VentasFiscales", "data.fiscal.EnviosDePruebas")
             .forEach { assertFalse(it, runCatching { Class.forName("es.laterraza.tpv.$it") }.isSuccess) }
     }
 

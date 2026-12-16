@@ -495,6 +495,18 @@ guardar, y se resuelve a mano.
 
 ### Tarea 9: Mostrar remisión y diagnóstico en Gestión › Fiscal
 
+> **Hecha el 2026-12-16.** Cómo quedó:
+>
+> - Todo el panel está en `debug` (`EnviosDePruebas`). `main` solo tiene el hueco `SeccionEnvios`, y la release pone
+>   `SeccionEnvios.Ninguna`: la pestaña Fiscal de la caja real es la de antes.
+> - «Facturar con datos inventados» se confirma y cambia los datos fiscales del bar con `GuardarEmisor`, así que pide la
+>   sesión del encargado y queda en el Registro. Al apagarlo se cierra la conexión; los datos inventados se quedan.
+> - «Conectar con la AEAT de pruebas» exige certificado, se confirma y se desconecta al cerrar la app.
+> - La cola enseña lo pendiente, el próximo envío, el último fallo y el último CSV. Detenida, el código de la AEAT y
+>   «Volver a enviar». Las facturas rechazadas o aceptadas con errores salen con su número y su código.
+> - No enseña ningún NIF, ni el nombre del certificado, ni el XML.
+> - «Pendientes» ya no cuenta las que piden atención: van aparte.
+
 **Archivos:**
 - Modificar: `app/src/main/java/es/laterraza/tpv/application/Puertos.kt` y `app/src/main/java/es/laterraza/tpv/ui/core/gestion/GestionViewModel.kt` para exponer consulta/acción fiscal
 - Modificar: `app/src/main/java/es/laterraza/tpv/ui/core/gestion/FiscalViewModel.kt`
@@ -512,23 +524,23 @@ guardar, y se resuelve a mano.
   cerrar la sesión con la AEAT de pruebas (`SesionAeatPruebas`). En `release` nada de eso existe.
 - La vista es solo para encargado; estados de red, `Incorrecto`, `AceptadoConErrores`, duplicado, próxima hora de intento y resultado de la cadena tienen textos operativos distintos. No ofrecer toggle a producción.
 
-- [ ] **Paso 1: Escribir tests de vista y permisos**
+- [x] **Paso 1: Escribir tests de vista y permisos**
   - cola vacía / pendiente / aceptada / aceptada con errores / incorrecta / timeout muestra el copy correspondiente.
   - NIF, XML completo, contraseña y clave privada no aparecen en texto/captura/log de estado.
   - usuario sin rol encargado no accede a la pantalla ni a acciones.
   - el encargado puede seleccionar el certificado de pruebas; la UI solo confirma que hay uno configurado y no muestra DN/NIF/clave/contraseña.
   - la pestaña de cadena existente y su botón siguen funcionando; los textos de ensayo siguen siendo correctos para registros antiguos.
-- [ ] **Paso 2: Ejecutar pruebas**
+- [x] **Paso 2: Ejecutar pruebas**
 
   Ejecutar: `rtk proxy .\gradlew.bat :app:testDebugUnitTest --tests "*FiscalPantallaTest" --tests "*FiscalEstadoTest"`
   Resultado esperado: FAIL por el modelo de remisión.
-- [ ] **Paso 3: Implementar estado y mensajes**
+- [x] **Paso 3: Implementar estado y mensajes**
 
   Consumir solo campos minimizados de Room; no exponer payload ni respuestas SOAP crudas en UI.
-- [ ] **Paso 4: Repetir pruebas**
+- [x] **Paso 4: Repetir pruebas**
 
   Mismo comando; resultado esperado: PASS en los casos y roles definidos.
-- [ ] **Paso 5: Commit**
+- [x] **Paso 5: Commit**
 
   Mensaje: `Fase 8: mostrar estados y errores de remisión fiscal`.
 

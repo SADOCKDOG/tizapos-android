@@ -14,15 +14,26 @@ import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
 import es.laterraza.tpv.domain.fiscal.EstadoEnAeat
 import es.laterraza.tpv.domain.fiscal.EstadoGlobalAeat
 import es.laterraza.tpv.domain.fiscal.EstadoRegistroAeat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * El modo de la app de pruebas: [ModoFiscal.ENSAYO] hasta que se active a propósito el perfil sintético. Se conserva
  * al reiniciar, para que un ticket reimpreso salga igual.
  */
 class ModoFiscalDePruebas(private val preferencias: SharedPreferences) : ModoFiscalActual {
+    private val _perfil = MutableStateFlow(preferencias.getBoolean(PERFIL, false))
+
+    /** [perfilSintetico], según cambia. */
+    val perfil: StateFlow<Boolean> = _perfil.asStateFlow()
+
     var perfilSintetico: Boolean
-        get() = preferencias.getBoolean(PERFIL, false)
-        set(valor) = preferencias.edit().putBoolean(PERFIL, valor).apply()
+        get() = _perfil.value
+        set(valor) {
+            preferencias.edit().putBoolean(PERFIL, valor).apply()
+            _perfil.value = valor
+        }
 
     override fun modo() = if (perfilSintetico) ModoFiscal.PRUEBAS else ModoFiscal.ENSAYO
 
@@ -34,16 +45,18 @@ class ModoFiscalDePruebas(private val preferencias: SharedPreferences) : ModoFis
 
 /** Permiso para salir a la AEAT de pruebas. Vive en memoria: al reiniciar la app se vuelve al puerto falso. */
 class SesionAeatPruebas {
-    @Volatile
-    var abierta = false
-        private set
+    private val _estado = MutableStateFlow(false)
+
+    /** [abierta], según cambia. */
+    val estado: StateFlow<Boolean> = _estado.asStateFlow()
+    val abierta: Boolean get() = _estado.value
 
     fun abrir() {
-        abierta = true
+        _estado.value = true
     }
 
     fun cerrar() {
-        abierta = false
+        _estado.value = false
     }
 }
 
