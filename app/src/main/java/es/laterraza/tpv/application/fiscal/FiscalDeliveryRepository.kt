@@ -9,7 +9,14 @@ import es.laterraza.tpv.domain.fiscal.InstantaneaFiscal
 import es.laterraza.tpv.domain.venta.Venta
 import kotlinx.coroutines.flow.Flow
 
-data class RegistroFiscalPendiente(val id: String, val xml: String, val cadenaOrden: Long)
+/** Lleva datos fiscales: no se escribe en ningún log. */
+data class RegistroFiscalPendiente(
+    val id: String,
+    val xml: String,
+    val cadenaOrden: Long,
+    val factura: FacturaEnAeat,
+    val huella: String,
+)
 
 data class LoteFiscal(
     val id: String,
@@ -18,6 +25,8 @@ data class LoteFiscal(
     val cabecera: CabeceraRemision,
     val registros: List<RegistroFiscalPendiente>,
     val requestXml: String?,
+    /** Cuántas veces ha fallado ya el envío. */
+    val intentos: Int = 0,
 )
 
 data class EstadoEnvioFiscal(
@@ -25,6 +34,8 @@ data class EstadoEnvioFiscal(
     val proximoIntentoTs: Long?,
     val ultimaPeticionId: String?,
     val ultimoCsv: String?,
+    /** Por qué está detenida la cola, si lo está: no se envía nada hasta reanudarla. */
+    val detenidaPor: String? = null,
 )
 
 data class ResultadoRegistroAeat(
@@ -55,6 +66,13 @@ interface FiscalDeliveryRepository {
         proximoIntentoTs: Long,
         error: ErrorEnvioFiscal,
     )
+    /** La AEAT no admite la petición: la cola se queda parada en este lote hasta [reanudar]. */
+    suspend fun detener(idPeticionLocal: String, leaseToken: String, error: ErrorEnvioFiscal)
+
+    /** Vuelve a intentar desde [ahora] el lote en el que se paró la cola. Sin ninguno, no hace nada. */
+    suspend fun reanudar(ahora: Long)
+
+    /** Cuándo toca enviar; null si no hay nada pendiente o la cola está detenida. */
     suspend fun proximoEnvioTs(): Long?
     fun observarEstado(): Flow<EstadoEnvioFiscal>
 }

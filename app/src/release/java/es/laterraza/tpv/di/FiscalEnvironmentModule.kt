@@ -11,6 +11,7 @@ import es.laterraza.tpv.application.fiscal.LoteFiscal
 import es.laterraza.tpv.application.fiscal.ModoFiscal
 import es.laterraza.tpv.application.fiscal.ModoFiscalActual
 import es.laterraza.tpv.application.fiscal.ResultadoEnvio
+import es.laterraza.tpv.application.fiscal.TareaFiscal
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.domain.fiscal.DatosObligadoAeat
 import es.laterraza.tpv.domain.fiscal.ErrorEnvioFiscal
@@ -24,6 +25,10 @@ object FiscalEnvironmentModule {
 
     @Provides
     fun aeat(): AeatPort = AeatPortDeshabilitado
+
+    /** No hay nada que enviar: la caja real ni arranca el procesador. */
+    @Provides
+    fun tarea() = TareaFiscal { }
 
     /** Las de siempre, con su registro de ensayo. */
     @Provides

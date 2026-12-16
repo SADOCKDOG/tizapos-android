@@ -861,7 +861,8 @@ aeat_submission_records   Resultado de cada registro del lote
 ```
 
 - **Los registros `rehearsal` no entran en la cola** ni forman parte de la cadena que se envía.
-- **Un solo lote a la vez y en orden.** Mientras uno no tenga respuesta, no sale ningún registro posterior.
+- **Un solo lote a la vez y en orden.** Mientras uno no tenga respuesta, no sale ningún registro posterior. Uno en
+  `ERROR_FINAL` (la AEAT no admite la petición) deja la cola detenida hasta reanudarla a mano.
 - **El estado en la cola sale de cada línea,** no del resultado global: `Incorrecto` y `AceptadoConErrores` quedan en
   `attention`, con el detalle en `aeat_submission_records`.
 

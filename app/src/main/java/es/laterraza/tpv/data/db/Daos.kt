@@ -344,6 +344,22 @@ interface FiscalOutboxDao {
     @Query("SELECT MIN(next_attempt_ts) FROM fiscal_outbox WHERE state IN ('pending','reserved')")
     suspend fun nextAttemptTs(): Long?
 
+    @Query(
+        "SELECT COALESCE(MAX(o.attempts), 0) FROM fiscal_outbox o JOIN aeat_submission_records r ON r.record_id = o.record_id " +
+            "WHERE r.submission_id = :submissionId",
+    )
+    suspend fun intentosDe(submissionId: String): Int
+
+    /** El error del lote en el que está detenida la cola, o null. */
+    @Query(
+        "SELECT o.last_error FROM fiscal_outbox o JOIN aeat_submission_records r ON r.record_id = o.record_id " +
+            "JOIN aeat_submissions s ON s.id = r.submission_id WHERE s.estado_transporte = 'ERROR_FINAL' LIMIT 1",
+    )
+    suspend fun motivoDeLaParada(): String?
+
+    @Query("UPDATE fiscal_outbox SET state = 'pending', next_attempt_ts = :ahora, attempts = 0 WHERE record_id IN (:ids)")
+    suspend fun reanudar(ids: List<String>, ahora: Long)
+
     /** Cuándo toca (re)intentar el lote [submissionId]: la hora más tardía de sus registros. */
     @Query(
         "SELECT MAX(o.next_attempt_ts) FROM fiscal_outbox o JOIN aeat_submission_records r ON r.record_id = o.record_id " +
@@ -383,10 +399,10 @@ interface AeatSubmissionDao {
     @Query("SELECT * FROM aeat_submissions ORDER BY created_ts DESC LIMIT 1")
     fun observeLatest(): Flow<AeatSubmissionEntity?>
 
-    /** El lote aún sin respuesta, en vuelo o a la espera de reintento. Mientras exista, no sale ninguno posterior. */
+    /** El lote aún sin respuesta: en vuelo, a la espera de reintento o detenido. Mientras exista, no sale ninguno posterior. */
     @Query(
         "SELECT * FROM aeat_submissions WHERE estado_transporte IN " +
-            "('PENDIENTE','EN_CURSO','ERROR_REINTENTABLE','TIMEOUT_INDETERMINADO') ORDER BY created_ts LIMIT 1",
+            "('PENDIENTE','EN_CURSO','ERROR_REINTENTABLE','TIMEOUT_INDETERMINADO','ERROR_FINAL') ORDER BY created_ts LIMIT 1",
     )
     suspend fun abierto(): AeatSubmissionEntity?
 

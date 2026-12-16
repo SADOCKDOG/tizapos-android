@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.fiscal.EmisionFiscalPreparada
 import es.laterraza.tpv.application.fiscal.EstadoEnvioFiscal
+import es.laterraza.tpv.application.fiscal.FacturaEnAeat
 import es.laterraza.tpv.application.fiscal.FiscalDeliveryRepository
 import es.laterraza.tpv.application.fiscal.FiscalSaleRepository
 import es.laterraza.tpv.application.fiscal.LoteFiscal
@@ -236,6 +237,7 @@ class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDataba
         val existente = submissions.abierto()
         if (existente != null) {
             // En vuelo o esperando su reintento: ni se repite antes de hora ni lo adelanta un registro posterior.
+            if (existente.estadoTransporte == EstadoTransporteFiscal.ERROR_FINAL.name) return@withTransaction null
             if ((existente.leaseUntilTs ?: 0) > ahora) return@withTransaction null
             if ((outbox.proximoIntentoDe(existente.id) ?: 0) > ahora) return@withTransaction null
             val lineas = submissions.records(existente.id)
@@ -273,12 +275,18 @@ class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDataba
                 id,
                 token,
                 cabeceraFiscalDePayload(filas.first().payloadJson),
-                filas.mapIndexed { index, fila ->
-                    RegistroFiscalPendiente(fila.id, fila.xmlPayload, index.toLong())
-                },
+                filas.mapIndexed(::pendiente),
                 null,
             )
         }
+    }
+
+    private fun pendiente(orden: Int, fila: FiscalRecordEntity): RegistroFiscalPendiente {
+        val alta = checkNotNull(registroDePayload(fila.payloadJson)) { "Registro fiscal ilegible: ${fila.id}" }
+        return RegistroFiscalPendiente(
+            fila.id, fila.xmlPayload, orden.toLong(),
+            FacturaEnAeat(alta.idEmisor, alta.numSerie, alta.fechaExpedicion), fila.ownHuella,
+        )
     }
 
     /** Hasta cuándo pide esperar la última respuesta de la AEAT; 0 si aún no hubo ninguna. */
@@ -297,8 +305,9 @@ class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDataba
             id = id,
             leaseToken = leaseToken,
             cabecera = cabeceraFiscalDePayload(filas.first().payloadJson),
-            registros = filas.mapIndexed { index, fila -> RegistroFiscalPendiente(fila.id, fila.xmlPayload, index.toLong()) },
+            registros = filas.mapIndexed(::pendiente),
             requestXml = requestXml,
+            intentos = outbox.intentosDe(id),
         )
     }
 
@@ -376,20 +385,42 @@ class RoomFiscalDeliveryRepository @Inject constructor(private val db: PosDataba
                 registroIds, FiscalOutboxState.PENDING.value, proximoIntentoTs, error.clave,
             )
             db.aeatSubmissions().allForRecords(registroIds).forEach {
-                submissions.updateTransport(it.id, EstadoTransporteFiscal.ERROR_REINTENTABLE.name)
+                submissions.updateTransport(it.id, estadoTras(error).name)
             }
         }
 
+    /** Si salió y no se entendió la respuesta, la AEAT puede tenerlo; si no salió o falló ella, no lo tiene. */
+    private fun estadoTras(error: ErrorEnvioFiscal) = when (error) {
+        ErrorEnvioFiscal.Timeout, ErrorEnvioFiscal.RespuestaInvalida -> EstadoTransporteFiscal.TIMEOUT_INDETERMINADO
+        else -> EstadoTransporteFiscal.ERROR_REINTENTABLE
+    }
+
+    override suspend fun detener(idPeticionLocal: String, leaseToken: String, error: ErrorEnvioFiscal) = db.withTransaction {
+        val envio = submissions.findById(idPeticionLocal) ?: throw IllegalArgumentException("Lote fiscal inexistente.")
+        check(envio.leaseToken == leaseToken) { "El lease del lote fiscal ya no pertenece a esta reserva." }
+        val ids = submissions.records(idPeticionLocal).map { it.recordId }
+        outbox.reprogram(ids, FiscalOutboxState.ATTENTION.value, 0, error.clave)
+        submissions.updateTransport(idPeticionLocal, EstadoTransporteFiscal.ERROR_FINAL.name)
+    }
+
+    override suspend fun reanudar(ahora: Long) = db.withTransaction {
+        val envio = submissions.abierto()?.takeIf { it.estadoTransporte == EstadoTransporteFiscal.ERROR_FINAL.name }
+            ?: return@withTransaction
+        outbox.reanudar(submissions.records(envio.id).map { it.recordId }, ahora)
+        submissions.updateTransport(envio.id, EstadoTransporteFiscal.ERROR_REINTENTABLE.name)
+    }
+
     override suspend fun proximoEnvioTs(): Long? = db.withTransaction {
         val abierto = submissions.abierto()
-        if (abierto != null) return@withTransaction outbox.proximoIntentoDe(abierto.id)
+        if (abierto?.estadoTransporte == EstadoTransporteFiscal.ERROR_FINAL.name) return@withTransaction null
+        if (abierto != null) return@withTransaction maxOf(outbox.proximoIntentoDe(abierto.id) ?: 0, abierto.leaseUntilTs ?: 0)
         val proximo = outbox.nextAttemptTs() ?: return@withTransaction null
         if (loteLleno()) proximo else maxOf(proximo, finDeEspera())
     }
 
     override fun observarEstado(): Flow<EstadoEnvioFiscal> =
         combine(outbox.observePendingCount(), outbox.observeNextAttempt(), submissions.observeLatest()) { pendientes, _, ultima ->
-            EstadoEnvioFiscal(pendientes, proximoEnvioTs(), ultima?.idPeticion, ultima?.csv)
+            EstadoEnvioFiscal(pendientes, proximoEnvioTs(), ultima?.idPeticion, ultima?.csv, outbox.motivoDeLaParada())
         }
 
     private companion object {

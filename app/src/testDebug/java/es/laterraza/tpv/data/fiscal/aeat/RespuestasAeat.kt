@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.fiscal.aeat
 
+import es.laterraza.tpv.application.fiscal.FacturaEnAeat
 import es.laterraza.tpv.application.fiscal.LoteFiscal
 import es.laterraza.tpv.application.fiscal.RegistroFiscalPendiente
 import es.laterraza.tpv.domain.fiscal.CabeceraRemision
@@ -64,6 +65,8 @@ internal object RespuestasAeat {
                 """<lr:RegistroFactura xmlns:lr="$WS/SuministroLR.xsd" xmlns:sf="$WS/SuministroInformacion.xsd"><sf:RegistroAlta>""" +
                     "<sf:IDVersion>1.0</sf:IDVersion><sf:IDFactura>${idFactura(n)}</sf:IDFactura></sf:RegistroAlta></lr:RegistroFactura>",
                 i.toLong(),
+                FacturaEnAeat(NIF, n, FECHA),
+                huella = "A".repeat(64),
             )
         },
         requestXml = requestXml,

@@ -334,6 +334,8 @@
 >   la AEAT y una `clave` para guardar. `Red` es que no salió nada; `Timeout`, que salió y no se sabe.
 > - La AEAT identifica cada línea por emisor, número y fecha, no por nuestro id: se empareja con el XML guardado, y si
 >   falta, sobra o se repite alguna, la respuesta entera es `RespuestaInvalida`.
+> - El nombre del servidor se comprueba en el saludo TLS, sin depender del verificador de `HttpsURLConnection`, que es
+>   común a toda la app: con él relajado por otra librería, el cliente aceptaba a un impostor. Hay prueba.
 > - La respuesta al envío no trae `IdPeticion` (solo la consulta y los duplicados): queda a null y manda el CSV.
 > - Un duplicado dice además cómo consta en la AEAT (`ResultadoRegistroAeat.duplicado`), para T8.
 > - El QR depende de `ModoFiscal`, no de `BuildConfig.DEBUG`, en el papel y en la pantalla.
@@ -432,6 +434,22 @@ guardar, y se resuelve a mano.
 
 ### Tarea 8: Respuestas, lote durable, espera y procesador solo en Core
 
+> **Hecha el 2026-12-16.** Cómo quedó:
+>
+> - `ProcesadorFiscal` sigue el cuadro de la AEAT (descripción del servicio web 1.0.3, §5.1): avería suya o sin respuesta,
+>   **reenviar el mismo mensaje**; `Client`, **corregir antes de reenviar**.
+> - Esperas tras un fallo: 1, 2, 4… minutos hasta 1 hora; sin red, cada minuto. La AEAT pide «reintentos periódicos» en
+>   las FAQ y no fija cuánto: estos tiempos son decisión nuestra y hay que contrastarlos antes de producción.
+> - Un error `Client` **detiene la cola** (`ERROR_FINAL`): ni se repite ni la adelanta una factura posterior, hasta
+>   `reanudar`. El botón va en T9 y el motivo está en `EstadoEnvioFiscal.detenidaPor`.
+> - Un **duplicado** se aclara consultando la factura: si la huella es la nuestra, llegó en un envío anterior y se da por
+>   aceptada; si es otra, hay dos facturas con el mismo número (p. ej. tras restaurar una copia antigua) y pide atención.
+> - El arranque usa `TareaFiscal`: en `debug` es el procesador; en `release` no hace nada. `LaTerrazaApp` lo pone en
+>   marcha solo en el Core, después de los datos, y un fallo suyo no afecta a la caja.
+> - No hace falta vigilar la conexión: sin red no sale nada y se vuelve a probar al minuto.
+> - Sin resolver: `Incidencia=S` en la cabecera de lo que se envía tarde. La petición ya guardada no se cambia; habrá que
+>   decidirlo para los lotes nuevos con la orden delante.
+
 **Archivos:**
 - Crear: `app/src/main/java/es/laterraza/tpv/application/fiscal/ProcesadorFiscal.kt`
 - Crear: `app/src/main/java/es/laterraza/tpv/data/fiscal/aeat/MapeoErroresAeat.kt`
@@ -443,8 +461,7 @@ guardar, y se resuelve a mano.
 
 **Interfaces:**
 - La cola ya respeta orden, esperas y un solo lote en vuelo (correcciones de 2026-12-16): el procesador no repite esa
-  lógica. Le queda distinguir `TIMEOUT_INDETERMINADO` y `ERROR_FINAL`, que `reprogramar` hoy no separa, y decidir qué
-  pasa con la cadena tras un `SoapClient`.
+  lógica.
 - `LoteFiscal` y `RegistroFiscalPendiente` son `data class` con NIF y XML: nunca se escriben en el log.
 - `data class ResultadoProcesamiento(val enviados: Int, val pendientes: Int, val proximoIntentoTs: Long?)` vive junto al procesador; `LoteFiscal` y `RegistroFiscalPendiente` los define `FiscalDeliveryRepository.kt` en la Tarea 3.
 - `ProcesadorFiscal.procesarPendientes(): ResultadoProcesamiento` reclama secuencialmente la cadena, máximo 1.000 registros y un solo envío concurrente.
@@ -454,7 +471,7 @@ guardar, y se resuelve a mano.
 - `AceptadoConErrores` pasa a atención requerida, no se reintenta como rechazo. `Incorrecto` y SOAP Fault `Client` se presentan como error accionable; no se crea otra factura automáticamente.
 - `LaTerrazaApp.arrancarCore`, después de `datos.await()`, arranca un loop fiscal serializado igual que los otros procesadores del Core; no se pone en `ServicioCore` ni se inicia en las comanderas. En reinicio vuelve a leer la outbox cifrada; no depende de estado solo en memoria.
 
-- [ ] **Paso 1: Pruebas del estado y concurrencia**
+- [x] **Paso 1: Pruebas del estado y concurrencia**
   - Los pendientes sobreviven al reinicio; se envía primero el registro más antiguo de la cadena y solo hay una petición en vuelo.
   - Un lease caducado al morir el proceso se puede reclamar; uno vigente bloquea una segunda instancia.
   - El lote de petición completa se detiene en 1.000 `RegistroFactura`; no se elimina hasta persistir los resultados de todas sus líneas.
@@ -462,17 +479,17 @@ guardar, y se resuelve a mano.
   - Las respuestas falsas cubren `Correcto`, `ParcialmenteCorrecto`, `Incorrecto`, `AceptadoConErrores`, SOAP Fault `Client`/`Server`, timeout y duplicado; `AceptadoConErrores` nunca se clasifica como rechazo.
   - Timeout seguido de duplicado/consulta conserva un único número/huella/XML y el CSV recibido en la primera respuesta.
   - El rol Core procesa; la Comandera nunca abre cliente AEAT; una segunda instancia del procesador no duplica envíos.
-- [ ] **Paso 2: Ejecutar pruebas**
+- [x] **Paso 2: Ejecutar pruebas**
 
   Ejecutar: `rtk proxy .\gradlew.bat :app:testDebugUnitTest --tests "*ProcesadorFiscalTest" --tests "*EnvioFiscalRoomTest"`
   Resultado esperado: FAIL porque faltan las operaciones de procesador/repositorio.
-- [ ] **Paso 3: Implementar worker/loop**
+- [x] **Paso 3: Implementar worker/loop**
 
   El almacenamiento manda; el loop solo despierta ante outbox disponible, conectividad o `next_attempt_ts`. Toda llamada va fuera de transacciones. Si una respuesta no se puede persistir, no se borra ni se reclama el trabajo siguiente.
-- [ ] **Paso 4: Repetir pruebas y verificar arranque Core/Comandera**
+- [x] **Paso 4: Repetir pruebas y verificar arranque Core/Comandera**
 
   Mismo comando; resultado esperado: PASS. Probar un reinicio del procesador sobre la misma base, no un reinicio destructivo.
-- [ ] **Paso 5: Commit**
+- [x] **Paso 5: Commit**
 
   Mensaje: `Fase 8: procesar outbox fiscal AEAT con reintentos durables`.
 
@@ -488,6 +505,7 @@ guardar, y se resuelve a mano.
 
 **Interfaces:**
 - Extender `VistaFiscal` con cantidad/estado de pendientes, última espera, último CSV/IdPeticion, estado de certificado y resumen por registro; solo exponer NIF de forma redactada o no mostrarlo.
+- Con la cola detenida (`detenidaPor`), decir el código de la AEAT y ofrecer «Volver a enviar» (`reanudar`).
 - En `debug`, mostrar acción «Seleccionar certificado de pruebas» que abre Android KeyChain y guarda solo alias/concesión
   (`AndroidKeyChainCertificateProvider.alias`), el interruptor del perfil sintético (`ModoFiscalDePruebas`; al
   activarlo, guardar unos datos fiscales con el NIF de `PerfilFiscal.SINTETICO`) y abrir o

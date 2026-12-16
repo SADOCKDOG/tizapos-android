@@ -11,6 +11,8 @@ import es.laterraza.tpv.application.EmisorRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.fiscal.AeatPort
 import es.laterraza.tpv.application.fiscal.ModoFiscalActual
+import es.laterraza.tpv.application.fiscal.ProcesadorFiscal
+import es.laterraza.tpv.application.fiscal.TareaFiscal
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.fiscal.AeatPortDePruebas
 import es.laterraza.tpv.data.fiscal.AeatPortFalso
@@ -20,7 +22,9 @@ import es.laterraza.tpv.data.fiscal.PerfilFiscal
 import es.laterraza.tpv.data.fiscal.SesionAeatPruebas
 import es.laterraza.tpv.data.fiscal.VentasFiscales
 import es.laterraza.tpv.data.fiscal.aeat.AeatSoapClient
+import es.laterraza.tpv.data.fiscal.aeat.AeatXmlBuilder
 import es.laterraza.tpv.data.fiscal.aeat.AndroidKeyChainCertificateProvider
+import es.laterraza.tpv.data.repo.RoomFiscalDeliveryRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import javax.inject.Singleton
 
@@ -51,6 +55,14 @@ object FiscalEnvironmentModule {
     @Singleton
     fun aeat(sesion: SesionAeatPruebas, certificado: AndroidKeyChainCertificateProvider): AeatPort =
         AeatPortDePruebas(sesion, AeatPortFalso()) { AeatSoapClient.pruebas(certificado) }
+
+    @Provides
+    @Singleton
+    fun procesador(entrega: RoomFiscalDeliveryRepository, aeat: AeatPort, modo: ModoFiscalActual, reloj: Clock) =
+        ProcesadorFiscal(entrega, aeat, AeatXmlBuilder::construirPeticionRemision, modo, reloj)
+
+    @Provides
+    fun tarea(procesador: ProcesadorFiscal): TareaFiscal = procesador
 
     @Provides
     @Singleton
