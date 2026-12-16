@@ -566,7 +566,9 @@ guardar, y se resuelve a mano.
 >
 > - El QR impreso mide 35 mm de lado, medido con regla por el titular (la AEAT pide entre 30 y 40).
 >
-> Falta: el otro ancho de papel y la puerta de la AEAT (paso 5).
+> - El bar imprime siempre en el mismo rollo (confirmado por el titular): no se prueba otro ancho.
+>
+> Falta: la puerta de la AEAT (paso 5).
 
 **Archivos:**
 - Modificar: `app/src/test/java/es/laterraza/tpv/data/MigracionTest.kt` y `app/src/test/java/es/laterraza/tpv/data/copias/BaseImportadaTest.kt` para cierre/restore con datos F1/F2 y outbox

@@ -284,7 +284,7 @@ Ver [Arquitectura](arquitectura.md) y [Runbook](runbook.md).
 La integración directa AEAT en Kotlin está en desarrollo en la rama
 `codex/fase8-verifactu-implementation`. La [SPEC aprobada](superpowers/specs/2026-12-11-fase8-fiscal-2-verifactu-directo-design.md)
 y el [Plan con el avance por tarea](superpowers/plans/2026-12-11-fase8-fiscal-2-verifactu-directo.md) describen el alcance.
-T1–T9 tienen implementación local; de la aceptación final (T10) faltan el otro ancho de papel y el entorno de la AEAT.
+T1–T9 tienen implementación local; de la aceptación final (T10) falta el entorno de pruebas de la AEAT.
 
 Las pruebas de `app/src/androidTest` son solo para el emulador: se compilan con `:app:assembleDebugAndroidTest`, se instalan con
 `adb -s <emulador> install -r` y se lanzan con `am instrument`. **No usar `connectedAndroidTest`:** corre en todos los
