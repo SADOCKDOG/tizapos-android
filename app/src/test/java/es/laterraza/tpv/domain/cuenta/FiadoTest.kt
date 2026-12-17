@@ -33,6 +33,34 @@ class FiadoTest {
         )
 
     @Test
+    fun `el total pendiente suma lo que debe cada cliente y cuenta a cuántos`() {
+        val libro = listOf(
+            alta("c1", Cents.of(10), "a1"), pago("c1", Cents.of(4), "p1"),
+            alta("c2", Cents.of(5), "a2"),
+            alta("c3", Cents.of(3), "a3"), pago("c3", Cents.of(3), "p3"),
+        )
+        assertEquals(TotalFiado(Cents.of(11), clientesConDeuda = 2), totalFiado(libro))
+    }
+
+    @Test
+    fun `sin movimientos no se debe nada`() {
+        assertEquals(TotalFiado(Cents.ZERO, 0), totalFiado(emptyList()))
+        assertEquals("Ningún cliente con deuda", totalFiado(emptyList()).textoClientes())
+    }
+
+    @Test
+    fun `un libro que no cuadra no suma y se cuenta aparte`() {
+        val libro = listOf(alta("c1", Cents.of(10), "a1"), pago("c2", Cents.of(5), "p2"))
+        assertEquals(TotalFiado(Cents.of(10), clientesConDeuda = 1, porRevisar = 1), totalFiado(libro))
+    }
+
+    @Test
+    fun `el texto de cuántos deben va en singular y en plural`() {
+        assertEquals("1 cliente con deuda", TotalFiado(Cents.of(1), 1).textoClientes())
+        assertEquals("4 clientes con deuda", TotalFiado(Cents.of(9), 4).textoClientes())
+    }
+
+    @Test
     fun `el alta suma y el pago resta del saldo`() {
         val estado = estadoSaldo(listOf(alta(importe = Cents.of(10)), pago(importe = Cents.of(4))))
         assertEquals(EstadoSaldo.Correcto(Cents.of(6)), estado)

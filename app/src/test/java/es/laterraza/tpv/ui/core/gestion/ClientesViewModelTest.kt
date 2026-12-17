@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.domain.cuenta.EstadoSaldo
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TotalFiado
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
@@ -45,6 +46,25 @@ class ClientesViewModelTest {
     private fun abierto(): ClientesViewModel {
         e.sesion.abrir()
         return ClientesViewModel(casosGestion(e)).also { it.abrir() }
+    }
+
+    @Test
+    fun `el total pendiente suma a todos los clientes, también al dado de baja, y sigue al libro`() = runBlocking {
+        val paco = e.nuevoCliente("Paco")
+        val ana = e.nuevoCliente("Ana")
+        e.nuevoCliente("Luis")
+        deuda(paco.id, Cents.of(1, 50))
+        deuda(ana.id, Cents.of(2))
+        val vm = abierto()
+        assertEquals(TotalFiado(Cents.of(3, 50), clientesConDeuda = 2), vm.estado.value.total)
+
+        // Dar de baja a Paco no borra lo que debe.
+        vm.darDeBaja(paco.id)
+        assertEquals(TotalFiado(Cents.of(3, 50), clientesConDeuda = 2), vm.estado.value.total)
+
+        e.reloj.ts += 1_000
+        deuda(ana.id, Cents.of(1))
+        assertEquals(TotalFiado(Cents.of(4, 50), clientesConDeuda = 2), vm.estado.value.total)
     }
 
     @Test
