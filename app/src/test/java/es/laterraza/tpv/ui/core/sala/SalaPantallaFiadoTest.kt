@@ -60,7 +60,7 @@ class SalaPantallaFiadoTest {
 
     private val e = Escenario(quien = QuienCambiable(Ejemplos.CAMARERO_TABLET)).also { it.almacenPin.pin = "1234" }
     private val paco = Operador(Ejemplos.CAMARERO_TABLET.empleadoId, "Paco", RolEmpleado.CAMARERO)
-    private val saldar = SaldarViewModel(e.clientes, e.saldarCliente, e.detalleFiado, e.zona)
+    private val saldar = SaldarViewModel(e.clientes, e.saldarCliente, e.detalleFiado, e.imprimirDetalleFiado, e.zona)
 
     private fun pagos() = e.clientes.guardados.filter { it.tipo == TipoMovimientoFiado.PAGO }
 

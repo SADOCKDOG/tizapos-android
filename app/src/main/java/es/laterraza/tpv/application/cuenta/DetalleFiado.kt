@@ -1,5 +1,20 @@
 package es.laterraza.tpv.application.cuenta
 
+import es.laterraza.tpv.domain.impresion.TrabajoImpresion
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.LineaFiadoImpresa
+import es.laterraza.tpv.domain.impresion.DeudaImpresa
+import es.laterraza.tpv.domain.impresion.DatosDetalleFiado
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.application.personal.QuienOpera
+import es.laterraza.tpv.application.impresion.impresoraDeCaja
+import es.laterraza.tpv.application.impresion.SIN_IMPRESORA_CAJA
+import es.laterraza.tpv.application.impresion.PrinterRepository
+import es.laterraza.tpv.application.impresion.PrintJobRepository
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.EmisorRepository
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.personal.nombresParaPapel
 import es.laterraza.tpv.domain.cuenta.TipoCuenta
 import es.laterraza.tpv.application.personal.EmpleadosRepository
@@ -55,5 +70,47 @@ class ConsultarDetalleFiado @Inject constructor(
                 apuntadoPor = nombre(m.empleadoId),
             )
         }
+    }
+}
+
+/**
+ * Imprime lo que debe un cliente para que lo revise antes de pagar. No cobra, no abre el cajón ni cambia nada. Solo lo
+ * pendiente, de lo más antiguo a lo más reciente.
+ */
+class ImprimirDetalleFiado @Inject constructor(
+    private val consultar: ConsultarDetalleFiado,
+    private val clientes: CuentasClienteRepository,
+    private val trabajos: PrintJobRepository,
+    private val impresoras: PrinterRepository,
+    private val ajustes: AjustesRepository,
+    private val emisores: EmisorRepository,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val quien: QuienOpera,
+) {
+    suspend operator fun invoke(clienteId: String) {
+        val cliente = clientes.cliente(clienteId) ?: throw ErrorCuenta.NoEncontrado("el cliente $clienteId")
+        impresoraDeCaja(impresoras, ajustes) ?: throw ErrorCuenta.TransicionInvalida(SIN_IMPRESORA_CAJA)
+        val deudas = consultar(clienteId).filter { it.pendiente?.isPositive() == true }.asReversed()
+        if (deudas.isEmpty()) throw ErrorCuenta.TransicionInvalida("${cliente.nombre} no tiene nada pendiente")
+        val ts = reloj.ahora()
+        val datos = DatosDetalleFiado(
+            ts = ts,
+            cliente = cliente.nombre,
+            deudas = deudas.map { a ->
+                DeudaImpresa(
+                    ts = a.movimiento.ts,
+                    ticket = a.ticket,
+                    contexto = listOfNotNull(a.lugar, a.atendio?.let { "Atendió $it" }).joinToString(" · "),
+                    lineas = a.lineas.map { LineaFiadoImpresa(it.cantidad, it.nombre, it.nombreFormato, it.esInvitacion, it.importe) },
+                    importe = a.movimiento.importe,
+                    pendiente = a.pendiente ?: a.movimiento.importe,
+                )
+            },
+            emisorId = emisores.vigente()?.id,
+        )
+        trabajos.insertar(
+            listOf(TrabajoImpresion.deCaja(ids.nuevo(), TipoTrabajo.DETALLE_FIADO, clienteId, ts, quien.actor().empleadoId, textoExtra = datos.comoTexto())),
+        )
     }
 }

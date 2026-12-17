@@ -122,6 +122,14 @@ fun pendientePorDeuda(movimientos: List<MovimientoFiado>): Map<String, Cents> {
     }
 }
 
+/** Lo que un pago de [importe] descontaría de cada deuda del libro: solo las que toca, de la más antigua a la más reciente. */
+fun repartoDelPago(movimientos: List<MovimientoFiado>, importe: Cents): Map<String, Cents> {
+    var queda = importe.value
+    return pendientePorDeuda(movimientos).mapValues { (_, pendiente) ->
+        minOf(queda, pendiente.value).also { queda -= it }.let(::Cents)
+    }.filterValues { it.isPositive() }
+}
+
 /**
  * El cliente de fiado al que corresponde una cuenta de barra: el activo que se llama igual. Los nombres de cliente no se
  * repiten, pero los de barra se recortan: si dos quedan iguales no se elige ninguno. Null también en las mesas.

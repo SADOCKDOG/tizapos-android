@@ -193,6 +193,8 @@ private fun Campos(v: VistaSaldar, vm: SaldarViewModel) {
                 return
             }
             DetalleDeuda(v.detalle)
+            OutlinedButton(onClick = vm::imprimirDetalle, enabled = !v.imprimiendo) { Text("Imprimir detalle") }
+            if (v.detalleEnviado) Text("Detalle enviado a la impresora", style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(
                 v.importe, vm::cambiarImporte,
                 label = { Text("Importe a saldar (€)") },

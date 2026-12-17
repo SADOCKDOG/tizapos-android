@@ -1645,4 +1645,22 @@ class ColaImpresionTest {
         assertEquals(EstadoTrabajo.FALLIDO, malo.estado)
         assertEquals("No se encuentra el informe", malo.ultimoError)
     }
+
+    @Test
+    fun `el detalle de una deuda sale por la caja con los datos guardados en el trabajo`() = runTest {
+        conImpresoras(caja, cocina)
+        e.emisores.insertar(Ejemplos.EMISOR)
+        arrancar()
+        val datos = es.laterraza.tpv.domain.impresion.DatosDetalleFiado(
+            Ejemplos.T0, "Pepe",
+            listOf(es.laterraza.tpv.domain.impresion.DeudaImpresa(Ejemplos.T0, "T-000001", "Barra", emptyList(), Cents.of(3), Cents.of(3))),
+            Ejemplos.EMISOR.id,
+        )
+        trabajos.insertar(listOf(TrabajoImpresion.deCaja("pd-1", TipoTrabajo.DETALLE_FIADO, "c-1", Ejemplos.T0, Ejemplos.ACTOR.empleadoId, textoExtra = datos.comoTexto())))
+        trabajos.insertar(listOf(TrabajoImpresion.deCaja("pd-2", TipoTrabajo.DETALLE_FIADO, "c-1", Ejemplos.T0, Ejemplos.ACTOR.empleadoId, textoExtra = "{")))
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pd-1").estado)
+        assertEquals(es.laterraza.tpv.domain.impresion.maquetaDetalleFiado(datos, Ejemplos.EMISOR, madrid, 48), codificador.documentos.last())
+        assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pd-2").estado)
+    }
 }

@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core
 
+import es.laterraza.tpv.application.cuenta.ImprimirDetalleFiado
+import es.laterraza.tpv.application.cuenta.ConsultarDetalleFiado
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
@@ -76,6 +78,8 @@ class CasosCore @Inject constructor(
     val cobrarConTarjetaManual: CobrarConTarjetaManual,
     val cobrarACuenta: CobrarACuenta,
     val consultarClientes: ConsultarClientes,
+    val detalleFiado: ConsultarDetalleFiado,
+    val imprimirDetalleFiado: ImprimirDetalleFiado,
     val tickets: ConsultarTickets,
     val gestionCuenta: GestionCuenta,
     val gestion: CasosGestion,

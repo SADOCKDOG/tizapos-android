@@ -199,4 +199,14 @@ class FiadoTest {
         // Dos que recortados quedan igual: no se adivina.
         assertNull(clienteDeBarra(Cuenta.nombreEnBarra(largo.nombre), todos + CuentaCliente("c4", "Comunidad de Propietarios Norte")))
     }
+
+    @Test
+    fun `un pago se reparte entre las deudas más antiguas que quedan`() {
+        val libro = listOf(
+            alta(importe = Cents.of(3), id = "a1"), pago(importe = Cents.of(1), id = "p1"),
+            alta(importe = Cents.of(5), id = "a2"), alta(importe = Cents.of(2), id = "a3"),
+        )
+        assertEquals(mapOf("a1" to Cents.of(2), "a2" to Cents.of(1)), repartoDelPago(libro, Cents.of(3)))
+        assertEquals(mapOf("a1" to Cents.of(2), "a2" to Cents.of(5), "a3" to Cents.of(2)), repartoDelPago(libro, Cents.of(9)))
+    }
 }

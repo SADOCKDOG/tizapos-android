@@ -25,6 +25,13 @@ fun numeroJustificante(numero: Long): String = String.format(Locale.ROOT, "P-%06
 
 private val JSON = Json { ignoreUnknownKeys = true }
 
+/** Lo que un pago descuenta de la deuda de un [ticket]. */
+@Serializable
+data class DeudaCubierta(
+    val ticket: String,
+    @Serializable(with = CentsSerializer::class) val importe: Cents,
+)
+
 /**
  * Lo que lleva un justificante de pago de un fiado (spec §4), fijado al guardar el pago: el nombre del cliente y
  * de quien cobró, y el saldo que quedó, tal como eran entonces. Va en el trabajo de impresión
@@ -45,6 +52,8 @@ data class DatosJustificante(
     val cobradoPor: String,
     val emisorId: String? = null,
     val numeroOperacion: String? = null,
+    /** De qué tickets es lo que se paga. Vacía en los justificantes guardados antes, que se reimprimen igual. */
+    val cubre: List<DeudaCubierta> = emptyList(),
 ) {
     /** El cambio que se dio, o null si no se pagó en efectivo. */
     val cambio: Cents? get() = entregado?.let { it - importe }
@@ -93,6 +102,10 @@ fun maquetaJustificante(d: DatosJustificante, emisor: Emisor?, zona: ZoneId, col
     }
     d.entregado?.let { par("Entregado", it.format()) }
     d.cambio?.let { par("Cambio", it.format()) }
+    if (d.cubre.isNotEmpty()) {
+        b += Bloque.Texto("Paga de")
+        d.cubre.forEach { par("  ${it.ticket}", it.importe.format()) }
+    }
     par("Saldo pendiente", d.saldoPendiente.format())
     b += Bloque.Raya
     par("Cobrado por", d.cobradoPor)

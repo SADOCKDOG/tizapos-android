@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.application.cuenta.ImprimirDetalleFiado
 import kotlinx.coroutines.CancellationException
 import java.time.format.DateTimeFormatter
 import java.time.ZoneId
@@ -73,6 +74,10 @@ data class VistaSaldar(
     /** Saldar ha chocado con la caja cerrada: se ofrece abrirla, como al cobrar. */
     val pideCaja: Boolean = false,
     val guardando: Boolean = false,
+    /** Se está pidiendo el papel del detalle: un doble toque no lo saca dos veces. */
+    val imprimiendo: Boolean = false,
+    /** El detalle ya se ha mandado a la impresora: se dice dentro del diálogo, que tapa los avisos. */
+    val detalleEnviado: Boolean = false,
     /**
      * Con «Tarjeta (manual)», ya se ha dicho el número de operación del recibo ([numeroOperacion]; null es «Sin
      * recibo»). Sin decirlo, «Saldar» pide antes el número. Otro importe u otra forma de pago lo olvidan.
@@ -101,6 +106,7 @@ class SaldarViewModel(
     private val clientes: CuentasClienteRepository,
     private val saldarCaso: SaldarCliente,
     private val consultarDetalle: ConsultarDetalleFiado,
+    private val imprimir: ImprimirDetalleFiado,
     private val zona: ZoneId,
 ) : VistaModeloBase() {
 
@@ -153,6 +159,7 @@ class SaldarViewModel(
                 cliente = OpcionCliente(c.id, c.nombre, c.apodo),
                 saldo = saldo,
                 detalle = detalle,
+                detalleEnviado = false,
                 importe = saldo.pendiente?.takeIf { s -> s.isPositive() }?.let(::editable).orEmpty(),
                 metodo = MetodoPago.EFECTIVO,
                 entregado = "",
@@ -175,6 +182,23 @@ class SaldarViewModel(
     } catch (e: Exception) {
         Log.e("SaldarViewModel", "No se ha podido leer el detalle del fiado", e)
         null
+    }
+
+    /** El papel con lo que debe, para que el cliente lo revise antes de pagar. No cobra. */
+    fun imprimirDetalle() {
+        val cliente = _estado.value.cliente ?: return
+        if (_estado.value.imprimiendo) return
+        _estado.update { it.copy(imprimiendo = true, detalleEnviado = false, error = null) }
+        lanzar {
+            try {
+                imprimir(cliente.id)
+                _estado.update { it.copy(detalleEnviado = true) }
+            } catch (e: ErrorCuenta) {
+                _estado.update { it.copy(error = e.message ?: MENSAJE_FALLO_INESPERADO) }
+            } finally {
+                _estado.update { it.copy(imprimiendo = false) }
+            }
+        }
     }
 
     private fun fila(a: ApunteFiado): FilaFiado {
