@@ -64,4 +64,5 @@ Fecha: 2026-12-17. Estado: acordado con el titular ese día, sobre la marcha y p
 - Automáticas: reconocer al cliente, reparto de los pagos, detalle con mesa, barra y dos camareros, privacidad del
   camarero, fallo al leer el detalle, papel a 33, 42 y 48 columnas y copia de un justificante antiguo.
 - En dispositivo (2026-12-17, móvil en horizontal, datos inventados): elegir cliente en la barra, dejar a deber, detalle
-  con deudas anteriores y pago parcial. Falta el papel, en la tablet.
+  con deudas anteriores y pago parcial. El papel, en la tablet y en la impresora del bar (33 columnas): detalle de 8,00 €
+  con tres tickets y justificante de 2,00 € repartido entre dos. Sin probar a mano: entrar como camarero.
