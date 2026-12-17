@@ -49,7 +49,7 @@ class ClientesPantallaTest {
     private fun pantalla() {
         e.sesion.abrir()
         val vm = ClientesViewModel(casosGestion(e))
-        val saldar = SaldarViewModel(e.clientes, e.saldarCliente)
+        val saldar = SaldarViewModel(e.clientes, e.saldarCliente, e.detalleFiado, e.zona)
         val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion))
         compose.setContent { ClientesPantalla(vm, saldar, caja) }
         compose.waitForIdle()
