@@ -1812,10 +1812,12 @@ copia**: no hay forma de saltársela ni de recuperarla.
    - «La copia está dañada.»
 5. Revisa el resumen: **«Datos hasta: …»** (no sale si la copia no tiene eventos) y **«Último ticket»**, **«Último
    Z»** y **«Último justificante»** de la copia, o «ninguno».
-6. Escribe los **últimos números impresos**: «Último ticket impreso», «Último Z impreso» y «Último justificante
-   impreso». Salen en el último Z o en el último ticket. Vienen rellenados con los de la copia. Si después de
-   la copia se imprimieron más, sube el número. Uno menor que el de la copia sale como «No puede ser menor
-   que el de la copia.»
+6. Escribe los **últimos números emitidos**. Los campos se llaman «Último ticket impreso», «Último Z impreso» y
+   «Último justificante impreso», pero lo que cuenta es el último **emitido**: la caja asigna el número antes de
+   imprimir, así que **el último papel no siempre es el último emitido**. Vienen rellenados con los de la copia. Si
+   después de la copia se emitió más, sube el número al más alto que puedas acreditar con el historial
+   (**Tickets**, los cierres, los justificantes). Si no puedes acreditarlo, no lo adivines: consulta antes de
+   importar. Uno menor que el de la copia sale como «No puede ser menor que el de la copia.»
 7. Confirma con **«Importar»**: «Se sustituye todo lo de esta tablet por la copia. No se puede deshacer.»
    **«Cancelar»**, o salir de la pantalla, descarta la copia leída y no cambia nada.
 8. Espera a que la app **se reinicie**. El cambio se hace al arrancar.

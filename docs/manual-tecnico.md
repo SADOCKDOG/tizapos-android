@@ -390,7 +390,9 @@ Requisitos: la caja en marcha, el móvil en el Wi-Fi del bar y el empleado dado 
    el móvil, abrir el QR o el enlace `http://<ip-tablet>:8080/laterraza.apk`. Los avisos de Android
    y de Play Protect están paso a paso en
    [Instalar la app en un móvil nuevo](runbook.md#instalar-la-app-en-un-móvil-nuevo).
-   La tablet reparte **el APK que tiene instalado**: hazlo desde la app real.
+   La tablet reparte **el APK que tiene instalado**: hazlo desde la app real. **No copies el APK a
+   Descargas ni a ninguna carpeta de la tablet**: primero se instala en la caja (por USB, encima, como
+   en la [sección 16](#16-release-a-la-tablet-de-producción)) y es la caja la que reparte lo instalado.
 2. En el móvil, abrir la app y elegir **Comandera**.
 3. **Emparejar.** En la tablet, **Gestión › Dispositivos › Emparejar comandera**, nombre del móvil,
    empleado por defecto, **Mostrar QR**.
@@ -416,7 +418,7 @@ Permisos declarados en `app/src/main/AndroidManifest.xml`:
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | Mantener el servidor de comanderas vivo con la pantalla apagada | No |
 | `POST_NOTIFICATIONS` | Notificación de la caja | **Aceptarlo** en Android 13+ |
 | `RECEIVE_BOOT_COMPLETED` | Arranque al encender (solo tiene efecto en release) | No |
-| `REQUEST_INSTALL_PACKAGES` | Que la comandera se actualice sola | En cada móvil, permitir «instalar aplicaciones desconocidas» para la app |
+| `REQUEST_INSTALL_PACKAGES` | Que la comandera pueda instalar la actualización, **después de que se confirme en Android** | En cada móvil, permitir «instalar aplicaciones desconocidas» para la app |
 
 No pide cámara ni almacenamiento: el QR lo lee el escáner de Google Play Services y las copias se
 guardan con el selector de archivos de Android.
@@ -538,7 +540,8 @@ adb devices                     # solo la tablet de la caja; si hay más, usa -s
 adb install -r app\build\outputs\apk\release\app-release.apk
 ```
 
-`-r` reinstala conservando los datos. Si adb contesta `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (firma
+`-r` reinstala conservando los datos. **No copies el APK a la tablet** para abrirlo desde el almacenamiento:
+se instala con `adb install -r`, y es lo instalado lo que después reparte la caja a los móviles. Si adb contesta `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (firma
 distinta) o `INSTALL_FAILED_VERSION_DOWNGRADE`, **para**: corrige el APK. La solución nunca es
 desinstalar.
 

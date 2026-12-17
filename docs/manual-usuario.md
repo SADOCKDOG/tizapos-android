@@ -104,7 +104,7 @@ Imprime esta página y pégala junto a la caja.
 16. Cada uno ficha su salida: **Fichar › Fichar salida**.
 17. **Deja la tablet enchufada.**
 
-**Si la app no va:** comandas en libreta (mesa, platos, notas), se cobra en efectivo o en el datáfono y se pasa todo a la app cuando vuelva.
+**Si la app no va:** comandas en libreta (mesa, platos, notas) y se cobra en efectivo o en el datáfono. **Al volver, el encargado comprueba qué consta ya y registra solo lo que falta. No se vuelve a cobrar ni a preparar lo que ya está hecho.** Cómo hacerlo, en [Después de un apagón](#después-de-un-apagón).
 
 ## 3. Entrar con tu PIN, roles y permisos
 
@@ -891,13 +891,13 @@ Arriba verás la fecha de la **Última copia**. Si pasan más de 7 días, la app
 
 Es para poner los datos en **una tablet nueva o recién instalada**. Solo se puede en una caja **sin ventas**; en la caja que está funcionando, el botón sale apagado y pone **Solo se puede importar en una caja sin ventas.**
 
-Ten a mano: el archivo `.ltcopia`, **la contraseña** y **el último ticket y el último Z que se imprimieron** (el papel).
+Ten a mano: el archivo `.ltcopia`, **la contraseña** y **los últimos números emitidos** de ticket, Z y justificante (el paso 5 explica cómo sacarlos).
 
 1. Instala la app en la tablet nueva y elige **Caja (Core)**.
 2. Crea el PIN del encargado.
 3. **Gestión › Copias › Importar copia** y elige el archivo.
 4. Escribe la **Contraseña de la copia** y toca **Continuar**.
-5. Verás hasta qué día llegan los datos y los últimos números. Revisa **Último ticket impreso**, **Último Z impreso** y **Último justificante impreso**. Vienen con los de la copia. **Si después de esa copia imprimisteis más, escribe el número más alto que tengáis en papel**, para que no se repitan.
+5. Verás hasta qué día llegan los datos y los últimos números. Revisa **Último ticket impreso**, **Último Z impreso** y **Último justificante impreso**. Así se llaman los campos en la app, pero **lo que hay que escribir es el último número *emitido***. Vienen con los de la copia. **Si después de esa copia se emitió más, escribe el número más alto que puedas demostrar** con el historial (**Tickets**, los cierres, los justificantes). **El último papel impreso no siempre es el último emitido**: la caja asigna el número antes de imprimir, y puede haber un cobro cuyo papel no salió. **Si no lo puedes acreditar, no lo adivines: consulta antes de importar.** Detalle en [Copias de seguridad y recuperación](manual-tecnico.md#15-copias-de-seguridad-y-recuperación).
 6. **Importar**. Lee el aviso (**Se sustituye todo lo de esta tablet por la copia. No se puede deshacer.**) y **Importar** otra vez.
 7. La app se reinicia.
 8. Después:

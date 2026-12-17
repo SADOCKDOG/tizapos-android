@@ -6,8 +6,8 @@ Sistema de punto de venta para **Bar La Terraza**, en Arroyomolinos de León
 Aplicación Android para **hostelería con servicio en mesa**: los camareros toman
 comandas en sus móviles (comanderas), que se imprimen en cocina y en barra, y la
 caja cobra en la tablet de barra (TPV Core). Todo funciona en la red local del
-bar: **el servicio nunca depende de internet**, y la nube se sincroniza en segundo
-plano.
+bar: **el servicio nunca depende de internet**. No hay nada en la nube: los datos se quedan en
+la tablet y se guardan con copias de seguridad que hace el encargado.
 
 > **Estado a 2026-12-17: en uso en el bar.** La tablet de la caja lleva las fases 0 a 5 (carta, mesas,
 > impresión, comanderas, caja y empleados, inventario), el cobro con tarjeta manual y las copias de
@@ -29,7 +29,7 @@ plano.
 | Impresora de barra | Epson TM-m30III, **por Wi-Fi**, ESC/POS sobre TCP 9100 |
 | Impresora de cocina | Epson TM-U220IIB (142), de impacto, **por comprar** |
 | Cajón | APG ECD330B, pulso de 24 V desde la impresora de barra |
-| Datáfono | Ingenico DX4000 de CaixaBank (Comercia), integración pendiente de la apiKey |
+| Datáfono | De CaixaBank (Comercia). El modelo actual (APOS A8 Pro) no admite integraciones: consulta abierta con el banco. Mientras, se cobra con «Tarjeta (manual)» |
 
 Antes del 1 de julio de 2027 se está en *periodo de pruebas*, y no hay ninguna
 obligación activa. Ver [Documentación legal](docs/legal.md).
@@ -38,20 +38,31 @@ obligación activa. Ver [Documentación legal](docs/legal.md).
 
 ## Qué hace
 
+### En uso en el bar
+
 - **Mesas y cuentas** por zona, con número de comensales
-- **Comandas desde el móvil** del camarero, con **pases** configurables que se
-  marchan a cocina cuando toca
-- **Comandas impresas por puesto**: comida en cocina, bebida en barra
-- **Cobro en barra** de mesas y pedidos de barra, en efectivo o con tarjeta
-  (datáfono integrado), con división de cuenta
-- **Empleados y dispositivos** dados de alta por el gerente, con PIN
-- **Inventario** de cocina y de barra, con escandallos y mermas
-- **Impresión de tickets y precuentas** en la Epson TM-m30III de barra
-- **Apertura de cajón** de monedas
-- **Lectura de códigos** con la cámara (opcional, sin fecha)
-- **Turnos de caja** con arqueo y descuadre visible
-- **Sincronización en la nube** que nunca bloquea el cobro
-- **Facturación** con sistema propio adaptado al RRSIF (Veri*Factu)
+- **Comandas desde el móvil** del camarero, con **pases** configurables que se marchan a cocina cuando toca
+- **Comandas impresas por puesto**. Hoy sale todo por la impresora de barra; la de cocina está por comprar
+- **Cobro en barra** de mesas y pedidos de barra: efectivo, **tarjeta manual** (se cobra en el datáfono y se
+  apunta, con el número de operación) y **a cuenta** (fiado), con el saldo de cada cliente
+- **Empleados y dispositivos** dados de alta por el encargado, con PIN, y **fichaje**
+- **Inventario** de cocina y de barra: géneros, escandallos, mermas, recuentos y avisos de stock
+- **Tickets y precuentas** en la Epson TM-m30III de barra, y **apertura del cajón**
+- **Turnos de caja** con arqueo, descuadre visible, informe X y cierre Z
+- **Copias de seguridad** cifradas, con avisos y restauración en una tablet nueva
+- **Avisos locales** de batería baja y de caja apagada, y arranque al encender la tablet
+- **Cadena fiscal de ensayo**: registra y encadena, pero no envía nada ni imprime QR
+
+### En desarrollo o aparcado
+
+| Qué | Estado |
+|---|---|
+| **Facturación VERI\*FACTU** (QR, envío a la AEAT) | En desarrollo, [PR 54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) sin fusionar. **No está en la caja real.** Falta probar con certificado y las dudas del asesor |
+| **Cobro integrado con el datáfono** | A la espera de Comercia: el terminal actual no admite integraciones |
+| **Sincronización en la nube** | Aparcada por decisión del titular (2026-11-25): nada sale del bar |
+| **División de cuenta** | Sin hacer |
+| **Lectura de códigos con la cámara** | Opcional, sin fecha |
+| **Compras y proveedores** | Idea, después de las fases actuales |
 
 ## Qué NO hace, y por qué
 
