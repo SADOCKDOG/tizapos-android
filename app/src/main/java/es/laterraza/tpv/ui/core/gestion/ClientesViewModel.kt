@@ -1,5 +1,8 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.domain.cuenta.totalFiado
+import es.laterraza.tpv.domain.cuenta.TotalFiado
 import es.laterraza.tpv.application.cuenta.clienteAnonimizado
 import es.laterraza.tpv.domain.caja.textoDePago
 import es.laterraza.tpv.domain.carta.ErrorCampo
@@ -68,6 +71,8 @@ data class VistaClientes(
     val renombrar: RenombrarDialogo? = null,
     /** Se está pidiendo confirmar que se anonimiza la ficha abierta. */
     val confirmarAnonimizar: Boolean = false,
+    /** Lo que deben todos los clientes, también los de baja. */
+    val total: TotalFiado = TotalFiado(Cents.ZERO, 0),
 )
 
 private val FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
@@ -112,8 +117,8 @@ class ClientesViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         val cuentas = casos.cuentasCliente
         combine(cuentas.observar(), cuentas.observarTodosLosMovimientos()) { fichas, libro ->
             val porCliente = libro.groupBy { it.clienteId }
-            fichas.map { fila(it, porCliente[it.id].orEmpty()) }
-        }.collect { filas -> _estado.update { it.copy(clientes = filas) } }
+            fichas.map { fila(it, porCliente[it.id].orEmpty()) } to totalFiado(libro)
+        }.collect { (filas, total) -> _estado.update { it.copy(clientes = filas, total = total) } }
     }
 
     private fun fila(cliente: CuentaCliente, movimientos: List<MovimientoFiado>): FilaCliente {

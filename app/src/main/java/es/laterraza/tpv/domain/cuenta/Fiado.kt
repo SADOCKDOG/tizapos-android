@@ -1,5 +1,7 @@
 package es.laterraza.tpv.domain.cuenta
 
+import es.laterraza.tpv.domain.caja.CentsSerializer
+import kotlinx.serialization.Serializable
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
 
@@ -127,4 +129,36 @@ fun pendientePorDeuda(movimientos: List<MovimientoFiado>): Map<String, Cents> {
 fun clienteDeBarra(nombreCuenta: String?, clientes: List<CuentaCliente>): CuentaCliente? {
     val nombre = nombreCuenta?.let(Cuenta::nombreEnBarra)?.takeIf { it.isNotEmpty() } ?: return null
     return clientes.filter { it.activa && Cuenta.nombreEnBarra(it.nombre).equals(nombre, ignoreCase = true) }.singleOrNull()
+}
+
+/** Lo que deben todos los clientes juntos: el total, a cuántos y cuántos tienen el saldo por revisar (esos no suman). */
+@Serializable
+data class TotalFiado(
+    @Serializable(with = CentsSerializer::class) val pendiente: Cents,
+    val clientesConDeuda: Int,
+    val porRevisar: Int = 0,
+)
+
+/** El total pendiente de todo el [libro], incluidos los clientes dados de baja: la baja solo impide fiarles más. */
+fun totalFiado(libro: List<MovimientoFiado>): TotalFiado {
+    var pendiente = Cents.ZERO
+    var conDeuda = 0
+    var porRevisar = 0
+    libro.groupBy { it.clienteId }.values.forEach { movimientos ->
+        when (val estado = estadoSaldo(movimientos)) {
+            is EstadoSaldo.Correcto -> if (estado.saldo.isPositive()) {
+                pendiente += estado.saldo
+                conDeuda++
+            }
+            EstadoSaldo.PorRevisar -> porRevisar++
+        }
+    }
+    return TotalFiado(pendiente, conDeuda, porRevisar)
+}
+
+/** «Ningún cliente con deuda», «1 cliente con deuda» o «N clientes con deuda». */
+fun TotalFiado.textoClientes(): String = when (clientesConDeuda) {
+    0 -> "Ningún cliente con deuda"
+    1 -> "1 cliente con deuda"
+    else -> "$clientesConDeuda clientes con deuda"
 }

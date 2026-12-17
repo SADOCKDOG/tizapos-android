@@ -1,5 +1,6 @@
 package es.laterraza.tpv.domain.caja
 
+import es.laterraza.tpv.domain.cuenta.TotalFiado
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.LineaVenta
@@ -66,6 +67,11 @@ data class ResumenCaja(
      * si no queda ninguno y en los Z guardados antes, que se reimprimen sin la línea.
      */
     val sinNumeroOperacion: Int = 0,
+    /**
+     * Lo que deben todos los clientes al hacer el informe o el cierre, de todo el libro y no solo de este turno. Null en los Z
+     * guardados antes, que se reimprimen sin el bloque.
+     */
+    val fiado: TotalFiado? = null,
 ) {
     /** La parte en efectivo de [cobrosFiado], que suma al esperado del cajón. */
     val efectivoFiado: Cents get() = arqueo.efectivoFiado
@@ -108,7 +114,7 @@ fun arqueoDe(
  * [camareroDe] da el id del empleado que abrió la cuenta de cada venta, no el de quien la cobró.
  * [pagosFiado] son los pagos de deudas de fiado que entraron en el turno: van en su propio bloque y su efectivo
  * en el arqueo, nunca en las ventas. [sinNumeroOperacion] son los cobros con tarjeta manual del turno sin número de
- * operación, contados fuera (la venta no lo guarda).
+ * operación, contados fuera (la venta no lo guarda). [fiado] es lo que deben todos los clientes, de todo el libro.
  */
 fun resumir(
     turno: Turno,
@@ -123,6 +129,7 @@ fun resumir(
     precioDeCarta: (LineaVenta) -> Cents,
     pagosFiado: List<MovimientoFiado> = emptyList(),
     sinNumeroOperacion: Int = 0,
+    fiado: TotalFiado? = null,
 ): ResumenCaja {
     val ordenadas = ventas.sortedWith(compareBy({ it.ts }, { it.numero }))
 
@@ -173,5 +180,6 @@ fun resumir(
         porCamarero = porCamarero,
         cobrosFiado = cobrosFiado,
         sinNumeroOperacion = sinNumeroOperacion,
+        fiado = fiado,
     )
 }

@@ -955,6 +955,11 @@ Si el Z anterior aún se está imprimiendo, espera a que termine.
   compara con el cierre del terminal de Comercia (ver
   [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)). Si queda algún cobro sin número de
   operación, añade la línea «Sin nº de operación: N».
+- **Fiado pendiente:** el bloque **«Fiado pendiente»** da lo que deben **todos los clientes en ese momento**
+  (**Total pendiente** y **Clientes con deuda**), no solo lo fiado en el turno: las deudas de días anteriores
+  cuentan, y también las de un cliente dado de baja. Un cliente con **«Saldo por revisar»** no suma y se
+  dice aparte. Los Z guardados antes de esta versión no lo llevan. El mismo total sale arriba de
+  **Gestión › Clientes**.
 - **Cobros de fiado:** el bloque **«Cobros de fiado»** da el número y el importe por forma de pago
   de los justificantes del turno. Solo sale si hubo cobros; sin ellos, el papel es el de siempre. Su
   **efectivo suma al esperado** del cajón; la tarjeta manual, no. No suman en «Ventas» ni en el IVA.
