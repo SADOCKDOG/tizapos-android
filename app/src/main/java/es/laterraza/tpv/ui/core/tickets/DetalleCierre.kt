@@ -54,7 +54,11 @@ fun detalleDeCierre(turno: Turno, r: ResumenCaja, zona: ZoneId): DetalleCierre {
             filas.forEach { l += lineaDe(it) }
         }
     }
-    r.fiado?.let { l += LineaDetalle("Fiado pendiente", "${it.pendiente.format()} · ${it.textoClientes()}") }
+    r.fiado?.let {
+        l += LineaDetalle("Fiado pendiente", "${it.pendiente.format()} · ${it.textoClientes()}")
+        // Los saldos que no cuadran no suman: sin esta línea parecería que no se debe nada.
+        if (it.porRevisar > 0) l += LineaDetalle("Saldos por revisar", "${it.porRevisar} · no suman en el total")
+    }
     l += LineaDetalle("Invitaciones", "${r.invitaciones.first} · ${r.invitaciones.second.format()}")
     l += LineaDetalle("Anulaciones", "${r.anulaciones.first} · ${r.anulaciones.second.format()}")
     if (r.aperturasCajon.isNotEmpty()) {

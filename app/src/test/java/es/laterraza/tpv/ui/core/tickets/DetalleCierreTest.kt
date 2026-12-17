@@ -43,6 +43,16 @@ class DetalleCierreTest {
     }
 
     @Test
+    fun `los saldos por revisar se dicen aparte y no parece que no se deba nada`() {
+        val r = resumen(emptyList(), Cents.ZERO)
+        val solo = detalleDeCierre(turno(r.arqueo.esperado), r.copy(fiado = TotalFiado(Cents.ZERO, 0, porRevisar = 2)), madrid).lineas
+        assertTrue(solo.contains(LineaDetalle("Fiado pendiente", "0,00 € · Ningún cliente con deuda")))
+        assertTrue(solo.contains(LineaDetalle("Saldos por revisar", "2 · no suman en el total")))
+        val sin = detalleDeCierre(turno(r.arqueo.esperado), r.copy(fiado = TotalFiado(Cents.of(5), 1)), madrid).lineas
+        assertFalse(sin.any { it.etiqueta == "Saldos por revisar" })
+    }
+
+    @Test
     fun `con cobros de fiado enseña el bloque y su efectivo en el arqueo`() {
         val r = resumen(listOf(LineaResumen("Efectivo", 1, Cents.of(3)), LineaResumen("Tarjeta (manual)", 1, Cents.of(2))), Cents.of(3))
         val l = detalleDeCierre(turno(r.arqueo.esperado), r, madrid).lineas
