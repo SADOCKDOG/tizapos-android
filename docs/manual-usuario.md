@@ -510,6 +510,21 @@ Si no lo encuentras, cierra igual con el motivo y una nota. El descuadre queda a
 
 Ventas, IVA, lo cobrado por cada forma de pago, por familia, por zona y por camarero, cobros de fiado, invitaciones, anulaciones, aperturas del cajón sin cobro, entradas y salidas, y el arqueo (fondo, esperado, contado y descuadre).
 
+Tres bloques se confunden a menudo. Son cosas distintas:
+
+| En el ticket | Qué es | ¿Lleva dinero? |
+|---|---|---|
+| **A cuenta** (dentro de «Por forma de pago») | Lo que se ha **dejado a deber** ese día. Cuenta como venta. | No entra nada en el cajón. |
+| **Cobros de fiado** | Lo que los clientes **han pagado ese día** de deudas anteriores. No es una venta: no suma en «Ventas» ni en el IVA. | Si se paga en efectivo, suma al dinero **esperado** del cajón. |
+| **Cajón sin cobro** | Las veces que se **abrió el cajón sin cobrar nada**: hora y motivo («Dar cambio», «Error en un cobro»…). Si no hubo, pone «Ninguna». | No lleva importes. |
+
+#### Lo que el Z no dice: cuánto te deben
+
+**El ticket del cierre no enseña el total que deben los clientes ahora mismo.** Solo cuenta lo que se dejó a deber y lo que se cobró *ese día*. Para saber lo que sigue pendiente:
+
+- **Un cliente**: toca **Cobrar fiado** y su nombre en **¿Quién paga?**. Sale su **Saldo pendiente**.
+- **Todos**: **Gestión › Clientes** enseña el **Saldo** de cada uno. Hoy la app no suma el total de todos; si lo quieres, hay que sumarlos a mano.
+
 ## 15. Las comanderas: el móvil del camarero
 
 ### Instalar la app en un móvil nuevo
