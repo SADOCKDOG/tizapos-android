@@ -91,7 +91,7 @@ fun CobroPantalla(
                         v, vm, alCobrado, Modifier.weight(1f).fillMaxHeight(),
                         alTarjeta = { confirmandoTarjeta = true },
                         alDatafono = if (vm.conDatafono) vm::cobrarConDatafono else null,
-                    ) { aCuenta.preparar(); mostrarACuenta = true }
+                    ) { aCuenta.preparar(cuenta.nombre); mostrarACuenta = true }
                 }
             }
         }

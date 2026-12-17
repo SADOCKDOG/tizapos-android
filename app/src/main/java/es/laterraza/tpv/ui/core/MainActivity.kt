@@ -262,7 +262,7 @@ class MainActivity : ComponentActivity() {
             vistaModelo {
                 SalaViewModel(
                     PuertoSalaLocal(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra),
-                    ExtrasCaja(casos.gestion.consultarEmisor, casos.abrirCajon, casos.trabajos),
+                    ExtrasCaja(casos.gestion.consultarEmisor, casos.abrirCajon, casos.trabajos, casos.consultarClientes),
                 )
             }
         }
@@ -327,7 +327,7 @@ class MainActivity : ComponentActivity() {
         val fiscal = remember { vistaModelo { FiscalViewModel(casos.gestion) } }
         val copias = remember { vistaModelo { CopiasViewModel(casos.gestion) } }
         // El diálogo de saldar es el mismo en la Sala («Cobrar fiado») y en Gestión › Clientes.
-        val saldar = remember { vistaModelo { SaldarViewModel(casos.gestion.cuentasCliente, casos.gestion.saldarCliente) } }
+        val saldar = remember { vistaModelo { SaldarViewModel(casos.gestion.cuentasCliente, casos.gestion.saldarCliente, casos.detalleFiado, casos.imprimirDetalleFiado, RelojDelSistema.ZONA_BAR) } }
         val acceso = remember {
             vistaModelo {
                 AccesoViewModel(

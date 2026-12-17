@@ -73,6 +73,7 @@ class ConsultarSinImprimir @Inject constructor(
         TipoTrabajo.INFORME_X -> "Informe X"
         TipoTrabajo.CIERRE -> "Cierre de caja"
         TipoTrabajo.FICHAJES -> "Fichajes"
+        TipoTrabajo.DETALLE_FIADO -> "Detalle de la deuda"
         TipoTrabajo.JUSTIFICANTE -> DatosJustificante.leer(t.textoExtra)
             ?.let { "Justificante ${numeroJustificante(it.numero)}" + if (t.esCopia) " (copia)" else "" } ?: "Justificante"
     }

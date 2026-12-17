@@ -1,5 +1,14 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.application.cuenta.ImprimirDetalleFiado
+import kotlinx.coroutines.CancellationException
+import java.time.format.DateTimeFormatter
+import java.time.ZoneId
+import java.time.Instant
+import es.laterraza.tpv.domain.caja.textoDePago
+import es.laterraza.tpv.application.cuenta.ConsultarDetalleFiado
+import es.laterraza.tpv.application.cuenta.ApunteFiado
+import android.util.Log
 import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
 import es.laterraza.tpv.application.cuenta.SaldarCliente
 import es.laterraza.tpv.domain.caja.ErrorCaja
@@ -20,8 +29,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** Un cliente para elegir a quién se cobra el fiado: nombre y apodo, sin saldo. */
-data class OpcionCliente(val id: String, val nombre: String, val apodo: String?)
+/** Un cliente para elegir a quién se cobra el fiado. [saldo] solo llega si quien mira es el encargado. */
+data class OpcionCliente(val id: String, val nombre: String, val apodo: String?, val saldo: EstadoSaldo? = null)
+
+/** Una deuda o un pago del cliente, con sus textos ya escritos. [pendiente] es una deuda que aún no está pagada del todo. */
+data class FilaFiado(
+    val titulo: String,
+    val importe: String,
+    /** «Mesa I1 · Atendió Paco · Fió Encargado»; en un pago, «Cobró Paco». */
+    val contexto: String,
+    /** Cada producto con su cantidad, y su importe. */
+    val productos: List<Pair<String, String>>,
+    /** «Pagado» o «Quedan 1,20 €»; null si se debe entera o es un pago. */
+    val nota: String?,
+    val pendiente: Boolean,
+)
 
 /**
  * El diálogo de saldar: en la Sala primero se elige el cliente ([clientes]) y luego se ve **su** saldo; en
@@ -37,6 +59,8 @@ data class VistaSaldar(
     val cliente: OpcionCliente? = null,
     /** El saldo del cliente elegido; null mientras no hay cliente. */
     val saldo: EstadoSaldo? = null,
+    /** Sus deudas con los productos y sus pagos, lo último primero; null si no se ha podido leer. */
+    val detalle: List<FilaFiado>? = emptyList(),
     val importe: String = "",
     val metodo: MetodoPago = MetodoPago.EFECTIVO,
     val entregado: String = "",
@@ -50,6 +74,10 @@ data class VistaSaldar(
     /** Saldar ha chocado con la caja cerrada: se ofrece abrirla, como al cobrar. */
     val pideCaja: Boolean = false,
     val guardando: Boolean = false,
+    /** Se está pidiendo el papel del detalle: un doble toque no lo saca dos veces. */
+    val imprimiendo: Boolean = false,
+    /** El detalle ya se ha mandado a la impresora: se dice dentro del diálogo, que tapa los avisos. */
+    val detalleEnviado: Boolean = false,
     /**
      * Con «Tarjeta (manual)», ya se ha dicho el número de operación del recibo ([numeroOperacion]; null es «Sin
      * recibo»). Sin decirlo, «Saldar» pide antes el número. Otro importe u otra forma de pago lo olvidan.
@@ -77,6 +105,9 @@ data class VistaSaldar(
 class SaldarViewModel(
     private val clientes: CuentasClienteRepository,
     private val saldarCaso: SaldarCliente,
+    private val consultarDetalle: ConsultarDetalleFiado,
+    private val imprimir: ImprimirDetalleFiado,
+    private val zona: ZoneId,
 ) : VistaModeloBase() {
 
     private val _estado = MutableStateFlow(VistaSaldar())
@@ -85,15 +116,16 @@ class SaldarViewModel(
     /**
      * Sala › Cobrar fiado: la lista de clientes, solo con sus nombres. Salen las fichas activas y las de baja que
      * aún deben algo (pueden saldar); una de baja sin deuda no tiene nada que hacer aquí. El saldo se lee para
-     * filtrar, pero no llega a la pantalla.
+     * filtrar y solo llega a la pantalla [conSaldos], que es para el encargado.
      */
-    fun abrirEnSala() {
+    fun abrirEnSala(conSaldos: Boolean = false) {
         _estado.value = VistaSaldar(abierto = true, clientes = emptyList(), cargando = true)
         lanzar {
             try {
                 val lista = clientes.todos()
-                    .filter { it.activa || estadoSaldo(clientes.movimientos(it.id)).pendiente?.isPositive() == true }
-                    .map { OpcionCliente(it.id, it.nombre, it.apodo) }
+                    .map { it to estadoSaldo(clientes.movimientos(it.id)) }
+                    .filter { (c, saldo) -> c.activa || saldo.pendiente?.isPositive() == true }
+                    .map { (c, saldo) -> OpcionCliente(c.id, c.nombre, c.apodo, saldo.takeIf { conSaldos }) }
                 _estado.update { if (it.abierto && it.cliente == null) it.copy(clientes = lista) else it }
             } finally {
                 _estado.update { it.copy(cargando = false) }
@@ -121,10 +153,13 @@ class SaldarViewModel(
     private fun cargar(clienteId: String) = lanzar {
         val c = clientes.cliente(clienteId) ?: return@lanzar
         val saldo = estadoSaldo(clientes.movimientos(clienteId))
+        val detalle = detalleDe(clienteId)
         _estado.update {
             it.copy(
                 cliente = OpcionCliente(c.id, c.nombre, c.apodo),
                 saldo = saldo,
+                detalle = detalle,
+                detalleEnviado = false,
                 importe = saldo.pendiente?.takeIf { s -> s.isPositive() }?.let(::editable).orEmpty(),
                 metodo = MetodoPago.EFECTIVO,
                 entregado = "",
@@ -137,6 +172,62 @@ class SaldarViewModel(
                 numeroOperacion = null,
             )
         }
+    }
+
+    /** El detalle informa, no manda: si no se puede leer, se cobra igual. */
+    private suspend fun detalleDe(clienteId: String): List<FilaFiado>? = try {
+        consultarDetalle(clienteId).map(::fila)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("SaldarViewModel", "No se ha podido leer el detalle del fiado", e)
+        null
+    }
+
+    /** El papel con lo que debe, para que el cliente lo revise antes de pagar. No cobra. */
+    fun imprimirDetalle() {
+        val cliente = _estado.value.cliente ?: return
+        if (_estado.value.imprimiendo) return
+        _estado.update { it.copy(imprimiendo = true, detalleEnviado = false, error = null) }
+        lanzar {
+            try {
+                imprimir(cliente.id)
+                _estado.update { it.copy(detalleEnviado = true) }
+            } catch (e: ErrorCuenta) {
+                _estado.update { it.copy(error = e.message ?: MENSAJE_FALLO_INESPERADO) }
+            } finally {
+                _estado.update { it.copy(imprimiendo = false) }
+            }
+        }
+    }
+
+    private fun fila(a: ApunteFiado): FilaFiado {
+        val m = a.movimiento
+        val fecha = Instant.ofEpochMilli(m.ts).atZone(zona).format(FECHA_HORA)
+        val queda = a.pendiente
+        return FilaFiado(
+            titulo = if (a.esDeuda) {
+                listOfNotNull(fecha, a.ticket).joinToString(" · ")
+            } else {
+                listOfNotNull(fecha, m.justificante?.let { "Pago ${numeroJustificante(it)}" } ?: "Pago", m.formaPago?.let(::textoDePago)).joinToString(" · ")
+            },
+            importe = if (a.esDeuda) m.importe.format() else "-${m.importe.format()}",
+            contexto = if (a.esDeuda) {
+                listOfNotNull(a.lugar, a.atendio?.let { "Atendió $it" }, "Fió ${a.apuntadoPor}").joinToString(" · ")
+            } else {
+                "Cobró ${a.apuntadoPor}"
+            },
+            productos = a.lineas.map { l ->
+                val formato = if (l.nombreFormato != l.nombre) " (${l.nombreFormato})" else ""
+                "${l.cantidad} × ${l.nombre}$formato${if (l.esInvitacion) " (invitación)" else ""}" to l.importe.format()
+            },
+            nota = when {
+                queda == null || queda == m.importe -> null
+                queda.isPositive() -> "Quedan ${queda.format()}"
+                else -> "Pagado"
+            },
+            pendiente = queda?.isPositive() == true,
+        )
     }
 
     fun cambiarImporte(texto: String) = _estado.update {
@@ -227,6 +318,8 @@ class SaldarViewModel(
         }
     }
 }
+
+private val FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
 /** Solo cifras, coma y punto, como en el cobro. */
 private fun soloImporte(texto: String) = texto.filter { it.isDigit() || it == ',' || it == '.' }.take(10)

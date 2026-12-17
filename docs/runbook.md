@@ -1603,6 +1603,12 @@ consumo queda apuntado como deuda y se cobra más tarde. Especificación:
    (identificado en la tablet o con su PIN) y quedan en el Registro («Cliente dado de baja», «Cliente
    recuperado», «Cliente renombrado», «Cliente anonimizado»).
 
+### Abrir una cuenta de barra para un cliente de fiado
+
+En **Barra › Nueva cuenta**, escribe un nombre como siempre o toca un **cliente de fiado** de la lista, que se filtra
+al escribir. La cuenta pone «Cliente de fiado» y, al cobrarla **A cuenta**, ese cliente ya sale elegido: compruébalo y
+confirma, o cámbialo. También lo reconoce si el nombre se escribió a mano igual que en su ficha.
+
 ### Cobrar «a cuenta»
 
 1. En el cobro de la cuenta (mesa o barra), elige **A cuenta** junto a efectivo,
@@ -1628,11 +1634,16 @@ facturó al fiar) y **no entra en la serie T**. Cada pago lleva un número de ju
 
 - **Desde la Sala:** botón **Cobrar fiado**, para quien pueda cobrar (el camarero con el interruptor
   «Los camareros pueden cobrar» encendido; si está apagado, con el PIN del encargado). La lista
-  enseña solo nombres y apodos; al elegir un cliente se ve **su** saldo y nada más. Salen los clientes
-  activos y los dados de baja que aún deben algo.
+  enseña solo nombres y apodos (el encargado ve además lo que debe cada uno); al elegir un cliente se ve **su**
+  saldo y de qué es. Salen los clientes activos y los dados de baja que aún deben algo.
 - **Desde Gestión › Clientes** (encargado): **Ver ficha** y **Saldar**.
 
-En los dos, el mismo diálogo:
+En los dos, el mismo diálogo. Arriba, **de qué es la deuda**: cada ticket sin pagar con fecha y hora, mesa o barra,
+quién atendió y los productos. Salen hasta tres; el resto y los pagos, en **Ver todo el historial**. Los pagos se
+descuentan de la deuda más antigua a la más reciente.
+
+**Imprimir detalle** saca ese desglose por la impresora de caja, con «NO ES FACTURA», para que el cliente lo revise
+antes de pagar. No cobra ni abre el cajón.
 
 1. Escribe el **importe**, o toca **Todo** para el saldo entero; los parciales dejan el resto pendiente.
    Un importe **mayor que el saldo se rechaza** y la tablet dice cuál es el saldo. Un cliente dado de
@@ -1644,7 +1655,8 @@ En los dos, el mismo diálogo:
 3. Necesita la **caja abierta de hoy**: sin ella, la tablet ofrece abrirla y repite el cobro. Si hay una
    caja sin cerrar de otro día, no se salda hasta cerrarla.
 4. Al confirmar sale el **justificante** en la impresora de caja («Justificante de pago (no es factura)»,
-   con número, fecha, cliente, importe, forma de pago, saldo pendiente y quién cobró) y la tablet avisa
+   con número, fecha, cliente, importe, forma de pago, qué tickets paga y cuánto de cada uno, saldo pendiente y
+   quién cobró) y la tablet avisa
    «Justificante P-000001 enviado a la impresora» (con efectivo, también el cambio: « · cambio 3,00 €»).
    Que lo envíe no quiere decir que haya salido: si la impresora está caída, reimprímelo desde la ficha.
    En el Registro queda «Pago del fiado».

@@ -1,5 +1,8 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import kotlinx.coroutines.flow.onEach
+import es.laterraza.tpv.domain.cuenta.clienteDeBarra
+import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.cuenta.CobrarACuenta
@@ -46,12 +49,16 @@ class CobroACuentaViewModel(
     /** La lista no se ha podido leer: el diálogo lo dice en lugar de pedir un alta. */
     val errorClientes: StateFlow<String?> = _errorClientes.asStateFlow()
 
+    /** Las fichas de la última lista, para reconocer al cliente de una cuenta de barra. */
+    private var fichas: List<CuentaCliente> = emptyList()
+
     /**
      * Los clientes activos, sin saldos; null mientras no llegan. Un fallo al leerlos (la base, un libro con un valor
      * extraño) no cierra la app: la lista queda vacía y [errorClientes] lo dice en el diálogo.
      */
     val clientes: StateFlow<List<ClienteParaFiar>?> =
         consultarClientes()
+            .onEach { l -> fichas = l.map { it.cliente } }
             .map { l -> l.map { ClienteParaFiar(it.cliente.id, it.cliente.nombre, it.cliente.apodo, it.saldo == EstadoSaldo.PorRevisar) } }
             .catch { e ->
                 Log.e("CobroACuentaViewModel", "No se han podido leer los clientes", e)
@@ -60,7 +67,7 @@ class CobroACuentaViewModel(
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val _clienteElegido =MutableStateFlow<String?>(null)
+    private val _clienteElegido = MutableStateFlow<String?>(null)
     val clienteElegido: StateFlow<String?> = _clienteElegido.asStateFlow()
 
     private val _cobrando = MutableStateFlow(false)
@@ -80,9 +87,13 @@ class CobroACuentaViewModel(
     /** El error del PIN, bajo su campo: el diálogo sigue abierto. */
     val errorPin: StateFlow<String?> = _errorPin.asStateFlow()
 
-    /** Al abrir el diálogo, la elección y los errores del intento anterior quedan olvidados. */
-    fun preparar() {
+    /**
+     * Al abrir el diálogo, la elección y los errores del intento anterior quedan olvidados. Si la cuenta es de barra y se
+     * llama como un cliente ([nombreBarra]), sale ya elegido; se puede cambiar y hay que confirmar igual.
+     */
+    fun preparar(nombreBarra: String? = null) {
         _clienteElegido.value = null
+        clienteDeBarra(nombreBarra, fichas)?.let { elegirCliente(it.id) }
         _error.value = null
         descartarPin()
     }

@@ -1,5 +1,7 @@
 package es.laterraza.tpv.application.cuenta
 
+import es.laterraza.tpv.domain.impresion.DeudaCubierta
+import es.laterraza.tpv.domain.cuenta.repartoDelPago
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.Clock
@@ -421,6 +423,7 @@ class SaldarCliente @Inject constructor(
     private val permiso: ExigirPermiso,
     private val auditoria: AuditLog,
     private val numeros: NumerosOperacionRepository,
+    private val ventas: SaleRepository,
 ) {
     /**
      * Cobra [importe] (no más que el saldo) de la deuda de [clienteId] en [forma]: [MetodoPago.EFECTIVO] o
@@ -507,6 +510,12 @@ class SaldarCliente @Inject constructor(
             turnoId = turno.id,
             justificante = numero,
         )
+        // Antes de guardar el pago: de qué tickets se descuenta.
+        val libro = clientes.movimientos(cliente.id)
+        val cubiertas = repartoDelPago(libro, importe).map { (deudaId, cubierto) ->
+            val venta = libro.first { it.id == deudaId }.ventaId?.let { ventas.venta(it) }
+            DeudaCubierta(venta?.ticket ?: "Sin ticket", cubierto)
+        }
         clientes.insertarMovimiento(movimiento)
         val conTarjeta = forma == MetodoPago.TARJETA_MANUAL
         if (conTarjeta) {
@@ -527,6 +536,7 @@ class SaldarCliente @Inject constructor(
             cobradoPor = nombresParaPapel(empleados.todos())(actor.empleadoId),
             emisorId = emisores.vigente()?.id,
             numeroOperacion = numeroOperacion,
+            cubre = cubiertas,
         )
         val justificante = TrabajoImpresion.deCaja(
             ids.nuevo(), TipoTrabajo.JUSTIFICANTE, movimiento.id, ts, actor.empleadoId, textoExtra = datos.comoTexto(),

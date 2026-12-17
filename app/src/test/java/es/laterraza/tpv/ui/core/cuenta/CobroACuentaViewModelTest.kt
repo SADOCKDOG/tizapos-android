@@ -44,4 +44,17 @@ class CobroACuentaViewModelTest {
         vm.preparar()
         assertEquals(NO_SE_LEEN_LOS_CLIENTES, vm.errorClientes.value)
     }
+
+    @Test
+    fun `una cuenta de barra con el nombre de un cliente lo trae elegido, y una mesa no`() {
+        val pepe = runBlocking { e.nuevoCliente("Ana"); e.nuevoCliente("Pepe") }
+        val vm = vm(e.clientes)
+        vm.preparar("PEPE")
+        assertEquals(pepe.id, vm.clienteElegido.value)
+        vm.preparar("Otro")
+        assertNull(vm.clienteElegido.value)
+        vm.preparar("Pepe")
+        vm.preparar(null)
+        assertNull(vm.clienteElegido.value)
+    }
 }

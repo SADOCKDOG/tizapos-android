@@ -40,6 +40,9 @@ No se incluyen aquí datos del titular (NIF, nombre, dirección).
    desde los últimos números impresos, y la cadena de huellas sigue sin esos registros. ¿Cómo hay que tratar
    ese hueco? ¿Debe constar en algún sitio además del Registro de la app, donde queda como «Tickets perdidos
    con la tablet anterior»?
+9. **Factura completa de tickets ya emitidos.** Un cliente que deja a deber recibe un ticket (factura simplificada)
+   cada vez. Si al pagar pide una factura completa de varios, ¿se emite una que los sustituya (tipo F3)? ¿Qué datos y
+   referencias debe llevar, y con qué fecha si los tickets son de otros días o de otro trimestre?
 
 ## Cómo se usará la respuesta
 

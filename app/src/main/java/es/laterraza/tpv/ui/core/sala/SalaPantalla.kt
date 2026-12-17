@@ -1,5 +1,9 @@
 package es.laterraza.tpv.ui.core.sala
 
+import es.laterraza.tpv.ui.core.cuenta.textoDeuda
+import es.laterraza.tpv.domain.personal.RolEmpleado
+import es.laterraza.tpv.domain.cuenta.clienteDeBarra
+import es.laterraza.tpv.application.cuenta.ClienteConSaldo
 import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.input.ImeAction
@@ -122,6 +126,9 @@ fun SalaPantalla(
     val estado by vm.estado.collectAsStateWithLifecycle()
     val emisor by vm.emisor.collectAsStateWithLifecycle()
     val estadoServidor by servidor.collectAsStateWithLifecycle()
+    val clientes by vm.clientes.collectAsStateWithLifecycle()
+    // Lo que debe cada cliente solo lo ve el encargado.
+    val conSaldos = permisos.rol == RolEmpleado.ENCARGADO
     val ahora by ahoraCada(reloj)
     val avisos = remember { SnackbarHostState() }
     MostrarMensaje(vm, avisos)
@@ -160,7 +167,7 @@ fun SalaPantalla(
             ChipsImpresoras(impresion)
             AccionBarra("Caja") { mostrandoCaja = true }
             if (permisos.ofrece(Permiso.CAJON_SIN_COBRO)) AccionBarra("Abrir cajón") { pidiendoCajon = true }
-            if (saldar != null && permisos.ofrece(Permiso.COBRAR)) AccionBarra("Cobrar fiado", onClick = saldar::abrirEnSala)
+            if (saldar != null && permisos.ofrece(Permiso.COBRAR)) AccionBarra("Cobrar fiado") { saldar.abrirEnSala(conSaldos) }
             InsigniaAvisosStock(avisosStock)
             AccionBarra("Tickets", onClick = alTickets)
             if (gestion) AccionBarra("Gestión", onClick = alGestion)
@@ -220,7 +227,10 @@ fun SalaPantalla(
                             if (cuenta != null) alAbrirCuenta(cuenta.id) else pidiendoComensales = m.mesa
                         }
                     } else {
-                        ListaBarra(zona.cuentas, estado.pases, ahora, alAbrir = alAbrirCuenta, alNueva = { pidiendoNombre = true })
+                        ListaBarra(
+                            zona.cuentas, estado.pases, ahora, alAbrir = alAbrirCuenta, alNueva = { pidiendoNombre = true },
+                            fiadoDe = { c -> textoFiado(c, clientes, conSaldos) },
+                        )
                     }
                 }
             }
@@ -365,6 +375,8 @@ fun SalaPantalla(
                 vm.abrirBarra(nombre, alAbrirCuenta)
             },
             alCancelar = { pidiendoNombre = false },
+            clientes = clientes,
+            conSaldos = conSaldos,
         )
     }
 }
@@ -445,6 +457,8 @@ internal fun ListaBarra(
     alAbrir: (String) -> Unit,
     alNueva: () -> Unit,
     nuevaActiva: Boolean = true,
+    /** Bajo el nombre, si la cuenta es de un cliente de fiado. */
+    fiadoDe: (Cuenta) -> String? = { null },
 ) {
     LazyColumn(
         contentPadding = PaddingValues(12.dp),
@@ -471,6 +485,7 @@ internal fun ListaBarra(
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(c.nombre.orEmpty(), style = MaterialTheme.typography.titleLarge)
+                        fiadoDe(c)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                         Text("${minutosDesde(c.abiertaTs, ahora)} min", style = MaterialTheme.typography.bodyMedium)
                         aviso?.let { Text(it.texto, style = MaterialTheme.typography.bodyMedium) }
                     }
@@ -526,22 +541,53 @@ internal fun DialogoComensales(mesa: String, alElegir: (Int?) -> Unit, alCancela
     )
 }
 
+/** «Cliente de fiado · debe 4,20 €» bajo una cuenta de barra; sin [conSaldos], solo que es cliente. Null si no lo es. */
+internal fun textoFiado(cuenta: Cuenta, clientes: List<ClienteConSaldo>, conSaldos: Boolean): String? {
+    val cliente = clienteDeBarra(cuenta.nombre, clientes.map { it.cliente }) ?: return null
+    val saldo = clientes.first { it.cliente.id == cliente.id }.saldo
+    return if (conSaldos) "Cliente de fiado · ${textoDeuda(saldo)}" else "Cliente de fiado"
+}
+
+/** El nombre de una cuenta de barra: escrito, o el de un cliente de fiado de la lista, que se filtra al escribir. */
 @Composable
-internal fun DialogoNombre(alAceptar: (String) -> Unit, alCancelar: () -> Unit) {
+internal fun DialogoNombre(
+    alAceptar: (String) -> Unit,
+    alCancelar: () -> Unit,
+    clientes: List<ClienteConSaldo> = emptyList(),
+    conSaldos: Boolean = false,
+) {
     var nombre by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = alCancelar,
         title = { Text("Nueva cuenta de barra") },
         text = {
-            OutlinedTextField(
-                value = nombre,
-                onValueChange = { nombre = it.take(Cuenta.LIMITE_NOMBRE) },
-                label = { Text("Nombre o apodo") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { alAceptar(nombre) }),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = nombre,
+                    onValueChange = { nombre = it.take(Cuenta.LIMITE_NOMBRE) },
+                    label = { Text("Nombre o apodo") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { alAceptar(nombre) }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val escrito = nombre.trim()
+                val ofrecidos = clientes.filter { (c, _) ->
+                    c.nombre.contains(escrito, ignoreCase = true) || c.apodo?.contains(escrito, ignoreCase = true) == true
+                }
+                if (ofrecidos.isNotEmpty()) Text("Clientes de fiado", style = MaterialTheme.typography.labelLarge)
+                ofrecidos.forEach { (c, saldo) ->
+                    OutlinedButton(onClick = { alAceptar(c.nombre) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            buildString {
+                                append(c.nombre)
+                                c.apodo?.let { append(" · «$it»") }
+                                if (conSaldos) append(" · ${textoDeuda(saldo)}")
+                            },
+                        )
+                    }
+                }
+            }
         },
         confirmButton = { TextButton(onClick = { alAceptar(nombre) }) { Text("Abrir") } },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },

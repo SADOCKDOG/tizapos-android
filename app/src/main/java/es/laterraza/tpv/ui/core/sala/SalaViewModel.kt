@@ -1,5 +1,8 @@
 package es.laterraza.tpv.ui.core.sala
 
+import kotlinx.coroutines.flow.catch
+import es.laterraza.tpv.application.cuenta.ClienteConSaldo
+import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.impresion.CAJON_NO_ABIERTO
 import es.laterraza.tpv.application.pantalla.ExtrasCaja
@@ -68,6 +71,14 @@ class SalaViewModel(
     val emisor: StateFlow<EmisorVigente> = (extras?.consultarEmisor?.invoke() ?: flowOf(null))
         .map { EmisorVigente(it, cargado = true) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, EmisorVigente())
+
+    /** Los clientes de fiado activos, para abrirles cuenta en la barra. Si no se leen, la barra funciona sin ellos. */
+    val clientes: StateFlow<List<ClienteConSaldo>> = (extras?.consultarClientes?.invoke() ?: flowOf(emptyList()))
+        .catch { e ->
+            Log.e("SalaViewModel", "No se han podido leer los clientes de fiado", e)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
      * La pestaña de zona que se ve. Vive aquí y no en la pantalla para que, al volver de una

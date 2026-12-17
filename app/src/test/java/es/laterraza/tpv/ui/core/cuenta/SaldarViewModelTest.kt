@@ -1,5 +1,9 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.impresion.DeudaCubierta
+import es.laterraza.tpv.domain.impresion.DatosJustificante
+import es.laterraza.tpv.domain.impresion.DatosDetalleFiado
 import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
@@ -31,7 +35,7 @@ class SaldarViewModelTest {
 
     private val quien = QuienCambiable(Ejemplos.CAMARERO_TABLET)
     private val e = Escenario(quien = quien).also { it.almacenPin.pin = "4321" }
-    private val vm by lazy { SaldarViewModel(e.clientes, e.saldarCliente) }
+    private val vm by lazy { SaldarViewModel(e.clientes, e.saldarCliente, e.detalleFiado, e.imprimirDetalleFiado, e.zona) }
 
     private fun cliente(nombre: String, deuda: Cents? = null, apodo: String? = null): CuentaCliente = runBlocking {
         val c = e.nuevoCliente(nombre, apodo)
@@ -114,7 +118,7 @@ class SaldarViewModelTest {
             }
         }
         cliente("Ana")
-        val conEspera = SaldarViewModel(lento, e.saldarCliente)
+        val conEspera = SaldarViewModel(lento, e.saldarCliente, e.detalleFiado, e.imprimirDetalleFiado, e.zona)
         conEspera.abrirEnSala()
         assertTrue(conEspera.estado.value.cargando)
         puerta.complete(Unit)
@@ -285,5 +289,120 @@ class SaldarViewModelTest {
         assertNull(vm.estado.value.cliente)
         assertEquals("", vm.estado.value.entregado)
         assertFalse(vm.estado.value.pidePin)
+    }
+
+    /** Fía de verdad [cantidad] cañas (1,50 € cada una) en una cuenta de barra. */
+    private fun fiar(c: CuentaCliente, cantidad: Int) = runBlocking {
+        var cuenta = e.abrirBarra(c.nombre)
+        cuenta = e.anadir(cuenta.id, cuenta.version, Ejemplos.CANA.id, "fmt-cana", cantidad = cantidad)
+        cuenta = e.enviar(cuenta.id, cuenta.version)
+        e.cobrarACuenta(cuenta.id, cuenta.version, c.id)
+    }
+
+    @Test
+    fun `al elegir el cliente se ve de qué es la deuda, con fecha, ticket y productos`() {
+        e.reloj.ts = java.time.LocalDateTime.parse("2026-12-17T19:36").atZone(e.zona).toInstant().toEpochMilli()
+        runBlocking { e.abrirCaja() }
+        val pepe = cliente("Pepe")
+        fiar(pepe, 1)
+        e.reloj.ts += 60_000
+        fiar(pepe, 2)
+        e.reloj.ts += 60_000
+        runBlocking { e.saldarCliente(pepe.id, Cents.of(2), MetodoPago.EFECTIVO, entregado = Cents.of(2)) }
+
+        vm.abrirEnSala()
+        vm.elegir(pepe.id)
+
+        val yo = es.laterraza.tpv.application.impresion.nombreParaPapel(Ejemplos.CAMARERO_TABLET.empleadoId)
+        assertEquals(
+            listOf(
+                FilaFiado("17/12/2026 19:38 · Pago P-000001 · Efectivo", "-2,00 €", "Cobró $yo", emptyList(), null, pendiente = false),
+                FilaFiado("17/12/2026 19:37 · T-000002", "3,00 €", "Barra · Atendió $yo · Fió $yo", listOf("2 × Caña" to "3,00 €"), "Quedan 2,50 €", pendiente = true),
+                FilaFiado("17/12/2026 19:36 · T-000001", "1,50 €", "Barra · Atendió $yo · Fió $yo", listOf("1 × Caña" to "1,50 €"), "Pagado", pendiente = false),
+            ),
+            vm.estado.value.detalle,
+        )
+    }
+
+    @Test
+    fun `una deuda sin venta sale sin productos, y si el detalle no se lee se puede saldar igual`() {
+        runBlocking { e.abrirCaja() }
+        val ana = cliente("Ana", Cents.of(5))
+        vm.abrirEnSala()
+        vm.elegir(ana.id)
+        assertEquals(listOf("5,00 €"), vm.estado.value.detalle!!.map { it.importe })
+        assertTrue(vm.estado.value.detalle!!.single().productos.isEmpty())
+
+        val rotas = object : es.laterraza.tpv.application.SaleRepository by e.ventas {
+            override suspend fun venta(id: String) = throw IllegalStateException("base rota")
+        }
+        fiar(ana, 1)
+        val otro = SaldarViewModel(e.clientes, e.saldarCliente, es.laterraza.tpv.application.cuenta.ConsultarDetalleFiado(e.clientes, rotas, e.cuentas, e.empleados), e.imprimirDetalleFiado, e.zona)
+        otro.abrirPara(ana.id)
+        assertNull(otro.estado.value.detalle)
+        assertTrue(otro.estado.value.puedeSaldar)
+    }
+
+    @Test
+    fun `la lista solo lleva lo que debe cada uno si se pide, que es para el encargado`() {
+        cliente("Paco", Cents.of(3))
+        vm.abrirEnSala()
+        assertNull(vm.estado.value.clientes!!.single().saldo)
+        vm.abrirEnSala(conSaldos = true)
+        assertEquals(EstadoSaldo.Correcto(Cents.of(3)), vm.estado.value.clientes!!.single().saldo)
+    }
+
+    @Test
+    fun `una mesa la atiende uno y la fía otro, y salen los dos con su nombre`() {
+        runBlocking {
+            e.abrirCaja()
+            e.empleados.insertar(es.laterraza.tpv.domain.personal.Empleado("emp-luis", "Luis", es.laterraza.tpv.domain.personal.RolEmpleado.CAMARERO), "x")
+        }
+        val pepe = cliente("Pepe")
+        runBlocking {
+            var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2, por = Ejemplos.CAMARERO_TABLET.copy(empleadoId = "emp-luis"))
+            c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = 1)
+            c = e.enviar(c.id, c.version)
+            e.cobrarACuenta(c.id, c.version, pepe.id)
+        }
+        vm.abrirPara(pepe.id)
+        val yo = es.laterraza.tpv.application.impresion.nombreParaPapel(Ejemplos.CAMARERO_TABLET.empleadoId)
+        assertEquals("Mesa I1 · Atendió Luis · Fió $yo", vm.estado.value.detalle!!.single().contexto)
+    }
+
+    @Test
+    fun `imprimir el detalle saca lo pendiente sin cobrar ni abrir el cajón`() {
+        runBlocking { e.configurarCaja(); e.abrirCaja() }
+        val pepe = cliente("Pepe")
+        fiar(pepe, 1)
+        fiar(pepe, 2)
+        runBlocking { e.saldarCliente(pepe.id, Cents.of(2), MetodoPago.EFECTIVO, entregado = Cents.of(2)) }
+        val antes = runBlocking { e.trabajos.pendientes() }
+        // El justificante dice de qué tickets era el pago: el primero entero y parte del segundo.
+        val justificante = antes.single { it.tipo == TipoTrabajo.JUSTIFICANTE }
+        assertEquals(
+            listOf(DeudaCubierta("T-000001", Cents.of(1, 50)), DeudaCubierta("T-000002", Cents.of(0, 50))),
+            DatosJustificante.leer(justificante.textoExtra)!!.cubre,
+        )
+
+        vm.abrirPara(pepe.id)
+        vm.imprimirDetalle()
+
+        assertTrue(vm.estado.value.detalleEnviado)
+        val nuevo = (runBlocking { e.trabajos.pendientes() } - antes.toSet()).single()
+        assertEquals(TipoTrabajo.DETALLE_FIADO, nuevo.tipo)
+        val papel = DatosDetalleFiado.leer(nuevo.textoExtra)!!
+        assertEquals("Pepe", papel.cliente)
+        assertEquals(listOf("T-000002" to Cents.of(2, 50)), papel.deudas.map { it.ticket to it.pendiente })
+        assertEquals(1, pagos().size)
+    }
+
+    @Test
+    fun `sin impresora de caja el detalle no se pide y se dice en el diálogo`() {
+        val ana = cliente("Ana", Cents.of(5))
+        vm.abrirPara(ana.id)
+        vm.imprimirDetalle()
+        assertFalse(vm.estado.value.detalleEnviado)
+        assertEquals(es.laterraza.tpv.application.impresion.SIN_IMPRESORA_CAJA, vm.estado.value.error)
     }
 }

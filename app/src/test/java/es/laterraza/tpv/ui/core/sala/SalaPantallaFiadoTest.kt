@@ -60,7 +60,7 @@ class SalaPantallaFiadoTest {
 
     private val e = Escenario(quien = QuienCambiable(Ejemplos.CAMARERO_TABLET)).also { it.almacenPin.pin = "1234" }
     private val paco = Operador(Ejemplos.CAMARERO_TABLET.empleadoId, "Paco", RolEmpleado.CAMARERO)
-    private val saldar = SaldarViewModel(e.clientes, e.saldarCliente)
+    private val saldar = SaldarViewModel(e.clientes, e.saldarCliente, e.detalleFiado, e.imprimirDetalleFiado, e.zona)
 
     private fun pagos() = e.clientes.guardados.filter { it.tipo == TipoMovimientoFiado.PAGO }
 
@@ -70,10 +70,12 @@ class SalaPantallaFiadoTest {
         c
     }
 
+    private var abierta: String? = null
+
     private fun pantalla(permisos: PermisosOperador) {
         val sala = SalaViewModel(
             PuertoSalaLocal(e.catalogo, e.cuentas, e.abrirMesa, e.abrirBarra),
-            ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos),
+            ExtrasCaja(ConsultarEmisor(e.emisores), e.abrirCajon, e.trabajos, e.consultarClientes),
         )
         val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion))
         val impresion = AvisosImpresionViewModel(
@@ -85,7 +87,7 @@ class SalaPantallaFiadoTest {
                 sala, caja, impresion, avisosStockVacios(), MutableStateFlow<EstadoServidor>(EstadoServidor.Parado), e.reloj,
                 bateria = flowOf(null),
                 operador = paco, permisos = permisos,
-                alAbrirCuenta = {}, alTickets = {}, alGestion = {}, alDatosFiscales = {},
+                alAbrirCuenta = { abierta = it }, alTickets = {}, alGestion = {}, alDatosFiscales = {},
                 alExportarCopia = {},
                 alCambiarPersona = {}, alFichar = {}, alSalir = {},
                 saldar = saldar,
@@ -174,5 +176,68 @@ class SalaPantallaFiadoTest {
         compose.waitForIdle()
         assertEquals(1, pagos().size)
         assertEquals(1L, pagos().single().justificante)
+    }
+
+    private fun enBarra() {
+        compose.onNodeWithText("Barra").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `el encargado abre la cuenta de barra eligiendo al cliente y ve lo que debe`() {
+        conDeuda("Pepe", Cents.of(4, 20))
+        runBlocking { e.nuevoCliente("Ana") }
+        pantalla(PermisosOperador.ENCARGADO)
+        enBarra()
+        compose.onNodeWithText("+ Nueva cuenta").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Ana · sin deuda").assertExists()
+        compose.onNodeWithText("Nombre o apodo").performTextInput("pe")
+        compose.waitForIdle()
+        compose.onNodeWithText("Ana · sin deuda").assertDoesNotExist()
+        compose.onNodeWithText("Pepe · debe 4,20 €").performClick()
+        compose.waitForIdle()
+        assertEquals("Pepe", runBlocking { e.cuentas.cuenta(abierta!!) }!!.nombre)
+        compose.onNodeWithText("Cliente de fiado · debe 4,20 €").assertExists()
+    }
+
+    @Test
+    fun `el camarero elige al cliente en la barra sin ver lo que debe`() {
+        conDeuda("Pepe", Cents.of(4, 20))
+        pantalla(camarero(cobran = true))
+        enBarra()
+        compose.onNodeWithText("+ Nueva cuenta").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Pepe").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cliente de fiado").assertExists()
+        compose.onAllNodesWithText("4,20", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `al cobrar fiado se ve lo pendiente y, si se pide, todo el historial`() {
+        runBlocking {
+            e.abrirCaja()
+            val pepe = e.nuevoCliente("Pepe")
+            repeat(2) {
+                var c = e.abrirBarra("Pepe")
+                c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = it + 1)
+                c = e.enviar(c.id, c.version)
+                e.cobrarACuenta(c.id, c.version, pepe.id)
+            }
+            e.saldarCliente(pepe.id, Cents.of(1, 50), MetodoPago.EFECTIVO, entregado = Cents.of(2))
+        }
+        pantalla(PermisosOperador.ENCARGADO)
+        compose.onNodeWithText("Cobrar fiado").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Pepe · debe 3,00 €").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("2 × Caña").assertExists()
+        compose.onNodeWithText("1 × Caña").assertDoesNotExist()
+        compose.onNodeWithText("Ver todo el historial (3)").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("1 × Caña").assertExists()
+        compose.onNodeWithText("Pagado").assertExists()
+        compose.onNodeWithText("Pago P-000001", substring = true).assertExists()
     }
 }

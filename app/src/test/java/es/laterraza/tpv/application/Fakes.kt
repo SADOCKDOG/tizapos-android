@@ -1,5 +1,7 @@
 package es.laterraza.tpv.application
 
+import es.laterraza.tpv.application.cuenta.ImprimirDetalleFiado
+import es.laterraza.tpv.application.cuenta.ConsultarDetalleFiado
 import es.laterraza.tpv.application.apagado.AlmacenSenal
 import es.laterraza.tpv.application.apagado.DatosDeArranque
 import es.laterraza.tpv.application.apagado.VigiaApagado
@@ -1435,7 +1437,9 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
     val altaCliente = AltaCliente(tx, clientes, sesion, auditoria, reloj, ids)
     val consultarClientes = ConsultarClientes(clientes)
-    val saldarCliente = SaldarCliente(tx, clientes, trabajos, impresoras, ajustes, emisores, empleados, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, numerosOperacion)
+    val detalleFiado = ConsultarDetalleFiado(clientes, ventas, cuentas, empleados)
+    val imprimirDetalleFiado = ImprimirDetalleFiado(detalleFiado, clientes, trabajos, impresoras, ajustes, emisores, reloj, ids, quien)
+    val saldarCliente = SaldarCliente(tx, clientes, trabajos, impresoras, ajustes, emisores, empleados, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, numerosOperacion, ventas)
     val cobrosConTarjeta = CobrosConTarjeta(turnos, ventas, clientes, numerosOperacion, intentos)
     /** Los cobros que esperan al datáfono: uno para todos los [cobrosTarjeta] del escenario, como el de Hilt. */
     val esperasDatafono = EsperasDatafono()

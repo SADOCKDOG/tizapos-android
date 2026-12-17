@@ -264,8 +264,11 @@ data class Cuenta(
             )
         }
 
+        /** Un nombre tal como queda en una cuenta de barra: sin espacios de sobra y recortado. */
+        fun nombreEnBarra(nombre: String): String = nombre.trim().take(LIMITE_NOMBRE).trimEnd()
+
         fun deBarra(id: String, zonaId: String, nombre: String, ts: Long, actor: Actor): Cuenta {
-            val limpio = nombre.trim().take(LIMITE_NOMBRE).trimEnd()
+            val limpio = nombreEnBarra(nombre)
             if (limpio.isEmpty()) throw ErrorCuenta.NombreObligatorio()
             return Cuenta(
                 id = id, tipo = TipoCuenta.BARRA, mesaId = null, zonaId = zonaId,

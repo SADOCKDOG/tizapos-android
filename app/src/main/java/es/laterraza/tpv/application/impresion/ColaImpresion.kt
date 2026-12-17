@@ -1,5 +1,7 @@
 package es.laterraza.tpv.application.impresion
 
+import es.laterraza.tpv.domain.impresion.maquetaDetalleFiado
+import es.laterraza.tpv.domain.impresion.DatosDetalleFiado
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
@@ -483,6 +485,11 @@ class ColaImpresion @Inject constructor(
                 val d = DatosJustificante.leer(t.textoExtra) ?: return noEncontrado(t, "No se encuentra el justificante")
                 val emisor = d.emisorId?.let { emisores.emisor(it) } ?: emisores.vigente()
                 maquetar(t) { maquetaJustificante(d, emisor, zona, columnas, copia = t.esCopia) }
+            }
+            TipoTrabajo.DETALLE_FIADO -> {
+                val d = DatosDetalleFiado.leer(t.textoExtra) ?: return noEncontrado(t, "No se encuentra el detalle de la deuda")
+                val emisor = d.emisorId?.let { emisores.emisor(it) } ?: emisores.vigente()
+                maquetar(t) { maquetaDetalleFiado(d, emisor, zona, columnas) }
             }
             TipoTrabajo.PRUEBA -> noEncontrado(t, "Aún no se imprime")
         }
