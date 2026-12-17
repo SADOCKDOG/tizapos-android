@@ -6,6 +6,7 @@ import es.laterraza.tpv.domain.caja.LineaResumen
 import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.caja.Turno
+import es.laterraza.tpv.domain.cuenta.TotalFiado
 import es.laterraza.tpv.domain.money.Cents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,6 +33,14 @@ class DetalleCierreTest {
         "t1", LocalDate.of(2025, 10, 9), 0, "emp-encargado", Cents.of(100), null, null,
         Cierre(1000, "emp-encargado", Recuento.deTotal(esperado), esperado, Cents.ZERO, null, null, 1),
     )
+
+    @Test
+    fun `el cierre enseña lo que deben los clientes`() {
+        val r = resumen(emptyList(), Cents.ZERO)
+        val l = detalleDeCierre(turno(r.arqueo.esperado), r.copy(fiado = TotalFiado(Cents.of(123), 4)), madrid).lineas
+        assertTrue(l.contains(LineaDetalle("Fiado pendiente", "123,00 € · 4 clientes con deuda")))
+        assertFalse(detalleDeCierre(turno(r.arqueo.esperado), r, madrid).lineas.any { it.etiqueta == "Fiado pendiente" })
+    }
 
     @Test
     fun `con cobros de fiado enseña el bloque y su efectivo en el arqueo`() {

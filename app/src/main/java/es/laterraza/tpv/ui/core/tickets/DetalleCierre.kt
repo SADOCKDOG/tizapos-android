@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.tickets
 
+import es.laterraza.tpv.domain.cuenta.textoClientes
 import es.laterraza.tpv.domain.caja.LineaResumen
 import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.caja.TipoMovimiento
@@ -53,6 +54,7 @@ fun detalleDeCierre(turno: Turno, r: ResumenCaja, zona: ZoneId): DetalleCierre {
             filas.forEach { l += lineaDe(it) }
         }
     }
+    r.fiado?.let { l += LineaDetalle("Fiado pendiente", "${it.pendiente.format()} · ${it.textoClientes()}") }
     l += LineaDetalle("Invitaciones", "${r.invitaciones.first} · ${r.invitaciones.second.format()}")
     l += LineaDetalle("Anulaciones", "${r.anulaciones.first} · ${r.anulaciones.second.format()}")
     if (r.aperturasCajon.isNotEmpty()) {

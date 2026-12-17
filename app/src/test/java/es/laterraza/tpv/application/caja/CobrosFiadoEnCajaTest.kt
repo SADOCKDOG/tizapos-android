@@ -11,6 +11,7 @@ import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TotalFiado
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
@@ -55,6 +56,29 @@ class CobrosFiadoEnCajaTest {
 
     private suspend fun resumenDe(turnoId: String): ResumenCaja =
         Json.decodeFromString(ResumenCaja.serializer(), e.turnos.resumenGuardado(turnoId)!!)
+
+    @Test
+    fun `el X y el Z llevan lo que deben todos los clientes, y el turno siguiente también`() = runTest {
+        val turno = e.abrirTurno(Cents.ZERO, null)
+        val paco = fiarAPaco()
+        val ana = e.nuevoCliente("Ana")
+        cuentaEnviada().let { cobrarACuenta(it.id, it.version, ana.id) }
+        e.saldarCliente(paco.id, Cents.of(2), MetodoPago.EFECTIVO, entregado = Cents.of(2))
+
+        // Paco debe 6,00 - 2,00 y Ana 1,50.
+        val x = calcularResumen(turno, e.reloj.ahora(), e.turnos, e.ventas, e.cuentas, e.catalogo, e.auditoria, e.clientes, e.numerosOperacion, e.intentos)
+        assertEquals(TotalFiado(Cents.of(5, 50), clientesConDeuda = 2), x.fiado)
+
+        e.cerrarTurno(PIN, Recuento.deTotal(e.prepararCierre().arqueo.esperado), null, null)
+        assertEquals(TotalFiado(Cents.of(5, 50), clientesConDeuda = 2), resumenDe(turno.id).fiado)
+
+        // Al día siguiente no se ha fiado nada, pero la deuda sigue.
+        e.reloj.ts += 24 * 3_600_000
+        val otro = e.abrirTurno(Cents.ZERO, null)
+        val y = calcularResumen(otro, e.reloj.ahora(), e.turnos, e.ventas, e.cuentas, e.catalogo, e.auditoria, e.clientes, e.numerosOperacion, e.intentos)
+        assertEquals(TotalFiado(Cents.of(5, 50), clientesConDeuda = 2), y.fiado)
+        assertTrue(y.cobrosFiado.isEmpty())
+    }
 
     @Test
     fun `el Z lleva los cobros de fiado por forma de pago y su efectivo suma al esperado`() = runTest {
