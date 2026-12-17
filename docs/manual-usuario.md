@@ -2,6 +2,8 @@
 
 Este manual es para el dueño, el encargado y los camareros. No hace falta saber de informática.
 
+> **Revisión:** 2026-12-17. Cubre el código de la versión de `main` en `5116528` (la de la caja real). **Sacado del código y de la documentación: todavía no se ha seguido paso a paso en la tablet ni en los móviles.** Si algún paso no coincide con lo que ves, díselo a quien lleva el programa.
+
 Los botones y las pantallas van en **negrita**, escritos igual que en la app. Cuando veas algo como **Gestión › Carta**, significa: entra en **Gestión** y después toca la pestaña **Carta**.
 
 > **Lo más importante:** pase lo que pase con la app, el bar sigue vendiendo. Si algo falla, cobra en efectivo o en el datáfono, apunta en papel y mira después [Qué hacer si algo falla](#20-qué-hacer-si-algo-falla).
@@ -236,6 +238,8 @@ El producto aparece a la derecha como **Sin enviar**. En la carta, un círculo c
 
 Un triángulo rojo junto a un producto significa que **tiene alérgenos**. Toca la línea en la cuenta y verás cuáles.
 
+> **Si no aparece el triángulo, no des por hecho que el plato es apto.** Solo sale cuando los alérgenos están anotados en la carta, y puede que ese plato no los tenga anotados. Confirma con cocina antes de contestar a un cliente con alergia.
+
 ### Cambiar la cantidad antes de enviar
 
 Vuelve a tocar el producto (o toca la línea y **Cambiar cantidad**). La ventana se abre con lo que llevas:
@@ -373,6 +377,12 @@ La app **no habla con el datáfono**. Tú cobras en el datáfono y después se l
    - Si no tienes el recibo a mano, toca **Sin recibo**. El encargado podrá añadir el número al cerrar la caja.
    - Si el datáfono ha rechazado la tarjeta, toca **Cancelar**. La cuenta sigue abierta.
 4. Sale el ticket. Toca **Volver a la sala**.
+
+**Si hay una duda con la tarjeta:**
+
+- **No sabes si el cobro pasó** (el datáfono no contestó, se bloqueó, el cliente dice que sí): **no repitas el cobro**. Mira primero el datáfono (su último movimiento o su informe) y, si hace falta, que el cliente mire el cargo en su móvil. Hasta saberlo, deja la cuenta abierta.
+- **El datáfono aceptó el cobro pero la cuenta sigue abierta en la app** (se cerró, se cortó la luz...): **guarda el recibo**, mira en **Tickets** que no esté ya el cobro y, si no está, registra el cobro con **Tarjeta (manual)** y el nº del recibo. Solo completas el registro en la app; el dinero ya está cobrado.
+- **Sin recibo** no significa «sin confirmar». Úsalo solo cuando el datáfono **sí** aceptó el cobro y no tienes el papel; el encargado añadirá el número al cerrar la caja.
 
 > El botón **Tarjeta** a secas, el que cobra solo en el datáfono, **no está en la caja del bar**. Existe únicamente en la app de pruebas. En el bar se cobra siempre con **Tarjeta (manual)**.
 
@@ -517,6 +527,11 @@ Tres bloques se confunden a menudo. Son cosas distintas:
 | **A cuenta** (dentro de «Por forma de pago») | Lo que se ha **dejado a deber** ese día. Cuenta como venta. | No entra nada en el cajón. |
 | **Cobros de fiado** | Lo que los clientes **han pagado ese día** de deudas anteriores. No es una venta: no suma en «Ventas» ni en el IVA. | Si se paga en efectivo, suma al dinero **esperado** del cajón. |
 | **Cajón sin cobro** | Las veces que se **abrió el cajón sin cobrar nada**: hora y motivo («Dar cambio», «Error en un cobro»…). Si no hubo, pone «Ninguna». | No lleva importes. |
+
+Dos precisiones más sobre lo que enseña el Z:
+
+- **«Cobros de fiado» solo sale si hubo cobros** de deudas en ese turno. Sin ellos, el bloque no aparece.
+- **«Cajón sin cobro» apunta las veces que se pidió abrir el cajón**, no que se haya abierto físicamente: si el cajón se atasca o la llave está echada, el apunte sale igual.
 
 #### Lo que el Z no dice: cuánto te deben
 
@@ -911,9 +926,14 @@ Se quita sola al enchufar. **Si la tablet se apaga, los móviles dejan de funcio
 
 1. Enchufa y enciende la tablet. Si tiene bloqueo de pantalla, **desbloquéala**: hasta entonces la caja no arranca.
 2. La caja se pone en marcha sola y sale la notificación **Toca para abrir la caja**. Tócala (o abre la app) y entra con tu PIN.
-3. **Avisa a cocina y a barra:** pueden salir de golpe comandas que se pidieron antes del apagón. Lo que ya hayáis hecho en papel, no se repite.
+3. **Avisa a cocina y a barra:** pueden salir de golpe comandas que se pidieron antes del apagón, y alguna **puede salir repetida**: la caja reintenta lo que tenía pendiente. Si ya la habéis preparado en papel, no se repite.
 4. Cada camarero mete otra vez su PIN en el móvil. No hay que emparejar nada.
-5. Pasa a la app lo que apuntasteis en papel.
+5. **Pasa a la app lo del papel, mesa a mesa y con calma.** Lo hace el encargado. Para cada cuenta apuntada en papel, mira primero qué consta ya:
+   - en la app: ¿está la cuenta abierta?, ¿sale en **Tickets**?;
+   - el **recibo del datáfono**, si se cobró con tarjeta;
+   - lo que ya se **sirvió** en la mesa.
+
+   Registra **solo lo que falta**. Una cuenta que ya salió en **Tickets** no se cobra otra vez. Si el cliente pagó en el datáfono y la app no lo llegó a apuntar, **registrar el cobro no es volver a cobrar**: no repitas nada en el datáfono. Y no mandes a cocina lo que ya se sirvió.
 
 El apagón queda apuntado en **Gestión › Registro** como **Caja apagada**, con horas aproximadas.
 

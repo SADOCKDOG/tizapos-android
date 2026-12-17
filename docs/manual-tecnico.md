@@ -3,6 +3,9 @@
 Cómo montar, configurar, actualizar y mantener el TPV de Bar La Terraza. Es para quien
 administra el sistema: se supone que sabes de ordenadores, no que conozcas el proyecto.
 
+> **Revisión:** 2026-12-17. Cubre el código de la versión de `main` en `5116528` (la de la caja real).
+> **Los comandos y los procedimientos no se han ejecutado todavía paso a paso en un dispositivo.**
+
 Qué hay en cada documento:
 
 | Necesitas | Documento |
@@ -477,8 +480,17 @@ indica formato y versión de esquema.
 2. Abrir, **Caja (Core)**, crear el PIN del encargado. **No hagas ninguna venta**: solo se puede
    importar en una caja sin ventas, sin cierres Z, sin fiado y sin registros fiscales.
 3. **Gestión › Copias › Importar copia**, fichero y contraseña.
-4. Escribir los **últimos números impresos** de ticket, Z y justificante (míralos en el último papel
-   emitido) para no repetir numeración. **Importar** y esperar a que la app se reinicie.
+4. Escribir los **últimos números emitidos** de ticket, Z y justificante, para no repetir numeración.
+   **El último papel impreso no siempre es el último emitido**: la caja asigna el número antes de
+   imprimir, y puede haber un cobro cuyo papel no llegó a salir. Acredítalos con el historial
+   (**Tickets**, los cierres, los justificantes) y con lo pendiente de imprimir, si todavía lo tienes.
+   **Si no puedes acreditarlos, no los adivines**: consulta antes de importar. Un número repetido es peor
+   que un hueco en la numeración, aunque el hueco habrá que poder explicarlo. Los rangos que enseña el
+   Registro ayudan a conciliar, pero no reconstruyen las operaciones perdidas.
+   Después **Importar** y esperar a que la app se reinicie.
+   Tras el reinicio, **antes de operar**, comprueba en **Gestión › Registro** el evento **Copia
+   importada** y que están los datos esperados (carta, personal, último ticket). Que la app se reinicie
+   por sí sola no confirma que la restauración haya salido bien.
 5. Reservar en el router la IP de la tablet nueva, revisar impresoras, **emparejar otra vez todos
    los móviles** y exportar una copia nueva.
 
@@ -495,7 +507,11 @@ Fuera del horario de servicio. La caja no se actualiza sola: se instala por USB,
 - [ ] Estás en `main`, al día y sin cambios locales en el código (`git status`).
 - [ ] `versionCode` subido en `app/build.gradle.kts` si los móviles deben recibir esta versión
       (ver [sección 17](#17-actualizar-las-comanderas-y-protocolo-lan)).
-- [ ] Sabes si la versión sube el esquema de la base. Si lo sube, lo has probado antes en la app de pruebas.
+- [ ] Sabes si la versión sube el esquema de la base. **Probar una migración en la app de pruebas
+      (debug) no valida la actualización de la release**, que tiene la base cifrada. Si hay cambio de
+      esquema, ensáyalo en un Android aislado (el emulador), con datos ficticios, instalando el **APK
+      release candidato, firmado, encima de la versión de origen**.
+- [ ] Tienes identificado el APK exacto que vas a instalar: paquete, versión, certificado y huella (hash).
 - [ ] Pruebas en verde en local:
 
   ```powershell
@@ -503,8 +519,9 @@ Fuera del horario de servicio. La caja no se actualiza sola: se instala por USB,
   ```
 
 - [ ] Release compilada, y `apksigner verify --print-certs` da **el mismo certificado** que la versión anterior.
-- [ ] Sin cuentas abiertas, caja cerrada (Z hecho) y nada en **Tickets › Sin imprimir**
-      (lo pendiente puede salir por la impresora al arrancar).
+- [ ] Sin cuentas abiertas y caja cerrada (Z hecho). Mira **Tickets › Sin imprimir**, pero ojo: solo
+      enseña los trabajos que **fallaron hoy**, no todo lo pendiente. Lo que no se vea ahí también puede
+      salir por la impresora al arrancar: avisa en el bar antes.
 - [ ] **Copia `.ltcopia` exportada hoy**, fuera de la tablet, y su contraseña a mano.
 - [ ] Anotado el último ticket, el último Z y la versión instalada:
 

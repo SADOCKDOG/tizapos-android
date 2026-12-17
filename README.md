@@ -9,11 +9,11 @@ caja cobra en la tablet de barra (TPV Core). Todo funciona en la red local del
 bar: **el servicio nunca depende de internet**, y la nube se sincroniza en segundo
 plano.
 
-> **Estado: en construcción.** Las fases 0 (cimientos) y 1 (carta, mesas y
-> cuentas) están completas y probadas en la JVM. La versión de release todavía no
-> sirve para el bar: falta el emisor real del ticket y cargar la carta y las mesas
-> reales. Las demás fases están documentadas y planificadas, no implementadas.
-> Ver [Planificación](docs/planificacion.md).
+> **Estado a 2026-12-17: en uso en el bar.** La tablet de la caja lleva las fases 0 a 5 (carta, mesas,
+> impresión, comanderas, caja y empleados, inventario), el cobro con tarjeta manual y las copias de
+> seguridad con avisos locales. Siguen en curso el cobro integrado con el datáfono (a la espera de
+> Comercia) y la facturación VERI\*FACTU, que está en desarrollo y **no está en la caja real**.
+> Todo el detalle, con las tareas pendientes, en [Planificación](docs/planificacion.md).
 
 ## El negocio en números
 
@@ -82,6 +82,8 @@ nube no existía. Todo eso está documentado y reescrito en el diseño técnico.
 | [Documentación legal](docs/legal.md) | Veri*Factu, RRSIF y obligaciones |
 | [Planificación](docs/planificacion.md) | Fases, entregables y riesgos |
 | [Desarrollo](docs/desarrollo.md) | Montar el entorno y trabajar en el código |
+| [Manual de usuario](docs/manual-usuario.md) | Cómo se usa la app en el bar, para el dueño y el personal |
+| [Manual técnico](docs/manual-tecnico.md) | Montar, configurar y actualizar el sistema |
 | [Runbook](docs/runbook.md) | Qué hacer cuando algo falla en el bar |
 | [ADRs](docs/adr/) | Decisiones técnicas y su porqué |
 | [Auditoría](docs/auditoria.md) | Qué falta para operar en el bar |
@@ -95,52 +97,30 @@ detallados y diagramas, está en:
 
 ---
 
-## Estado del código
+## Estructura del código
 
 ```
 app/src/main/java/es/laterraza/tpv/
-├── domain/          Kotlin puro, sin Android. Testeable en la JVM.
-│   ├── money/       Cents, VatRate
-│   ├── cart/        Cart, CartLine
-│   ├── carta/       Familias, productos, formatos y alérgenos
-│   ├── sala/        Zonas, mesas, pases y puestos
-│   ├── cuenta/      Cuenta, líneas, estados y errores
-│   └── venta/       Venta, pagos y desglose de IVA
-├── application/     Puertos y casos de uso: abrir, pedir, anular, cobrar
-├── data/
-│   ├── db/          Room + SQLCipher: entidades y DAOs
-│   ├── repo/        Repositorios Room que implementan los puertos
-│   ├── seed/        Datos de referencia que necesita cualquier instalación
-│   └── sistema/     Reloj del sistema
+├── domain/          Kotlin puro, sin Android. Testeable en la JVM: dinero, carta, sala, cuenta, venta,
+│                    caja, personal, inventario, copias, fiscal, impresión...
+├── application/     Puertos y casos de uso, sin Android
+├── data/            Room + SQLCipher, repositorios, servidor LAN, copias, descargas, impresión
 ├── di/              Módulos Hilt
-└── ui/core/         Compose: Sala, Cuenta, Cobro y Ticket (tablet de barra)
+└── ui/
+    ├── core/        Compose de la tablet de la caja (Sala, Cuenta, Cobro, Caja, Gestión...)
+    ├── comandera/   Compose de los móviles de camarero
+    └── rol/         La pregunta de «¿cómo se va a usar este dispositivo?»
 ```
 
-**Fase 1 completada** (carta, mesas y cuentas):
+Lo que hay hecho, fase a fase, y lo que falta: [Planificación](docs/planificacion.md). Cómo está
+construido: [Arquitectura](docs/arquitectura.md). Dos decisiones que conviene conocer:
 
-- Se abre una mesa o una cuenta de barra, se pide, se envía, se marchan los pases,
-  se anula o se invita con motivo, se pide la precuenta y se cobra en efectivo.
-  El ticket y la precuenta se ven en pantalla con la maqueta de impresión; la
-  impresora llega en la fase 2
-- Esquema de hostelería en Room v1: 23 tablas y 31 índices, sin migración porque
-  no hay ninguna instalación en producción. Ver [modelo de datos](docs/modelo-datos.md)
-- Las anulaciones, las invitaciones y los cambios sobre una precuenta ya entregada
-  quedan en `audit_events`, con quién, cuándo y el motivo cuando lo hay
-- 172 pruebas en verde en debug (165 en release), con una prueba de aceptación que
-  recorre la fase entera. Room se prueba en la JVM con Robolectric
-- La carta y las mesas de debug son de ejemplo (`SemillaDebug`). Release arranca
-  sin carta ni mesas: las reales se cargarán desde datos privados, fuera de git
+- **La base de datos va cifrada con SQLCipher.** La clave son 32 bytes al azar, guardados cifrados con una
+  clave del Android Keystore que no se puede exportar: quien tenga el APK no puede leer la base.
+- **Sin `fallbackToDestructiveMigration()`.** La app falla al abrir la base antes que borrar el histórico.
+  Todos los cambios de esquema llevan su migración y su prueba.
 
-**Fase 0 completada** (cimientos):
-
-- **Base de datos cifrada con SQLCipher**: la clave es de 32 bytes generados al
-  azar y se guarda cifrada con una clave AES del Android Keystore, que no se puede
-  exportar. Quien tenga el APK no puede leer la base
-- **`shift_id` en las ventas**, con clave foránea a `cash_shifts`: es lo que
-  permite el arqueo de caja de la fase 4
-- Sin `fallbackToDestructiveMigration()`: la app **falla al abrir la base** antes
-  que borrar el histórico fiscal
-- Compilando con Gradle 9.5.0 + AGP 8.13.0 + Kotlin 2.2.20 + Hilt 2.56.2
+Se compila con Gradle 9.5.0, AGP 8.13.0 y Kotlin 2.2.20.
 
 ---
 
