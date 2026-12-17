@@ -53,7 +53,7 @@ Fecha: 2026-12-17. Estado: acordado con el titular ese día, sobre la marcha y p
 
 | Qué | Por qué |
 |---|---|
-| Factura completa que sustituya a tickets ya emitidos (F3) | Necesita al asesor y la PR 54. Añadir a la [consulta](../../fiscal/consulta-asesor.md) |
+| Factura completa que sustituya a tickets ya emitidos (F3) | Necesita al asesor y la PR 54. Está en la [consulta](../../fiscal/consulta-asesor.md) |
 | Cobrar la cuenta de hoy y la deuda en un solo paso | Después de esto: son un ticket y un justificante, dos operaciones |
 | Impedir fiar desde las mesas | Sin decidir. Hoy se permite, porque no se puede pasar una mesa a la barra |
 | Cambiar «A cuenta» y «Cobrar fiado» por «Dejar a deber» y «Cobrar deuda» | Propuesto, sin decidir |
