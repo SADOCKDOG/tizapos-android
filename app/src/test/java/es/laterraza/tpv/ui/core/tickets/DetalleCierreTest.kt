@@ -38,7 +38,9 @@ class DetalleCierreTest {
     fun `el cierre enseña lo que deben los clientes`() {
         val r = resumen(emptyList(), Cents.ZERO)
         val l = detalleDeCierre(turno(r.arqueo.esperado), r.copy(fiado = TotalFiado(Cents.of(123), 4)), madrid).lineas
-        assertTrue(l.contains(LineaDetalle("Fiado pendiente", "123,00 € · 4 clientes con deuda")))
+        val i = l.indexOf(LineaDetalle("Fiado pendiente"))
+        assertTrue(i >= 0)
+        assertEquals(listOf(LineaDetalle("Total pendiente", "123,00 €"), LineaDetalle("Clientes con deuda", "4")), l.subList(i + 1, i + 3))
         assertFalse(detalleDeCierre(turno(r.arqueo.esperado), r, madrid).lineas.any { it.etiqueta == "Fiado pendiente" })
     }
 
@@ -46,10 +48,10 @@ class DetalleCierreTest {
     fun `los saldos por revisar se dicen aparte y no parece que no se deba nada`() {
         val r = resumen(emptyList(), Cents.ZERO)
         val solo = detalleDeCierre(turno(r.arqueo.esperado), r.copy(fiado = TotalFiado(Cents.ZERO, 0, porRevisar = 2)), madrid).lineas
-        assertTrue(solo.contains(LineaDetalle("Fiado pendiente", "0,00 € · Ningún cliente con deuda")))
-        assertTrue(solo.contains(LineaDetalle("Saldos por revisar", "2 · no suman en el total")))
+        assertTrue(solo.contains(LineaDetalle("Total pendiente", "0,00 €")))
+        assertTrue(solo.contains(LineaDetalle("Saldos por revisar (no suman)", "2")))
         val sin = detalleDeCierre(turno(r.arqueo.esperado), r.copy(fiado = TotalFiado(Cents.of(5), 1)), madrid).lineas
-        assertFalse(sin.any { it.etiqueta == "Saldos por revisar" })
+        assertFalse(sin.any { it.etiqueta.startsWith("Saldos por revisar") })
     }
 
     @Test
