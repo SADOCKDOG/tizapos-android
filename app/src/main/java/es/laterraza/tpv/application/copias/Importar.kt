@@ -95,7 +95,7 @@ class ImportarCopia @Inject constructor(
     private val ids: IdGenerator,
 ) {
     /**
-     * Prepara el cambio con la numeración [escrita] (lo último impreso, que puede ser más que lo de la copia),
+     * Prepara el cambio con la numeración [escrita] (lo último emitido, que puede ser más que lo de la copia),
      * fija [contrasena] como la de las copias, vacía la «Última copia» y reinicia. Un número menor que el de la
      * copia es [ErrorImportar.NumerosMenores] y no se toca nada (la copia sigue leída, para corregirlo). Si
      * [Restauracion.preparar] o guardar la contraseña falla antes de reiniciar se descartan los temporales y se relanza ese error.
