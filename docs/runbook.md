@@ -181,12 +181,13 @@ Al pulsar **Actualizar**:
    esta fuente** y volver a la app; sigue sola.
 3. Se descarga (barra de progreso; la pantalla no se apaga). Se comprueba que el archivo es
    el bueno, y si no lo es, se borra y se avisa.
-4. **MIUI muestra un aviso de «Peligro»** con una casilla que hay que marcar y un botón **OK** que
-   se activa tras unos segundos. Marcar y pulsar **OK**. Después sale la confirmación de Android
+4. **MIUI puede pedir una comprobación de seguridad**: un aviso de «Peligro» con una casilla y un botón **OK**
+   que se activa tras unos segundos, o la huella o el PIN del propio móvil. Hacerla. Después sale la confirmación de Android
    («¿Quieres actualizar esta aplicación?») y Google Play Protect, igual que en la primera
    instalación: **Más detalles** y **Instalar sin analizar** (no «Analizar app»).
-5. **Al instalar, la app se cierra** y hay que volver a abrirla: Android no la abre sola. Se abre
-   sin pedir el PIN y lo que no estaba enviado sigue ahí.
+5. **Al instalar, la app se cierra** y hay que volver a abrirla: Android no la abre sola. Sigue
+   emparejada y lo que no estaba enviado sigue ahí, pero **pide otra vez el PIN del camarero**: la sesión no se
+   guarda en el móvil.
 
 Se conservan el emparejamiento, el borrador y la caja guardada.
 
