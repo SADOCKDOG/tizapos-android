@@ -139,6 +139,7 @@ abstract class PosDatabase : RoomDatabase() {
     abstract fun personal(): PersonalDao
     abstract fun cuentasCliente(): CuentaClienteDao
     abstract fun stock(): StockDao
+    abstract fun stockMasters(): StockMasterDao
     abstract fun stockMovements(): StockMovementDao
     abstract fun recipeLines(): RecipeLineDao
     abstract fun stockCounts(): StockCountDao

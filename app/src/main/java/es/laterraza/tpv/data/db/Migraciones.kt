@@ -477,7 +477,7 @@ val MIGRACION_17_18 = object : Migration(17, 18) {
  */
 internal fun sembrarMaestrosStock(db: SupportSQLiteDatabase) {
     FAMILIAS_STOCK.forEachIndexed { i, nombre ->
-        db.execSQL("INSERT OR IGNORE INTO `stock_families` VALUES (?, ?, ?, 1)", arrayOf<Any>("fam-stock-%02d".format(i + 1), nombre, i + 1))
+        db.execSQL("INSERT OR IGNORE INTO `stock_families` VALUES (?, ?, ?, 1)", arrayOf<Any>("fam-stock-%02d".format(Locale.ROOT, i + 1), nombre, i + 1))
     }
     UBICACIONES_STOCK.forEachIndexed { i, (id, nombre) ->
         db.execSQL("INSERT OR IGNORE INTO `locations` VALUES (?, ?, ?, 1)", arrayOf<Any>(id, nombre, i + 1))

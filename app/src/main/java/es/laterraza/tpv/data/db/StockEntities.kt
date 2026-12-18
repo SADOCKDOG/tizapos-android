@@ -102,8 +102,14 @@ interface StockDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertProduct(row: StockProductEntity)
 
-    @Query("UPDATE stock_products SET name = :name, cost_cents = :costCents, min_milli = :minMilli, is_active = :isActive WHERE id = :id")
-    suspend fun updateProduct(id: String, name: String, costCents: Long, minMilli: Long?, isActive: Boolean)
+    @Query(
+        "UPDATE stock_products SET name = :name, cost_cents = :costCents, min_milli = :minMilli, is_active = :isActive, " +
+            "family_id = :familyId, kind = :kind, supplier_id = :supplierId, location_id = :locationId WHERE id = :id",
+    )
+    suspend fun updateProduct(
+        id: String, name: String, costCents: Long, minMilli: Long?, isActive: Boolean,
+        familyId: String?, kind: String, supplierId: String?, locationId: String?,
+    )
 
     @Query("SELECT * FROM stock_products WHERE id = :id")
     suspend fun product(id: String): StockProductEntity?
