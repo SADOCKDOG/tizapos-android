@@ -454,7 +454,6 @@ class RegistroViewModelTest {
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         val l = vm.lineas.value.single { it.que == "Producto nuevo" }
-        assertEquals("Producto nuevo", l.que)
         assertEquals("Presa", l.sobre)
         assertEquals(null, l.antes)
         assertEquals(

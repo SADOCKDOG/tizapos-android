@@ -389,6 +389,35 @@ class EdicionCartaCasosTest {
     }
 
     @Test
+    fun `quitar un formato y volver a añadirlo igual en un solo guardado respeta el bloqueo de la cuenta abierta`() = runTest {
+        e.sesion.abrir()
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        e.anadir(c.id, c.version, plato.id, plato.formatos[1].id)
+        val b = BorradorPlato.desde(plato)
+        val err = esperaError<ErrorCuenta.EnUso> {
+            guardar(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 1) f.copy(id = null, referencia = ref()) else f }))
+        }
+        assertEquals("guardar", err.accion)
+        assertTrue(e.escandallos.todos().isEmpty())
+    }
+
+    @Test
+    fun `un formato retirado que vuelve con su id deja en el Registro la referencia que tenía`() = runTest {
+        e.sesion.abrir()
+        val quitado = plato.formatos[1]
+        val vieja = ref(LIMON, 3)
+        e.escandallos.guardar(quitado.id, vieja)
+        val b = BorradorPlato.desde(plato)
+        guardar(b.copy(formatos = b.formatos.take(1)))
+        val sinFormato = BorradorPlato.desde(e.gestionCarta.carta().platos.first { it.producto.id == plato.id }.producto)
+        guardar(sinFormato.copy(formatos = sinFormato.formatos + BorradorFormato(quitado.id, quitado.nombreId, "18", referencia = ref())))
+        val ev = e.auditoria.eventos.last { it.tipo == TipoEvento.ESCANDALLO_CAMBIADO }
+        assertEquals(quitado.id, ev.entidadId)
+        assertEquals(datosEscandallo(vieja), ev.datos["antes"])
+        assertEquals(datosEscandallo(ref()), ev.datos["despues"])
+    }
+
+    @Test
     fun `una referencia puesta no se puede vaciar`() = runTest {
         e.sesion.abrir()
         val puesta = plato.formatos[0].id

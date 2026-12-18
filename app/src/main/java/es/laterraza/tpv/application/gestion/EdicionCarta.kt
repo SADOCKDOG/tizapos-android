@@ -111,7 +111,9 @@ class GuardarPlato @Inject constructor(
         }
         // Sin cambios no se guarda ni se audita; salvo si tenía todos los formatos de baja: guardar los reactiva.
         val reactiva = carta.platos.firstOrNull { it.producto.id == p.id }?.formatosDeBaja == true
-        val productoIgual = antes != null && !reactiva && antes.resumen() == p.resumen()
+        // Los mismos formatos, no solo los mismos datos: uno quitado y vuelto a añadir igual es otro formato.
+        val mismosFormatos = antes?.formatos.orEmpty().sortedBy { it.orden }.map { it.id } == p.formatos.map { it.id }
+        val productoIgual = antes != null && !reactiva && mismosFormatos && antes.resumen() == p.resumen()
         if (productoIgual && referencias.cambios.isEmpty()) return@ejecutar antes
         if (!productoIgual) {
             // Los vínculos se comprueban antes de escribir, dentro de la misma transacción.
@@ -156,7 +158,7 @@ class GuardarPlato @Inject constructor(
 
     private class Referencias(val errores: List<ErrorCampo>, val cambios: List<CambioReferencia>)
 
-    /** Aplica las reglas de la referencia de cada formato del borrador; ver la tabla de [GuardarPlato]. */
+    /** Aplica las reglas de la referencia de cada formato del borrador; ver [GuardarPlato]. */
     private suspend fun revisarReferencias(b: BorradorPlato, antes: Producto?): Referencias {
         val productos = stock.todos().associateBy { it.id }
         val errores = mutableListOf<ErrorCampo>()
@@ -167,7 +169,11 @@ class GuardarPlato @Inject constructor(
             val lineas = f.referencia
             if (guardado == null) {
                 if (lineas.isNullOrEmpty()) errores += ErrorCampo(campo, FALTA_REFERENCIA)
-                else if (validar(campo, lineas, productos, errores)) cambios += CambioReferencia(i, emptyList(), lineas)
+                else if (validar(campo, lineas, productos, errores)) {
+                    // Un formato retirado que vuelve con su id conserva sus líneas antiguas: son el «antes».
+                    val previas = f.id?.let { escandallos.escandallo(it) }.orEmpty()
+                    cambios += CambioReferencia(i, previas, lineas)
+                }
                 return@forEachIndexed
             }
             val puesta = escandallos.escandallo(guardado.id)

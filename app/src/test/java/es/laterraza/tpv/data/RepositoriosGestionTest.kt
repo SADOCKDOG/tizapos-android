@@ -13,6 +13,7 @@ import es.laterraza.tpv.data.repo.RoomStockRepository
 import es.laterraza.tpv.data.repo.RoomTransaccion
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
+import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
@@ -270,5 +271,37 @@ class RepositoriosGestionTest {
         val formatos = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM product_formats").use { it.moveToFirst(); it.getInt(0) }
         assertEquals(gestion.carta().platos.sumOf { it.producto.formatos.size }, formatos)
         assertTrue(RoomAuditLog(db).recientes(5).none { it.tipo == TipoEvento.PRODUCTO_CREADO })
+    }
+
+    @Test
+    fun `quitar un formato y volver a añadirlo igual en un solo guardado guarda el formato nuevo con su referencia`() = runBlocking<Unit> {
+        val reloj = FakeReloj(Ejemplos.T0)
+        val sesion = SesionEncargado(reloj, Ejemplos.ACTOR).also { it.abrir() }
+        val stock = RoomStockRepository(db)
+        stock.insertar(ProductoStock("st-cerveza", "Cerveza", UnidadStock.UD, Cents(100), null, activo = true, creadoTs = Ejemplos.T0))
+        val gestion = RoomGestionCartaRepository(db)
+        val escandallos = RoomEscandallosRepository(db)
+        val guardar = GuardarPlato(
+            RoomTransaccion(db), gestion, sesion, RoomAuditLog(db), reloj, FakeIds("g"), RoomOrderRepository(db, reloj),
+            RoomCatalogRepository(db), escandallos, stock,
+        )
+        // La base de pruebas trae formatos con nombres que el maestro de referencia no tiene.
+        val plato = gestion.carta().platos.first().producto
+        plato.formatos.filter { f -> gestion.nombresFormato().none { it.id == f.nombreId } }
+            .forEach { gestion.guardarNombreFormato(NombreFormato(it.nombreId, it.nombre, 90 + it.orden)) }
+        val viejo = plato.formatos.first()
+        val referencia = listOf(LineaEscandallo("st-cerveza", Milesimas(1_000)))
+        val b = BorradorPlato.desde(plato)
+
+        // Mismo nombre y mismo precio, pero es otro formato: sin id.
+        val p = guardar(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(id = null, referencia = referencia) else f }))
+
+        val nuevo = p.formatos.first()
+        assertTrue(nuevo.id != viejo.id)
+        assertEquals(referencia, escandallos.escandallo(nuevo.id))
+        assertEquals(
+            p.formatos.map { it.id },
+            gestion.carta().platos.first { it.producto.id == plato.id }.producto.formatos.map { it.id },
+        )
     }
 }
