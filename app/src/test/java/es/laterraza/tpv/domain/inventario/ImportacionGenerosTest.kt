@@ -20,15 +20,15 @@ class ImportacionGenerosTest {
             GeneroFichero("Sal", UnidadStock.KG),
         )
         val existentes = listOf(
-            producto("  HARINA ", activo = true),
+            producto("HARINA", activo = true),
             producto("sal", activo = false),
         )
         val vista = vistaPreviaGeneros(fichero, existentes)
         assertEquals(listOf(GeneroFichero("Aceite", UnidadStock.L)), vista.nuevos)
         assertEquals(2, vista.yaExisten.size)
-        assertEquals("Harina", vista.yaExisten[0].nombre)
+        assertEquals("HARINA", vista.yaExisten[0].nombre)
         assertFalse(vista.yaExisten[0].deBaja)
-        assertEquals("Sal", vista.yaExisten[1].nombre)
+        assertEquals("sal", vista.yaExisten[1].nombre)
         assertTrue(vista.yaExisten[1].deBaja)
     }
 
@@ -126,6 +126,15 @@ class ImportacionGenerosTest {
         assertEquals(Cambio("Cervezas", "Despensa y salsas"), e.familia)
         assertEquals(Cambio(TipoArticulo.MATERIA_PRIMA, TipoArticulo.MERCANCIA), e.tipo)
         assertNull(e.ubicacion)
+        assertEquals(g, e.fichero)
+    }
+
+    @Test
+    fun `el nombre que se enseña es el de la tablet y el producto a reclasificar sigue saliendo del fichero`() {
+        val g = GeneroFichero("harina de trigo", UnidadStock.KG, "Despensa y salsas", TipoArticulo.MERCANCIA)
+        val e = v2(g, conClasificacion("Harina De Trigo", familiaId = "f-cer")).aReclasificar.single()
+        assertEquals("Harina De Trigo", e.nombre)
+        assertEquals("harina de trigo", e.fichero!!.nombre)
         assertEquals(g, e.fichero)
     }
 

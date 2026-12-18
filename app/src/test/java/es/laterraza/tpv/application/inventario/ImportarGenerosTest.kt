@@ -67,7 +67,7 @@ class ImportarGenerosTest {
         e.comoEncargado { alta("harina ", UnidadStock.KG, Cents.ZERO, Milesimas.CERO, null, "fam-stock-01") }
         val r = vistaPrevia() as ResultadoVistaPrevia.Lista
         assertEquals(listOf("Aceite", "Latas de atún"), r.vista.nuevos.map { it.nombre })
-        assertEquals(listOf("Harina"), r.vista.yaExisten.map { it.nombre })
+        assertEquals(listOf("harina"), r.vista.yaExisten.map { it.nombre })
     }
 
     @Test

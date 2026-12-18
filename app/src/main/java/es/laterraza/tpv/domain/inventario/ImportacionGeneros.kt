@@ -93,7 +93,7 @@ fun vistaPreviaGeneros(
             nuevos += g
             continue
         }
-        val existente = GeneroExistente(g.nombre, deBaja = !p.activo, unidadTablet = p.unidad, unidadFichero = g.unidad)
+        val existente = GeneroExistente(p.nombre, deBaja = !p.activo, unidadTablet = p.unidad, unidadFichero = g.unidad)
         if (!p.activo || existente.otraUnidad || g.familia == null) {
             yaExisten += existente
             continue

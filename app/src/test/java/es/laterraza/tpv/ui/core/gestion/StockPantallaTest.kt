@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.assertTextEquals
@@ -419,6 +420,30 @@ class StockPantallaTest {
     }
 
     @Test
+    fun `con un chip y ningún producto que mostrar no habla de la búsqueda salvo que haya texto`() {
+        clasificado("Barril", "fam-stock-01")
+        runBlocking { e.comoEncargado { casos.bajaProductoStock(clasificado("Rioja", "fam-stock-03")) } }
+        clasificado("Suelto", null).let { id -> runBlocking { e.comoEncargado { casos.bajaProductoStock(id) } } }
+        pantalla()
+        compose.onNodeWithTag(etiquetaChipFamilia(SIN_FAMILIA_ID)).performClick()
+        compose.onNodeWithText("Ocultar los de baja").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("No hay productos sin familia").assertExists()
+        compose.onNodeWithText("Ningún producto coincide con la búsqueda").assertDoesNotExist()
+
+        compose.onNodeWithText("Ocultar los de baja").performClick()
+        compose.onNodeWithTag(etiquetaChipFamilia("fam-stock-03")).performClick()
+        compose.onNodeWithText("Ocultar los de baja").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("No hay productos en esta familia").assertExists()
+
+        compose.onNodeWithText("Buscar por nombre").performTextInput("zzz")
+        compose.waitForIdle()
+        compose.onNodeWithText("Ningún producto coincide con la búsqueda").assertExists()
+        compose.onNodeWithText("No hay productos en esta familia").assertDoesNotExist()
+    }
+
+    @Test
     fun `sin productos sin familia no hay chip de Sin familia`() {
         clasificado("Barril", "fam-stock-01")
         pantalla()
@@ -601,6 +626,8 @@ class StockPantallaTest {
         compose.onAllNodesWithText("Dar de baja")[0].performClick()
         compose.waitForIdle()
         compose.onNodeWithText("La usa 1 producto de inventario activo: Barril").assertExists()
+        // Sale encima de la lista, fuera de la columna que se desplaza: con muchas familias no queda fuera de la vista.
+        compose.onNode(hasText("La usa 1 producto de inventario activo: Barril") and !hasAnyAncestor(hasScrollAction())).assertExists()
         compose.onNodeWithText("+ Nueva familia").assertExists()
         assertTrue(runBlocking { e.maestrosStock.maestro(TipoMaestroStock.FAMILIA, "fam-stock-01")!!.activo })
 

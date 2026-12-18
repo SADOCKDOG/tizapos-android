@@ -272,13 +272,16 @@ data class VistaStock(
 
     private fun sinFamilia(familiaId: String?) = familiaId == null || familias.none { it.id == familiaId }
 
-    /** Las familias que tienen algún producto (con o sin los de baja) y la marcada: son los chips del filtro. */
-    val familiasConProductos: List<MaestroStock>
-        get() = familias.filter { f -> f.id == familiaFiltro || productos.any { it.producto.familiaId == f.id } }
+    /** Los productos que se enseñarían sin el buscador ni el chip: sin los de baja si se ocultan. */
+    private val sinOcultos: List<FilaStock> get() = if (ocultarBaja) productos.filter { it.producto.activo } else productos
 
-    /** Hay productos sin familia (o con una que no se conoce), o está marcado: sale el chip «Sin familia». */
+    /** Las familias que tienen algún producto de los que se enseñan y la marcada: son los chips del filtro. */
+    val familiasConProductos: List<MaestroStock>
+        get() = familias.filter { f -> f.id == familiaFiltro || sinOcultos.any { it.producto.familiaId == f.id } }
+
+    /** Hay productos sin familia (o con una que no se conoce) de los que se enseñan, o está marcado: sale «Sin familia». */
     val haySinFamilia: Boolean
-        get() = familiaFiltro == SIN_FAMILIA_ID || productos.any { sinFamilia(it.producto.familiaId) }
+        get() = familiaFiltro == SIN_FAMILIA_ID || sinOcultos.any { sinFamilia(it.producto.familiaId) }
 
     /** Hay un diálogo de guardar abierto (alta, entrada, corrección, merma o cambiar datos). */
     val hayDialogo: Boolean get() = alta != null || entrada != null || correccion != null || merma != null || cambiar != null

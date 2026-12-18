@@ -51,8 +51,9 @@ private fun TipoMaestroStock.unNombre() = when (this) {
     TipoMaestroStock.UBICACION -> "una ubicación"
 }
 
-/** «La usa» (familia, ubicación) o «Lo usa» (proveedor). */
-private fun TipoMaestroStock.laUsa() = if (this == TipoMaestroStock.PROVEEDOR) "Lo usa" else "La usa"
+/** «La usa» (familia, ubicación) o «Lo usa» (proveedor); con varios productos, «La usan» o «Lo usan». */
+private fun TipoMaestroStock.laUsa(cuantos: Int) =
+    (if (this == TipoMaestroStock.PROVEEDOR) "Lo usa" else "La usa") + if (cuantos == 1) "" else "n"
 
 /** Los productos de stock activos que usan el maestro [m]. */
 private fun ProductoStock.usa(m: MaestroStock) = activo && when (m.tipo) {
@@ -142,7 +143,7 @@ class BajaMaestroStock @Inject constructor(
         val usan = stock.todos().filter { it.usa(m) }.sortedBy { it.nombre }
         if (usan.isNotEmpty()) {
             val que = if (usan.size == 1) "producto de inventario activo" else "productos de inventario activos"
-            throw ErrorCuenta.TransicionInvalida("${tipo.laUsa()} ${usan.size} $que: ${usan.joinToString(", ") { it.nombre }}")
+            throw ErrorCuenta.TransicionInvalida("${tipo.laUsa(usan.size)} ${usan.size} $que: ${usan.joinToString(", ") { it.nombre }}")
         }
         maestros.actualizar(m.copy(activo = false))
         auditoria.registrar(

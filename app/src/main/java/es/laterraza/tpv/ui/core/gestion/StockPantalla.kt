@@ -127,7 +127,12 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
                         }
                     }
                 } else {
-                    item { Text("Ningún producto coincide con la búsqueda", style = MaterialTheme.typography.bodyMedium) }
+                    val texto = when {
+                        v.busqueda.isNotBlank() -> "Ningún producto coincide con la búsqueda"
+                        v.familiaFiltro == SIN_FAMILIA_ID -> "No hay productos sin familia"
+                        else -> "No hay productos en esta familia"
+                    }
+                    item { Text(texto, style = MaterialTheme.typography.bodyMedium) }
                 }
             }
             // La clave es la posición: el nombre de una familia puede repetir el de «Sin familia».

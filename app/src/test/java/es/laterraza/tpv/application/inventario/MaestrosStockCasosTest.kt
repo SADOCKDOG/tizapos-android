@@ -141,7 +141,7 @@ class MaestrosStockCasosTest {
         assertEquals("La usa 1 producto de inventario activo: Harina", uno.message)
         producto("Azúcar", familiaId = fam)
         val dos = e.comoEncargadoError<ErrorCuenta.TransicionInvalida> { baja(TipoMaestroStock.FAMILIA, fam) }
-        assertEquals("La usa 2 productos de inventario activos: Azúcar, Harina", dos.message)
+        assertEquals("La usan 2 productos de inventario activos: Azúcar, Harina", dos.message)
         assertTrue(maestros.maestro(TipoMaestroStock.FAMILIA, fam)!!.activo)
         assertTrue(eventos(TipoEvento.MAESTRO_STOCK_BAJA).isEmpty())
     }
@@ -173,6 +173,9 @@ class MaestrosStockCasosTest {
         producto("Harina", proveedorId = id)
         val error = e.comoEncargadoError<ErrorCuenta.TransicionInvalida> { baja(TipoMaestroStock.PROVEEDOR, id) }
         assertEquals("Lo usa 1 producto de inventario activo: Harina", error.message)
+        producto("Sal", proveedorId = id)
+        val dos = e.comoEncargadoError<ErrorCuenta.TransicionInvalida> { baja(TipoMaestroStock.PROVEEDOR, id) }
+        assertEquals("Lo usan 2 productos de inventario activos: Harina, Sal", dos.message)
     }
 
     @Test
@@ -180,7 +183,7 @@ class MaestrosStockCasosTest {
         producto("Harina", ubicacionId = "loc-camara")
         producto("Sal", ubicacionId = "loc-camara")
         val error = e.comoEncargadoError<ErrorCuenta.TransicionInvalida> { baja(TipoMaestroStock.UBICACION, "loc-camara") }
-        assertEquals("La usa 2 productos de inventario activos: Harina, Sal", error.message)
+        assertEquals("La usan 2 productos de inventario activos: Harina, Sal", error.message)
         e.comoEncargado { baja(TipoMaestroStock.UBICACION, "loc-congelador") }
         assertFalse(maestros.maestro(TipoMaestroStock.UBICACION, "loc-congelador")!!.activo)
     }

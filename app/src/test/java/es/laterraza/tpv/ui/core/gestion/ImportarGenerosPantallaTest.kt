@@ -243,6 +243,7 @@ class ImportarGenerosPantallaTest {
         fuente.texto = fichero2(g2("Hielo", "KG", "Barra", "MERCANCIA"), g2("Cerveza", "UD", "Cervezas", "MERCANCIA", "Sótano"))
         pantalla()
         abrirImportacion()
+        compose.onNodeWithText("No se importará nada hasta corregir el fichero o crear o recuperar en Gestión lo que falta:").assertExists()
         compose.onNodeWithText("Familia que no existe o está de baja: Barra").assertExists()
         compose.onNodeWithText("Ubicación que no existe o está de baja: Sótano").assertExists()
         compose.onNodeWithText("Importar").assertIsNotEnabled()

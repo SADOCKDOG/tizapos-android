@@ -1117,6 +1117,23 @@ class StockViewModelTest {
     }
 
     @Test
+    fun `con ocultar los de baja no hay chip de una familia ni de Sin familia cuyos productos están todos de baja, salvo el marcado`() {
+        clasificado("Barril", "fam-stock-01")
+        baja(clasificado("Rioja", "fam-stock-03"))
+        baja(sinFamilia("Suelto"))
+        val vm = abierto()
+        assertEquals(listOf("fam-stock-01", "fam-stock-03"), vm.estado.value.familiasConProductos.map { it.id })
+        assertTrue(vm.estado.value.haySinFamilia)
+        vm.cambiarOcultarBaja(true)
+        assertEquals(listOf("fam-stock-01"), vm.estado.value.familiasConProductos.map { it.id })
+        assertFalse(vm.estado.value.haySinFamilia)
+        vm.filtrarFamilia("fam-stock-03")
+        assertEquals(listOf("fam-stock-01", "fam-stock-03"), vm.estado.value.familiasConProductos.map { it.id })
+        vm.filtrarFamilia(SIN_FAMILIA_ID)
+        assertTrue(vm.estado.value.haySinFamilia)
+    }
+
+    @Test
     fun `el chip marcado sigue saliendo aunque ya no tenga productos`() {
         val id = sinFamilia("Suelto")
         val vm = abierto()

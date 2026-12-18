@@ -175,23 +175,26 @@ private fun ListaMaestrosDialogo(d: MaestrosDialogo, lista: List<MaestroStock>, 
         properties = SIN_TOQUE_FUERA,
         title = { Text(textos.titulo) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Fuera de la columna que se desplaza: con muchas familias el error no queda fuera de la vista.
                 d.error?.let { TextoError(it) }
-                lista.forEachIndexed { i, m ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            if (m.activo) m.nombre else "${m.nombre} (de baja)",
-                            Modifier.weight(1f),
-                            color = if (m.activo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-                        )
-                        TextButton(onClick = { vm.moverMaestro(m.id, subir = true) }, enabled = i > 0) { Text("↑") }
-                        TextButton(onClick = { vm.moverMaestro(m.id, subir = false) }, enabled = i < lista.lastIndex) { Text("↓") }
-                        TextButton(onClick = { vm.renombrarMaestro(m.id) }) { Text("Cambiar nombre") }
-                        if (m.activo) TextButton(onClick = { vm.bajaMaestro(m.id) }) { Text("Dar de baja") }
-                        else TextButton(onClick = { vm.recuperarMaestro(m.id) }) { Text("Recuperar") }
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    lista.forEachIndexed { i, m ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                if (m.activo) m.nombre else "${m.nombre} (de baja)",
+                                Modifier.weight(1f),
+                                color = if (m.activo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                            )
+                            TextButton(onClick = { vm.moverMaestro(m.id, subir = true) }, enabled = i > 0) { Text("↑") }
+                            TextButton(onClick = { vm.moverMaestro(m.id, subir = false) }, enabled = i < lista.lastIndex) { Text("↓") }
+                            TextButton(onClick = { vm.renombrarMaestro(m.id) }) { Text("Cambiar nombre") }
+                            if (m.activo) TextButton(onClick = { vm.bajaMaestro(m.id) }) { Text("Dar de baja") }
+                            else TextButton(onClick = { vm.recuperarMaestro(m.id) }) { Text("Recuperar") }
+                        }
                     }
+                    OutlinedButton(onClick = vm::nuevoMaestro, modifier = Modifier.heightIn(min = 48.dp)) { Text(textos.nuevo) }
                 }
-                OutlinedButton(onClick = vm::nuevoMaestro, modifier = Modifier.heightIn(min = 48.dp)) { Text(textos.nuevo) }
             }
         },
         confirmButton = { Button(onClick = vm::cerrarMaestros) { Text("Cerrar") } },
@@ -336,7 +339,7 @@ private fun ImportarGenerosDialogo(d: ImportacionDialogo, vm: StockViewModel) {
                     vistaPrevia is ResultadoVistaPrevia.Lista -> {
                         val vista = vistaPrevia.vista
                         if (vista.hayDesconocidas) {
-                            Text("No se importará nada hasta corregir el fichero o crear en Gestión lo que falta:", fontWeight = FontWeight.SemiBold)
+                            Text("No se importará nada hasta corregir el fichero o crear o recuperar en Gestión lo que falta:", fontWeight = FontWeight.SemiBold)
                             if (vista.familiasDesconocidas.isNotEmpty()) TextoError(textoFamiliasDesconocidas(vista.familiasDesconocidas))
                             if (vista.ubicacionesDesconocidas.isNotEmpty()) TextoError(textoUbicacionesDesconocidas(vista.ubicacionesDesconocidas))
                             HorizontalDivider()
