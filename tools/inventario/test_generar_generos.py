@@ -261,6 +261,24 @@ class PruebasGenerarGeneros(unittest.TestCase):
         tipos = self.tipos_de(filas, escandallos, {"unir": {"a": ["b"]}})
         self.assertEqual(tipos, {"Cerveza": "MATERIA_PRIMA"})
 
+    def test_al_unir_cuentan_todos_los_usos_juntos(self):
+        casos = [
+            # (usos del que queda, usos del unido, tipo esperado)
+            (["Medida"], ["Una unidad por venta"], "MATERIA_PRIMA"),
+            (["Una unidad por venta"], ["Medida"], "MATERIA_PRIMA"),
+            ([], ["Una unidad por venta"], "MERCANCIA"),
+            (["Una unidad por venta"], ["Una unidad por venta"], "MERCANCIA"),
+            ([], [], "MATERIA_PRIMA"),
+        ]
+        for queda, unido, esperado in casos:
+            with self.subTest(queda=queda, unido=unido):
+                if os.path.exists(self.base):
+                    os.remove(self.base)
+                escandallos = [("a", e) for e in queda] + [("b", e) for e in unido]
+                filas = [("a", "Cerveza", "Cervezas", "UD"), ("b", "Cerveza 33", "Cervezas", "UD")]
+                tipos = self.tipos_de(filas, escandallos, {"unir": {"a": ["b"]}})
+                self.assertEqual(tipos, {"Cerveza": esperado})
+
     def test_un_tipo_forzado_manda_sobre_los_escandallos(self):
         filas = [("a", "Cerveza", "Cervezas", "UD")]
         tipos = self.tipos_de(filas, [("a", "Una unidad por venta")], {"tipos": {"a": "MATERIA_PRIMA"}})

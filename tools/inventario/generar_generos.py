@@ -26,8 +26,8 @@ Clasificación:
     `Postres` por el nombre del género (cobertura -> `Despensa y salsas`; gofre o
     helado -> `Congelados y elaborados`; otro, error). Una categoría sin
     traducción es un error que la nombra, salvo que la revisión fije la familia.
-  - El tipo es MERCANCIA si el género (o uno de los que se unen a él) tiene
-    escandallos y TODOS son «Una unidad por venta»; si no, MATERIA_PRIMA. Nunca
+  - El tipo es MERCANCIA si el género y los que se unen a él tienen, juntos, algún
+    escandallo y TODOS son «Una unidad por venta»; si no, MATERIA_PRIMA. Nunca
     sale ELABORACION_PROPIA (solo con `tipos`).
   - La ubicación es la de su familia por defecto.
 
@@ -149,17 +149,22 @@ def generar(base, revision):
                 f"Tipo no válido para {id_}: {tipo!r}; debe ser {', '.join(TIPOS)}"
             )
 
-    # Un género es mercancía por sí mismo si se usa y todos sus usos son «Una unidad por venta».
+    # Un género es mercancía si tiene al menos un uso y TODOS son «Una unidad por venta». Al unir, los usos del que
+    # queda y los de los unidos se cuentan juntos.
     usado = {}
     for producto, estado in usos:
         usado.setdefault(str(producto), []).append(estado)
-    mercancia = {
-        id_ for id_, estados in usado.items() if all(e == UNA_UNIDAD for e in estados)
-    }
-    # El que queda es mercancía si lo es él o alguno de los que se unen a él.
+
+    def es_mercancia(*productos):
+        estados = [e for p in productos for e in usado.get(str(p), [])]
+        return bool(estados) and all(e == UNA_UNIDAD for e in estados)
+
+    mercancia = {id_ for id_ in ids if es_mercancia(id_)}
     for queda, otros in unir.items():
-        if any(str(otro) in mercancia for otro in otros):
+        if es_mercancia(queda, *otros):
             mercancia.add(str(queda))
+        else:
+            mercancia.discard(str(queda))
 
     generos = []
     vistos = {}

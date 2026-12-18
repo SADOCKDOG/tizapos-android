@@ -210,15 +210,14 @@ class ImportarGenerosTest {
     }
 
     @Test
-    fun `una familia desconocida sale en la vista previa y el caso de uso no da de alta su género`() = runTest {
+    fun `una familia desconocida sale en la vista previa y el caso de uso no importa nada`() = runTest {
         fuente.texto = fichero2(g2("Hielo", "KG", "Barra", "MERCANCIA"), g2("Cerveza", "UD", "Cervezas", "MERCANCIA"))
         val vista = (vistaPrevia() as ResultadoVistaPrevia.Lista).vista
         assertEquals(listOf("Barra"), vista.familiasDesconocidas)
-        // Aunque alguien llame al caso de uso, el fallo de cada género con familia desconocida no mete nada.
-        val r = e.comoEncargado { importar(vista.nuevos) }
-        assertEquals(1, r.importados)
-        assertEquals(listOf("Hielo"), r.fallidos.map { it.first })
-        assertTrue(r.fallidos.single().second.contains("Barra"))
+        // El caso de uso tampoco importa nada con una familia desconocida: ni siquiera la Cerveza que sí vale.
+        val error = esperaError<ErrorCuenta.TransicionInvalida> { e.comoEncargado { importar(vista.nuevos) } }
+        assertTrue(error.message, error.message!!.contains("Barra"))
+        assertTrue(stock.todos().isEmpty())
     }
 
     @Test
@@ -270,5 +269,33 @@ class ImportarGenerosTest {
         esperaError<ErrorCuenta.SinPermiso> {
             importar(emptyList(), listOf(GeneroFichero("Harina", UnidadStock.KG, "Huerta", TipoArticulo.MERCANCIA)))
         }
+    }
+
+    @Test
+    fun `una familia o ubicación que deja de valer tras la vista previa no escribe nada`() = runTest {
+        val harina = e.comoEncargado { alta("Harina", UnidadStock.KG, Cents(0), Milesimas.CERO, null, idFamilia("Cervezas")) }
+        fuente.texto = fichero2(
+            g2("Cerveza", "UD", "Cervezas", "MERCANCIA", "Barra"),
+            g2("Sal", "KG", "Huerta", "MATERIA_PRIMA"),
+            g2("Harina", "KG", "Huerta", "MERCANCIA"),
+        )
+        val vista = (vistaPrevia() as ResultadoVistaPrevia.Lista).vista
+        assertEquals(2, vista.nuevos.size)
+        assertEquals(1, vista.aReclasificar.size)
+        val antes = stock.producto(harina)
+        val eventos = e.auditoria.eventos.size
+        val movimientos = stock.guardadosDe(harina).size
+        for (tipo in listOf(TipoMaestroStock.FAMILIA to "Huerta", TipoMaestroStock.UBICACION to "Barra")) {
+            val m = e.maestrosStock.todos(tipo.first).first { it.nombre == tipo.second }
+            e.maestrosStock.actualizar(m.copy(activo = false))
+        }
+        val error = esperaError<ErrorCuenta.TransicionInvalida> {
+            e.comoEncargado { importar(vista.nuevos, vista.aReclasificar.mapNotNull { it.fichero }) }
+        }
+        assertTrue(error.message, error.message!!.contains("Familia que no existe o está de baja: Huerta") && error.message!!.contains("Ubicación que no existe o está de baja: Barra"))
+        assertEquals(1, stock.todos().size)
+        assertEquals(antes, stock.producto(harina))
+        assertEquals(movimientos, stock.guardadosDe(harina).size)
+        assertEquals(eventos, e.auditoria.eventos.size)
     }
 }

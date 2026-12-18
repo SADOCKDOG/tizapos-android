@@ -83,7 +83,8 @@ data class ResumenImportacion(
  * reclasificación es [CambiarProductoStock] (su transacción y su apunte en el Registro por producto) y lo que ya está
  * como dice el fichero no escribe nada. Todo se comprueba contra los datos de ahora: lo que ya no encaja (un nombre
  * que se creó tras la vista previa, un producto dado de baja o con otra unidad, una familia que ya no existe) se
- * apunta en `fallidos` y se sigue con los demás. Exige al encargado antes del primero.
+ * apunta en `fallidos` y se sigue con los demás. Exige al encargado antes del primero. Si el fichero nombra una familia
+ * o ubicación que ya no existe o está de baja, no escribe nada y lo dice con `TransicionInvalida`.
  */
 class ImportarGeneros @Inject constructor(
     private val alta: AltaProductoStock,
@@ -97,6 +98,7 @@ class ImportarGeneros @Inject constructor(
         aReclasificar: List<GeneroFichero> = emptyList(),
     ): ResumenImportacion {
         exigirEncargado(sesion, QUE_STOCK)
+        exigirMaestrosConocidos(nuevos + aReclasificar)
         var importados = 0
         var reclasificados = 0
         val fallidos = mutableListOf<Pair<String, String>>()
@@ -120,6 +122,24 @@ class ImportarGeneros @Inject constructor(
             }
         }
         return ResumenImportacion(importados, fallidos, reclasificados)
+    }
+
+    /**
+     * Antes de escribir nada: si alguna familia o ubicación del fichero no existe o está de baja, no se importa
+     * nada y se dice cuáles (el mismo cálculo que la vista previa).
+     */
+    private suspend fun exigirMaestrosConocidos(generos: List<GeneroFichero>) {
+        val vista = vistaPreviaGeneros(
+            generos, emptyList(), maestros.todos(TipoMaestroStock.FAMILIA), maestros.todos(TipoMaestroStock.UBICACION),
+        )
+        if (!vista.hayDesconocidas) return
+        fun frase(n: List<String>, uno: String, varios: String) =
+            n.takeIf { it.isNotEmpty() }?.let { (if (it.size == 1) uno else varios) + " " + it.joinToString(", ") }
+        val que = listOfNotNull(
+            frase(vista.familiasDesconocidas, "Familia que no existe o está de baja:", "Familias que no existen o están de baja:"),
+            frase(vista.ubicacionesDesconocidas, "Ubicación que no existe o está de baja:", "Ubicaciones que no existen o están de baja:"),
+        )
+        throw ErrorCuenta.TransicionInvalida("No se ha importado nada. ${que.joinToString(". ")}")
     }
 
     private class Clasificacion(val familiaId: String?, val ubicacionId: String?)

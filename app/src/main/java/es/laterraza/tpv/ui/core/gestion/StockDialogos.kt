@@ -291,7 +291,7 @@ internal fun textoUbicacionesDesconocidas(nombres: List<String>): String =
 
 /**
  * «Importados 2 géneros», «Importado 1 género»; con reclasificados, «…; reclasificados K» (o solo «Reclasificados K
- * géneros» si no se dio de alta ninguno) y, si alguno falló, «…; no se pudieron dar de alta K».
+ * géneros» si no se dio de alta ninguno) y, si alguno falló, «…; no se pudo importar 1» o «…; no se pudieron importar K».
  */
 internal fun textoResumenImportacion(r: ResumenImportacion): String {
     val reclasificados = r.reclasificados
@@ -302,7 +302,7 @@ internal fun textoResumenImportacion(r: ResumenImportacion): String {
         else -> "Importados ${r.importados} géneros"
     }
     val conReclasificados = if (r.importados > 0 && reclasificados > 0) "; reclasificado${if (reclasificados == 1) "" else "s"} $reclasificados" else ""
-    return base + conReclasificados + if (r.fallidos.isEmpty()) "" else "; no se pudieron dar de alta ${r.fallidos.size}"
+    return base + conReclasificados + if (r.fallidos.isEmpty()) "" else if (r.fallidos.size == 1) "; no se pudo importar 1" else "; no se pudieron importar ${r.fallidos.size}"
 }
 
 /**

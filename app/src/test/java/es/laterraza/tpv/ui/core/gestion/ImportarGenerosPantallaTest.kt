@@ -170,7 +170,7 @@ class ImportarGenerosPantallaTest {
         producto("ACEITE", UnidadStock.L)
         compose.onNodeWithText("Importar").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Importado 1 género; no se pudieron dar de alta 1").assertExists()
+        compose.onNodeWithText("Importado 1 género; no se pudo importar 1").assertExists()
         compose.onNodeWithText("Aceite: ${ErrorStock.NombreRepetido.mensaje}").assertExists()
         assertEquals(2, runBlocking { e.stock.todos() }.size)
     }
@@ -256,10 +256,30 @@ class ImportarGenerosPantallaTest {
         assertEquals("Reclasificado 1 género", textoResumenImportacion(ResumenImportacion(0, emptyList(), 1)))
         assertEquals("Reclasificados 4 géneros", textoResumenImportacion(ResumenImportacion(0, emptyList(), 4)))
         assertEquals(
-            "Importado 1 género; reclasificados 2; no se pudieron dar de alta 1",
+            "Importado 1 género; reclasificados 2; no se pudo importar 1",
             textoResumenImportacion(ResumenImportacion(1, listOf("A" to "x"), 2)),
+        )
+        assertEquals(
+            "Importados 2 géneros; no se pudieron importar 2",
+            textoResumenImportacion(ResumenImportacion(2, listOf("A" to "x", "B" to "y"))),
         )
         assertEquals("Familias que no existen o están de baja: Barra, Postres", textoFamiliasDesconocidas(listOf("Barra", "Postres")))
         assertEquals("Ubicaciones que no existen o están de baja: A, B", textoUbicacionesDesconocidas(listOf("A", "B")))
+    }
+
+    @Test
+    fun `una familia dada de baja entre la vista previa y Importar lo dice en el diálogo y no escribe nada`() {
+        fuente.texto = fichero2(g2("Cerveza", "UD", "Cervezas", "MERCANCIA"))
+        pantalla()
+        abrirImportacion()
+        compose.onNodeWithText("Importar").assertIsEnabled()
+        runBlocking {
+            val f = e.maestrosStock.todos(es.laterraza.tpv.domain.inventario.TipoMaestroStock.FAMILIA).first { it.nombre == "Cervezas" }
+            e.maestrosStock.actualizar(f.copy(activo = false))
+        }
+        compose.onNodeWithText("Importar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("No se ha importado nada. Familia que no existe o está de baja: Cervezas").assertExists()
+        assertTrue(runBlocking { e.stock.todos() }.isEmpty())
     }
 }
