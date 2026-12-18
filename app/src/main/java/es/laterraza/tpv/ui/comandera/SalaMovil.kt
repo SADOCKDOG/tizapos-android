@@ -69,6 +69,7 @@ fun SalaMovil(
             if (alTickets != null) TextButton(onClick = alTickets) { Text("Tickets") }
             TextButton(onClick = alCerrarSesion) { Text("Cerrar sesión") }
         }
+        Text("Versión ${es.laterraza.tpv.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
         bandas()
         val zonas = estado.zonas
         when {

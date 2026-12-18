@@ -231,14 +231,17 @@ Quien prepara la release (con el ordenador, no en el bar):
    en la tablet: tras actualizar no se pone en marcha sola.
 4. Los móviles la ven **al reconectar con la caja** (al reiniciarse esta). Cada camarero decide
    cuándo actualizar, salvo que el protocolo haya cambiado.
-5. **Guardar el instalable validado** en `PRIVATE/versiones/` con su número y commit
+5. **Escribir sus notas** en [versiones](versiones.md), para el bar.
+6. **Guardar el instalable validado** en `PRIVATE/versiones/` con su número y commit
    (`laterraza-<versionName>-<commit>.apk`), fuera de git. Es el que se vuelve a instalar si hace falta.
 
 | Versión | `versionCode` | Commit de `main` | Qué trae |
 |---|---|---|---|
 | 0.2.0 | 2 | hasta `9d86025` | Fases 1 a 7, fase 8 en ensayo, fiado con detalle e impresión y crear cliente al fiar |
 | 0.3.0 | 3 | `edb0c8d` | Lo mismo que 0.2.0 en `9d86025`; primera con número propio |
-| 0.3.1 | 4 | el de esta versión | Tiempo abierta en «d» y «h», formato único a la vista, la comandera vuelve a la sala sin preguntar si no queda nada sin enviar |
+| 0.3.1 | 4 | `89e9e7a` | Tiempo abierta en «d» y «h», formato único a la vista, la comandera vuelve a la sala sin preguntar si no queda nada sin enviar |
+| 0.3.2 | 5 | `f5e7742` | La versión se ve en Gestión y en la sala del móvil; notas en [versiones](versiones.md) |
+| 0.3.3 | 6 | el de esta versión | Tickets de hoy en el móvil, solo para consultar |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
