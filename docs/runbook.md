@@ -237,7 +237,8 @@ Quien prepara la release (con el ordenador, no en el bar):
 | Versión | `versionCode` | Commit de `main` | Qué trae |
 |---|---|---|---|
 | 0.2.0 | 2 | hasta `9d86025` | Fases 1 a 7, fase 8 en ensayo, fiado con detalle e impresión y crear cliente al fiar |
-| 0.3.0 | 3 | el de esta versión | Lo mismo que 0.2.0 en `9d86025`; primera con número propio |
+| 0.3.0 | 3 | `edb0c8d` | Lo mismo que 0.2.0 en `9d86025`; primera con número propio |
+| 0.3.1 | 4 | el de esta versión | Tiempo abierta en «d» y «h», formato único a la vista, la comandera vuelve a la sala sin preguntar si no queda nada sin enviar |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
