@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performScrollTo
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
@@ -13,6 +16,7 @@ import es.laterraza.tpv.domain.venta.Pago
 import es.laterraza.tpv.domain.venta.Venta
 import java.time.LocalDate
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,6 +30,8 @@ import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
@@ -131,7 +137,7 @@ class StockPantallaTest {
 
     @Test
     fun `Añadir producto da de alta y una cantidad mal escrita lo dice`() {
-        val vm = pantalla()
+        pantalla()
         compose.onNodeWithText("Añadir producto").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Nombre").performTextInput("Latas")
@@ -141,9 +147,7 @@ class StockPantallaTest {
         compose.onNodeWithText("Coste por unidad (€)").performTextInput("0,90")
         compose.onNodeWithText("Existencia inicial").performTextInput("2,5")
         compose.onNodeWithText("Mínimo (opcional)").assertExists()
-        // El selector de la familia llega con la pantalla de clasificación: mientras, se elige por el modelo.
-        vm.cambiarAlta(vm.estado.value.alta!!.copy(familiaId = "fam-stock-01"))
-        compose.waitForIdle()
+        elegirOpcion("Familia", "Cervezas")
         compose.onNodeWithText("Guardar").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Cantidad no válida").assertExists()
@@ -368,5 +372,243 @@ class StockPantallaTest {
         compose.waitForIdle()
         compose.onNodeWithTag(ETIQUETA_ERROR_FICHA).assertDoesNotExist()
     }
-}
 
+    // --- Clasificación: grupos, chips, selectores y maestros ---
+
+    /** Abre el selector con esa etiqueta y toca la opción de su menú. */
+    private fun elegirOpcion(etiqueta: String, opcion: String) {
+        compose.onNodeWithText(etiqueta).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText(opcion) and hasAnyAncestor(isPopup())).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun clasificado(nombre: String, familiaId: String?): String = runBlocking {
+        e.comoEncargado {
+            casos.altaProductoStock(nombre, UnidadStock.KG, Cents(120), Milesimas(1_000), null, familiaId, exigirFamilia = false)
+        }
+    }
+
+    @Test
+    fun `cada grupo lleva su cabecera con Sin familia al final y un chip por familia filtra`() {
+        clasificado("Rioja", "fam-stock-03")
+        clasificado("Barril", "fam-stock-01")
+        clasificado("Suelto", null)
+        pantalla()
+        compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA).assertCountEquals(3)
+        compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA)[0].assertTextEquals("Cervezas")
+        compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA)[1].assertTextEquals("Vinos")
+        compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA)[2].assertTextEquals("Sin familia")
+
+        compose.onNodeWithTag(etiquetaChipFamilia("fam-stock-03")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Rioja").assertExists()
+        compose.onNodeWithText("Barril").assertDoesNotExist()
+        compose.onNodeWithText("Suelto").assertDoesNotExist()
+        compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA).assertCountEquals(1)
+
+        compose.onNodeWithTag(etiquetaChipFamilia(SIN_FAMILIA_ID)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Suelto").assertExists()
+        compose.onNodeWithText("Rioja").assertDoesNotExist()
+
+        compose.onNodeWithTag(etiquetaChipFamilia(null)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Rioja").assertExists()
+        compose.onNodeWithText("Barril").assertExists()
+    }
+
+    @Test
+    fun `sin productos sin familia no hay chip de Sin familia`() {
+        clasificado("Barril", "fam-stock-01")
+        pantalla()
+        compose.onNodeWithTag(etiquetaChipFamilia(null)).assertExists()
+        compose.onNodeWithTag(etiquetaChipFamilia("fam-stock-01")).assertExists()
+        compose.onNodeWithTag(etiquetaChipFamilia(SIN_FAMILIA_ID)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `el buscador cola encuentra las dos y azucar sin tilde solo la de azúcar`() {
+        clasificado("Refresco de cola", "fam-stock-02")
+        clasificado("Refresco de cola sin azúcar", "fam-stock-02")
+        clasificado("Harina", "fam-stock-12")
+        pantalla()
+        compose.onNodeWithText("Buscar por nombre").performTextInput("cola")
+        compose.waitForIdle()
+        compose.onNodeWithText("Refresco de cola").assertExists()
+        compose.onNodeWithText("Refresco de cola sin azúcar").assertExists()
+        compose.onNodeWithText("Harina").assertDoesNotExist()
+        compose.onNodeWithText("cola").performTextReplacement("azucar")
+        compose.waitForIdle()
+        compose.onNodeWithText("Refresco de cola").assertDoesNotExist()
+        compose.onNodeWithText("Refresco de cola sin azúcar").assertExists()
+    }
+
+    @Test
+    fun `el alta tiene Familia, Tipo con Materia prima, Proveedor y Ubicación con Ninguno`() {
+        pantalla()
+        compose.onNodeWithText("Añadir producto").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Familia").assertExists()
+        compose.onNodeWithText("Proveedor").assertExists()
+        compose.onNodeWithText("Ubicación").assertExists()
+        compose.onNodeWithText("Materia prima").assertExists()
+        compose.onNodeWithText("Elaboración propia").assertExists()
+        compose.onNodeWithText("Mercancía").assertExists()
+
+        compose.onNodeWithText("Proveedor").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Ninguno") and hasAnyAncestor(isPopup())).assertExists()
+        compose.onNode(hasText("Ninguno") and hasAnyAncestor(isPopup())).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Ubicación").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Ninguna") and hasAnyAncestor(isPopup())).assertExists()
+        compose.onNode(hasText("Barra") and hasAnyAncestor(isPopup())).assertExists()
+    }
+
+    @Test
+    fun `el alta sin familia lo dice y con la clasificación elegida la guarda`() {
+        pantalla()
+        compose.onNodeWithText("Añadir producto").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Nombre").performTextInput("Rioja")
+        compose.onNodeWithText("Coste por unidad (€)").performTextInput("3")
+        compose.onNodeWithText("Existencia inicial").performTextInput("6")
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Elige la familia").assertExists()
+        assertTrue(runBlocking { e.stock.todos() }.isEmpty())
+
+        elegirOpcion("Familia", "Vinos")
+        compose.onNodeWithText("Mercancía").performScrollTo().performClick()
+        elegirOpcion("Ubicación", "Barra")
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        val p = runBlocking { e.stock.todos() }.single()
+        assertEquals("fam-stock-03", p.familiaId)
+        assertEquals(TipoArticulo.MERCANCIA, p.tipo)
+        assertEquals("loc-barra", p.ubicacionId)
+        assertEquals(null, p.proveedorId)
+    }
+
+    @Test
+    fun `cambiar datos trae la clasificación y permite clasificar un producto sin familia`() {
+        val id = clasificado("Harina", null)
+        pantalla()
+        compose.onNodeWithText("Harina").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Familia: Sin familia · Tipo: Materia prima").assertExists()
+        compose.onNodeWithText("Proveedor: Sin proveedor · Ubicación: Sin ubicación").assertExists()
+        compose.onNodeWithText("Cambiar datos").performClick()
+        compose.waitForIdle()
+        // Sin elegir familia se puede guardar.
+        compose.onNodeWithText("Coste por unidad (€)").performTextReplacement("2")
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        assertEquals(null, runBlocking { e.stock.producto(id)!!.familiaId })
+
+        compose.onNodeWithText("Cambiar datos").performClick()
+        compose.waitForIdle()
+        elegirOpcion("Familia", "Despensa y salsas")
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        assertEquals("fam-stock-13", runBlocking { e.stock.producto(id)!!.familiaId })
+        compose.onNodeWithText("Familia: Despensa y salsas · Tipo: Materia prima").assertExists()
+    }
+
+    @Test
+    fun `la ubicación de baja de un producto se enseña marcada y no se ofrece a otros`() {
+        val id = clasificado("Harina", "fam-stock-13")
+        runBlocking {
+            e.comoEncargado {
+                casos.cambiarProductoStock(id, "Harina", Cents(120), null, "fam-stock-13", TipoArticulo.MATERIA_PRIMA, null, "loc-camara")
+            }
+        }
+        // Un producto activo con la ubicación bloquea su baja: se da de baja el producto, la ubicación y se recupera.
+        runBlocking { e.comoEncargado { casos.bajaProductoStock(id) } }
+        runBlocking { e.comoEncargado { casos.bajaMaestroStock(TipoMaestroStock.UBICACION, "loc-camara") } }
+        runBlocking { e.comoEncargado { casos.recuperarProductoStock(id) } }
+        pantalla()
+        compose.onNodeWithText("Harina").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cambiar datos").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cámara (de baja)").assertExists()
+        compose.onNodeWithText("Ubicación").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Almacén") and hasAnyAncestor(isPopup())).assertExists()
+        compose.onNode(hasText("Cámara (de baja)") and hasAnyAncestor(isPopup())).assertExists()
+        compose.onNode(hasText("Cámara") and hasAnyAncestor(isPopup())).assertDoesNotExist()
+    }
+
+    @Test
+    fun `los botones Familias, Proveedores y Ubicaciones abren su lista con sus acciones`() {
+        pantalla()
+        compose.onNodeWithText("Familias").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("+ Nueva familia").assertExists()
+        compose.onAllNodesWithText("Cambiar nombre").assertCountEquals(15)
+        compose.onAllNodesWithText("Dar de baja").assertCountEquals(15)
+        compose.onAllNodesWithText("↑").assertCountEquals(15)
+        compose.onAllNodesWithText("↓").assertCountEquals(15)
+        compose.onNodeWithText("Cervezas").assertExists()
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("+ Nueva familia").assertDoesNotExist()
+
+        compose.onNodeWithText("Proveedores").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("+ Nuevo proveedor").assertExists()
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Ubicaciones").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("+ Nueva ubicación").assertExists()
+        compose.onNodeWithText("Barra").assertExists()
+    }
+
+    @Test
+    fun `un maestro nuevo se da de alta y un nombre repetido sale en su diálogo sin cerrarlo`() {
+        pantalla()
+        compose.onNodeWithText("Proveedores").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("+ Nuevo proveedor").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Nombre").performTextInput("Makro")
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Makro"), runBlocking { e.maestrosStock.todos(TipoMaestroStock.PROVEEDOR) }.map { it.nombre })
+        compose.onNodeWithText("Makro").assertExists()
+
+        compose.onNodeWithText("+ Nuevo proveedor").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Nombre").performTextInput("makro")
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Ya existe un proveedor con ese nombre").assertExists()
+        compose.onNodeWithText("Nombre").assertExists()
+        assertEquals(1, runBlocking { e.maestrosStock.todos(TipoMaestroStock.PROVEEDOR) }.size)
+    }
+
+    @Test
+    fun `dar de baja una familia en uso lo dice dentro de la lista y no la cierra`() {
+        clasificado("Barril", "fam-stock-01")
+        pantalla()
+        compose.onNodeWithText("Familias").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Dar de baja")[0].performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("La usa 1 producto de inventario activo: Barril").assertExists()
+        compose.onNodeWithText("+ Nueva familia").assertExists()
+        assertTrue(runBlocking { e.maestrosStock.maestro(TipoMaestroStock.FAMILIA, "fam-stock-01")!!.activo })
+
+        compose.onAllNodesWithText("Dar de baja")[1].performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Bebidas sin alcohol (de baja)").assertExists()
+        compose.onNodeWithText("Recuperar").performClick()
+        compose.waitForIdle()
+        assertTrue(runBlocking { e.maestrosStock.maestro(TipoMaestroStock.FAMILIA, "fam-stock-02")!!.activo })
+    }
+}

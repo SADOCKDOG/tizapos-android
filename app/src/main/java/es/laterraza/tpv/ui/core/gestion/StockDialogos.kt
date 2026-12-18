@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +19,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -27,7 +29,10 @@ import es.laterraza.tpv.application.inventario.ResultadoVistaPrevia
 import es.laterraza.tpv.application.inventario.ResumenImportacion
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.inventario.GeneroExistente
+import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.motivosMermaAMano
 import es.laterraza.tpv.domain.inventario.textoCantidad
@@ -40,18 +45,22 @@ private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo
 
 /**
  * Los diálogos de Gestión › Stock: alta, importar géneros, ficha, entrada (con su pregunta si el coste es 0),
- * corrección, merma y cambiar datos.
+ * corrección, merma, cambiar datos y las listas de familias, proveedores y ubicaciones (con el diálogo de su nombre).
  */
 @Composable
 internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
-    v.alta?.let { AltaDialogo(it, vm) }
+    v.alta?.let { AltaDialogo(it, v, vm) }
     v.importacion?.let { ImportarGenerosDialogo(it, vm) }
-    v.ficha?.let { FichaDialogo(it, v.errorFicha, vm) }
+    v.ficha?.let { FichaDialogo(it, v, vm) }
     v.ficha?.fila?.producto?.let { p ->
         v.entrada?.let { EntradaDialogo(it, p.unidad, vm) }
         v.correccion?.let { CorreccionDialogo(it, p.unidad, vm) }
         v.merma?.let { MermaDialogo(it, p.unidad, vm) }
-        v.cambiar?.let { CambiarDialogo(it, p.unidad, vm) }
+        v.cambiar?.let { CambiarDialogo(it, p.unidad, v, vm) }
+    }
+    v.maestros?.let { d ->
+        ListaMaestrosDialogo(d, v.listaDe(d.tipo), vm)
+        d.edicion?.let { NombreMaestroDialogo(d.tipo, it, vm) }
     }
     if (v.entrada?.confirmarSinCoste == true) ConfirmarSinCoste(vm)
     if (v.confirmarBaja) v.ficha?.fila?.producto?.let { ConfirmarBaja(it.nombre, vm) }
@@ -99,8 +108,117 @@ private fun Campo(
 @Composable
 private fun TextoError(texto: String) = Text(texto, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
 
+/** Los nombres de cada maestro en la lista y en el diálogo de su nombre, con su género. */
+private class TextosMaestro(val titulo: String, val nuevo: String, val tituloNuevo: String, val tituloCambiar: String)
+
+private fun TipoMaestroStock.textos() = when (this) {
+    TipoMaestroStock.FAMILIA -> TextosMaestro("Familias", "+ Nueva familia", "Nueva familia", "Cambiar nombre de la familia")
+    TipoMaestroStock.PROVEEDOR -> TextosMaestro("Proveedores", "+ Nuevo proveedor", "Nuevo proveedor", "Cambiar nombre del proveedor")
+    TipoMaestroStock.UBICACION -> TextosMaestro("Ubicaciones", "+ Nueva ubicación", "Nueva ubicación", "Cambiar nombre de la ubicación")
+}
+
+/**
+ * Un selector de un maestro: solo los activos, por su orden, y [ninguno] («Ninguno», «Ninguna») si se puede dejar sin
+ * elegir. El que tiene ahora el producto, si está de baja, se enseña marcado «(de baja)» y no se ofrece de otro modo.
+ */
 @Composable
-private fun AltaDialogo(d: AltaStockDialogo, vm: StockViewModel) {
+private fun SelectorMaestro(
+    etiqueta: String,
+    maestros: List<MaestroStock>,
+    elegido: String?,
+    ninguno: String?,
+    error: String?,
+    alElegir: (String?) -> Unit,
+) {
+    val deBaja = maestros.firstOrNull { it.id == elegido && !it.activo }
+    val opciones = listOfNotNull(ninguno?.let { "" to it }) +
+        maestros.filter { it.activo }.map { it.id to it.nombre } +
+        listOfNotNull(deBaja?.let { it.id to "${it.nombre} (de baja)" })
+    Elegir(etiqueta, opciones, elegido.orEmpty(), error, Modifier.fillMaxWidth()) { alElegir(it.ifEmpty { null }) }
+}
+
+/** Familia, tipo, proveedor y ubicación: los mismos cuatro datos en el alta y al cambiar un producto. */
+@Composable
+private fun Clasificacion(
+    v: VistaStock,
+    familiaId: String?,
+    tipo: TipoArticulo,
+    proveedorId: String?,
+    ubicacionId: String?,
+    errores: List<ErrorCampo>,
+    alFamilia: (String?) -> Unit,
+    alTipo: (TipoArticulo) -> Unit,
+    alProveedor: (String?) -> Unit,
+    alUbicacion: (String?) -> Unit,
+) {
+    SelectorMaestro("Familia", v.familias, familiaId, null, errores.de("familia"), alFamilia)
+    Text("Tipo", style = MaterialTheme.typography.bodyMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TipoArticulo.entries.forEach { t ->
+            FilterChip(tipo == t, onClick = { alTipo(t) }, label = { Text(t.texto) })
+        }
+    }
+    SelectorMaestro("Proveedor", v.proveedores, proveedorId, "Ninguno", errores.de("proveedor"), alProveedor)
+    SelectorMaestro("Ubicación", v.ubicaciones, ubicacionId, "Ninguna", errores.de("ubicacion"), alUbicacion)
+}
+
+/**
+ * La lista de un maestro, con los de baja en gris y en su sitio: «↑» y «↓» mueven un puesto, «Cambiar nombre», «Dar de
+ * baja» o «Recuperar». Lo que rechaza un cambio (una baja de uno en uso) sale arriba y no cierra la lista.
+ */
+@Composable
+private fun ListaMaestrosDialogo(d: MaestrosDialogo, lista: List<MaestroStock>, vm: StockViewModel) {
+    val textos = d.tipo.textos()
+    AlertDialog(
+        onDismissRequest = vm::cerrarMaestros,
+        properties = SIN_TOQUE_FUERA,
+        title = { Text(textos.titulo) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                d.error?.let { TextoError(it) }
+                lista.forEachIndexed { i, m ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (m.activo) m.nombre else "${m.nombre} (de baja)",
+                            Modifier.weight(1f),
+                            color = if (m.activo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                        )
+                        TextButton(onClick = { vm.moverMaestro(m.id, subir = true) }, enabled = i > 0) { Text("↑") }
+                        TextButton(onClick = { vm.moverMaestro(m.id, subir = false) }, enabled = i < lista.lastIndex) { Text("↓") }
+                        TextButton(onClick = { vm.renombrarMaestro(m.id) }) { Text("Cambiar nombre") }
+                        if (m.activo) TextButton(onClick = { vm.bajaMaestro(m.id) }) { Text("Dar de baja") }
+                        else TextButton(onClick = { vm.recuperarMaestro(m.id) }) { Text("Recuperar") }
+                    }
+                }
+                OutlinedButton(onClick = vm::nuevoMaestro, modifier = Modifier.heightIn(min = 48.dp)) { Text(textos.nuevo) }
+            }
+        },
+        confirmButton = { Button(onClick = vm::cerrarMaestros) { Text("Cerrar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+/** El nombre de un maestro, nuevo o para cambiar; un nombre repetido o vacío se dice aquí, sin cerrar el diálogo. */
+@Composable
+private fun NombreMaestroDialogo(tipo: TipoMaestroStock, e: EdicionMaestro, vm: StockViewModel) {
+    val textos = tipo.textos()
+    AlertDialog(
+        onDismissRequest = vm::cancelarEdicionMaestro,
+        properties = SIN_TOQUE_FUERA,
+        title = { Text(if (e.id == null) textos.tituloNuevo else textos.tituloCambiar) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Campo(e.texto, vm::cambiarNombreMaestro, "Nombre", e.error)
+            }
+        },
+        confirmButton = { Button(onClick = vm::guardarMaestro, enabled = !e.guardando) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = vm::cancelarEdicionMaestro) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
+}
+
+@Composable
+private fun AltaDialogo(d: AltaStockDialogo, v: VistaStock, vm: StockViewModel) {
     AlertDialog(
         onDismissRequest = vm::cerrarAlta,
         title = { Text("Añadir producto") },
@@ -116,6 +234,13 @@ private fun AltaDialogo(d: AltaStockDialogo, vm: StockViewModel) {
                 Campo(d.coste, { vm.cambiarAlta(d.copy(coste = it)) }, "Coste por unidad (€)", d.errores.de("coste"), numerico = true, sufijo = "€/${d.unidad.texto}")
                 Campo(d.inicial, { vm.cambiarAlta(d.copy(inicial = it)) }, "Existencia inicial", d.errores.de("inicial"), numerico = true, sufijo = d.unidad.texto)
                 Campo(d.minimo, { vm.cambiarAlta(d.copy(minimo = it)) }, "Mínimo (opcional)", d.errores.de("minimo"), numerico = true, sufijo = d.unidad.texto)
+                Clasificacion(
+                    v, d.familiaId, d.tipo, d.proveedorId, d.ubicacionId, d.errores,
+                    alFamilia = { vm.cambiarAlta(d.copy(familiaId = it)) },
+                    alTipo = { vm.cambiarAlta(d.copy(tipo = it)) },
+                    alProveedor = { vm.cambiarAlta(d.copy(proveedorId = it)) },
+                    alUbicacion = { vm.cambiarAlta(d.copy(ubicacionId = it)) },
+                )
                 d.errores.de(CAMPO_GENERAL)?.let { TextoError(it) }
             }
         },
@@ -212,9 +337,11 @@ private fun ImportarGenerosDialogo(d: ImportacionDialogo, vm: StockViewModel) {
  * ([error]) sale en rojo debajo de los botones: el aviso general quedaría tapado por la ficha.
  */
 @Composable
-private fun FichaDialogo(f: FichaStock, error: String?, vm: StockViewModel) {
+private fun FichaDialogo(f: FichaStock, v: VistaStock, vm: StockViewModel) {
+    val error = v.errorFicha
     val fila = f.fila
     val p = fila.producto
+    fun nombre(tipo: TipoMaestroStock, id: String?, sin: String) = v.listaDe(tipo).firstOrNull { it.id == id }?.nombre ?: sin
     AlertDialog(
         onDismissRequest = vm::cerrarFicha,
         title = { Text(p.nombre) },
@@ -222,6 +349,11 @@ private fun FichaDialogo(f: FichaStock, error: String?, vm: StockViewModel) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!p.activo) Text("Dado de baja: su libro se conserva, pero no admite movimientos", color = MaterialTheme.colorScheme.error)
                 Text("Unidad: ${p.unidad.texto} · Coste: ${fila.textoCoste} · ${p.minimo?.let { "Mínimo: ${textoCantidad(it, p.unidad)}" } ?: "Sin mínimo"}")
+                Text("Familia: ${nombre(TipoMaestroStock.FAMILIA, p.familiaId, "Sin familia")} · Tipo: ${p.tipo.texto}")
+                Text(
+                    "Proveedor: ${nombre(TipoMaestroStock.PROVEEDOR, p.proveedorId, "Sin proveedor")} · " +
+                        "Ubicación: ${nombre(TipoMaestroStock.UBICACION, p.ubicacionId, "Sin ubicación")}",
+                )
                 Text(
                     "Existencias: ${fila.textoExistencias} · Valor: ${fila.valor.format()}" + if (fila.bajoMinimos) " · Bajo mínimos" else "",
                     style = MaterialTheme.typography.bodyLarge,
@@ -363,9 +495,9 @@ private fun MermaDialogo(d: MermaStockDialogo, unidad: UnidadStock, vm: StockVie
     )
 }
 
-/** Nombre, coste y mínimo; la unidad no se cambia. */
+/** Nombre, coste, mínimo y clasificación; la unidad no se cambia. */
 @Composable
-private fun CambiarDialogo(d: CambiarStockDialogo, unidad: UnidadStock, vm: StockViewModel) {
+private fun CambiarDialogo(d: CambiarStockDialogo, unidad: UnidadStock, v: VistaStock, vm: StockViewModel) {
     AlertDialog(
         onDismissRequest = vm::cerrarCambiar,
         title = { Text("Cambiar datos") },
@@ -375,6 +507,13 @@ private fun CambiarDialogo(d: CambiarStockDialogo, unidad: UnidadStock, vm: Stoc
                 Text("Unidad: ${unidad.texto} (no se cambia)", style = MaterialTheme.typography.bodyMedium)
                 Campo(d.coste, { vm.cambiarDatos(d.copy(coste = it)) }, "Coste por unidad (€)", d.errores.de("coste"), numerico = true, sufijo = "€/${unidad.texto}")
                 Campo(d.minimo, { vm.cambiarDatos(d.copy(minimo = it)) }, "Mínimo (opcional)", d.errores.de("minimo"), numerico = true, sufijo = unidad.texto)
+                Clasificacion(
+                    v, d.familiaId, d.tipo, d.proveedorId, d.ubicacionId, d.errores,
+                    alFamilia = { vm.cambiarDatos(d.copy(familiaId = it)) },
+                    alTipo = { vm.cambiarDatos(d.copy(tipo = it)) },
+                    alProveedor = { vm.cambiarDatos(d.copy(proveedorId = it)) },
+                    alUbicacion = { vm.cambiarDatos(d.copy(ubicacionId = it)) },
+                )
                 d.errores.de(CAMPO_GENERAL)?.let { TextoError(it) }
             }
         },

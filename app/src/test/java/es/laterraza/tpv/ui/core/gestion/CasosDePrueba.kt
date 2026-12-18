@@ -46,7 +46,12 @@ import es.laterraza.tpv.application.gestion.OrdenarZona
 import es.laterraza.tpv.application.gestion.RecuperarMesa
 import es.laterraza.tpv.application.gestion.RecuperarZona
 import es.laterraza.tpv.application.inventario.AbrirRecuento
+import es.laterraza.tpv.application.inventario.AltaMaestroStock
 import es.laterraza.tpv.application.inventario.AltaProductoStock
+import es.laterraza.tpv.application.inventario.BajaMaestroStock
+import es.laterraza.tpv.application.inventario.OrdenarMaestroStock
+import es.laterraza.tpv.application.inventario.RecuperarMaestroStock
+import es.laterraza.tpv.application.inventario.RenombrarMaestroStock
 import es.laterraza.tpv.application.inventario.AnotarRecuento
 import es.laterraza.tpv.application.inventario.ConfirmarRecuento
 import es.laterraza.tpv.application.inventario.ConsultarRecuentos
@@ -162,6 +167,12 @@ fun casosGestion(
     reimprimirJustificante = e.reimprimirJustificante,
     cuentasCliente = e.clientes,
     stock = stock,
+    maestrosStock = e.maestrosStock,
+    altaMaestroStock = AltaMaestroStock(e.tx, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
+    renombrarMaestroStock = RenombrarMaestroStock(e.tx, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
+    bajaMaestroStock = BajaMaestroStock(e.tx, e.maestrosStock, stock, e.sesion, e.auditoria, e.reloj, e.ids),
+    recuperarMaestroStock = RecuperarMaestroStock(e.tx, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
+    ordenarMaestroStock = OrdenarMaestroStock(e.tx, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
     altaProductoStock = AltaProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     cambiarProductoStock = CambiarProductoStock(e.tx, stock, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
     bajaProductoStock = BajaProductoStock(e.tx, stock, escandallos, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
