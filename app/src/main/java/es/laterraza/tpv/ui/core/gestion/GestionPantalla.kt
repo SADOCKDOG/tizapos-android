@@ -84,7 +84,11 @@ fun GestionPantalla(vm: GestionViewModel, carta: CartaGestionViewModel, sala: Sa
     MostrarMensaje(saldar, avisos)
 
     Scaffold(
-        topBar = { BarraSuperior("Gestión", alVolver = alVolver) },
+        topBar = {
+            BarraSuperior("Gestión", alVolver = alVolver) {
+                Text("Versión ${es.laterraza.tpv.BuildConfig.VERSION_NAME}", modifier = Modifier.padding(horizontal = 12.dp))
+            }
+        },
         snackbarHost = { SnackbarHost(avisos) },
     ) { relleno ->
         Box(

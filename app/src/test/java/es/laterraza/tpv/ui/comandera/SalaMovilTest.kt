@@ -148,4 +148,12 @@ class SalaMovilTest {
         compose.onNodeWithText("Sin conexión con la caja. Lo que añadas se guarda en el móvil").assertExists()
         compose.onNodeWithText("Sin conexión con la caja").assertDoesNotExist()
     }
+
+    @Test
+    fun `la sala del móvil dice la versión instalada`() {
+        compose.setContent {
+            SalaMovil(vm, "Paco", MutableStateFlow(EstadoConexion.CONECTADO), bandas = {}, alAbrirCuenta = {}, alCerrarSesion = {})
+        }
+        compose.onNodeWithText("Versión ${es.laterraza.tpv.BuildConfig.VERSION_NAME}").assertExists()
+    }
 }
