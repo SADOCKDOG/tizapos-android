@@ -150,6 +150,16 @@ class SalaMovilTest {
     }
 
     @Test
+    fun `el botón Tickets abre los tickets de hoy`() {
+        var abiertos = false
+        compose.setContent {
+            SalaMovil(vm, "Paco", MutableStateFlow(EstadoConexion.CONECTADO), bandas = {}, alAbrirCuenta = {}, alCerrarSesion = {}, alTickets = { abiertos = true })
+        }
+        compose.onNodeWithText("Tickets").performClick()
+        org.junit.Assert.assertTrue(abiertos)
+    }
+
+    @Test
     fun `la sala del móvil dice la versión instalada`() {
         compose.setContent {
             SalaMovil(vm, "Paco", MutableStateFlow(EstadoConexion.CONECTADO), bandas = {}, alAbrirCuenta = {}, alCerrarSesion = {})

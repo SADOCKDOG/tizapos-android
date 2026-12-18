@@ -46,6 +46,8 @@ fun SalaMovil(
     bandas: @Composable () -> Unit,
     alAbrirCuenta: (String) -> Unit,
     alCerrarSesion: () -> Unit,
+    /** Abre los tickets de hoy; null, sin botón. */
+    alTickets: (() -> Unit)? = null,
 ) {
     // En la Sala, atrás no hace nada (spec de la entrega 2, §8): para salir, el botón de inicio de Android.
     BackHandler(enabled = true) {}
@@ -64,6 +66,7 @@ fun SalaMovil(
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(nombre, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            if (alTickets != null) TextButton(onClick = alTickets) { Text("Tickets") }
             TextButton(onClick = alCerrarSesion) { Text("Cerrar sesión") }
         }
         Text("Versión ${es.laterraza.tpv.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)

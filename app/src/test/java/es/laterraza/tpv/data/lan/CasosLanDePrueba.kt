@@ -21,6 +21,7 @@ import kotlinx.coroutines.withTimeout
 fun comandaDe(e: Escenario, catalogo: CatalogRepository = e.catalogo, cuentas: OrderRepository = e.cuentas) = CasosComanda(
     catalogo, cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona),
     e.abrirBarra, e.marchar, e.precuenta, e.servir, e.anularLinea, e.invitar, e.anularCuenta, e.marcarAgotado, e.quitarAgotado,
+    es.laterraza.tpv.application.ticket.TicketsComandera(es.laterraza.tpv.application.ticket.ConsultarTickets(e.ventas, cuentas, catalogo, e.reloj), e.ventas, e.empleados),
 )
 
 fun avisosDe(e: Escenario) = AvisosImpresion(e.salud, e.impresoras, e.ajustes, e.catalogo, e.trabajos, e.sinImprimir, e.reloj)

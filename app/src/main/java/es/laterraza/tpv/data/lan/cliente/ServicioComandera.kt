@@ -1,5 +1,7 @@
 package es.laterraza.tpv.data.lan.cliente
 
+import es.laterraza.tpv.data.lan.TicketDetalleDto
+import es.laterraza.tpv.data.lan.TicketsHoyDto
 import android.util.Log
 import es.laterraza.tpv.application.lan.BuscadorCaja
 import es.laterraza.tpv.data.lan.CuentaDto
@@ -48,6 +50,11 @@ interface ServicioComandera {
     fun eventos(s: SesionDto): Flow<EventoLan>
     suspend fun impresoras(s: SesionDto): ImpresorasDto
     suspend fun sala(s: SesionDto): SalaDto
+
+    /** Los tickets de hoy (solo lectura). Por defecto no hay: los dobles de prueba no tienen que darlos. */
+    suspend fun tickets(s: SesionDto): TicketsHoyDto = throw ErrorComandera(TipoErrorComandera.RECHAZO, CAJA_SIN_ESTA_FUNCION)
+
+    suspend fun ticket(s: SesionDto, ventaId: String): TicketDetalleDto = throw ErrorComandera(TipoErrorComandera.RECHAZO, CAJA_SIN_ESTA_FUNCION)
     suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta
     suspend fun abrirMesa(s: SesionDto, mesaId: String, comensales: Int?): CuentaDto
     suspend fun cuenta(s: SesionDto, id: String): CuentaDto
@@ -186,6 +193,10 @@ class ServicioComanderaLan(private val almacen: AlmacenComandera) : ServicioComa
     override suspend fun impresoras(s: SesionDto): ImpresorasDto = datosIO().let { clienteDe(it).impresoras(it.token, s.token) }
 
     override suspend fun sala(s: SesionDto): SalaDto = datosIO().let { clienteDe(it).sala(it.token, s.token) }
+
+    override suspend fun tickets(s: SesionDto): TicketsHoyDto = datosIO().let { clienteDe(it).tickets(it.token, s.token) }
+
+    override suspend fun ticket(s: SesionDto, ventaId: String): TicketDetalleDto = datosIO().let { clienteDe(it).ticket(it.token, s.token, ventaId) }
 
     override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta = datosIO().let { clienteDe(it).carta(it.token, s.token, etag) }
 

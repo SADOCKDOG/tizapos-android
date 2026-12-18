@@ -4,6 +4,11 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.3.3 — 18/12/2026
+
+- **Tickets en el móvil:** botón «Tickets» en la sala, para cualquier camarero. Los tickets de hoy de todos, con su
+  detalle (líneas, forma de pago, quién cobró), solo para consultar. Hace falta tener la 0.3.3 también en la caja.
+
 ## 0.3.2 — 18/12/2026
 
 - La versión instalada se ve en la tablet (barra de Gestión) y en el móvil (sala, bajo el nombre del camarero).

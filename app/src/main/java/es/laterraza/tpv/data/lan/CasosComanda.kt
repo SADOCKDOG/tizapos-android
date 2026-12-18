@@ -33,6 +33,8 @@ class CasosComanda @Inject constructor(
     val anularCuenta: AnularCuenta,
     val marcarAgotado: MarcarAgotado,
     val quitarAgotado: QuitarAgotado,
+    /** Los tickets de hoy, solo para consultar desde el móvil. */
+    val tickets: es.laterraza.tpv.application.ticket.TicketsComandera,
 ) {
     /** El nombre del plato para el registro de agotados; si ya no está en la carta, 404. */
     suspend fun nombrePlato(id: String): String =

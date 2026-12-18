@@ -1,5 +1,7 @@
 package es.laterraza.tpv.data.lan.cliente
 
+import es.laterraza.tpv.data.lan.TicketDetalleDto
+import es.laterraza.tpv.data.lan.TicketsHoyDto
 import es.laterraza.tpv.data.lan.AbrirBarraDto
 import es.laterraza.tpv.data.lan.AbrirMesaDto
 import es.laterraza.tpv.data.lan.AnularDto
@@ -130,6 +132,8 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
             "ocupada" -> TipoErrorComandera.OCUPADA
             else -> TipoErrorComandera.RECHAZO // incluye 413 y los códigos que no conocemos
         }
+        // Un 404 sin cuerpo de la caja es una ruta que no conoce: la caja tiene una versión anterior.
+        if (err == null && r.status == HttpStatusCode.NotFound) return ErrorComandera(TipoErrorComandera.RECHAZO, CAJA_SIN_ESTA_FUNCION)
         return ErrorComandera(tipo, err?.mensaje ?: "Error en la caja (${r.status.value})", err?.cuentaId ?: err?.lineaId, err?.esperaMs)
     }
 
@@ -274,6 +278,13 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
     suspend fun impresoras(token: String, sesion: String): ImpresorasDto =
         llamar({ http.get(url("/impresoras")) { credenciales(token, sesion) } }) { it.body() }
 
+    /** Los tickets de hoy. Una caja anterior a esta consulta responde 404 sin cuerpo: se dice que hay que actualizarla. */
+    suspend fun tickets(token: String, sesion: String): TicketsHoyDto =
+        llamar({ http.get(url("/tickets")) { credenciales(token, sesion) } }) { it.body() }
+
+    suspend fun ticket(token: String, sesion: String, ventaId: String): TicketDetalleDto =
+        llamar({ http.get(url("/tickets/$ventaId")) { credenciales(token, sesion) } }) { it.body() }
+
     suspend fun sala(token: String, sesion: String): SalaDto =
         llamar({ http.get(url("/sala")) { credenciales(token, sesion) } }) { it.body() }
 
@@ -378,3 +389,6 @@ class ClienteLan(private val host: String, private val puerto: Int, huella: Stri
 
 /** La carta y su `ETag`; [carta] null = no ha cambiado desde [etag]. */
 data class CartaRespuesta(val etag: String?, val carta: CartaVigenteDto?)
+
+/** Lo que dice el móvil cuando la caja no conoce una consulta nueva. */
+const val CAJA_SIN_ESTA_FUNCION = "La caja tiene una versión anterior: actualízala para usar esto"

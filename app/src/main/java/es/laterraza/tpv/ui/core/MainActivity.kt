@@ -130,6 +130,7 @@ private class PiezasComandera(
     val canal: CanalEventos,
     val impresoras: ImpresorasRemotas,
     val actualizacion: ActualizacionViewModel,
+    val tickets: es.laterraza.tpv.ui.comandera.TicketsMovilViewModel,
 )
 
 /**
@@ -236,14 +237,15 @@ class MainActivity : ComponentActivity() {
             val cuenta = vistaModelo { CuentaViewModel(puertoCuenta) }
             val impresoras = vistaModelo { ImpresorasRetenidas(ImpresorasRemotas(sesion, canal, comandera.viewModelScope)) }.impresoras
             val actualizacion = vistaModelo { ActualizacionViewModel(servicio, cacheDir, alRevocado = comandera::movilRevocado) }
-            PiezasComandera(comandera, sala, cuenta, canal, impresoras, actualizacion)
+            val tickets = vistaModelo { es.laterraza.tpv.ui.comandera.TicketsMovilViewModel(es.laterraza.tpv.ui.comandera.TicketsRemotos(sesion)) }
+            PiezasComandera(comandera, sala, cuenta, canal, impresoras, actualizacion, tickets)
         }
         // Tras un giro la Activity es otra: se vuelve a asignar; se suelta en onDestroy.
         remember(piezas) {
             actualizacion = piezas.actualizacion
             piezas.actualizacion.instalador = InstaladorAndroid(this)
         }
-        ComanderaRaiz(piezas.vm, piezas.sala, piezas.cuenta, piezas.canal, piezas.impresoras, piezas.actualizacion)
+        ComanderaRaiz(piezas.vm, piezas.sala, piezas.cuenta, piezas.canal, piezas.impresoras, piezas.actualizacion, piezas.tickets)
     }
 
     override fun onDestroy() {
