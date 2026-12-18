@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core
 
+import es.laterraza.tpv.domain.carta.Producto
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -100,6 +101,22 @@ inline fun <reified VM : ViewModel> ComponentActivity.vistaModelo(noinline crear
     ViewModelProvider(this, viewModelFactory { initializer { crear() } })[VM::class.java]
 
 fun minutosDesde(desde: Long, ahora: Long): Long = ((ahora - desde) / 60_000L).coerceAtLeast(0)
+
+/** Lo que lleva abierta una cuenta: «45 min», «2 h 05» o, pasado un día, «22 d». */
+fun textoTiempoAbierta(minutos: Long): String = when {
+    minutos < 60 -> "$minutos min"
+    minutos < 24 * 60 -> "${minutos / 60} h ${(minutos % 60).toString().padStart(2, '0')}"
+    else -> "${minutos / (24 * 60)} d"
+}
+
+/**
+ * Lo que se lee bajo un plato de la carta: con un solo formato, cuál es y su precio («0,5 L · 2,80 €»), salvo que el
+ * formato se llame como el plato; con varios, cuántos hay.
+ */
+fun textoPrecioCarta(p: Producto): String {
+    val unico = p.formatoUnico ?: return "${p.formatos.size} formatos"
+    return if (unico.nombre.equals(p.nombre, ignoreCase = true)) unico.precio.format() else "${unico.nombre} · ${unico.precio.format()}"
+}
 
 /** La hora, refrescada cada `cadaMs`, para los minutos que lleva abierta una cuenta. */
 @Composable

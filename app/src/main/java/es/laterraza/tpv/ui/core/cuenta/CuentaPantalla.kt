@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.ui.core.textoPrecioCarta
 import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -331,7 +332,7 @@ private fun Carta(
                                     )
                                 } else {
                                     Text(
-                                        p.formatoUnico?.precio?.format() ?: "${p.formatos.size} formatos",
+                                        textoPrecioCarta(p),
                                         style = MaterialTheme.typography.bodyMedium,
                                         modifier = Modifier.weight(1f),
                                     )
