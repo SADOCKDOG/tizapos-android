@@ -19,8 +19,15 @@ import kotlinx.coroutines.flow.Flow
  * [unit] lleva el `name` de `UnidadStock` (`UD`, `KG` o `L`) y no cambia tras el alta. [costCents] es el
  * coste por unidad (€/ud, €/kg o €/L) y [minMilli] el mínimo opcional, en milésimas. No hay columna de
  * existencias: son la suma de `stock_movements`.
+ *
+ * Versión 18: [familyId], [supplierId] y [locationId] apuntan a `stock_families`, `suppliers` y `locations` sin clave
+ * foránea (null en los anteriores) y [kind] es el `name` del tipo de artículo (`MATERIA_PRIMA`, `ELABORACION_PROPIA`
+ * o `MERCANCIA`).
  */
-@Entity(tableName = "stock_products")
+@Entity(
+    tableName = "stock_products",
+    indices = [Index(value = ["family_id"]), Index(value = ["supplier_id"]), Index(value = ["location_id"])],
+)
 data class StockProductEntity(
     @PrimaryKey @ColumnInfo(name = "id") val id: String,
     @ColumnInfo(name = "name") val name: String,
@@ -29,6 +36,10 @@ data class StockProductEntity(
     @ColumnInfo(name = "min_milli") val minMilli: Long?,
     @ColumnInfo(name = "is_active") val isActive: Boolean,
     @ColumnInfo(name = "created_ts") val createdTs: Long,
+    @ColumnInfo(name = "family_id") val familyId: String? = null,
+    @ColumnInfo(name = "kind", defaultValue = "'MATERIA_PRIMA'") val kind: String = "MATERIA_PRIMA",
+    @ColumnInfo(name = "supplier_id") val supplierId: String? = null,
+    @ColumnInfo(name = "location_id") val locationId: String? = null,
 )
 
 /**

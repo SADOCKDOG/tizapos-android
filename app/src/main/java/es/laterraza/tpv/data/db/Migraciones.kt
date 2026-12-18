@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.db
 
+import android.util.Log
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import es.laterraza.tpv.application.Ajuste
@@ -412,3 +413,75 @@ val MIGRACION_16_17 = object : Migration(16, 17) {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_card_payment_attempts_client_ref` ON `card_payment_attempts` (`client_ref`)")
     }
 }
+
+/** El índice único parcial que impide descontar dos veces la misma venta del mismo producto (versión 18). */
+internal const val SQL_INDICE_VENTA_UNICA =
+    "CREATE UNIQUE INDEX IF NOT EXISTS `uq_stock_movements_venta` ON `stock_movements` (`sale_id`, `product_id`) " +
+        "WHERE `kind` = 'VENTA' AND `sale_id` IS NOT NULL"
+
+/**
+ * Clasificación del stock y detalle del consumo (inventario, fase 1a): los maestros `stock_families` (15 familias) y
+ * `locations` (4 ubicaciones) sembrados, `suppliers` y `stock_movement_details` vacías, la familia, el tipo, el
+ * proveedor y la ubicación de cada producto de stock (los que ya había quedan en `MATERIA_PRIMA` y sin el resto) y el
+ * rendimiento de cada línea de escandallo (1000 = sin merma). No borra ni recrea nada. Los CREATE, los ALTER y los
+ * índices son copia del `createSql` de `schemas/.../18.json`.
+ *
+ * El índice único parcial `uq_stock_movements_venta` no está en `@Entity` (Room no declara índices parciales) y lo
+ * crea esta migración si el libro no tiene ya dos `VENTA` iguales; si las tiene, no se crea y se avisa en el log.
+ */
+val MIGRACION_17_18 = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        for (tabla in listOf("stock_families", "suppliers", "locations")) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `$tabla` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                    "`sort_order` INTEGER NOT NULL, `is_active` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            )
+        }
+        FAMILIAS_STOCK.forEachIndexed { i, nombre ->
+            db.execSQL("INSERT OR IGNORE INTO `stock_families` VALUES (?, ?, ?, 1)", arrayOf<Any>("fam-stock-%02d".format(i + 1), nombre, i + 1))
+        }
+        UBICACIONES_STOCK.forEachIndexed { i, (id, nombre) ->
+            db.execSQL("INSERT OR IGNORE INTO `locations` VALUES (?, ?, ?, 1)", arrayOf<Any>(id, nombre, i + 1))
+        }
+        db.execSQL("ALTER TABLE `stock_products` ADD COLUMN `family_id` TEXT")
+        db.execSQL("ALTER TABLE `stock_products` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'MATERIA_PRIMA'")
+        db.execSQL("ALTER TABLE `stock_products` ADD COLUMN `supplier_id` TEXT")
+        db.execSQL("ALTER TABLE `stock_products` ADD COLUMN `location_id` TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_products_family_id` ON `stock_products` (`family_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_products_supplier_id` ON `stock_products` (`supplier_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_products_location_id` ON `stock_products` (`location_id`)")
+        db.execSQL("ALTER TABLE `recipe_lines` ADD COLUMN `rendimiento_milli` INTEGER NOT NULL DEFAULT 1000")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `stock_movement_details` (`id` TEXT NOT NULL, `movement_id` TEXT NOT NULL, " +
+                "`sale_line_id` TEXT, `order_line_id` TEXT, `format_id` TEXT, `stock_product_id` TEXT NOT NULL, " +
+                "`qty_milli` INTEGER NOT NULL, `unit_cost_cents` INTEGER, PRIMARY KEY(`id`), " +
+                "FOREIGN KEY(`movement_id`) REFERENCES `stock_movements`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , " +
+                "FOREIGN KEY(`stock_product_id`) REFERENCES `stock_products`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movement_details_movement_id` ON `stock_movement_details` (`movement_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movement_details_sale_line_id` ON `stock_movement_details` (`sale_line_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movement_details_order_line_id` ON `stock_movement_details` (`order_line_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movement_details_stock_product_id` ON `stock_movement_details` (`stock_product_id`)")
+
+        // Una tablet con dos VENTA de la misma venta y producto no puede tener el índice único: se deja sin él.
+        val repetidas = db.query(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM `stock_movements` WHERE `kind` = 'VENTA' AND `sale_id` IS NOT NULL " +
+                "GROUP BY `sale_id`, `product_id` HAVING COUNT(*) > 1)",
+        ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+        if (repetidas == 0L) {
+            db.execSQL(SQL_INDICE_VENTA_UNICA)
+        } else {
+            Log.w("Migracion17a18", "Hay $repetidas ventas con el stock descontado dos veces: no se crea el índice único de VENTA")
+        }
+    }
+}
+
+private val FAMILIAS_STOCK = listOf(
+    "Cervezas", "Bebidas sin alcohol", "Vinos", "Licores y destilados", "Cafetería", "Aperitivos y snacks",
+    "Carnicería y casquería", "Charcutería", "Pescadería y marisco", "Huerta", "Huevos y lácteos", "Panadería",
+    "Despensa y salsas", "Congelados y elaborados", "Consumibles y limpieza",
+)
+
+private val UBICACIONES_STOCK = listOf(
+    "loc-almacen" to "Almacén", "loc-camara" to "Cámara", "loc-congelador" to "Congelador", "loc-barra" to "Barra",
+)

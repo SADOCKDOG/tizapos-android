@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 /**
@@ -94,6 +95,11 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         CardOpRefEntity::class,
         // Intentos de cobro con tarjeta integrado (versión 17)
         CardPaymentAttemptEntity::class,
+        // Clasificación del stock y detalle del consumo (versión 18)
+        StockFamilyEntity::class,
+        SupplierEntity::class,
+        LocationEntity::class,
+        StockMovementDetailEntity::class,
     ],
     // Versión 4: la cuenta guarda el nombre de su mesa (ver `MIGRACION_3_4`).
     // Versión 5: datos del bar en `issuer_versions` y emisor de cada venta (ver `MIGRACION_4_5`).
@@ -111,8 +117,11 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
     // `stock_counts` y `stock_count_lines` (ver `MIGRACION_14_15`).
     // Versión 16: números de operación de la tarjeta manual en `card_op_refs` (ver `MIGRACION_15_16`).
     // Versión 17: intentos de cobro con tarjeta integrado en `card_payment_attempts` (ver `MIGRACION_16_17`).
+    // Versión 18: familias, proveedores y ubicaciones del stock; familia, tipo, proveedor y ubicación de cada producto de
+    // stock; rendimiento de cada línea de escandallo y detalle del consumo en `stock_movement_details`
+    // (ver `MIGRACION_17_18`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 17,
+    version = 18,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -143,8 +152,18 @@ abstract class PosDatabase : RoomDatabase() {
         val MIGRACIONES: Array<Migration> = arrayOf(
             MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8,
             MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14,
-            MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17,
+            MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18,
         )
+
+        /**
+         * Al crear una base nueva, el índice único parcial de las ventas descontadas del stock: está fuera de `@Entity`
+         * (ver `MIGRACION_17_18`), así que las bases nuevas lo reciben aquí.
+         */
+        val PROTECCION_VENTA = object : Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL(SQL_INDICE_VENTA_UNICA)
+            }
+        }
 
         @Volatile
         private var instancia: PosDatabase? = null
@@ -181,6 +200,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
                     .addMigrations(*MIGRACIONES)
+                    .addCallback(PROTECCION_VENTA)
                     .build()
                     .also { instancia = it }
             }
