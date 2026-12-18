@@ -148,4 +148,14 @@ class SalaMovilTest {
         compose.onNodeWithText("Sin conexión con la caja. Lo que añadas se guarda en el móvil").assertExists()
         compose.onNodeWithText("Sin conexión con la caja").assertDoesNotExist()
     }
+
+    @Test
+    fun `el botón Tickets abre los tickets de hoy`() {
+        var abiertos = false
+        compose.setContent {
+            SalaMovil(vm, "Paco", MutableStateFlow(EstadoConexion.CONECTADO), bandas = {}, alAbrirCuenta = {}, alCerrarSesion = {}, alTickets = { abiertos = true })
+        }
+        compose.onNodeWithText("Tickets").performClick()
+        org.junit.Assert.assertTrue(abiertos)
+    }
 }

@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.lan.cliente
 
+import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.lan.sha256
 import es.laterraza.tpv.data.lan.AlmacenClaveCertificado
@@ -93,6 +94,22 @@ class ClienteComandaTest {
             val cerrada = runCatching { c.enviar("token-1", s.token, cuenta.id, emptyList()) }.exceptionOrNull() as ErrorComandera
             assertEquals(TipoErrorComandera.CUENTA_CERRADA, cerrada.tipo)
             assertEquals("Esta mesa ya se ha cobrado o anulado", cerrada.message)
+        }
+    }
+
+    @Test
+    fun `los tickets de hoy y el detalle de uno llegan de la caja`() = runBlocking {
+        e.abrirCaja()
+        var c = e.abrirMesa(Ejemplos.I1.id, 2)
+        c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+        c = e.enviar(c.id, c.version)
+        val venta = e.cobrar(c.id, c.version, es.laterraza.tpv.domain.money.Cents.of(5)).venta
+        cliente().use { cl ->
+            val s = cl.abrirSesion("token-1", paco, "1234")
+            val hoy = cl.tickets("token-1", s.token)
+            assertEquals(listOf(venta.ticket), hoy.tickets.map { it.ticket })
+            val d = cl.ticket("token-1", s.token, venta.id)
+            assertEquals(listOf(1 to "Caña"), d.lineas.map { it.cantidad to it.nombre })
         }
     }
 }
