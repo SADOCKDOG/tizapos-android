@@ -130,8 +130,9 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
                     item { Text("Ningún producto coincide con la búsqueda", style = MaterialTheme.typography.bodyMedium) }
                 }
             }
-            v.grupos.forEach { (familia, filas) ->
-                item(key = "grupo-$familia") {
+            // La clave es la posición: el nombre de una familia puede repetir el de «Sin familia».
+            v.grupos.forEachIndexed { posicion, (familia, filas) ->
+                item(key = "grupo-$posicion") {
                     Text(
                         familia,
                         style = MaterialTheme.typography.titleMedium,

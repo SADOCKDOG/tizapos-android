@@ -2,7 +2,9 @@ package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.inventario.MaestrosStockRepository
 import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
@@ -1126,5 +1128,75 @@ class StockViewModelTest {
         vm.filtrarFamilia(null)
         assertEquals(listOf("fam-stock-03"), vm.estado.value.familiasConProductos.map { it.id })
         assertFalse(vm.estado.value.haySinFamilia)
+    }
+
+    /** Un puerto de maestros cuyos cambios esperan a [puerta] y, con [fallar], fallan de forma inesperada. */
+    private class MaestrosQueEspera(private val base: MaestrosStockRepository) : MaestrosStockRepository by base {
+        val puerta = CompletableDeferred<Unit>()
+        var fallar = false
+
+        override suspend fun actualizar(m: MaestroStock) {
+            puerta.await()
+            if (fallar) throw IllegalStateException("fallo de prueba")
+            base.actualizar(m)
+        }
+    }
+
+    private fun VistaStock.idsFamilias() = familias.map { it.id }
+
+    @Test
+    fun `dos toques en subir mueven un solo puesto y al terminar el siguiente funciona`() {
+        val espera = MaestrosQueEspera(e.maestrosStock)
+        val vm = abierto(casosGestion(e, maestros = espera))
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.moverMaestro("fam-stock-03", subir = true)
+        vm.moverMaestro("fam-stock-03", subir = true)
+        espera.puerta.complete(Unit)
+        assertEquals(listOf("fam-stock-01", "fam-stock-03", "fam-stock-02"), vm.estado.value.idsFamilias().take(3))
+
+        vm.moverMaestro("fam-stock-03", subir = true)
+        assertEquals(listOf("fam-stock-03", "fam-stock-01", "fam-stock-02"), vm.estado.value.idsFamilias().take(3))
+    }
+
+    @Test
+    fun `dos bajas seguidas no dan un error falso`() {
+        val espera = MaestrosQueEspera(e.maestrosStock)
+        val vm = abierto(casosGestion(e, maestros = espera))
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.bajaMaestro("fam-stock-02")
+        vm.bajaMaestro("fam-stock-02")
+        espera.puerta.complete(Unit)
+        assertNull(vm.estado.value.maestros!!.error)
+        assertFalse(vm.estado.value.familias.first { it.id == "fam-stock-02" }.activo)
+    }
+
+    @Test
+    fun `tras una acción que falla la siguiente funciona`() {
+        val espera = MaestrosQueEspera(e.maestrosStock)
+        espera.puerta.complete(Unit)
+        espera.fallar = true
+        val vm = abierto(casosGestion(e, maestros = espera))
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.moverMaestro("fam-stock-03", subir = true)
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.estado.value.maestros!!.error)
+
+        espera.fallar = false
+        vm.moverMaestro("fam-stock-03", subir = true)
+        assertNull(vm.estado.value.maestros!!.error)
+        assertEquals("fam-stock-03", vm.estado.value.familias[1].id)
+    }
+
+    @Test
+    fun `al cerrar y reabrir la pestaña con una acción a medias la siguiente funciona`() {
+        val espera = MaestrosQueEspera(e.maestrosStock)
+        val vm = abierto(casosGestion(e, maestros = espera))
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.moverMaestro("fam-stock-03", subir = true)
+        vm.cerrar()
+        vm.abrir()
+        espera.puerta.complete(Unit)
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.moverMaestro("fam-stock-03", subir = true)
+        assertEquals("fam-stock-03", vm.estado.value.familias[1].id)
     }
 }

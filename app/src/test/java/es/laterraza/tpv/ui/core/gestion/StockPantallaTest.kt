@@ -611,4 +611,15 @@ class StockPantallaTest {
         compose.waitForIdle()
         assertTrue(runBlocking { e.maestrosStock.maestro(TipoMaestroStock.FAMILIA, "fam-stock-02")!!.activo })
     }
+
+    @Test
+    fun `una familia llamada Sin familia con productos y otros sin familia salen como dos grupos sin romper la lista`() {
+        val propia = runBlocking { e.comoEncargado { casos.altaMaestroStock(TipoMaestroStock.FAMILIA, "Sin familia") } }
+        clasificado("Raro", propia)
+        clasificado("Suelto", null)
+        pantalla()
+        compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA).assertCountEquals(2)
+        compose.onNodeWithText("Raro").assertExists()
+        compose.onNodeWithText("Suelto").assertExists()
+    }
 }

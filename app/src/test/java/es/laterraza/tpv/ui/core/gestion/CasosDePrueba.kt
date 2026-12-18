@@ -47,6 +47,7 @@ import es.laterraza.tpv.application.gestion.RecuperarMesa
 import es.laterraza.tpv.application.gestion.RecuperarZona
 import es.laterraza.tpv.application.inventario.AbrirRecuento
 import es.laterraza.tpv.application.inventario.AltaMaestroStock
+import es.laterraza.tpv.application.inventario.MaestrosStockRepository
 import es.laterraza.tpv.application.inventario.AltaProductoStock
 import es.laterraza.tpv.application.inventario.BajaMaestroStock
 import es.laterraza.tpv.application.inventario.OrdenarMaestroStock
@@ -92,6 +93,7 @@ fun casosGestion(
     consultarTramos: ConsultarTramos = e.consultarTramos,
     stock: StockRepository = e.stock,
     escandallos: EscandallosRepository = e.escandallos,
+    maestros: MaestrosStockRepository = e.maestrosStock,
     fuenteGeneros: FuenteGeneros = FuenteGenerosDePrueba(),
 ) = CasosGestion(
     almacen = almacen,
@@ -167,12 +169,12 @@ fun casosGestion(
     reimprimirJustificante = e.reimprimirJustificante,
     cuentasCliente = e.clientes,
     stock = stock,
-    maestrosStock = e.maestrosStock,
-    altaMaestroStock = AltaMaestroStock(e.tx, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
-    renombrarMaestroStock = RenombrarMaestroStock(e.tx, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
-    bajaMaestroStock = BajaMaestroStock(e.tx, e.maestrosStock, stock, e.sesion, e.auditoria, e.reloj, e.ids),
-    recuperarMaestroStock = RecuperarMaestroStock(e.tx, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
-    ordenarMaestroStock = OrdenarMaestroStock(e.tx, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
+    maestrosStock = maestros,
+    altaMaestroStock = AltaMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
+    renombrarMaestroStock = RenombrarMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
+    bajaMaestroStock = BajaMaestroStock(e.tx, maestros, stock, e.sesion, e.auditoria, e.reloj, e.ids),
+    recuperarMaestroStock = RecuperarMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
+    ordenarMaestroStock = OrdenarMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
     altaProductoStock = AltaProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     cambiarProductoStock = CambiarProductoStock(e.tx, stock, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
     bajaProductoStock = BajaProductoStock(e.tx, stock, escandallos, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),

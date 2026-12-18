@@ -327,6 +327,9 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     private var cargaImportacion: Job? = null
     private var cargaMaestros: Job? = null
 
+    /** La acción de la lista de maestros que está en marcha: mientras dure, otro toque no hace nada. */
+    private var accionMaestroEnCurso: Job? = null
+
     /** Al abrir la pestaña: empieza a mirar los productos. */
     fun abrir() {
         if (carga != null) return
@@ -356,6 +359,8 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         cargaImportacion = null
         cargaMaestros?.cancel()
         cargaMaestros = null
+        accionMaestroEnCurso?.cancel()
+        accionMaestroEnCurso = null
         idFicha = null
         movimientosFicha = emptyList()
         _estado.update {
@@ -943,11 +948,12 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     /** «↑» y «↓»: un puesto en la lista del tipo. */
     fun moverMaestro(id: String, subir: Boolean) = accionMaestro { tipo -> casos.ordenarMaestroStock(tipo, id, subir) }
 
-    /** Una acción de la lista; lo que rechaza (por ejemplo, una baja de un maestro en uso) se dice dentro de la lista. */
+    /** Una acción de la lista, de una en una (otro toque mientras corre se ignora; se libera al terminar, fallar, cancelarse o cerrar la pestaña); lo que rechaza (por ejemplo, una baja de un maestro en uso) se dice dentro de la lista. */
     private fun accionMaestro(bloque: suspend (TipoMaestroStock) -> Unit) {
+        if (accionMaestroEnCurso?.isActive == true) return
         val tipo = _estado.value.maestros?.tipo ?: return
         _estado.update { v -> v.copy(maestros = v.maestros?.copy(error = null)) }
-        lanzar {
+        accionMaestroEnCurso = lanzar {
             try {
                 bloque(tipo)
             } catch (x: ErrorCuenta) {
