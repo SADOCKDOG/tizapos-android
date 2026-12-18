@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.sala
 
+import es.laterraza.tpv.ui.core.textoTiempoAbierta
 import es.laterraza.tpv.ui.core.cuenta.textoDeuda
 import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.domain.cuenta.clienteDeBarra
@@ -439,7 +440,7 @@ internal fun TarjetaMesa(m: MesaEnSala, aviso: AvisoEspera?, ahora: Long, alToca
             m.cuenta?.let { c ->
                 Text(c.total().format(), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    listOfNotNull(c.comensales?.let { "$it pers." }, "${minutosDesde(c.abiertaTs, ahora)} min")
+                    listOfNotNull(c.comensales?.let { "$it pers." }, textoTiempoAbierta(minutosDesde(c.abiertaTs, ahora)))
                         .joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -486,7 +487,7 @@ internal fun ListaBarra(
                     Column(Modifier.weight(1f)) {
                         Text(c.nombre.orEmpty(), style = MaterialTheme.typography.titleLarge)
                         fiadoDe(c)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                        Text("${minutosDesde(c.abiertaTs, ahora)} min", style = MaterialTheme.typography.bodyMedium)
+                        Text(textoTiempoAbierta(minutosDesde(c.abiertaTs, ahora)), style = MaterialTheme.typography.bodyMedium)
                         aviso?.let { Text(it.texto, style = MaterialTheme.typography.bodyMedium) }
                     }
                     Text(c.total().format(), style = MaterialTheme.typography.titleLarge)

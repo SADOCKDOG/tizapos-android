@@ -285,11 +285,21 @@ private fun Servicio(
         SalaMovil(sala, p.sesion.nombre, cuenta.conexion, bandasSala, alAbrirCuenta = { abierta = it }, alCerrarSesion = vm::cerrarSesion)
         return
     }
-    BackHandler { confirmando = true }
+    val estadoCuenta by cuenta.estado.collectAsStateWithLifecycle()
+    // Sin nada sin enviar se vuelve sin preguntar; con algo, se confirma (se queda guardado en el móvil).
+    val pedirVolver = {
+        if (pideConfirmarVolver(estadoCuenta.cuenta?.lineasSinEnviarDelMovil().orEmpty().size)) {
+            confirmando = true
+        } else {
+            estadoCuenta.cuenta?.let { sala.elegirZona(it.zonaId) }
+            abierta = null
+        }
+    }
+    BackHandler { pedirVolver() }
     // Anulada la cuenta, a la Sala como con el atrás confirmado.
     CuentaMovil(
         cuenta, id, avisos, bandas,
-        alPedirVolver = { confirmando = true },
+        alPedirVolver = pedirVolver,
         alAnulada = {
             cuenta.estado.value.cuenta?.let { sala.elegirZona(it.zonaId) }
             abierta = null
@@ -313,3 +323,6 @@ private fun Servicio(
         )
     }
 }
+
+/** Volver a la sala desde una cuenta solo pregunta si quedan líneas sin enviar en el móvil. */
+internal fun pideConfirmarVolver(sinEnviar: Int): Boolean = sinEnviar > 0
