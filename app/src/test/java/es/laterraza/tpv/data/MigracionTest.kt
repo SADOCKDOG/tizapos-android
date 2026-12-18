@@ -968,12 +968,26 @@ class MigracionTest {
     }
 
     @Test
-    fun `una base nueva trae la protección de la venta por el callback`() {
+    fun `una base nueva trae los maestros sembrados y la protección de la venta como una migrada`() {
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, "nueva-18").addCallback(PosDatabase.PROTECCION_VENTA).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, "nueva-18").addCallback(PosDatabase.ESTADO_INICIAL).build()
         try {
             val sql = room.openHelper.writableDatabase
             assertEquals(listOf("1"), sql.texto("SELECT COUNT(*) FROM sqlite_master WHERE name = 'uq_stock_movements_venta'"))
+            assertEquals(
+                familiasSembradas.mapIndexed { i, n -> "fam-stock-%02d:$n:${i + 1}:1".format(i + 1) },
+                sql.texto("SELECT id || ':' || name || ':' || sort_order || ':' || is_active FROM stock_families ORDER BY sort_order"),
+            )
+            assertEquals(
+                listOf("loc-almacen:Almacén:1:1", "loc-camara:Cámara:2:1", "loc-congelador:Congelador:3:1", "loc-barra:Barra:4:1"),
+                sql.texto("SELECT id || ':' || name || ':' || sort_order || ':' || is_active FROM locations ORDER BY sort_order"),
+            )
+            assertEquals(listOf("0"), sql.texto("SELECT COUNT(*) FROM suppliers"))
+            sql.execSQL("INSERT INTO stock_products (id, name, unit, cost_cents, min_milli, is_active, created_ts) VALUES ('st-cola','Cola','UD',60,NULL,1,1000)")
+            insertarMovimiento(sql, "m-1", "VENTA", "venta-1")
+            org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+                insertarMovimiento(sql, "m-2", "VENTA", "venta-1")
+            }
         } finally {
             room.close()
             contexto.deleteDatabase("nueva-18")

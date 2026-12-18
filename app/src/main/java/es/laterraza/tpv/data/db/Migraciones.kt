@@ -437,12 +437,7 @@ val MIGRACION_17_18 = object : Migration(17, 18) {
                     "`sort_order` INTEGER NOT NULL, `is_active` INTEGER NOT NULL, PRIMARY KEY(`id`))",
             )
         }
-        FAMILIAS_STOCK.forEachIndexed { i, nombre ->
-            db.execSQL("INSERT OR IGNORE INTO `stock_families` VALUES (?, ?, ?, 1)", arrayOf<Any>("fam-stock-%02d".format(i + 1), nombre, i + 1))
-        }
-        UBICACIONES_STOCK.forEachIndexed { i, (id, nombre) ->
-            db.execSQL("INSERT OR IGNORE INTO `locations` VALUES (?, ?, ?, 1)", arrayOf<Any>(id, nombre, i + 1))
-        }
+        sembrarMaestrosStock(db)
         db.execSQL("ALTER TABLE `stock_products` ADD COLUMN `family_id` TEXT")
         db.execSQL("ALTER TABLE `stock_products` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'MATERIA_PRIMA'")
         db.execSQL("ALTER TABLE `stock_products` ADD COLUMN `supplier_id` TEXT")
@@ -473,6 +468,19 @@ val MIGRACION_17_18 = object : Migration(17, 18) {
         } else {
             Log.w("Migracion17a18", "Hay $repetidas ventas con el stock descontado dos veces: no se crea el índice único de VENTA")
         }
+    }
+}
+
+/**
+ * Las 15 familias y las 4 ubicaciones del stock (versión 18). La llaman la migración 17 → 18 y el `onCreate` de una
+ * base nueva, para que las dos acaben con las mismas filas. Idempotente (`INSERT OR IGNORE`).
+ */
+internal fun sembrarMaestrosStock(db: SupportSQLiteDatabase) {
+    FAMILIAS_STOCK.forEachIndexed { i, nombre ->
+        db.execSQL("INSERT OR IGNORE INTO `stock_families` VALUES (?, ?, ?, 1)", arrayOf<Any>("fam-stock-%02d".format(i + 1), nombre, i + 1))
+    }
+    UBICACIONES_STOCK.forEachIndexed { i, (id, nombre) ->
+        db.execSQL("INSERT OR IGNORE INTO `locations` VALUES (?, ?, ?, 1)", arrayOf<Any>(id, nombre, i + 1))
     }
 }
 

@@ -156,12 +156,13 @@ abstract class PosDatabase : RoomDatabase() {
         )
 
         /**
-         * Al crear una base nueva, el índice único parcial de las ventas descontadas del stock: está fuera de `@Entity`
-         * (ver `MIGRACION_17_18`), así que las bases nuevas lo reciben aquí.
+         * Al crear una base nueva, lo que la migración 17 → 18 deja en una migrada: el índice único parcial de las
+         * ventas descontadas del stock (fuera de `@Entity`) y los maestros sembrados del stock.
          */
-        val PROTECCION_VENTA = object : Callback() {
+        val ESTADO_INICIAL = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 db.execSQL(SQL_INDICE_VENTA_UNICA)
+                sembrarMaestrosStock(db)
             }
         }
 
@@ -200,7 +201,7 @@ abstract class PosDatabase : RoomDatabase() {
                     // ahora, si falta una migración, la app falla al abrir la base
                     // en lugar de borrarla.
                     .addMigrations(*MIGRACIONES)
-                    .addCallback(PROTECCION_VENTA)
+                    .addCallback(ESTADO_INICIAL)
                     .build()
                     .also { instancia = it }
             }

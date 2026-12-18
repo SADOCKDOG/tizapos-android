@@ -23,7 +23,7 @@ fun baseEnMemoria(): PosDatabase =
     Room.inMemoryDatabaseBuilder(
         ApplicationProvider.getApplicationContext<Context>(),
         PosDatabase::class.java,
-    ).build()
+    ).addCallback(PosDatabase.ESTADO_INICIAL).build()
 
 /**
  * Carga en [db] los mismos datos que `domain/Ejemplos`: mismos identificadores,
