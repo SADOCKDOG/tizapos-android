@@ -317,7 +317,8 @@ Paso a paso en el [runbook](runbook.md#fichaje-entrar-salir-y-corregir).
 ## Inventario
 
 Fase 5. Se hace por entregas: la 1 son los productos de stock y el libro de movimientos, la 2 los
-escandallos, la 3 las mermas y los recuentos, la 4 añade avisos y agotado, y la 5 carga los géneros de una vez. Cómo se usa:
+escandallos, la 3 las mermas y los recuentos, la 4 añade avisos y agotado, y la 5 carga los géneros de una vez. Después, la fase 1a de la revisión de carta e
+inventario (versión 0.4.0) clasifica el stock (ver [más abajo](#clasificación-del-stock-versión-040)). Cómo se usa:
 [runbook](runbook.md#inventario-productos-de-stock-y-sus-movimientos).
 
 **Entrega 1, productos de stock (hecha)**
@@ -418,7 +419,31 @@ Paso a paso en el [runbook](runbook.md#importar-géneros-de-una-vez).
   revisión del titular. Los datos del bar no van a git.
 - No importa escandallos, costes, mínimos ni existencias: el orden es importar, recuento y escandallos plato
   a plato.
-- Sin cambios de esquema (sigue en `version = 17`).
+- Sin cambios de esquema en esa entrega (la base estaba en `version = 17`). Desde la 0.4.0 el fichero es de la
+  versión 2 y clasifica: ver [Clasificación del stock](#clasificación-del-stock-versión-040).
+
+### Clasificación del stock (versión 0.4.0)
+
+Fase 1a de la revisión de carta e inventario. Especificación:
+[clasificación, elaboraciones y trazabilidad](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
+Paso a paso en el [runbook](runbook.md#familias-tipo-proveedor-y-ubicación). Programada y pendiente de instalar en la tablet real.
+
+- **Clasificación** de cada producto de stock: **familia** (15 de serie), **tipo** (Materia prima, Elaboración
+  propia, Mercancía), **proveedor** y **ubicación** (Almacén, Cámara, Congelador, Barra). La familia es obligatoria al
+  dar de alta; el resto, opcional. Los productos antiguos quedan «Sin familia» y se pueden editar sin elegirla.
+- **Gestión › Stock** agrupada por familia, con buscador, chips «Todas» / familia / «Sin familia» y «Ocultar los de baja».
+- **Familias, Proveedores y Ubicaciones**: alta, cambiar nombre, orden, baja y recuperar; solo el encargado, todo al
+  Registro. No se da de baja el que usa un producto de stock activo.
+- **Importar géneros, versión 2 del fichero**: clasifica los nuevos y reclasifica los existentes activos y de la misma
+  unidad (familia y tipo del fichero; la ubicación solo si no tenían). No toca nombre, unidad, coste, existencias,
+  mínimo ni proveedor. Una familia o ubicación desconocida o de baja bloquea toda la importación. La versión 1 se
+  sigue leyendo. El script `generar_generos.py` traduce las categorías a las 15 familias y admite `familias` y `tipos`
+  en la revisión.
+- **«Elegir producto de inventario»** (Referencia a inventario): lista con buscador, agrupada por familia.
+- Esquema 18: ver [modelo de datos](modelo-datos.md#inventario-clasificación-del-stock-versión-18-de-la-base).
+- **Todavía no**: la referencia a inventario sigue sin ser obligatoria al crear un producto de la carta, «Nuevo producto»
+  no cambia (fase 1b), y el coste medio ponderado, las elaboraciones propias y el cuadre entre ventas y existencias
+  llegan después. Tipo, proveedor y ubicación solo se guardan y se ven.
 
 ## Caja
 
@@ -476,8 +501,8 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
 - **Clientes**: los clientes «a cuenta», con su saldo y sus movimientos; alta, baja
   lógica, recuperar, renombrar, anonimizar y saldar el saldo (ver
   [Cobrar «a cuenta»](#cobrar-a-cuenta-fiado)).
-- **Stock**: productos de stock con sus existencias, entradas y correcciones (ver
-  [Inventario](#inventario)).
+- **Stock**: productos de stock con sus existencias, entradas y correcciones, agrupados por familia, y los botones
+  Familias, Proveedores y Ubicaciones (ver [Inventario](#inventario)).
 - Las pestañas de Gestión se desplazan hacia los lados cuando no caben en la pantalla.
 - Proveedor de cobro con tarjeta (Comercia, SumUp de pruebas o solo manual). Hoy no hay pantalla: el
   datáfono de pruebas se activa con las claves de `local.properties` solo en la app de pruebas.
