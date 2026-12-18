@@ -4,6 +4,12 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.3.4 — 18/12/2026
+
+- En la carta, «producto» en lugar de «plato»: «+ Nuevo producto».
+- «Escandallo» pasa a llamarse **«Referencia a inventario»**, y va debajo de cada formato, que ya no sale aplastado.
+  Dentro, «Añadir producto de inventario».
+
 ## 0.3.3 — 18/12/2026
 
 - **Tickets en el móvil:** botón «Tickets» en la sala, para cualquier camarero. Los tickets de hoy de todos, con su
