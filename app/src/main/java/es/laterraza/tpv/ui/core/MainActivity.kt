@@ -295,7 +295,7 @@ class MainActivity : ComponentActivity() {
         }
         val caja = remember { vistaModelo { CajaViewModel(casos.caja) } }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar, casos.cobrarConTarjetaManual, casos.cobrosTarjeta, casos.resolverCobroTarjeta) } }
-        val aCuenta = remember { vistaModelo { CobroACuentaViewModel(casos.consultarClientes, casos.cobrarACuenta) } }
+        val aCuenta = remember { vistaModelo { CobroACuentaViewModel(casos.consultarClientes, casos.cobrarACuenta, casos.altaClienteAlFiar) } }
         val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores, casos.trabajos, casos.reimprimir, casos.numerosOperacion, casos.intentos) } }
         val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir, casos.sinImprimir, casos.reimprimirFallido, casos.turnos, casos.reimprimirCierre) } }
         val impresion = remember {

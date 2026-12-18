@@ -122,22 +122,57 @@ class AltaCliente @Inject constructor(
         val apodoLimpio = apodo?.trim()?.takeIf { it.isNotEmpty() }
         return tx.ejecutar {
             exigirEncargado(sesion, "dar de alta un cliente")
-            val actor = sesion.actor()
-            if (clientes.nombreOcupado(limpio)) {
-                throw ErrorCuenta.TransicionInvalida("Ya existe un cliente con ese nombre: $limpio")
-            }
-            val ts = reloj.ahora()
-            val cliente = CuentaCliente(
-                id = ids.nuevo(),
-                nombre = limpio,
-                activa = true,
-                apodo = apodoLimpio,
-            )
-            clientes.insertar(cliente, ts, actor.empleadoId)
-            auditoria.registrar(nuevoEvento(ids, ts, actor, TipoEvento.CLIENTE_DADO_DE_ALTA, TipoEntidad.CLIENTE, cliente.id, emptyMap()))
-            cliente
+            clientes.crearFicha(limpio, apodoLimpio, sesion.actor(), null, auditoria, reloj, ids)
         }
     }
+}
+
+/**
+ * Da de alta un cliente al cobrar «A cuenta», sin salir del cobro (spec 2026-12-18): el encargado sin más; un
+ * camarero, con el PIN del encargado ([Permiso.ALTA_CLIENTE]). Las mismas reglas que [AltaCliente]; solo el nombre.
+ * En el Registro, quién lo autorizó si no fue quien opera.
+ */
+class AltaClienteAlFiar @Inject constructor(
+    private val tx: Transaccion,
+    private val clientes: CuentasClienteRepository,
+    private val quien: QuienOpera,
+    private val permiso: ExigirPermiso,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(nombre: String, pin: String?): CuentaCliente {
+        val limpio = nombre.trim()
+        if (limpio.isEmpty()) throw ErrorCuenta.TransicionInvalida("El cliente necesita un nombre")
+        val actor = quien.actor()
+        val autorizadoPor = permiso(actor, Permiso.ALTA_CLIENTE, pin)
+        return tx.ejecutar {
+            clientes.crearFicha(limpio, null, actor, autorizadoPor.takeIf { it != actor.empleadoId }, auditoria, reloj, ids)
+        }
+    }
+}
+
+/** La ficha nueva, con su alta en el Registro (solo el id, y quién lo autorizó si hizo falta). Nombre sin repetir. */
+private suspend fun CuentasClienteRepository.crearFicha(
+    nombre: String,
+    apodo: String?,
+    actor: Actor,
+    autorizadoPor: String?,
+    auditoria: AuditLog,
+    reloj: Clock,
+    ids: IdGenerator,
+): CuentaCliente {
+    if (nombreOcupado(nombre)) throw ErrorCuenta.TransicionInvalida("Ya existe un cliente con ese nombre: $nombre")
+    val ts = reloj.ahora()
+    val cliente = CuentaCliente(id = ids.nuevo(), nombre = nombre, activa = true, apodo = apodo)
+    insertar(cliente, ts, actor.empleadoId)
+    auditoria.registrar(
+        nuevoEvento(
+            ids, ts, actor, TipoEvento.CLIENTE_DADO_DE_ALTA, TipoEntidad.CLIENTE, cliente.id,
+            autorizadoPor?.let { mapOf("autorizadoPor" to it) } ?: emptyMap(),
+        ),
+    )
+    return cliente
 }
 
 /** Un nombre de cliente que ya usa otra ficha (aunque esté dada de baja), sin distinguir mayúsculas. */
