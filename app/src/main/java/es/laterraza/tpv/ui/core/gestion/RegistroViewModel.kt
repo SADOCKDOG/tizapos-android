@@ -20,6 +20,7 @@ import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.money.Cents
@@ -40,6 +41,28 @@ private val DIA_MES = DateTimeFormatter.ofPattern("dd/MM")
 
 /** Quien firma el evento del receptor de adb (el mismo texto que usa `BorrarPinReceiver`). */
 private const val EMPLEADO_ADB = "adb"
+
+/**
+ * El texto de un evento de los maestros del stock, con el género de su tipo («Familia de stock nueva», «Proveedor
+ * nuevo», «Ubicación nueva»…); sin tipo conocido, el genérico.
+ */
+fun queEsMaestroStock(evento: String, tipoMaestro: String?): String {
+    val tipo = TipoMaestroStock.entries.firstOrNull { it.name == tipoMaestro }
+    // Femenino (familia, ubicación) o masculino (proveedor).
+    val (nombre, f) = when (tipo) {
+        TipoMaestroStock.FAMILIA -> "Familia de stock" to true
+        TipoMaestroStock.PROVEEDOR -> "Proveedor" to false
+        TipoMaestroStock.UBICACION -> "Ubicación" to true
+        null -> "Maestro de stock" to false
+    }
+    val participio = when (evento) {
+        TipoEvento.MAESTRO_STOCK_ALTA -> if (f) "nueva" else "nuevo"
+        TipoEvento.MAESTRO_STOCK_CAMBIADO -> if (f) "cambiada" else "cambiado"
+        TipoEvento.MAESTRO_STOCK_BAJA -> if (f) "dada de baja" else "dado de baja"
+        else -> if (f) "recuperada" else "recuperado"
+    }
+    return "$nombre $participio"
+}
 
 /** El texto legible de cada tipo de evento; uno desconocido se enseña tal cual. */
 fun queEs(tipo: String): String = when (tipo) {
@@ -133,6 +156,8 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.STOCK_CAMBIADO -> "Producto de stock cambiado"
     TipoEvento.STOCK_BAJA -> "Producto de stock dado de baja"
     TipoEvento.STOCK_RECUPERADO -> "Producto de stock recuperado"
+    TipoEvento.MAESTRO_STOCK_ALTA, TipoEvento.MAESTRO_STOCK_CAMBIADO, TipoEvento.MAESTRO_STOCK_BAJA,
+    TipoEvento.MAESTRO_STOCK_RECUPERADO -> queEsMaestroStock(tipo, null)
     TipoEvento.STOCK_ENTRADA -> "Entrada de mercancía"
     TipoEvento.STOCK_CORRECCION -> "Corrección de existencias"
     TipoEvento.STOCK_MERMA -> "Merma"
@@ -406,6 +431,8 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             // Antes y después ya vienen escritos («Nombre: Harina · Coste: 1,20 €/kg»).
             TipoEvento.STOCK_CAMBIADO, TipoEvento.STOCK_BAJA, TipoEvento.STOCK_RECUPERADO ->
                 sobre = nombresStock[ev.entidadId] ?: ev.entidadId
+            TipoEvento.MAESTRO_STOCK_ALTA, TipoEvento.MAESTRO_STOCK_CAMBIADO, TipoEvento.MAESTRO_STOCK_BAJA,
+            TipoEvento.MAESTRO_STOCK_RECUPERADO -> que = queEsMaestroStock(ev.tipo, d["tipo"])
             // Los movimientos: el producto, el motivo y la nota; después, la cantidad con signo y el coste.
             TipoEvento.STOCK_ALTA, TipoEvento.STOCK_ENTRADA, TipoEvento.STOCK_CORRECCION, TipoEvento.STOCK_MERMA -> {
                 val motivo = d["motivo"]?.let { m -> MotivoCorreccionStock.entries.firstOrNull { it.name == m }?.texto ?: m }
