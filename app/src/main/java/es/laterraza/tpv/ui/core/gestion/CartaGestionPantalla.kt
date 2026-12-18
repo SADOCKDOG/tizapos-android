@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -356,7 +358,7 @@ private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: Ca
                         TextButton(onClick = { vm.quitarIngrediente(fila.productoStockId) }) { Text("Quitar") }
                     }
                 }
-                AnadirIngrediente(v.opcionesIngrediente, vm)
+                AnadirIngrediente(v, vm)
                 v.costeEdicion?.let { Text(textoCosteCalculado(it), fontWeight = FontWeight.SemiBold) }
                 v.margenEdicion?.let { Text(textoMargen(it)) }
                 errores(CAMPO_GENERAL)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -368,18 +370,68 @@ private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: Ca
     )
 }
 
-/** «Añadir ingrediente» y su lista: los productos de stock activos que aún no están en el escandallo. */
+/**
+ * «Añadir producto de inventario»: abre el selector de los productos de stock activos que aún no están en la
+ * referencia. La búsqueda empieza vacía cada vez que se abre.
+ */
 @Composable
-private fun AnadirIngrediente(opciones: List<ProductoStock>, vm: CartaGestionViewModel) {
+private fun AnadirIngrediente(v: VistaCartaGestion, vm: CartaGestionViewModel) {
     var abierto by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { abierto = true }, enabled = opciones.isNotEmpty()) { Text("Añadir producto de inventario") }
-        DropdownMenu(abierto, { abierto = false }, modifier = Modifier.dialogoDeTablet()) {
-            opciones.forEach { p ->
-                DropdownMenuItem(text = { Text(p.nombre) }, onClick = { vm.anadirIngrediente(p.id); abierto = false })
+    OutlinedButton(onClick = { abierto = true }, enabled = v.opcionesIngrediente.isNotEmpty()) { Text("Añadir producto de inventario") }
+    if (abierto) SelectorProductoInventario(v, vm, alCerrar = { abierto = false })
+}
+
+/** «Elegir producto de inventario»: un buscador y la lista agrupada por familia; tocar uno lo añade y cierra. */
+@Composable
+private fun SelectorProductoInventario(v: VistaCartaGestion, vm: CartaGestionViewModel, alCerrar: () -> Unit) {
+    var busqueda by remember { mutableStateOf("") }
+    val grupos = v.opcionesAgrupadas(busqueda)
+    AlertDialog(
+        onDismissRequest = alCerrar,
+        title = { Text("Elegir producto de inventario") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    busqueda, { busqueda = it }, label = { Text("Buscar") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                    if (grupos.isEmpty()) {
+                        item { Text("Ningún producto coincide con la búsqueda", style = MaterialTheme.typography.bodyMedium) }
+                    }
+                    // La clave es la posición: el nombre de una familia puede repetir el de «Sin familia».
+                    grupos.forEachIndexed { posicion, (familia, productos) ->
+                        item(key = "grupo-$posicion") {
+                            Text(
+                                familia,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).testTag(ETIQUETA_CABECERA_FAMILIA),
+                            )
+                            HorizontalDivider()
+                        }
+                        items(productos, key = { it.id }) { p ->
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .clickable { vm.anadirIngrediente(p.id); alCerrar() }
+                                    .padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(p.nombre, modifier = Modifier.weight(1f))
+                                Text(p.unidad.texto, style = MaterialTheme.typography.bodySmall)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
             }
-        }
-    }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
 }
 
 /**

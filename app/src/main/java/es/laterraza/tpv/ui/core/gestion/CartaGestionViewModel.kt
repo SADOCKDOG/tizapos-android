@@ -16,8 +16,10 @@ import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.carta.precioEnEuros
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Margen
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.costeEscandallo
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.margen
@@ -69,6 +71,8 @@ data class VistaCartaGestion(
     val escandallos: Map<String, List<LineaEscandallo>> = emptyMap(),
     /** Los productos de stock, activos y de baja: dan el nombre, la unidad y el coste de cada ingrediente. */
     val stock: List<ProductoStock> = emptyList(),
+    /** Las familias de stock, también las de baja y por su orden: agrupan el selector de la referencia. */
+    val familiasStock: List<MaestroStock> = emptyList(),
     /** El escandallo que se está editando, encima de la ficha del plato. */
     val edicionEscandallo: EdicionEscandallo? = null,
 ) {
@@ -114,6 +118,13 @@ data class VistaCartaGestion(
             val puestos = edicionEscandallo?.filas.orEmpty().map { it.productoStockId }.toSet()
             return stock.filter { it.activo && it.id !in puestos }.sortedBy { it.nombre.lowercase() }
         }
+
+    /**
+     * El selector de la referencia: [opcionesIngrediente] cuyo nombre contiene [busqueda] (sin mirar mayúsculas ni
+     * tildes), repartidas por familia y con «Sin familia» al final. Sin familias cargadas, todo va en «Sin familia».
+     */
+    fun opcionesAgrupadas(busqueda: String): List<Pair<String, List<ProductoStock>>> =
+        agruparPorFamilia(opcionesIngrediente.filter { coincideConTexto(it.nombre, busqueda) }, { it.familiaId }, familiasStock)
 
     /** Lo que se está editando, con las filas cuya cantidad se lee. */
     private val lineasEdicion: List<LineaEscandallo>
@@ -185,15 +196,21 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     /** Los productos de stock sin sus existencias: así una venta, que solo apunta movimientos, no reemite. */
     private val stock = casos.consultarStock.observar().map { l -> l.map { it.producto } }.distinctUntilChanged()
 
+    /** Las familias de stock con los productos: el selector de la referencia los agrupa; sin ellas, todo es «Sin familia». */
+    private val stockYFamilias = combine(stock, casos.maestrosStock.observar(TipoMaestroStock.FAMILIA)) { productos, familias ->
+        productos to familias
+    }
+
     val estado: StateFlow<VistaCartaGestion> = combine(
-        casos.gestionCarta.observar(), local, agotados, casos.consultarEscandallos.observar(), stock,
-    ) { carta, l, ag, escandallos, productosStock ->
+        casos.gestionCarta.observar(), local, agotados, casos.consultarEscandallos.observar(), stockYFamilias,
+    ) { carta, l, ag, escandallos, (productosStock, familias) ->
         l.copy(
             carta = carta,
             agotados = ag.filter { it.vigente(casos.reloj.ahora()) }.map { it.productoId }.toSet(),
             familiaId = l.familiaId ?: carta.familias.minByOrNull { it.familia.orden }?.familia?.id,
             escandallos = escandallos,
             stock = productosStock,
+            familiasStock = familias,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCartaGestion())
 
