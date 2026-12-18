@@ -73,7 +73,7 @@ class ImportarGeneros @Inject constructor(
         val fallidos = mutableListOf<Pair<String, String>>()
         for (g in nuevos) {
             try {
-                alta(g.nombre, g.unidad, Cents(0), Milesimas(0), null)
+                alta(g.nombre, g.unidad, Cents(0), Milesimas(0), null, familiaId = null, exigirFamilia = false)
                 importados++
             } catch (e: ErrorCuenta.DatosNoValidos) {
                 fallidos += g.nombre to e.errores.joinToString("; ") { it.texto }

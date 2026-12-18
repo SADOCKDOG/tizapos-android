@@ -38,7 +38,7 @@ class ImportarGenerosTest {
 
     private val tresGeneros = fichero("Harina" to "KG", "Aceite" to "L", "Latas de atún" to "UD")
     private val fuente = FuenteFalsa(tresGeneros)
-    private val alta = AltaProductoStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
+    private val alta = AltaProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
     private val previsualizar = PrevisualizarGeneros(fuente, stock, e.sesion, LectorGeneros(::leerFicheroGeneros))
     private val importar = ImportarGeneros(alta, e.sesion)
 
@@ -60,7 +60,7 @@ class ImportarGenerosTest {
 
     @Test
     fun `un fichero válido da los nuevos y los que ya existen`() = runTest {
-        e.comoEncargado { alta("harina ", UnidadStock.KG, Cents.ZERO, Milesimas.CERO, null) }
+        e.comoEncargado { alta("harina ", UnidadStock.KG, Cents.ZERO, Milesimas.CERO, null, "fam-stock-01") }
         val r = vistaPrevia() as ResultadoVistaPrevia.Lista
         assertEquals(listOf("Aceite", "Latas de atún"), r.vista.nuevos.map { it.nombre })
         assertEquals(listOf("Harina"), r.vista.yaExisten.map { it.nombre })
@@ -109,7 +109,7 @@ class ImportarGenerosTest {
     @Test
     fun `un nombre creado entre la vista previa y la importación se apunta como fallido y sigue con los demás`() = runTest {
         val nuevos = (vistaPrevia() as ResultadoVistaPrevia.Lista).vista.nuevos
-        e.comoEncargado { alta("ACEITE", UnidadStock.L, Cents.ZERO, Milesimas.CERO, null) }
+        e.comoEncargado { alta("ACEITE", UnidadStock.L, Cents.ZERO, Milesimas.CERO, null, "fam-stock-01") }
         val r = e.comoEncargado { importar(nuevos) }
         assertEquals(2, r.importados)
         assertEquals(listOf("Aceite" to ErrorStock.NombreRepetido.mensaje), r.fallidos)

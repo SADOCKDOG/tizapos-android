@@ -13,6 +13,7 @@ import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.leerCantidad
@@ -120,6 +121,11 @@ data class AltaStockDialogo(
     val coste: String = "",
     val inicial: String = "",
     val minimo: String = "",
+    /** La clasificación; el selector de la familia llega con la pantalla de clasificación (null = sin elegir). */
+    val familiaId: String? = null,
+    val tipo: TipoArticulo = TipoArticulo.MATERIA_PRIMA,
+    val proveedorId: String? = null,
+    val ubicacionId: String? = null,
     val errores: List<ErrorCampo> = emptyList(),
     val guardando: Boolean = false,
 )
@@ -384,7 +390,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             marcar = { marcarAlta() },
             error = { e -> _estado.update { it.copy(alta = it.alta?.copy(errores = e, guardando = false)) } },
         ) {
-            casos.altaProductoStock(d.nombre, d.unidad, coste!!, inicial!!, minimo)
+            casos.altaProductoStock(d.nombre, d.unidad, coste!!, inicial!!, minimo, d.familiaId, d.tipo, d.proveedorId, d.ubicacionId)
             avisar("Producto dado de alta")
             cerrarAlta()
         }
@@ -776,7 +782,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             marcar = { marcarCambiar() },
             error = { e -> _estado.update { it.copy(cambiar = it.cambiar?.copy(errores = e, guardando = false)) } },
         ) {
-            casos.cambiarProductoStock(p.id, d.nombre, coste!!, minimo)
+            casos.cambiarProductoStock(p.id, d.nombre, coste!!, minimo, p.familiaId, p.tipo, p.proveedorId, p.ubicacionId)
             avisar("Datos guardados")
             cerrarCambiar()
         }

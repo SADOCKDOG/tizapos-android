@@ -49,7 +49,7 @@ class RecuentoPantallaTest {
     private val casos = casosGestion(e)
 
     private fun producto(nombre: String, unidad: UnidadStock = UnidadStock.KG, coste: Long = 300, inicial: Long = 1_000): String =
-        runBlocking { e.comoEncargado { casos.altaProductoStock(nombre, unidad, Cents(coste), Milesimas(inicial), null) } }
+        runBlocking { e.comoEncargado { casos.altaProductoStock(nombre, unidad, Cents(coste), Milesimas(inicial), null, "fam-stock-01") } }
 
     private fun recuento() = pantalla().also {
         compose.onNodeWithText("Recuento").performClick()

@@ -59,14 +59,15 @@ class StockPantallaTest {
     private val casos = casosGestion(e)
 
     private fun producto(nombre: String, inicial: Long = 1_250, minimo: Long? = null): String = runBlocking {
-        e.comoEncargado { casos.altaProductoStock(nombre, UnidadStock.KG, Cents(120), Milesimas(inicial), minimo?.let(::Milesimas)) }
+        e.comoEncargado { casos.altaProductoStock(nombre, UnidadStock.KG, Cents(120), Milesimas(inicial), minimo?.let(::Milesimas), "fam-stock-01") }
     }
 
-    private fun pantalla(c: CasosGestion = casos) {
+    private fun pantalla(c: CasosGestion = casos): StockViewModel {
         e.sesion.abrir()
         val vm = StockViewModel(c)
         compose.setContent { StockPantalla(vm, RecuentoViewModel(c), MermasViewModel(c)) }
         compose.waitForIdle()
+        return vm
     }
 
     @Test
@@ -130,7 +131,7 @@ class StockPantallaTest {
 
     @Test
     fun `Añadir producto da de alta y una cantidad mal escrita lo dice`() {
-        pantalla()
+        val vm = pantalla()
         compose.onNodeWithText("Añadir producto").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Nombre").performTextInput("Latas")
@@ -140,6 +141,9 @@ class StockPantallaTest {
         compose.onNodeWithText("Coste por unidad (€)").performTextInput("0,90")
         compose.onNodeWithText("Existencia inicial").performTextInput("2,5")
         compose.onNodeWithText("Mínimo (opcional)").assertExists()
+        // El selector de la familia llega con la pantalla de clasificación: mientras, se elige por el modelo.
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(familiaId = "fam-stock-01"))
+        compose.waitForIdle()
         compose.onNodeWithText("Guardar").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Cantidad no válida").assertExists()
@@ -310,7 +314,7 @@ class StockPantallaTest {
     @Test
     fun `la ficha dice dónde se usa, lee las ventas con su ticket y carga más con Ver más`() {
         val id = runBlocking {
-            e.comoEncargado { casos.altaProductoStock("Cerveza barril", UnidadStock.L, Cents(250), Milesimas(100_000), null) }
+            e.comoEncargado { casos.altaProductoStock("Cerveza barril", UnidadStock.L, Cents(250), Milesimas(100_000), null, "fam-stock-01") }
         }
         runBlocking {
             e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo(id, Milesimas(200))))

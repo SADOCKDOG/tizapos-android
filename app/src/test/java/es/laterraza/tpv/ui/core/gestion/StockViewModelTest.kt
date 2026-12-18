@@ -44,7 +44,7 @@ class StockViewModelTest {
         inicial: Long = 1_250,
         minimo: Long? = null,
     ): String = runBlocking {
-        e.comoEncargado { casos.altaProductoStock(nombre, unidad, Cents(coste), Milesimas(inicial), minimo?.let(::Milesimas)) }
+        e.comoEncargado { casos.altaProductoStock(nombre, unidad, Cents(coste), Milesimas(inicial), minimo?.let(::Milesimas), "fam-stock-01") }
     }
 
     private fun baja(id: String) = runBlocking { e.comoEncargado { casos.bajaProductoStock(id) } }
@@ -157,7 +157,7 @@ class StockViewModelTest {
         val vm = abierto()
         vm.nuevo()
         vm.cambiarAlta(
-            vm.estado.value.alta!!.copy(nombre = "Harina", unidad = UnidadStock.KG, coste = "1,20", inicial = "1,25", minimo = "2"),
+            vm.estado.value.alta!!.copy(nombre = "Harina", unidad = UnidadStock.KG, coste = "1,20", inicial = "1,25", minimo = "2", familiaId = "fam-stock-01"),
         )
         vm.guardarAlta()
         assertNull(vm.estado.value.alta)
@@ -174,7 +174,7 @@ class StockViewModelTest {
     fun `el alta sin mínimo lo deja vacío`() {
         val vm = abierto()
         vm.nuevo()
-        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Latas", unidad = UnidadStock.UD, coste = "0,90", inicial = "12", minimo = " "))
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Latas", unidad = UnidadStock.UD, coste = "0,90", inicial = "12", minimo = " ", familiaId = "fam-stock-01"))
         vm.guardarAlta()
         assertNull(vm.estado.value.productos.single().producto.minimo)
     }
@@ -184,7 +184,7 @@ class StockViewModelTest {
         producto("Harina")
         val vm = abierto()
         vm.nuevo()
-        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "harina", coste = "1", inicial = "0"))
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "harina", coste = "1", inicial = "0", familiaId = "fam-stock-01"))
         vm.guardarAlta()
         val alta = vm.estado.value.alta!!
         assertEquals("Ya hay un producto con ese nombre.", alta.errores.single { it.campo == "nombre" }.texto)
@@ -204,7 +204,7 @@ class StockViewModelTest {
         val vm = abierto()
         vm.nuevo()
         // «2,5» en ud y un mínimo con cuatro decimales.
-        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Latas", unidad = UnidadStock.UD, coste = "1", inicial = "2,5", minimo = "1,2345"))
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Latas", unidad = UnidadStock.UD, coste = "1", inicial = "2,5", minimo = "1,2345", familiaId = "fam-stock-01"))
         vm.guardarAlta()
         val errores = vm.estado.value.alta!!.errores
         assertEquals("Cantidad no válida", errores.single { it.campo == "inicial" }.texto)
@@ -221,7 +221,7 @@ class StockViewModelTest {
     fun `un coste mal escrito se dice en su campo y no guarda`() {
         val vm = abierto()
         vm.nuevo()
-        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Harina", coste = "uno", inicial = "1"))
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Harina", coste = "uno", inicial = "1", familiaId = "fam-stock-01"))
         vm.guardarAlta()
         assertEquals(MENSAJE_COSTE, vm.estado.value.alta!!.errores.single { it.campo == "coste" }.texto)
         assertTrue(vm.estado.value.productos.isEmpty())
@@ -628,7 +628,7 @@ class StockViewModelTest {
 
     @Test
     fun `el libro lee las mermas a mano, las de anulación y los recuentos con su valor`() {
-        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Cerveza barril", UnidadStock.L, Cents(300), Milesimas(10_000), null) } }
+        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Cerveza barril", UnidadStock.L, Cents(300), Milesimas(10_000), null, "fam-stock-01") } }
         e.reloj.ts += 1_000
         runBlocking {
             e.comoEncargado { casos.mermaDeStock(id, Milesimas(200), MotivoMermaStock.ROTURA, null) }
@@ -658,7 +658,7 @@ class StockViewModelTest {
 
     @Test
     fun `la merma a mano con nota la enseña en el detalle`() {
-        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Leche", UnidadStock.L, Cents(100), Milesimas(10_000), null) } }
+        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Leche", UnidadStock.L, Cents(100), Milesimas(10_000), null, "fam-stock-01") } }
         e.reloj.ts += 1_000
         runBlocking { e.comoEncargado { casos.mermaDeStock(id, Milesimas(1_000), MotivoMermaStock.OTRO, "Cortada") } }
         val vm = abierto()

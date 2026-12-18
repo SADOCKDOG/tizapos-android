@@ -38,6 +38,7 @@ import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.personal.Dispositivo
@@ -728,16 +729,18 @@ class RegistroViewModelTest {
     @Test
     fun `el stock enseña el nombre de ahora y la cantidad con signo y unidad`() = runTest {
         e.sesion.abrir()
-        val alta = AltaProductoStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
-        val latas = alta("Latas", UnidadStock.UD, Cents(90), Milesimas(12_000), null)
+        val alta = AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
+        val latas = alta("Latas", UnidadStock.UD, Cents(90), Milesimas(12_000), null, "fam-stock-01")
         e.reloj.ts += 1_000
-        val queso = alta("Queso", UnidadStock.KG, Cents(1_250), Milesimas.CERO, null)
+        val queso = alta("Queso", UnidadStock.KG, Cents(1_250), Milesimas.CERO, null, "fam-stock-01")
         e.reloj.ts += 1_000
         EntradaDeMercancia(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(latas, Milesimas(12_000), Cents(85), "Albarán 7")
         e.reloj.ts += 1_000
         CorregirStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(queso, Milesimas(-500), MotivoCorreccionStock.OTRO, "Se cayó")
         e.reloj.ts += 1_000
-        CambiarProductoStock(e.tx, e.stock, e.sesion, e.auditoria, e.reloj, e.ids)(latas, "Latas de atún", Cents(85), null)
+        CambiarProductoStock(e.tx, e.stock, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids)(
+            latas, "Latas de atún", Cents(85), null, "fam-stock-01", TipoArticulo.MATERIA_PRIMA, null, null,
+        )
         e.reloj.ts += 1_000
         BajaProductoStock(e.tx, e.stock, e.escandallos, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)(queso)
         e.reloj.ts += 1_000
@@ -820,9 +823,9 @@ class RegistroViewModelTest {
     @Test
     fun `un escandallo cambiado enseña el plato, el formato y los ingredientes legibles`() = runTest {
         e.sesion.abrir()
-        val alta = AltaProductoStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
-        val barril = alta("Cerveza barril", UnidadStock.L, Cents(250), Milesimas.CERO, null)
-        val limon = alta("Limón", UnidadStock.UD, Cents(10), Milesimas.CERO, null)
+        val alta = AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
+        val barril = alta("Cerveza barril", UnidadStock.L, Cents(250), Milesimas.CERO, null, "fam-stock-01")
+        val limon = alta("Limón", UnidadStock.UD, Cents(10), Milesimas.CERO, null, "fam-stock-01")
         val guardar = GuardarEscandallo(e.tx, e.escandallos, e.stock, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
         e.reloj.ts += 1_000
         guardar("fmt-secreto-plato", listOf(LineaEscandallo(barril, Milesimas(200))))

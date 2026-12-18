@@ -52,7 +52,7 @@ class ImportarGenerosPantallaTest {
     }
 
     private fun producto(nombre: String, unidad: UnidadStock): String = runBlocking {
-        e.comoEncargado { casos.altaProductoStock(nombre, unidad, Cents(100), Milesimas(1_000), null) }
+        e.comoEncargado { casos.altaProductoStock(nombre, unidad, Cents(100), Milesimas(1_000), null, "fam-stock-01") }
     }
 
     private fun pantalla(c: CasosGestion = casos) {

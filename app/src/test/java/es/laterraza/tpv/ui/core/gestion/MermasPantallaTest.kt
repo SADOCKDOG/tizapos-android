@@ -44,7 +44,7 @@ class MermasPantallaTest {
     private val casos = casosGestion(e)
 
     private fun producto(nombre: String, unidad: UnidadStock, coste: Long, inicial: Long = 10_000): String =
-        runBlocking { e.comoEncargado { casos.altaProductoStock(nombre, unidad, Cents(coste), Milesimas(inicial), null) } }
+        runBlocking { e.comoEncargado { casos.altaProductoStock(nombre, unidad, Cents(coste), Milesimas(inicial), null, "fam-stock-01") } }
 
     private fun merma(id: String, cantidad: Long, motivo: MotivoMermaStock, nota: String? = null) =
         runBlocking { e.comoEncargado { casos.mermaDeStock(id, Milesimas(cantidad), motivo, nota) } }
