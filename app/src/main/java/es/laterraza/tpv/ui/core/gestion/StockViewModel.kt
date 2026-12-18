@@ -18,6 +18,7 @@ import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.VistaPreviaGeneros
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.inventario.valorMovimiento
@@ -177,11 +178,21 @@ data class ImportacionDialogo(
     val resumen: ResumenImportacion? = null,
     val fallo: String? = null,
 ) {
-    /** Los géneros que se darían de alta, si el fichero es válido. */
-    val nuevos: List<GeneroFichero> get() = (vistaPrevia as? ResultadoVistaPrevia.Lista)?.vista?.nuevos.orEmpty()
+    private val vista: VistaPreviaGeneros? get() = (vistaPrevia as? ResultadoVistaPrevia.Lista)?.vista
 
-    /** Hay géneros nuevos, no ha fallado nada y aún no se han importado. */
-    val sePuedeImportar: Boolean get() = nuevos.isNotEmpty() && resumen == null && fallo == null && !importando
+    /** Los géneros que se darían de alta, si el fichero es válido. */
+    val nuevos: List<GeneroFichero> get() = vista?.nuevos.orEmpty()
+
+    /** Las entradas del fichero que reclasificarían un producto de la tablet. */
+    val aReclasificar: List<GeneroFichero> get() = vista?.aReclasificar?.mapNotNull { it.fichero }.orEmpty()
+
+    /**
+     * Hay algo que dar de alta o reclasificar, no ha fallado nada, aún no se ha importado y el fichero no nombra
+     * familias ni ubicaciones que no existan: con alguna desconocida no se importa nada.
+     */
+    val sePuedeImportar: Boolean
+        get() = (nuevos.isNotEmpty() || aReclasificar.isNotEmpty()) && vista?.hayDesconocidas != true &&
+            resumen == null && fallo == null && !importando
 }
 
 /** Lo que enseña Gestión › Stock: la lista (con su ficha y diálogos) o una de las pantallas que salen de ella. */
@@ -501,18 +512,25 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     }
 
     /**
-     * «Importar»: da de alta los nuevos de la vista previa y deja el resumen en el diálogo. Se marca `importando` al
+     * «Importar»: da de alta los nuevos de la vista previa, reclasifica los que lo piden y deja el resumen en el diálogo. Se marca `importando` al
      * primer toque, así que dos toques importan una sola vez. La lista se refresca sola con las altas.
      */
     fun confirmarImportacion() {
         var nuevos: List<GeneroFichero> = emptyList()
+        var aReclasificar: List<GeneroFichero> = emptyList()
+        var marcado = false
         _estado.update { v ->
             val d = v.importacion
-            if (d == null || !d.sePuedeImportar) v else v.copy(importacion = d.copy(importando = true)).also { nuevos = d.nuevos }
+            if (d == null || !d.sePuedeImportar) v
+            else v.copy(importacion = d.copy(importando = true)).also {
+                nuevos = d.nuevos
+                aReclasificar = d.aReclasificar
+                marcado = true
+            }
         }
-        if (nuevos.isEmpty()) return
+        if (!marcado) return
         lanzarEnImportacion(MENSAJE_FALLO_INESPERADO) {
-            val resumen = casos.importarGeneros(nuevos)
+            val resumen = casos.importarGeneros(nuevos, aReclasificar)
             _estado.update { v -> v.copy(importacion = v.importacion?.copy(importando = false, resumen = resumen)) }
         }
     }

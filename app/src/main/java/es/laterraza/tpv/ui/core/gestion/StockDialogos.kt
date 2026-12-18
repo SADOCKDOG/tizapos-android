@@ -29,6 +29,7 @@ import es.laterraza.tpv.application.inventario.ResultadoVistaPrevia
 import es.laterraza.tpv.application.inventario.ResumenImportacion
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.inventario.GeneroExistente
+import es.laterraza.tpv.domain.inventario.GeneroFichero
 import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.TipoArticulo
@@ -263,10 +264,46 @@ internal fun textoGeneroExistente(g: GeneroExistente): String = listOfNotNull(
     "en la tablet ${g.unidadTablet.texto}, en el fichero ${g.unidadFichero.texto}".takeIf { g.otraUnidad },
 ).joinToString(" · ")
 
-/** «Importados 2 géneros», «Importado 1 género» y, si alguno falló, «…; no se pudieron dar de alta K». */
-internal fun textoResumenImportacion(r: ResumenImportacion): String =
-    (if (r.importados == 1) "Importado 1 género" else "Importados ${r.importados} géneros") +
-        if (r.fallidos.isEmpty()) "" else "; no se pudieron dar de alta ${r.fallidos.size}"
+/** «Se reclasificarán 3 géneros» o «Se reclasificará 1 género». */
+internal fun textoReclasificaciones(n: Int): String = if (n == 1) "Se reclasificará 1 género" else "Se reclasificarán $n géneros"
+
+/** «Cerveza · ud · Cervezas · Mercancía · Barra»: con la clasificación del fichero (versión 2) si la trae. */
+internal fun textoGeneroNuevo(g: GeneroFichero): String =
+    listOfNotNull(g.nombre, g.unidad.texto, g.familia, g.tipo?.texto, g.ubicacion).joinToString(" · ")
+
+/** «Harina · Familia: Cervezas → Despensa y salsas · Tipo: Materia prima → Mercancía · Ubicación: sin ubicación → Almacén». */
+internal fun textoReclasificacion(g: GeneroExistente): String = listOfNotNull(
+    g.nombre,
+    g.familia?.let { "Familia: ${it.antes ?: "sin familia"} → ${it.despues ?: "sin familia"}" },
+    g.tipo?.let { "Tipo: ${it.antes.texto} → ${it.despues.texto}" },
+    g.ubicacion?.let { "Ubicación: ${it.antes ?: "sin ubicación"} → ${it.despues ?: "sin ubicación"}" },
+).joinToString(" · ")
+
+/** «Familia que no existe o está de baja: Barra» o «Familias que no existen o están de baja: Barra, Postres». */
+internal fun textoFamiliasDesconocidas(nombres: List<String>): String =
+    (if (nombres.size == 1) "Familia que no existe o está de baja: " else "Familias que no existen o están de baja: ") +
+        nombres.joinToString(", ")
+
+/** «Ubicación que no existe o está de baja: Sótano» y su plural. */
+internal fun textoUbicacionesDesconocidas(nombres: List<String>): String =
+    (if (nombres.size == 1) "Ubicación que no existe o está de baja: " else "Ubicaciones que no existen o están de baja: ") +
+        nombres.joinToString(", ")
+
+/**
+ * «Importados 2 géneros», «Importado 1 género»; con reclasificados, «…; reclasificados K» (o solo «Reclasificados K
+ * géneros» si no se dio de alta ninguno) y, si alguno falló, «…; no se pudieron dar de alta K».
+ */
+internal fun textoResumenImportacion(r: ResumenImportacion): String {
+    val reclasificados = r.reclasificados
+    val base = when {
+        r.importados == 0 && reclasificados > 0 ->
+            if (reclasificados == 1) "Reclasificado 1 género" else "Reclasificados $reclasificados géneros"
+        r.importados == 1 -> "Importado 1 género"
+        else -> "Importados ${r.importados} géneros"
+    }
+    val conReclasificados = if (r.importados > 0 && reclasificados > 0) "; reclasificado${if (reclasificados == 1) "" else "s"} $reclasificados" else ""
+    return base + conReclasificados + if (r.fallidos.isEmpty()) "" else "; no se pudieron dar de alta ${r.fallidos.size}"
+}
 
 /**
  * «Importar géneros»: la vista previa del fichero (nuevos, los que ya existen con sus marcas, o los errores) con
@@ -298,11 +335,24 @@ private fun ImportarGenerosDialogo(d: ImportacionDialogo, vm: StockViewModel) {
                     }
                     vistaPrevia is ResultadoVistaPrevia.Lista -> {
                         val vista = vistaPrevia.vista
-                        Text(
-                            if (vista.nuevos.isEmpty()) "No hay géneros que importar" else textoAltasGeneros(vista.nuevos.size),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        vista.nuevos.forEach { Text("${it.nombre} · ${it.unidad.texto}", style = MaterialTheme.typography.bodyMedium) }
+                        if (vista.hayDesconocidas) {
+                            Text("No se importará nada hasta corregir el fichero o crear en Gestión lo que falta:", fontWeight = FontWeight.SemiBold)
+                            if (vista.familiasDesconocidas.isNotEmpty()) TextoError(textoFamiliasDesconocidas(vista.familiasDesconocidas))
+                            if (vista.ubicacionesDesconocidas.isNotEmpty()) TextoError(textoUbicacionesDesconocidas(vista.ubicacionesDesconocidas))
+                            HorizontalDivider()
+                        }
+                        if (vista.nuevos.isNotEmpty() || vista.aReclasificar.isEmpty()) {
+                            Text(
+                                if (vista.nuevos.isEmpty()) "No hay géneros que importar" else textoAltasGeneros(vista.nuevos.size),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        vista.nuevos.forEach { Text(textoGeneroNuevo(it), style = MaterialTheme.typography.bodyMedium) }
+                        if (vista.aReclasificar.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text(textoReclasificaciones(vista.aReclasificar.size), fontWeight = FontWeight.SemiBold)
+                            vista.aReclasificar.forEach { Text(textoReclasificacion(it), style = MaterialTheme.typography.bodyMedium) }
+                        }
                         if (vista.yaExisten.isNotEmpty()) {
                             HorizontalDivider()
                             Text(textoYaExisten(vista.yaExisten.size), fontWeight = FontWeight.SemiBold)
