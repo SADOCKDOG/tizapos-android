@@ -66,6 +66,7 @@ fun SalaMovil(
             Text(nombre, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = alCerrarSesion) { Text("Cerrar sesión") }
         }
+        Text("Versión ${es.laterraza.tpv.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
         bandas()
         val zonas = estado.zonas
         when {

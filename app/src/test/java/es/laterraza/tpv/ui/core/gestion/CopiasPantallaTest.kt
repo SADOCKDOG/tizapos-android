@@ -501,4 +501,11 @@ class CopiasPantallaTest {
         compose.onNodeWithText("Exportar copia").assertExists()
         assertTrue(registro.nombres.isEmpty())
     }
+
+    @Test
+    fun `la barra de Gestión dice la versión instalada`() {
+        comoEncargado()
+        gestion()
+        compose.onNodeWithText("Versión ${es.laterraza.tpv.BuildConfig.VERSION_NAME}").assertExists()
+    }
 }
