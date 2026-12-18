@@ -4,6 +4,11 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.3.5 — 18/12/2026
+
+- Al importar una copia en una tablet nueva, se piden los **últimos números emitidos** (ticket, Z y justificante), aunque
+  el papel no llegara a salir, no los impresos.
+
 ## 0.3.4 — 18/12/2026
 
 - En la carta, «producto» en lugar de «plato»: «+ Nuevo producto».
