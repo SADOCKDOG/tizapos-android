@@ -118,7 +118,7 @@ class CartaGestionViewModelTest {
         vm.pedirBaja(TipoBaja.PLATO, Ejemplos.SECRETO.id)
         vm.confirmarBaja()
         assertNull(vm.estado.value.dialogo)
-        assertEquals("Plato «Secreto ibérico» dado de baja", vm.mensaje.value)
+        assertEquals("Producto «Secreto ibérico» dado de baja", vm.mensaje.value)
     }
 
     @Test
@@ -214,7 +214,7 @@ class CartaGestionViewModelTest {
         assertEquals(listOf(ErrorCampo("formato.0.coste", AVISO_COSTE)), vm.estado.value.avisos)
         vm.guardar()
         assertNull(vm.estado.value.borrador)
-        assertEquals("Plato «Secreto ibérico» guardado", vm.mensaje.value)
+        assertEquals("Producto «Secreto ibérico» guardado", vm.mensaje.value)
     }
 
     private fun segundos() = vm.estado.value.carta!!.pases.first { it.id == Ejemplos.SEGUNDOS.id }

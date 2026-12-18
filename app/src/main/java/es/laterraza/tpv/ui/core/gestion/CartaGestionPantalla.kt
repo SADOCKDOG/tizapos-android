@@ -137,14 +137,14 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                 }
             }
             HorizontalDivider()
-            if (familia.activa) Button(onClick = { vm.editar(null) }, modifier = Modifier.padding(8.dp)) { Text("+ Nuevo plato") }
+            if (familia.activa) Button(onClick = { vm.editar(null) }, modifier = Modifier.padding(8.dp)) { Text("+ Nuevo producto") }
             val puestos = carta.puestos.associate { it.id to it.nombre }
             val pases = carta.pases.associate { it.id to it.nombre }
             // Puesto y pase a la vista: el puesto decide si el plato sale en una franja sin cocina.
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val titulo = MaterialTheme.typography.labelLarge
                 val color = MaterialTheme.colorScheme.onSurfaceVariant
-                Text("Plato", style = titulo, color = color, modifier = Modifier.weight(1f))
+                Text("Producto", style = titulo, color = color, modifier = Modifier.weight(1f))
                 Text("Puesto", style = titulo, color = color, modifier = Modifier.width(ANCHO_COLUMNA))
                 Text("Pase", style = titulo, color = color, modifier = Modifier.width(ANCHO_COLUMNA))
                 Spacer(Modifier.width(ANCHO_ACCIONES))
@@ -221,7 +221,7 @@ private fun FichaPlato(
     var volviendoDelEscandallo by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = vm::pedirCerrarFicha,
-        title = { Text(if (b.id == null) "Nuevo plato" else b.nombre) },
+        title = { Text(if (b.id == null) "Nuevo producto" else b.nombre) },
         text = {
             // El foco y la ventana son los del diálogo de la ficha, no los de la pantalla de debajo: se leen aquí dentro.
             val foco = LocalFocusManager.current
@@ -251,7 +251,7 @@ private fun FichaPlato(
             ) {
                 if (reactivaFormatos) {
                     Text(
-                        "Este plato tenía todos los formatos dados de baja; al guardar se activarán.",
+                        "Este producto tenía todos los formatos dados de baja; al guardar se activarán.",
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -284,12 +284,13 @@ private fun FichaPlato(
                         } else {
                             Text(textoCosteCalculado(calculado), modifier = Modifier.weight(1f))
                         }
-                        if (v.admiteEscandallo(f.id)) TextButton(onClick = { f.id?.let(vm::abrirEscandallo) }) { Text("Escandallo") }
                         TextButton(onClick = {
                             if (i > 0) vm.cambiarBorrador(b.copy(formatos = b.formatos.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }))
                         }) { Text("↑") }
                         TextButton(onClick = { vm.cambiarBorrador(b.copy(formatos = b.formatos.filterIndexed { j, _ -> j != i })) }) { Text("Quitar") }
                     }
+                    // En su propia línea: dentro de la fila dejaba sin sitio al formato, el precio y el coste.
+                    if (v.admiteEscandallo(f.id)) OutlinedButton(onClick = { f.id?.let(vm::abrirEscandallo) }) { Text("Referencia a inventario") }
                     v.margenDe(f)?.let { Text(textoMargen(it), style = MaterialTheme.typography.bodySmall) }
                     avisos.firstOrNull { it.campo == "formato.$i.coste" }
                         ?.takeIf { error("formato.$i.coste") == null && f.id?.let(v::costeCalculado) == null }?.let {
@@ -333,10 +334,10 @@ private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: Ca
     fun errores(campo: String) = d.errores.filter { it.campo == campo }.joinToString(" ") { it.texto }.ifEmpty { null }
     AlertDialog(
         onDismissRequest = vm::cerrarEscandallo,
-        title = { Text("Escandallo · ${d.titulo}") },
+        title = { Text("Referencia a inventario · ${d.titulo}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (d.filas.isEmpty()) Text("Sin ingredientes: el formato usa el coste manual.", style = MaterialTheme.typography.bodyMedium)
+                if (d.filas.isEmpty()) Text("Sin referencias a inventario: el formato usa el coste manual.", style = MaterialTheme.typography.bodyMedium)
                 d.filas.forEach { fila ->
                     val p = productos[fila.productoStockId]
                     val error = errores(fila.productoStockId)
@@ -372,7 +373,7 @@ private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: Ca
 private fun AnadirIngrediente(opciones: List<ProductoStock>, vm: CartaGestionViewModel) {
     var abierto by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { abierto = true }, enabled = opciones.isNotEmpty()) { Text("Añadir ingrediente") }
+        OutlinedButton(onClick = { abierto = true }, enabled = opciones.isNotEmpty()) { Text("Añadir producto de inventario") }
         DropdownMenu(abierto, { abierto = false }, modifier = Modifier.dialogoDeTablet()) {
             opciones.forEach { p ->
                 DropdownMenuItem(text = { Text(p.nombre) }, onClick = { vm.anadirIngrediente(p.id); abierto = false })

@@ -1161,7 +1161,7 @@ compran y se gastan (harina, aceite, cajas de refrescos…) y sus existencias. E
 La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 
 > Las existencias cambian cuando alguien apunta algo aquí, **cuando se cobra una venta de un formato con
-> escandallo** (ver [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)), cuando
+> escandallo** (ver [Escandallos](#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)), cuando
 > se anula algo que se gastó, y cuando se confirma un recuento (ver
 > [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
 
@@ -1191,7 +1191,7 @@ La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
   - **Existencia inicial:** lo que había al dar de alta el producto.
   - **Entrada de mercancía:** suma lo que has recibido.
   - **Corrección:** suma o resta para corregir un error al apuntar.
-  - **Venta:** lo que gastó una venta al cobrarse (ver [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)).
+  - **Venta:** lo que gastó una venta al cobrarse (ver [Escandallos](#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)).
   - **Merma:** lo que se perdió sin venderse (ver [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
   - **Recuento:** el ajuste de un recuento confirmado.
 - **Valor del almacén** (al pie de la lista): existencias × coste de cada producto activo. Las
@@ -1249,32 +1249,33 @@ Al actualizar la app encima de una caja con datos, la base pasa del esquema 12 a
 añaden las dos tablas de stock (productos y libro de movimientos); no cambia nada de lo anterior:
 ventas, cobros, caja, fiado, fichajes y Registro siguen igual.
 
-## Escandallos: qué gasta cada formato y cuándo se descuenta
+## Referencias a inventario (escandallos): qué gasta cada formato y cuándo se descuenta
 
 Desde la fase 5, entrega 2, cada formato de la carta puede decir **qué productos de stock gasta una
 unidad vendida** («una caña gasta 0,2 L de cerveza de barril»). Con eso, las ventas descuentan
 existencias solas al cobrar y el coste de cada formato sale calculado. Especificación:
 [escandallos](superpowers/specs/2026-11-15-fase5-inventario-2-escandallos-design.md). Todo es **solo del
 encargado** (identificado en la tablet o con su PIN): quien no lo es ve el aviso «No tienes permiso para
-cambiar los escandallos».
+cambiar las referencias a inventario». En la pantalla se llama **«Referencia a inventario»**; aquí también
+se dice escandallo, que es lo mismo.
 
-### Hacer un escandallo
+### Hacer una referencia a inventario
 
-1. **Gestión › Carta**, abre la ficha del plato y, en la fila de un **formato ya guardado**, toca
-   **Escandallo**. El botón solo sale en los formatos **activos de un plato activo** y que ya existen:
-   en un plato o un formato nuevos, **guarda primero la ficha** y vuelve a abrirla.
-2. En la ventana «Escandallo · Plato · Formato», toca **Añadir ingrediente** y elige un producto de
+1. **Gestión › Carta**, abre la ficha del producto y, debajo de un **formato ya guardado**, toca
+   **Referencia a inventario**. El botón solo sale en los formatos **activos de un producto activo** y que ya
+   existen: en un producto o un formato nuevos, **guarda primero la ficha** y vuelve a abrirla.
+2. En la ventana «Referencia a inventario · Producto · Formato», toca **Añadir producto de inventario** y elige uno de
    stock **activo** (solo ofrece los que aún no están en este escandallo).
 3. Escribe la **cantidad por unidad vendida, en la unidad del producto de stock**: 0,2 L, 0,15 kg, 1 ud.
    Las mismas reglas que en Stock: hasta **tres decimales**, **mayor que 0** y, en **ud**, sin decimales.
    Una cantidad mal escrita da «Cantidad no válida» en su fila.
 4. Repite con cada ingrediente. **Quitar** saca una fila. Mientras escribes, la ventana enseña el
    **coste calculado** y el **margen** que saldrían, antes de guardar.
-5. **Guardar**. Queda «Escandallo guardado». Guardar sustituye el escandallo entero: si dejas **todas
+5. **Guardar**. Queda «Referencia a inventario guardada». Guardar sustituye el escandallo entero: si dejas **todas
    las filas fuera** y guardas, el formato **deja de tener escandallo** y vuelve a su coste manual.
 
 Un producto no se puede repetir dentro del mismo escandallo, y no se admiten productos de baja. Cada
-cambio queda en el Registro («Escandallo cambiado») con **lo de antes y lo de después**; si guardas sin
+cambio queda en el Registro («Referencia a inventario cambiada») con **lo de antes y lo de después**; si guardas sin
 cambiar nada, no se escribe nada.
 
 ### El coste calculado y el margen
@@ -1515,7 +1516,7 @@ ocupado el puerto de las comanderas.
 1. **Recuento completo** (ver [Hacer un recuento](#hacer-un-recuento)): fija las existencias reales. Antes
    de él, todos los géneros están a 0.
 2. **Escandallos, plato a plato**, a medida que se miden (ver
-   [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)). Desde que un formato tiene
+   [Escandallos](#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)). Desde que un formato tiene
    escandallo, sus ventas descuentan.
 3. Costes y mínimos: el coste llega con las entradas de mercancía o editando el género, y los mínimos se
    ponen a mano.

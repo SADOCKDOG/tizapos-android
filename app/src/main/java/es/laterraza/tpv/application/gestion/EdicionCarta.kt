@@ -56,7 +56,7 @@ class GuardarPlato @Inject constructor(
         val carta = gestion.carta()
         val antes = b.id?.let { id -> carta.platos.firstOrNull { it.producto.id == id }?.producto }
         // Un id que no está en la carta no es un alta: el alta legítima llega con id = null.
-        if (b.id != null && antes == null) throw ErrorCuenta.NoEncontrado("el plato ${b.id}")
+        if (b.id != null && antes == null) throw ErrorCuenta.NoEncontrado("el producto ${b.id}")
         val orden = antes?.orden
             ?: ((carta.platos.filter { it.producto.familiaId == b.familiaId }.maxOfOrNull { it.producto.orden } ?: 0) + 1)
         // Un formato con el id de otro plato no se reasigna; y un id no puede repetirse en el formulario.
@@ -66,7 +66,7 @@ class GuardarPlato @Inject constructor(
             val id = f.id
             when {
                 id == null -> null
-                id in ajenos -> ErrorCampo("formato.$i", "el formato $id es de otro plato")
+                id in ajenos -> ErrorCampo("formato.$i", "el formato $id es de otro producto")
                 !vistos.add(id) -> ErrorCampo("formato.$i", "el formato $id está repetido")
                 else -> null
             }
@@ -134,7 +134,7 @@ class DarDeBajaPlato @Inject constructor(
 ) {
     suspend operator fun invoke(id: String): Unit = tx.ejecutar {
         exigirEncargado(sesion, "cambiar la carta")
-        val plato = gestion.carta().platos.firstOrNull { it.producto.id == id } ?: throw ErrorCuenta.NoEncontrado("el plato $id")
+        val plato = gestion.carta().platos.firstOrNull { it.producto.id == id } ?: throw ErrorCuenta.NoEncontrado("el producto $id")
         if (plato.activo) {
             val abiertas = cuentas.abiertas()
             bloqueoBajaPlato(id, abiertas, dondeEstan(abiertas, catalogo))?.let { throw it.enUso(plato.producto.nombre) }
@@ -154,7 +154,7 @@ class RecuperarPlato @Inject constructor(
     suspend operator fun invoke(id: String): Unit = tx.ejecutar {
         exigirEncargado(sesion, "cambiar la carta")
         val carta = gestion.carta()
-        val plato = carta.platos.firstOrNull { it.producto.id == id } ?: throw ErrorCuenta.NoEncontrado("el plato $id")
+        val plato = carta.platos.firstOrNull { it.producto.id == id } ?: throw ErrorCuenta.NoEncontrado("el producto $id")
         if (!plato.activo) {
             val fam = carta.familias.firstOrNull { it.familia.id == plato.producto.familiaId }
             // Si el plato no tiene ningún formato activo, la carta lo trae con los de baja: no cuentan.
@@ -174,7 +174,7 @@ private suspend fun activarPlatoDentro(
     gestion: GestionCartaRepository, auditoria: AuditLog, reloj: Clock, ids: IdGenerator,
     sesion: SesionEncargado, id: String, activo: Boolean,
 ) {
-    val plato = gestion.carta().platos.firstOrNull { it.producto.id == id } ?: throw ErrorCuenta.NoEncontrado("el plato $id")
+    val plato = gestion.carta().platos.firstOrNull { it.producto.id == id } ?: throw ErrorCuenta.NoEncontrado("el producto $id")
     if (plato.activo == activo) return
     gestion.activarPlato(id, activo)
     val tipo = if (activo) TipoEvento.PRODUCTO_RECUPERADO else TipoEvento.PRODUCTO_BAJA

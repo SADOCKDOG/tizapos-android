@@ -119,7 +119,7 @@ class PasesCasosTest {
     @Test
     fun `no se da de baja un pase que usa un plato activo`() = runTest {
         val err = esperaError<ErrorCuenta.EnUso> { baja(Ejemplos.SEGUNDOS.id) }
-        assertEquals(listOf("lo usa 1 plato activo: Secreto ibérico"), err.vinculos)
+        assertEquals(listOf("lo usa 1 producto activo: Secreto ibérico"), err.vinculos)
         assertTrue(pase(Ejemplos.SEGUNDOS.id).activo)
     }
 
@@ -173,6 +173,6 @@ class PasesCasosTest {
         baja(Ejemplos.SEGUNDOS.id)
         val err = esperaError<ErrorCuenta.EnUso> { recuperarPlato(Ejemplos.SECRETO.id) }
         assertEquals(listOf("su pase «Segundos» está de baja"), err.vinculos)
-        assertEquals("Recupera antes el pase o ponle otro al plato.", err.queHacer)
+        assertEquals("Recupera antes el pase o ponle otro al producto.", err.queHacer)
     }
 }

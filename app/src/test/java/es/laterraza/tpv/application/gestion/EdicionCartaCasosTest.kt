@@ -173,7 +173,7 @@ class EdicionCartaCasosTest {
     fun `no se da de baja una familia con platos activos`() = runTest {
         e.sesion.abrir()
         val err = esperaError<ErrorCuenta.EnUso> { bajaFamilia(Ejemplos.SECRETO.familiaId) }
-        assertEquals(listOf("tiene 1 plato activo: Secreto ibérico"), err.vinculos)
+        assertEquals(listOf("tiene 1 producto activo: Secreto ibérico"), err.vinculos)
     }
 
     @Test

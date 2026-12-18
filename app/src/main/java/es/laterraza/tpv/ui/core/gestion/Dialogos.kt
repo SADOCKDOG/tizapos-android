@@ -83,7 +83,7 @@ fun DialogoCartaVista(d: DialogoCarta, vm: CartaGestionViewModel) {
             title = { Text("¿Cambiar «${d.antes}» por «${d.despues}»?") },
             text = {
                 Text(
-                    "Cambiará en ${d.platos} ${if (d.platos == 1) "plato" else "platos"} de la carta y en la Sala. " +
+                    "Cambiará en ${d.platos} ${if (d.platos == 1) "producto" else "productos"} de la carta y en la Sala. " +
                         "Los tickets ya emitidos no cambian",
                 )
             },

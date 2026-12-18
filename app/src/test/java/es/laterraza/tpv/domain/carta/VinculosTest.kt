@@ -47,19 +47,19 @@ class VinculosTest {
 
     @Test
     fun `una familia con platos activos no se da de baja`() {
-        assertEquals(listOf("tiene 1 plato activo: Secreto ibérico"), bloqueoBajaFamilia(listOf(Ejemplos.SECRETO))!!.vinculos)
-        assertEquals("Da de baja ese plato antes.", bloqueoBajaFamilia(listOf(Ejemplos.SECRETO))!!.queHacer)
+        assertEquals(listOf("tiene 1 producto activo: Secreto ibérico"), bloqueoBajaFamilia(listOf(Ejemplos.SECRETO))!!.vinculos)
+        assertEquals("Da de baja ese producto antes.", bloqueoBajaFamilia(listOf(Ejemplos.SECRETO))!!.queHacer)
         val dos = bloqueoBajaFamilia(listOf(Ejemplos.SECRETO, Ejemplos.CANA))!!
-        assertEquals(listOf("tiene 2 platos activos: Secreto ibérico, Caña"), dos.vinculos)
-        assertEquals("Da de baja esos platos antes.", dos.queHacer)
+        assertEquals(listOf("tiene 2 productos activos: Secreto ibérico, Caña"), dos.vinculos)
+        assertEquals("Da de baja esos productos antes.", dos.queHacer)
         assertNull(bloqueoBajaFamilia(emptyList()))
     }
 
     @Test
     fun `un maestro usado por un plato activo no se da de baja`() {
         val b = bloqueoBajaNombreFormato("fn-plato", listOf(Ejemplos.SECRETO, Ejemplos.CANA))!!
-        assertEquals(listOf("lo usa 1 plato activo: Secreto ibérico"), b.vinculos)
-        assertEquals("Quítalo de esos platos o elige otro formato antes.", b.queHacer)
+        assertEquals(listOf("lo usa 1 producto activo: Secreto ibérico"), b.vinculos)
+        assertEquals("Quítalo de esos productos o elige otro formato antes.", b.queHacer)
         assertNull(bloqueoBajaNombreFormato("fn-tapa", listOf(Ejemplos.SECRETO)))
     }
 

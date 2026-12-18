@@ -47,8 +47,8 @@ fun bloqueoQuitarFormatos(quitados: Map<String, String>, abiertas: List<Cuenta>,
 fun bloqueoBajaFamilia(platosActivos: List<Producto>): Bloqueo? {
     if (platosActivos.isEmpty()) return null
     val nombres = platosActivos.joinToString(", ") { it.nombre }
-    return if (platosActivos.size == 1) Bloqueo(listOf("tiene 1 plato activo: $nombres"), "Da de baja ese plato antes.")
-    else Bloqueo(listOf("tiene ${platosActivos.size} platos activos: $nombres"), "Da de baja esos platos antes.")
+    return if (platosActivos.size == 1) Bloqueo(listOf("tiene 1 producto activo: $nombres"), "Da de baja ese producto antes.")
+    else Bloqueo(listOf("tiene ${platosActivos.size} productos activos: $nombres"), "Da de baja esos productos antes.")
 }
 
 /**
@@ -59,8 +59,8 @@ fun bloqueoBajaNombreFormato(id: String, platosActivos: List<Producto>): Bloqueo
     val usan = platosActivos.filter { p -> p.formatos.any { it.nombreId == id } }
     if (usan.isEmpty()) return null
     val nombres = usan.joinToString(", ") { it.nombre }
-    val vinculo = if (usan.size == 1) "lo usa 1 plato activo: $nombres" else "lo usan ${usan.size} platos activos: $nombres"
-    return Bloqueo(listOf(vinculo), "Quítalo de esos platos o elige otro formato antes.")
+    val vinculo = if (usan.size == 1) "lo usa 1 producto activo: $nombres" else "lo usan ${usan.size} productos activos: $nombres"
+    return Bloqueo(listOf(vinculo), "Quítalo de esos productos o elige otro formato antes.")
 }
 
 /**
@@ -79,7 +79,7 @@ fun bloqueoBajaPase(
     val usan = platosActivos.filter { it.paseId == id }
     if (usan.isNotEmpty()) {
         val nombres = usan.joinToString(", ") { it.nombre }
-        vinculos += if (usan.size == 1) "lo usa 1 plato activo: $nombres" else "lo usan ${usan.size} platos activos: $nombres"
+        vinculos += if (usan.size == 1) "lo usa 1 producto activo: $nombres" else "lo usan ${usan.size} productos activos: $nombres"
     }
     val porSalir = setOf(EstadoLinea.PENDIENTE, EstadoLinea.EN_ESPERA)
     abiertas.forEach { c ->
@@ -89,8 +89,8 @@ fun bloqueoBajaPase(
     if (vinculos.isEmpty()) return null
     val queHacer = when {
         usan.isEmpty() -> "Envía y marcha esas líneas, anúlalas o cobra antes."
-        vinculos.size == 1 -> "Pon otro pase a esos platos antes."
-        else -> "Pon otro pase a esos platos y envía y marcha esas líneas, anúlalas o cobra antes."
+        vinculos.size == 1 -> "Pon otro pase a esos productos antes."
+        else -> "Pon otro pase a esos productos y envía y marcha esas líneas, anúlalas o cobra antes."
     }
     return Bloqueo(vinculos, queHacer)
 }
@@ -117,7 +117,7 @@ fun bloqueoRecuperarPlato(
     if (paseDeBaja) vinculos += "su pase «${pase!!.nombre}» está de baja"
     val queHacer = when {
         !paseDeBaja -> "Recupera antes la familia o el formato."
-        vinculos.size == 1 -> "Recupera antes el pase o ponle otro al plato."
+        vinculos.size == 1 -> "Recupera antes el pase o ponle otro al producto."
         else -> "Recupera antes la familia, el formato o el pase."
     }
     return if (vinculos.isEmpty()) null else Bloqueo(vinculos, queHacer)
