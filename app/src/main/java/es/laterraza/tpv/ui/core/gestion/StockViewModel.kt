@@ -8,13 +8,17 @@ import es.laterraza.tpv.application.inventario.textoCosteStock
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.inventario.GeneroFichero
+import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.VistaPreviaGeneros
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.inventario.valorMovimiento
@@ -32,6 +36,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -120,6 +125,11 @@ data class AltaStockDialogo(
     val coste: String = "",
     val inicial: String = "",
     val minimo: String = "",
+    /** La clasificación: la familia es obligatoria (null = sin elegir); el proveedor y la ubicación son opcionales. */
+    val familiaId: String? = null,
+    val tipo: TipoArticulo = TipoArticulo.MATERIA_PRIMA,
+    val proveedorId: String? = null,
+    val ubicacionId: String? = null,
     val errores: List<ErrorCampo> = emptyList(),
     val guardando: Boolean = false,
 )
@@ -168,24 +178,59 @@ data class ImportacionDialogo(
     val resumen: ResumenImportacion? = null,
     val fallo: String? = null,
 ) {
-    /** Los géneros que se darían de alta, si el fichero es válido. */
-    val nuevos: List<GeneroFichero> get() = (vistaPrevia as? ResultadoVistaPrevia.Lista)?.vista?.nuevos.orEmpty()
+    private val vista: VistaPreviaGeneros? get() = (vistaPrevia as? ResultadoVistaPrevia.Lista)?.vista
 
-    /** Hay géneros nuevos, no ha fallado nada y aún no se han importado. */
-    val sePuedeImportar: Boolean get() = nuevos.isNotEmpty() && resumen == null && fallo == null && !importando
+    /** Los géneros que se darían de alta, si el fichero es válido. */
+    val nuevos: List<GeneroFichero> get() = vista?.nuevos.orEmpty()
+
+    /** Las entradas del fichero que reclasificarían un producto de la tablet. */
+    val aReclasificar: List<GeneroFichero> get() = vista?.aReclasificar?.mapNotNull { it.fichero }.orEmpty()
+
+    /**
+     * Hay algo que dar de alta o reclasificar, no ha fallado nada, aún no se ha importado y el fichero no nombra
+     * familias ni ubicaciones que no existan: con alguna desconocida no se importa nada.
+     */
+    val sePuedeImportar: Boolean
+        get() = (nuevos.isNotEmpty() || aReclasificar.isNotEmpty()) && vista?.hayDesconocidas != true &&
+            resumen == null && fallo == null && !importando
 }
 
 /** Lo que enseña Gestión › Stock: la lista (con su ficha y diálogos) o una de las pantallas que salen de ella. */
 enum class SubpantallaStock { LISTA, RECUENTO, RECUENTOS, MERMAS }
 
-/** Nombre, coste y mínimo: la unidad no se cambia. */
+/** Nombre, coste, mínimo y clasificación (con la de ahora de partida): la unidad no se cambia. */
 data class CambiarStockDialogo(
     val nombre: String,
     val coste: String,
     val minimo: String,
+    val familiaId: String? = null,
+    val tipo: TipoArticulo = TipoArticulo.MATERIA_PRIMA,
+    val proveedorId: String? = null,
+    val ubicacionId: String? = null,
     val errores: List<ErrorCampo> = emptyList(),
     val guardando: Boolean = false,
 )
+
+/** Dar de alta o cambiar el nombre de un maestro: [id] es null en uno nuevo. [error] es lo que dijo el caso de uso. */
+data class EdicionMaestro(
+    val id: String?,
+    val texto: String,
+    val error: String? = null,
+    val guardando: Boolean = false,
+)
+
+/**
+ * La lista de familias, proveedores o ubicaciones. [edicion] es el diálogo del nombre, encima de la lista; [error] es
+ * lo que rechazó una baja, una recuperación o un cambio de orden (la lista sigue abierta).
+ */
+data class MaestrosDialogo(
+    val tipo: TipoMaestroStock,
+    val edicion: EdicionMaestro? = null,
+    val error: String? = null,
+)
+
+/** El chip «Sin familia» del filtro: no es el id de ninguna familia. */
+internal const val SIN_FAMILIA_ID = "sin-familia"
 
 data class VistaStock(
     /** Todos: los activos por nombre y, al final, los de baja. */
@@ -209,16 +254,53 @@ data class VistaStock(
     val subpantalla: SubpantallaStock = SubpantallaStock.LISTA,
     /** «Importar géneros»: la vista previa del fichero y, tras importar, el resumen. */
     val importacion: ImportacionDialogo? = null,
+    /** Todos los maestros, también los de baja y por su orden. */
+    val familias: List<MaestroStock> = emptyList(),
+    val proveedores: List<MaestroStock> = emptyList(),
+    val ubicaciones: List<MaestroStock> = emptyList(),
+    /** El chip marcado: null = «Todas», [SIN_FAMILIA_ID] o el id de una familia. */
+    val familiaFiltro: String? = null,
+    /** La lista de familias, proveedores o ubicaciones, si está abierta. */
+    val maestros: MaestrosDialogo? = null,
 ) {
+    /** Los de ese tipo, por su orden. */
+    fun listaDe(tipo: TipoMaestroStock): List<MaestroStock> = when (tipo) {
+        TipoMaestroStock.FAMILIA -> familias
+        TipoMaestroStock.PROVEEDOR -> proveedores
+        TipoMaestroStock.UBICACION -> ubicaciones
+    }
+
+    private fun sinFamilia(familiaId: String?) = familiaId == null || familias.none { it.id == familiaId }
+
+    /** Los productos que se enseñarían sin el buscador ni el chip: sin los de baja si se ocultan. */
+    private val sinOcultos: List<FilaStock> get() = if (ocultarBaja) productos.filter { it.producto.activo } else productos
+
+    /** Las familias que tienen algún producto de los que se enseñan y la marcada: son los chips del filtro. */
+    val familiasConProductos: List<MaestroStock>
+        get() = familias.filter { f -> f.id == familiaFiltro || sinOcultos.any { it.producto.familiaId == f.id } }
+
+    /** Hay productos sin familia (o con una que no se conoce) de los que se enseñan, o está marcado: sale «Sin familia». */
+    val haySinFamilia: Boolean
+        get() = familiaFiltro == SIN_FAMILIA_ID || sinOcultos.any { sinFamilia(it.producto.familiaId) }
+
     /** Hay un diálogo de guardar abierto (alta, entrada, corrección, merma o cambiar datos). */
     val hayDialogo: Boolean get() = alta != null || entrada != null || correccion != null || merma != null || cambiar != null
 
-    /** Los que se enseñan: los que casan con el buscador y, si se ocultan, sin los de baja. */
+    /** Los que se enseñan: los que casan con el buscador y el chip de la familia y, si se ocultan, sin los de baja. */
     val visibles: List<FilaStock>
-        get() {
-            val buscado = sinTildes(busqueda.trim())
-            return productos.filter { (!ocultarBaja || it.producto.activo) && sinTildes(it.producto.nombre).contains(buscado) }
+        get() = productos.filter {
+            (!ocultarBaja || it.producto.activo) && coincideConTexto(it.producto.nombre, busqueda) && enElFiltro(it.producto.familiaId)
         }
+
+    private fun enElFiltro(familiaId: String?) = when (familiaFiltro) {
+        null -> true
+        SIN_FAMILIA_ID -> sinFamilia(familiaId)
+        else -> familiaId == familiaFiltro
+    }
+
+    /** [visibles] por familia, con su cabecera. */
+    val grupos: List<Pair<String, List<FilaStock>>>
+        get() = agruparPorFamilia(visibles, { it.producto.familiaId }, familias)
 
     /** La suma del valor de los activos, con el buscador o sin él. */
     val valorAlmacen: Cents
@@ -228,7 +310,7 @@ data class VistaStock(
 private val ESPANOL: Locale = Locale.forLanguageTag("es-ES")
 
 /** En minúsculas y sin tildes ni diéresis, para buscar. */
-private fun sinTildes(texto: String): String =
+internal fun sinTildes(texto: String): String =
     Normalizer.normalize(texto, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase(ESPANOL)
 
 /** Por nombre, sin distinguir mayúsculas ni tildes; los de baja al final. */
@@ -257,6 +339,10 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     private var carga: Job? = null
     private var cargaFicha: Job? = null
     private var cargaImportacion: Job? = null
+    private var cargaMaestros: Job? = null
+
+    /** La acción de la lista de maestros que está en marcha: mientras dure, otro toque no hace nada. */
+    private var accionMaestroEnCurso: Job? = null
 
     /** Al abrir la pestaña: empieza a mirar los productos. */
     fun abrir() {
@@ -264,6 +350,15 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         carga = lanzar {
             casos.consultarStock.observar().collect { lista ->
                 _estado.update { it.copy(productos = ordenados(lista.map(::fila))) }
+            }
+        }
+        cargaMaestros = lanzar {
+            combine(
+                casos.maestrosStock.observar(TipoMaestroStock.FAMILIA),
+                casos.maestrosStock.observar(TipoMaestroStock.PROVEEDOR),
+                casos.maestrosStock.observar(TipoMaestroStock.UBICACION),
+            ) { familias, proveedores, ubicaciones -> Triple(familias, proveedores, ubicaciones) }.collect { (f, p, u) ->
+                _estado.update { it.copy(familias = f, proveedores = p, ubicaciones = u) }
             }
         }
     }
@@ -276,12 +371,16 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         cargaFicha = null
         cargaImportacion?.cancel()
         cargaImportacion = null
+        cargaMaestros?.cancel()
+        cargaMaestros = null
+        accionMaestroEnCurso?.cancel()
+        accionMaestroEnCurso = null
         idFicha = null
         movimientosFicha = emptyList()
         _estado.update {
             it.copy(
                 ficha = null, alta = null, entrada = null, correccion = null, merma = null, cambiar = null, confirmarBaja = false,
-                errorFicha = null, subpantalla = SubpantallaStock.LISTA, importacion = null,
+                errorFicha = null, subpantalla = SubpantallaStock.LISTA, importacion = null, maestros = null,
             )
         }
     }
@@ -304,6 +403,9 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     fun buscar(texto: String) = _estado.update { it.copy(busqueda = texto) }
 
     fun cambiarOcultarBaja(ocultar: Boolean) = _estado.update { it.copy(ocultarBaja = ocultar) }
+
+    /** Un chip del filtro: una familia, [SIN_FAMILIA_ID] o null para «Todas». */
+    fun filtrarFamilia(id: String?) = _estado.update { it.copy(familiaFiltro = id) }
 
     /**
      * Guarda con el diálogo marcado como ocupado: [marcar] lo pone `guardando` (o devuelve false si no hay diálogo o
@@ -384,7 +486,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             marcar = { marcarAlta() },
             error = { e -> _estado.update { it.copy(alta = it.alta?.copy(errores = e, guardando = false)) } },
         ) {
-            casos.altaProductoStock(d.nombre, d.unidad, coste!!, inicial!!, minimo)
+            casos.altaProductoStock(d.nombre, d.unidad, coste!!, inicial!!, minimo, d.familiaId, d.tipo, d.proveedorId, d.ubicacionId)
             avisar("Producto dado de alta")
             cerrarAlta()
         }
@@ -413,18 +515,25 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     }
 
     /**
-     * «Importar»: da de alta los nuevos de la vista previa y deja el resumen en el diálogo. Se marca `importando` al
+     * «Importar»: da de alta los nuevos de la vista previa, reclasifica los que lo piden y deja el resumen en el diálogo. Se marca `importando` al
      * primer toque, así que dos toques importan una sola vez. La lista se refresca sola con las altas.
      */
     fun confirmarImportacion() {
         var nuevos: List<GeneroFichero> = emptyList()
+        var aReclasificar: List<GeneroFichero> = emptyList()
+        var marcado = false
         _estado.update { v ->
             val d = v.importacion
-            if (d == null || !d.sePuedeImportar) v else v.copy(importacion = d.copy(importando = true)).also { nuevos = d.nuevos }
+            if (d == null || !d.sePuedeImportar) v
+            else v.copy(importacion = d.copy(importando = true)).also {
+                nuevos = d.nuevos
+                aReclasificar = d.aReclasificar
+                marcado = true
+            }
         }
-        if (nuevos.isEmpty()) return
+        if (!marcado) return
         lanzarEnImportacion(MENSAJE_FALLO_INESPERADO) {
-            val resumen = casos.importarGeneros(nuevos)
+            val resumen = casos.importarGeneros(nuevos, aReclasificar)
             _estado.update { v -> v.copy(importacion = v.importacion?.copy(importando = false, resumen = resumen)) }
         }
     }
@@ -746,7 +855,10 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         val p = activa() ?: return
         _estado.update {
             it.copy(
-                cambiar = CambiarStockDialogo(p.nombre, textoEuros(p.coste), p.minimo?.let { m -> textoEditable(m, p.unidad) }.orEmpty()),
+                cambiar = CambiarStockDialogo(
+                    p.nombre, textoEuros(p.coste), p.minimo?.let { m -> textoEditable(m, p.unidad) }.orEmpty(),
+                    p.familiaId, p.tipo, p.proveedorId, p.ubicacionId,
+                ),
                 errorFicha = null,
             )
         }
@@ -776,7 +888,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             marcar = { marcarCambiar() },
             error = { e -> _estado.update { it.copy(cambiar = it.cambiar?.copy(errores = e, guardando = false)) } },
         ) {
-            casos.cambiarProductoStock(p.id, d.nombre, coste!!, minimo)
+            casos.cambiarProductoStock(p.id, d.nombre, coste!!, minimo, d.familiaId, d.tipo, d.proveedorId, d.ubicacionId)
             avisar("Datos guardados")
             cerrarCambiar()
         }
@@ -790,4 +902,91 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         }
         return marcado
     }
+
+    // --- Familias, proveedores y ubicaciones ---
+
+    /** «Familias», «Proveedores» o «Ubicaciones»: abre la lista del tipo. */
+    fun verMaestros(tipo: TipoMaestroStock) = _estado.update { it.copy(maestros = MaestrosDialogo(tipo)) }
+
+    fun cerrarMaestros() = _estado.update { it.copy(maestros = null) }
+
+    /** «+ Nueva …»: el diálogo del nombre, vacío. */
+    fun nuevoMaestro() = editarMaestro(null)
+
+    /** «Cambiar nombre»: el diálogo del nombre, con el de ahora. */
+    fun renombrarMaestro(id: String) = editarMaestro(id)
+
+    private fun editarMaestro(id: String?) = _estado.update { v ->
+        val d = v.maestros ?: return@update v
+        val texto = id?.let { i -> v.listaDe(d.tipo).firstOrNull { it.id == i }?.nombre }.orEmpty()
+        v.copy(maestros = d.copy(edicion = EdicionMaestro(id, texto), error = null))
+    }
+
+    fun cambiarNombreMaestro(texto: String) = _estado.update { v ->
+        val d = v.maestros ?: return@update v
+        val e = d.edicion ?: return@update v
+        if (e.guardando) v else v.copy(maestros = d.copy(edicion = e.copy(texto = texto, error = null)))
+    }
+
+    fun cancelarEdicionMaestro() = _estado.update { v -> v.copy(maestros = v.maestros?.copy(edicion = null)) }
+
+    /** «Guardar» del nombre: alta o cambio de nombre. Lo que rechaza el caso de uso se dice dentro del diálogo del nombre. */
+    fun guardarMaestro() {
+        var tipo: TipoMaestroStock? = null
+        var edicion: EdicionMaestro? = null
+        _estado.update { v ->
+            val d = v.maestros
+            val e = d?.edicion
+            if (d == null || e == null || e.guardando) v
+            else v.copy(maestros = d.copy(edicion = e.copy(guardando = true))).also { tipo = d.tipo; edicion = e }
+        }
+        val t = tipo ?: return
+        val e = edicion ?: return
+        lanzar {
+            try {
+                if (e.id == null) casos.altaMaestroStock(t, e.texto) else casos.renombrarMaestroStock(t, e.id, e.texto)
+                _estado.update { v -> v.copy(maestros = v.maestros?.copy(edicion = null)) }
+            } catch (x: ErrorCuenta) {
+                val texto = (x as? ErrorCuenta.DatosNoValidos)?.errores?.firstOrNull()?.texto ?: x.message ?: MENSAJE_FALLO_INESPERADO
+                fallarEdicionMaestro(texto)
+            } catch (x: CancellationException) {
+                throw x
+            } catch (x: Exception) {
+                Log.e("StockViewModel", "Fallo inesperado al guardar un maestro", x)
+                fallarEdicionMaestro(MENSAJE_FALLO_INESPERADO)
+            }
+        }
+    }
+
+    private fun fallarEdicionMaestro(texto: String) = _estado.update { v ->
+        v.copy(maestros = v.maestros?.let { d -> d.copy(edicion = d.edicion?.copy(error = texto, guardando = false)) })
+    }
+
+    fun bajaMaestro(id: String) = accionMaestro { tipo -> casos.bajaMaestroStock(tipo, id) }
+
+    fun recuperarMaestro(id: String) = accionMaestro { tipo -> casos.recuperarMaestroStock(tipo, id) }
+
+    /** «↑» y «↓»: un puesto en la lista del tipo. */
+    fun moverMaestro(id: String, subir: Boolean) = accionMaestro { tipo -> casos.ordenarMaestroStock(tipo, id, subir) }
+
+    /** Una acción de la lista, de una en una (otro toque mientras corre se ignora; se libera al terminar, fallar, cancelarse o cerrar la pestaña); lo que rechaza (por ejemplo, una baja de un maestro en uso) se dice dentro de la lista. */
+    private fun accionMaestro(bloque: suspend (TipoMaestroStock) -> Unit) {
+        if (accionMaestroEnCurso?.isActive == true) return
+        val tipo = _estado.value.maestros?.tipo ?: return
+        _estado.update { v -> v.copy(maestros = v.maestros?.copy(error = null)) }
+        accionMaestroEnCurso = lanzar {
+            try {
+                bloque(tipo)
+            } catch (x: ErrorCuenta) {
+                fallarListaMaestros(x.message ?: MENSAJE_FALLO_INESPERADO)
+            } catch (x: CancellationException) {
+                throw x
+            } catch (x: Exception) {
+                Log.e("StockViewModel", "Fallo inesperado en la lista de maestros", x)
+                fallarListaMaestros(MENSAJE_FALLO_INESPERADO)
+            }
+        }
+    }
+
+    private fun fallarListaMaestros(texto: String) = _estado.update { v -> v.copy(maestros = v.maestros?.copy(error = texto)) }
 }

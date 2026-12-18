@@ -10,6 +10,7 @@ import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
@@ -26,6 +27,11 @@ private fun StockProductEntity.aDominio() = ProductoStock(
     minimo = minMilli?.let(::Milesimas),
     activo = isActive,
     creadoTs = createdTs,
+    familiaId = familyId,
+    // Un nombre desconocido se lee como materia prima.
+    tipo = TipoArticulo.entries.firstOrNull { it.name == kind } ?: TipoArticulo.MATERIA_PRIMA,
+    proveedorId = supplierId,
+    ubicacionId = locationId,
 )
 
 private fun ProductoStock.aEntidad() = StockProductEntity(
@@ -36,6 +42,10 @@ private fun ProductoStock.aEntidad() = StockProductEntity(
     minMilli = minimo?.value,
     isActive = activo,
     createdTs = creadoTs,
+    familyId = familiaId,
+    kind = tipo.name,
+    supplierId = proveedorId,
+    locationId = ubicacionId,
 )
 
 private fun StockMovementEntity.aDominio() = MovimientoStock(
@@ -88,7 +98,9 @@ class RoomStockRepository @Inject constructor(db: PosDatabase) : StockRepository
     override suspend fun insertar(p: ProductoStock) = productos.insertProduct(p.aEntidad())
 
     override suspend fun actualizar(p: ProductoStock) =
-        productos.updateProduct(p.id, p.nombre, p.coste.value, p.minimo?.value, p.activo)
+        productos.updateProduct(
+            p.id, p.nombre, p.coste.value, p.minimo?.value, p.activo, p.familiaId, p.tipo.name, p.proveedorId, p.ubicacionId,
+        )
 
     override suspend fun producto(id: String): ProductoStock? = productos.product(id)?.aDominio()
 

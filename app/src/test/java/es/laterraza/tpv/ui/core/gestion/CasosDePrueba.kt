@@ -46,7 +46,13 @@ import es.laterraza.tpv.application.gestion.OrdenarZona
 import es.laterraza.tpv.application.gestion.RecuperarMesa
 import es.laterraza.tpv.application.gestion.RecuperarZona
 import es.laterraza.tpv.application.inventario.AbrirRecuento
+import es.laterraza.tpv.application.inventario.AltaMaestroStock
+import es.laterraza.tpv.application.inventario.MaestrosStockRepository
 import es.laterraza.tpv.application.inventario.AltaProductoStock
+import es.laterraza.tpv.application.inventario.BajaMaestroStock
+import es.laterraza.tpv.application.inventario.OrdenarMaestroStock
+import es.laterraza.tpv.application.inventario.RecuperarMaestroStock
+import es.laterraza.tpv.application.inventario.RenombrarMaestroStock
 import es.laterraza.tpv.application.inventario.AnotarRecuento
 import es.laterraza.tpv.application.inventario.ConfirmarRecuento
 import es.laterraza.tpv.application.inventario.ConsultarRecuentos
@@ -87,6 +93,7 @@ fun casosGestion(
     consultarTramos: ConsultarTramos = e.consultarTramos,
     stock: StockRepository = e.stock,
     escandallos: EscandallosRepository = e.escandallos,
+    maestros: MaestrosStockRepository = e.maestrosStock,
     fuenteGeneros: FuenteGeneros = FuenteGenerosDePrueba(),
 ) = CasosGestion(
     almacen = almacen,
@@ -162,8 +169,14 @@ fun casosGestion(
     reimprimirJustificante = e.reimprimirJustificante,
     cuentasCliente = e.clientes,
     stock = stock,
-    altaProductoStock = AltaProductoStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
-    cambiarProductoStock = CambiarProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
+    maestrosStock = maestros,
+    altaMaestroStock = AltaMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
+    renombrarMaestroStock = RenombrarMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
+    bajaMaestroStock = BajaMaestroStock(e.tx, maestros, stock, e.sesion, e.auditoria, e.reloj, e.ids),
+    recuperarMaestroStock = RecuperarMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
+    ordenarMaestroStock = OrdenarMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
+    altaProductoStock = AltaProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    cambiarProductoStock = CambiarProductoStock(e.tx, stock, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
     bajaProductoStock = BajaProductoStock(e.tx, stock, escandallos, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     recuperarProductoStock = RecuperarProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
     entradaDeMercancia = EntradaDeMercancia(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
@@ -179,8 +192,12 @@ fun casosGestion(
     confirmarRecuento = ConfirmarRecuento(e.tx, e.recuentos, stock, e.cuentas, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarRecuentos = ConsultarRecuentos(e.recuentos, e.sesion),
     informeDeMermas = InformeDeMermas(stock, e.catalogo, e.sesion),
-    previsualizarGeneros = PrevisualizarGeneros(fuenteGeneros, stock, e.sesion, LectorGeneros(::leerFicheroGeneros)),
-    importarGeneros = ImportarGeneros(AltaProductoStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids), e.sesion),
+    previsualizarGeneros = PrevisualizarGeneros(fuenteGeneros, stock, e.maestrosStock, e.sesion, LectorGeneros(::leerFicheroGeneros)),
+    importarGeneros = ImportarGeneros(
+        AltaProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+        CambiarProductoStock(e.tx, stock, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
+        stock, e.maestrosStock, e.sesion,
+    ),
     consultarCadenaFiscal = ConsultarCadenaFiscal(e.cadenaFiscal, e.sesion),
     comprobarCadenaFiscal = ComprobarCadenaFiscal(e.tx, e.cadenaFiscal, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarCopias = e.consultarCopias,

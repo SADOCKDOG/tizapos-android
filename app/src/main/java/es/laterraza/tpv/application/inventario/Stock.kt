@@ -19,6 +19,8 @@ import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.erroresProducto
@@ -130,6 +132,36 @@ private fun erroresDeDatos(
     }
 }
 
+private const val MENSAJE_ELIGE_FAMILIA = "Elige la familia"
+
+/** Los nombres de los maestros de un [tipo] por id, también los de baja, para el Registro. */
+private suspend fun MaestrosStockRepository.nombres(tipo: TipoMaestroStock): Map<String, String> =
+    todos(tipo).associate { it.id to it.nombre }
+
+/**
+ * Los errores de la clasificación en los campos `familia`, `proveedor` y `ubicacion`. Uno que ya tenía el producto
+ * ([actual]) se acepta aunque esté de baja; uno nuevo debe existir y estar activo. La familia es obligatoria salvo
+ * que [exigirFamilia] sea falso (importación sin familias); ya puesta, no se quita.
+ */
+private suspend fun erroresDeClasificacion(
+    maestros: MaestrosStockRepository,
+    familiaId: String?,
+    proveedorId: String?,
+    ubicacionId: String?,
+    actual: ProductoStock?,
+    exigirFamilia: Boolean,
+): List<ErrorCampo> = buildList {
+    suspend fun comprobar(tipo: TipoMaestroStock, campo: String, id: String?, yaTenia: String?, mensaje: String) {
+        if (id == null || id == yaTenia) return
+        val m = maestros.maestro(tipo, id)
+        if (m == null || !m.activo) add(ErrorCampo(campo, mensaje))
+    }
+    if (familiaId == null && (exigirFamilia || actual?.familiaId != null)) add(ErrorCampo("familia", MENSAJE_ELIGE_FAMILIA))
+    comprobar(TipoMaestroStock.FAMILIA, "familia", familiaId, actual?.familiaId, "Esa familia no existe o está de baja")
+    comprobar(TipoMaestroStock.PROVEEDOR, "proveedor", proveedorId, actual?.proveedorId, "Ese proveedor no existe o está de baja")
+    comprobar(TipoMaestroStock.UBICACION, "ubicacion", ubicacionId, actual?.ubicacionId, "Esa ubicación no existe o está de baja")
+}
+
 private fun notaLimpia(nota: String?): String? = nota?.trim()?.takeIf { it.isNotEmpty() }
 
 /** Con el encargado en Gestión, el producto; si no existe, [ErrorCuenta.NoEncontrado]. */
@@ -164,53 +196,98 @@ private fun textoMinimo(minimo: Milesimas?, unidad: UnidadStock) =
 
 /**
  * Alta de un producto de stock con su existencia inicial, que queda como primer movimiento (`INICIAL`, también
- * con 0) al coste del alta. Devuelve el id del producto.
+ * con 0) al coste del alta, y con su clasificación: la familia es obligatoria ([exigirFamilia] solo es falso en la
+ * importación de géneros sin familia), el tipo de artículo, el proveedor y la ubicación. Devuelve el id del producto.
  */
 class AltaProductoStock @Inject constructor(
     private val tx: Transaccion,
     private val stock: StockRepository,
+    private val maestros: MaestrosStockRepository,
     private val jornada: JornadaDeNegocio,
     private val sesion: SesionEncargado,
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(nombre: String, unidad: UnidadStock, coste: Cents, inicial: Milesimas, minimo: Milesimas?): String =
+    suspend operator fun invoke(
+        nombre: String,
+        unidad: UnidadStock,
+        coste: Cents,
+        inicial: Milesimas,
+        minimo: Milesimas?,
+        familiaId: String?,
+        tipo: TipoArticulo = TipoArticulo.MATERIA_PRIMA,
+        proveedorId: String? = null,
+        ubicacionId: String? = null,
+        exigirFamilia: Boolean = true,
+    ): String =
         tx.ejecutar {
             exigirEncargado(sesion, QUE_STOCK)
-            lanzarSiHay(erroresDeDatos(nombre, unidad, coste, inicial, minimo, stock.todos()))
+            lanzarSiHay(
+                erroresDeDatos(nombre, unidad, coste, inicial, minimo, stock.todos()) +
+                    erroresDeClasificacion(maestros, familiaId, proveedorId, ubicacionId, actual = null, exigirFamilia = exigirFamilia),
+            )
             val actor = sesion.actor()
             val ts = reloj.ahora()
-            val producto = ProductoStock(ids.nuevo(), nombre.trim(), unidad, coste, minimo, activo = true, creadoTs = ts)
+            val producto = ProductoStock(
+                ids.nuevo(), nombre.trim(), unidad, coste, minimo, activo = true, creadoTs = ts,
+                familiaId = familiaId, tipo = tipo, proveedorId = proveedorId, ubicacionId = ubicacionId,
+            )
             stock.insertar(producto)
             val movimiento = MovimientoStock(
                 ids.nuevo(), producto.id, ts, jornada.de(ts), TipoMovimientoStock.INICIAL, inicial, coste,
                 motivo = null, nota = null, porId = actor.empleadoId,
             )
             stock.insertarMovimiento(movimiento)
-            val datos = datosDe(movimiento, unidad) + listOfNotNull(minimo?.let { "minimo" to it.value.toString() })
+            // Los nombres de ahora de la clasificación; el tipo, el nombre del enumerado.
+            val datos = datosDe(movimiento, unidad) + listOfNotNull(
+                minimo?.let { "minimo" to it.value.toString() },
+                familiaId?.let { "familia" to (maestros.nombres(TipoMaestroStock.FAMILIA)[it] ?: it) },
+                "tipo" to tipo.name,
+                proveedorId?.let { "proveedor" to (maestros.nombres(TipoMaestroStock.PROVEEDOR)[it] ?: it) },
+                ubicacionId?.let { "ubicacion" to (maestros.nombres(TipoMaestroStock.UBICACION)[it] ?: it) },
+            )
             auditoria.registrar(nuevoEvento(ids, ts, actor, TipoEvento.STOCK_ALTA, TipoEntidad.PRODUCTO_STOCK, producto.id, datos))
             producto.id
         }
 }
 
 /**
- * Cambia el nombre, el coste o el mínimo (la unidad no se cambia), con el antes y el después en el Registro:
- * solo lo que cambia. Sin cambios no escribe nada. Un producto de baja no se cambia: primero se recupera.
+ * Cambia el nombre, el coste, el mínimo o la clasificación (la unidad no se cambia), con el antes y el después en
+ * el Registro: solo lo que cambia. Sin cambios no escribe nada. Un producto de baja no se cambia: primero se
+ * recupera. Los cuatro datos de la clasificación se pasan siempre (un null no dice «sin cambios»): el proveedor y la
+ * ubicación se quitan con null; la familia, una vez puesta, no se quita. Una familia, proveedor o ubicación que el
+ * producto ya tiene se acepta aunque esté de baja; solo la que se elige de nuevo debe existir y estar activa.
  */
 class CambiarProductoStock @Inject constructor(
     private val tx: Transaccion,
     private val stock: StockRepository,
+    private val maestros: MaestrosStockRepository,
     private val sesion: SesionEncargado,
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(id: String, nombre: String, coste: Cents, minimo: Milesimas?): Unit = tx.ejecutar {
+    suspend operator fun invoke(
+        id: String,
+        nombre: String,
+        coste: Cents,
+        minimo: Milesimas?,
+        familiaId: String?,
+        tipo: TipoArticulo,
+        proveedorId: String?,
+        ubicacionId: String?,
+    ): Unit = tx.ejecutar {
         val p = stock.paraGestion(sesion, id)
         p.exigirActivo(que = "cambios")
-        lanzarSiHay(erroresDeDatos(nombre, p.unidad, coste, Milesimas(0), minimo, stock.todos(), ignorarId = id))
-        val nuevo = p.copy(nombre = nombre.trim(), coste = coste, minimo = minimo)
+        lanzarSiHay(
+            erroresDeDatos(nombre, p.unidad, coste, Milesimas(0), minimo, stock.todos(), ignorarId = id) +
+                erroresDeClasificacion(maestros, familiaId, proveedorId, ubicacionId, actual = p, exigirFamilia = false),
+        )
+        val nuevo = p.copy(
+            nombre = nombre.trim(), coste = coste, minimo = minimo,
+            familiaId = familiaId, tipo = tipo, proveedorId = proveedorId, ubicacionId = ubicacionId,
+        )
         if (nuevo == p) return@ejecutar
         val antes = mutableListOf<String>()
         val despues = mutableListOf<String>()
@@ -225,6 +302,25 @@ class CambiarProductoStock @Inject constructor(
         if (nuevo.minimo != p.minimo) {
             antes += textoMinimo(p.minimo, p.unidad)
             despues += textoMinimo(nuevo.minimo, p.unidad)
+        }
+        if (nuevo.familiaId != p.familiaId) {
+            val nombres = maestros.nombres(TipoMaestroStock.FAMILIA)
+            antes += "Familia: ${p.familiaId?.let { nombres[it] ?: it } ?: "sin familia"}"
+            despues += "Familia: ${nuevo.familiaId?.let { nombres[it] ?: it } ?: "sin familia"}"
+        }
+        if (nuevo.tipo != p.tipo) {
+            antes += "Tipo: ${p.tipo.texto}"
+            despues += "Tipo: ${nuevo.tipo.texto}"
+        }
+        if (nuevo.proveedorId != p.proveedorId) {
+            val nombres = maestros.nombres(TipoMaestroStock.PROVEEDOR)
+            antes += "Proveedor: ${p.proveedorId?.let { nombres[it] ?: it } ?: "sin proveedor"}"
+            despues += "Proveedor: ${nuevo.proveedorId?.let { nombres[it] ?: it } ?: "sin proveedor"}"
+        }
+        if (nuevo.ubicacionId != p.ubicacionId) {
+            val nombres = maestros.nombres(TipoMaestroStock.UBICACION)
+            antes += "Ubicación: ${p.ubicacionId?.let { nombres[it] ?: it } ?: "sin ubicación"}"
+            despues += "Ubicación: ${nuevo.ubicacionId?.let { nombres[it] ?: it } ?: "sin ubicación"}"
         }
         stock.actualizar(nuevo)
         auditoria.registrar(

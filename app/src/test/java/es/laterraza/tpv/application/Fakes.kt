@@ -82,6 +82,7 @@ import es.laterraza.tpv.application.cuenta.NumerosOperacionRepository
 import es.laterraza.tpv.application.inventario.CatalogoConCostes
 import es.laterraza.tpv.application.inventario.DescontarVenta
 import es.laterraza.tpv.application.inventario.EscandallosRepository
+import es.laterraza.tpv.application.inventario.MaestrosStockRepository
 import es.laterraza.tpv.application.inventario.MermaDeAnulacion
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.RecuentosRepository
@@ -89,10 +90,12 @@ import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.inventario.EstadoRecuento
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.LineaRecuento
+import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.Recuento
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.RecuperarCliente
@@ -197,6 +200,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 // Fakes en memoria. Los que participan en el fiado, el cobro y el inventario (ventas,
 // cuentas, libro de clientes, trabajos de impresión, stock y escandallos) se deshacen como en Room
@@ -649,10 +653,13 @@ class FakeStock : StockRepository, Deshacible {
         productos.value = productos.value + p
     }
 
-    /** Como Room: nombre, coste, mínimo y activo; la unidad y el alta se quedan. */
+    /** Como Room: nombre, coste, mínimo, activo y clasificación; la unidad y el alta se quedan. */
     override suspend fun actualizar(p: ProductoStock) {
         productos.value = productos.value.map {
-            if (it.id == p.id) it.copy(nombre = p.nombre, coste = p.coste, minimo = p.minimo, activo = p.activo) else it
+            if (it.id == p.id) it.copy(
+                nombre = p.nombre, coste = p.coste, minimo = p.minimo, activo = p.activo,
+                familiaId = p.familiaId, tipo = p.tipo, proveedorId = p.proveedorId, ubicacionId = p.ubicacionId,
+            ) else it
         }
     }
 
@@ -693,6 +700,54 @@ class FakeStock : StockRepository, Deshacible {
 
     private fun sumaDe(ms: List<MovimientoStock>, productoId: String) =
         Milesimas(ms.filter { it.productoId == productoId }.sumOf { it.cantidad.value })
+}
+
+/**
+ * Familias, proveedores y ubicaciones del stock en memoria, sembrados como la migración 17 → 18 (15 familias y
+ * 4 ubicaciones, sin proveedores); el mismo contrato que Room (ver `RoomMaestrosStockTest`).
+ */
+class FakeMaestrosStock : MaestrosStockRepository, Deshacible {
+    private val filas = MutableStateFlow(
+        FAMILIAS_SEMBRADAS.mapIndexed { i, n -> MaestroStock("fam-stock-%02d".format(Locale.ROOT, i + 1), TipoMaestroStock.FAMILIA, n, i + 1, true) } +
+            UBICACIONES_SEMBRADAS.mapIndexed { i, (id, n) -> MaestroStock(id, TipoMaestroStock.UBICACION, n, i + 1, true) },
+    )
+
+    override fun instantanea(): () -> Unit {
+        val f = filas.value
+        return { filas.value = f }
+    }
+
+    private fun delTipo(ms: List<MaestroStock>, tipo: TipoMaestroStock) =
+        ms.filter { it.tipo == tipo }.sortedWith(compareBy<MaestroStock> { it.orden }.thenBy { it.nombre }.thenBy { it.id })
+
+    override suspend fun todos(tipo: TipoMaestroStock) = delTipo(filas.value, tipo)
+
+    override fun observar(tipo: TipoMaestroStock) = filas.map { delTipo(it, tipo) }
+
+    override suspend fun insertar(m: MaestroStock) {
+        check(filas.value.none { it.tipo == m.tipo && it.id == m.id }) { "Maestro repetido: ${m.id}" }
+        filas.value = filas.value + m
+    }
+
+    /** Como Room: nombre, orden y activo; el id y el tipo se quedan. */
+    override suspend fun actualizar(m: MaestroStock) {
+        filas.value = filas.value.map {
+            if (it.tipo == m.tipo && it.id == m.id) it.copy(nombre = m.nombre, orden = m.orden, activo = m.activo) else it
+        }
+    }
+
+    override suspend fun maestro(tipo: TipoMaestroStock, id: String) = filas.value.firstOrNull { it.tipo == tipo && it.id == id }
+
+    private companion object {
+        val FAMILIAS_SEMBRADAS = listOf(
+            "Cervezas", "Bebidas sin alcohol", "Vinos", "Licores y destilados", "Cafetería", "Aperitivos y snacks",
+            "Carnicería y casquería", "Charcutería", "Pescadería y marisco", "Huerta", "Huevos y lácteos", "Panadería",
+            "Despensa y salsas", "Congelados y elaborados", "Consumibles y limpieza",
+        )
+        val UBICACIONES_SEMBRADAS = listOf(
+            "loc-almacen" to "Almacén", "loc-camara" to "Cámara", "loc-congelador" to "Congelador", "loc-barra" to "Barra",
+        )
+    }
 }
 
 /** Recuentos y sus líneas en memoria, el mismo contrato que Room (ver `RoomRecuentosTest`). */
@@ -1350,6 +1405,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val jornada = JornadaDeNegocio(ajustes, reloj, zona)
     val trabajos = FakeTrabajos()
     val stock = FakeStock()
+    val maestrosStock = FakeMaestrosStock()
     val escandallos = FakeEscandallos()
     val recuentos = FakeRecuentos()
     val cadenaFiscal = FakeCadenaFiscal()
@@ -1370,7 +1426,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     init {
         // Como en Room: si falla la transacción, ventas, cuentas, libro de clientes, trabajos, stock, escandallos,
         // recuentos, números de operación e intentos de cobro con tarjeta vuelven atrás.
-        tx.participan(ventas, cuentas, clientes, trabajos, stock, escandallos, recuentos, numerosOperacion, intentos)
+        tx.participan(ventas, cuentas, clientes, trabajos, stock, maestrosStock, escandallos, recuentos, numerosOperacion, intentos)
     }
 
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"), sinCobroTarjeta)

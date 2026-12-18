@@ -245,9 +245,18 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.3.3 | 6 | `1dc0505` | Tickets de hoy en el móvil, solo para consultar |
 | 0.3.4 | 7 | `d51250c` | «Producto» en la carta y «Referencia a inventario» en lugar de escandallo |
 | 0.3.5 | 8 | `7c92fba` | Importar copia: se piden los últimos números emitidos, no los impresos |
-| 0.3.6 | 9 | el de esta versión | El botón «Actualizar» de los tickets del móvil se ve |
+| 0.3.6 | 9 | `8d2301e` | El botón «Actualizar» de los tickets del móvil se ve |
+| 0.4.0 | 10 | el de esta versión | Inventario clasificado (fase 1a): familias, tipo, proveedor y ubicación; importación v2; selector con buscador. La base pasa al esquema 18 |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
+
+> **La 0.4.0 cambia la base al esquema 18 y no tiene vuelta atrás.** Android no deja instalar una versión con
+> `versionCode` menor encima, y una 0.3.x no sabe abrir una base del esquema 18. Para volver a la 0.3.x hay que
+> desinstalar, instalar la 0.3.x e [importar una copia](#restaurar-una-copia-en-una-tablet-nueva) hecha **antes** de
+> actualizar: una copia hecha con la 0.4.0 tampoco la abre («La copia es de una versión más nueva de la app»).
+> Al importar esa copia se pierde todo lo hecho después de ella.
+> **Haz una copia de seguridad antes de instalar la 0.4.0.** Ver
+> [Al instalar encima: esquema 17 → 18](#al-instalar-encima-esquema-17--18).
 
 > **Antes de subir `PROTOCOLO_LAN` por primera vez** (hoy vale 1) hay que resolver dos cosas:
 >
@@ -1174,8 +1183,46 @@ La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 1. **Gestión › Stock › Añadir producto.** Escribe el **nombre** (no se puede repetir entre los
    productos activos, sin distinguir mayúsculas), elige la **unidad**, el **coste por unidad (€)**,
    la **existencia inicial** y, si quieres, el **mínimo**.
-2. El alta deja el primer apunte del libro, «Existencia inicial», aunque sea 0. El alta queda en
-   el Registro («Producto de stock dado de alta»).
+2. Clasifícalo (ver [Familias, tipo, proveedor y ubicación](#familias-tipo-proveedor-y-ubicación)): la
+   **familia** es obligatoria («Elige la familia» si falta); el **tipo** viene como «Materia prima»; el
+   **proveedor** y la **ubicación** son opcionales.
+3. El alta deja el primer apunte del libro, «Existencia inicial», aunque sea 0. El alta queda en
+   el Registro («Producto de stock dado de alta») con su familia, tipo, proveedor y ubicación.
+
+### Familias, tipo, proveedor y ubicación
+
+Desde la versión 0.4.0 (fase 1a de la revisión de carta e inventario; especificación:
+[clasificación del stock](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md))
+cada producto de stock lleva cuatro datos de clasificación, que son **solo del encargado** y quedan en el Registro:
+
+- **Familia** (Cervezas, Vinos, Huerta…). Son 15 de serie, en este orden: Cervezas, Bebidas sin alcohol, Vinos,
+  Licores y destilados, Cafetería, Aperitivos y snacks, Carnicería y casquería, Charcutería, Pescadería y marisco,
+  Huerta, Huevos y lácteos, Panadería, Despensa y salsas, Congelados y elaborados, Consumibles y limpieza. No son
+  las familias de la carta. Un producto antiguo puede seguir sin familia; se ve en el grupo **«Sin familia»**.
+- **Tipo**: «Materia prima» (el que viene), «Elaboración propia» o «Mercancía» (se compra y se vende tal cual).
+- **Proveedor**: opcional. No viene ninguno de serie: se dan de alta en **Proveedores**.
+- **Ubicación**: opcional. Vienen Almacén, Cámara, Congelador y Barra.
+
+**La lista de Gestión › Stock.** Sale **agrupada por familia**, en el orden de las familias, con **«Sin familia»**
+al final. Encima: el buscador «Buscar por nombre» (sin distinguir mayúsculas ni tildes), «Ocultar los de baja» y una
+fila de chips: **«Todas»**, una por cada familia que tiene algún producto a la vista (con «Ocultar los de baja» marcado, no sale la familia cuyos productos están todos de baja) y **«Sin familia»** si los hay. El buscador, el chip y
+«Ocultar los de baja» se combinan. La ficha enseña «Familia: … · Tipo: …» y «Proveedor: … · Ubicación: …».
+
+**Los botones «Familias», «Proveedores» y «Ubicaciones»** abren la lista de cada uno, con **«+ Nueva familia»**
+(«+ Nuevo proveedor», «+ Nueva ubicación») y, en cada fila, **↑ ↓** (cambiar el orden), **Cambiar nombre** y
+**Dar de baja** (o **Recuperar**). El nombre no se puede repetir en su lista (ni de baja, sin distinguir mayúsculas
+ni tildes). **No se da de baja** una familia, un proveedor o una ubicación que usa algún producto de stock activo: la
+tablet dice cuál («La usa 1 producto de inventario activo: …», «La usan 2 productos de inventario activos: …», o «Lo usa» / «Lo usan» si es un proveedor); cámbialos de familia antes. Nada se borra.
+
+**Cambiar datos** de un producto (en su ficha) también cambia la clasificación. La familia no se puede quitar si ya
+la tenía; el proveedor y la ubicación sí. Un producto antiguo sin familia se puede seguir editando (por ejemplo, solo
+el coste) sin elegirla. Si lo que tiene un producto está de baja se conserva y sale «(de baja)», pero no se ofrece
+a otros.
+
+> **Todavía no está hecho** (llega en fases posteriores de la revisión): exigir una referencia a inventario al
+> crear un producto de la carta, «Nuevo producto» sigue como antes, el coste medio ponderado, las elaboraciones
+> propias con su preparación y el cuadre entre ventas y existencias. El tipo, el proveedor y la ubicación se
+> guardan y se ven, pero **de momento no cambian nada más** (ni el cálculo del coste ni los avisos).
 
 ### Las unidades
 
@@ -1237,8 +1284,8 @@ Si el producto tiene **mínimo** y las existencias están por debajo del mínimo
 
 ### Cambiar datos, dar de baja y recuperar
 
-- **Cambiar datos** (en la ficha): nombre, coste y mínimo. La unidad se enseña pero no se cambia.
-  Queda en el Registro con lo de antes y lo de después.
+- **Cambiar datos** (en la ficha): nombre, coste, mínimo y la clasificación (familia, tipo, proveedor y
+  ubicación). La unidad se enseña pero no se cambia. Queda en el Registro con lo de antes y lo de después.
 - **Dar de baja** pregunta antes («¿Dar de baja “X”?»; Cancelar lo deja como estaba). No borra nada: el producto pasa al final de la lista con la marca «De baja»
   (se pueden ocultar con **Ocultar los de baja**) y su libro se conserva. **Un producto que está
   en algún escandallo no se da de baja**: ver [más abajo](#no-se-puede-dar-de-baja-un-producto-en-uso).
@@ -1268,8 +1315,10 @@ se dice escandallo, que es lo mismo.
 1. **Gestión › Carta**, abre la ficha del producto y, debajo de un **formato ya guardado**, toca
    **Referencia a inventario**. El botón solo sale en los formatos **activos de un producto activo** y que ya
    existen: en un producto o un formato nuevos, **guarda primero la ficha** y vuelve a abrirla.
-2. En la ventana «Referencia a inventario · Producto · Formato», toca **Añadir producto de inventario** y elige uno de
-   stock **activo** (solo ofrece los que aún no están en este escandallo).
+2. En la ventana «Referencia a inventario · Producto · Formato», toca **Añadir producto de inventario**. Se abre
+   **«Elegir producto de inventario»**: una lista de productos de stock **activos** (solo los que aún no están en
+   este escandallo), **agrupada por familia** (los que no tienen, en «Sin familia») y con un campo **«Buscar»** (sin
+   distinguir mayúsculas ni tildes). Toca el producto y se añade; **Cancelar** cierra sin añadir.
 3. Escribe la **cantidad por unidad vendida, en la unidad del producto de stock**: 0,2 L, 0,15 kg, 1 ud.
    Las mismas reglas que en Stock: hasta **tres decimales**, **mayor que 0** y, en **ud**, sin decimales.
    Una cantidad mal escrita da «Cantidad no válida» en su fila.
@@ -1478,13 +1527,25 @@ de pruebas.
 escandallos no se importan: se apuntan a mano, plato a plato, en Gestión › Carta. Cada alta deja lo mismo que
 una hecha a mano: «Producto de stock dado de alta» en el Registro y el apunte «Existencia inicial» en el libro.
 
+**Desde la 0.4.0 el fichero es de la versión 2** (la 1 se sigue leyendo): cada género lleva **familia**, **tipo** y,
+si se quiere, **ubicación**. Con ella la importación **clasifica los géneros nuevos** y **reclasifica los que ya
+están** en la tablet (ver [Reclasificar los que ya existen](#reclasificar-los-que-ya-existen)). Un fichero de la
+versión 1 da de alta los nuevos **sin familia** y no reclasifica nada.
+
 ### Procedimiento
 
 1. **En el PC**, generar el fichero desde la base preparada y la revisión del titular (ambas fuera de git):
-   `python -I tools/inventario/generar_generos.py <base> <revision.json> <salida.json>`. La revisión puede
-   llevar `excluir` (géneros que no se cargan), `unir` (varios géneros que pasan a ser uno) y `unidad`
-   (cambio de unidad). El script dice cuántos géneros salen, cuántos se excluyen y cuántos se unen, y falla
-   con un mensaje claro si la revisión nombra un género que no existe o si queda un nombre repetido.
+   `python -I tools/inventario/generar_generos.py <base> <revision.json> <salida.json>`. **Hay que volver a
+   generarlo con el script de la 0.4.0**: el de antes escribe la versión 1, sin familia ni tipo. La revisión puede
+   llevar `excluir` (géneros que no se cargan), `unir` (varios géneros que pasan a ser uno), `unidad`
+   (cambio de unidad) y, nuevas, **`familias`** (fuerza la familia de un género: `{"id": "Vinos"}`) y **`tipos`**
+   (fuerza su tipo: `MATERIA_PRIMA`, `ELABORACION_PROPIA` o `MERCANCIA`). El script traduce la categoría de la base a
+   una de las 15 familias de la tablet (por ejemplo, «Aperitivos» pasa a «Aperitivos y snacks» y «Barra» a «Consumibles y
+   limpieza»; «Postres» se reparte por el nombre del género), pone el tipo (**«Mercancía»** si el género, con los que
+   se le unen, se gasta solo como «Una unidad por venta»; si no, «Materia prima») y la ubicación por defecto de su
+   familia. Si una categoría no tiene traducción o un postre no se puede repartir, falla con un mensaje que lo
+   nombra: se arregla con `familias` en la revisión. Dice cuántos géneros salen, cuántos se excluyen y cuántos se
+   unen, y falla con un mensaje claro si la revisión nombra un género que no existe o si queda un nombre repetido.
 2. **Copiar el fichero** a la tablet por USB, con el nombre **`generos.json`**, a la carpeta de la app:
    `/sdcard/Android/data/es.laterraza.tpv/files/` en la tablet real y
    `/sdcard/Android/data/es.laterraza.tpv.debug/files/` en la de pruebas. Es la misma carpeta que usa
@@ -1492,25 +1553,51 @@ una hecha a mano: «Producto de stock dado de alta» en el Registro y el apunte 
 3. En la tablet: **Gestión › Stock › Importar géneros**. Si no hay fichero, dice «No hay fichero de géneros en
    la tablet». Si el fichero está vacío (`"generos": []`), sale como error, bajo «El fichero tiene errores;
    arréglalo y vuelve a importar:», con «No hay géneros que importar». Si todos los géneros del fichero ya
-   existen, «No hay géneros que importar» sale sin errores y **Importar** queda desactivado.
+   existen y ninguno cambiaría de familia, tipo o ubicación, «No hay géneros que importar» sale sin errores y
+   **Importar** queda desactivado. Si alguno sí cambiaría, sale «Se reclasificarán N géneros» y **Importar** está activo.
 4. **Revisar la vista previa**, que no escribe nada:
    - **«Se darán de alta N géneros»** (con 1, «Se dará de alta 1 género»).
-   - **«M ya existen y se saltan»** (con 1, «1 ya existe y se salta»), con su lista. Cuentan los géneros
+   - **«Se reclasificarán N géneros»** (con 1, «Se reclasificará 1 género»), si el fichero es de la versión 2 y
+     hay géneros que ya existen y cambiarían de familia, tipo o ubicación. Cada uno sale con lo que cambia, por
+     ejemplo «Harina · Familia: Cervezas → Despensa y salsas · Tipo: Materia prima → Mercancía · Ubicación: sin
+     ubicación → Almacén». Un género nuevo sale con su clasificación: «Cerveza · ud · Cervezas · Mercancía · Barra».
+   - **«M ya existen y se saltan»** (con 1, «1 ya existe y se salta»), con su lista, con el nombre que ya tiene en la tablet: los que ya existen y **no**
+     cambiarían. Cuentan los géneros
      **activos y los de baja**, con la regla del alta (sin distinguir mayúsculas ni espacios de los
-     extremos). Uno de baja sale marcado **«de baja»** y no se vuelve a crear: si lo quieres, recupéralo a
+     extremos). Uno de baja sale marcado **«de baja»** y no se vuelve a crear ni se reclasifica: si lo quieres, recupéralo a
      mano en Gestión › Stock.
    - Si uno que ya existe tiene **otra unidad** que la del fichero, sale marcado, por ejemplo «en la tablet
      kg, en el fichero L». Es un aviso: no bloquea y el género se salta igual. Como la unidad no se cambia,
      si quieres la del fichero hay que darlo de baja y crearlo de nuevo a mano.
-   - **Errores**, si los hay, con su lista (nombre vacío o de más de 60 caracteres, unidad desconocida,
-     nombre repetido dentro del fichero, versión desconocida). **Con errores no se puede importar**: se
-     arregla el fichero, se vuelve a copiar y se abre de nuevo.
+   - **Errores**, si los hay, con su lista (nombre vacío o de más de 60 caracteres, unidad desconocida, tipo
+     desconocido, nombre repetido dentro del fichero, versión desconocida: la app lee la 1 y la 2). **Con errores
+     no se puede importar**: se arregla el fichero, se vuelve a copiar y se abre de nuevo.
+   - **Familias o ubicaciones desconocidas**: si el fichero nombra una familia o una ubicación que no existe en la
+     tablet o está de baja, sale «No se importará nada hasta corregir el fichero o crear o recuperar en Gestión lo que falta:»
+     con «Familia que no existe o está de baja: Barra» (o «Ubicación…») y **Importar queda desactivado**: no
+     entra ni un género. Se corrige el fichero, o se crea o se recupera lo que falta en Gestión › Stock
+     (**Familias** o **Ubicaciones**), y se abre de nuevo.
 5. **Importar** (o **Cancelar**, que no hace nada). Al terminar sale **«Importados N géneros»** (con 1,
-   «Importado 1 género»). Si una alta falla en ese momento, por ejemplo porque alguien creó un género con ese
-   nombre entre la vista previa y la confirmación, las demás siguen y sale **«Importados N géneros; no se
-   pudieron dar de alta K»**, con su lista y el motivo.
-6. **Repetir la importación no duplica nada**: los que ya están salen como «ya existen» y no se da de alta
-   ninguno. Si se corta a mitad, volver a importar termina el trabajo.
+   «Importado 1 género»), y si se reclasificaron, **«Importados N géneros; reclasificados M»** o, si no entró ninguno,
+   **«Reclasificados M géneros»**. Si una alta o una reclasificación falla en ese momento, por ejemplo porque alguien
+   creó un género con ese nombre entre la vista previa y la confirmación, las demás siguen y sale **«…; no se pudieron
+   importar K»**, con su lista y el motivo. Si entre la vista previa y la confirmación alguien dio de baja una
+   familia o una ubicación del fichero, no se escribe nada: sale «No se ha importado nada. Familia que no existe o
+   está de baja: …».
+6. **Repetir la importación no duplica nada**: los que ya están, y ya con esa clasificación, salen como «ya
+   existen» y no se da de alta ni se cambia ninguno. Si se corta a mitad, volver a importar termina el trabajo.
+
+### Reclasificar los que ya existen
+
+Con un fichero de la versión 2, la importación también corrige la clasificación de lo que ya está cargado (por
+ejemplo, los géneros importados con la versión 1, que están en «Sin familia»):
+
+- **Qué cambia**: la **familia** y el **tipo** de cada género activo y de la misma unidad pasan a ser los del
+  fichero. La **ubicación** del fichero solo se pone si el género **no tiene ninguna**: la que ya tiene no se toca.
+- **Qué no toca nunca**: nombre, unidad, coste, existencias, mínimo y proveedor, ni el libro de movimientos. Tampoco
+  los géneros **de baja** ni los que tienen **otra unidad** en la tablet (se saltan como «ya existen»).
+- Cada reclasificación queda en el Registro («Producto de stock cambiado») con lo de antes y lo de después, igual
+  que un «Cambiar datos» a mano, y es **solo del encargado**.
 
 Nota: si la app de pruebas está en la misma tablet que la real, ciérrala antes de abrir la real: tiene
 ocupado el puerto de las comanderas.
@@ -1533,10 +1620,32 @@ recuento, cada género a 0 que algún plato gaste avisaría.
 
 - **Los datos del bar no van a git.** El fichero `generos.json` y la revisión se guardan fuera del
   repositorio; en git solo están el script y sus pruebas, con datos inventados.
-- **Formato del fichero** (versión 1), por si hay que escribirlo a mano:
-  `{ "version": 1, "generos": [ { "nombre": "Aceite de ejemplo", "unidad": "L" } ] }`. La unidad es `UD`, `KG`
-  o `L`. No lleva coste, mínimo ni existencias.
-- **Sin cambios de esquema:** la base sigue en la versión 17; instalar encima no cambia nada de lo anterior.
+- **Formato del fichero** (versión 2), por si hay que escribirlo a mano:
+  `{ "version": 2, "generos": [ { "nombre": "Aceite de ejemplo", "unidad": "L", "familia": "Despensa y salsas", "tipo": "MATERIA_PRIMA", "ubicacion": "Almacén" } ] }`.
+  La unidad es `UD`, `KG` o `L`; la familia y la ubicación son el **nombre** de una existente en la tablet; el tipo,
+  `MATERIA_PRIMA`, `ELABORACION_PROPIA` o `MERCANCIA`. `familia` y `tipo` son obligatorios en la versión 2;
+  `ubicacion` es opcional (en blanco, sin ubicación). La versión 1 (`{ "version": 1, "generos": [ { "nombre": "…", "unidad": "L" } ] }`)
+  se sigue leyendo y no lleva clasificación. Ninguna versión lleva coste, mínimo ni existencias.
+- **La importación no cambia el esquema:** la base está en la versión 18 desde la 0.4.0 (ver
+  [Al instalar encima: esquema 17 → 18](#al-instalar-encima-esquema-17--18)).
+
+### Al instalar encima: esquema 17 → 18
+
+La versión 0.4.0 pasa la base del esquema 17 al 18. **Antes de instalar, haz una copia de seguridad** (ver
+[Copias de seguridad](#copias-de-seguridad)) y guárdala: **no hay vuelta atrás** a la 0.3.x con los mismos datos,
+salvo desinstalar, instalar la 0.3.x e importar esa copia; al importarla se pierde todo lo hecho después de ella.
+
+- **Solo se añade, no se borra ni se recrea nada:** las tablas `stock_families` (15 familias de serie), `suppliers`
+  (vacía), `locations` (Almacén, Cámara, Congelador y Barra) y `stock_movement_details`; cuatro columnas en los
+  productos de stock (familia, tipo con «Materia prima» por defecto, proveedor y ubicación); y una columna
+  `rendimiento_milli` en las líneas de escandallo (por defecto 1000). Ventas, cobros, caja, carta, existencias y
+  Registro siguen igual. **Los productos ya cargados quedan «Sin familia»** hasta que se clasifiquen.
+- **`stock_movement_details` y `rendimiento_milli` existen pero todavía no se usan**: son para fases posteriores
+  (trazabilidad del consumo y rendimiento). Nada los lee ni los escribe hoy.
+- **Una protección nueva** (el disparador `tr_stock_movements_venta_unica`) impide descontar dos veces el stock de la
+  misma venta y el mismo producto. Si la base **ya tuviera** dos movimientos «Venta» iguales, se conservan tal cual: la
+  protección solo actúa sobre los nuevos.
+- Una copia hecha con la versión 17 se importa en la 0.4.0 sin problema y conserva libro, ventas y escandallos.
 
 ## Avisos de stock
 

@@ -263,6 +263,18 @@ el 2026-11-25, después de las entregas 1 y 2 de la fase 6 (esquemas 16 y 17; ve
 con el almacén vacío antes: están a 0 de existencias y de coste. Quedan el recuento y los escandallos, que
 apunta el titular plato a plato.
 
+**Revisión de carta e inventario, fase 1a: clasificación del stock (versión 0.4.0, base `version = 18`).**
+Programada y **pendiente de instalar**: está en la rama `inventario-1a`, aún sin instalar ni validar en la tablet
+real. Plan: [2026-12-18-inventario-1a-clasificacion](superpowers/plans/2026-12-18-inventario-1a-clasificacion.md).
+Especificación: [2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
+Trae la migración 17 → 18 (familias, proveedores, ubicaciones, clasificación de los productos de stock, el
+detalle de consumo y el rendimiento, estos dos últimos sin uso todavía, y la protección contra descontar dos veces una venta), Gestión ›
+Stock por familias con buscador, los maestros editables, la importación de géneros de la versión 2 (clasifica y
+reclasifica) y «Elegir producto de inventario» con buscador. **Siguen pendientes**: la referencia a inventario
+obligatoria al crear un producto de la carta y «Nuevo producto» (fase 1b), el coste medio ponderado, las
+elaboraciones propias y el cuadre entre ventas y existencias. Tras instalarla, los 98 géneros ya cargados salen
+«Sin familia» hasta importar el fichero nuevo.
+
 **Base de inventario preparada aparte (2026-11-25).** El titular dejó en `C:\BARLATERRAZA`, fuera del
 repositorio, una base SQLite independiente (`inventario-la-terraza.sqlite`) hecha a partir de la carta actual,
 con el TPV solo como referencia: 111 referencias de género, 54 platos de la carta con 88 formatos y 421

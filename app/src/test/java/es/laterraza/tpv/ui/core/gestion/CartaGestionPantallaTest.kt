@@ -1,7 +1,10 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -135,6 +138,105 @@ class CartaGestionPantallaTest {
         compose.onAllNodesWithText("Guardar").onLast().performClick()
         compose.waitForIdle()
         assertEquals(listOf(LineaEscandallo(BARRIL, Milesimas(200))), runBlocking { e.escandallos.escandallo(ENSALADA) })
+    }
+
+    /** Un producto de stock activo con su familia, para el selector de referencia. */
+    private fun conFamilia(id: String, nombre: String, familiaId: String?) = runBlocking {
+        e.stock.insertar(ProductoStock(id, nombre, UnidadStock.L, Cents(100), null, activo = true, creadoTs = Ejemplos.T0, familiaId = familiaId))
+    }
+
+    private fun abrirSelector() {
+        compose.onNodeWithText("Referencia a inventario").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Añadir producto de inventario").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `el selector agrupa por familia con Sin familia al final y solo ofrece activos`() {
+        conFamilia("stk-rioja", "Rioja", "fam-stock-03")
+        conFamilia("stk-lager", "Lager", "fam-stock-01")
+        fichaDeLaEnsalada()
+        abrirSelector()
+        compose.onNodeWithText("Elegir producto de inventario").assertExists()
+        compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA).assertCountEquals(3)
+        compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA)[0].assertTextEquals("Cervezas")
+        compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA)[1].assertTextEquals("Vinos")
+        compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA)[2].assertTextEquals("Sin familia")
+        compose.onNodeWithText("Lager").assertExists()
+        compose.onNodeWithText("Barril viejo").assertDoesNotExist()
+    }
+
+    @Test
+    fun `el buscador deja los que contienen el texto sin mirar tildes y avisa si no hay ninguno`() {
+        conFamilia("stk-rioja", "Rioja", "fam-stock-03")
+        conFamilia("stk-lager", "Cerveza lager", "fam-stock-01")
+        fichaDeLaEnsalada()
+        abrirSelector()
+        compose.onNodeWithText("Buscar").performTextInput("cerveza")
+        compose.waitForIdle()
+        compose.onNodeWithText("Cerveza lager").assertExists()
+        compose.onNodeWithText("Cerveza barril").assertExists()
+        compose.onNodeWithText("Rioja").assertDoesNotExist()
+        compose.onNodeWithText("Limón").assertDoesNotExist()
+        compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA).assertCountEquals(2)
+
+        compose.onNodeWithText("cerveza").performTextReplacement("limon")
+        compose.waitForIdle()
+        compose.onNodeWithText("Limón").assertExists()
+        compose.onNodeWithText("Cerveza lager").assertDoesNotExist()
+
+        compose.onNodeWithText("limon").performTextReplacement("zzz")
+        compose.waitForIdle()
+        compose.onNodeWithText("Ningún producto coincide con la búsqueda").assertExists()
+    }
+
+    @Test
+    fun `elegir uno lo añade a la referencia y cierra el selector, y ya no se ofrece`() {
+        fichaDeLaEnsalada()
+        abrirSelector()
+        compose.onNodeWithText("Limón").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Elegir producto de inventario").assertDoesNotExist()
+        compose.onNodeWithText("Cantidad").assertExists()
+        compose.onNodeWithText("Limón").assertExists()
+
+        compose.onNodeWithText("Añadir producto de inventario").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Limón").assertCountEquals(1)
+        compose.onNodeWithText("Cerveza barril").assertExists()
+    }
+
+    @Test
+    fun `cancelar el selector vuelve a la referencia sin perder lo escrito y se abre con la búsqueda vacía`() {
+        fichaDeLaEnsalada()
+        abrirSelector()
+        compose.onNodeWithText("Cerveza barril").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cantidad").performTextInput("0,7")
+        compose.onNodeWithText("Añadir producto de inventario").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Buscar").performTextInput("lim")
+        compose.onAllNodesWithText("Cancelar").onLast().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Elegir producto de inventario").assertDoesNotExist()
+        compose.onNodeWithText("Referencia a inventario · Ensalada mixta · Unidad").assertExists()
+        compose.onNodeWithText("0,7").assertExists()
+
+        compose.onNodeWithText("Añadir producto de inventario").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Elegir producto de inventario").assertExists()
+        compose.onNodeWithText("lim").assertDoesNotExist()
+    }
+
+    @Test
+    fun `sin nada que añadir el botón sigue desactivado`() {
+        conFamilia("stk-rioja", "Rioja", null)
+        runBlocking { e.stock.todos().forEach { e.stock.actualizar(it.copy(activo = false)) } }
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Referencia a inventario").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Añadir producto de inventario").assertIsNotEnabled()
     }
 
     /** Un puerto que espera al guardar hasta que se abre [puerta]. */

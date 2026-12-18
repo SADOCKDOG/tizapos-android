@@ -280,6 +280,15 @@ object TipoEvento {
     const val STOCK_BAJA = "STOCK_BAJA"
     const val STOCK_RECUPERADO = "STOCK_RECUPERADO"
     const val STOCK_ENTRADA = "STOCK_ENTRADA"
+
+    /**
+     * Familia, proveedor o ubicación del stock: alta, cambio (nombre u orden), baja y recuperación. Llevan el `tipo`
+     * (el nombre de `TipoMaestroStock`), el `nombre` y, al cambiar, el `antes` y el `despues`.
+     */
+    const val MAESTRO_STOCK_ALTA = "MAESTRO_STOCK_ALTA"
+    const val MAESTRO_STOCK_CAMBIADO = "MAESTRO_STOCK_CAMBIADO"
+    const val MAESTRO_STOCK_BAJA = "MAESTRO_STOCK_BAJA"
+    const val MAESTRO_STOCK_RECUPERADO = "MAESTRO_STOCK_RECUPERADO"
     const val STOCK_CORRECCION = "STOCK_CORRECCION"
 
     /**
@@ -338,6 +347,7 @@ object TipoEntidad {
     const val TURNO = "cash_shift"
     const val TRAMO = "work_period"
     const val PRODUCTO_STOCK = "stock_product"
+    const val MAESTRO_STOCK = "stock_master"
     const val RECUENTO = "stock_count"
     const val FORMATO = "product_format"
     const val CADENA_FISCAL = "fiscal_chain"

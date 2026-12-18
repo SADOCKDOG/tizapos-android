@@ -4,6 +4,24 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.4.0 — 18/12/2026
+
+- **El inventario se ordena por familias.** En **Gestión › Stock** los productos salen agrupados por familia
+  (Cervezas, Vinos, Huerta…), con un buscador y una fila de filtros para ver solo una familia. Cada producto lleva
+  también su **tipo** (materia prima, elaboración propia o mercancía), su **proveedor** y su **ubicación** (almacén,
+  cámara, congelador o barra). Se eligen al dar de alta un producto y al cambiar sus datos.
+- Nuevos botones **Familias**, **Proveedores** y **Ubicaciones**, para ver, añadir, cambiar de nombre, ordenar y
+  dar de baja cada lista. No deja dar de baja una que aún usa algún producto activo.
+- **Importar géneros** ahora también clasifica: los géneros nuevos entran ya con su familia, tipo y ubicación, y los
+  que ya estaban se reclasifican sin tocar su coste, sus existencias ni su mínimo. Si el fichero nombra una familia o
+  una ubicación que no existe, no se importa nada.
+- En **Referencia a inventario**, «Añadir producto de inventario» abre una lista con **buscador**, ordenada por familia.
+- **Antes de instalar esta versión, haz una copia de seguridad** (en **Gestión › Copias › Exportar copia**; si no
+  tienes puesta la contraseña de las copias, hay que fijarla antes). La actualización cambia la base de datos y, una
+  vez instalada, no se puede volver a la 0.3.x con los mismos datos.
+- Los productos que ya estaban cargados salen en **«Sin familia»** hasta que se clasifiquen, importando el fichero
+  nuevo o a mano con **Cambiar datos**. Mientras tanto, todo funciona como antes.
+
 ## 0.3.6 — 18/12/2026
 
 - En los tickets del móvil, el botón «Actualizar» se ve (salía azul sobre azul).

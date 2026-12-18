@@ -21,6 +21,7 @@ import es.laterraza.tpv.data.db.MIGRACION_13_14
 import es.laterraza.tpv.data.db.MIGRACION_14_15
 import es.laterraza.tpv.data.db.MIGRACION_15_16
 import es.laterraza.tpv.data.db.MIGRACION_16_17
+import es.laterraza.tpv.data.db.MIGRACION_17_18
 import es.laterraza.tpv.data.db.MIGRACION_8_9
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.migracion9a10
@@ -549,7 +550,7 @@ class MigracionTest {
         // Con la app (que ya va por la 15 y sube con sus migraciones): el libro se lee sin errores y el primer justificante es el 1.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
         val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre)
-            .addMigrations(MIGRACION_12_13, MIGRACION_13_14, MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17).build()
+            .addMigrations(MIGRACION_12_13, MIGRACION_13_14, MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18).build()
         try {
             runBlocking {
                 val repo = RoomCuentasClienteRepository(room)
@@ -611,7 +612,7 @@ class MigracionTest {
 
         // Con la app (que ya va por la 15 y sube con sus migraciones): lo anterior se lee igual y el stock empieza vacío.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_13_14, MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_13_14, MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18).build()
         try {
             runBlocking {
                 val clientes = RoomCuentasClienteRepository(room)
@@ -661,7 +662,7 @@ class MigracionTest {
 
         // Con la app: el libro se lee igual, sin venta, y no hay escandallos.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18).build()
         try {
             runBlocking {
                 val stock = RoomStockRepository(room)
@@ -722,7 +723,7 @@ class MigracionTest {
 
         // Con la app: el libro se lee igual y los recuentos están vacíos.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_15_16, MIGRACION_16_17).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18).build()
         try {
             runBlocking {
                 val stock = RoomStockRepository(room)
@@ -783,7 +784,7 @@ class MigracionTest {
 
         // Con la app: la venta se lee igual y la tabla nueva admite filas.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_16_17).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_16_17, MIGRACION_17_18).build()
         try {
             runBlocking {
                 assertEquals("T-000001", RoomSaleRepository(room).venta("venta")!!.ticket)
@@ -842,7 +843,7 @@ class MigracionTest {
 
         // Con la app: la tabla nueva admite un intento y la venta se lee igual.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_17_18).build()
         try {
             runBlocking {
                 assertEquals("T-000001", RoomSaleRepository(room).venta("venta")!!.ticket)
@@ -858,6 +859,140 @@ class MigracionTest {
             }
         } finally {
             room.close()
+        }
+    }
+
+    private fun inventario17(db: androidx.sqlite.db.SupportSQLiteDatabase, ventasRepetidas: Boolean = false) {
+        db.execSQL("INSERT INTO stock_products (id, name, unit, cost_cents, min_milli, is_active, created_ts) VALUES ('st-cola','Cola','UD',60,NULL,1,1000), ('st-ron','Ron','L',1500,2000,0,1000)")
+        db.execSQL(
+            "INSERT INTO stock_movements (id, product_id, ts, business_date, kind, qty_milli, unit_cost_cents, reason, note, by_id, sale_id, count_id, void_reason_id, order_id) VALUES " +
+                "('m-1','st-cola',1100,'2026-12-01','INICIAL',24000,60,NULL,NULL,'emp-encargado',NULL,NULL,NULL,NULL), " +
+                "('m-2','st-cola',1200,'2026-12-01','VENTA',-1000,NULL,NULL,NULL,'emp-paco','venta-1',NULL,NULL,NULL), " +
+                "('m-3','st-ron',1300,'2026-12-01','INICIAL',5000,1500,NULL,NULL,'emp-encargado',NULL,NULL,NULL,NULL)",
+        )
+        if (ventasRepetidas) {
+            db.execSQL(
+                "INSERT INTO stock_movements (id, product_id, ts, business_date, kind, qty_milli, unit_cost_cents, reason, note, by_id, sale_id, count_id, void_reason_id, order_id) VALUES " +
+                    "('m-2b','st-cola',1250,'2026-12-01','VENTA',-1000,NULL,NULL,NULL,'emp-paco','venta-1',NULL,NULL,NULL)",
+            )
+        }
+        db.execSQL("INSERT INTO recipe_lines (format_id, stock_product_id, qty_milli) VALUES ('fmt-1','st-cola',1000), ('fmt-2','st-ron',50)")
+    }
+
+    private fun androidx.sqlite.db.SupportSQLiteDatabase.texto(sql: String): List<String> =
+        query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
+
+    private val familiasSembradas = listOf(
+        "Cervezas", "Bebidas sin alcohol", "Vinos", "Licores y destilados", "Cafetería", "Aperitivos y snacks",
+        "Carnicería y casquería", "Charcutería", "Pescadería y marisco", "Huerta", "Huevos y lácteos", "Panadería",
+        "Despensa y salsas", "Congelados y elaborados", "Consumibles y limpieza",
+    )
+
+    @Test
+    fun `de la 17 a la 18 crea los maestros sembrados y conserva el libro y las recetas`() {
+        ayudante.createDatabase(nombre, 17).apply { inventario17(this); close() }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 18, true, MIGRACION_17_18)
+
+        assertEquals(
+            familiasSembradas.mapIndexed { i, n -> "fam-stock-%02d:$n:${i + 1}:1".format(i + 1) },
+            db.texto("SELECT id || ':' || name || ':' || sort_order || ':' || is_active FROM stock_families ORDER BY sort_order"),
+        )
+        assertEquals(
+            listOf("loc-almacen:Almacén:1:1", "loc-camara:Cámara:2:1", "loc-congelador:Congelador:3:1", "loc-barra:Barra:4:1"),
+            db.texto("SELECT id || ':' || name || ':' || sort_order || ':' || is_active FROM locations ORDER BY sort_order"),
+        )
+        assertEquals(listOf("0"), db.texto("SELECT COUNT(*) FROM suppliers"))
+        assertEquals(listOf("0"), db.texto("SELECT COUNT(*) FROM stock_movement_details"))
+        assertEquals(
+            listOf("st-cola:MATERIA_PRIMA:NULL:NULL:NULL", "st-ron:MATERIA_PRIMA:NULL:NULL:NULL"),
+            db.texto("SELECT id || ':' || kind || ':' || COALESCE(family_id,'NULL') || ':' || COALESCE(supplier_id,'NULL') || ':' || COALESCE(location_id,'NULL') FROM stock_products ORDER BY id"),
+        )
+        assertEquals(listOf("fmt-1:1000", "fmt-2:1000"), db.texto("SELECT format_id || ':' || rendimiento_milli FROM recipe_lines ORDER BY format_id"))
+        assertEquals(listOf("fmt-1:st-cola:1000", "fmt-2:st-ron:50"), db.texto("SELECT format_id || ':' || stock_product_id || ':' || qty_milli FROM recipe_lines ORDER BY format_id"))
+        assertEquals(listOf("28000"), db.texto("SELECT SUM(qty_milli) FROM stock_movements"))
+        db.close()
+    }
+
+    private fun insertarMovimiento(db: androidx.sqlite.db.SupportSQLiteDatabase, id: String, kind: String, saleId: String?) =
+        db.execSQL(
+            "INSERT INTO stock_movements (id, product_id, ts, business_date, kind, qty_milli, unit_cost_cents, reason, note, by_id, sale_id) " +
+                "VALUES ('$id','st-cola',2000,'2026-12-02','$kind',-1000,NULL,NULL,NULL,'emp-paco',${saleId?.let { "'$it'" } ?: "NULL"})",
+        )
+
+    @Test
+    fun `la 18 rechaza un segundo VENTA de la misma venta y producto`() {
+        ayudante.createDatabase(nombre, 17).apply { inventario17(this); close() }
+        val db = ayudante.runMigrationsAndValidate(nombre, 18, true, MIGRACION_17_18)
+
+        // m-2 ya es la VENTA de 'venta-1' de st-cola: una segunda, con otro id, no cabe.
+        org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+            insertarMovimiento(db, "m-dup", "VENTA", "venta-1")
+        }
+        // Otra venta, otro producto, o una MERMA repetida, sí.
+        insertarMovimiento(db, "m-otra", "VENTA", "venta-2")
+        insertarMovimiento(db, "m-merma-1", "MERMA", "venta-1")
+        insertarMovimiento(db, "m-merma-2", "MERMA", "venta-1")
+        insertarMovimiento(db, "m-sin-venta-1", "VENTA", null)
+        insertarMovimiento(db, "m-sin-venta-2", "VENTA", null)
+        assertEquals(listOf("5"), db.texto("SELECT COUNT(*) FROM stock_movements WHERE id LIKE 'm-%' AND id NOT IN ('m-1','m-2','m-3')"))
+        db.close()
+    }
+
+    @Test
+    fun `con dos VENTA repetidas en la 17, la migración termina, las conserva y protege los apuntes nuevos`() {
+        ayudante.createDatabase(nombre, 17).apply { inventario17(this, ventasRepetidas = true); close() }
+
+        val db = ayudante.runMigrationsAndValidate(nombre, 18, true, MIGRACION_17_18)
+
+        assertEquals(listOf("4"), db.texto("SELECT COUNT(*) FROM stock_movements"))
+        insertarMovimiento(db, "m-otra", "VENTA", "venta-2")
+        org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+            insertarMovimiento(db, "m-dup", "VENTA", "venta-2")
+        }
+        assertEquals(listOf("5"), db.texto("SELECT COUNT(*) FROM stock_movements"))
+        db.close()
+    }
+
+    @Test
+    fun `la base abre y la validación de Room pasa con la protección de la venta`() {
+        ayudante.createDatabase(nombre, 17).apply { inventario17(this); close() }
+        ayudante.runMigrationsAndValidate(nombre, 18, true, MIGRACION_17_18).close()
+
+        val contexto = ApplicationProvider.getApplicationContext<Context>()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_17_18).build()
+        try {
+            val sql = room.openHelper.writableDatabase
+            assertEquals(listOf("1"), sql.texto("SELECT COUNT(*) FROM sqlite_master WHERE name = 'tr_stock_movements_venta_unica'"))
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun `una base nueva trae los maestros sembrados y la protección de la venta como una migrada`() {
+        val contexto = ApplicationProvider.getApplicationContext<Context>()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, "nueva-18").addCallback(PosDatabase.ESTADO_INICIAL).build()
+        try {
+            val sql = room.openHelper.writableDatabase
+            assertEquals(listOf("1"), sql.texto("SELECT COUNT(*) FROM sqlite_master WHERE name = 'tr_stock_movements_venta_unica'"))
+            assertEquals(
+                familiasSembradas.mapIndexed { i, n -> "fam-stock-%02d:$n:${i + 1}:1".format(i + 1) },
+                sql.texto("SELECT id || ':' || name || ':' || sort_order || ':' || is_active FROM stock_families ORDER BY sort_order"),
+            )
+            assertEquals(
+                listOf("loc-almacen:Almacén:1:1", "loc-camara:Cámara:2:1", "loc-congelador:Congelador:3:1", "loc-barra:Barra:4:1"),
+                sql.texto("SELECT id || ':' || name || ':' || sort_order || ':' || is_active FROM locations ORDER BY sort_order"),
+            )
+            assertEquals(listOf("0"), sql.texto("SELECT COUNT(*) FROM suppliers"))
+            sql.execSQL("INSERT INTO stock_products (id, name, unit, cost_cents, min_milli, is_active, created_ts) VALUES ('st-cola','Cola','UD',60,NULL,1,1000)")
+            insertarMovimiento(sql, "m-1", "VENTA", "venta-1")
+            org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+                insertarMovimiento(sql, "m-2", "VENTA", "venta-1")
+            }
+        } finally {
+            room.close()
+            contexto.deleteDatabase("nueva-18")
         }
     }
 
@@ -877,7 +1012,7 @@ class MigracionTest {
             "\"nombres\":{\"emp-encargado\":\"Encargado\",\"emp-paco\":\"Paco\"}}"
 
     @Test
-    fun `de la 9 a la 17 de una vez, como en la tablet real, conserva empleados, ventas, turnos y Z`() {
+    fun `de la 9 a la 18 de una vez, como en la tablet real, conserva empleados, ventas, turnos y Z`() {
         ayudante.createDatabase(nombre, 9).apply {
             execSQL(
                 "INSERT INTO employees (id, name, role, pin_hash, is_active) VALUES " +
@@ -908,9 +1043,9 @@ class MigracionTest {
         }
 
         val db = ayudante.runMigrationsAndValidate(
-            nombre, 17, true,
+            nombre, 18, true,
             migracion9a10(alas(2026, 11, 8, 12, 0), { madrid }), MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14,
-            MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17,
+            MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18,
         )
 
         fun texto(sql: String): List<String> = db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) ?: "NULL") } }
@@ -942,11 +1077,15 @@ class MigracionTest {
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM stock_count_lines"))
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM card_op_refs"))
         assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM card_payment_attempts"))
+        assertEquals(listOf("15"), texto("SELECT COUNT(*) FROM stock_families"))
+        assertEquals(listOf("4"), texto("SELECT COUNT(*) FROM locations"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM suppliers"))
+        assertEquals(listOf("0"), texto("SELECT COUNT(*) FROM stock_movement_details"))
         db.close()
 
         // Con la app, sobre la base migrada.
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_15_16, MIGRACION_16_17).build()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18).build()
         try {
             runBlocking {
                 val hoy = LocalDate.of(2026, 11, 8)

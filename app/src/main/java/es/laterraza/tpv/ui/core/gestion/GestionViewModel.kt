@@ -97,6 +97,8 @@ import es.laterraza.tpv.application.inventario.DiferenciasRecuento
 import es.laterraza.tpv.application.inventario.InformeDeMermas
 import es.laterraza.tpv.application.inventario.MermaDeStock
 import es.laterraza.tpv.application.inventario.BajaProductoStock
+import es.laterraza.tpv.application.inventario.AltaMaestroStock
+import es.laterraza.tpv.application.inventario.BajaMaestroStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
 import es.laterraza.tpv.application.inventario.ConsultarEscandallos
 import es.laterraza.tpv.application.inventario.ConsultarStock
@@ -104,8 +106,12 @@ import es.laterraza.tpv.application.inventario.CorregirStock
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
 import es.laterraza.tpv.application.inventario.GuardarEscandallo
 import es.laterraza.tpv.application.inventario.ImportarGeneros
+import es.laterraza.tpv.application.inventario.MaestrosStockRepository
+import es.laterraza.tpv.application.inventario.OrdenarMaestroStock
 import es.laterraza.tpv.application.inventario.PrevisualizarGeneros
+import es.laterraza.tpv.application.inventario.RecuperarMaestroStock
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
+import es.laterraza.tpv.application.inventario.RenombrarMaestroStock
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -198,6 +204,12 @@ class CasosGestion @Inject constructor(
     val reimprimirJustificante: ReimprimirJustificante,
     val cuentasCliente: CuentasClienteRepository,
     val stock: StockRepository,
+    val maestrosStock: MaestrosStockRepository,
+    val altaMaestroStock: AltaMaestroStock,
+    val renombrarMaestroStock: RenombrarMaestroStock,
+    val bajaMaestroStock: BajaMaestroStock,
+    val recuperarMaestroStock: RecuperarMaestroStock,
+    val ordenarMaestroStock: OrdenarMaestroStock,
     val altaProductoStock: AltaProductoStock,
     val cambiarProductoStock: CambiarProductoStock,
     val bajaProductoStock: BajaProductoStock,

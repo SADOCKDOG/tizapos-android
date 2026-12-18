@@ -38,6 +38,11 @@ data class ProductoStock(
     val minimo: Milesimas?,
     val activo: Boolean,
     val creadoTs: Long,
+    /** Familia de stock, o null en los productos anteriores a la clasificación. */
+    val familiaId: String? = null,
+    val tipo: TipoArticulo = TipoArticulo.MATERIA_PRIMA,
+    val proveedorId: String? = null,
+    val ubicacionId: String? = null,
 )
 
 /**

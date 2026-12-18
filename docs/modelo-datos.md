@@ -203,7 +203,8 @@ stock_counts      Recuentos físicos
   sencillo y tiene otros nombres: ver
   [Inventario: productos de stock](#inventario-productos-de-stock-versión-13-de-la-base),
   [Inventario: escandallos](#inventario-escandallos-versión-14-de-la-base) y
-  [Inventario: mermas y recuentos](#inventario-mermas-y-recuentos-versión-15-de-la-base).
+  [Inventario: mermas y recuentos](#inventario-mermas-y-recuentos-versión-15-de-la-base) y
+  [Inventario: clasificación del stock](#inventario-clasificación-del-stock-versión-18-de-la-base).
 
 ### Cambios en la carta, las ventas y los pagos
 
@@ -838,6 +839,47 @@ card_payment_attempts   Intentos de cobro con tarjeta integrada (sin claves for�
   `COBRO_TARJETA_RESUELTO` («Cobro con tarjeta resuelto a mano», con «Sí se cobró» o «No se cobró»). Al empezar
   un cobro que pidió el PIN del encargado queda además `COBRO_AUTORIZADO`.
 - **Permiso nuevo** `RESOLVER_COBRO_TARJETA`: encargado sí, camarero con el PIN del encargado.
+
+## Inventario: clasificación del stock (versión 18 de la base)
+
+Fase 1a de la revisión de carta e inventario ([especificación](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md),
+[plan](superpowers/plans/2026-12-18-inventario-1a-clasificacion.md)). La base pasa a `version = 18` con
+`MIGRACION_17_18`, que **no borra ni recrea nada**: solo `CREATE TABLE`, `ALTER TABLE ... ADD COLUMN` y
+`CREATE INDEX`, copiados del `createSql` de `app/schemas/.../18.json`. Se prueba en `MigracionTest` (17 → 18 y 9 → 18).
+Una base nueva (no migrada) trae los mismos maestros sembrados.
+
+```
+stock_families    Familias del stock (no son las de la carta). Sembradas: 15, ids fam-stock-01..15
+suppliers         Proveedores (sin sembrar)
+locations         Ubicaciones. Sembradas: loc-almacen, loc-camara, loc-congelador, loc-barra
+  (las tres) id (PK) · name · sort_order · is_active      -- baja lógica, nunca se borran
+
+stock_products    gana: family_id · kind (MATERIA_PRIMA | ELABORACION_PROPIA | MERCANCIA, por nombre,
+                  por defecto MATERIA_PRIMA) · supplier_id · location_id   -- los tres ids, nulos, SIN clave foránea
+                  (índices simples en los tres ids)
+recipe_lines      gana: rendimiento_milli (por defecto 1000 = 100 %)
+stock_movement_details   Desglose de lo que consumió un movimiento (solo inserciones)
+  id (PK) · movement_id (FK) · sale_line_id · order_line_id · format_id
+  stock_product_id (FK) · qty_milli · unit_cost_cents (nulo)
+  Índices: movement_id, sale_line_id, order_line_id, stock_product_id
+```
+
+- **Disparador `tr_stock_movements_venta_unica`** sobre `stock_movements`: rechaza una segunda `VENTA` de la misma
+  venta (`sale_id`) y el mismo producto, así que no se descuenta dos veces. Solo mira los apuntes nuevos: si la base ya
+  tuviera dos iguales, se conservan y la migración termina igual. Lo crean la migración y el `onCreate` de una base nueva.
+  **No puede ser un índice único parcial**: `@Entity` no los admite, Room compara los índices de la tabla con los
+  declarados y la app no abriría tras migrar.
+- **Sin claves foráneas** en las columnas nuevas de `stock_products` (como `sale_id` de los movimientos): la
+  clasificación se guarda por id y el nombre se resuelve en la lectura. Las tablas nuevas sí pueden llevarlas
+  (`stock_movement_details`).
+- **`stock_movement_details` y `recipe_lines.rendimiento_milli` existen pero nada los usa todavía**: son de fases
+  posteriores (trazabilidad del consumo y rendimiento). El consumo sigue siendo `qty_milli` sin dividir.
+- **Nada se borra**: familias, proveedores y ubicaciones solo se dan de baja (`is_active = 0`), y no se puede
+  dar de baja uno que usa un producto de stock activo. `SinBorradosTest` los cubre.
+- **Registro**: eventos `MAESTRO_STOCK_*` (alta, cambiado —nombre u orden—, baja y recuperado) sobre la entidad
+  `stock_master`; el alta y el cambio de un producto de stock llevan la familia, el tipo, el proveedor y la
+  ubicación (la familia, el proveedor y la ubicación, por su nombre).
+- Los productos existentes quedan con `family_id` nulo («Sin familia») y `kind = MATERIA_PRIMA` hasta clasificarlos.
 
 ## Decisiones estructurales
 

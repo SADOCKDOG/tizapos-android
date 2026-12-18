@@ -63,6 +63,18 @@ class SinBorradosTest {
         assertEquals(emptyList<String>(), vetado.findAll(texto).map { it.value }.toList())
     }
 
+    @Test
+    fun `los maestros del stock y el detalle del consumo no tienen ningún borrado ni cambio de filas`() {
+        val texto = File(carpeta, "ClasificacionStockEntities.kt").readText()
+        // Entradas del libro y bajas lógicas con `is_active`: nada de @Delete, @Update, REPLACE ni consultas que escriban.
+        val vetado = Regex("""@Delete\b|@Update\b|OnConflictStrategy\.(REPLACE|IGNORE)|@Query\(\s*"\s*(DELETE|UPDATE|INSERT|REPLACE)\b""", RegexOption.IGNORE_CASE)
+        assertEquals(emptyList<String>(), vetado.findAll(texto).map { it.value }.toList())
+        listOf("stock_families", "suppliers", "locations", "stock_movement_details").forEach {
+            assertTrue("Falta la tabla $it", "tableName = \"$it\"" in texto)
+        }
+        assertTrue("Los maestros se dan de baja con is_active", "is_active" in texto)
+    }
+
     /** Lo vetado que queda en un fichero tras quitar el único `DELETE FROM recipe_lines` permitido. */
     private fun infraccionesEscandallo(texto: String): List<String> {
         val permitido = Regex("""@Query\(\s*"\s*DELETE\s+FROM\s+recipe_lines\s+WHERE\s+format_id\s*=\s*:formatId\s*"\s*\)""", RegexOption.IGNORE_CASE)
