@@ -5,7 +5,7 @@ import es.laterraza.tpv.domain.cuenta.TipoComanda
 import es.laterraza.tpv.domain.sala.Puesto
 
 /** Se guarda por nombre: uno nuevo va siempre al final. */
-enum class TipoTrabajo { COMANDA, ANULACION, PRECUENTA, TICKET, PRUEBA, CAJON, INFORME_X, CIERRE, FICHAJES, JUSTIFICANTE }
+enum class TipoTrabajo { COMANDA, ANULACION, PRECUENTA, TICKET, PRUEBA, CAJON, INFORME_X, CIERRE, FICHAJES, JUSTIFICANTE, DETALLE_FIADO }
 
 enum class EstadoTrabajo { PENDIENTE, IMPRESO, FALLIDO }
 
@@ -34,7 +34,7 @@ data class TrabajoImpresion(
     /**
      * Texto que el papel saca de fuera del origen, fijado al crear el original, para que la copia salga igual
      * aunque después cambien las fichas: el nombre del cliente de un ticket «a cuenta» o los datos de un
-     * justificante de pago ([DatosJustificante.comoTexto]). Null en el resto.
+     * justificante de pago ([DatosJustificante.comoTexto]) o del detalle de una deuda ([DatosDetalleFiado.comoTexto]). Null en el resto.
      */
     val textoExtra: String? = null,
 ) {
@@ -135,7 +135,7 @@ fun ruta(t: TrabajoImpresion, impresoras: List<Impresora>, puestos: Map<String, 
             }
         }
         TipoTrabajo.TICKET, TipoTrabajo.PRECUENTA, TipoTrabajo.CAJON, TipoTrabajo.INFORME_X, TipoTrabajo.CIERRE, TipoTrabajo.FICHAJES,
-        TipoTrabajo.JUSTIFICANTE -> caja?.let { Ruta(it, false) }
+        TipoTrabajo.JUSTIFICANTE, TipoTrabajo.DETALLE_FIADO -> caja?.let { Ruta(it, false) }
         TipoTrabajo.PRUEBA -> activas[t.origenId]?.let { Ruta(it, false) }
     }
 }

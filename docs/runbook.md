@@ -181,12 +181,13 @@ Al pulsar **Actualizar**:
    esta fuente** y volver a la app; sigue sola.
 3. Se descarga (barra de progreso; la pantalla no se apaga). Se comprueba que el archivo es
    el bueno, y si no lo es, se borra y se avisa.
-4. **MIUI muestra un aviso de «Peligro»** con una casilla que hay que marcar y un botón **OK** que
-   se activa tras unos segundos. Marcar y pulsar **OK**. Después sale la confirmación de Android
+4. **MIUI puede pedir una comprobación de seguridad**: un aviso de «Peligro» con una casilla y un botón **OK**
+   que se activa tras unos segundos, o la huella o el PIN del propio móvil. Hacerla. Después sale la confirmación de Android
    («¿Quieres actualizar esta aplicación?») y Google Play Protect, igual que en la primera
    instalación: **Más detalles** y **Instalar sin analizar** (no «Analizar app»).
-5. **Al instalar, la app se cierra** y hay que volver a abrirla: Android no la abre sola. Se abre
-   sin pedir el PIN y lo que no estaba enviado sigue ahí.
+5. **Al instalar, la app se cierra** y hay que volver a abrirla: Android no la abre sola. Sigue
+   emparejada y lo que no estaba enviado sigue ahí, pero **pide otra vez el PIN del camarero**: la sesión no se
+   guarda en el móvil.
 
 Se conservan el emparejamiento, el borrador y la caja guardada.
 
@@ -231,6 +232,18 @@ Quien prepara la release (con el ordenador, no en el bar):
    en la tablet: tras actualizar no se pone en marcha sola.
 4. Los móviles la ven **al reconectar con la caja** (al reiniciarse esta). Cada camarero decide
    cuándo actualizar, salvo que el protocolo haya cambiado.
+5. **Escribir sus notas** en [versiones](versiones.md), para el bar.
+6. **Guardar el instalable validado** en `PRIVATE/versiones/` con su número y commit
+   (`laterraza-<versionName>-<commit>.apk`), fuera de git. Es el que se vuelve a instalar si hace falta.
+
+| Versión | `versionCode` | Commit de `main` | Qué trae |
+|---|---|---|---|
+| 0.2.0 | 2 | hasta `9d86025` | Fases 1 a 7, fase 8 en ensayo, fiado con detalle e impresión y crear cliente al fiar |
+| 0.3.0 | 3 | `edb0c8d` | Lo mismo que 0.2.0 en `9d86025`; primera con número propio |
+| 0.3.1 | 4 | `89e9e7a` | Tiempo abierta en «d» y «h», formato único a la vista, la comandera vuelve a la sala sin preguntar si no queda nada sin enviar |
+| 0.3.2 | 5 | `f5e7742` | La versión se ve en Gestión y en la sala del móvil; notas en [versiones](versiones.md) |
+| 0.3.3 | 6 | `1dc0505` | Tickets de hoy en el móvil, solo para consultar |
+| 0.3.4 | 7 | el de esta versión | «Producto» en la carta y «Referencia a inventario» en lugar de escandallo |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
@@ -955,6 +968,11 @@ Si el Z anterior aún se está imprimiendo, espera a que termine.
   compara con el cierre del terminal de Comercia (ver
   [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)). Si queda algún cobro sin número de
   operación, añade la línea «Sin nº de operación: N».
+- **Fiado pendiente:** el bloque **«Fiado pendiente»** da lo que deben **todos los clientes en ese momento**
+  (**Total pendiente** y **Clientes con deuda**), no solo lo fiado en el turno: las deudas de días anteriores
+  cuentan, y también las de un cliente dado de baja. Un cliente con **«Saldo por revisar»** no suma y se
+  dice aparte. Los Z guardados antes de esta versión no lo llevan. El mismo total sale arriba de
+  **Gestión › Clientes**.
 - **Cobros de fiado:** el bloque **«Cobros de fiado»** da el número y el importe por forma de pago
   de los justificantes del turno. Solo sale si hubo cobros; sin ellos, el papel es el de siempre. Su
   **efectivo suma al esperado** del cajón; la tarjeta manual, no. No suman en «Ventas» ni en el IVA.
@@ -1145,7 +1163,7 @@ compran y se gastan (harina, aceite, cajas de refrescos…) y sus existencias. E
 La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 
 > Las existencias cambian cuando alguien apunta algo aquí, **cuando se cobra una venta de un formato con
-> escandallo** (ver [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)), cuando
+> escandallo** (ver [Escandallos](#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)), cuando
 > se anula algo que se gastó, y cuando se confirma un recuento (ver
 > [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
 
@@ -1175,7 +1193,7 @@ La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
   - **Existencia inicial:** lo que había al dar de alta el producto.
   - **Entrada de mercancía:** suma lo que has recibido.
   - **Corrección:** suma o resta para corregir un error al apuntar.
-  - **Venta:** lo que gastó una venta al cobrarse (ver [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)).
+  - **Venta:** lo que gastó una venta al cobrarse (ver [Escandallos](#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)).
   - **Merma:** lo que se perdió sin venderse (ver [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
   - **Recuento:** el ajuste de un recuento confirmado.
 - **Valor del almacén** (al pie de la lista): existencias × coste de cada producto activo. Las
@@ -1233,32 +1251,33 @@ Al actualizar la app encima de una caja con datos, la base pasa del esquema 12 a
 añaden las dos tablas de stock (productos y libro de movimientos); no cambia nada de lo anterior:
 ventas, cobros, caja, fiado, fichajes y Registro siguen igual.
 
-## Escandallos: qué gasta cada formato y cuándo se descuenta
+## Referencias a inventario (escandallos): qué gasta cada formato y cuándo se descuenta
 
 Desde la fase 5, entrega 2, cada formato de la carta puede decir **qué productos de stock gasta una
 unidad vendida** («una caña gasta 0,2 L de cerveza de barril»). Con eso, las ventas descuentan
 existencias solas al cobrar y el coste de cada formato sale calculado. Especificación:
 [escandallos](superpowers/specs/2026-11-15-fase5-inventario-2-escandallos-design.md). Todo es **solo del
 encargado** (identificado en la tablet o con su PIN): quien no lo es ve el aviso «No tienes permiso para
-cambiar los escandallos».
+cambiar las referencias a inventario». En la pantalla se llama **«Referencia a inventario»**; aquí también
+se dice escandallo, que es lo mismo.
 
-### Hacer un escandallo
+### Hacer una referencia a inventario
 
-1. **Gestión › Carta**, abre la ficha del plato y, en la fila de un **formato ya guardado**, toca
-   **Escandallo**. El botón solo sale en los formatos **activos de un plato activo** y que ya existen:
-   en un plato o un formato nuevos, **guarda primero la ficha** y vuelve a abrirla.
-2. En la ventana «Escandallo · Plato · Formato», toca **Añadir ingrediente** y elige un producto de
+1. **Gestión › Carta**, abre la ficha del producto y, debajo de un **formato ya guardado**, toca
+   **Referencia a inventario**. El botón solo sale en los formatos **activos de un producto activo** y que ya
+   existen: en un producto o un formato nuevos, **guarda primero la ficha** y vuelve a abrirla.
+2. En la ventana «Referencia a inventario · Producto · Formato», toca **Añadir producto de inventario** y elige uno de
    stock **activo** (solo ofrece los que aún no están en este escandallo).
 3. Escribe la **cantidad por unidad vendida, en la unidad del producto de stock**: 0,2 L, 0,15 kg, 1 ud.
    Las mismas reglas que en Stock: hasta **tres decimales**, **mayor que 0** y, en **ud**, sin decimales.
    Una cantidad mal escrita da «Cantidad no válida» en su fila.
 4. Repite con cada ingrediente. **Quitar** saca una fila. Mientras escribes, la ventana enseña el
    **coste calculado** y el **margen** que saldrían, antes de guardar.
-5. **Guardar**. Queda «Escandallo guardado». Guardar sustituye el escandallo entero: si dejas **todas
+5. **Guardar**. Queda «Referencia a inventario guardada». Guardar sustituye el escandallo entero: si dejas **todas
    las filas fuera** y guardas, el formato **deja de tener escandallo** y vuelve a su coste manual.
 
 Un producto no se puede repetir dentro del mismo escandallo, y no se admiten productos de baja. Cada
-cambio queda en el Registro («Escandallo cambiado») con **lo de antes y lo de después**; si guardas sin
+cambio queda en el Registro («Referencia a inventario cambiada») con **lo de antes y lo de después**; si guardas sin
 cambiar nada, no se escribe nada.
 
 ### El coste calculado y el margen
@@ -1499,7 +1518,7 @@ ocupado el puerto de las comanderas.
 1. **Recuento completo** (ver [Hacer un recuento](#hacer-un-recuento)): fija las existencias reales. Antes
    de él, todos los géneros están a 0.
 2. **Escandallos, plato a plato**, a medida que se miden (ver
-   [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)). Desde que un formato tiene
+   [Escandallos](#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)). Desde que un formato tiene
    escandallo, sus ventas descuentan.
 3. Costes y mínimos: el coste llega con las entradas de mercancía o editando el género, y los mínimos se
    ponen a mano.
@@ -1598,15 +1617,23 @@ consumo queda apuntado como deuda y se cobra más tarde. Especificación:
    (identificado en la tablet o con su PIN) y quedan en el Registro («Cliente dado de baja», «Cliente
    recuperado», «Cliente renombrado», «Cliente anonimizado»).
 
+### Abrir una cuenta de barra para un cliente de fiado
+
+En **Barra › Nueva cuenta**, escribe un nombre como siempre o toca un **cliente de fiado** de la lista, que se filtra
+al escribir. La cuenta pone «Cliente de fiado» y, al cobrarla **A cuenta**, ese cliente ya sale elegido: compruébalo y
+confirma, o cámbialo. También lo reconoce si el nombre se escribió a mano igual que en su ficha.
+
 ### Cobrar «a cuenta»
 
 1. En el cobro de la cuenta (mesa o barra), elige **A cuenta** junto a efectivo,
    **Tarjeta (manual)**, y **elige el cliente** de la lista de clientes activos. La lista
    enseña solo el nombre y el apodo: **el camarero no ve ningún saldo**. Un cliente con
    «Saldo por revisar» sale desactivado y no se le puede fiar.
-2. Si no hay ningún cliente dado de alta, la tablet avisa que hay que darlo de
-   alta en **Gestión › Clientes** y no cobra. Un cliente dado de baja tampoco
-   puede recibir cobros «a cuenta» nuevos.
+2. Si el cliente no existe, toca **Crear cliente**: en una cuenta de barra el nombre viene escrito; cámbialo si
+   hace falta y toca **Crear y elegir**. El encargado lo crea sin más; un camarero necesita el **PIN del
+   encargado** (permiso `ALTA_CLIENTE`). Mismas reglas que en Gestión: nombre obligatorio y sin repetir. El apodo
+   se pone después en **Gestión › Clientes**. En el Registro queda «Cliente dado de alta» y quién lo autorizó.
+   Un cliente dado de baja no puede recibir cobros «a cuenta» nuevos.
 3. Al confirmar se cierra la cuenta como al cobrar, sale el ticket con la línea
    **«A cuenta: NOMBRE»**, y **el cajón no se abre**. Necesita
    turno abierto y el permiso **COBRAR** (con el PIN del encargado si el camarero
@@ -1623,11 +1650,16 @@ facturó al fiar) y **no entra en la serie T**. Cada pago lleva un número de ju
 
 - **Desde la Sala:** botón **Cobrar fiado**, para quien pueda cobrar (el camarero con el interruptor
   «Los camareros pueden cobrar» encendido; si está apagado, con el PIN del encargado). La lista
-  enseña solo nombres y apodos; al elegir un cliente se ve **su** saldo y nada más. Salen los clientes
-  activos y los dados de baja que aún deben algo.
+  enseña solo nombres y apodos (el encargado ve además lo que debe cada uno); al elegir un cliente se ve **su**
+  saldo y de qué es. Salen los clientes activos y los dados de baja que aún deben algo.
 - **Desde Gestión › Clientes** (encargado): **Ver ficha** y **Saldar**.
 
-En los dos, el mismo diálogo:
+En los dos, el mismo diálogo. Arriba, **de qué es la deuda**: cada ticket sin pagar con fecha y hora, mesa o barra,
+quién atendió y los productos. Salen hasta tres; el resto y los pagos, en **Ver todo el historial**. Los pagos se
+descuentan de la deuda más antigua a la más reciente.
+
+**Imprimir detalle** saca ese desglose por la impresora de caja, con «NO ES FACTURA», para que el cliente lo revise
+antes de pagar. No cobra ni abre el cajón.
 
 1. Escribe el **importe**, o toca **Todo** para el saldo entero; los parciales dejan el resto pendiente.
    Un importe **mayor que el saldo se rechaza** y la tablet dice cuál es el saldo. Un cliente dado de
@@ -1639,7 +1671,8 @@ En los dos, el mismo diálogo:
 3. Necesita la **caja abierta de hoy**: sin ella, la tablet ofrece abrirla y repite el cobro. Si hay una
    caja sin cerrar de otro día, no se salda hasta cerrarla.
 4. Al confirmar sale el **justificante** en la impresora de caja («Justificante de pago (no es factura)»,
-   con número, fecha, cliente, importe, forma de pago, saldo pendiente y quién cobró) y la tablet avisa
+   con número, fecha, cliente, importe, forma de pago, qué tickets paga y cuánto de cada uno, saldo pendiente y
+   quién cobró) y la tablet avisa
    «Justificante P-000001 enviado a la impresora» (con efectivo, también el cambio: « · cambio 3,00 €»).
    Que lo envíe no quiere decir que haya salido: si la impresora está caída, reimprímelo desde la ficha.
    En el Registro queda «Pago del fiado».

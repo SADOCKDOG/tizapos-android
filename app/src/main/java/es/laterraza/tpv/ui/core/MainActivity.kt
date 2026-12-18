@@ -130,6 +130,7 @@ private class PiezasComandera(
     val canal: CanalEventos,
     val impresoras: ImpresorasRemotas,
     val actualizacion: ActualizacionViewModel,
+    val tickets: es.laterraza.tpv.ui.comandera.TicketsMovilViewModel,
 )
 
 /**
@@ -236,14 +237,15 @@ class MainActivity : ComponentActivity() {
             val cuenta = vistaModelo { CuentaViewModel(puertoCuenta) }
             val impresoras = vistaModelo { ImpresorasRetenidas(ImpresorasRemotas(sesion, canal, comandera.viewModelScope)) }.impresoras
             val actualizacion = vistaModelo { ActualizacionViewModel(servicio, cacheDir, alRevocado = comandera::movilRevocado) }
-            PiezasComandera(comandera, sala, cuenta, canal, impresoras, actualizacion)
+            val tickets = vistaModelo { es.laterraza.tpv.ui.comandera.TicketsMovilViewModel(es.laterraza.tpv.ui.comandera.TicketsRemotos(sesion)) }
+            PiezasComandera(comandera, sala, cuenta, canal, impresoras, actualizacion, tickets)
         }
         // Tras un giro la Activity es otra: se vuelve a asignar; se suelta en onDestroy.
         remember(piezas) {
             actualizacion = piezas.actualizacion
             piezas.actualizacion.instalador = InstaladorAndroid(this)
         }
-        ComanderaRaiz(piezas.vm, piezas.sala, piezas.cuenta, piezas.canal, piezas.impresoras, piezas.actualizacion)
+        ComanderaRaiz(piezas.vm, piezas.sala, piezas.cuenta, piezas.canal, piezas.impresoras, piezas.actualizacion, piezas.tickets)
     }
 
     override fun onDestroy() {
@@ -262,7 +264,7 @@ class MainActivity : ComponentActivity() {
             vistaModelo {
                 SalaViewModel(
                     PuertoSalaLocal(casos.catalogo, casos.cuentas, casos.abrirMesa, casos.abrirBarra),
-                    ExtrasCaja(casos.gestion.consultarEmisor, casos.abrirCajon, casos.trabajos),
+                    ExtrasCaja(casos.gestion.consultarEmisor, casos.abrirCajon, casos.trabajos, casos.consultarClientes),
                 )
             }
         }
@@ -295,7 +297,7 @@ class MainActivity : ComponentActivity() {
         }
         val caja = remember { vistaModelo { CajaViewModel(casos.caja) } }
         val cobro = remember { vistaModelo { CobroViewModel(casos.cuentas, casos.cobrar, casos.cobrarConTarjetaManual, casos.cobrosTarjeta, casos.resolverCobroTarjeta) } }
-        val aCuenta = remember { vistaModelo { CobroACuentaViewModel(casos.consultarClientes, casos.cobrarACuenta) } }
+        val aCuenta = remember { vistaModelo { CobroACuentaViewModel(casos.consultarClientes, casos.cobrarACuenta, casos.altaClienteAlFiar) } }
         val ticket = remember { vistaModelo { TicketViewModel(casos.ventas, casos.emisores, casos.trabajos, casos.reimprimir, casos.numerosOperacion, casos.intentos) } }
         val tickets = remember { vistaModelo { TicketsViewModel(casos.tickets, RelojDelSistema.ZONA_BAR, casos.reimprimir, casos.sinImprimir, casos.reimprimirFallido, casos.turnos, casos.reimprimirCierre) } }
         val impresion = remember {
@@ -327,7 +329,7 @@ class MainActivity : ComponentActivity() {
         val fiscal = remember { vistaModelo { FiscalViewModel(casos.gestion) } }
         val copias = remember { vistaModelo { CopiasViewModel(casos.gestion) } }
         // El diálogo de saldar es el mismo en la Sala («Cobrar fiado») y en Gestión › Clientes.
-        val saldar = remember { vistaModelo { SaldarViewModel(casos.gestion.cuentasCliente, casos.gestion.saldarCliente) } }
+        val saldar = remember { vistaModelo { SaldarViewModel(casos.gestion.cuentasCliente, casos.gestion.saldarCliente, casos.detalleFiado, casos.imprimirDetalleFiado, RelojDelSistema.ZONA_BAR) } }
         val acceso = remember {
             vistaModelo {
                 AccesoViewModel(

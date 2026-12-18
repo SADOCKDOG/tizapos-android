@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cobro
 
+import es.laterraza.tpv.application.cuenta.AltaClienteAlFiar
 import android.app.Application
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -65,8 +66,7 @@ class CobroPantallaTest {
     private val aCuenta by lazy {
         CobroACuentaViewModel(
             ConsultarClientes(fichas),
-            CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, e.auditoria, e.descontarVenta, e.sinCobroTarjeta),
-        )
+            CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, e.auditoria, e.descontarVenta, e.sinCobroTarjeta), AltaClienteAlFiar(e.tx, fichas, e.quien, e.exigirPermiso, e.auditoria, e.reloj, e.ids))
     }
     private var cobrada: String? = null
 

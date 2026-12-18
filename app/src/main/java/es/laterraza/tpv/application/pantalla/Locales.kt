@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.pantalla
 
+import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.OrderRepository
@@ -29,7 +30,13 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /** Lo que solo tiene la caja en la Sala: emisor, cajón y su cola de impresión. */
-class ExtrasCaja(val consultarEmisor: ConsultarEmisor, val abrirCajon: AbrirCajon, val trabajos: PrintJobRepository)
+class ExtrasCaja(
+    val consultarEmisor: ConsultarEmisor,
+    val abrirCajon: AbrirCajon,
+    val trabajos: PrintJobRepository,
+    /** Los clientes de fiado, para la barra; null si no se ofrecen. */
+    val consultarClientes: ConsultarClientes? = null,
+)
 
 class PuertoSalaLocal(
     private val catalogo: CatalogRepository,

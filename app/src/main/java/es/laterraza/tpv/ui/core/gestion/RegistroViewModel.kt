@@ -48,10 +48,10 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.INVITACION -> "Invitación"
     TipoEvento.PRECUENTA_REABIERTA -> "Precuenta reabierta"
     TipoEvento.CANTIDAD_CAMBIADA -> "Cantidad cambiada"
-    TipoEvento.PRODUCTO_CREADO -> "Plato nuevo"
-    TipoEvento.PRODUCTO_CAMBIADO -> "Plato cambiado"
-    TipoEvento.PRODUCTO_BAJA -> "Plato dado de baja"
-    TipoEvento.PRODUCTO_RECUPERADO -> "Plato recuperado"
+    TipoEvento.PRODUCTO_CREADO -> "Producto nuevo"
+    TipoEvento.PRODUCTO_CAMBIADO -> "Producto cambiado"
+    TipoEvento.PRODUCTO_BAJA -> "Producto dado de baja"
+    TipoEvento.PRODUCTO_RECUPERADO -> "Producto recuperado"
     TipoEvento.FAMILIA_CREADA -> "Familia nueva"
     TipoEvento.FAMILIA_CAMBIADA -> "Familia cambiada"
     TipoEvento.FAMILIA_BAJA -> "Familia dada de baja"
@@ -139,7 +139,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.STOCK_RECUENTO_ABIERTO -> "Recuento abierto"
     TipoEvento.STOCK_RECUENTO_DESCARTADO -> "Recuento descartado"
     TipoEvento.STOCK_RECUENTO -> "Recuento"
-    TipoEvento.ESCANDALLO_CAMBIADO -> "Escandallo cambiado"
+    TipoEvento.ESCANDALLO_CAMBIADO -> "Referencia a inventario cambiada"
     TipoEvento.CADENA_FISCAL_COMPROBADA -> "Cadena fiscal comprobada"
     TipoEvento.COPIA_EXPORTADA -> "Copia exportada"
     TipoEvento.COPIA_IMPORTADA -> "Copia importada"
@@ -198,7 +198,7 @@ private fun textoMovimientoStock(d: Map<String, String>): String? {
  */
 private fun textoEscandallo(datos: String?, productos: Map<String, ProductoStock>): String {
     val lineas = leerDatosEscandallo(datos)
-    if (lineas.isEmpty()) return "Sin escandallo"
+    if (lineas.isEmpty()) return "Sin referencia a inventario"
     return lineas.joinToString(", ") { l ->
         productos[l.productoStockId]?.let { "${textoCantidad(l.cantidad, it.unidad)} ${it.nombre}" } ?: l.productoStockId
     }

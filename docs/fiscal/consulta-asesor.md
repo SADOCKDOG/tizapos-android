@@ -40,6 +40,16 @@ No se incluyen aquí datos del titular (NIF, nombre, dirección).
    desde los últimos números impresos, y la cadena de huellas sigue sin esos registros. ¿Cómo hay que tratar
    ese hueco? ¿Debe constar en algún sitio además del Registro de la app, donde queda como «Tickets perdidos
    con la tablet anterior»?
+9. **Factura completa de tickets ya emitidos.** Dos casos: un cliente que paga y se va, y vuelve otro día a pedir
+   factura; y un cliente de fiado que recibe un ticket (factura simplificada) cada vez y, al pagar, pide una factura de
+   todos. La idea es emitir una factura nueva de la serie F que sustituya al ticket o tickets (tipo F3, «en sustitución
+   de facturas simplificadas»), con los datos del cliente, sin tocar la caja ni el cobro y sin anular los tickets.
+   - ¿Es el procedimiento correcto? ¿Hay un plazo para pedirla?
+   - ¿Qué datos y referencias debe llevar (número y fecha de cada ticket sustituido)?
+   - ¿Con qué fecha se emite si los tickets son de otro día o de otro trimestre?
+   - ¿Cómo se evita que el IVA de esas ventas cuente dos veces en el libro registro y en las declaraciones?
+   - ¿Se pueden guardar los datos fiscales del cliente (nombre o razón social, domicilio y NIF) para la siguiente
+     vez, y con qué condiciones de protección de datos?
 
 ## Cómo se usará la respuesta
 

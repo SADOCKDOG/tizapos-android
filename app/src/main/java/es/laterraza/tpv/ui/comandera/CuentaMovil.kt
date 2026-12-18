@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.comandera
 
+import es.laterraza.tpv.ui.core.textoPrecioCarta
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -450,7 +451,7 @@ private fun FilaPlato(p: Producto, agotado: Boolean, pendientes: Int, alTocar: (
             Text(p.nombre, textDecoration = if (agotado) TextDecoration.LineThrough else null)
         },
         supportingContent = {
-            Text(if (agotado) "Agotado" else p.formatoUnico?.precio?.format() ?: "${p.formatos.size} formatos")
+            Text(if (agotado) "Agotado" else textoPrecioCarta(p))
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {

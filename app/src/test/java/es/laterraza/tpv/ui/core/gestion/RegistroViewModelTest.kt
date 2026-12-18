@@ -433,7 +433,7 @@ class RegistroViewModelTest {
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         val l = vm.lineas.value.single()
-        assertEquals("Plato cambiado", l.que)
+        assertEquals("Producto cambiado", l.que)
         assertEquals("Secreto ibérico", l.sobre)
         assertEquals("Puesto: Cocina · Precio Plato: 9,00 €", l.antes)
         assertEquals("Puesto: Barra · Precio Plato: 9,50 €", l.despues)
@@ -448,7 +448,7 @@ class RegistroViewModelTest {
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         val l = vm.lineas.value.single()
-        assertEquals("Plato nuevo", l.que)
+        assertEquals("Producto nuevo", l.que)
         assertEquals("Presa", l.sobre)
         assertEquals(null, l.antes)
         assertEquals(
@@ -833,10 +833,10 @@ class RegistroViewModelTest {
 
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
-        val l = vm.lineas.value.filter { it.que == "Escandallo cambiado" }
+        val l = vm.lineas.value.filter { it.que == "Referencia a inventario cambiada" }
         assertEquals(List(3) { "Secreto ibérico · Plato" }, l.map { it.sobre })
-        assertEquals(listOf("0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril", "Sin escandallo"), l.map { it.antes })
-        assertEquals(listOf("Sin escandallo", "0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril"), l.map { it.despues })
-        assertEquals("Escandallo cambiado", queEs(TipoEvento.ESCANDALLO_CAMBIADO))
+        assertEquals(listOf("0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril", "Sin referencia a inventario"), l.map { it.antes })
+        assertEquals(listOf("Sin referencia a inventario", "0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril"), l.map { it.despues })
+        assertEquals("Referencia a inventario cambiada", queEs(TipoEvento.ESCANDALLO_CAMBIADO))
     }
 }

@@ -59,6 +59,7 @@ fun ComanderaRaiz(
     canal: CanalEventos,
     impresoras: ImpresorasRemotas,
     actualizacion: ActualizacionViewModel,
+    tickets: TicketsMovilViewModel? = null,
 ) {
     val paso by vm.paso.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
@@ -122,7 +123,7 @@ fun ComanderaRaiz(
                     if (p.reintentando) "Sin conexión con la caja. Reintentando…" else "Esperando a que el encargado acepte en la caja…",
                 )
                 is PasoComandera.QuienEres -> QuienEres(p, vm)
-                is PasoComandera.Inicio -> Servicio(p, vm, sala, cuenta, canal, impresoras, avisos, versionR, actualizacion, enviando)
+                is PasoComandera.Inicio -> Servicio(p, vm, sala, cuenta, canal, impresoras, avisos, versionR, actualizacion, enviando, tickets)
             }
         }
     }
@@ -263,6 +264,7 @@ private fun Servicio(
     versionR: ResultadoVersion,
     actualizacion: ActualizacionViewModel,
     enviando: Boolean,
+    tickets: TicketsMovilViewModel? = null,
 ) {
     // El canal vive lo que la app en primer plano; al volver, reconecta y relee.
     val ciclo = LocalLifecycleOwner.current.lifecycle
@@ -280,16 +282,34 @@ private fun Servicio(
         if (versionR == ResultadoVersion.HAY_NUEVA) BandaActualizacion(actualizacion::actualizar, activa = !enviando)
         bandas()
     }
-    val id = abierta
-    if (id == null) {
-        SalaMovil(sala, p.sesion.nombre, cuenta.conexion, bandasSala, alAbrirCuenta = { abierta = it }, alCerrarSesion = vm::cerrarSesion)
+    var verTickets by rememberSaveable { mutableStateOf(false) }
+    if (verTickets && tickets != null) {
+        TicketsMovil(tickets, alVolver = { verTickets = false })
         return
     }
-    BackHandler { confirmando = true }
+    val id = abierta
+    if (id == null) {
+        SalaMovil(
+            sala, p.sesion.nombre, cuenta.conexion, bandasSala, alAbrirCuenta = { abierta = it }, alCerrarSesion = vm::cerrarSesion,
+            alTickets = tickets?.let { { verTickets = true } },
+        )
+        return
+    }
+    val estadoCuenta by cuenta.estado.collectAsStateWithLifecycle()
+    // Sin nada sin enviar se vuelve sin preguntar; con algo, se confirma (se queda guardado en el móvil).
+    val pedirVolver = {
+        if (pideConfirmarVolver(estadoCuenta.cuenta?.lineasSinEnviarDelMovil().orEmpty().size)) {
+            confirmando = true
+        } else {
+            estadoCuenta.cuenta?.let { sala.elegirZona(it.zonaId) }
+            abierta = null
+        }
+    }
+    BackHandler { pedirVolver() }
     // Anulada la cuenta, a la Sala como con el atrás confirmado.
     CuentaMovil(
         cuenta, id, avisos, bandas,
-        alPedirVolver = { confirmando = true },
+        alPedirVolver = pedirVolver,
         alAnulada = {
             cuenta.estado.value.cuenta?.let { sala.elegirZona(it.zonaId) }
             abierta = null
@@ -313,3 +333,6 @@ private fun Servicio(
         )
     }
 }
+
+/** Volver a la sala desde una cuenta solo pregunta si quedan líneas sin enviar en el móvil. */
+internal fun pideConfirmarVolver(sinEnviar: Int): Boolean = sinEnviar > 0

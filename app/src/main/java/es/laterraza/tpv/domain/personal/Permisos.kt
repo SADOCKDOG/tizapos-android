@@ -9,6 +9,9 @@ enum class Permiso {
 
     /** Dar por cobrado o no un cobro con tarjeta integrado que el datáfono no resolvió (fase 6). */
     RESOLVER_COBRO_TARJETA,
+
+    /** Dar de alta un cliente de fiado al cobrar «A cuenta», sin pasar por Gestión. */
+    ALTA_CLIENTE,
 }
 
 /** SI: se hace sin más. CON_PIN: pide el PIN del encargado en ese momento. NO: no se le ofrece. */
@@ -56,6 +59,7 @@ fun decidir(rol: RolEmpleado, permiso: Permiso, a: AjustesPermisos): Decision = 
         Permiso.ANULAR_CUENTA,
         Permiso.SALIDA_CAJA,
         Permiso.RESOLVER_COBRO_TARJETA,
+        Permiso.ALTA_CLIENTE,
         -> Decision.CON_PIN
         Permiso.INFORME_X,
         Permiso.CERRAR_CAJA,

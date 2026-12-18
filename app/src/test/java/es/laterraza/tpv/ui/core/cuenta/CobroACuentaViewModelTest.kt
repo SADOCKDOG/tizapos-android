@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
@@ -21,7 +23,7 @@ class CobroACuentaViewModelTest {
 
     private val e = Escenario()
 
-    private fun vm(clientes: CuentasClienteRepository) = CobroACuentaViewModel(ConsultarClientes(clientes), e.cobrarACuenta)
+    private fun vm(clientes: CuentasClienteRepository) = CobroACuentaViewModel(ConsultarClientes(clientes), e.cobrarACuenta, e.altaClienteAlFiar)
 
     @Test
     fun `con la lista leída no hay aviso`() {
@@ -43,5 +45,51 @@ class CobroACuentaViewModelTest {
         // Abrir el diálogo otra vez no borra el aviso: la lista sigue sin leerse.
         vm.preparar()
         assertEquals(NO_SE_LEEN_LOS_CLIENTES, vm.errorClientes.value)
+    }
+
+    @Test
+    fun `una cuenta de barra con el nombre de un cliente lo trae elegido, y una mesa no`() {
+        val pepe = runBlocking { e.nuevoCliente("Ana"); e.nuevoCliente("Pepe") }
+        val vm = vm(e.clientes)
+        vm.preparar("PEPE")
+        assertEquals(pepe.id, vm.clienteElegido.value)
+        vm.preparar("Otro")
+        assertNull(vm.clienteElegido.value)
+        vm.preparar("Pepe")
+        vm.preparar(null)
+        assertNull(vm.clienteElegido.value)
+    }
+
+    @Test
+    fun `crear un cliente al fiar lo deja elegido, con el nombre de la barra ya escrito`() {
+        val vm = vm(e.clientes)
+        vm.preparar("Luis")
+        assertEquals("Luis", vm.nombreNuevo.value)
+        vm.crearCliente("Luis", pin = null)
+        val luis = runBlocking { e.clientes.todos() }.single()
+        assertEquals("Luis", luis.nombre)
+        assertEquals(luis.id, vm.clienteElegido.value)
+        assertNull(vm.errorAlta.value)
+        // Una mesa no trae nombre.
+        vm.preparar(null)
+        assertEquals("", vm.nombreNuevo.value)
+    }
+
+    @Test
+    fun `un camarero que crea un cliente al fiar ve el campo del PIN, y uno repetido se dice en el diálogo`() {
+        val quien = es.laterraza.tpv.application.QuienCambiable(es.laterraza.tpv.domain.Ejemplos.CAMARERO_TABLET)
+        val c = Escenario(quien = quien).also { it.almacenPin.pin = "1234" }
+        val vm = CobroACuentaViewModel(ConsultarClientes(c.clientes), c.cobrarACuenta, c.altaClienteAlFiar)
+        vm.preparar("Luis")
+        vm.crearCliente("Luis", pin = null)
+        assertTrue(vm.pidePinAlta.value)
+        assertNull(vm.clienteElegido.value)
+        vm.crearCliente("Luis", pin = "9999")
+        assertTrue(vm.errorPinAlta.value != null)
+        vm.crearCliente("Luis", pin = "1234")
+        assertEquals(runBlocking { c.clientes.todos() }.single().id, vm.clienteElegido.value)
+        assertFalse(vm.pidePinAlta.value)
+        vm.crearCliente("luis", pin = "1234")
+        assertTrue(vm.errorAlta.value!!.contains("Ya existe"))
     }
 }

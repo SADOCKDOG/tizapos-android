@@ -412,7 +412,7 @@ class CopiasPantallaTest {
                 CalendarioViewModel(casos), RegistroViewModel(casos), EmisorGestionViewModel(casos), ImpresorasGestionViewModel(casos),
                 PersonalGestionViewModel(e.personal), DispositivosGestionViewModel(dispositivos), CajaGestionViewModel(casos),
                 VentasCamareroViewModel(casos), FichajesViewModel(casos), ClientesViewModel(casos), StockViewModel(casos),
-                es.laterraza.tpv.ui.core.cuenta.SaldarViewModel(e.clientes, e.saldarCliente),
+                es.laterraza.tpv.ui.core.cuenta.SaldarViewModel(e.clientes, e.saldarCliente, e.detalleFiado, e.imprimirDetalleFiado, e.zona),
                 es.laterraza.tpv.ui.core.caja.CajaViewModel(es.laterraza.tpv.ui.core.caja.CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion)),
                 recuentoStock = RecuentoViewModel(casos), mermasStock = MermasViewModel(casos), fiscal = FiscalViewModel(casos),
                 copias = copiasVm,
@@ -500,5 +500,12 @@ class CopiasPantallaTest {
         compose.waitForIdle()
         compose.onNodeWithText("Exportar copia").assertExists()
         assertTrue(registro.nombres.isEmpty())
+    }
+
+    @Test
+    fun `la barra de Gestión dice la versión instalada`() {
+        comoEncargado()
+        gestion()
+        compose.onNodeWithText("Versión ${es.laterraza.tpv.BuildConfig.VERSION_NAME}").assertExists()
     }
 }

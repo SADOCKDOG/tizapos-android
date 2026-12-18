@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.caja
 
+import es.laterraza.tpv.domain.cuenta.totalFiado
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
@@ -312,6 +313,7 @@ suspend fun calcularResumen(
         precioDeCarta = { precios[it.productoId to it.formatoId] ?: Cents.ZERO },
         pagosFiado = clientes.pagosDelTurno(turno.id),
         sinNumeroOperacion = CobrosConTarjeta(turnos, ventas, clientes, numeros, intentos).deTurno(turno.id).sinNumero,
+        fiado = totalFiado(clientes.observarTodosLosMovimientos().first()),
     )
 }
 

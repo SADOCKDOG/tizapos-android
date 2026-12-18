@@ -94,7 +94,7 @@ class EdicionCartaTest {
             .aProducto(ids, 1, familias, puestos, pases, maestros)
         val e = (r as ResultadoBorrador.NoValido).errores.single()
         assertEquals("formato.1.nombre", e.campo)
-        assertEquals("este formato ya está en el plato", e.texto)
+        assertEquals("este formato ya está en el producto", e.texto)
     }
 
     @Test

@@ -1,5 +1,9 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import es.laterraza.tpv.application.cuenta.AltaClienteAlFiar
+import kotlinx.coroutines.flow.onEach
+import es.laterraza.tpv.domain.cuenta.clienteDeBarra
+import es.laterraza.tpv.domain.cuenta.CuentaCliente
 import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.cuenta.CobrarACuenta
@@ -29,8 +33,8 @@ data class ClienteParaFiar(val id: String, val nombre: String, val apodo: String
 /**
  * El diálogo de «Cobrar a cuenta» de la pantalla de cobro (spec §4): se elige
  * el cliente de la lista cerrada de clientes activos, por su nombre y sin ver
- * saldos; sin ninguno, se avisa que hay que darlo de alta en Gestión y no se
- * cobra. Un cliente con el saldo por revisar sale, pero no se puede elegir.
+ * saldos, o se crea ahí mismo (el camarero, con el PIN del encargado). Un cliente
+ * con el saldo por revisar sale, pero no se puede elegir.
  *
  * Los errores del dominio (sin turno, sin permiso, cliente de baja) se quedan
  * en [error], dentro del diálogo; el PIN del encargado va como en el cobro en
@@ -39,6 +43,7 @@ data class ClienteParaFiar(val id: String, val nombre: String, val apodo: String
 class CobroACuentaViewModel(
     consultarClientes: ConsultarClientes,
     private val cobrarAcuenta: CobrarACuenta,
+    private val crear: AltaClienteAlFiar,
 ) : VistaModeloBase() {
 
     private val _errorClientes = MutableStateFlow<String?>(null)
@@ -46,12 +51,16 @@ class CobroACuentaViewModel(
     /** La lista no se ha podido leer: el diálogo lo dice en lugar de pedir un alta. */
     val errorClientes: StateFlow<String?> = _errorClientes.asStateFlow()
 
+    /** Las fichas de la última lista, para reconocer al cliente de una cuenta de barra. */
+    private var fichas: List<CuentaCliente> = emptyList()
+
     /**
      * Los clientes activos, sin saldos; null mientras no llegan. Un fallo al leerlos (la base, un libro con un valor
      * extraño) no cierra la app: la lista queda vacía y [errorClientes] lo dice en el diálogo.
      */
     val clientes: StateFlow<List<ClienteParaFiar>?> =
         consultarClientes()
+            .onEach { l -> fichas = l.map { it.cliente } }
             .map { l -> l.map { ClienteParaFiar(it.cliente.id, it.cliente.nombre, it.cliente.apodo, it.saldo == EstadoSaldo.PorRevisar) } }
             .catch { e ->
                 Log.e("CobroACuentaViewModel", "No se han podido leer los clientes", e)
@@ -60,7 +69,7 @@ class CobroACuentaViewModel(
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val _clienteElegido =MutableStateFlow<String?>(null)
+    private val _clienteElegido = MutableStateFlow<String?>(null)
     val clienteElegido: StateFlow<String?> = _clienteElegido.asStateFlow()
 
     private val _cobrando = MutableStateFlow(false)
@@ -80,11 +89,70 @@ class CobroACuentaViewModel(
     /** El error del PIN, bajo su campo: el diálogo sigue abierto. */
     val errorPin: StateFlow<String?> = _errorPin.asStateFlow()
 
-    /** Al abrir el diálogo, la elección y los errores del intento anterior quedan olvidados. */
-    fun preparar() {
+    private val _nombreNuevo = MutableStateFlow("")
+
+    /** El nombre que se propone al crear un cliente: el de la cuenta de barra, o vacío en una mesa. */
+    val nombreNuevo: StateFlow<String> = _nombreNuevo.asStateFlow()
+
+    private val _creando = MutableStateFlow(false)
+    val creando: StateFlow<Boolean> = _creando.asStateFlow()
+
+    private val _errorAlta = MutableStateFlow<String?>(null)
+
+    /** Por qué no se pudo crear el cliente (nombre vacío o repetido), bajo el campo. */
+    val errorAlta: StateFlow<String?> = _errorAlta.asStateFlow()
+
+    private val _pidePinAlta = MutableStateFlow(false)
+
+    /** Crear el cliente necesita el PIN del encargado (un camarero): el diálogo lo pide aparte del cobro. */
+    val pidePinAlta: StateFlow<Boolean> = _pidePinAlta.asStateFlow()
+
+    private val _errorPinAlta = MutableStateFlow<String?>(null)
+    val errorPinAlta: StateFlow<String?> = _errorPinAlta.asStateFlow()
+
+    /**
+     * Al abrir el diálogo, la elección y los errores del intento anterior quedan olvidados. Si la cuenta es de barra y se
+     * llama como un cliente ([nombreBarra]), sale ya elegido; se puede cambiar y hay que confirmar igual.
+     */
+    fun preparar(nombreBarra: String? = null) {
         _clienteElegido.value = null
+        clienteDeBarra(nombreBarra, fichas)?.let { elegirCliente(it.id) }
         _error.value = null
         descartarPin()
+        _nombreNuevo.value = nombreBarra.orEmpty()
+        _errorAlta.value = null
+        _pidePinAlta.value = false
+        _errorPinAlta.value = null
+    }
+
+    /**
+     * Crea el cliente [nombre] y lo deja elegido; el cobro sigue pidiendo su confirmación. Un camarero necesita el PIN
+     * del encargado: sin él, se abre su campo; con uno malo, el error va bajo el campo.
+     */
+    fun crearCliente(nombre: String, pin: String?) {
+        if (_creando.value) return
+        _creando.value = true
+        lanzar {
+            try {
+                val nuevo = crear(nombre, pin)
+                _clienteElegido.value = nuevo.id
+                _errorAlta.value = null
+                _pidePinAlta.value = false
+                _errorPinAlta.value = null
+            } catch (e: ErrorCuenta.PinNecesario) {
+                _errorPinAlta.value = null
+                _pidePinAlta.value = true
+            } catch (e: ErrorCuenta) {
+                if (e.esDelPin()) {
+                    _errorPinAlta.value = e.message
+                    _pidePinAlta.value = true
+                } else {
+                    _errorAlta.value = e.message
+                }
+            } finally {
+                _creando.value = false
+            }
+        }
     }
 
     /** Uno con el saldo por revisar no se elige: no se le puede fiar. */
@@ -105,8 +173,7 @@ class CobroACuentaViewModel(
 
     /**
      * Cobra «a cuenta» la cuenta ([cuentaId], [version]) al [clienteElegido].
-     * Sin cliente elegido (o sin clientes dados de alta) no se llama al caso de
-     * uso: el diálogo ya avisa que hay que dar de alta un cliente en Gestión.
+     * Sin cliente elegido no se llama al caso de uso.
      *
      * El éxito cierra el diálogo y llama [alCobrado] con el id de la venta; el
      * PIN del encargado se pide como en el cobro en efectivo.
