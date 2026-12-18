@@ -875,9 +875,9 @@ stock_movement_details   Desglose de lo que consumió un movimiento (solo inserc
   posteriores (trazabilidad del consumo y rendimiento). El consumo sigue siendo `qty_milli` sin dividir.
 - **Nada se borra**: familias, proveedores y ubicaciones solo se dan de baja (`is_active = 0`), y no se puede
   dar de baja uno que usa un producto de stock activo. `SinBorradosTest` los cubre.
-- **Registro**: eventos `MAESTRO_STOCK_*` (alta, cambio de nombre, baja, recuperar y orden) sobre la entidad
+- **Registro**: eventos `MAESTRO_STOCK_*` (alta, cambiado —nombre u orden—, baja y recuperado) sobre la entidad
   `stock_master`; el alta y el cambio de un producto de stock llevan la familia, el tipo, el proveedor y la
-  ubicación por nombre.
+  ubicación (la familia, el proveedor y la ubicación, por su nombre).
 - Los productos existentes quedan con `family_id` nulo («Sin familia») y `kind = MATERIA_PRIMA` hasta clasificarlos.
 
 ## Decisiones estructurales

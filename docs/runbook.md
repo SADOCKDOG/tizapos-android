@@ -254,6 +254,7 @@ Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una �
 > `versionCode` menor encima, y una 0.3.x no sabe abrir una base del esquema 18. Para volver a la 0.3.x hay que
 > desinstalar, instalar la 0.3.x e [importar una copia](#restaurar-una-copia-en-una-tablet-nueva) hecha **antes** de
 > actualizar: una copia hecha con la 0.4.0 tampoco la abre («La copia es de una versión más nueva de la app»).
+> Al importar esa copia se pierde todo lo hecho después de ella.
 > **Haz una copia de seguridad antes de instalar la 0.4.0.** Ver
 > [Al instalar encima: esquema 17 → 18](#al-instalar-encima-esquema-17--18).
 
@@ -1204,14 +1205,14 @@ cada producto de stock lleva cuatro datos de clasificación, que son **solo del 
 
 **La lista de Gestión › Stock.** Sale **agrupada por familia**, en el orden de las familias, con **«Sin familia»**
 al final. Encima: el buscador «Buscar por nombre» (sin distinguir mayúsculas ni tildes), «Ocultar los de baja» y una
-fila de chips: **«Todas»**, una por cada familia que tiene productos y **«Sin familia»** si los hay. El buscador, el chip y
+fila de chips: **«Todas»**, una por cada familia que tiene algún producto a la vista (con «Ocultar los de baja» marcado, no sale la familia cuyos productos están todos de baja) y **«Sin familia»** si los hay. El buscador, el chip y
 «Ocultar los de baja» se combinan. La ficha enseña «Familia: … · Tipo: …» y «Proveedor: … · Ubicación: …».
 
 **Los botones «Familias», «Proveedores» y «Ubicaciones»** abren la lista de cada uno, con **«+ Nueva familia»**
 («+ Nuevo proveedor», «+ Nueva ubicación») y, en cada fila, **↑ ↓** (cambiar el orden), **Cambiar nombre** y
 **Dar de baja** (o **Recuperar**). El nombre no se puede repetir en su lista (ni de baja, sin distinguir mayúsculas
 ni tildes). **No se da de baja** una familia, un proveedor o una ubicación que usa algún producto de stock activo: la
-tablet dice cuál («La usa 2 productos de inventario activos: …»); cámbialos de familia antes. Nada se borra.
+tablet dice cuál («La usa 1 producto de inventario activo: …», «La usan 2 productos de inventario activos: …», o «Lo usa» / «Lo usan» si es un proveedor); cámbialos de familia antes. Nada se borra.
 
 **Cambiar datos** de un producto (en su ficha) también cambia la clasificación. La familia no se puede quitar si ya
 la tenía; el proveedor y la ubicación sí. Un producto antiguo sin familia se puede seguir editando (por ejemplo, solo
@@ -1552,14 +1553,15 @@ versión 1 da de alta los nuevos **sin familia** y no reclasifica nada.
 3. En la tablet: **Gestión › Stock › Importar géneros**. Si no hay fichero, dice «No hay fichero de géneros en
    la tablet». Si el fichero está vacío (`"generos": []`), sale como error, bajo «El fichero tiene errores;
    arréglalo y vuelve a importar:», con «No hay géneros que importar». Si todos los géneros del fichero ya
-   existen, «No hay géneros que importar» sale sin errores y **Importar** queda desactivado.
+   existen y ninguno cambiaría de familia, tipo o ubicación, «No hay géneros que importar» sale sin errores y
+   **Importar** queda desactivado. Si alguno sí cambiaría, sale «Se reclasificarán N géneros» y **Importar** está activo.
 4. **Revisar la vista previa**, que no escribe nada:
    - **«Se darán de alta N géneros»** (con 1, «Se dará de alta 1 género»).
    - **«Se reclasificarán N géneros»** (con 1, «Se reclasificará 1 género»), si el fichero es de la versión 2 y
      hay géneros que ya existen y cambiarían de familia, tipo o ubicación. Cada uno sale con lo que cambia, por
      ejemplo «Harina · Familia: Cervezas → Despensa y salsas · Tipo: Materia prima → Mercancía · Ubicación: sin
      ubicación → Almacén». Un género nuevo sale con su clasificación: «Cerveza · ud · Cervezas · Mercancía · Barra».
-   - **«M ya existen y se saltan»** (con 1, «1 ya existe y se salta»), con su lista: los que ya existen y **no**
+   - **«M ya existen y se saltan»** (con 1, «1 ya existe y se salta»), con su lista, con el nombre que ya tiene en la tablet: los que ya existen y **no**
      cambiarían. Cuentan los géneros
      **activos y los de baja**, con la regla del alta (sin distinguir mayúsculas ni espacios de los
      extremos). Uno de baja sale marcado **«de baja»** y no se vuelve a crear ni se reclasifica: si lo quieres, recupéralo a
@@ -1571,7 +1573,7 @@ versión 1 da de alta los nuevos **sin familia** y no reclasifica nada.
      desconocido, nombre repetido dentro del fichero, versión desconocida: la app lee la 1 y la 2). **Con errores
      no se puede importar**: se arregla el fichero, se vuelve a copiar y se abre de nuevo.
    - **Familias o ubicaciones desconocidas**: si el fichero nombra una familia o una ubicación que no existe en la
-     tablet o está de baja, sale «No se importará nada hasta corregir el fichero o crear en Gestión lo que falta:»
+     tablet o está de baja, sale «No se importará nada hasta corregir el fichero o crear o recuperar en Gestión lo que falta:»
      con «Familia que no existe o está de baja: Barra» (o «Ubicación…») y **Importar queda desactivado**: no
      entra ni un género. Se corrige el fichero, o se crea o se recupera lo que falta en Gestión › Stock
      (**Familias** o **Ubicaciones**), y se abre de nuevo.
@@ -1631,7 +1633,7 @@ recuento, cada género a 0 que algún plato gaste avisaría.
 
 La versión 0.4.0 pasa la base del esquema 17 al 18. **Antes de instalar, haz una copia de seguridad** (ver
 [Copias de seguridad](#copias-de-seguridad)) y guárdala: **no hay vuelta atrás** a la 0.3.x con los mismos datos,
-salvo desinstalar, instalar la 0.3.x e importar esa copia.
+salvo desinstalar, instalar la 0.3.x e importar esa copia; al importarla se pierde todo lo hecho después de ella.
 
 - **Solo se añade, no se borra ni se recrea nada:** las tablas `stock_families` (15 familias de serie), `suppliers`
   (vacía), `locations` (Almacén, Cámara, Congelador y Barra) y `stock_movement_details`; cuatro columnas en los

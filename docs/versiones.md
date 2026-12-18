@@ -16,7 +16,8 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
   que ya estaban se reclasifican sin tocar su coste, sus existencias ni su mínimo. Si el fichero nombra una familia o
   una ubicación que no existe, no se importa nada.
 - En **Referencia a inventario**, «Añadir producto de inventario» abre una lista con **buscador**, ordenada por familia.
-- **Antes de instalar esta versión, haz una copia de seguridad.** La actualización cambia la base de datos y, una
+- **Antes de instalar esta versión, haz una copia de seguridad** (en **Gestión › Copias › Exportar copia**; si no
+  tienes puesta la contraseña de las copias, hay que fijarla antes). La actualización cambia la base de datos y, una
   vez instalada, no se puede volver a la 0.3.x con los mismos datos.
 - Los productos que ya estaban cargados salen en **«Sin familia»** hasta que se clasifiquen, importando el fichero
   nuevo o a mano con **Cambiar datos**. Mientras tanto, todo funciona como antes.
