@@ -1,7 +1,9 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,9 +17,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +33,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /** La etiqueta de prueba de unas existencias negativas, que se pintan en rojo. */
 internal const val ETIQUETA_NEGATIVAS = "existencias-negativas"
@@ -50,9 +59,9 @@ internal fun etiquetaChipFamilia(id: String?) = "chip-familia-${id ?: "todas"}"
 /**
  * Gestión › Stock: la lista de productos (nombre, existencias, coste, valor y «Bajo mínimos») agrupada por familia
  * (con «Sin familia» al final), con un buscador, un chip por familia, «Ocultar los de baja» y el valor del almacén al
- * pie. «Familias», «Proveedores» y «Ubicaciones» abren la lista de cada maestro con la que se clasifica el stock. Tocar un producto abre su ficha con el libro; desde ella se
+ * pie. En «Más», «Familias», «Proveedores» y «Ubicaciones» abren la lista de cada maestro con la que se clasifica el stock. Tocar un producto abre su ficha con el libro; desde ella se
  * apuntan entradas, correcciones y mermas, se cambian los datos y se da de baja o se recupera ([StockDialogos]).
- * «Importar géneros» da de alta a cero los géneros del `generos.json` de la tablet, tras una vista previa.
+ * «Importar géneros», también en «Más», da de alta a cero los géneros del `generos.json` de la tablet, tras una vista previa.
  *
  * «Recuento», «Recuentos» y «Mermas» abren su pantalla en lugar de la lista, dentro de la misma pestaña (Gestión no
  * navega entre pantallas): es un estado de [StockViewModel] ([VistaStock.subpantalla]), y «Volver» deja la lista.
@@ -102,16 +111,13 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
                         }
                     }
                     FiltroFamilias(v, vm)
-                    // Con los de clasificación son ocho: si no caben en una fila, pasan a la siguiente.
+                    // Lo del día a día a la vista y lo demás en «Más»: con ocho botones la lista empezaba al pie de la pantalla.
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = vm::nuevo, modifier = Modifier.height(56.dp)) { Text("Añadir producto") }
                         OutlinedButton(onClick = vm::verRecuento, modifier = Modifier.height(56.dp)) { Text("Recuento") }
                         OutlinedButton(onClick = vm::verRecuentos, modifier = Modifier.height(56.dp)) { Text("Recuentos") }
                         OutlinedButton(onClick = vm::verMermas, modifier = Modifier.height(56.dp)) { Text("Mermas") }
-                        OutlinedButton(onClick = vm::importarGeneros, modifier = Modifier.height(56.dp)) { Text("Importar géneros") }
-                        OutlinedButton(onClick = { vm.verMaestros(TipoMaestroStock.FAMILIA) }, modifier = Modifier.height(56.dp)) { Text("Familias") }
-                        OutlinedButton(onClick = { vm.verMaestros(TipoMaestroStock.PROVEEDOR) }, modifier = Modifier.height(56.dp)) { Text("Proveedores") }
-                        OutlinedButton(onClick = { vm.verMaestros(TipoMaestroStock.UBICACION) }, modifier = Modifier.height(56.dp)) { Text("Ubicaciones") }
+                        MenuMas(vm)
                     }
                 }
             }
@@ -165,10 +171,36 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
     StockDialogos(v, vm)
 }
 
-/** «Todas», un chip por familia con productos y, si los hay sin familia, «Sin familia»: filtran la lista. */
+/** «Más ▾»: lo que se usa de vez en cuando, importar géneros y las listas con las que se clasifica el stock. */
+@Composable
+private fun MenuMas(vm: StockViewModel) {
+    var abierto by remember { mutableStateOf(false) }
+    val opciones = listOf(
+        "Importar géneros" to vm::importarGeneros,
+        "Familias" to { vm.verMaestros(TipoMaestroStock.FAMILIA) },
+        "Proveedores" to { vm.verMaestros(TipoMaestroStock.PROVEEDOR) },
+        "Ubicaciones" to { vm.verMaestros(TipoMaestroStock.UBICACION) },
+    )
+    Box {
+        OutlinedButton(onClick = { abierto = true }, modifier = Modifier.height(56.dp)) { Text("Más ▾") }
+        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }, modifier = Modifier.dialogoDeTablet()) {
+            opciones.forEach { (texto, accion) ->
+                DropdownMenuItem(
+                    text = { Text(texto) },
+                    onClick = {
+                        abierto = false
+                        accion()
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** «Todas», un chip por familia con productos y, si los hay sin familia, «Sin familia»: filtran la lista. Van en una fila que se desliza. */
 @Composable
 private fun FiltroFamilias(v: VistaStock, vm: StockViewModel) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
             v.familiaFiltro == null, onClick = { vm.filtrarFamilia(null) }, label = { Text("Todas") },
             modifier = Modifier.testTag(etiquetaChipFamilia(null)),

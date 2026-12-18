@@ -64,6 +64,8 @@ class ImportarGenerosPantallaTest {
     }
 
     private fun abrirImportacion() {
+        compose.onNodeWithText("Más ▾").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Importar géneros").performClick()
         compose.waitForIdle()
     }
@@ -71,6 +73,8 @@ class ImportarGenerosPantallaTest {
     @Test
     fun `la lista de Stock ofrece Importar géneros`() {
         pantalla()
+        compose.onNodeWithText("Más ▾").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Importar géneros").assertExists()
     }
 
