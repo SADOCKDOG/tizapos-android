@@ -56,6 +56,17 @@ class EscandalloTest {
         assertNull(costeEscandallo(emptyList()) { Cents(300) })
     }
 
+    // ---- sinCoste ----
+
+    @Test
+    fun `sinCoste da los productos con coste cero o desconocido, en el orden de las líneas`() {
+        val costes = mapOf("jamon" to Cents.ZERO, "queso" to Cents(900))
+        val lineas = listOf(linea("pan", 100), linea("queso", 50), linea("jamon", 50))
+        assertEquals(listOf("pan", "jamon"), sinCoste(lineas, costes::get))
+        assertTrue(sinCoste(listOf(linea("queso", 50)), costes::get).isEmpty())
+        assertTrue(sinCoste(emptyList(), costes::get).isEmpty())
+    }
+
     // ---- margen ----
 
     @Test

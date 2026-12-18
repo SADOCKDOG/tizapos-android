@@ -34,7 +34,6 @@ import es.laterraza.tpv.application.inventario.BajaProductoStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
 import es.laterraza.tpv.application.inventario.CorregirStock
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
-import es.laterraza.tpv.application.inventario.GuardarEscandallo
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
 import es.laterraza.tpv.domain.inventario.Milesimas
@@ -857,13 +856,19 @@ class RegistroViewModelTest {
         val alta = AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
         val barril = alta("Cerveza barril", UnidadStock.L, Cents(250), Milesimas.CERO, null, "fam-stock-01")
         val limon = alta("Limón", UnidadStock.UD, Cents(10), Milesimas.CERO, null, "fam-stock-01")
-        val guardar = GuardarEscandallo(e.tx, e.escandallos, e.stock, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
+        val b = BorradorPlato.desde(Ejemplos.SECRETO)
+        suspend fun guardar(vararg lineas: LineaEscandallo) =
+            guardarPlato()(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(referencia = lineas.toList()) else f }))
         e.reloj.ts += 1_000
-        guardar("fmt-secreto-plato", listOf(LineaEscandallo(barril, Milesimas(200))))
+        guardar(LineaEscandallo(barril, Milesimas(200)))
         e.reloj.ts += 1_000
-        guardar("fmt-secreto-plato", listOf(LineaEscandallo(barril, Milesimas(250)), LineaEscandallo(limon, Milesimas(1_000))))
+        guardar(LineaEscandallo(barril, Milesimas(250)), LineaEscandallo(limon, Milesimas(1_000)))
         e.reloj.ts += 1_000
-        guardar("fmt-secreto-plato", emptyList())
+        // Hoy no se puede vaciar, pero el Registro conserva los apuntes de cuando sí.
+        e.auditoria.registrar(
+            EventoAuditoria("vaciado", e.reloj.ts, "emp-encargado", "d", TipoEvento.ESCANDALLO_CAMBIADO, TipoEntidad.FORMATO, "fmt-secreto-plato", null,
+                mapOf("productoId" to Ejemplos.SECRETO.id, "antes" to "$barril=250,$limon=1000", "despues" to "")),
+        )
 
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()

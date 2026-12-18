@@ -277,11 +277,11 @@ private fun FichaPlato(
                             Modifier.weight(1f),
                         ) { id -> cambiar(f.copy(nombreId = id)) }
                         Campo("Precio", f.precio, error("formato.$i.precio"), Modifier.weight(1f), KeyboardType.Decimal) { cambiar(f.copy(precio = it)) }
-                        // Con escandallo el coste es el calculado: el manual se oculta, pero no se toca.
-                        val calculado = f.id?.let(v::costeCalculado)
-                        if (calculado == null) {
+                        // Con referencia el coste es el calculado: el manual se oculta, pero no se toca.
+                        val calculado = v.costeCalculado(f)
+                        if (f.conCosteManual) {
                             Campo("Coste", f.coste, error("formato.$i.coste"), Modifier.weight(1f), KeyboardType.Decimal, vm::guardar) { cambiar(f.copy(coste = it)) }
-                        } else {
+                        } else if (calculado != null) {
                             Text(textoCosteCalculado(calculado), modifier = Modifier.weight(1f))
                         }
                         TextButton(onClick = {
@@ -290,14 +290,21 @@ private fun FichaPlato(
                         TextButton(onClick = { vm.cambiarBorrador(b.copy(formatos = b.formatos.filterIndexed { j, _ -> j != i })) }) { Text("Quitar") }
                     }
                     // En su propia línea: dentro de la fila dejaba sin sitio al formato, el precio y el coste.
-                    if (v.admiteEscandallo(f.id)) OutlinedButton(onClick = { f.id?.let(vm::abrirEscandallo) }) { Text("Referencia a inventario") }
-                    v.margenDe(f)?.let { Text(textoMargen(it), style = MaterialTheme.typography.bodySmall) }
-                    avisos.firstOrNull { it.campo == "formato.$i.coste" }
-                        ?.takeIf { error("formato.$i.coste") == null && f.id?.let(v::costeCalculado) == null }?.let {
-                        Text(it.texto, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { vm.abrirEscandallo(i) }) { Text("Referencia a inventario") }
+                    Text(v.resumenReferencia(f), style = MaterialTheme.typography.bodySmall)
+                    error("formato.$i.referencia")?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
-                    // El campo del coste manual está oculto con escandallo, pero su error impide guardar el plato: se ve aquí.
-                    if (f.id?.let(v::costeCalculado) != null) {
+                    v.sinCosteDe(f).takeIf { it.isNotEmpty() }?.let {
+                        Text(textoCosteSinCompletar(it), style = MaterialTheme.typography.bodySmall)
+                    }
+                    v.margenDe(f)?.let { Text(textoMargen(it), style = MaterialTheme.typography.bodySmall) }
+                    if (f.conCosteManual) {
+                        avisos.firstOrNull { it.campo == "formato.$i.coste" }?.takeIf { error("formato.$i.coste") == null }?.let {
+                            Text(it.texto, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else {
+                        // El campo del coste manual está oculto, pero su error impide guardar el producto: se ve aquí.
                         error("formato.$i.coste")?.let {
                             Text("Coste manual: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
@@ -318,15 +325,15 @@ private fun FichaPlato(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = vm::guardar) { Text("Guardar") } },
+        confirmButton = { TextButton(onClick = vm::guardar, enabled = !v.guardando) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },
         modifier = Modifier.dialogoDeTablet(),
     )
 }
 
 /**
- * El apartado Escandallo de un formato: qué productos de stock, y cuánto de cada uno, lleva una unidad. Enseña el
- * coste calculado y el margen mientras se edita, antes de guardar. Sin filas, el formato vuelve al coste manual.
+ * La referencia a inventario de un formato: qué productos de stock, y cuánto de cada uno, lleva una unidad. Enseña el
+ * coste calculado y el margen mientras se edita. «Aceptar» la deja en la ficha; se guarda con el producto.
  */
 @Composable
 private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: CartaGestionViewModel) {
@@ -337,7 +344,7 @@ private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: Ca
         title = { Text("Referencia a inventario · ${d.titulo}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (d.filas.isEmpty()) Text("Sin referencias a inventario: el formato usa el coste manual.", style = MaterialTheme.typography.bodyMedium)
+                if (d.filas.isEmpty()) Text("Todavía no hay ningún producto de inventario.", style = MaterialTheme.typography.bodyMedium)
                 d.filas.forEach { fila ->
                     val p = productos[fila.productoStockId]
                     val error = errores(fila.productoStockId)
@@ -357,12 +364,13 @@ private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: Ca
                     }
                 }
                 AnadirIngrediente(v, vm)
+                v.sinCosteEdicion.takeIf { it.isNotEmpty() }?.let { Text(textoCosteSinCompletar(it), fontWeight = FontWeight.SemiBold) }
                 v.costeEdicion?.let { Text(textoCosteCalculado(it), fontWeight = FontWeight.SemiBold) }
                 v.margenEdicion?.let { Text(textoMargen(it)) }
                 errores(CAMPO_GENERAL)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { Button(onClick = vm::guardarEscandallo, enabled = !d.guardando) { Text("Guardar") } },
+        confirmButton = { Button(onClick = vm::aceptarEscandallo) { Text("Aceptar") } },
         dismissButton = { TextButton(onClick = vm::cerrarEscandallo) { Text("Cancelar") } },
         modifier = Modifier.dialogoDeTablet(),
     )

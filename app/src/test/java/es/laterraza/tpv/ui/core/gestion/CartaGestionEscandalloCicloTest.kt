@@ -20,7 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Gestión › Carta, escandallo, con un dispatcher estándar: `estado` (un `combine`) va un paso por detrás de `local`
+ * Gestión › Carta, referencia a inventario, con un dispatcher estándar: `estado` (un `combine`) va un paso por detrás de `local`
  * hasta que el planificador avanza. Guardar tiene que leer de `local`, no de `estado`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -48,46 +48,52 @@ class CartaGestionEscandalloCicloTest {
         }
     }
 
+    /** Un producto nuevo con la ventana de su referencia abierta y una fila sin cantidad. */
     private fun CartaGestionViewModel.preparar() {
         despachador.scheduler.advanceUntilIdle()
-        editar(Ejemplos.ENSALADA.id)
+        editar(null)
         despachador.scheduler.advanceUntilIdle()
-        abrirEscandallo(ENSALADA)
+        val b = estado.value.borrador!!
+        cambiarBorrador(b.copy(nombre = "Clara", formatos = listOf(b.formatos.single().copy(precio = "2"))))
+        abrirEscandallo(0)
         despachador.scheduler.advanceUntilIdle()
         anadirIngrediente(BARRIL)
         despachador.scheduler.advanceUntilIdle()
     }
 
     @Test
-    fun `la última tecla seguida de Guardar en el mismo ciclo guarda el valor nuevo`() {
+    fun `la última tecla seguida de Aceptar y Guardar en el mismo ciclo guarda el valor nuevo`() {
         val contador = Contador(e.escandallos)
         val vm = CartaGestionViewModel(casosGestion(e, escandallos = contador))
         vm.preparar()
 
         vm.cambiarCantidadIngrediente(BARRIL, "0,2")
-        vm.guardarEscandallo()
+        vm.aceptarEscandallo()
+        vm.guardar()
         despachador.scheduler.advanceUntilIdle()
 
         assertEquals(listOf(listOf(LineaEscandallo(BARRIL, Milesimas(200)))), contador.guardados)
         assertNull(vm.estado.value.edicionEscandallo)
+        assertNull(vm.estado.value.borrador)
     }
 
     @Test
-    fun `un doble toque en el mismo ciclo guarda una sola vez`() {
+    fun `un doble toque en Guardar en el mismo ciclo da de alta un solo producto`() {
         val contador = Contador(e.escandallos)
         val vm = CartaGestionViewModel(casosGestion(e, escandallos = contador))
         vm.preparar()
         vm.cambiarCantidadIngrediente(BARRIL, "0,2")
+        vm.aceptarEscandallo()
 
-        vm.guardarEscandallo()
-        vm.guardarEscandallo()
+        vm.guardar()
+        vm.guardar()
         despachador.scheduler.advanceUntilIdle()
 
         assertEquals(1, contador.guardados.size)
+        assertEquals(1, e.gestionCarta.flujo.value.platos.count { it.producto.nombre == "Clara" })
     }
 
     private companion object {
-        const val ENSALADA = "fmt-ensalada"
         const val BARRIL = "stk-barril"
     }
 }

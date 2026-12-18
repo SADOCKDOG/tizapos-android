@@ -469,6 +469,21 @@ class EdicionCartaCasosTest {
     }
 
     @Test
+    fun `un producto de inventario repetido o una cantidad con decimales en unidades no se guardan`() = runTest {
+        e.sesion.abrir()
+        val mala = listOf(LineaEscandallo(LIMON, Milesimas(500)), LineaEscandallo(LIMON, Milesimas(1_000)))
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(nuevo(BorradorFormato(null, "fn-plato", "9", referencia = mala)))
+        }
+        assertEquals(
+            listOf(ErrorCampo("formato.0.referencia", "La cantidad de «Limón» no es válida. «Limón» está repetido.")),
+            err.errores,
+        )
+        assertTrue(e.escandallos.todos().isEmpty())
+        assertEquals(0, e.auditoria.eventos.size)
+    }
+
+    @Test
     fun `los errores de precio y de referencia salen juntos`() = runTest {
         e.sesion.abrir()
         val ilegible = esperaError<ErrorCuenta.DatosNoValidos> {

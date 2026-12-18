@@ -67,7 +67,6 @@ import es.laterraza.tpv.application.inventario.ConsultarEscandallos
 import es.laterraza.tpv.application.inventario.CorregirStock
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
 import es.laterraza.tpv.application.inventario.EscandallosRepository
-import es.laterraza.tpv.application.inventario.GuardarEscandallo
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.application.inventario.FuenteGeneros
@@ -182,7 +181,6 @@ fun casosGestion(
     entradaDeMercancia = EntradaDeMercancia(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     corregirStock = CorregirStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarStock = ConsultarStock(stock, escandallos, e.gestionCarta),
-    guardarEscandallo = GuardarEscandallo(e.tx, escandallos, stock, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarEscandallos = ConsultarEscandallos(escandallos),
     mermaDeStock = MermaDeStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     abrirRecuento = AbrirRecuento(e.tx, e.recuentos, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),

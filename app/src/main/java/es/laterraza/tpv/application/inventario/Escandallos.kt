@@ -1,23 +1,15 @@
 package es.laterraza.tpv.application.inventario
 
-import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CatalogRepository
-import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
-import es.laterraza.tpv.application.Transaccion
-import es.laterraza.tpv.application.gestion.SesionEncargado
-import es.laterraza.tpv.application.gestion.exigirEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
-import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cuenta
-import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
-import es.laterraza.tpv.domain.inventario.ErrorEscandallo
 import es.laterraza.tpv.domain.inventario.LineaAnulada
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.LineaVendida
@@ -27,7 +19,6 @@ import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.consumoDeAnulacion
 import es.laterraza.tpv.domain.inventario.consumoDeVenta
-import es.laterraza.tpv.domain.inventario.erroresEscandallo
 import es.laterraza.tpv.domain.venta.Venta
 import java.time.LocalDate
 import javax.inject.Inject
@@ -57,9 +48,6 @@ interface EscandallosRepository {
     fun observar(): Flow<Map<String, List<LineaEscandallo>>>
 }
 
-/** Lo que dice el aviso de permiso: «No tienes permiso para cambiar los escandallos». */
-private const val QUE_ESCANDALLOS = "cambiar las referencias a inventario"
-
 /**
  * Un escandallo como lo guarda el Registro: `id=milésimas` separados por comas, en el orden del escandallo; vacío si
  * no tiene. Se guarda el id del producto de stock y no su nombre: la línea del Registro enseña el nombre de ahora.
@@ -75,7 +63,7 @@ fun leerDatosEscandallo(texto: String?): List<LineaEscandallo> =
         if (id.isEmpty() || milesimas == null) null else LineaEscandallo(id, Milesimas(milesimas))
     }
 
-/** La línea del Registro de un escandallo que cambia; la comparten `GuardarEscandallo` y `GuardarPlato`. */
+/** La línea del Registro de un escandallo que cambia; la escribe `GuardarPlato`. */
 internal fun eventoEscandalloCambiado(
     ids: IdGenerator, ts: Long, actor: Actor, formatoId: String, productoId: String,
     antes: List<LineaEscandallo>, despues: List<LineaEscandallo>,
@@ -106,43 +94,6 @@ internal suspend fun nombresDeFormatos(formatoIds: Collection<String>, carta: Ge
 
 /** Las líneas de la cuenta tal como cuentan para descontar: todas, con su anulación (una invitación no lo está). */
 fun Cuenta.lineasVendidas(): List<LineaVendida> = lineas.map { LineaVendida(it.formatoId, it.cantidad, anulada = !it.viva) }
-
-/**
- * Guarda el escandallo entero de un formato de la carta (Gestión › Carta): solo el encargado, con las reglas de
- * [erroresEscandallo] y, si cambia, con el antes y el después en el Registro. Una lista vacía quita el escandallo
- * (vuelve el coste manual). Sin cambios no escribe nada.
- *
- * Los errores van en `ErrorCuenta.DatosNoValidos`, cada uno con el id del producto de stock como campo; un formato
- * que no existe, o que está de baja él o su plato, es `ErrorCuenta.NoEncontrado`.
- */
-class GuardarEscandallo @Inject constructor(
-    private val tx: Transaccion,
-    private val escandallos: EscandallosRepository,
-    private val stock: StockRepository,
-    private val carta: GestionCartaRepository,
-    private val sesion: SesionEncargado,
-    private val auditoria: AuditLog,
-    private val reloj: Clock,
-    private val ids: IdGenerator,
-) {
-    suspend operator fun invoke(formatoId: String, lineas: List<LineaEscandallo>): Unit = tx.ejecutar {
-        exigirEncargado(sesion, QUE_ESCANDALLOS)
-        val formato = platosVigentes(carta).flatMap { it.formatos }.firstOrNull { it.id == formatoId }
-            ?: throw ErrorCuenta.NoEncontrado("ese formato")
-        val errores = erroresEscandallo(lineas, stock.todos().associateBy { it.id })
-        if (errores.isNotEmpty()) throw ErrorCuenta.DatosNoValidos(errores.map { ErrorCampo(productoDe(it), it.mensaje) })
-        val antes = escandallos.escandallo(formatoId)
-        if (antes == lineas) return@ejecutar
-        escandallos.guardar(formatoId, lineas)
-        auditoria.registrar(eventoEscandalloCambiado(ids, reloj.ahora(), sesion.actor(), formatoId, formato.productoId, antes, lineas))
-    }
-
-    private fun productoDe(error: ErrorEscandallo): String = when (error) {
-        is ErrorEscandallo.CantidadNoValida -> error.productoStockId
-        is ErrorEscandallo.ProductoRepetido -> error.productoStockId
-        is ErrorEscandallo.ProductoDeBaja -> error.productoStockId
-    }
-}
 
 /** Los escandallos, para la carta de Gestión. Solo lee. */
 class ConsultarEscandallos @Inject constructor(private val escandallos: EscandallosRepository) {

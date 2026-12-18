@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import es.laterraza.tpv.application.Escenario
@@ -92,7 +93,7 @@ class CartaGestionPantallaTest {
     }
 
     @Test
-    fun `con escandallo, el coste es calculado, el manual se oculta y al vaciarlo vuelve`() {
+    fun `con referencia, el coste es calculado, el manual se oculta y no se puede vaciar`() {
         runBlocking { e.escandallos.guardar(ENSALADA, listOf(LineaEscandallo(BARRIL, Milesimas(200)))) }
         fichaDeLaEnsalada()
         compose.onNodeWithText("Coste: 0,50 € (calculado)").assertExists()
@@ -107,12 +108,12 @@ class CartaGestionPantallaTest {
         compose.onNodeWithText("L").assertExists()
         compose.onAllNodesWithText("Quitar").onLast().performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("Guardar").onLast().performClick()
+        compose.onNodeWithText("Aceptar").performClick()
         compose.waitForIdle()
 
-        assertTrue(runBlocking { e.escandallos.todos() }.isEmpty())
-        compose.onNodeWithText("Coste: 0,50 € (calculado)").assertDoesNotExist()
-        compose.onNodeWithText("2,40").assertExists()
+        compose.onNodeWithText("No se puede dejar sin referencia a inventario").assertExists()
+        compose.onNodeWithText("Referencia a inventario · Ensalada mixta · Unidad").assertExists()
+        assertEquals(listOf(LineaEscandallo(BARRIL, Milesimas(200))), runBlocking { e.escandallos.escandallo(ENSALADA) })
     }
 
     @Test
@@ -127,7 +128,7 @@ class CartaGestionPantallaTest {
         compose.onNodeWithText("Cerveza barril").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Cantidad").performTextInput("0,2,5")
-        compose.onAllNodesWithText("Guardar").onLast().performClick()
+        compose.onNodeWithText("Aceptar").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Cantidad no válida").assertExists()
         assertTrue(runBlocking { e.escandallos.todos() }.isEmpty())
@@ -135,7 +136,12 @@ class CartaGestionPantallaTest {
         compose.onNodeWithText("0,2,5").performTextReplacement("0,2")
         compose.waitForIdle()
         compose.onAllNodesWithText("Coste: 0,50 € (calculado)").onLast().assertExists()
-        compose.onAllNodesWithText("Guardar").onLast().performClick()
+        compose.onNodeWithText("Aceptar").performClick()
+        compose.waitForIdle()
+        // Todavía en la ficha: el resumen está bajo el formato y la base, sin tocar.
+        compose.onNodeWithText("Cerveza barril 0,2 L").assertExists()
+        assertTrue(runBlocking { e.escandallos.todos() }.isEmpty())
+        compose.onNodeWithText("Guardar").performClick()
         compose.waitForIdle()
         assertEquals(listOf(LineaEscandallo(BARRIL, Milesimas(200))), runBlocking { e.escandallos.escandallo(ENSALADA) })
     }
@@ -250,22 +256,68 @@ class CartaGestionPantallaTest {
     }
 
     @Test
-    fun `Guardar se desactiva mientras se guarda el escandallo`() {
+    fun `Guardar se desactiva mientras se guarda la ficha`() {
         val espera = EscandallosQueEsperan(e.escandallos)
         fichaDeLaEnsalada(espera)
-        compose.onNodeWithText("Referencia a inventario").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("Añadir producto de inventario").performClick()
-        compose.waitForIdle()
+        abrirSelector()
         compose.onNodeWithText("Cerveza barril").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Cantidad").performTextInput("0,2")
-        compose.onAllNodesWithText("Guardar").onLast().performClick()
+        compose.onNodeWithText("Aceptar").performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("Guardar").onLast().assertIsNotEnabled()
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Guardar").assertIsNotEnabled()
         espera.puerta.complete(Unit)
         compose.waitForIdle()
         assertEquals(1, runBlocking { e.escandallos.escandallo(ENSALADA) }.size)
+    }
+
+    @Test
+    fun `un producto nuevo ofrece la referencia en cada formato, sin coste manual, y dice en cuál falta`() {
+        e.sesion.abrir()
+        val vm = CartaGestionViewModel(casosGestion(e))
+        compose.setContent { CartaGestionPantalla(vm) }
+        compose.waitForIdle()
+        compose.onNodeWithText("+ Nuevo producto").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Referencia a inventario").assertCountEquals(1)
+        compose.onNodeWithText("Añadir formato").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Referencia a inventario").assertCountEquals(2)
+        compose.onAllNodesWithText("Sin referencia a inventario").assertCountEquals(2)
+        compose.onNodeWithText("Coste").assertDoesNotExist()
+
+        val b = vm.estado.value.borrador!!
+        val conPrimera = b.formatos[0].copy(precio = "2", referencia = listOf(LineaEscandallo(LIMON, Milesimas(1_000))))
+        vm.cambiarBorrador(b.copy(nombre = "Clara", formatos = listOf(conPrimera, b.formatos[1].copy(precio = "3"))))
+        compose.waitForIdle()
+        compose.onNodeWithText("Limón 1 ud").assertExists()
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Falta la referencia a inventario").assertExists()
+        compose.onNodeWithText("Nuevo producto").assertExists()
+    }
+
+    @Test
+    fun `con un componente a 0 euros dice cuál falta en la ficha y en la ventana, en lugar del coste y el margen`() {
+        runBlocking {
+            e.stock.insertar(ProductoStock("stk-pan", "Pan", UnidadStock.KG, Cents.ZERO, null, activo = true, creadoTs = Ejemplos.T0))
+            e.escandallos.guardar(ENSALADA, listOf(LineaEscandallo("stk-pan", Milesimas(100)), LineaEscandallo(BARRIL, Milesimas(200))))
+        }
+        fichaDeLaEnsalada()
+        val falta = "Coste sin completar: falta el de Pan"
+        compose.onNodeWithText("Pan 0,1 kg · Cerveza barril 0,2 L").assertExists()
+        compose.onNodeWithText(falta).assertExists()
+        compose.onNodeWithText("2,40").assertDoesNotExist()
+        compose.onAllNodesWithText("(calculado)", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("Margen:", substring = true).assertCountEquals(0)
+
+        compose.onNodeWithText("Referencia a inventario").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText(falta).assertCountEquals(2)
+        compose.onAllNodesWithText("(calculado)", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("Margen:", substring = true).assertCountEquals(0)
     }
 
     private companion object {
