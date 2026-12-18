@@ -4,11 +4,17 @@ import kotlinx.coroutines.runBlocking
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.application.inventario.datosEscandallo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.test.runTest
@@ -19,8 +25,15 @@ import org.junit.Test
 
 class EdicionCartaCasosTest {
 
-    private val e = Escenario().also { runBlocking { it.abrirCaja() } }
-    private val guardar = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo)
+    private val e = Escenario().also {
+        runBlocking {
+            it.abrirCaja()
+            it.stock.insertar(ProductoStock(CERVEZA, "Cerveza", UnidadStock.UD, Cents(100), null, activo = true, creadoTs = Ejemplos.T0))
+            it.stock.insertar(ProductoStock(LIMON, "Limón", UnidadStock.UD, Cents(10), null, activo = true, creadoTs = Ejemplos.T0))
+            it.stock.insertar(ProductoStock(VIEJO, "Barril viejo", UnidadStock.UD, Cents(200), null, activo = false, creadoTs = Ejemplos.T0))
+        }
+    }
+    private val guardar = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock)
     private val baja = DarDeBajaPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo)
     private val recuperar = RecuperarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
     private val familia = GuardarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
@@ -61,8 +74,8 @@ class EdicionCartaCasosTest {
     @Test
     fun `un alta nueva va al final de su familia`() = runTest {
         e.sesion.abrir()
-        val p = guardar(BorradorPlato(null, "Presa", plato.familiaId, plato.puestoId, plato.paseId, 10, listOf(BorradorFormato(null, "fn-plato", "9")), emptySet()))
-        assertEquals(TipoEvento.PRODUCTO_CREADO, e.auditoria.eventos.single().tipo)
+        val p = guardar(BorradorPlato(null, "Presa", plato.familiaId, plato.puestoId, plato.paseId, 10, listOf(BorradorFormato(null, "fn-plato", "9", referencia = ref())), emptySet()))
+        assertEquals(listOf(TipoEvento.PRODUCTO_CREADO, TipoEvento.ESCANDALLO_CAMBIADO), e.auditoria.eventos.map { it.tipo })
         val hermanos = e.gestionCarta.carta().platos.map { it.producto }.filter { it.familiaId == plato.familiaId }
         assertEquals(hermanos.maxOf { it.orden }, p.orden)
     }
@@ -202,7 +215,7 @@ class EdicionCartaCasosTest {
         e.sesion.abrir()
         baja(Ejemplos.SECRETO.id)
         bajaFamilia(Ejemplos.SECRETO.familiaId)
-        val nuevo = BorradorPlato(null, "Chuletón", Ejemplos.SECRETO.familiaId, "puesto-cocina", "pase-segundos", 10, listOf(BorradorFormato(null, "fn-plato", "20")), emptySet())
+        val nuevo = BorradorPlato(null, "Chuletón", Ejemplos.SECRETO.familiaId, "puesto-cocina", "pase-segundos", 10, listOf(BorradorFormato(null, "fn-plato", "20", referencia = ref())), emptySet())
         val err = esperaError<ErrorCuenta.EnUso> { guardar(nuevo) }
         assertEquals("No se puede guardar «Chuletón»", err.titulo)
     }
@@ -264,5 +277,194 @@ class EdicionCartaCasosTest {
         val f = familia(null, "Pizzas")
         familia(f.id, " Pizzas ")
         assertEquals(listOf(TipoEvento.FAMILIA_CREADA), e.auditoria.eventos.map { it.tipo })
+    }
+
+    // ---- La referencia a inventario de cada formato ----
+
+    private fun ref(id: String = CERVEZA, ud: Long = 1) = listOf(LineaEscandallo(id, Milesimas(ud * 1_000)))
+
+    private fun nuevo(vararg formatos: BorradorFormato) =
+        BorradorPlato(null, "Presa", plato.familiaId, plato.puestoId, plato.paseId, 10, formatos.toList(), emptySet())
+
+    private suspend fun productos() = e.gestionCarta.carta().platos.map { it.producto.id }
+
+    @Test
+    fun `un producto nuevo con un formato sin referencia no se guarda`() = runTest {
+        e.sesion.abrir()
+        val antes = productos()
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(nuevo(BorradorFormato(null, "fn-plato", "9", referencia = ref()), BorradorFormato(null, "fn-racion", "15")))
+        }
+        assertEquals(listOf(ErrorCampo("formato.1.referencia", FALTA_REFERENCIA)), err.errores)
+        assertEquals(antes, productos())
+        assertTrue(e.escandallos.todos().isEmpty())
+        assertEquals(0, e.auditoria.eventos.size)
+    }
+
+    @Test
+    fun `un formato nuevo con la referencia vacía tampoco se guarda`() = runTest {
+        e.sesion.abrir()
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(nuevo(BorradorFormato(null, "fn-plato", "9", referencia = emptyList())))
+        }
+        assertEquals(listOf(ErrorCampo("formato.0.referencia", FALTA_REFERENCIA)), err.errores)
+    }
+
+    @Test
+    fun `un producto nuevo se guarda con la referencia de cada formato`() = runTest {
+        e.sesion.abrir()
+        val ref0 = ref(CERVEZA)
+        val ref1 = listOf(LineaEscandallo(CERVEZA, Milesimas(2_000)), LineaEscandallo(LIMON, Milesimas(1_000)))
+        val p = guardar(
+            nuevo(BorradorFormato(null, "fn-plato", "9", referencia = ref0), BorradorFormato(null, "fn-racion", "15", referencia = ref1)),
+        )
+        assertEquals(ref0, e.escandallos.escandallo(p.formatos[0].id))
+        assertEquals(ref1, e.escandallos.escandallo(p.formatos[1].id))
+        assertEquals(
+            listOf(TipoEvento.PRODUCTO_CREADO, TipoEvento.ESCANDALLO_CAMBIADO, TipoEvento.ESCANDALLO_CAMBIADO),
+            e.auditoria.eventos.map { it.tipo },
+        )
+        e.auditoria.eventos.drop(1).forEachIndexed { i, ev ->
+            val f = p.formatos[i]
+            assertEquals(TipoEntidad.FORMATO, ev.tipoEntidad)
+            assertEquals(f.id, ev.entidadId)
+            assertEquals(p.id, ev.datos["productoId"])
+            assertEquals("", ev.datos["antes"])
+            assertEquals(datosEscandallo(e.escandallos.escandallo(f.id)), ev.datos["despues"])
+        }
+    }
+
+    @Test
+    fun `cambiar el precio de un producto sin referencia se guarda y sigue sin ella`() = runTest {
+        e.sesion.abrir()
+        val b = BorradorPlato.desde(plato)
+        val p = guardar(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(precio = "10") else f }))
+        assertEquals(Cents.of(10), p.formatos[0].precio)
+        assertTrue(e.escandallos.todos().isEmpty())
+        assertEquals(listOf(TipoEvento.PRODUCTO_CAMBIADO), e.auditoria.eventos.map { it.tipo })
+    }
+
+    @Test
+    fun `cambiar el precio no valida una referencia que no se toca`() = runTest {
+        e.sesion.abrir()
+        val formatoId = plato.formatos[0].id
+        e.escandallos.guardar(formatoId, ref(VIEJO)) // su producto de inventario está de baja
+        val b = BorradorPlato.desde(plato)
+        fun con(referencia: List<LineaEscandallo>?) =
+            b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(precio = "10", referencia = referencia) else f })
+        guardar(con(null))
+        guardar(con(ref(VIEJO)).let { it.copy(formatos = it.formatos.map { f -> f.copy(precio = "11") }) })
+        assertEquals(ref(VIEJO), e.escandallos.escandallo(formatoId))
+        assertEquals(listOf(TipoEvento.PRODUCTO_CAMBIADO, TipoEvento.PRODUCTO_CAMBIADO), e.auditoria.eventos.map { it.tipo })
+    }
+
+    @Test
+    fun `un formato nuevo en un producto existente exige la referencia`() = runTest {
+        e.sesion.abrir()
+        val b = BorradorPlato.desde(plato)
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(b.copy(formatos = b.formatos + BorradorFormato(null, "fn-unidad", "5")))
+        }
+        assertEquals(listOf(ErrorCampo("formato.${b.formatos.size}.referencia", FALTA_REFERENCIA)), err.errores)
+        assertEquals(plato.formatos.size, e.gestionCarta.carta().platos.first { it.producto.id == plato.id }.producto.formatos.size)
+        val p = guardar(b.copy(formatos = b.formatos + BorradorFormato(null, "fn-unidad", "5", referencia = ref())))
+        assertEquals(ref(), e.escandallos.escandallo(p.formatos.last().id))
+    }
+
+    @Test
+    fun `quitar un formato y volver a añadirlo la exige`() = runTest {
+        e.sesion.abrir()
+        val quitado = plato.formatos[1]
+        val b = BorradorPlato.desde(plato)
+        val sin = guardar(b.copy(formatos = b.formatos.take(1)))
+        assertEquals(1, sin.formatos.size)
+        val sinFormato = BorradorPlato.desde(sin)
+        // Con otro id nuevo y con el mismo id que tenía: ya no es suyo.
+        listOf(null, quitado.id).forEach { id ->
+            val err = esperaError<ErrorCuenta.DatosNoValidos> {
+                guardar(sinFormato.copy(formatos = sinFormato.formatos + BorradorFormato(id, quitado.nombreId, "18")))
+            }
+            assertEquals(listOf(ErrorCampo("formato.1.referencia", FALTA_REFERENCIA)), err.errores)
+        }
+    }
+
+    @Test
+    fun `una referencia puesta no se puede vaciar`() = runTest {
+        e.sesion.abrir()
+        val puesta = plato.formatos[0].id
+        e.escandallos.guardar(puesta, ref())
+        val b = BorradorPlato.desde(plato)
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(b.copy(formatos = b.formatos.map { it.copy(precio = "20", referencia = emptyList()) }))
+        }
+        // El otro formato no tenía referencia: vaciarla no es quitarla, sigue pendiente.
+        assertEquals(listOf(ErrorCampo("formato.0.referencia", REFERENCIA_NO_SE_QUITA)), err.errores)
+        assertEquals(ref(), e.escandallos.escandallo(puesta))
+        assertEquals(0, e.auditoria.eventos.size)
+        guardar(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 1) f.copy(referencia = emptyList()) else f.copy(precio = "20") }))
+        assertTrue(e.escandallos.escandallo(plato.formatos[1].id).isEmpty())
+    }
+
+    @Test
+    fun `cambiar solo la referencia se guarda sin tocar el producto`() = runTest {
+        e.sesion.abrir()
+        val id = plato.formatos[0].id
+        val b = BorradorPlato.desde(plato)
+        fun con(referencia: List<LineaEscandallo>) = b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(referencia = referencia) else f })
+        val devuelto = guardar(con(ref(CERVEZA)))
+        assertEquals(plato, devuelto)
+        assertEquals(ref(CERVEZA), e.escandallos.escandallo(id))
+        assertEquals(listOf(TipoEvento.ESCANDALLO_CAMBIADO), e.auditoria.eventos.map { it.tipo })
+        guardar(con(ref(CERVEZA))) // lo mismo: sin cambios
+        assertEquals(1, e.auditoria.eventos.size)
+        guardar(con(ref(LIMON, 2)))
+        val ev = e.auditoria.eventos.last()
+        assertEquals(TipoEvento.ESCANDALLO_CAMBIADO, ev.tipo)
+        assertEquals(datosEscandallo(ref(CERVEZA)), ev.datos["antes"])
+        assertEquals(datosEscandallo(ref(LIMON, 2)), ev.datos["despues"])
+        assertEquals(2, e.auditoria.eventos.size)
+    }
+
+    @Test
+    fun `los errores de la referencia salen en su formato, unidos con un espacio`() = runTest {
+        e.sesion.abrir()
+        val mala = listOf(LineaEscandallo(CERVEZA, Milesimas(0)), LineaEscandallo(VIEJO, Milesimas(1_000)))
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(nuevo(BorradorFormato(null, "fn-plato", "9", referencia = mala)))
+        }
+        assertEquals(
+            listOf(ErrorCampo("formato.0.referencia", "La cantidad de «Cerveza» no es válida. «Barril viejo» está de baja.")),
+            err.errores,
+        )
+        assertEquals(0, e.auditoria.eventos.size)
+    }
+
+    @Test
+    fun `los errores de precio y de referencia salen juntos`() = runTest {
+        e.sesion.abrir()
+        val ilegible = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(nuevo(BorradorFormato(null, "fn-plato", "abc"), BorradorFormato(null, "fn-racion", "15", referencia = ref())))
+        }
+        assertEquals(listOf("formato.0.precio", "formato.0.referencia"), ilegible.errores.map { it.campo })
+        val regla = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(nuevo(BorradorFormato(null, "fn-plato", "0")).copy(nombre = ""))
+        }
+        assertEquals(setOf("nombre", "formato.0.precio", "formato.0.referencia"), regla.errores.map { it.campo }.toSet())
+        assertEquals(0, e.auditoria.eventos.size)
+    }
+
+    @Test
+    fun `sin la sesión del encargado no se guarda ni la referencia`() = runTest {
+        val antes = productos()
+        esperaError<ErrorCuenta.SinPermiso> { guardar(nuevo(BorradorFormato(null, "fn-plato", "9", referencia = ref()))) }
+        assertEquals(antes, productos())
+        assertTrue(e.escandallos.todos().isEmpty())
+        assertEquals(0, e.auditoria.eventos.size)
+    }
+
+    private companion object {
+        const val CERVEZA = "st-cerveza"
+        const val LIMON = "st-limon"
+        const val VIEJO = "st-viejo"
     }
 }

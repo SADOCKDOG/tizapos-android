@@ -102,7 +102,7 @@ fun casosGestion(
     comprobarPin = ComprobarPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
     cambiarPin = CambiarPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
     gestionCarta = e.gestionCarta,
-    guardarPlato = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo),
+    guardarPlato = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, escandallos, stock),
     darDeBajaPlato = DarDeBajaPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo),
     recuperarPlato = RecuperarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     guardarFamilia = GuardarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),

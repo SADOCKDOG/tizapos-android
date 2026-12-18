@@ -3,6 +3,20 @@ package es.laterraza.tpv.data
 import android.app.Application
 import es.laterraza.tpv.application.FakeReloj
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.gestion.GuardarPlato
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.inventario.EscandallosRepository
+import es.laterraza.tpv.application.FakeIds
+import es.laterraza.tpv.data.repo.RoomEscandallosRepository
+import es.laterraza.tpv.data.repo.RoomStockRepository
+import es.laterraza.tpv.data.repo.RoomTransaccion
+import es.laterraza.tpv.domain.carta.BorradorFormato
+import es.laterraza.tpv.domain.carta.BorradorPlato
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.data.repo.RoomAgotadosRepository
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
@@ -33,6 +47,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -217,5 +232,43 @@ class RepositoriosGestionTest {
         val tickets = ConsultarTickets(ventas, cuentas, RoomCatalogRepository(db), reloj).delDia().tickets
         assertEquals(listOf("Mesa T4"), tickets.map { it.donde })
         assertEquals("T10", RoomCatalogRepository(db).mesa("m-t4")!!.nombre)
+    }
+
+    @Test
+    fun `si falla la referencia no queda el producto`() = runBlocking<Unit> {
+        val reloj = FakeReloj(Ejemplos.T0)
+        val sesion = SesionEncargado(reloj, Ejemplos.ACTOR).also { it.abrir() }
+        val stock = RoomStockRepository(db)
+        stock.insertar(ProductoStock("st-cerveza", "Cerveza", UnidadStock.UD, Cents(100), null, activo = true, creadoTs = Ejemplos.T0))
+        val gestion = RoomGestionCartaRepository(db)
+        val escandallos = object : EscandallosRepository by RoomEscandallosRepository(db) {
+            override suspend fun guardar(formatoId: String, lineas: List<LineaEscandallo>) = error("no se puede guardar")
+        }
+        val guardar = GuardarPlato(
+            RoomTransaccion(db), gestion, sesion, RoomAuditLog(db), reloj, FakeIds("g"), RoomOrderRepository(db, reloj),
+            RoomCatalogRepository(db), escandallos, stock,
+        )
+        val antes = gestion.carta().platos.map { it.producto.id }
+        val viejo = gestion.carta().platos.first().producto
+        val (uno, dos) = gestion.carta().nombresFormato.filter { it.activo }
+        val nuevo = BorradorPlato(
+            null, "Presa", viejo.familiaId, viejo.puestoId, viejo.paseId, 10,
+            listOf(
+                BorradorFormato(null, uno.id, "9", referencia = listOf(LineaEscandallo("st-cerveza", Milesimas(1_000)))),
+                BorradorFormato(null, dos.id, "15", referencia = listOf(LineaEscandallo("st-cerveza", Milesimas(2_000)))),
+            ),
+            emptySet(),
+        )
+
+        try {
+            guardar(nuevo)
+            fail("tenía que fallar")
+        } catch (_: IllegalStateException) {
+        }
+
+        assertEquals(antes, gestion.carta().platos.map { it.producto.id })
+        val formatos = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM product_formats").use { it.moveToFirst(); it.getInt(0) }
+        assertEquals(gestion.carta().platos.sumOf { it.producto.formatos.size }, formatos)
+        assertTrue(RoomAuditLog(db).recientes(5).none { it.tipo == TipoEvento.PRODUCTO_CREADO })
     }
 }

@@ -42,6 +42,7 @@ import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
@@ -420,7 +421,7 @@ class RegistroViewModelTest {
         assertEquals("Pase recuperado", queEs(TipoEvento.PASE_RECUPERADO))
     }
 
-    private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo)
+    private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock)
 
     /** En el fake la familia se llama como su id; aquí le damos un nombre de verdad. */
     private fun nombrarCarnes() {
@@ -447,10 +448,12 @@ class RegistroViewModelTest {
         nombrarCarnes()
         e.sesion.abrir()
         val b = BorradorPlato.desde(Ejemplos.SECRETO)
-        guardarPlato()(b.copy(id = null, nombre = "Presa", formatos = b.formatos.take(1).map { it.copy(id = null, coste = "4") }))
+        e.stock.insertar(ProductoStock("st-cerveza", "Cerveza", UnidadStock.UD, Cents(100), null, activo = true, creadoTs = Ejemplos.T0))
+        val referencia = listOf(LineaEscandallo("st-cerveza", Milesimas(1_000)))
+        guardarPlato()(b.copy(id = null, nombre = "Presa", formatos = b.formatos.take(1).map { it.copy(id = null, coste = "4", referencia = referencia) }))
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
-        val l = vm.lineas.value.single()
+        val l = vm.lineas.value.single { it.que == "Producto nuevo" }
         assertEquals("Producto nuevo", l.que)
         assertEquals("Presa", l.sobre)
         assertEquals(null, l.antes)

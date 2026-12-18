@@ -1,5 +1,6 @@
 package es.laterraza.tpv.domain.carta
 
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 
@@ -41,8 +42,17 @@ fun erroresFamilia(nombre: String, otrasActivas: List<String> = emptyList()): Li
     else -> emptyList()
 }
 
-/** Un formato tal como está en el formulario: el precio y el coste, como texto en euros. */
-data class BorradorFormato(val id: String?, val nombreId: String, val precio: String, val coste: String = "")
+/**
+ * Un formato tal como está en el formulario: el precio y el coste, como texto en euros. [referencia] son las líneas
+ * de su referencia a inventario; `null` es «no se ha tocado».
+ */
+data class BorradorFormato(
+    val id: String?,
+    val nombreId: String,
+    val precio: String,
+    val coste: String = "",
+    val referencia: List<LineaEscandallo>? = null,
+)
 
 /** Un plato tal como está en el formulario. Sin [id], es un alta. */
 data class BorradorPlato(

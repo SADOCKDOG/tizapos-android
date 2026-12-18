@@ -13,6 +13,7 @@ import es.laterraza.tpv.application.gestion.exigirEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
@@ -74,6 +75,15 @@ fun leerDatosEscandallo(texto: String?): List<LineaEscandallo> =
         if (id.isEmpty() || milesimas == null) null else LineaEscandallo(id, Milesimas(milesimas))
     }
 
+/** La línea del Registro de un escandallo que cambia; la comparten `GuardarEscandallo` y `GuardarPlato`. */
+internal fun eventoEscandalloCambiado(
+    ids: IdGenerator, ts: Long, actor: Actor, formatoId: String, productoId: String,
+    antes: List<LineaEscandallo>, despues: List<LineaEscandallo>,
+) = nuevoEvento(
+    ids, ts, actor, TipoEvento.ESCANDALLO_CAMBIADO, TipoEntidad.FORMATO, formatoId,
+    mapOf("productoId" to productoId, "antes" to datosEscandallo(antes), "despues" to datosEscandallo(despues)),
+)
+
 /**
  * Los platos activos de la carta de Gestión, cada uno con sus formatos activos. La carta de Gestión también trae los
  * platos de baja y, en un plato con todos sus formatos de baja, esos formatos (para poder recuperarlos al editarlo);
@@ -124,12 +134,7 @@ class GuardarEscandallo @Inject constructor(
         val antes = escandallos.escandallo(formatoId)
         if (antes == lineas) return@ejecutar
         escandallos.guardar(formatoId, lineas)
-        auditoria.registrar(
-            nuevoEvento(
-                ids, reloj.ahora(), sesion.actor(), TipoEvento.ESCANDALLO_CAMBIADO, TipoEntidad.FORMATO, formatoId,
-                mapOf("productoId" to formato.productoId, "antes" to datosEscandallo(antes), "despues" to datosEscandallo(lineas)),
-            ),
-        )
+        auditoria.registrar(eventoEscandalloCambiado(ids, reloj.ahora(), sesion.actor(), formatoId, formato.productoId, antes, lineas))
     }
 
     private fun productoDe(error: ErrorEscandallo): String = when (error) {
