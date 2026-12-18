@@ -1642,10 +1642,9 @@ salvo desinstalar, instalar la 0.3.x e importar esa copia; al importarla se pier
   Registro siguen igual. **Los productos ya cargados quedan «Sin familia»** hasta que se clasifiquen.
 - **`stock_movement_details` y `rendimiento_milli` existen pero todavía no se usan**: son para fases posteriores
   (trazabilidad del consumo y rendimiento). Nada los lee ni los escribe hoy.
-- **Un índice único nuevo**, `uq_stock_movements_venta`, impide descontar dos veces el stock de la misma venta y
-  el mismo producto. Si la migración encuentra que la base **ya tiene** dos movimientos «Venta» de la misma venta y
-  producto, **no falla ni toca nada**: deja sin crear ese índice y lo anota en el registro técnico de la app. La
-  app funciona igual, solo sin esa protección.
+- **Una protección nueva** (el disparador `tr_stock_movements_venta_unica`) impide descontar dos veces el stock de la
+  misma venta y el mismo producto. Si la base **ya tuviera** dos movimientos «Venta» iguales, se conservan tal cual: la
+  protección solo actúa sobre los nuevos.
 - Una copia hecha con la versión 17 se importa en la 0.4.0 sin problema y conserva libro, ventas y escandallos.
 
 ## Avisos de stock

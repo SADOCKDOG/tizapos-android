@@ -864,10 +864,11 @@ stock_movement_details   Desglose de lo que consumió un movimiento (solo inserc
   Índices: movement_id, sale_line_id, order_line_id, stock_product_id
 ```
 
-- **Índice único parcial `uq_stock_movements_venta`** sobre `stock_movements (sale_id, product_id)` donde
-  `kind = 'VENTA'` y `sale_id` no es nulo: impide descontar dos veces una misma venta y producto. La migración cuenta
-  antes los duplicados: si los hay, **no crea el índice**, no falla y lo anota en el log; una base nueva lo crea en
-  `onCreate`. Room no lo declara en la entidad y no lo valida.
+- **Disparador `tr_stock_movements_venta_unica`** sobre `stock_movements`: rechaza una segunda `VENTA` de la misma
+  venta (`sale_id`) y el mismo producto, así que no se descuenta dos veces. Solo mira los apuntes nuevos: si la base ya
+  tuviera dos iguales, se conservan y la migración termina igual. Lo crean la migración y el `onCreate` de una base nueva.
+  **No puede ser un índice único parcial**: `@Entity` no los admite, Room compara los índices de la tabla con los
+  declarados y la app no abriría tras migrar.
 - **Sin claves foráneas** en las columnas nuevas de `stock_products` (como `sale_id` de los movimientos): la
   clasificación se guarda por id y el nombre se resuelve en la lectura. Las tablas nuevas sí pueden llevarlas
   (`stock_movement_details`).

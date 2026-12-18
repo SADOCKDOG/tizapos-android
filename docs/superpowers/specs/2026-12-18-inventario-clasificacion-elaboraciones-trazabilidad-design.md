@@ -277,9 +277,11 @@ generado, sin leer la base de la app desde fuera.
 
 ### 7.1 Integridad sin recrear el libro
 
-- **Índice único parcial** (sin recrear la tabla): `CREATE UNIQUE INDEX ... ON stock_movements (sale_id, product_id)
-  WHERE kind = 'VENTA' AND sale_id IS NOT NULL`. Antes de crearlo se comprueba que no haya duplicados; si los
-  hubiera, se documentan y corrigen en la propia migración.
+- **Disparador que rechaza una segunda `VENTA`** de la misma venta y producto (sin recrear la tabla):
+  `tr_stock_movements_venta_unica`, `BEFORE INSERT ON stock_movements`. Solo mira los apuntes nuevos; si hubiera
+  duplicados anteriores, se conservan. *Corregido el 18/12/2026:* iba a ser un índice único parcial, pero Room compara
+  los índices con los de `@Entity`, que no admite parciales, y la app no abría tras migrar. Donde esta especificación
+  dice «índice único», léase este disparador.
 - **Sin FKs nuevas en `stock_movements`**: añadir una FK en SQLite obliga a recrear la tabla, y recrear el libro en
   la tablet real es el riesgo que esta propuesta evita. `sale_id`, `count_id`, `void_reason_id` y `order_id`
   siguen como columnas de texto; la integridad la garantizan el código y las escrituras transaccionales (igual que
@@ -370,7 +372,7 @@ Cambios de la 18:
   y obligaría a recrear la tabla). Llevan **índice** y la integridad se comprueba en el código, como en el libro.
 - **`recipe_lines`**: `ALTER ADD COLUMN` `rendimiento_milli` (default `1000`).
 - **`stock_movements`**: sin cambio de esquema; `kind = 'PRODUCCION'` es un valor nuevo (la columna es `TEXT`).
-  Se añade el **índice único parcial** de §7.1 (`CREATE UNIQUE INDEX`, no recrea la tabla).
+  Se añade el **disparador** de §7.1 (`CREATE TRIGGER`, no recrea la tabla).
 - Siembra de `stock_families` (15) y de las 4 ubicaciones (Almacén, Cámara, Congelador, Barra).
 
 Lo que **no** se hace:

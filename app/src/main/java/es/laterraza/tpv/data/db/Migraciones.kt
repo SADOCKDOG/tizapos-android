@@ -1,6 +1,5 @@
 package es.laterraza.tpv.data.db
 
-import android.util.Log
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import es.laterraza.tpv.application.Ajuste
@@ -414,10 +413,16 @@ val MIGRACION_16_17 = object : Migration(16, 17) {
     }
 }
 
-/** El índice único parcial que impide descontar dos veces la misma venta del mismo producto (versión 18). */
-internal const val SQL_INDICE_VENTA_UNICA =
-    "CREATE UNIQUE INDEX IF NOT EXISTS `uq_stock_movements_venta` ON `stock_movements` (`sale_id`, `product_id`) " +
-        "WHERE `kind` = 'VENTA' AND `sale_id` IS NOT NULL"
+/**
+ * El disparador que impide descontar dos veces la misma venta del mismo producto (versión 18). No es un índice único
+ * parcial a propósito: Room compara los índices de cada tabla con los de `@Entity`, que no admite parciales, y se
+ * negaría a abrir la base tras migrar. Los disparadores no los compara. Busca por el índice de `sale_id`.
+ */
+internal const val SQL_VENTA_UNICA =
+    "CREATE TRIGGER IF NOT EXISTS `tr_stock_movements_venta_unica` BEFORE INSERT ON `stock_movements` " +
+        "WHEN NEW.`kind` = 'VENTA' AND NEW.`sale_id` IS NOT NULL AND EXISTS (SELECT 1 FROM `stock_movements` " +
+        "WHERE `sale_id` = NEW.`sale_id` AND `product_id` = NEW.`product_id` AND `kind` = 'VENTA') " +
+        "BEGIN SELECT RAISE(ABORT, 'La venta ya tiene descontado ese producto de stock'); END"
 
 /**
  * Clasificación del stock y detalle del consumo (inventario, fase 1a): los maestros `stock_families` (15 familias) y
@@ -426,8 +431,8 @@ internal const val SQL_INDICE_VENTA_UNICA =
  * rendimiento de cada línea de escandallo (1000 = sin merma). No borra ni recrea nada. Los CREATE, los ALTER y los
  * índices son copia del `createSql` de `schemas/.../18.json`.
  *
- * El índice único parcial `uq_stock_movements_venta` no está en `@Entity` (Room no declara índices parciales) y lo
- * crea esta migración si el libro no tiene ya dos `VENTA` iguales; si las tiene, no se crea y se avisa en el log.
+ * El disparador de [SQL_VENTA_UNICA] solo mira los apuntes nuevos: si el libro ya tuviera dos `VENTA` iguales, se
+ * conservan y la migración termina igual.
  */
 val MIGRACION_17_18 = object : Migration(17, 18) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -457,17 +462,7 @@ val MIGRACION_17_18 = object : Migration(17, 18) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movement_details_sale_line_id` ON `stock_movement_details` (`sale_line_id`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movement_details_order_line_id` ON `stock_movement_details` (`order_line_id`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movement_details_stock_product_id` ON `stock_movement_details` (`stock_product_id`)")
-
-        // Una tablet con dos VENTA de la misma venta y producto no puede tener el índice único: se deja sin él.
-        val repetidas = db.query(
-            "SELECT COUNT(*) FROM (SELECT 1 FROM `stock_movements` WHERE `kind` = 'VENTA' AND `sale_id` IS NOT NULL " +
-                "GROUP BY `sale_id`, `product_id` HAVING COUNT(*) > 1)",
-        ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
-        if (repetidas == 0L) {
-            db.execSQL(SQL_INDICE_VENTA_UNICA)
-        } else {
-            Log.w("Migracion17a18", "Hay $repetidas ventas con el stock descontado dos veces: no se crea el índice único de VENTA")
-        }
+        db.execSQL(SQL_VENTA_UNICA)
     }
 }
 

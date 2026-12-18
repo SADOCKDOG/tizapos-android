@@ -268,7 +268,7 @@ Programada y **pendiente de instalar**: está en la rama `inventario-1a`, aún s
 real. Plan: [2026-12-18-inventario-1a-clasificacion](superpowers/plans/2026-12-18-inventario-1a-clasificacion.md).
 Especificación: [2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
 Trae la migración 17 → 18 (familias, proveedores, ubicaciones, clasificación de los productos de stock, el
-detalle de consumo y el rendimiento, estos dos últimos sin uso todavía, y el índice único de la venta), Gestión ›
+detalle de consumo y el rendimiento, estos dos últimos sin uso todavía, y la protección contra descontar dos veces una venta), Gestión ›
 Stock por familias con buscador, los maestros editables, la importación de géneros de la versión 2 (clasifica y
 reclasifica) y «Elegir producto de inventario» con buscador. **Siguen pendientes**: la referencia a inventario
 obligatoria al crear un producto de la carta y «Nuevo producto» (fase 1b), el coste medio ponderado, las

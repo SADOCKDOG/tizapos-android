@@ -157,12 +157,12 @@ abstract class PosDatabase : RoomDatabase() {
         )
 
         /**
-         * Al crear una base nueva, lo que la migración 17 → 18 deja en una migrada: el índice único parcial de las
-         * ventas descontadas del stock (fuera de `@Entity`) y los maestros sembrados del stock.
+         * Al crear una base nueva, lo que la migración 17 → 18 deja en una migrada: el disparador que impide descontar
+         * dos veces una venta del stock (fuera de `@Entity`) y los maestros sembrados del stock.
          */
         val ESTADO_INICIAL = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
-                db.execSQL(SQL_INDICE_VENTA_UNICA)
+                db.execSQL(SQL_VENTA_UNICA)
                 sembrarMaestrosStock(db)
             }
         }

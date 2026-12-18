@@ -940,15 +940,17 @@ class MigracionTest {
     }
 
     @Test
-    fun `con dos VENTA repetidas en la 17, la migración termina y no crea el índice único`() {
+    fun `con dos VENTA repetidas en la 17, la migración termina, las conserva y protege los apuntes nuevos`() {
         ayudante.createDatabase(nombre, 17).apply { inventario17(this, ventasRepetidas = true); close() }
 
         val db = ayudante.runMigrationsAndValidate(nombre, 18, true, MIGRACION_17_18)
 
         assertEquals(listOf("4"), db.texto("SELECT COUNT(*) FROM stock_movements"))
-        assertEquals(listOf("0"), db.texto("SELECT COUNT(*) FROM sqlite_master WHERE name = 'uq_stock_movements_venta'"))
-        // Sin la protección, el libro sigue aceptando apuntes: la migración no rompe nada.
-        insertarMovimiento(db, "m-otra", "VENTA", "venta-1")
+        insertarMovimiento(db, "m-otra", "VENTA", "venta-2")
+        org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+            insertarMovimiento(db, "m-dup", "VENTA", "venta-2")
+        }
+        assertEquals(listOf("5"), db.texto("SELECT COUNT(*) FROM stock_movements"))
         db.close()
     }
 
@@ -961,7 +963,7 @@ class MigracionTest {
         val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(MIGRACION_17_18).build()
         try {
             val sql = room.openHelper.writableDatabase
-            assertEquals(listOf("1"), sql.texto("SELECT COUNT(*) FROM sqlite_master WHERE name = 'uq_stock_movements_venta'"))
+            assertEquals(listOf("1"), sql.texto("SELECT COUNT(*) FROM sqlite_master WHERE name = 'tr_stock_movements_venta_unica'"))
         } finally {
             room.close()
         }
@@ -973,7 +975,7 @@ class MigracionTest {
         val room = Room.databaseBuilder(contexto, PosDatabase::class.java, "nueva-18").addCallback(PosDatabase.ESTADO_INICIAL).build()
         try {
             val sql = room.openHelper.writableDatabase
-            assertEquals(listOf("1"), sql.texto("SELECT COUNT(*) FROM sqlite_master WHERE name = 'uq_stock_movements_venta'"))
+            assertEquals(listOf("1"), sql.texto("SELECT COUNT(*) FROM sqlite_master WHERE name = 'tr_stock_movements_venta_unica'"))
             assertEquals(
                 familiasSembradas.mapIndexed { i, n -> "fam-stock-%02d:$n:${i + 1}:1".format(i + 1) },
                 sql.texto("SELECT id || ':' || name || ':' || sort_order || ':' || is_active FROM stock_families ORDER BY sort_order"),
