@@ -244,7 +244,8 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.3.2 | 5 | `f5e7742` | La versión se ve en Gestión y en la sala del móvil; notas en [versiones](versiones.md) |
 | 0.3.3 | 6 | `1dc0505` | Tickets de hoy en el móvil, solo para consultar |
 | 0.3.4 | 7 | `d51250c` | «Producto» en la carta y «Referencia a inventario» en lugar de escandallo |
-| 0.3.5 | 8 | el de esta versión | Importar copia: se piden los últimos números emitidos, no los impresos |
+| 0.3.5 | 8 | `7c92fba` | Importar copia: se piden los últimos números emitidos, no los impresos |
+| 0.3.6 | 9 | el de esta versión | El botón «Actualizar» de los tickets del móvil se ve |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 

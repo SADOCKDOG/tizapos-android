@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +27,7 @@ import es.laterraza.tpv.data.lan.cliente.SesionRemota
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
+import es.laterraza.tpv.ui.core.AccionBarra
 import es.laterraza.tpv.ui.core.BarraSuperior
 import es.laterraza.tpv.ui.core.tickets.textoPago
 import java.time.Instant
@@ -105,7 +105,8 @@ fun TicketsMovil(vm: TicketsMovilViewModel, alVolver: () -> Unit) {
     BackHandler { if (detalle != null) vm.cerrarDetalle() else alVolver() }
     Column(Modifier.fillMaxSize()) {
         BarraSuperior(detalle?.ticket ?: "Tickets de hoy", alVolver = { if (detalle != null) vm.cerrarDetalle() else alVolver() }) {
-            if (detalle == null) TextButton(onClick = vm::cargar, enabled = !v.cargando) { Text("Actualizar") }
+            // AccionBarra lleva el color del texto de la barra: un TextButton normal salía azul sobre azul.
+            if (detalle == null) AccionBarra("Actualizar", vm::cargar)
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             v.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
