@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application
 
+import es.laterraza.tpv.application.cuenta.AltaClienteAlFiar
 import es.laterraza.tpv.application.cuenta.ImprimirDetalleFiado
 import es.laterraza.tpv.application.cuenta.ConsultarDetalleFiado
 import es.laterraza.tpv.application.apagado.AlmacenSenal
@@ -1436,6 +1437,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val impresion = FakePrinterPort()
     val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
     val altaCliente = AltaCliente(tx, clientes, sesion, auditoria, reloj, ids)
+    val altaClienteAlFiar = AltaClienteAlFiar(tx, clientes, quien, exigirPermiso, auditoria, reloj, ids)
     val consultarClientes = ConsultarClientes(clientes)
     val detalleFiado = ConsultarDetalleFiado(clientes, ventas, cuentas, empleados)
     val imprimirDetalleFiado = ImprimirDetalleFiado(detalleFiado, clientes, trabajos, impresoras, ajustes, emisores, reloj, ids, quien)

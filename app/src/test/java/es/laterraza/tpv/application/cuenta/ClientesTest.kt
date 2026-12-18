@@ -45,6 +45,7 @@ class ClientesTest {
         /** El alta es de Gestión: como el encargado. */
         suspend fun alta(nombre: String, apodo: String? = null) = e.comoEncargado { altaCaso(nombre, apodo) }
         val consultar = ConsultarClientes(fichas)
+        val altaAlFiar = AltaClienteAlFiar(e.tx, fichas, quien, e.exigirPermiso, e.auditoria, e.reloj, e.ids)
         val cobrarACuenta = CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria, e.descontarVenta, e.sinCobroTarjeta)
         val saldar = SaldarCliente(e.tx, fichas, e.trabajos, e.impresoras, e.ajustes, e.emisores, e.empleados, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria, e.numerosOperacion, e.ventas)
 
@@ -220,6 +221,43 @@ class ClientesTest {
         assertEquals(listOf(paco.id), lista.map { it.cliente.id })
         assertEquals(EstadoSaldo.Correcto(Cents.ZERO), lista.single().saldo)
         assertEquals(listOf(paco.id), m.consultar().first().map { it.cliente.id })
+    }
+
+    @Test
+    fun `al fiar, el encargado crea el cliente sin PIN`() = runTest {
+        val m = Mundo()
+        val cliente = m.altaAlFiar("  Luis ", pin = null)
+        assertEquals("Luis", cliente.nombre)
+        assertNull(cliente.apodo)
+        assertTrue(cliente.activa)
+        val ev = m.e.auditoria.eventos.single { it.tipo == TipoEvento.CLIENTE_DADO_DE_ALTA }
+        assertEquals(cliente.id, ev.entidadId)
+        assertNull(ev.datos["nombre"])
+        assertNull(ev.datos["autorizadoPor"])
+    }
+
+    @Test
+    fun `al fiar, un camarero necesita el PIN del encargado y queda quién lo autorizó`() = runTest {
+        val m = Mundo(camarero = true)
+        esperaError<ErrorCuenta.PinNecesario> { m.altaAlFiar("Luis", pin = null) }
+        esperaError<ErrorCuenta.PinIncorrecto> { m.altaAlFiar("Luis", pin = "9999") }
+        assertTrue(m.fichas.todos().isEmpty())
+        assertTrue(m.e.auditoria.eventos.none { it.tipo == TipoEvento.CLIENTE_DADO_DE_ALTA })
+        val cliente = m.altaAlFiar("Luis", pin = PIN)
+        assertEquals(listOf(cliente), m.fichas.todos())
+        val ev = m.e.auditoria.eventos.single { it.tipo == TipoEvento.CLIENTE_DADO_DE_ALTA }
+        assertEquals(Ejemplos.CAMARERO_TABLET.empleadoId, ev.empleadoId)
+        assertEquals("emp-encargado", ev.datos["autorizadoPor"])
+    }
+
+    @Test
+    fun `al fiar, las reglas del nombre son las del alta de Gestión`() = runTest {
+        val m = Mundo()
+        m.alta("Paco")
+        m.fichas.darDeBaja(m.fichas.todos().single().id)
+        esperaError<ErrorCuenta.TransicionInvalida> { m.altaAlFiar("  ", pin = null) }
+        esperaError<ErrorCuenta.TransicionInvalida> { m.altaAlFiar("PACO", pin = null) }
+        assertEquals(1, m.fichas.todos().size)
     }
 
     companion object {

@@ -1615,9 +1615,11 @@ confirma, o cámbialo. También lo reconoce si el nombre se escribió a mano igu
    **Tarjeta (manual)**, y **elige el cliente** de la lista de clientes activos. La lista
    enseña solo el nombre y el apodo: **el camarero no ve ningún saldo**. Un cliente con
    «Saldo por revisar» sale desactivado y no se le puede fiar.
-2. Si no hay ningún cliente dado de alta, la tablet avisa que hay que darlo de
-   alta en **Gestión › Clientes** y no cobra. Un cliente dado de baja tampoco
-   puede recibir cobros «a cuenta» nuevos.
+2. Si el cliente no existe, toca **Crear cliente**: en una cuenta de barra el nombre viene escrito; cámbialo si
+   hace falta y toca **Crear y elegir**. El encargado lo crea sin más; un camarero necesita el **PIN del
+   encargado** (permiso `ALTA_CLIENTE`). Mismas reglas que en Gestión: nombre obligatorio y sin repetir. El apodo
+   se pone después en **Gestión › Clientes**. En el Registro queda «Cliente dado de alta» y quién lo autorizó.
+   Un cliente dado de baja no puede recibir cobros «a cuenta» nuevos.
 3. Al confirmar se cierra la cuenta como al cobrar, sale el ticket con la línea
    **«A cuenta: NOMBRE»**, y **el cajón no se abre**. Necesita
    turno abierto y el permiso **COBRAR** (con el PIN del encargado si el camarero
