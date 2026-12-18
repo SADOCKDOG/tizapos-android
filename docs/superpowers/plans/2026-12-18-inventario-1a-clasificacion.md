@@ -43,17 +43,17 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
 ## Review Focus
 
 1. Una tablet real con dos movimientos `VENTA` de la misma venta y producto: la migración no debe fallar al crear el
-   índice único (Tarea 1).
-2. Dar de baja una familia, proveedor o ubicación que usa un producto de stock activo: se rechaza diciendo cuál (Tarea 3).
+   índice único (Task 1).
+2. Dar de baja una familia, proveedor o ubicación que usa un producto de stock activo: se rechaza diciendo cuál (Task 3).
 3. Un `generos.json` v2 con una familia que no existe (p. ej. «Barra» o «Postres» sin repartir): la vista previa lo
-   dice y no importa nada (Tarea 6).
-4. Editar un producto de stock antiguo, sin familia, cambiando solo el coste: se guarda sin exigir familia (Tarea 4).
+   dice y no importa nada (Task 6).
+4. Editar un producto de stock antiguo, sin familia, cambiando solo el coste: se guarda sin exigir familia (Task 4).
 5. Importar una copia de seguridad hecha con la versión 17 en una app con la 18: abre y conserva libro, ventas y
-   recetas (Tarea 1).
+   recetas (Task 1).
 
 ---
 
-### Tarea 1: Esquema 18 y migración
+### Task 1: Esquema 18 y migración
 
 **Files:**
 - Create: `app/src/main/java/es/laterraza/tpv/data/db/ClasificacionStockEntities.kt`
@@ -98,7 +98,7 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
   como libro y los tres maestros como tablas sin borrados).
 - [ ] **Step 5: Commit** «Inventario: esquema 18 con clasificación, detalle de consumo y rendimiento».
 
-### Tarea 2: Dominio y repositorio de la clasificación
+### Task 2: Dominio y repositorio de la clasificación
 
 **Files:**
 - Modify: `domain/inventario/Stock.kt`, `data/repo/RoomStockRepository.kt`, `application/inventario/Stock.kt`
@@ -126,7 +126,7 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
 - [ ] **Step 4:** pasan.
 - [ ] **Step 5: Commit.**
 
-### Tarea 3: Casos de uso de los maestros (familias, proveedores, ubicaciones)
+### Task 3: Casos de uso de los maestros (familias, proveedores, ubicaciones)
 
 **Files:**
 - Modify: `application/inventario/MaestrosStock.kt`, `application/Puertos.kt` (`TipoEvento`), `ui/core/gestion/RegistroViewModel.kt` (textos)
@@ -155,7 +155,7 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
 - [ ] **Step 2–4:** fallan, implementar en `MaestrosStock.kt`, pasan.
 - [ ] **Step 5: Commit.**
 
-### Tarea 4: Clasificar al dar de alta y al cambiar un producto de stock
+### Task 4: Clasificar al dar de alta y al cambiar un producto de stock
 
 **Files:**
 - Modify: `application/inventario/Stock.kt` (`AltaProductoStock`, `CambiarProductoStock`, `erroresDeDatos`)
@@ -176,7 +176,7 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
 - [ ] **Step 2–4.**
 - [ ] **Step 5: Commit.**
 
-### Tarea 5: Gestión › Stock agrupada por familia, con buscador y maestros
+### Task 5: Gestión › Stock agrupada por familia, con buscador y maestros
 
 **Files:**
 - Modify: `ui/core/gestion/StockPantalla.kt`, `StockViewModel.kt`, `StockDialogos.kt`, `CasosGestion` (o donde se
@@ -200,7 +200,7 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
 - [ ] **Step 2–4.**
 - [ ] **Step 5: Commit.**
 
-### Tarea 6: Importación de géneros v2 (familia y tipo) y reclasificación
+### Task 6: Importación de géneros v2 (familia y tipo) y reclasificación
 
 **Files:**
 - Modify: `domain/inventario/ImportacionGeneros.kt`, `data/inventario/FicheroGeneros.kt`,
@@ -233,14 +233,14 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
 - [ ] **Step 2–4.** Los datos de prueba son inventados; la base real no entra en git.
 - [ ] **Step 5: Commit.**
 
-### Tarea 7: Selector de referencia con buscador, agrupado por familia
+### Task 7: Selector de referencia con buscador, agrupado por familia
 
 **Files:**
 - Modify: `ui/core/gestion/CartaGestionPantalla.kt` (`AnadirIngrediente`), `CartaGestionViewModel.kt`
 - Test: `test/.../ui/core/gestion/CartaGestionPantallaTest.kt`
 
 **Interfaces:**
-- Consumes: `agruparPorFamilia` (Tarea 5) y el filtro de texto.
+- Consumes: `agruparPorFamilia` (Task 5) y el filtro de texto.
 - Produces: el botón «Añadir producto de inventario» abre un diálogo **«Elegir producto de inventario»** con un campo
   «Buscar» y la lista agrupada por familia (cabeceras; «Sin familia» al final). Solo productos activos que aún no
   están en la referencia. Tocar uno lo añade y cierra.
@@ -250,7 +250,7 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
 - [ ] **Step 2–4.**
 - [ ] **Step 5: Commit.**
 
-### Tarea 8: Versión, manuales y suites
+### Task 8: Versión, manuales y suites
 
 **Files:**
 - Modify: `app/build.gradle.kts` (`versionCode` siguiente, `versionName = "0.4.0"`), `docs/versiones.md`,
