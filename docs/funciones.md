@@ -408,7 +408,7 @@ Paso a paso en el [runbook](runbook.md#avisos-de-stock).
 Especificación: [carga de géneros](superpowers/specs/2026-11-25-fase5-inventario-5-carga-generos-design.md).
 Paso a paso en el [runbook](runbook.md#importar-géneros-de-una-vez).
 
-- **Gestión › Stock › Importar géneros** (solo el encargado): lee `generos.json` de la carpeta de la app en la
+- **Gestión › Stock › Más › Importar géneros** (solo el encargado): lee `generos.json` de la carpeta de la app en la
   tablet y da de alta de una vez los géneros que no existen. Cada uno entra con **coste 0, existencias 0 y
   sin mínimo**, por el mismo camino que el alta a mano (Registro y movimiento «Existencia inicial»).
 - **Vista previa antes de tocar nada**: cuántos se darán de alta, cuáles ya existen y se saltan (activos y de
@@ -426,13 +426,13 @@ Paso a paso en el [runbook](runbook.md#importar-géneros-de-una-vez).
 
 Fase 1a de la revisión de carta e inventario. Especificación:
 [clasificación, elaboraciones y trazabilidad](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
-Paso a paso en el [runbook](runbook.md#familias-tipo-proveedor-y-ubicación). Programada y pendiente de instalar en la tablet real.
+Paso a paso en el [runbook](runbook.md#familias-tipo-proveedor-y-ubicación). En la tablet real desde el 2026-12-18, con los 98 géneros clasificados.
 
 - **Clasificación** de cada producto de stock: **familia** (15 de serie), **tipo** (Materia prima, Elaboración
   propia, Mercancía), **proveedor** y **ubicación** (Almacén, Cámara, Congelador, Barra). La familia es obligatoria al
   dar de alta; el resto, opcional. Los productos antiguos quedan «Sin familia» y se pueden editar sin elegirla.
 - **Gestión › Stock** agrupada por familia, con buscador, chips «Todas» / familia / «Sin familia» y «Ocultar los de baja».
-- **Familias, Proveedores y Ubicaciones**: alta, cambiar nombre, orden, baja y recuperar; solo el encargado, todo al
+- **Familias, Proveedores y Ubicaciones** (en «Más», desde la 0.4.1): alta, cambiar nombre, orden, baja y recuperar; solo el encargado, todo al
   Registro. No se da de baja el que usa un producto de stock activo.
 - **Importar géneros, versión 2 del fichero**: clasifica los nuevos y reclasifica los existentes activos y de la misma
   unidad (familia y tipo del fichero; la ubicación solo si no tenían). No toca nombre, unidad, coste, existencias,

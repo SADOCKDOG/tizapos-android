@@ -246,7 +246,8 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.3.4 | 7 | `d51250c` | «Producto» en la carta y «Referencia a inventario» en lugar de escandallo |
 | 0.3.5 | 8 | `7c92fba` | Importar copia: se piden los últimos números emitidos, no los impresos |
 | 0.3.6 | 9 | `8d2301e` | El botón «Actualizar» de los tickets del móvil se ve |
-| 0.4.0 | 10 | el de esta versión | Inventario clasificado (fase 1a): familias, tipo, proveedor y ubicación; importación v2; selector con buscador. La base pasa al esquema 18 |
+| 0.4.0 | 10 | `a802909` | Inventario clasificado (fase 1a): familias, tipo, proveedor y ubicación; importación v2; selector con buscador. La base pasa al esquema 18 |
+| 0.4.1 | 11 | el de esta versión | Gestión › Stock: familias en una fila deslizable, menú «Más» y nombres legibles en las listas. Sin cambio de esquema |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
@@ -1200,15 +1201,15 @@ cada producto de stock lleva cuatro datos de clasificación, que son **solo del 
   Huerta, Huevos y lácteos, Panadería, Despensa y salsas, Congelados y elaborados, Consumibles y limpieza. No son
   las familias de la carta. Un producto antiguo puede seguir sin familia; se ve en el grupo **«Sin familia»**.
 - **Tipo**: «Materia prima» (el que viene), «Elaboración propia» o «Mercancía» (se compra y se vende tal cual).
-- **Proveedor**: opcional. No viene ninguno de serie: se dan de alta en **Proveedores**.
+- **Proveedor**: opcional. No viene ninguno de serie: se dan de alta en **Más › Proveedores**.
 - **Ubicación**: opcional. Vienen Almacén, Cámara, Congelador y Barra.
 
 **La lista de Gestión › Stock.** Sale **agrupada por familia**, en el orden de las familias, con **«Sin familia»**
 al final. Encima: el buscador «Buscar por nombre» (sin distinguir mayúsculas ni tildes), «Ocultar los de baja» y una
-fila de chips: **«Todas»**, una por cada familia que tiene algún producto a la vista (con «Ocultar los de baja» marcado, no sale la familia cuyos productos están todos de baja) y **«Sin familia»** si los hay. El buscador, el chip y
+fila de chips, que se desliza con el dedo: **«Todas»**, una por cada familia que tiene algún producto a la vista (con «Ocultar los de baja» marcado, no sale la familia cuyos productos están todos de baja) y **«Sin familia»** si los hay. El buscador, el chip y
 «Ocultar los de baja» se combinan. La ficha enseña «Familia: … · Tipo: …» y «Proveedor: … · Ubicación: …».
 
-**Los botones «Familias», «Proveedores» y «Ubicaciones»** abren la lista de cada uno, con **«+ Nueva familia»**
+**«Familias», «Proveedores» y «Ubicaciones»**, en el botón **Más** (hasta la 0.4.0, a la vista), abren la lista de cada uno, con **«+ Nueva familia»**
 («+ Nuevo proveedor», «+ Nueva ubicación») y, en cada fila, **↑ ↓** (cambiar el orden), **Cambiar nombre** y
 **Dar de baja** (o **Recuperar**). El nombre no se puede repetir en su lista (ni de baja, sin distinguir mayúsculas
 ni tildes). **No se da de baja** una familia, un proveedor o una ubicación que usa algún producto de stock activo: la
@@ -1550,7 +1551,7 @@ versión 1 da de alta los nuevos **sin familia** y no reclasifica nada.
    `/sdcard/Android/data/es.laterraza.tpv/files/` en la tablet real y
    `/sdcard/Android/data/es.laterraza.tpv.debug/files/` en la de pruebas. Es la misma carpeta que usa
    `carta-sala.json`; no pide permisos.
-3. En la tablet: **Gestión › Stock › Importar géneros**. Si no hay fichero, dice «No hay fichero de géneros en
+3. En la tablet: **Gestión › Stock › Más › Importar géneros** (en la 0.4.0, sin «Más»). Si no hay fichero, dice «No hay fichero de géneros en
    la tablet». Si el fichero está vacío (`"generos": []`), sale como error, bajo «El fichero tiene errores;
    arréglalo y vuelve a importar:», con «No hay géneros que importar». Si todos los géneros del fichero ya
    existen y ninguno cambiaría de familia, tipo o ubicación, «No hay géneros que importar» sale sin errores y

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -180,12 +181,15 @@ private fun ListaMaestrosDialogo(d: MaestrosDialogo, lista: List<MaestroStock>, 
                 d.error?.let { TextoError(it) }
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     lista.forEachIndexed { i, m ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                if (m.activo) m.nombre else "${m.nombre} (de baja)",
-                                Modifier.weight(1f),
-                                color = if (m.activo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-                            )
+                        if (i > 0) HorizontalDivider()
+                        // El nombre, en su línea: al lado de los cuatro botones quedaba en una columna de letras.
+                        Text(
+                            if (m.activo) m.nombre else "${m.nombre} (de baja)",
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (m.activo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { vm.moverMaestro(m.id, subir = true) }, enabled = i > 0) { Text("↑") }
                             TextButton(onClick = { vm.moverMaestro(m.id, subir = false) }, enabled = i < lista.lastIndex) { Text("↓") }
                             TextButton(onClick = { vm.renombrarMaestro(m.id) }) { Text("Cambiar nombre") }

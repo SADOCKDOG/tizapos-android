@@ -1,7 +1,10 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -75,6 +78,13 @@ class StockPantallaTest {
         compose.setContent { StockPantalla(vm, RecuentoViewModel(c), MermasViewModel(c)) }
         compose.waitForIdle()
         return vm
+    }
+
+    /** Pulsa una opción del menú «Más» de la lista. */
+    private fun abrirDeMas(opcion: String) {
+        compose.onNodeWithText("Más ▾").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(opcion).performClick()
     }
 
     @Test
@@ -570,7 +580,7 @@ class StockPantallaTest {
     @Test
     fun `los botones Familias, Proveedores y Ubicaciones abren su lista con sus acciones`() {
         pantalla()
-        compose.onNodeWithText("Familias").performClick()
+        abrirDeMas("Familias")
         compose.waitForIdle()
         compose.onNodeWithText("+ Nueva familia").assertExists()
         compose.onAllNodesWithText("Cambiar nombre").assertCountEquals(15)
@@ -582,13 +592,13 @@ class StockPantallaTest {
         compose.waitForIdle()
         compose.onNodeWithText("+ Nueva familia").assertDoesNotExist()
 
-        compose.onNodeWithText("Proveedores").performClick()
+        abrirDeMas("Proveedores")
         compose.waitForIdle()
         compose.onNodeWithText("+ Nuevo proveedor").assertExists()
         compose.onNodeWithText("Cerrar").performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithText("Ubicaciones").performClick()
+        abrirDeMas("Ubicaciones")
         compose.waitForIdle()
         compose.onNodeWithText("+ Nueva ubicación").assertExists()
         compose.onNodeWithText("Barra").assertExists()
@@ -597,7 +607,7 @@ class StockPantallaTest {
     @Test
     fun `un maestro nuevo se da de alta y un nombre repetido sale en su diálogo sin cerrarlo`() {
         pantalla()
-        compose.onNodeWithText("Proveedores").performClick()
+        abrirDeMas("Proveedores")
         compose.waitForIdle()
         compose.onNodeWithText("+ Nuevo proveedor").performClick()
         compose.waitForIdle()
@@ -621,7 +631,7 @@ class StockPantallaTest {
     fun `dar de baja una familia en uso lo dice dentro de la lista y no la cierra`() {
         clasificado("Barril", "fam-stock-01")
         pantalla()
-        compose.onNodeWithText("Familias").performClick()
+        abrirDeMas("Familias")
         compose.waitForIdle()
         compose.onAllNodesWithText("Dar de baja")[0].performClick()
         compose.waitForIdle()
@@ -648,5 +658,48 @@ class StockPantallaTest {
         compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA).assertCountEquals(2)
         compose.onNodeWithText("Raro").assertExists()
         compose.onNodeWithText("Suelto").assertExists()
+    }
+
+    @Test
+    fun `Más guarda importar géneros y los maestros, y se cierra al elegir`() {
+        pantalla()
+        val opciones = listOf("Importar géneros", "Familias", "Proveedores", "Ubicaciones")
+        opciones.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithText("Más ▾").performClick()
+        compose.waitForIdle()
+        opciones.forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("Familias").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("+ Nueva familia").assertExists()
+        compose.onNodeWithText("Importar géneros").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w480dp-h800dp")
+    fun `los chips de familia van en una sola fila que se desliza hasta el último`() {
+        (1..15).forEach { clasificado("Producto $it", "fam-stock-%02d".format(it)) }
+        pantalla()
+        val todas = compose.onNodeWithTag(etiquetaChipFamilia(null)).getUnclippedBoundsInRoot().top
+        (1..15).forEach {
+            assertEquals(todas, compose.onNodeWithTag(etiquetaChipFamilia("fam-stock-%02d".format(it))).getUnclippedBoundsInRoot().top)
+        }
+        val ultimo = compose.onNodeWithTag(etiquetaChipFamilia("fam-stock-15"))
+        ultimo.assertIsNotDisplayed()
+        ultimo.performScrollTo()
+        ultimo.assertIsDisplayed()
+        ultimo.performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Producto 15").assertExists()
+        compose.onNodeWithText("Producto 1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `en la lista de un maestro el nombre va en su línea, encima de sus botones`() {
+        pantalla()
+        abrirDeMas("Familias")
+        compose.waitForIdle()
+        val nombre = compose.onNodeWithText("Cervezas").getUnclippedBoundsInRoot()
+        val boton = compose.onAllNodesWithText("Cambiar nombre")[0].getUnclippedBoundsInRoot()
+        assertTrue("el nombre (${nombre.bottom}) queda al lado de los botones (${boton.top})", nombre.bottom <= boton.top)
     }
 }

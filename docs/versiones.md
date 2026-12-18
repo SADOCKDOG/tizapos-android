@@ -4,6 +4,14 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.4.1 — 18/12/2026
+
+- En **Gestión › Stock** la lista empieza mucho más arriba: los filtros de familia van en **una sola fila que se
+  desliza** con el dedo.
+- **Importar géneros, Familias, Proveedores y Ubicaciones** pasan al botón nuevo **Más**. Añadir producto, Recuento,
+  Recuentos y Mermas siguen a la vista.
+- En las listas de familias, proveedores y ubicaciones el nombre se lee entero, encima de sus botones.
+
 ## 0.4.0 — 18/12/2026
 
 - **El inventario se ordena por familias.** En **Gestión › Stock** los productos salen agrupados por familia
