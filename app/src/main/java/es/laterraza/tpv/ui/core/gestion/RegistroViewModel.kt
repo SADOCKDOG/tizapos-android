@@ -20,6 +20,7 @@ import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.textoCantidad
@@ -215,6 +216,14 @@ private fun textoMovimientoStock(d: Map<String, String>): String? {
     val coste = d["coste"]?.toLongOrNull()?.let { textoCosteStock(Cents(it), unidad) }
     return listOfNotNull(texto, coste).joinToString(" · ")
 }
+
+/** «Familia: Vinos · Tipo: Mercancía · Proveedor: Makro · Ubicación: Barra», solo con lo que trae el apunte. */
+private fun textoClasificacionAlta(d: Map<String, String>): String? = listOfNotNull(
+    d["familia"]?.let { "Familia: $it" },
+    d["tipo"]?.let { t -> "Tipo: " + (TipoArticulo.entries.firstOrNull { it.name == t }?.texto ?: t) },
+    d["proveedor"]?.let { "Proveedor: $it" },
+    d["ubicacion"]?.let { "Ubicación: $it" },
+).joinToString(" · ").ifEmpty { null }
 
 /**
  * Un escandallo guardado en el Registro ([es.laterraza.tpv.application.inventario.datosEscandallo]), legible con los
@@ -439,6 +448,10 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                     ?: d["motivoMerma"]?.let { m -> MotivoMermaStock.entries.firstOrNull { it.name == m }?.texto ?: m }
                 sobre = listOfNotNull(nombresStock[ev.entidadId] ?: ev.entidadId, motivo, d["nota"]).joinToString(" · ")
                 despues = textoMovimientoStock(d)
+                // El alta apunta también la clasificación con la que se dio (las de antes no la traen).
+                if (ev.tipo == TipoEvento.STOCK_ALTA) {
+                    despues = listOfNotNull(despues, textoClasificacionAlta(d)).joinToString(" · ").ifEmpty { null }
+                }
             }
             // El plato y el formato de ahora (uno dado de baja ya no está en la carta: el plato, si se conoce); antes
             // y después, los ingredientes legibles.

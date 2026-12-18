@@ -28,6 +28,7 @@ import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
+import es.laterraza.tpv.application.inventario.AltaMaestroStock
 import es.laterraza.tpv.application.inventario.AltaProductoStock
 import es.laterraza.tpv.application.inventario.BajaProductoStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
@@ -39,6 +40,7 @@ import es.laterraza.tpv.application.inventario.RecuperarProductoStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.TipoArticulo
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.personal.Dispositivo
@@ -765,10 +767,37 @@ class RegistroViewModelTest {
         assertEquals("Nombre: Latas de atún", l[2].despues)
         assertEquals("-0,5 kg", l[3].despues)
         assertEquals("+12 ud · 0,85 €/ud", l[4].despues)
-        assertEquals("0 kg · 12,50 €/kg", l[5].despues)
-        assertEquals("+12 ud · 0,90 €/ud", l[6].despues)
+        // El alta apunta también la clasificación con la que se dio.
+        assertEquals("0 kg · 12,50 €/kg · Familia: Cervezas · Tipo: Materia prima", l[5].despues)
+        assertEquals("+12 ud · 0,90 €/ud · Familia: Cervezas · Tipo: Materia prima", l[6].despues)
         assertNull(l[0].despues)
         assertNull(l[1].despues)
+    }
+
+    @Test
+    fun `el alta de stock enseña la familia, el tipo, el proveedor y la ubicación, y las antiguas se leen como antes`() = runTest {
+        e.sesion.abrir()
+        val proveedor = AltaMaestroStock(e.tx, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids)(TipoMaestroStock.PROVEEDOR, "Makro")
+        e.reloj.ts += 1_000
+        val alta = AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
+        alta("Rioja", UnidadStock.UD, Cents(300), Milesimas(6_000), null, "fam-stock-03", TipoArticulo.MERCANCIA, proveedor, "loc-barra")
+        e.reloj.ts += 1_000
+        alta("Sal", UnidadStock.KG, Cents(50), Milesimas.CERO, null, null, exigirFamilia = false)
+        // Un apunte de antes de la clasificación: sin familia, tipo, proveedor ni ubicación.
+        e.reloj.ts += 1_000
+        e.auditoria.registrar(
+            EventoAuditoria(
+                "ev-antiguo", e.reloj.ts, "caja", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.STOCK_ALTA, TipoEntidad.PRODUCTO_STOCK, "p-antiguo", null,
+                mapOf("movimientoId" to "m-1", "cantidad" to "12000", "unidad" to "UD", "coste" to "90"),
+            ),
+        )
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals("+12 ud · 0,90 €/ud", l[0].despues)
+        assertEquals("0 kg · 0,50 €/kg · Tipo: Materia prima", l[1].despues)
+        assertEquals("+6 ud · 3,00 €/ud · Familia: Vinos · Tipo: Mercancía · Proveedor: Makro · Ubicación: Barra", l[2].despues)
     }
 
     private suspend fun apagado(id: String, datos: Map<String, String>) {
