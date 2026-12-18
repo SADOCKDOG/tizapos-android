@@ -1113,4 +1113,18 @@ class StockViewModelTest {
         vm.guardarMaestro()
         assertEquals("No tienes permiso para gestionar el stock", vm.estado.value.maestros!!.edicion!!.error)
     }
+
+    @Test
+    fun `el chip marcado sigue saliendo aunque ya no tenga productos`() {
+        val id = sinFamilia("Suelto")
+        val vm = abierto()
+        vm.filtrarFamilia(SIN_FAMILIA_ID)
+        runBlocking { e.comoEncargado { casos.cambiarProductoStock(id, "Suelto", Cents(120), null, "fam-stock-03", TipoArticulo.MATERIA_PRIMA, null, null) } }
+        assertTrue(vm.estado.value.haySinFamilia)
+        vm.filtrarFamilia("fam-stock-05")
+        assertEquals(listOf("fam-stock-03", "fam-stock-05"), vm.estado.value.familiasConProductos.map { it.id })
+        vm.filtrarFamilia(null)
+        assertEquals(listOf("fam-stock-03"), vm.estado.value.familiasConProductos.map { it.id })
+        assertFalse(vm.estado.value.haySinFamilia)
+    }
 }
