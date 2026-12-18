@@ -59,13 +59,13 @@ class ImportarPantallaTest {
         it.sesion.abrir()
     }
 
-    private val ayuda = "Si después de esta copia se imprimieron más, escribe los últimos números impresos (salen en el último Z o en el último ticket)."
+    private val ayuda = "Comprueba los últimos números emitidos, aunque el papel no haya salido. Los valores precargados corresponden a la copia. Si no puedes confirmar si hubo números posteriores, no los adivines: consulta antes de importar."
     private val menor = "No puede ser menor que el de la copia."
     private val confirmacion = "Se sustituye todo lo de esta tablet por la copia. No se puede deshacer."
     private val fallida = "No se pudo importar la copia. La caja sigue como estaba."
-    private val campoTicket = hasText("Último ticket impreso") and hasSetTextAction()
-    private val campoZ = hasText("Último Z impreso") and hasSetTextAction()
-    private val campoJustificante = hasText("Último justificante impreso") and hasSetTextAction()
+    private val campoTicket = hasText("Último ticket emitido") and hasSetTextAction()
+    private val campoZ = hasText("Último Z emitido") and hasSetTextAction()
+    private val campoJustificante = hasText("Último justificante emitido") and hasSetTextAction()
 
     /** El «Abrir documento»: apunta lo que se le pide y contesta [uri] (null = el encargado cancela). */
     private class RegistroFalso(var uri: Uri?) : ActivityResultRegistry() {
@@ -199,6 +199,23 @@ class ImportarPantallaTest {
         compose.waitForIdle()
         compose.onNodeWithText(menor).assertExists()
         compose.onNodeWithText("Importar").assertIsNotEnabled()
+        assertTrue(e.restauracion.preparadas.isEmpty())
+    }
+
+    @Test
+    fun `cada número menor que el de la copia se rechaza, y con el de la copia se puede importar`() {
+        pantalla()
+        leer()
+        for ((campo, bajo, deLaCopia) in listOf(Triple(campoTicket, "99", "100"), Triple(campoZ, "9", "10"), Triple(campoJustificante, "2", "3"))) {
+            compose.onNode(campo).performTextReplacement(bajo)
+            compose.waitForIdle()
+            compose.onNodeWithText(menor).assertExists()
+            compose.onNodeWithText("Importar").assertIsNotEnabled()
+            compose.onNode(campo).performTextReplacement(deLaCopia)
+            compose.waitForIdle()
+            compose.onNodeWithText(menor).assertDoesNotExist()
+            compose.onNodeWithText("Importar").assertIsEnabled()
+        }
         assertTrue(e.restauracion.preparadas.isEmpty())
     }
 

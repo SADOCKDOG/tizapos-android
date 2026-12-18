@@ -531,7 +531,7 @@ guarda el encargado con «Guardar como» en una carpeta del propietario (Drive, 
   caja sin ventas.». Se elige el `.ltcopia`, se escribe la «Contraseña de la copia» y se comprueba (que sea una
   copia, que no sea de una versión más nueva, que la contraseña la abra, que no esté dañada). El resumen enseña
   «Datos hasta», «Último ticket», «Último Z» y «Último justificante» (o «ninguno»). Se escriben los últimos
-  números impresos, que no pueden ser menores que los de la copia. Al confirmar, la app se reinicia y el
+  números emitidos (aunque no se imprimieran), que no pueden ser menores que los de la copia. Al confirmar, la app se reinicia y el
   cambio de base se hace al arrancar; cancelar antes descarta la copia leída.
 - **Tras importar:** el siguiente ticket, Z y justificante siguen de lo escrito; el Registro lleva «Copia
   importada» y «Tickets perdidos con la tablet anterior» (rangos, o «Sin números perdidos»); las comanderas

@@ -243,7 +243,8 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.3.1 | 4 | `89e9e7a` | Tiempo abierta en «d» y «h», formato único a la vista, la comandera vuelve a la sala sin preguntar si no queda nada sin enviar |
 | 0.3.2 | 5 | `f5e7742` | La versión se ve en Gestión y en la sala del móvil; notas en [versiones](versiones.md) |
 | 0.3.3 | 6 | `1dc0505` | Tickets de hoy en el móvil, solo para consultar |
-| 0.3.4 | 7 | el de esta versión | «Producto» en la carta y «Referencia a inventario» en lugar de escandallo |
+| 0.3.4 | 7 | `d51250c` | «Producto» en la carta y «Referencia a inventario» en lugar de escandallo |
+| 0.3.5 | 8 | el de esta versión | Importar copia: se piden los últimos números emitidos, no los impresos |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
@@ -1845,10 +1846,10 @@ copia**: no hay forma de saltársela ni de recuperarla.
    - «La copia está dañada.»
 5. Revisa el resumen: **«Datos hasta: …»** (no sale si la copia no tiene eventos) y **«Último ticket»**, **«Último
    Z»** y **«Último justificante»** de la copia, o «ninguno».
-6. Escribe los **últimos números impresos**: «Último ticket impreso», «Último Z impreso» y «Último justificante
-   impreso». Salen en el último Z o en el último ticket. Vienen rellenados con los de la copia. Si después de
-   la copia se imprimieron más, sube el número. Uno menor que el de la copia sale como «No puede ser menor
-   que el de la copia.»
+6. Comprueba los **últimos números emitidos**: «Último ticket emitido», «Último Z emitido» y «Último justificante
+   emitido». Cuentan aunque el papel no llegara a salir. Vienen rellenados con los de la copia; si después de
+   la copia se emitieron más, sube el número. **Si no puedes confirmarlo, no lo adivines**: consulta antes de
+   importar. Uno menor que el de la copia sale como «No puede ser menor que el de la copia.»
 7. Confirma con **«Importar»**: «Se sustituye todo lo de esta tablet por la copia. No se puede deshacer.»
    **«Cancelar»**, o salir de la pantalla, descarta la copia leída y no cambia nada.
 8. Espera a que la app **se reinicie**. El cambio se hace al arrancar.

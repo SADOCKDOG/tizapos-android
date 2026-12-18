@@ -161,12 +161,12 @@ private fun DialogoImportar(importacion: VistaImportacion, vm: CopiasViewModel) 
                     else -> {
                         importacion.resumen.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
                         Text(
-                            "Si después de esta copia se imprimieron más, escribe los últimos números impresos (salen en el último Z o en el último ticket).",
+                            "Comprueba los últimos números emitidos, aunque el papel no haya salido. Los valores precargados corresponden a la copia. Si no puedes confirmar si hubo números posteriores, no los adivines: consulta antes de importar.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        CampoNumero("Último ticket impreso", ticket, CampoNumeracion.TICKET in numeros.malos, CampoNumeracion.TICKET in numeros.menores) { ticket = it }
-                        CampoNumero("Último Z impreso", z, CampoNumeracion.Z in numeros.malos, CampoNumeracion.Z in numeros.menores) { z = it }
-                        CampoNumero("Último justificante impreso", justificante, CampoNumeracion.JUSTIFICANTE in numeros.malos, CampoNumeracion.JUSTIFICANTE in numeros.menores) { justificante = it }
+                        CampoNumero("Último ticket emitido", ticket, CampoNumeracion.TICKET in numeros.malos, CampoNumeracion.TICKET in numeros.menores) { ticket = it }
+                        CampoNumero("Último Z emitido", z, CampoNumeracion.Z in numeros.malos, CampoNumeracion.Z in numeros.menores) { z = it }
+                        CampoNumero("Último justificante emitido", justificante, CampoNumeracion.JUSTIFICANTE in numeros.malos, CampoNumeracion.JUSTIFICANTE in numeros.menores) { justificante = it }
                         importacion.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                     }
                 }
@@ -189,7 +189,7 @@ private fun DialogoImportar(importacion: VistaImportacion, vm: CopiasViewModel) 
         },
     )
 }
-/** Un número impreso: solo números. [malo] no es un entero válido; [menor] baja del de la copia. */
+/** Un número emitido: solo números. [malo] no es un entero válido; [menor] baja del de la copia. */
 @Composable
 private fun CampoNumero(etiqueta: String, valor: String, malo: Boolean, menor: Boolean, alCambiar: (String) -> Unit) {
     OutlinedTextField(
