@@ -26,9 +26,10 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
 - Cantidades en `Milesimas`, dinero en `Cents`; nunca `Double`.
 - Tipos de artículo guardados por nombre: `MATERIA_PRIMA`, `ELABORACION_PROPIA`, `MERCANCIA`; textos en pantalla
   «Materia prima», «Elaboración propia», «Mercancía».
-- 13 familias sembradas, en este orden: Despensa y salsas, Bebidas sin alcohol, Carnicería y casquería, Huevos y
-  lácteos, Cafetería, Huerta, Aperitivos y destilados, Pescadería y marisco, Congelados y elaborados, Charcutería,
-  Panadería, Vinos, Cervezas. Ubicación sembrada: «Almacén».
+- 15 familias sembradas, en este orden: Cervezas, Bebidas sin alcohol, Vinos, Licores y destilados, Cafetería,
+  Aperitivos y snacks, Carnicería y casquería, Charcutería, Pescadería y marisco, Huerta, Huevos y lácteos, Panadería,
+  Despensa y salsas, Congelados y elaborados, Consumibles y limpieza. Ubicaciones sembradas, en orden: Almacén,
+  Cámara, Congelador, Barra.
 - Nombres de pantalla de la 0.3.4: «producto» (carta), «referencia a inventario», «producto de inventario».
 - Todo cambio de maestros y de clasificación es **solo del encargado** y queda en el Registro.
 - Ficheros nuevos con finales de línea LF; textos en español con tildes.
@@ -69,11 +70,12 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
   `order_line_id`, `stock_product_id`). `StockProductEntity` gana `familyId: String? (family_id)`,
   `kind: String = "MATERIA_PRIMA"`, `supplierId: String?`, `locationId: String?`, con índices simples, **sin**
   `ForeignKey`. `RecipeLineEntity` gana `rendimientoMilli: Long = 1000 (rendimiento_milli)`. `MIGRACION_17_18`.
-  Ids sembrados: `fam-stock-01` … `fam-stock-13` en el orden de Global Constraints; ubicación `loc-almacen`.
+  Ids sembrados: `fam-stock-01` … `fam-stock-15` en el orden de Global Constraints; ubicaciones `loc-almacen`,
+  `loc-camara`, `loc-congelador`, `loc-barra`.
 
 - [ ] **Step 1: Pruebas que fallan** en `MigracionTest`:
   - `de la 17 a la 18 crea los maestros sembrados y conserva el libro y las recetas`: tras migrar, `stock_families`
-    tiene 13 filas en el orden fijado, `locations` una («Almacén»), `suppliers` y `stock_movement_details` vacías; los
+    tiene 15 filas en el orden fijado, `locations` cuatro en orden, `suppliers` y `stock_movement_details` vacías; los
     productos de stock existentes tienen `kind = 'MATERIA_PRIMA'` y `family_id` nulo; las `recipe_lines` tienen
     `rendimiento_milli = 1000`; el libro (`stock_movements`) tiene las mismas filas y suma.
   - `la 18 rechaza un segundo VENTA de la misma venta y producto`: insertar dos `VENTA` con igual `sale_id` y
@@ -116,7 +118,7 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
   - `FakeMaestrosStock` en `Fakes.kt`, sembrado como la migración, y `Escenario.maestrosStock`.
 
 - [ ] **Step 1: Pruebas que fallan:** el repositorio Room guarda y lee familia, tipo, proveedor y ubicación de un
-  producto; uno sin clasificar se lee con `familiaId = null` y `tipo = MATERIA_PRIMA`; `todos(FAMILIA)` devuelve las 13
+  producto; uno sin clasificar se lee con `familiaId = null` y `tipo = MATERIA_PRIMA`; `todos(FAMILIA)` devuelve las 15
   sembradas en orden; `actualizar` con `activo = false` no borra la fila.
 - [ ] **Step 2:** ejecutarlas y verlas fallar.
 - [ ] **Step 3: Implementar** los tipos y el repositorio (mapeo por nombre del enumerado; un nombre desconocido en
@@ -208,10 +210,10 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
   `test/.../application/inventario/ImportarGenerosTest.kt`
 
 **Interfaces:**
-- Produces: `GeneroFichero(nombre, unidad, familia: String? = null, tipo: TipoArticulo? = null)`;
+- Produces: `GeneroFichero(nombre, unidad, familia: String? = null, tipo: TipoArticulo? = null, ubicacion: String? = null)`;
   `VistaPreviaGeneros` gana `aReclasificar: List<GeneroExistente>` (mismo nombre y unidad, con familia o tipo que
   cambian) y `familiasDesconocidas: List<String>`. Fichero `generos.json` **versión 2**:
-  `{"version":2,"generos":[{"nombre":"…","unidad":"UD|KG|L","familia":"…","tipo":"MATERIA_PRIMA|ELABORACION_PROPIA|MERCANCIA"}]}`;
+  `{"version":2,"generos":[{"nombre":"…","unidad":"UD|KG|L","familia":"…","tipo":"MATERIA_PRIMA|ELABORACION_PROPIA|MERCANCIA","ubicacion":"…"}]}`;
   la versión 1 se sigue aceptando igual que hoy.
 
 - [ ] **Step 1: Pruebas que fallan:**
@@ -222,9 +224,12 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
   - uno existente con **otra unidad** sale marcado y no se toca;
   - una **familia que no existe** sale en `familiasDesconocidas` y **no se importa nada** hasta corregirlo;
   - en Python: `generar_generos.py` escribe la v2; `categoria` se traduce con el mapa de consolidación
-    (`Aperitivos` → `Aperitivos y destilados`); un género de «Barra» o «Postres» **sin** reparto en la revisión
-    (`"familias": {"<género>": "<familia>"}`) hace fallar el script diciendo cuáles; los géneros usados en un
-    escandallo «Una unidad por venta» salen como `MERCANCIA` y el resto como `MATERIA_PRIMA`.
+    de la spec §5.1 (`Aperitivos y destilados` → `Licores y destilados`, `Aperitivos` → `Aperitivos y snacks`,
+    hielo → `Consumibles y limpieza`, cobertura → `Despensa y salsas`, gofre y helado → `Congelados y elaborados`);
+    una categoría sin traducción hace fallar el script diciendo cuál; la revisión puede forzar la familia de un
+    género (`"familias": {"<género>": "<familia>"}`); los géneros usados en un escandallo «Una unidad por venta»
+    salen como `MERCANCIA` y el resto como `MATERIA_PRIMA` (ninguno como elaboración propia); cada género lleva la
+    `ubicacion` por defecto de su familia (spec §5.1).
 - [ ] **Step 2–4.** Los datos de prueba son inventados; la base real no entra en git.
 - [ ] **Step 5: Commit.**
 
@@ -270,6 +275,6 @@ la versión 2 del fichero (familia y tipo) y reclasifica sin duplicar.
 - **4 — Trazabilidad y cuadre** (spec §5.6 y §7): `stock_movement_details` al cobrar y anular; informe de cuadre
   (esperado frente a contado) por género y por familia, con las invitaciones como consumo.
 
-Antes de la fase 1b hacen falta las decisiones del §14 de la spec (elaboraciones propias, ubicación, reparto de
-«Barra» y «Postres», nombre de aperitivos, alcance de «Refresco»). La Tarea 6 ya exige el reparto de «Barra» y
-«Postres» para generar el fichero v2.
+Las decisiones del §14 de la spec están tomadas (18/12). La separación por marcas (refrescos, cervezas envasadas,
+aguas, zumos y combinados por destilado) es trabajo de datos de la fase 1b: altas de referencias y formatos en
+Gestión, no código nuevo.

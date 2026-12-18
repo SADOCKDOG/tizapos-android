@@ -1,6 +1,6 @@
 # Inventario y carta: clasificación, elaboraciones, trazabilidad y cuadre (integridad)
 
-Fecha: 2026-12-18. Estado: **v3, revisada y lista para el plan** (pendientes solo las decisiones del §14). Documento de diseño
+Fecha: 2026-12-18. Estado: **v3, revisada y lista para el plan**; decisiones del §14 tomadas el 18/12 (por delegación del titular). Documento de diseño
 previo al plan; no toca código. Parte del diagnóstico del inventario actual (`stock_products`, `stock_movements`,
 `recipe_lines`) y de la base de trabajo real `C:\BARLATERRAZA\inventario-la-terraza.sqlite`. Incorpora las
 correcciones del titular sobre la v1.
@@ -59,7 +59,7 @@ Todo es **aditivo** y no recrea el libro de movimientos en la tablet real (ver �
 
 **Objetivos**
 
-- Clasificar el stock por familias (13, consolidadas) y por tipo de artículo.
+- Clasificar el stock por familias (15, ver §5.1) y por tipo de artículo.
 - Guardar proveedor y ubicación como **listas editables** en Gestión.
 - **Nada en la carta sin referencia a inventario** (obligatorio en el alta; los actuales se marcan y se listan).
 - **Rehacer el alta de producto** desde el inventario (formatos y precios después; referencia integrada).
@@ -94,7 +94,7 @@ Todo es **aditivo** y no recrea el libro de movimientos en la tablet real (ver �
 
 | # | Tema | Decisión |
 |---|---|---|
-| 1 | Clasificación | `stock_products` gana `family_id`; maestros `stock_families` (13, consolidadas), `suppliers`, `locations` |
+| 1 | Clasificación | `stock_products` gana `family_id`; maestros `stock_families` (15), `suppliers`, `locations` (4) |
 | 2 | Tipo de artículo | `kind` ∈ `MATERIA_PRIMA`, `ELABORACION_PROPIA`, `MERCANCIA` (guardado por nombre) |
 | 3 | Mercadería | Sin vínculo 1:1 aparte: un envase/unidad es una referencia a inventario de **1 ud**; «mercadería» es solo el tipo |
 | 4 | Referencia obligatoria | Nada en la carta sin referencia a inventario; los actuales siguen vendiéndose marcados «sin referencia» con lista de pendientes |
@@ -121,25 +121,32 @@ stock_families     Familias del almacén (maestros, baja lógica)
 suppliers          Proveedores (maestros, lista editable; puede empezar vacía)
   id · name · sort_order · is_active
 
-locations          Ubicaciones (maestros, lista editable; se siembra «Almacén»)
+locations          Ubicaciones (maestros, lista editable; se siembran Almacén, Cámara, Congelador y Barra)
   id · name · sort_order · is_active
 
 stock_products     + family_id · kind · supplier_id · location_id
 ```
 
-`stock_families` se siembra con **13 familias** (resultado de consolidar las 16 categorías de la base):
+`stock_families` se siembra con **15 familias**, agrupadas como se compra y se cuenta (barra, cocina y no comida):
 
-`Despensa y salsas`, `Bebidas sin alcohol`, `Carnicería y casquería`, `Huevos y lácteos`, `Cafetería`, `Huerta`,
-`Aperitivos y destilados` (fusiona `Aperitivos`), `Pescadería y marisco`, `Congelados y elaborados`,
-`Charcutería`, `Panadería`, `Vinos`, `Cervezas`.
+`Cervezas`, `Bebidas sin alcohol`, `Vinos`, `Licores y destilados`, `Cafetería`, `Aperitivos y snacks`,
+`Carnicería y casquería`, `Charcutería`, `Pescadería y marisco`, `Huerta`, `Huevos y lácteos`, `Panadería`,
+`Despensa y salsas`, `Congelados y elaborados`, `Consumibles y limpieza`.
 
-`Barra` y `Postres` no son familias de stock (son de la carta): sus géneros pasan a la familia que corresponda
-(a confirmar el reparto exacto, ver §14).
+Traducción desde las 16 categorías de la base de trabajo: `Aperitivos y destilados` → `Licores y destilados` (el
+vermut incluido); `Aperitivos` → `Aperitivos y snacks`; `Barra` (hielo) → `Consumibles y limpieza`; `Postres`:
+cobertura de chocolate → `Despensa y salsas`, gofre preparado y helado → `Congelados y elaborados`; el resto, con el
+mismo nombre.
+
+`locations` se siembra con **4 ubicaciones** para contar por zonas: `Almacén` (seco), `Cámara` (refrigerado),
+`Congelador` y `Barra`. Cada familia tiene una ubicación por defecto al importar (congelados → Congelador; carne,
+charcutería, pescado, huerta y lácteos → Cámara; bebidas, cafetería y aperitivos → Barra; despensa, panadería y
+consumibles → Almacén), que se puede cambiar producto a producto.
 
 Reglas:
 
 - Un producto de stock tiene **una** familia; la familia es solo clasificación, no cambia el libro.
-- `supplier_id` y `location_id` son opcionales; sin ubicación se entiende la sembrada «Almacén» (o "sin ubicación").
+- `supplier_id` y `location_id` son opcionales; sin ubicación, la de su familia por defecto.
 - `kind` por defecto es `MATERIA_PRIMA` para no romper los géneros ya importados.
 - Proveedor y ubicación son **listas editables en Gestión** (maestros), no texto libre.
 - Nada se borra: familia, proveedor y ubicación se dan de baja con `is_active`.
@@ -322,7 +329,7 @@ hoy con `generos.json`, pero leyendo la base de trabajo real.
 1. **Mercadería (desde la base).** Las 16 líneas «Una unidad por venta» (envases completos) son `MERCANCIA`: se
    importan como productos de stock y en la carta su formato referencia **1 ud** (sin vínculo aparte).
 2. **Materia prima (desde la base).** El resto de `productos_stock` se importa como `MATERIA_PRIMA`, con
-   `categoria → family_id` (consolidada). Se amplía `generar_generos.py` (o un script nuevo) para emitir un
+   `categoria → family_id` (traducción de §5.1). Se amplía `generar_generos.py` (o un script nuevo) para emitir un
    fichero de importación **v2** con `familia` y `tipo`, manteniendo el criterio: **JSON generado por script,
    nunca leer SQLite desde la tablet**.
 3. **Elaboración propia (a mano, pocos).** Las salsas, fondos o bases que confirme el titular se crean como
@@ -364,7 +371,7 @@ Cambios de la 18:
 - **`recipe_lines`**: `ALTER ADD COLUMN` `rendimiento_milli` (default `1000`).
 - **`stock_movements`**: sin cambio de esquema; `kind = 'PRODUCCION'` es un valor nuevo (la columna es `TEXT`).
   Se añade el **índice único parcial** de §7.1 (`CREATE UNIQUE INDEX`, no recrea la tabla).
-- Siembra de `stock_families` (13) y de la ubicación «Almacén».
+- Siembra de `stock_families` (15) y de las 4 ubicaciones (Almacén, Cámara, Congelador, Barra).
 
 Lo que **no** se hace:
 
@@ -425,7 +432,7 @@ Principio: **no romper nada**. Cambios aditivos, columnas nuevas con valor por d
 | # | Prueba |
 |---|---|
 | 1 | Clasificar un género en su familia y asignarle proveedor/ubicación desde las listas editables |
-| 2 | Importar la base de trabajo y comprobar las 16 mercaderías (referencia 1 ud) y las 13 familias |
+| 2 | Importar la base de trabajo y comprobar las 16 mercaderías (referencia 1 ud) y las 15 familias |
 | 3 | Crear un producto de la carta **desde inventario** y comprobar que la referencia queda integrada |
 | 4 | Ver la **lista de pendientes** y completar un producto actual sin referencia |
 | 5 | Producir una salsa y ver que descuentan sus ingredientes y suma la salsa |
@@ -456,16 +463,21 @@ separado sin volver a subir la versión de base:
 - Eliminar `stock_ratio_milli` (recrearía `product_formats`).
 - FKs reales en `stock_movements` (recrearían el libro).
 
-## 14. Decisiones del titular pendientes
+## 14. Decisiones tomadas (18/12, por delegación del titular)
 
-Con lo decidido el 18/12 queda poco abierto:
+El titular delegó estas decisiones en el estándar de inventario de hostelería:
 
-1. **Listado real de elaboraciones propias**: completar cuáles son (salsas que se hacen en cantidad y se guardan,
-   y cualquier fondo o base). Se dan de alta a mano.
-2. **Ubicación**: ¿una sola «Almacén» o separar almacén, cocina y barra? (La tabla `locations` ya lo soporta.)
-3. **Reparto de géneros de `Barra` y `Postres`**: confirmar a qué familia concreta va cada uno de los que hoy
-   cuelgan de esas dos categorías.
-4. **Nombre final** de la familia fusionada de aperitivos («Aperitivos y destilados») y, si procede, ajuste del
-   resto de nombres.
-5. **Alcance de «Refresco» por marcas**: confirmar si se separa solo en bebidas o también en otros grupos, y con
-   qué criterio de marca.
+1. **Elaboraciones propias:** al importar **ninguna** se marca. Algo es elaboración propia cuando tiene su **ficha de
+   producción** (fase 3); hasta entonces es materia prima y funciona como hoy. Candidatas señaladas: alioli,
+   salmorejo, guacamole, cebolla caramelizada, salsa especial de hamburguesa y caldo para salsas y guisos (si se
+   compran hechas, siguen como materia prima).
+2. **Ubicaciones:** cuatro, editables: Almacén, Cámara, Congelador y Barra, con ubicación por defecto por familia
+   (§5.1).
+3. **Reparto de `Barra` y `Postres`:** hielo → Consumibles y limpieza; cobertura de chocolate → Despensa y salsas;
+   gofre preparado y helado → Congelados y elaborados.
+4. **Familias:** 15 (§5.1). No se fusiona `Aperitivos` con los destilados: `Licores y destilados` y `Aperitivos y
+   snacks` van separadas.
+5. **Separar por marcas:** una referencia de stock **por cada artículo que se compra y se cuenta por separado** (marca
+   y sabor o tamaño). Se aplica a refrescos, cervezas envasadas, aguas y zumos. En la carta, el producto («Refresco»)
+   lleva **un formato por referencia** (Coca-Cola, Fanta naranja…), cada uno con 1 ud de la suya. Los **combinados**
+   llevan un formato por destilado («Ginebra nacional», «Ron especial»…) que gasta su destilado y su refresco.
