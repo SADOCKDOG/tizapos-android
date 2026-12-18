@@ -93,7 +93,7 @@ class CartaGestionEscandalloTest {
         vm.cambiarCantidadIngrediente(LIMON, "1")
         vm.guardarEscandallo()
         assertNull(vm.estado.value.edicionEscandallo)
-        assertEquals("Escandallo guardado", vm.mensaje.value)
+        assertEquals("Referencia a inventario guardada", vm.mensaje.value)
         assertEquals(
             listOf(LineaEscandallo(BARRIL, Milesimas(200)), LineaEscandallo(LIMON, Milesimas(1_000))),
             e.escandallos.escandallo(ENSALADA),
@@ -191,7 +191,7 @@ class CartaGestionEscandalloTest {
         e.sesion.cerrar()
         vm.guardarEscandallo()
         val d = vm.edicion()
-        assertEquals("No tienes permiso para cambiar los escandallos", d.errores.single { it.campo == CAMPO_GENERAL }.texto)
+        assertEquals("No tienes permiso para cambiar las referencias a inventario", d.errores.single { it.campo == CAMPO_GENERAL }.texto)
         assertFalse(d.guardando)
         assertTrue(e.escandallos.todos().isEmpty())
     }

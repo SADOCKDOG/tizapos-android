@@ -72,7 +72,7 @@ class CartaGestionPantallaTest {
         fichaDeLaEnsalada()
         compose.onNodeWithText("2,40").assertExists()
         compose.onNodeWithText("Margen: 4,87 € · 67 %").assertExists()
-        compose.onNodeWithText("Escandallo").assertExists()
+        compose.onNodeWithText("Referencia a inventario").assertExists()
     }
 
     @Test
@@ -96,9 +96,9 @@ class CartaGestionPantallaTest {
         compose.onNodeWithText("Margen: 6,77 € · 93 %").assertExists()
         compose.onNodeWithText("2,40").assertDoesNotExist()
 
-        compose.onNodeWithText("Escandallo").performClick()
+        compose.onNodeWithText("Referencia a inventario").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Escandallo · Ensalada mixta · Unidad").assertExists()
+        compose.onNodeWithText("Referencia a inventario · Ensalada mixta · Unidad").assertExists()
         compose.onNodeWithText("Cerveza barril").assertExists()
         compose.onNodeWithText("0,2").assertExists()
         compose.onNodeWithText("L").assertExists()
@@ -115,9 +115,9 @@ class CartaGestionPantallaTest {
     @Test
     fun `Añadir ingrediente ofrece los activos, guarda con su cantidad y una mal escrita lo dice`() {
         fichaDeLaEnsalada()
-        compose.onNodeWithText("Escandallo").performClick()
+        compose.onNodeWithText("Referencia a inventario").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Añadir ingrediente").performClick()
+        compose.onNodeWithText("Añadir producto de inventario").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Limón").assertExists()
         compose.onNodeWithText("Barril viejo").assertDoesNotExist()
@@ -151,9 +151,9 @@ class CartaGestionPantallaTest {
     fun `Guardar se desactiva mientras se guarda el escandallo`() {
         val espera = EscandallosQueEsperan(e.escandallos)
         fichaDeLaEnsalada(espera)
-        compose.onNodeWithText("Escandallo").performClick()
+        compose.onNodeWithText("Referencia a inventario").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Añadir ingrediente").performClick()
+        compose.onNodeWithText("Añadir producto de inventario").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Cerveza barril").performClick()
         compose.waitForIdle()
@@ -181,13 +181,13 @@ class CartaGestionPantallaTest {
         compose.waitForIdle()
         compose.onNodeWithText("Nombre").assertIsFocused()
 
-        compose.onNodeWithText("Escandallo").performClick()
+        compose.onNodeWithText("Referencia a inventario").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Escandallo · Ensalada mixta · Unidad").assertExists()
+        compose.onNodeWithText("Referencia a inventario · Ensalada mixta · Unidad").assertExists()
         compose.onAllNodesWithText("Cancelar").onLast().performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithText("Escandallo · Ensalada mixta · Unidad").assertDoesNotExist()
+        compose.onNodeWithText("Referencia a inventario · Ensalada mixta · Unidad").assertDoesNotExist()
         compose.onNodeWithText("Nombre").assertIsNotFocused()
 
         // Después se sigue pudiendo escribir en él.

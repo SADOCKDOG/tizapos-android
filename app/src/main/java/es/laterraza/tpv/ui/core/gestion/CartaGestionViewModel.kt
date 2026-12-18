@@ -169,7 +169,7 @@ private enum class Hecho(val masculino: String, val femenino: String) {
 
 /** «Plato «Croquetas» guardado», «Familia «Bebidas» dada de baja», «Formato «Caña» recuperado». */
 private fun textoHecho(tipo: TipoBaja, nombre: String, hecho: Hecho) = when (tipo) {
-    TipoBaja.PLATO -> "Plato «$nombre» ${hecho.masculino}"
+    TipoBaja.PLATO -> "Producto «$nombre» ${hecho.masculino}"
     TipoBaja.FAMILIA -> "Familia «$nombre» ${hecho.femenino}"
     TipoBaja.FORMATO -> "Formato «$nombre» ${hecho.masculino}"
     TipoBaja.PASE -> "Pase «$nombre» ${hecho.masculino}"
@@ -256,7 +256,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
                 .map { it.nombre }
                 .takeIf { it.isNotEmpty() }
                 ?.let { "Se ofrece ahora en " + it.dropLast(1).joinToString(", ").let { a -> if (a.isEmpty()) it.last() else "$a y ${it.last()}" } }
-            TipoBaja.FORMATO, TipoBaja.PASE -> "No lo usa ningún plato activo"
+            TipoBaja.FORMATO, TipoBaja.PASE -> "No lo usa ningún producto activo"
             TipoBaja.FAMILIA -> null
         }
         fijar { it.copy(dialogo = DialogoCarta.ConfirmarBaja(tipo, id, nombre, detalle)) }
@@ -288,7 +288,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         val v = local.value
         val n = v.edicionNombre
         if (v.borrador != null && v.borrador != v.original) {
-            fijar { it.copy(dialogo = DialogoCarta.Descartar(v.original?.nombre?.ifBlank { null } ?: "el plato nuevo")) }
+            fijar { it.copy(dialogo = DialogoCarta.Descartar(v.original?.nombre?.ifBlank { null } ?: "el producto nuevo")) }
         } else if (n != null && n.texto != n.original) {
             fijar { it.copy(dialogo = DialogoCarta.Descartar(n.original.ifBlank { "el nombre nuevo" })) }
         } else {
@@ -377,7 +377,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             try {
                 casos.guardarEscandallo(d.formatoId, lineas)
                 fijar { it.copy(edicionEscandallo = null) }
-                avisar("Escandallo guardado")
+                avisar("Referencia a inventario guardada")
             } catch (e: ErrorCuenta.DatosNoValidos) {
                 fallo(e.errores)
             } catch (e: ErrorCuenta) {

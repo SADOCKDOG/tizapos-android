@@ -337,7 +337,7 @@ escandallos, la 3 las mermas y los recuentos, la 4 añade avisos y agotado, y la
 **Entrega 2, escandallos (hecha)**
 
 Especificación: [escandallos](superpowers/specs/2026-11-15-fase5-inventario-2-escandallos-design.md).
-Paso a paso en el [runbook](runbook.md#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta).
+Paso a paso en el [runbook](runbook.md#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta).
 
 - **Escandallo por formato** de la carta (solo el encargado): en Gestión › Carta, en la ficha de un
   formato ya guardado y activo de un plato activo, **Escandallo › Añadir ingrediente**, con la cantidad

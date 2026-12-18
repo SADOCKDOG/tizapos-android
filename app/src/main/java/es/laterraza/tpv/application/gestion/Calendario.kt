@@ -73,7 +73,7 @@ class CambiarNoDisponibles @Inject constructor(
         val antes = calendario.calendario().franja(franjaId)?.noDisponibles ?: throw ErrorCuenta.NoEncontrado("la franja $franjaId")
         val activos = gestion.carta().platos.filter { it.activo }.map { it.producto.id }.toSet()
         if (!activos.containsAll(anadir)) {
-            throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("noDisponibles", "Hay platos que no existen o están dados de baja")))
+            throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("noDisponibles", "Hay productos que no existen o están dados de baja")))
         }
         val nuevos = (antes + anadir) - quitar
         if (antes == nuevos) return@ejecutar

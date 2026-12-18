@@ -57,7 +57,7 @@ interface EscandallosRepository {
 }
 
 /** Lo que dice el aviso de permiso: «No tienes permiso para cambiar los escandallos». */
-private const val QUE_ESCANDALLOS = "cambiar los escandallos"
+private const val QUE_ESCANDALLOS = "cambiar las referencias a inventario"
 
 /**
  * Un escandallo como lo guarda el Registro: `id=milésimas` separados por comas, en el orden del escandallo; vacío si

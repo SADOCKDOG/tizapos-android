@@ -102,7 +102,7 @@ fun BorradorPlato.aProducto(
         if (maestro == null) {
             errores += ErrorCampo("formato.$i.nombre", "elige un nombre de formato")
         } else if (formatos.take(i).any { it.nombreId == f.nombreId }) {
-            errores += ErrorCampo("formato.$i.nombre", "este formato ya está en el plato")
+            errores += ErrorCampo("formato.$i.nombre", "este formato ya está en el producto")
         }
         if (precio == null || maestro == null) null
         else Formato(f.id ?: nuevoId(), productoId, maestro.nombre, precio, coste, orden = i + 1, nombreId = maestro.id)
