@@ -701,6 +701,20 @@ class CartaGestionViewModelTest {
     }
 
     @Test
+    fun `si el último se completa por otra vía con su ficha abierta, se cierra la lista y la ficha sigue como estaba`() {
+        referencias("fmt-cana", "fmt-secreto-plato", "fmt-secreto-racion")
+        vm.abrirSinReferencia()
+        vm.editar(Ejemplos.ENSALADA.id)
+        val aMedias = vm.estado.value.borrador!!.copy(nombre = "Ensalada de la casa")
+        vm.cambiarBorrador(aMedias)
+
+        referencias("fmt-ensalada")
+        assertFalse(vm.estado.value.verSinReferencia)
+        assertEquals(aMedias, vm.estado.value.borrador)
+        assertNull(vm.estado.value.dialogo)
+    }
+
+    @Test
     fun `sin nada pendiente la lista no se abre, y se puede cerrar sin completar`() {
         vm.abrirSinReferencia()
         assertTrue(vm.estado.value.verSinReferencia)

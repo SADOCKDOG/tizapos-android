@@ -9,6 +9,7 @@ import es.laterraza.tpv.application.gestion.platosQueUsan
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.carta.avisos
 import es.laterraza.tpv.domain.carta.bloqueoBajaFamilia
 import es.laterraza.tpv.domain.carta.bloqueoBajaNombreFormato
@@ -165,22 +166,21 @@ data class VistaCartaGestion(
     fun mercanciaAgrupada(busqueda: String): List<Pair<String, List<ProductoStock>>> =
         agruparPorFamilia(mercancia.filter { coincideConTexto(it.nombre, busqueda) }, { it.familiaId }, familiasStock)
 
+    /** Los productos activos de la carta que tienen algún formato activo. */
+    private val productosVigentes: List<Producto>
+        // Con [PlatoGestion.formatosDeBaja] los formatos que trae el producto son los de baja.
+        get() = carta?.platos.orEmpty().filter { it.activo && !it.formatosDeBaja }.map { it.producto }
+
     /** Los productos activos de la carta con ese producto de inventario en la referencia guardada de un formato activo. */
     fun enLaCarta(productoStockId: String): List<String> =
-        carta?.platos.orEmpty()
-            // Con [PlatoGestion.formatosDeBaja] los formatos que trae el producto son los de baja.
-            .filter { it.activo && !it.formatosDeBaja }
-            .filter { p -> p.producto.formatos.any { f -> escandallos[f.id].orEmpty().any { it.productoStockId == productoStockId } } }
-            .map { it.producto.nombre }
+        productosVigentes
+            .filter { p -> p.formatos.any { f -> escandallos[f.id].orEmpty().any { it.productoStockId == productoStockId } } }
+            .map { it.nombre }
             .sortedBy { it.lowercase() }
 
     /** Los productos activos con algún formato activo sin referencia guardada: lo que haya en la ficha no cuenta. */
     val sinReferencia: List<SinReferencia>
-        get() = productosSinReferencia(
-            // Con [PlatoGestion.formatosDeBaja] los formatos que trae el producto son los de baja.
-            carta?.platos.orEmpty().filter { it.activo && !it.formatosDeBaja }.map { it.producto },
-            escandallos.filterValues { it.isNotEmpty() }.keys,
-        )
+        get() = productosSinReferencia(productosVigentes, escandallos.filterValues { it.isNotEmpty() }.keys)
 
     /** [sinReferencia] por familia, todo en el orden de la carta; también las de baja, si les queda algún producto activo. */
     val sinReferenciaPorFamilia: List<Pair<FamiliaGestion, List<SinReferencia>>>

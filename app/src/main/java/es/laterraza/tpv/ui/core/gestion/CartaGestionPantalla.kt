@@ -221,6 +221,19 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     v.dialogo?.let { DialogoCartaVista(it, vm) }
 }
 
+/** El nombre de una familia sobre sus filas, en las ventanas que agrupan por familia. */
+@Composable
+private fun CabeceraFamilia(texto: String) {
+    Text(
+        texto,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).testTag(ETIQUETA_CABECERA_FAMILIA),
+    )
+    HorizontalDivider()
+}
+
 /** Los productos a los que les falta la referencia de algún formato, por familia; tocar uno abre su ficha. */
 @Composable
 private fun SinReferenciaDialogo(v: VistaCartaGestion, vm: CartaGestionViewModel) {
@@ -232,14 +245,7 @@ private fun SinReferenciaDialogo(v: VistaCartaGestion, vm: CartaGestionViewModel
             LazyColumn(Modifier.fillMaxWidth()) {
                 v.sinReferenciaPorFamilia.forEach { (f, productos) ->
                     item(key = "familia-${f.familia.id}") {
-                        Text(
-                            if (f.activa) f.familia.nombre else "${f.familia.nombre} (de baja)",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).testTag(ETIQUETA_CABECERA_FAMILIA),
-                        )
-                        HorizontalDivider()
+                        CabeceraFamilia(if (f.activa) f.familia.nombre else "${f.familia.nombre} (de baja)")
                     }
                     items(productos, key = { it.producto.id }) { p ->
                         Column(
@@ -520,14 +526,7 @@ private fun SelectorProductoInventario(
                     // La clave es la posición: el nombre de una familia puede repetir el de «Sin familia».
                     grupos.forEachIndexed { posicion, (familia, productos) ->
                         item(key = "grupo-$posicion") {
-                            Text(
-                                familia,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).testTag(ETIQUETA_CABECERA_FAMILIA),
-                            )
-                            HorizontalDivider()
+                            CabeceraFamilia(familia)
                         }
                         items(productos, key = { it.id }) { p ->
                             Row(
