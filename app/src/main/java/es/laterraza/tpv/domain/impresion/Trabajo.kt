@@ -107,7 +107,7 @@ fun decidirTrasFallo(intentos: Int): TrasFallo =
 const val ESPERA_AVERIA_MS = 5_000L
 const val LIMITE_AVERIA_MS = 120_000L
 
-/** Cada cuánto se mira si una impresora caída vuelve a responder (§6.4). */
+/** Cada cuánto se mira si una impresora caída, o que no respondió la última vez, vuelve a responder (§6.4). */
 const val SONDEO_CAIDAS_MS = 30_000L
 
 /** Por dónde sale un trabajo y si va desviado al respaldo de su puesto. */

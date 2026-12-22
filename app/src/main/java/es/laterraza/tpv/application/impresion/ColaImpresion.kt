@@ -182,11 +182,12 @@ class ColaImpresion @Inject constructor(
         }
         // Cambiar la impresora de caja puede mandar un trabajo a otra impresora.
         launch { siempre(alFallar) { ajustes.observar(Ajuste.IMPRESORA_CAJA).collect { despertar() } } }
-        // §6.4: una impresora caída se vuelve a mirar cada 30 s.
+        // §6.4: una impresora caída se vuelve a mirar cada 30 s; la que no respondió sin llegar a caer, también.
         launch {
             siempre(alFallar) {
                 delay(SONDEO_CAIDAS_MS)
                 sondear()
+                sondearSinRespuesta()
             }
         }
         siempre(alFallar) {
@@ -242,6 +243,20 @@ class ColaImpresion @Inject constructor(
             if (estado == EstadoImpresora.LISTA) salud.recuperar(id)
         }
         despertar()
+    }
+
+    /**
+     * Las activas que no respondieron la última vez sin estar caídas (p. ej., apagada al abrir la app): sin esto, su chip
+     * seguiría en «Sin respuesta» hasta imprimir. Solo pone al día el estado: ni caen ni cambia por dónde sale nada.
+     */
+    private suspend fun sondearSinRespuesta() {
+        val s = salud.estado.value
+        for (id in s.estados.filterValues { it == EstadoImpresora.SIN_RESPUESTA }.keys - s.caidas) {
+            val i = impresoras.impresora(id)?.takeIf { it.activa } ?: continue
+            val estado = puerto.estado(i)
+            // Si mientras tanto ha impreso, ya se sabe algo más reciente que esta respuesta.
+            if (salud.estado.value.estados[id] == EstadoImpresora.SIN_RESPUESTA) salud.anotar(id, estado)
+        }
     }
 
     /** Repite [bloque] sin fin: si lanza, lo pasa a [alFallar], espera y vuelve a empezar. */

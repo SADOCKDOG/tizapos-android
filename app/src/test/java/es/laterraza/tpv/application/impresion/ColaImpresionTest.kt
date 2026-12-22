@@ -1596,6 +1596,107 @@ class ColaImpresionTest {
         assertTrue(salud.caidas().isEmpty())
     }
 
+    /** Apunta a qué impresoras se les pregunta el estado; con [puerta], la respuesta espera a que se abra. */
+    private inner class PuertoQueApunta : PrinterPort by puerto {
+        val preguntadas = mutableListOf<String>()
+        var puerta: CompletableDeferred<Unit>? = null
+        override suspend fun estado(impresora: Impresora): EstadoImpresora {
+            preguntadas += impresora.id
+            val respuesta = puerto.estado(impresora)
+            puerta?.await()
+            return respuesta
+        }
+    }
+
+    /** La app recién abierta con la cocina apagada y la caja bien: lo preguntado al abrir ya no está en la lista. */
+    private suspend fun TestScope.abiertaConLaCocinaApagada(p: PuertoQueApunta, cat: CatalogRepository = catalogo) {
+        conImpresoras(caja, cocina, barra.copy(activa = false))
+        puerto.porImpresora[cocina.id] = EstadoImpresora.SIN_RESPUESTA
+        val c = cola(p, cat = cat)
+        c.consultarEstados()
+        lanzar(c)
+        assertEquals(EstadoImpresora.SIN_RESPUESTA, salud.estado.value.estados[cocina.id])
+        p.preguntadas.clear()
+    }
+
+    @Test
+    fun `apagada al abrir la app y encendida después, pasa sola a lista sin imprimir nada`() = runTest {
+        abiertaConLaCocinaApagada(PuertoQueApunta())
+        puerto.porImpresora.remove(cocina.id)
+        advanceTimeBy(29_000); runCurrent()
+        assertEquals(EstadoImpresora.SIN_RESPUESTA, salud.estado.value.estados[cocina.id])
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(EstadoImpresora.LISTA, salud.estado.value.estados[cocina.id])
+        assertTrue(puerto.envios.isEmpty())
+    }
+
+    @Test
+    fun `si sigue apagada sigue sin respuesta, no queda caída y sus comandas no se desvían`() = runTest {
+        val p = PuertoQueApunta()
+        abiertaConLaCocinaApagada(p, cat = conRespaldo)
+        impresoras.flujo.value = listOf(caja, cocina, barra)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(listOf(cocina.id, cocina.id), p.preguntadas)
+        assertEquals(EstadoImpresora.SIN_RESPUESTA, salud.estado.value.estados[cocina.id])
+        assertTrue(salud.caidas().isEmpty())
+        assertTrue(puerto.envios.isEmpty())
+
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(cocina.id, trabajos.trabajo("pj-1").impresoEnId)
+        assertFalse(trabajos.trabajo("pj-1").desviado)
+    }
+
+    @Test
+    fun `solo se vuelve a mirar la que no responde, y deja de mirarse cuando está bien`() = runTest {
+        val p = PuertoQueApunta()
+        abiertaConLaCocinaApagada(p)
+        puerto.porImpresora.remove(cocina.id)
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(listOf(cocina.id), p.preguntadas)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(listOf(cocina.id), p.preguntadas)
+    }
+
+    @Test
+    fun `una que no responde deja de mirarse al darla de baja`() = runTest {
+        val p = PuertoQueApunta()
+        abiertaConLaCocinaApagada(p)
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(listOf(cocina.id), p.preguntadas)
+        impresoras.flujo.value = listOf(caja, cocina.copy(activa = false))
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(listOf(cocina.id), p.preguntadas)
+    }
+
+    @Test
+    fun `una caída que sigue sin responder se mira una sola vez en cada sondeo`() = runTest {
+        val p = PuertoQueApunta()
+        abiertaConLaCocinaApagada(p)
+        salud.caer(cocina.id)
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(listOf(cocina.id), p.preguntadas)
+        assertEquals(setOf(cocina.id), salud.caidas())
+    }
+
+    @Test
+    fun `si imprime mientras se la mira, la respuesta atrasada no tapa que está lista`() = runTest {
+        val p = PuertoQueApunta()
+        abiertaConLaCocinaApagada(p)
+        val puerta = CompletableDeferred<Unit>()
+        p.puerta = puerta
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(listOf(cocina.id), p.preguntadas)
+        p.puerta = null
+        encolar("pj-1", "c1")
+        runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(EstadoImpresora.LISTA, salud.estado.value.estados[cocina.id])
+        puerta.complete(Unit)
+        runCurrent()
+        assertEquals(EstadoImpresora.LISTA, salud.estado.value.estados[cocina.id])
+    }
+
     /** Un tramo de Paco el 7 (20:00–02:00 en Madrid) y otro el 8 (12:00–16:00). */
     private fun fichaje(id: String, jornada: LocalDate, entrada: String, salida: String) = runBlocking {
         fun ts(texto: String) = LocalDateTime.parse(texto).atZone(madrid).toInstant().toEpochMilli()
