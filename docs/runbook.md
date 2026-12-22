@@ -514,7 +514,7 @@ por el respaldo del puesto si lo tiene y, si no, el papel queda en Tickets ›
 «Sin imprimir» para reimprimirlo a mano. La venta se conserva siempre. El sondeo
 cada 30 s recupera la impresora sola cuando vuelve a responder. El mismo sondeo pone al
 día el chip de las que no están listas sin haber caído; eso no cambia por dónde salen
-las comandas.
+las comandas. A la que tiene algo por imprimir no le pregunta: su estado se mira en cada intento.
 
 ---
 
@@ -1330,12 +1330,15 @@ antes:
    [Hacer una referencia a inventario](#hacer-una-referencia-a-inventario)). Debajo queda el resumen: «Pan 0,1 kg · Jamón
    0,05 kg», o «Sin referencia a inventario» si aún no la tiene.
 4. **Guardar** guarda el producto y todas sus referencias **a la vez**. Si falta la de algún formato, sale «Falta la
-   referencia a inventario» debajo de él y no se guarda nada; la ficha sigue abierta con lo escrito.
+   referencia a inventario» debajo de él y no se guarda nada; la ficha sigue abierta con lo escrito. Con cualquier error,
+   encima de los botones dice «No se ha guardado: revisa lo marcado en rojo»: puede que haya que desplazar la ficha para
+   verlo.
 
 **En un producto que ya existe**:
 
 - Se puede cambiar el precio, el nombre o el puesto **sin completar** las referencias que le falten: sigue vendiéndose.
-- Un **formato nuevo** sí la exige. Quitar un formato y volver a añadirlo con el mismo nombre también es un formato nuevo.
+- Un **formato nuevo** sí la exige. Quitar un formato y volver a añadirlo con el mismo nombre también es un formato nuevo;
+  si se hace en el mismo guardado, el Registro lo dice («Quitado y vuelto a añadir: Ración»).
 - Recuperar un producto dado de baja no la exige: vuelve como estaba.
 
 ### Lo que se vende tal como se compra: «+ Desde inventario»
@@ -1348,6 +1351,10 @@ Para refrescos, cervezas de botella, aguas y todo lo que se vende sin preparar:
    **Cambiar datos**. Si ya está en la carta, lo avisa («Ya en la carta: Refresco»), pero se puede elegir igual.
 3. Se abre «Nuevo producto» con ese nombre y un formato con su referencia de **1 ud**. **Revisa el formato** (el que
    propone puede no ser el que quieres), pon el **precio** y **Guardar**.
+
+**Mejor con las existencias ya puestas.** Un producto a 0 en inventario sale como **«Sin existencias»** en los
+[avisos de la sala](#avisos-de-stock), que proponen marcar agotado el de la carta, en cuanto está en la referencia de algo
+que se vende. No impide venderlo, pero alguien puede marcarlo agotado: haz antes el [recuento](#hacer-un-recuento).
 
 ### Hacer una referencia a inventario
 
@@ -1384,6 +1391,10 @@ cambiar nada, no se escribe nada.
 
 **Se guarda en el momento, con existencias 0**: aunque después canceles la ficha de la carta, el producto se queda en
 Gestión › Stock. Allí se le ponen el mínimo, el proveedor, la ubicación y las existencias.
+
+**Ponle las existencias cuanto antes**, con un [recuento](#hacer-un-recuento) o una
+[entrada de mercancía](#entrada-de-mercancía): mientras esté a 0, desde que se guarda la ficha de la carta sale como **«Sin
+existencias»** en los [avisos de la sala](#avisos-de-stock).
 
 ### Los que faltan: «Sin referencia (n)»
 
@@ -1440,8 +1451,8 @@ el Registro como «Carta exportada», con el nombre del fichero.
 ### El coste calculado y el margen
 
 - **Con escandallo**, el coste del formato es la suma de **cantidad × coste actual de cada producto de
-  stock**, redondeada al céntimo una sola vez al final. La ficha del formato enseña «Coste: 0,24 € (calculado)»
-  en lugar del campo de coste manual.
+  stock**, redondeada al céntimo una sola vez al final. La ficha enseña «Coste: 0,24 € (calculado)» debajo de la
+  referencia, junto al margen, y el campo de coste manual no sale.
 - **Si algún producto del escandallo está a 0 €**, en lugar del coste y del margen sale «Coste sin completar: falta el
   de Pan» (varios, separados por comas): con un coste a medias, el margen sería falso. No impide guardar. Se arregla poniendo
   el coste en Gestión › Stock, con una [entrada de mercancía](#entrada-de-mercancía) o con **Cambiar datos**.

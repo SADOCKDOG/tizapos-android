@@ -129,11 +129,14 @@ class GuardarPlato @Inject constructor(
                 bloqueoQuitarFormatos(quitados, abiertas, dondeEstan(abiertas, catalogo))?.let { throw it.enUso(p.nombre, "guardar") }
             }
             gestion.guardarPlato(p)
+            // Quitados y vueltos a añadir: en el resumen, que no lleva los ids, parecerían los mismos.
+            val rehechos = p.formatos.map { it.nombre }.filter { it in quitados.values }
             val avisos = (r as ResultadoBorrador.Valido).avisos
             val datos = buildMap {
                 antes?.let { put("antes", it.resumen()) }
                 put("despues", p.resumen())
                 if (reactiva) put("formatosReactivados", "1")
+                if (rehechos.isNotEmpty()) put("formatosNuevos", rehechos.joinToString(", "))
                 if (avisos.isNotEmpty()) {
                     put("aviso", avisos.joinToString("; ") { a ->
                         val i = a.campo.split('.')[1].toInt()

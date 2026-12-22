@@ -14,6 +14,8 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
   cerveza de botella). Se elige y la ficha sale con el nombre y la referencia de 1 ud puestos: falta el precio.
 - **«+ Crear producto de inventario»**, al elegir los productos de una referencia: si no está en el inventario, se crea ahí
   mismo, sin salir de la ficha. Entra sin existencias.
+- **Conviene hacer antes el recuento.** Un producto que está a 0 en inventario sale como «Sin existencias» en la sala en
+  cuanto está en la referencia de algo de la carta. Se puede seguir vendiendo.
 - **«Sin referencia (n)»**, en la columna de familias: la lista de los productos de la carta a los que aún les falta. Se
   siguen vendiendo y se les puede cambiar el precio o el nombre como siempre; así se van completando poco a poco.
 - **Exportar carta**: guarda en Descargas un fichero para Excel con la carta, sus precios y sus referencias.

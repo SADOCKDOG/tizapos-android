@@ -307,7 +307,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             TipoEvento.PRODUCTO_CREADO, TipoEvento.PRODUCTO_CAMBIADO, TipoEvento.FAMILIA_CREADA, TipoEvento.FAMILIA_CAMBIADA -> {
                 val actual = if (ev.tipoEntidad == TipoEntidad.PRODUCTO) platos[ev.entidadId] else nombres.familias[ev.entidadId]
                 sobre = actual ?: despues?.let { camposDe(it, nombres)["Nombre"] }
-                val (a, b) = antesYDespues(antes, despues, d["formatosReactivados"] == "1", nombres)
+                val (a, b) = antesYDespues(antes, despues, d["formatosReactivados"] == "1", d["formatosNuevos"], nombres)
                 antes = a
                 despues = b
             }

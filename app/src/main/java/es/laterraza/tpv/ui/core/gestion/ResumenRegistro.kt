@@ -55,16 +55,20 @@ private fun Map<String, String>.texto(claves: Collection<String>): String =
 /**
  * Antes y después para la línea del registro. En un alta, todos los datos (sin el orden); en un
  * cambio, solo lo que cambió. Un apunte sin diferencias, de antes de dejar de auditarlos, sale como «Sin cambios».
+ * [rehechos] son los nombres de los formatos quitados y vueltos a añadir en el mismo guardado.
  */
-internal fun antesYDespues(antes: String?, despues: String?, reactivados: Boolean, n: NombresCarta): Pair<String?, String?> {
+internal fun antesYDespues(antes: String?, despues: String?, reactivados: Boolean, rehechos: String?, n: NombresCarta): Pair<String?, String?> {
     val d = despues?.let { camposDe(it, n) } ?: return antes to despues
     if (antes == null) return null to d.texto(d.keys - "Orden")
     val a = camposDe(antes, n)
     val cambian = (a.keys + d.keys).filter { a[it] != d[it] }
     val previo = cambian.takeIf { it.isNotEmpty() }?.let { a.texto(it) }
-    val nuevo = cambian.takeIf { it.isNotEmpty() }?.let { d.texto(it) }
+    val nuevo = listOfNotNull(
+        cambian.takeIf { it.isNotEmpty() }?.let { d.texto(it) },
+        rehechos?.let { "Quitado y vuelto a añadir: $it" },
+    ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
     if (reactivados) {
         return listOfNotNull("Formatos: de baja", previo).joinToString(" · ") to listOfNotNull("Formatos: activos", nuevo).joinToString(" · ")
     }
-    return if (cambian.isEmpty()) null to "Sin cambios" else previo to nuevo
+    return previo to (nuevo ?: "Sin cambios")
 }

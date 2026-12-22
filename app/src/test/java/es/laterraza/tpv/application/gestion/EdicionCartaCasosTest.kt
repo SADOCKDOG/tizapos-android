@@ -389,6 +389,21 @@ class EdicionCartaCasosTest {
     }
 
     @Test
+    fun `un formato quitado y vuelto a añadir en un solo guardado se apunta por su nombre, y uno añadido no`() = runTest {
+        e.sesion.abrir()
+        val b = BorradorPlato.desde(plato)
+        val p = guardar(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 1) f.copy(id = null, referencia = ref()) else f }))
+        val ev = e.auditoria.eventos.first { it.tipo == TipoEvento.PRODUCTO_CAMBIADO }
+        assertEquals(ev.datos["antes"], ev.datos["despues"])
+        assertEquals(plato.formatos[1].nombre, ev.datos["formatosNuevos"])
+
+        val b2 = BorradorPlato.desde(p)
+        guardar(b2.copy(formatos = b2.formatos + BorradorFormato(null, "fn-unidad", "5", referencia = ref())))
+        val otro = e.auditoria.eventos.last { it.tipo == TipoEvento.PRODUCTO_CAMBIADO }
+        assertFalse("formatosNuevos" in otro.datos)
+    }
+
+    @Test
     fun `quitar un formato y volver a añadirlo igual en un solo guardado respeta el bloqueo de la cuenta abierta`() = runTest {
         e.sesion.abrir()
         val c = e.abrirMesa(Ejemplos.I1.id, 2)

@@ -481,6 +481,24 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `un formato quitado y vuelto a añadir se dice, cambie o no algo más`() = runTest {
+        val r = Ejemplos.SECRETO.resumen()
+        fun evento(id: String, ts: Long, despues: String) = EventoAuditoria(
+            id, ts, "emp-encargado", "d", TipoEvento.PRODUCTO_CAMBIADO, TipoEntidad.PRODUCTO, Ejemplos.SECRETO.id, null,
+            mapOf("antes" to r, "despues" to despues, "formatosNuevos" to "Ración"),
+        )
+        e.auditoria.registrar(evento("a", e.reloj.ts, r))
+        e.auditoria.registrar(evento("b", e.reloj.ts + 1, Ejemplos.SECRETO.copy(nombre = "Presa").resumen()))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val (conCambio, igual) = vm.lineas.value
+        assertEquals(null, igual.antes)
+        assertEquals("Quitado y vuelto a añadir: Ración", igual.despues)
+        assertEquals("Nombre: ${Ejemplos.SECRETO.nombre}", conCambio.antes)
+        assertEquals("Nombre: Presa · Quitado y vuelto a añadir: Ración", conCambio.despues)
+    }
+
+    @Test
     fun `una familia cambiada enseña su nombre de antes y el de ahora`() = runTest {
         e.sesion.abrir()
         val guardar = GuardarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
