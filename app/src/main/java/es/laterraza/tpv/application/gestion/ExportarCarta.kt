@@ -46,12 +46,14 @@ class ExportarCarta @Inject constructor(
      */
     suspend fun guardarCsv(): String {
         exigirEncargado(sesion, "exportar la carta")
+        // Quien exporta es quien lo pide: la sesión puede cerrarse mientras se escribe el fichero.
+        val actor = sesion.actor()
         val (nombre, bytes) = tx.ejecutar { "carta_${jornada.hoy()}.csv" to csv(CABECERA_CARTA, filas()) }
         val final = descargas.guardarCsv(nombre, bytes)
         val ts = reloj.ahora()
         tx.ejecutar {
             auditoria.registrar(
-                nuevoEvento(ids, ts, sesion.actor(), TipoEvento.CARTA_EXPORTADA, TipoEntidad.PRODUCTO, "*", mapOf("fichero" to final)),
+                nuevoEvento(ids, ts, actor, TipoEvento.CARTA_EXPORTADA, TipoEntidad.PRODUCTO, "*", mapOf("fichero" to final)),
             )
         }
         return final

@@ -172,6 +172,14 @@ class ExportarCartaTest {
     }
 
     @Test
+    fun `si la sesión se cierra mientras se guarda, el Registro sigue diciendo quién la exportó`() = runTest {
+        val encargado = e.sesion.actor().empleadoId
+        e.descargas.alGuardar = { e.sesion.cerrar() }
+        caso().guardarCsv()
+        assertEquals(encargado, exportaciones().single().empleadoId)
+    }
+
+    @Test
     fun `si no se puede guardar dice por qué y no queda en el Registro`() = runTest {
         e.descargas.fallo = IOException("Disco lleno")
         val error = runCatching { caso().guardarCsv() }.exceptionOrNull()

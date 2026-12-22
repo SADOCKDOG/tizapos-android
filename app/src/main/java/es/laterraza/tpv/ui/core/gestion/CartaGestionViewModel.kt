@@ -496,8 +496,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         val nombreFormato = v.carta?.nombresFormato?.firstOrNull { it.id == f.nombreId }?.nombre.orEmpty()
         val titulo = listOf(b.nombre.trim().ifEmpty { "Nuevo producto" }, nombreFormato).filter { it.isNotEmpty() }.joinToString(" · ")
         val filas = f.referencia.orEmpty().map { l ->
-            val unidad = v.stock.firstOrNull { it.id == l.productoStockId }?.unidad
-            FilaEscandallo(l.productoStockId, unidad?.let { textoEditable(l.cantidad, it) } ?: l.cantidad.value.toString())
+            FilaEscandallo(l.productoStockId, textoEditable(l.cantidad))
         }
         // Un alta a medias era de la referencia anterior: si siguiera, su producto caería en esta.
         fijar { it.copy(edicionEscandallo = EdicionEscandallo(indice, titulo, filas), altaInventario = null) }

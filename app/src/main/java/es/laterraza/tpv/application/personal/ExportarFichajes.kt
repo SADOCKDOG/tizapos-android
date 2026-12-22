@@ -114,6 +114,8 @@ class ExportarFichajes @Inject constructor(
      */
     suspend fun guardarCsv(empleadoId: String?, desde: LocalDate, hasta: LocalDate): String {
         exigirEncargado(sesion, QUE)
+        // Quien exporta es quien lo pide: la sesión puede cerrarse mientras se escribe el fichero.
+        val actor = sesion.actor()
         val nombre = nombreCsv(desde, hasta)
         val nombreDe = nombresParaPapel(empleados.todos())
         val bytes = tx.ejecutar {
@@ -128,7 +130,7 @@ class ExportarFichajes @Inject constructor(
         val nombreEmpleado = empleadoId?.let { nombreDe(it) } ?: "Todos"
         tx.ejecutar {
             auditoria.registrar(
-                nuevoEvento(ids, ts, sesion.actor(), TipoEvento.FICHAJES_EXPORTADOS, TipoEntidad.TRAMO, idEmpleado,
+                nuevoEvento(ids, ts, actor, TipoEvento.FICHAJES_EXPORTADOS, TipoEntidad.TRAMO, idEmpleado,
                     mapOf(
                         "formato" to "CSV",
                         "desde" to desde.toString(),

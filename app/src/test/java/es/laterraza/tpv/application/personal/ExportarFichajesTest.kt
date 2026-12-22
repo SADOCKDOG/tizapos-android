@@ -181,6 +181,15 @@ class ExportarFichajesTest {
     }
 
     @Test
+    fun `si la sesión se cierra mientras se guarda, el Registro sigue diciendo quién los exportó`() = runTest {
+        preparar()
+        val encargado = e.sesion.actor().empleadoId
+        e.descargas.alGuardar = { e.sesion.cerrar() }
+        e.exportarFichajes.guardarCsv(null, noviembre.first, noviembre.second)
+        assertEquals(encargado, e.auditoria.eventos.single { it.tipo == TipoEvento.FICHAJES_EXPORTADOS }.empleadoId)
+    }
+
+    @Test
     fun `un fallo de escritura que no es de la app sale como error con su motivo y no deja evento`() = runTest {
         preparar()
         e.descargas.fallo = java.io.IOException("Disco lleno")

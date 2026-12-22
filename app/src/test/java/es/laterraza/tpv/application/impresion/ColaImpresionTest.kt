@@ -1697,6 +1697,57 @@ class ColaImpresionTest {
         assertEquals(EstadoImpresora.LISTA, salud.estado.value.estados[cocina.id])
     }
 
+    /** Los avisos que la impresora da contestando: se arreglan en ella, sin tocar la tablet. */
+    private val averias = listOf(EstadoImpresora.SIN_PAPEL, EstadoImpresora.TAPA_ABIERTA, EstadoImpresora.CON_ERROR)
+
+    @Test
+    fun `sin papel, con la tapa abierta o con error, al arreglarla pasa sola a lista`() {
+        for (averia in averias) runTest {
+            val p = PuertoQueApunta()
+            conImpresoras(caja, cocina)
+            puerto.porImpresora[cocina.id] = averia
+            val c = cola(p)
+            c.consultarEstados()
+            lanzar(c)
+            p.preguntadas.clear()
+
+            advanceTimeBy(30_000); runCurrent()
+            assertEquals(averia, salud.estado.value.estados[cocina.id])
+            assertTrue(salud.caidas().isEmpty())
+            puerto.porImpresora.remove(cocina.id)
+            advanceTimeBy(30_000); runCurrent()
+            assertEquals("$averia", EstadoImpresora.LISTA, salud.estado.value.estados[cocina.id])
+            assertEquals("$averia", listOf(cocina.id, cocina.id), p.preguntadas)
+            assertTrue(puerto.envios.isEmpty())
+        }
+    }
+
+    @Test
+    fun `de un aviso a otro, el estado se pone al día`() = runTest {
+        abiertaConLaCocinaApagada(PuertoQueApunta())
+        for (averia in averias) {
+            puerto.porImpresora[cocina.id] = averia
+            advanceTimeBy(30_000); runCurrent()
+            assertEquals(averia, salud.estado.value.estados[cocina.id])
+        }
+    }
+
+    @Test
+    fun `una respuesta atrasada no tapa un aviso más reciente`() = runTest {
+        val p = PuertoQueApunta()
+        abiertaConLaCocinaApagada(p)
+        val puerta = CompletableDeferred<Unit>()
+        p.puerta = puerta
+        puerto.porImpresora[cocina.id] = EstadoImpresora.SIN_PAPEL
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(listOf(cocina.id), p.preguntadas)
+        // Mientras se espera, por otro lado se sabe que tiene la tapa abierta.
+        salud.anotar(cocina.id, EstadoImpresora.TAPA_ABIERTA)
+        puerta.complete(Unit)
+        runCurrent()
+        assertEquals(EstadoImpresora.TAPA_ABIERTA, salud.estado.value.estados[cocina.id])
+    }
+
     /** Un tramo de Paco el 7 (20:00–02:00 en Madrid) y otro el 8 (12:00–16:00). */
     private fun fichaje(id: String, jornada: LocalDate, entrada: String, salida: String) = runBlocking {
         fun ts(texto: String) = LocalDateTime.parse(texto).atZone(madrid).toInstant().toEpochMilli()
