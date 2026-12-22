@@ -273,6 +273,11 @@ Se añade **exportar la carta actual** (productos, formatos, familia de carta, r
 referencia) para revisarla/completarla fuera de la tablet y para el cuadre. Reutiliza el criterio de casa: fichero
 generado, sin leer la base de la app desde fuera.
 
+> **Nota (22/12/2026), cómo quedó en la 0.5.0:** una referencia ya puesta se puede cambiar, pero no vaciar (si no, la regla
+> de §6.1 se saltaría quitándola después). El producto de inventario creado desde el alta se guarda en el momento, aunque
+> luego se descarte la ficha. El atajo desde inventario propone también familia, puesto y pase: solo falta el precio. La
+> exportación añade precio, IVA, puesto, pase y el coste por unidad.
+
 ## 7. Integridad y cuadre
 
 ### 7.1 Integridad sin recrear el libro

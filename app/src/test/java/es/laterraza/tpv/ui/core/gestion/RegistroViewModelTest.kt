@@ -34,7 +34,6 @@ import es.laterraza.tpv.application.inventario.BajaProductoStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
 import es.laterraza.tpv.application.inventario.CorregirStock
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
-import es.laterraza.tpv.application.inventario.GuardarEscandallo
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
 import es.laterraza.tpv.domain.inventario.Milesimas
@@ -42,6 +41,7 @@ import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
@@ -420,7 +420,7 @@ class RegistroViewModelTest {
         assertEquals("Pase recuperado", queEs(TipoEvento.PASE_RECUPERADO))
     }
 
-    private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo)
+    private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock)
 
     /** En el fake la familia se llama como su id; aquí le damos un nombre de verdad. */
     private fun nombrarCarnes() {
@@ -447,11 +447,12 @@ class RegistroViewModelTest {
         nombrarCarnes()
         e.sesion.abrir()
         val b = BorradorPlato.desde(Ejemplos.SECRETO)
-        guardarPlato()(b.copy(id = null, nombre = "Presa", formatos = b.formatos.take(1).map { it.copy(id = null, coste = "4") }))
+        e.stock.insertar(ProductoStock("st-cerveza", "Cerveza", UnidadStock.UD, Cents(100), null, activo = true, creadoTs = Ejemplos.T0))
+        val referencia = listOf(LineaEscandallo("st-cerveza", Milesimas(1_000)))
+        guardarPlato()(b.copy(id = null, nombre = "Presa", formatos = b.formatos.take(1).map { it.copy(id = null, coste = "4", referencia = referencia) }))
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
-        val l = vm.lineas.value.single()
-        assertEquals("Producto nuevo", l.que)
+        val l = vm.lineas.value.single { it.que == "Producto nuevo" }
         assertEquals("Presa", l.sobre)
         assertEquals(null, l.antes)
         assertEquals(
@@ -477,6 +478,24 @@ class RegistroViewModelTest {
         assertEquals("Sin cambios", viejo.despues)
         assertEquals("Formatos: de baja", reactivados.antes)
         assertEquals("Formatos: activos", reactivados.despues)
+    }
+
+    @Test
+    fun `un formato quitado y vuelto a añadir se dice, cambie o no algo más`() = runTest {
+        val r = Ejemplos.SECRETO.resumen()
+        fun evento(id: String, ts: Long, despues: String) = EventoAuditoria(
+            id, ts, "emp-encargado", "d", TipoEvento.PRODUCTO_CAMBIADO, TipoEntidad.PRODUCTO, Ejemplos.SECRETO.id, null,
+            mapOf("antes" to r, "despues" to despues, "formatosNuevos" to "Ración"),
+        )
+        e.auditoria.registrar(evento("a", e.reloj.ts, r))
+        e.auditoria.registrar(evento("b", e.reloj.ts + 1, Ejemplos.SECRETO.copy(nombre = "Presa").resumen()))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val (conCambio, igual) = vm.lineas.value
+        assertEquals(null, igual.antes)
+        assertEquals("Quitado y vuelto a añadir: Ración", igual.despues)
+        assertEquals("Nombre: ${Ejemplos.SECRETO.nombre}", conCambio.antes)
+        assertEquals("Nombre: Presa · Quitado y vuelto a añadir: Ración", conCambio.despues)
     }
 
     @Test
@@ -696,6 +715,20 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `la carta exportada enseña el fichero`() = runTest {
+        e.auditoria.registrar(
+            EventoAuditoria("ev-1", e.reloj.ts, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.CARTA_EXPORTADA,
+                TipoEntidad.PRODUCTO, "*", null, mapOf("fichero" to "carta_2026-12-18.csv")),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.single()
+        assertEquals("Carta exportada", l.que)
+        assertNull(l.sobre)
+        assertEquals("carta_2026-12-18.csv", l.despues)
+    }
+
+    @Test
     fun `fichajes exportados enseña el formato, las fechas y el fichero`() = runTest {
         e.auditoria.registrar(
             EventoAuditoria("ev-1", e.reloj.ts, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.FICHAJES_EXPORTADOS,
@@ -855,13 +888,19 @@ class RegistroViewModelTest {
         val alta = AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
         val barril = alta("Cerveza barril", UnidadStock.L, Cents(250), Milesimas.CERO, null, "fam-stock-01")
         val limon = alta("Limón", UnidadStock.UD, Cents(10), Milesimas.CERO, null, "fam-stock-01")
-        val guardar = GuardarEscandallo(e.tx, e.escandallos, e.stock, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
+        val b = BorradorPlato.desde(Ejemplos.SECRETO)
+        suspend fun guardar(vararg lineas: LineaEscandallo) =
+            guardarPlato()(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(referencia = lineas.toList()) else f }))
         e.reloj.ts += 1_000
-        guardar("fmt-secreto-plato", listOf(LineaEscandallo(barril, Milesimas(200))))
+        guardar(LineaEscandallo(barril, Milesimas(200)))
         e.reloj.ts += 1_000
-        guardar("fmt-secreto-plato", listOf(LineaEscandallo(barril, Milesimas(250)), LineaEscandallo(limon, Milesimas(1_000))))
+        guardar(LineaEscandallo(barril, Milesimas(250)), LineaEscandallo(limon, Milesimas(1_000)))
         e.reloj.ts += 1_000
-        guardar("fmt-secreto-plato", emptyList())
+        // Hoy no se puede vaciar, pero el Registro conserva los apuntes de cuando sí.
+        e.auditoria.registrar(
+            EventoAuditoria("vaciado", e.reloj.ts, "emp-encargado", "d", TipoEvento.ESCANDALLO_CAMBIADO, TipoEntidad.FORMATO, "fmt-secreto-plato", null,
+                mapOf("productoId" to Ejemplos.SECRETO.id, "antes" to "$barril=250,$limon=1000", "despues" to "")),
+        )
 
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()

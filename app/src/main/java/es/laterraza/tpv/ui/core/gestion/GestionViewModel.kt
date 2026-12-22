@@ -32,6 +32,7 @@ import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.application.gestion.CrearPin
 import es.laterraza.tpv.application.gestion.DarDeBajaFamilia
 import es.laterraza.tpv.application.gestion.DarDeBajaPlato
+import es.laterraza.tpv.application.gestion.ExportarCarta
 import es.laterraza.tpv.application.gestion.GuardarEmisor
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarFranja
@@ -104,7 +105,6 @@ import es.laterraza.tpv.application.inventario.ConsultarEscandallos
 import es.laterraza.tpv.application.inventario.ConsultarStock
 import es.laterraza.tpv.application.inventario.CorregirStock
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
-import es.laterraza.tpv.application.inventario.GuardarEscandallo
 import es.laterraza.tpv.application.inventario.ImportarGeneros
 import es.laterraza.tpv.application.inventario.MaestrosStockRepository
 import es.laterraza.tpv.application.inventario.OrdenarMaestroStock
@@ -194,6 +194,7 @@ class CasosGestion @Inject constructor(
     val anularTramo: AnularTramo,
     val anadirTramo: AnadirTramo,
     val exportarFichajes: ExportarFichajes,
+    val exportarCarta: ExportarCarta,
     val altaCliente: AltaCliente,
     val consultarClientes: ConsultarClientes,
     val saldarCliente: SaldarCliente,
@@ -217,7 +218,6 @@ class CasosGestion @Inject constructor(
     val entradaDeMercancia: EntradaDeMercancia,
     val corregirStock: CorregirStock,
     val consultarStock: ConsultarStock,
-    val guardarEscandallo: GuardarEscandallo,
     val consultarEscandallos: ConsultarEscandallos,
     val mermaDeStock: MermaDeStock,
     val abrirRecuento: AbrirRecuento,

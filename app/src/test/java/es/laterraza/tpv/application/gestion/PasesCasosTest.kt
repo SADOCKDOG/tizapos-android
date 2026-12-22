@@ -21,7 +21,7 @@ class PasesCasosTest {
     private val mover by lazy { MoverPase(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids) }
     private val baja by lazy { DarDeBajaPase(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo) }
     private val recuperar by lazy { RecuperarPase(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids) }
-    private val guardarPlato by lazy { GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo) }
+    private val guardarPlato by lazy { GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock) }
     private val bajaPlato by lazy { DarDeBajaPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo) }
     private val recuperarPlato by lazy { RecuperarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids) }
 

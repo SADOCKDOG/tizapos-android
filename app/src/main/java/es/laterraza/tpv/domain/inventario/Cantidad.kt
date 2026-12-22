@@ -65,15 +65,15 @@ fun leerCantidad(texto: String, unidad: UnidadStock): Milesimas? {
     return Milesimas(parteEntera * 1000 + parteDecimal)
 }
 
-/**
- * «1,25 kg», «3 ud», «0,33 L», «-0,5 L»: coma decimal, sin ceros de más a la derecha y sin
- * separador de millares.
- */
-fun textoCantidad(cantidad: Milesimas, unidad: UnidadStock): String {
+/** «1,25 kg», «3 ud», «0,33 L», «-0,5 L»: [textoNumero] con su unidad. */
+fun textoCantidad(cantidad: Milesimas, unidad: UnidadStock): String = "${textoNumero(cantidad)} ${unidad.texto}"
+
+/** «1,25», «3» o «-0,5»: coma decimal, sin ceros de más a la derecha y sin separador de millares. */
+fun textoNumero(cantidad: Milesimas): String {
     val signo = if (cantidad.value < 0) "-" else ""
     val absoluto = if (cantidad.value < 0) -cantidad.value else cantidad.value
     val enteros = absoluto / 1000
     val decimales = (absoluto % 1000).toString().padStart(DECIMALES, '0').trimEnd('0')
     val numero = if (decimales.isEmpty()) "$enteros" else "$enteros,$decimales"
-    return "$signo$numero ${unidad.texto}"
+    return "$signo$numero"
 }

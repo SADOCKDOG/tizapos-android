@@ -243,6 +243,9 @@ object TipoEvento {
     const val TRAMO_ANADIDO = "WORK_PERIOD_ADDED"
     const val FICHAJES_EXPORTADOS = "WORK_PERIODS_EXPORTED"
 
+    /** La carta y sus referencias a inventario, en un CSV en Descargas. Sobre `PRODUCTO` «*»; lleva el `fichero`. */
+    const val CARTA_EXPORTADA = "MENU_EXPORTED"
+
     /** Un cobro que necesitó el PIN del encargado (interruptor «Los camareros pueden cobrar» apagado). */
     const val COBRO_AUTORIZADO = "CHARGE_AUTHORIZED"
     const val CLIENTE_DADO_DE_ALTA = "CLIENTE_DADO_DE_ALTA"

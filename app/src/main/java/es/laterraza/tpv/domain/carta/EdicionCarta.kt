@@ -1,5 +1,6 @@
 package es.laterraza.tpv.domain.carta
 
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 
@@ -41,8 +42,17 @@ fun erroresFamilia(nombre: String, otrasActivas: List<String> = emptyList()): Li
     else -> emptyList()
 }
 
-/** Un formato tal como está en el formulario: el precio y el coste, como texto en euros. */
-data class BorradorFormato(val id: String?, val nombreId: String, val precio: String, val coste: String = "")
+/**
+ * Un formato tal como está en el formulario: el precio y el coste, como texto en euros. [referencia] son las líneas
+ * de su referencia a inventario; `null` es «no se ha tocado».
+ */
+data class BorradorFormato(
+    val id: String?,
+    val nombreId: String,
+    val precio: String,
+    val coste: String = "",
+    val referencia: List<LineaEscandallo>? = null,
+)
 
 /** Un plato tal como está en el formulario. Sin [id], es un alta. */
 data class BorradorPlato(
@@ -96,7 +106,9 @@ fun BorradorPlato.aProducto(
     val leidos = formatos.mapIndexedNotNull { i, f ->
         val precio = precioEnEuros(f.precio.trim())
         val coste = f.coste.trim().takeIf { it.isNotEmpty() }?.let { precioEnEuros(it) }
-        if (precio == null) errores += ErrorCampo("formato.$i.precio", "precio no válido «${f.precio}»")
+        if (precio == null) {
+            errores += ErrorCampo("formato.$i.precio", if (f.precio.isBlank()) "falta el precio" else "precio no válido «${f.precio}»")
+        }
         if (f.coste.isNotBlank() && coste == null) errores += ErrorCampo("formato.$i.coste", "coste no válido «${f.coste}»")
         val maestro = maestros.firstOrNull { it.id == f.nombreId && it.activo }
         if (maestro == null) {
@@ -128,4 +140,5 @@ fun Producto.resumen(): String = listOf(
 
 fun Familia.resumen(): String = "nombre=$nombre; orden=$orden"
 
-private fun euros(c: Cents): String = "%d,%02d".format(c.value / 100, c.value % 100)
+/** «1,50»: siempre con dos decimales, sin símbolo ni separador de millares. */
+internal fun euros(c: Cents): String = "%d,%02d".format(c.value / 100, c.value % 100)

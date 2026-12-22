@@ -182,11 +182,12 @@ class ColaImpresion @Inject constructor(
         }
         // Cambiar la impresora de caja puede mandar un trabajo a otra impresora.
         launch { siempre(alFallar) { ajustes.observar(Ajuste.IMPRESORA_CAJA).collect { despertar() } } }
-        // §6.4: una impresora caída se vuelve a mirar cada 30 s.
+        // §6.4: una impresora caída se vuelve a mirar cada 30 s; la que no estaba lista sin llegar a caer, también.
         launch {
             siempre(alFallar) {
                 delay(SONDEO_CAIDAS_MS)
                 sondear()
+                sondearNoListas()
             }
         }
         siempre(alFallar) {
@@ -242,6 +243,31 @@ class ColaImpresion @Inject constructor(
             if (estado == EstadoImpresora.LISTA) salud.recuperar(id)
         }
         despertar()
+    }
+
+    /**
+     * Las activas que la última vez no estaban listas sin estar caídas (p. ej., apagada al abrir la app, o sin papel): sin
+     * esto, su chip seguiría con el aviso hasta imprimir. Solo pone al día el estado: ni caen ni cambia por dónde sale nada.
+     * A la que tiene algo que imprimir no se le pregunta: ya lo hace [procesar], y si la impresora solo atiende una
+     * conexión, chocar con él le daría «Sin respuesta» y enviaría sin saber que no hay papel.
+     */
+    private suspend fun sondearNoListas() {
+        for (id in salud.estado.value.estados.keys) {
+            val i = impresoras.impresora(id)?.takeIf { it.activa } ?: continue
+            // Se lee al llegar a ella: mirar las anteriores puede haber tardado.
+            val antes = salud.estado.value
+            val ultimo = antes.estados[id]
+            if (ultimo == EstadoImpresora.LISTA || id in antes.caidas || tieneTrabajos(id)) continue
+            val estado = puerto.estado(i)
+            // Si mientras tanto ha cambiado, ya se sabe algo más reciente que esta respuesta.
+            if (salud.estado.value.estados[id] == ultimo) salud.anotar(id, estado)
+        }
+    }
+
+    /** Si algún trabajo va a salir por esa impresora; el que está dentro de ella sigue pendiente hasta que acaba. */
+    private suspend fun tieneTrabajos(id: String): Boolean {
+        val c = contexto()
+        return trabajos.pendientes().any { c.rutaDe(it)?.impresora?.id == id }
     }
 
     /** Repite [bloque] sin fin: si lanza, lo pasa a [alFallar], espera y vuelve a empezar. */

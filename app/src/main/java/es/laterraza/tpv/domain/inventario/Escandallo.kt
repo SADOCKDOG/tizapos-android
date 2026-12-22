@@ -18,6 +18,10 @@ fun costeEscandallo(lineas: List<LineaEscandallo>, costeDe: (String) -> Cents?):
     return Cents(Math.floorDiv(milesimasDeCentimo + 500, 1000L))
 }
 
+/** Ids de los productos cuyo coste falta o es 0, en el orden de las líneas: con alguno, el coste calculado no es de fiar. */
+fun sinCoste(lineas: List<LineaEscandallo>, costeDe: (String) -> Cents?): List<String> =
+    lineas.map { it.productoStockId }.filter { (costeDe(it)?.value ?: 0L) == 0L }
+
 /** Margen de un formato: importe en céntimos y porcentaje entero sobre el precio sin IVA. */
 data class Margen(val importe: Cents, val porcentaje: Int)
 

@@ -149,7 +149,7 @@ class RecuentoViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 val recuento = casos.abrirRecuento()
                 val lineas = casos.consultarRecuentos.detalle(recuento.id).associateBy { it.productoId }
                 val filas = activos().map { p ->
-                    val texto = lineas[p.id]?.contado?.let { textoEditable(it, p.unidad) }.orEmpty()
+                    val texto = lineas[p.id]?.contado?.let(::textoEditable).orEmpty()
                     FilaRecuento(p.id, p.nombre, p.unidad, texto)
                 }
                 guardados.clear()

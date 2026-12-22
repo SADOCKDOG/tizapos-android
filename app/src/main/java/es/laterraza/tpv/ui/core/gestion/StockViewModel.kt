@@ -21,6 +21,7 @@ import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.VistaPreviaGeneros
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.textoCantidad
+import es.laterraza.tpv.domain.inventario.textoNumero
 import es.laterraza.tpv.domain.inventario.valorMovimiento
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
@@ -61,8 +62,7 @@ internal fun textoConSigno(cantidad: Milesimas, unidad: UnidadStock): String =
     (if (cantidad.value > 0) "+" else "") + textoCantidad(cantidad, unidad)
 
 /** Una cantidad tal como se teclearía, sin la unidad: «1,25» o «12». */
-internal fun textoEditable(cantidad: Milesimas, unidad: UnidadStock): String =
-    textoCantidad(cantidad, unidad).removeSuffix(" ${unidad.texto}")
+internal fun textoEditable(cantidad: Milesimas): String = textoNumero(cantidad)
 
 /** Una fila de Gestión › Stock: el producto con sus existencias y lo que se enseña de él. */
 data class FilaStock(val producto: ProductoStock, val existencias: Milesimas) {
@@ -856,7 +856,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         _estado.update {
             it.copy(
                 cambiar = CambiarStockDialogo(
-                    p.nombre, textoEuros(p.coste), p.minimo?.let { m -> textoEditable(m, p.unidad) }.orEmpty(),
+                    p.nombre, textoEuros(p.coste), p.minimo?.let { m -> textoEditable(m) }.orEmpty(),
                     p.familiaId, p.tipo, p.proveedorId, p.ubicacionId,
                 ),
                 errorFicha = null,

@@ -3,7 +3,6 @@ package es.laterraza.tpv.ui.core.gestion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,8 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -33,9 +30,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,7 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
-import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
 /** La etiqueta de prueba de unas existencias negativas, que se pintan en rojo. */
 internal const val ETIQUETA_NEGATIVAS = "existencias-negativas"
@@ -117,7 +110,15 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
                         OutlinedButton(onClick = vm::verRecuento, modifier = Modifier.height(56.dp)) { Text("Recuento") }
                         OutlinedButton(onClick = vm::verRecuentos, modifier = Modifier.height(56.dp)) { Text("Recuentos") }
                         OutlinedButton(onClick = vm::verMermas, modifier = Modifier.height(56.dp)) { Text("Mermas") }
-                        MenuMas(vm)
+                        MenuMas(
+                            listOf(
+                                OpcionMas("Importar géneros", accion = vm::importarGeneros),
+                                OpcionMas("Familias") { vm.verMaestros(TipoMaestroStock.FAMILIA) },
+                                OpcionMas("Proveedores") { vm.verMaestros(TipoMaestroStock.PROVEEDOR) },
+                                OpcionMas("Ubicaciones") { vm.verMaestros(TipoMaestroStock.UBICACION) },
+                            ),
+                            Modifier.height(56.dp),
+                        )
                     }
                 }
             }
@@ -169,32 +170,6 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
     }
 
     StockDialogos(v, vm)
-}
-
-/** «Más ▾»: lo que se usa de vez en cuando, importar géneros y las listas con las que se clasifica el stock. */
-@Composable
-private fun MenuMas(vm: StockViewModel) {
-    var abierto by remember { mutableStateOf(false) }
-    val opciones = listOf(
-        "Importar géneros" to vm::importarGeneros,
-        "Familias" to { vm.verMaestros(TipoMaestroStock.FAMILIA) },
-        "Proveedores" to { vm.verMaestros(TipoMaestroStock.PROVEEDOR) },
-        "Ubicaciones" to { vm.verMaestros(TipoMaestroStock.UBICACION) },
-    )
-    Box {
-        OutlinedButton(onClick = { abierto = true }, modifier = Modifier.height(56.dp)) { Text("Más ▾") }
-        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }, modifier = Modifier.dialogoDeTablet()) {
-            opciones.forEach { (texto, accion) ->
-                DropdownMenuItem(
-                    text = { Text(texto) },
-                    onClick = {
-                        abierto = false
-                        accion()
-                    },
-                )
-            }
-        }
-    }
 }
 
 /** «Todas», un chip por familia con productos y, si los hay sin familia, «Sin familia»: filtran la lista. Van en una fila que se desliza. */

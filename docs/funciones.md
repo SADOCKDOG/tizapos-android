@@ -318,7 +318,8 @@ Paso a paso en el [runbook](runbook.md#fichaje-entrar-salir-y-corregir).
 
 Fase 5. Se hace por entregas: la 1 son los productos de stock y el libro de movimientos, la 2 los
 escandallos, la 3 las mermas y los recuentos, la 4 añade avisos y agotado, y la 5 carga los géneros de una vez. Después, la fase 1a de la revisión de carta e
-inventario (versión 0.4.0) clasifica el stock (ver [más abajo](#clasificación-del-stock-versión-040)). Cómo se usa:
+inventario (versión 0.4.0) clasifica el stock (ver [más abajo](#clasificación-del-stock-versión-040)) y la fase 1b (versión
+0.5.0) exige la referencia en la carta (ver [Carta íntegra](#carta-íntegra-versión-050)). Cómo se usa:
 [runbook](runbook.md#inventario-productos-de-stock-y-sus-movimientos).
 
 **Entrega 1, productos de stock (hecha)**
@@ -340,13 +341,12 @@ inventario (versión 0.4.0) clasifica el stock (ver [más abajo](#clasificación
 Especificación: [escandallos](superpowers/specs/2026-11-15-fase5-inventario-2-escandallos-design.md).
 Paso a paso en el [runbook](runbook.md#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta).
 
-- **Escandallo por formato** de la carta (solo el encargado): en Gestión › Carta, en la ficha de un
-  formato ya guardado y activo de un plato activo, **Escandallo › Añadir ingrediente**, con la cantidad
+- **Escandallo por formato** de la carta (solo el encargado): en Gestión › Carta, en la ficha del
+  producto, **Referencia a inventario › Añadir producto de inventario**, con la cantidad
   en la unidad del producto de stock (hasta tres decimales; en ud, enteras), sin repetir producto y solo
   con productos activos. Cada cambio va al Registro con el antes y el después.
 - **Coste calculado**: con escandallo, el coste del formato sale de los costes actuales del stock («Coste:
-  0,24 € (calculado)») y el coste manual no se usa, aunque se conserva y vuelve si se vacía el
-  escandallo. Lo ya pedido conserva su coste.
+  0,24 € (calculado)») y el coste manual no se usa. Lo ya pedido conserva su coste.
 - **Margen** sobre el precio sin IVA («Margen: 1,26 € · 84 %»), también con el coste manual si no hay
   escandallo.
 - **Las ventas descuentan existencias al cobrar**, con efectivo, tarjeta manual y a cuenta: un
@@ -441,9 +441,29 @@ Paso a paso en el [runbook](runbook.md#familias-tipo-proveedor-y-ubicación). En
   en la revisión.
 - **«Elegir producto de inventario»** (Referencia a inventario): lista con buscador, agrupada por familia.
 - Esquema 18: ver [modelo de datos](modelo-datos.md#inventario-clasificación-del-stock-versión-18-de-la-base).
-- **Todavía no**: la referencia a inventario sigue sin ser obligatoria al crear un producto de la carta, «Nuevo producto»
-  no cambia (fase 1b), y el coste medio ponderado, las elaboraciones propias y el cuadre entre ventas y existencias
-  llegan después. Tipo, proveedor y ubicación solo se guardan y se ven.
+- **Todavía no**: el coste medio ponderado (fase 2), las elaboraciones propias (fase 3) y el cuadre entre ventas y
+  existencias (fase 4). El proveedor y la ubicación solo se guardan y se ven; el tipo decide además qué ofrece «+ Desde
+  inventario» (ver abajo).
+
+### Carta íntegra (versión 0.5.0)
+
+Fase 1b de la revisión de carta e inventario: hecha, pendiente de instalar en la tablet real. Especificación: §6 de
+[clasificación, elaboraciones y trazabilidad](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
+Paso a paso en el [runbook](runbook.md#dar-de-alta-un-producto-en-la-carta). Sin cambio de esquema (sigue en el 18).
+
+- **La referencia a inventario se guarda con el producto**, en la misma operación: o entra todo o no entra nada. Un
+  producto nuevo no se guarda con algún formato sin referencia, y un formato nuevo en un producto existente también la
+  exige. Una referencia puesta se cambia, pero no se vacía.
+- **Lo que ya estaba sin referencia sigue vendiéndose** y se puede editar o recuperar sin completarla. Sale marcado «Sin
+  referencia» y en la lista **«Sin referencia (n)»**, por familia, que se calcula de la carta y no se guarda.
+- **«+ Crear producto de inventario»** desde la propia referencia: se guarda en el momento, con existencias 0.
+- **«+ Desde inventario»**: producto nuevo desde una mercancía en unidades, con su nombre y su referencia de 1 ud; falta
+  el precio. Avisa si ya está en la carta, sin impedirlo.
+- **Coste que falta**: con algún producto de la referencia a 0 €, la ficha dice cuál en lugar del coste y del margen.
+- **Exportar carta**: CSV en Descargas (`carta_2026-12-18.csv`, `;`, UTF-8 con BOM) con lo que está a la venta y sus
+  referencias. Queda en el Registro.
+- **«Más»** en la columna de familias reúne Formatos, Pases y Exportar carta.
+- Todo, solo del encargado y en el Registro.
 
 ## Caja
 

@@ -4,6 +4,28 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.5.0 — 22/12/2026
+
+- **Un producto nuevo de la carta lleva su referencia a inventario desde el principio.** En la ficha, cada formato tiene
+  su botón **Referencia a inventario**, también antes de guardar, y todo se guarda de una vez con **Guardar**. Si falta la
+  de algún formato, la ficha lo dice («Falta la referencia a inventario») y no se guarda. Una referencia puesta se puede
+  cambiar, pero no dejar vacía.
+- **«+ Desde inventario»**, junto a «+ Nuevo producto»: para lo que se vende tal como se compra (un refresco, una
+  cerveza de botella). Se elige y la ficha sale con el nombre y la referencia de 1 ud puestos: falta el precio.
+- **«+ Crear producto de inventario»**, al elegir los productos de una referencia: si no está en el inventario, se crea ahí
+  mismo, sin salir de la ficha. Entra sin existencias.
+- **Conviene hacer antes el recuento.** Un producto que está a 0 en inventario sale como «Sin existencias» en la sala en
+  cuanto está en la referencia de algo de la carta. Se puede seguir vendiendo.
+- **«Sin referencia (n)»**, en la columna de familias: la lista de los productos de la carta a los que aún les falta. Se
+  siguen vendiendo y se les puede cambiar el precio o el nombre como siempre; así se van completando poco a poco.
+- **Exportar carta**: guarda en Descargas un fichero para Excel con la carta, sus precios y sus referencias.
+- **Botón «Más» en la carta**: dentro están ahora **Formatos**, **Pases** y **Exportar carta**. Las familias ganan sitio.
+- **Aviso del coste que falta**: si algún producto de la referencia está a 0 €, la ficha dice cuál («Coste sin completar:
+  falta el de…») en vez de enseñar un margen que no es verdad.
+- **El aviso de una impresora se quita solo.** Si se enciende después de abrir la app, se le pone papel o se le cierra la
+  tapa, en cosa de medio minuto vuelve a salir bien, sin imprimir nada ni tocar «Reintentar ahora».
+- Esta versión **no cambia la base de datos**: los datos se quedan como están.
+
 ## 0.4.1 — 18/12/2026
 
 - En **Gestión › Stock** la lista empieza mucho más arriba: los filtros de familia van en **una sola fila que se

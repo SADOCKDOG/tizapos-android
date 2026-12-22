@@ -1,11 +1,15 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.CartaGestion
+import es.laterraza.tpv.application.FamiliaGestion
+import es.laterraza.tpv.application.gestion.REFERENCIA_NO_SE_QUITA
 import es.laterraza.tpv.application.gestion.platosQueUsan
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.carta.avisos
 import es.laterraza.tpv.domain.carta.bloqueoBajaFamilia
 import es.laterraza.tpv.domain.carta.bloqueoBajaNombreFormato
@@ -18,23 +22,34 @@ import es.laterraza.tpv.domain.carta.precioEnEuros
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Margen
+import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.SinReferencia
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.costeEscandallo
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.margen
+import es.laterraza.tpv.domain.inventario.productosSinReferencia
+import es.laterraza.tpv.domain.inventario.sinCoste
+import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.VistaModeloBase
+import es.laterraza.tpv.ui.core.cobro.leerImporte
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class TipoBaja { PLATO, FAMILIA, FORMATO, PASE }
 
@@ -66,6 +81,8 @@ data class VistaCartaGestion(
     val edicionNombre: EdicionNombre? = null,
     val verFormatos: Boolean = false,
     val verPases: Boolean = false,
+    /** La lista de [sinReferencia], debajo de la ficha que se abra desde ella. */
+    val verSinReferencia: Boolean = false,
     val edicionAviso: EdicionAviso? = null,
     /** Los escandallos guardados, por formato. */
     val escandallos: Map<String, List<LineaEscandallo>> = emptyMap(),
@@ -75,6 +92,15 @@ data class VistaCartaGestion(
     val familiasStock: List<MaestroStock> = emptyList(),
     /** El escandallo que se está editando, encima de la ficha del plato. */
     val edicionEscandallo: EdicionEscandallo? = null,
+    /** El alta de un producto de inventario, encima de la referencia: solo existe con ella abierta. */
+    val altaInventario: AltaInventario? = null,
+    /**
+     * Mientras se guarda, la ficha no atiende nada: otro «Guardar» crearía dos productos en un alta, y lo que se
+     * cambiara se perdería al cerrarse.
+     */
+    val guardando: Boolean = false,
+    /** Mientras se escribe el CSV de la carta, otro toque en «Exportar carta» no hace nada. */
+    val exportando: Boolean = false,
 ) {
     /**
      * El plato de la ficha se muestra con todos sus formatos dados de baja: al guardarlo se
@@ -85,25 +111,30 @@ data class VistaCartaGestion(
 
     private fun costeStock(id: String): Cents? = stock.firstOrNull { it.id == id }?.coste
 
-    /**
-     * El escandallo se ofrece en los formatos ya guardados de un plato activo, y solo si el formato está activo: la
-     * carta de Gestión trae los formatos de baja solo cuando lo están todos (`formatosDeBaja`).
-     */
-    fun admiteEscandallo(formatoId: String?): Boolean {
-        if (formatoId == null) return false
-        val plato = borrador?.id?.let { id -> carta?.platos?.firstOrNull { it.producto.id == id } } ?: return false
-        return plato.activo && !plato.formatosDeBaja && plato.producto.formatos.any { it.id == formatoId }
-    }
+    /** Coste calculado con la referencia de la ficha y el coste actual del stock; null sin referencia o si falta algún coste. */
+    fun costeCalculado(f: BorradorFormato): Cents? = costeCompleto(f.referencia.orEmpty())
 
-    /** Coste calculado con el escandallo guardado y el coste actual del stock; null si el formato no tiene. */
-    fun costeCalculado(formatoId: String): Cents? = costeEscandallo(escandallos[formatoId].orEmpty(), ::costeStock)
+    /** Nombres de los productos de la referencia del formato que no tienen coste. */
+    fun sinCosteDe(f: BorradorFormato): List<String> = nombresSinCoste(f.referencia.orEmpty())
+
+    private fun costeCompleto(lineas: List<LineaEscandallo>): Cents? =
+        if (sinCoste(lineas, ::costeStock).isEmpty()) costeEscandallo(lineas, ::costeStock) else null
+
+    private fun nombresSinCoste(lineas: List<LineaEscandallo>): List<String> =
+        sinCoste(lineas, ::costeStock).map { id -> stock.firstOrNull { it.id == id }?.nombre ?: id }
+
+    /** «Pan 0,1 kg · Jamón 0,05 kg», o que no tiene. Un producto que ya no está se enseña por su id. */
+    fun resumenReferencia(f: BorradorFormato): String =
+        f.referencia.orEmpty().joinToString(" · ") { l ->
+            stock.firstOrNull { it.id == l.productoStockId }?.let { "${it.nombre} ${textoCantidad(l.cantidad, it.unidad)}" } ?: l.productoStockId
+        }.ifEmpty { "Sin referencia a inventario" }
 
     /**
-     * Margen del formato de la ficha: con el coste calculado si tiene escandallo y, si no, con el manual. Null si no
-     * se sabe el coste o el precio no se lee.
+     * Margen del formato de la ficha: con el coste calculado si tiene referencia y, si no, con el manual. Null si no
+     * se sabe el coste entero o el precio no se lee.
      */
     fun margenDe(f: BorradorFormato): Margen? {
-        val coste = f.id?.let(::costeCalculado) ?: f.coste.trim().takeIf { it.isNotEmpty() }?.let(::precioEnEuros)
+        val coste = if (f.tieneReferencia) costeCalculado(f) else f.coste.trim().takeIf { it.isNotEmpty() }?.let(::precioEnEuros)
         return margenCon(f.precio, coste)
     }
 
@@ -126,6 +157,40 @@ data class VistaCartaGestion(
     fun opcionesAgrupadas(busqueda: String): List<Pair<String, List<ProductoStock>>> =
         agruparPorFamilia(opcionesIngrediente.filter { coincideConTexto(it.nombre, busqueda) }, { it.familiaId }, familiasStock)
 
+    /** Lo que se puede vender tal cual: mercancía activa en unidades. «1 ud» de algo en litros no tiene sentido. */
+    val mercancia: List<ProductoStock>
+        get() = stock.filter { it.activo && it.tipo == TipoArticulo.MERCANCIA && it.unidad == UnidadStock.UD }
+            .sortedBy { it.nombre.lowercase() }
+
+    /** El selector de «Desde inventario»: la [mercancia] que coincide con [busqueda], por familia como [opcionesAgrupadas]. */
+    fun mercanciaAgrupada(busqueda: String): List<Pair<String, List<ProductoStock>>> =
+        agruparPorFamilia(mercancia.filter { coincideConTexto(it.nombre, busqueda) }, { it.familiaId }, familiasStock)
+
+    /** Los productos activos de la carta que tienen algún formato activo. */
+    private val productosVigentes: List<Producto>
+        // Con [PlatoGestion.formatosDeBaja] los formatos que trae el producto son los de baja.
+        get() = carta?.platos.orEmpty().filter { it.activo && !it.formatosDeBaja }.map { it.producto }
+
+    /** Los productos activos de la carta con ese producto de inventario en la referencia guardada de un formato activo. */
+    fun enLaCarta(productoStockId: String): List<String> =
+        productosVigentes
+            .filter { p -> p.formatos.any { f -> escandallos[f.id].orEmpty().any { it.productoStockId == productoStockId } } }
+            .map { it.nombre }
+            .sortedBy { it.lowercase() }
+
+    /** Los productos activos con algún formato activo sin referencia guardada: lo que haya en la ficha no cuenta. */
+    val sinReferencia: List<SinReferencia>
+        get() = productosSinReferencia(productosVigentes, escandallos.filterValues { it.isNotEmpty() }.keys)
+
+    /** [sinReferencia] por familia, todo en el orden de la carta; también las de baja, si les queda algún producto activo. */
+    val sinReferenciaPorFamilia: List<Pair<FamiliaGestion, List<SinReferencia>>>
+        get() {
+            val porFamilia = sinReferencia.groupBy { it.producto.familiaId }
+            return carta?.familias.orEmpty().sortedBy { it.familia.orden }.mapNotNull { f ->
+                porFamilia[f.familia.id]?.let { suyos -> f to suyos.sortedBy { it.producto.orden } }
+            }
+        }
+
     /** Lo que se está editando, con las filas cuya cantidad se lee. */
     private val lineasEdicion: List<LineaEscandallo>
         get() = edicionEscandallo?.filas.orEmpty().mapNotNull { fila ->
@@ -133,14 +198,21 @@ data class VistaCartaGestion(
             leerCantidad(fila.cantidad.trim(), unidad)?.let { LineaEscandallo(fila.productoStockId, it) }
         }
 
-    /** Coste calculado del escandallo en edición, antes de guardar; las cantidades que no se leen no cuentan. */
-    val costeEdicion: Cents? get() = costeEscandallo(lineasEdicion, ::costeStock)
+    /**
+     * Coste calculado de lo que se está editando; las cantidades que no se leen no cuentan. Null si falta el coste de
+     * alguno de sus productos.
+     */
+    val costeEdicion: Cents? get() = if (sinCosteEdicion.isEmpty()) costeEscandallo(lineasEdicion, ::costeStock) else null
+
+    /** Nombres de los productos de lo que se está editando que no tienen coste, aunque su cantidad aún no se lea. */
+    val sinCosteEdicion: List<String>
+        get() = nombresSinCoste(edicionEscandallo?.filas.orEmpty().map { LineaEscandallo(it.productoStockId, Milesimas.CERO) })
 
     /** Margen del formato con el escandallo en edición y el precio que tiene la ficha. */
     val margenEdicion: Margen?
         get() {
             val d = edicionEscandallo ?: return null
-            val f = borrador?.formatos?.firstOrNull { it.id == d.formatoId } ?: return null
+            val f = borrador?.formatos?.getOrNull(d.indice) ?: return null
             return margenCon(f.precio, costeEdicion)
         }
 }
@@ -150,16 +222,47 @@ data class FilaEscandallo(val productoStockId: String, val cantidad: String)
 
 /** El escandallo de un formato mientras se edita. Los errores van con el id del producto de stock como campo. */
 data class EdicionEscandallo(
-    val formatoId: String,
+    /** La posición del formato en el borrador: uno nuevo no tiene id. */
+    val indice: Int,
     /** «Plato · Formato». */
     val titulo: String,
     val filas: List<FilaEscandallo>,
     val errores: List<ErrorCampo> = emptyList(),
+)
+
+/** Un producto de inventario que se da de alta desde la referencia, sin existencias: lo demás se completa en Stock. */
+data class AltaInventario(
+    val nombre: String,
+    /** Obligatoria; null = sin elegir. */
+    val familiaId: String? = null,
+    val tipo: TipoArticulo = TipoArticulo.MATERIA_PRIMA,
+    val unidad: UnidadStock = UnidadStock.UD,
+    /** En blanco es 0: la ficha avisa de que falta. */
+    val coste: String = "",
+    val errores: List<ErrorCampo> = emptyList(),
     val guardando: Boolean = false,
 )
 
+/** La referencia de la mercancía: se vende una unidad de lo que se compra. */
+private val UNA_UNIDAD = Milesimas(1_000)
+
 /** «Coste: 0,24 € (calculado)». */
 fun textoCosteCalculado(coste: Cents): String = "Coste: ${coste.format()} (calculado)"
+
+/** «Coste sin completar: falta el de Pan, Jamón». */
+fun textoCosteSinCompletar(nombres: List<String>): String = "Coste sin completar: falta el de ${nombres.joinToString(", ")}"
+
+/** Lo que se espera a que la lista de stock traiga un producto recién creado. */
+internal const val ESPERA_LISTA_STOCK_MS = 5_000L
+
+/** El producto de inventario existe, pero la lista no ha llegado a tiempo para añadirlo a la referencia. */
+internal fun textoCreadoSinAnadir(nombre: String): String =
+    "«$nombre» ya está creado en Stock, pero no se ha podido añadir: elígelo en «Añadir producto de inventario»"
+
+internal val BorradorFormato.tieneReferencia: Boolean get() = !referencia.isNullOrEmpty()
+
+/** El coste manual solo queda para los formatos ya guardados que siguen sin referencia: uno nuevo la exige. */
+internal val BorradorFormato.conCosteManual: Boolean get() = id != null && !tieneReferencia
 
 /** «Margen: 1,26 € · 84 %». */
 fun textoMargen(m: Margen): String = "Margen: ${m.importe.format()} · ${m.porcentaje} %"
@@ -214,6 +317,13 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCartaGestion())
 
+    init {
+        // Al completar el último se cierra de verdad: solo con ocultarla, un pendiente nuevo la volvería a abrir.
+        viewModelScope.launch {
+            estado.collect { if (it.verSinReferencia && it.sinReferencia.isEmpty()) cerrarSinReferencia() }
+        }
+    }
+
     fun elegirFamilia(id: String) { local.value = local.value.copy(familiaId = id) }
 
     /** Con [platoId] nulo, un plato nuevo en la familia elegida, con los datos de la familia. */
@@ -221,22 +331,41 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         val v = estado.value
         val carta = v.carta ?: return
         val b = if (platoId != null) {
-            BorradorPlato.desde((carta.platos.firstOrNull { it.producto.id == platoId } ?: return).producto)
+            val guardado = BorradorPlato.desde((carta.platos.firstOrNull { it.producto.id == platoId } ?: return).producto)
+            guardado.copy(formatos = guardado.formatos.map { it.copy(referencia = v.escandallos[it.id]) })
         } else {
-            val vecino = carta.platos.firstOrNull { it.producto.familiaId == v.familiaId }?.producto
-            val maestro = carta.nombresFormato.filter { it.activo }.let { activos ->
-                activos.firstOrNull { normalizar(it.nombre) == "plato" } ?: activos.minByOrNull { it.orden }
-            }
-            BorradorPlato(
-                null, "", v.familiaId.orEmpty(),
-                vecino?.puestoId ?: carta.puestos.firstOrNull()?.id.orEmpty(),
-                vecino?.paseId?.takeIf { id -> carta.pases.any { it.id == id && it.activo } }
-                    ?: carta.pases.filter { it.activo }.minByOrNull { it.orden }?.id.orEmpty(),
-                10, listOf(BorradorFormato(null, maestro?.id.orEmpty(), "")), emptySet(),
-            )
+            borradorNuevo(carta, v.familiaId)
         }
-        local.value = local.value.copy(borrador = b, original = b, avisos = b.avisos(), errores = emptyList())
+        abrirFicha(b)
     }
+
+    /** Un producto nuevo con el nombre de esa mercancía y 1 ud de ella como referencia: falta ponerle el precio. */
+    fun nuevoDesdeInventario(productoStockId: String) {
+        val v = estado.value
+        val carta = v.carta ?: return
+        val p = v.mercancia.firstOrNull { it.id == productoStockId } ?: return
+        val nuevo = borradorNuevo(carta, v.familiaId)
+        val referencia = listOf(LineaEscandallo(p.id, UNA_UNIDAD))
+        abrirFicha(nuevo.copy(nombre = p.nombre, formatos = nuevo.formatos.map { it.copy(referencia = referencia) }))
+    }
+
+    /** Lo que propone un producto nuevo en [familiaId]: el puesto y el pase de otro de la familia y un formato sin precio. */
+    private fun borradorNuevo(carta: CartaGestion, familiaId: String?): BorradorPlato {
+        val vecino = carta.platos.firstOrNull { it.producto.familiaId == familiaId }?.producto
+        val maestro = carta.nombresFormato.filter { it.activo }.let { activos ->
+            activos.firstOrNull { normalizar(it.nombre) == "plato" } ?: activos.minByOrNull { it.orden }
+        }
+        return BorradorPlato(
+            null, "", familiaId.orEmpty(),
+            vecino?.puestoId ?: carta.puestos.firstOrNull()?.id.orEmpty(),
+            vecino?.paseId?.takeIf { id -> carta.pases.any { it.id == id && it.activo } }
+                ?: carta.pases.filter { it.activo }.minByOrNull { it.orden }?.id.orEmpty(),
+            10, listOf(BorradorFormato(null, maestro?.id.orEmpty(), "")), emptySet(),
+        )
+    }
+
+    /** Abre la ficha con [b], que queda también como original: cancelar sin tocar nada no pregunta. */
+    private fun abrirFicha(b: BorradorPlato) = fijar { it.copy(borrador = b, original = b, avisos = b.avisos(), errores = emptyList()) }
 
     private fun fijar(cambio: (VistaCartaGestion) -> VistaCartaGestion) { local.value = cambio(local.value) }
 
@@ -298,11 +427,12 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     fun cerrarDialogo() = fijar { it.copy(dialogo = null) }
 
     fun cerrarFicha() = fijar {
-        it.copy(borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null, edicionEscandallo = null)
+        it.copy(borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null).sinReferencia()
     }
 
     fun pedirCerrarFicha() {
         val v = local.value
+        if (v.guardando) return
         val n = v.edicionNombre
         if (v.borrador != null && v.borrador != v.original) {
             fijar { it.copy(dialogo = DialogoCarta.Descartar(v.original?.nombre?.ifBlank { null } ?: "el producto nuevo")) }
@@ -313,45 +443,81 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         }
     }
 
-    fun descartar() = fijar {
-        it.copy(
-            borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null, edicionNombre = null,
-            edicionEscandallo = null,
-        )
-    }
-
-    fun cambiarBorrador(b: BorradorPlato) = fijar { it.copy(borrador = b, avisos = b.avisos()) }
-
-    fun guardar() = lanzar {
-        val b = local.value.borrador ?: return@lanzar
-        try {
-            casos.guardarPlato(b)
-            cerrarFicha()
-            avisar(textoHecho(TipoBaja.PLATO, b.nombre.trim(), Hecho.GUARDADO))
-        } catch (e: ErrorCuenta.DatosNoValidos) {
-            fijar { it.copy(errores = e.errores.map(::paraLaPantalla)) }
-        } catch (e: ErrorCuenta.EnUso) {
-            noSePuede(e)
+    fun descartar() {
+        if (local.value.guardando) return
+        fijar {
+            it.copy(
+                borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null, edicionNombre = null,
+            ).sinReferencia()
         }
     }
 
-    // --- Escandallo del formato ---
+    /** Los errores de los formatos van por posición: si cambia su orden o su número, se quitan para no quedar junto a otro. */
+    fun cambiarBorrador(b: BorradorPlato) {
+        val v = local.value
+        if (v.guardando) return
+        val movidos = v.borrador != null && seMueven(v.borrador.formatos, b.formatos)
+        val errores = if (movidos) v.errores.filterNot { it.campo.startsWith("formato.") } else v.errores
+        fijar { it.copy(borrador = b, avisos = b.avisos(), errores = errores) }
+    }
 
-    /** Abre el escandallo de un formato de la ficha con lo que tiene guardado; solo si lo admite (`admiteEscandallo`). */
-    fun abrirEscandallo(formatoId: String) {
-        val v = estado.value
-        if (!v.admiteEscandallo(formatoId)) return
+    /** Si cambian el número o el orden. Escribir en uno no es moverlo: la lista deja de tener los mismos formatos. */
+    private fun seMueven(antes: List<BorradorFormato>, ahora: List<BorradorFormato>): Boolean =
+        antes.size != ahora.size ||
+            (antes != ahora && antes.groupingBy { it }.eachCount() == ahora.groupingBy { it }.eachCount())
+
+    fun guardar() {
+        val v = local.value
         val b = v.borrador ?: return
-        val f = b.formatos.firstOrNull { it.id == formatoId } ?: return
-        val nombreFormato = v.carta?.nombresFormato?.firstOrNull { it.id == f.nombreId }?.nombre.orEmpty()
-        val filas = v.escandallos[formatoId].orEmpty().map { l ->
-            val unidad = v.stock.firstOrNull { it.id == l.productoStockId }?.unidad
-            FilaEscandallo(l.productoStockId, unidad?.let { textoEditable(l.cantidad, it) } ?: l.cantidad.value.toString())
+        if (v.guardando) return
+        fijar { it.copy(guardando = true) }
+        lanzar {
+            try {
+                casos.guardarPlato(sinReferenciasIntactas(b, v.original))
+                cerrarFicha()
+                avisar(textoHecho(TipoBaja.PLATO, b.nombre.trim(), Hecho.GUARDADO))
+            } catch (e: ErrorCuenta.DatosNoValidos) {
+                fijar { it.copy(errores = e.errores.map(::paraLaPantalla)) }
+            } catch (e: ErrorCuenta.EnUso) {
+                // Los vínculos se miran con los datos ya comprobados: los errores de un intento anterior ya no valen.
+                fijar { it.copy(errores = emptyList()) }
+                noSePuede(e)
+            } finally {
+                fijar { it.copy(guardando = false) }
+            }
         }
-        fijar { it.copy(edicionEscandallo = EdicionEscandallo(formatoId, "${b.nombre.trim()} · $nombreFormato", filas)) }
     }
 
-    fun cerrarEscandallo() = fijar { it.copy(edicionEscandallo = null) }
+    /**
+     * [b] con null («no se ha tocado») en las referencias que siguen como al abrir la ficha: la que se leyó entonces
+     * puede no ser ya la guardada. Solo en los formatos guardados: uno nuevo tiene que llevar la suya.
+     */
+    private fun sinReferenciasIntactas(b: BorradorPlato, original: BorradorPlato?): BorradorPlato {
+        val leidas = original?.formatos.orEmpty().filter { it.id != null }.associate { it.id to it.referencia }
+        return b.copy(formatos = b.formatos.map { if (it.id in leidas && it.referencia == leidas[it.id]) it.copy(referencia = null) else it })
+    }
+
+    // --- Referencia a inventario del formato ---
+
+    /** Abre la referencia del formato que está en la posición [indice] de la ficha, con lo que lleva en ella. */
+    fun abrirEscandallo(indice: Int) {
+        if (local.value.guardando) return
+        val v = estado.value
+        val b = local.value.borrador ?: return
+        val f = b.formatos.getOrNull(indice) ?: return
+        val nombreFormato = v.carta?.nombresFormato?.firstOrNull { it.id == f.nombreId }?.nombre.orEmpty()
+        val titulo = listOf(b.nombre.trim().ifEmpty { "Nuevo producto" }, nombreFormato).filter { it.isNotEmpty() }.joinToString(" · ")
+        val filas = f.referencia.orEmpty().map { l ->
+            FilaEscandallo(l.productoStockId, textoEditable(l.cantidad))
+        }
+        // Un alta a medias era de la referencia anterior: si siguiera, su producto caería en esta.
+        fijar { it.copy(edicionEscandallo = EdicionEscandallo(indice, titulo, filas), altaInventario = null) }
+    }
+
+    fun cerrarEscandallo() = fijar { it.sinReferencia() }
+
+    /** Con la ventana de la referencia se cierra también el alta que tuviera encima. */
+    private fun VistaCartaGestion.sinReferencia() = copy(edicionEscandallo = null, altaInventario = null)
 
     private fun cambiarFilas(cambio: (List<FilaEscandallo>) -> List<FilaEscandallo>) = fijar { v ->
         v.copy(edicionEscandallo = v.edicionEscandallo?.let { d -> d.copy(filas = cambio(d.filas), errores = emptyList()) })
@@ -370,41 +536,108 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     }
 
     /**
-     * Guarda el escandallo entero. Las cantidades se leen aquí con [leerCantidad] («Cantidad no válida» en su fila);
-     * el resto de reglas, y el permiso, los pone `GuardarEscandallo`, y sus errores vuelven a la fila de su producto.
-     * Sin filas, quita el escandallo y vuelve el coste manual. Mientras guarda, otro toque no hace nada.
+     * Deja la referencia en la ficha, sin escribir en la base: la guarda [guardar] con el producto. Las cantidades se
+     * leen aquí con [leerCantidad] («Cantidad no válida» en su fila), así que el borrador solo lleva cantidades leídas.
+     * Sin filas, el formato vuelve a quedar sin referencia, salvo que ya tuviera una guardada: esa no se puede quitar.
      */
-    fun guardarEscandallo() {
-        val d = local.value.edicionEscandallo ?: return
-        if (d.guardando) return
+    fun aceptarEscandallo() {
+        val v = local.value
+        val d = v.edicionEscandallo ?: return
+        val b = v.borrador ?: return
+        val f = b.formatos.getOrNull(d.indice) ?: return
         val unidades = estado.value.stock.associate { it.id to it.unidad }
         val errores = mutableListOf<ErrorCampo>()
         val lineas = d.filas.mapNotNull { fila ->
-            val cantidad = unidades[fila.productoStockId]?.let { leerCantidad(fila.cantidad.trim(), it) }
+            val cantidad = unidades[fila.productoStockId]?.let { leerCantidad(fila.cantidad.trim(), it) }?.takeIf { it.signo > 0 }
             if (cantidad == null) errores += ErrorCampo(fila.productoStockId, MENSAJE_CANTIDAD)
             cantidad?.let { LineaEscandallo(fila.productoStockId, it) }
         }
+        val teniaGuardada = v.original?.formatos?.any { it.id != null && it.id == f.id && it.tieneReferencia } == true
+        if (d.filas.isEmpty() && teniaGuardada) errores += ErrorCampo(CAMPO_GENERAL, REFERENCIA_NO_SE_QUITA)
         if (errores.isNotEmpty()) {
             fijar { it.copy(edicionEscandallo = d.copy(errores = errores)) }
             return
         }
-        fijar { it.copy(edicionEscandallo = d.copy(errores = emptyList(), guardando = true)) }
-        fun fallo(e: List<ErrorCampo>) = fijar { it.copy(edicionEscandallo = it.edicionEscandallo?.copy(errores = e, guardando = false)) }
+        // Sin líneas, null y no una lista vacía: así la ficha queda como se abrió y no pregunta por descartar.
+        val formatos = b.formatos.mapIndexed { i, x -> if (i == d.indice) x.copy(referencia = lineas.ifEmpty { null }) else x }
+        cambiarBorrador(b.copy(formatos = formatos))
+        fijar { it.sinReferencia().copy(errores = it.errores.filter { e -> e.campo != "formato.${d.indice}.referencia" }) }
+    }
+
+    // --- Alta de un producto de inventario desde la referencia ---
+
+    /** «Crear producto de inventario» del selector, con el [nombre] que se había buscado. Solo con la referencia abierta. */
+    fun abrirAltaInventario(nombre: String) = fijar { v ->
+        if (v.edicionEscandallo == null || v.altaInventario?.guardando == true) v
+        else v.copy(altaInventario = AltaInventario(nombre.trim()))
+    }
+
+    fun cambiarAltaInventario(a: AltaInventario) = fijar { v ->
+        if (v.altaInventario == null || v.altaInventario.guardando) v
+        else v.copy(altaInventario = a.copy(errores = emptyList(), guardando = false))
+    }
+
+    fun cerrarAltaInventario() = fijar { v -> if (v.altaInventario?.guardando == true) v else v.copy(altaInventario = null) }
+
+    /**
+     * Da de alta el producto en Stock, sin existencias, y lo añade a la referencia. Se guarda en el momento: si luego se
+     * descarta la ficha, el producto se queda.
+     *
+     * Mientras trabaja nadie cambia el alta, así que [enCurso] sigue siendo el mismo objeto; si ya no lo es, se cerró la
+     * referencia (o se abrió otra) y a esa no se le añade nada.
+     */
+    fun guardarAltaInventario() {
+        val d = local.value.altaInventario ?: return
+        if (d.guardando) return
+        val coste = if (d.coste.isBlank()) Cents.ZERO else leerImporte(d.coste)
+        if (coste == null) {
+            fijar { it.copy(altaInventario = d.copy(errores = listOf(ErrorCampo("coste", MENSAJE_COSTE)))) }
+            return
+        }
+        val enCurso = d.copy(errores = emptyList(), guardando = true)
+        fijar { it.copy(altaInventario = enCurso) }
         lanzar {
             try {
-                casos.guardarEscandallo(d.formatoId, lineas)
-                fijar { it.copy(edicionEscandallo = null) }
-                avisar("Referencia a inventario guardada")
+                val id = casos.altaProductoStock(d.nombre, d.unidad, coste, Milesimas.CERO, minimo = null, familiaId = d.familiaId, tipo = d.tipo)
+                avisar("Producto de inventario «${d.nombre.trim()}» creado")
+                anadirRecienCreado(id, enCurso)
             } catch (e: ErrorCuenta.DatosNoValidos) {
-                fallo(e.errores)
+                fallarAlta(enCurso, e.errores)
             } catch (e: ErrorCuenta) {
-                fallo(listOf(ErrorCampo(CAMPO_GENERAL, e.message ?: MENSAJE_FALLO_INESPERADO)))
+                fallarAlta(enCurso, listOf(ErrorCampo(CAMPO_GENERAL, e.message ?: MENSAJE_FALLO_INESPERADO)))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                fallo(listOf(ErrorCampo(CAMPO_GENERAL, MENSAJE_FALLO_INESPERADO)))
+                Log.e("CartaGestionViewModel", "Fallo inesperado al crear un producto de inventario", e)
+                fallarAlta(enCurso, listOf(ErrorCampo(CAMPO_GENERAL, MENSAJE_FALLO_INESPERADO)))
+            } finally {
+                if (esLaDeAhora(enCurso)) fijar { it.copy(altaInventario = d) }
             }
         }
+    }
+
+    private fun esLaDeAhora(enCurso: AltaInventario) = local.value.altaInventario === enCurso
+
+    /**
+     * [anadirIngrediente] solo admite los productos de la lista, y el recién creado puede no haber llegado aún: se espera
+     * a que llegue. Si tarda demasiado se dice en la referencia, porque el producto ya existe y repetir el alta fallaría.
+     */
+    private suspend fun anadirRecienCreado(id: String, enCurso: AltaInventario) {
+        val haLlegado = withTimeoutOrNull(ESPERA_LISTA_STOCK_MS) { estado.first { v -> v.stock.any { it.id == id } } } != null
+        if (!esLaDeAhora(enCurso)) return
+        fijar { it.copy(altaInventario = null) }
+        if (haLlegado) {
+            anadirIngrediente(id)
+        } else {
+            val aviso = ErrorCampo(CAMPO_GENERAL, textoCreadoSinAnadir(enCurso.nombre.trim()))
+            fijar { v -> v.copy(edicionEscandallo = v.edicionEscandallo?.copy(errores = listOf(aviso))) }
+        }
+    }
+
+    /** Los errores, en el alta; si ya se cerró, en el aviso general. */
+    private fun fallarAlta(enCurso: AltaInventario, errores: List<ErrorCampo>) {
+        if (esLaDeAhora(enCurso)) fijar { it.copy(altaInventario = enCurso.copy(errores = errores, guardando = false)) }
+        else avisar(errores.first().texto)
     }
 
     fun recuperar(id: String) = lanzar {
@@ -459,8 +692,27 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             fijar { it.copy(errores = e.errores) }
         }
     }
+
+    /** Guarda la carta en Descargas y avisa con el nombre del fichero. */
+    fun exportarCarta() {
+        // Se marca antes de lanzar, en el mismo hilo: un segundo toque ya la ve ocupada.
+        if (local.value.exportando) return
+        fijar { it.copy(exportando = true) }
+        lanzar {
+            try {
+                avisar("Guardado en Descargas: ${casos.exportarCarta.guardarCsv()}")
+            } finally {
+                fijar { it.copy(exportando = false) }
+            }
+        }
+    }
+
     fun abrirPases() = fijar { it.copy(verPases = true) }
     fun cerrarPases() = fijar { it.copy(verPases = false) }
+    fun abrirSinReferencia() {
+        if (estado.value.sinReferencia.isNotEmpty()) fijar { it.copy(verSinReferencia = true) }
+    }
+    fun cerrarSinReferencia() = fijar { it.copy(verSinReferencia = false) }
 
     fun editarNombre(tipo: TipoBaja, id: String?) {
         val actual = id?.let { nombreDe(tipo, it) }.orEmpty()

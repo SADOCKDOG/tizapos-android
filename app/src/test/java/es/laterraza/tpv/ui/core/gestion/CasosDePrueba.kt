@@ -25,6 +25,7 @@ import es.laterraza.tpv.application.gestion.DarDeBajaPlato
 import es.laterraza.tpv.application.gestion.GuardarEmisor
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarFranja
+import es.laterraza.tpv.application.gestion.ExportarCarta
 import es.laterraza.tpv.application.gestion.GuardarPlato
 import es.laterraza.tpv.application.gestion.RecuperarFamilia
 import es.laterraza.tpv.application.gestion.GuardarNombreFormato
@@ -67,7 +68,6 @@ import es.laterraza.tpv.application.inventario.ConsultarEscandallos
 import es.laterraza.tpv.application.inventario.CorregirStock
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
 import es.laterraza.tpv.application.inventario.EscandallosRepository
-import es.laterraza.tpv.application.inventario.GuardarEscandallo
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.application.inventario.FuenteGeneros
@@ -102,7 +102,7 @@ fun casosGestion(
     comprobarPin = ComprobarPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
     cambiarPin = CambiarPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
     gestionCarta = e.gestionCarta,
-    guardarPlato = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo),
+    guardarPlato = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, escandallos, stock),
     darDeBajaPlato = DarDeBajaPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo),
     recuperarPlato = RecuperarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     guardarFamilia = GuardarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
@@ -159,6 +159,7 @@ fun casosGestion(
     anularTramo = e.anularTramo,
     anadirTramo = e.anadirTramo,
     exportarFichajes = e.exportarFichajes,
+    exportarCarta = ExportarCarta(e.tx, e.gestionCarta, escandallos, stock, e.jornada, e.descargas, e.sesion, e.auditoria, e.reloj, e.ids),
     altaCliente = e.altaCliente,
     consultarClientes = e.consultarClientes,
     saldarCliente = e.saldarCliente,
@@ -182,7 +183,6 @@ fun casosGestion(
     entradaDeMercancia = EntradaDeMercancia(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     corregirStock = CorregirStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarStock = ConsultarStock(stock, escandallos, e.gestionCarta),
-    guardarEscandallo = GuardarEscandallo(e.tx, escandallos, stock, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarEscandallos = ConsultarEscandallos(escandallos),
     mermaDeStock = MermaDeStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     abrirRecuento = AbrirRecuento(e.tx, e.recuentos, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
