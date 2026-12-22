@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
@@ -278,7 +279,7 @@ class StockCasosTest {
         assertEquals(movId, m.id)
         assertEquals(TipoMovimientoStock.CORRECCION, m.tipo)
         assertEquals(Milesimas(-1_500), m.cantidad)
-        assertNull(m.costeUnitario)
+        assertEquals(Cents(120), m.costeUnitario)
         assertEquals(MotivoCorreccionStock.ERROR, m.motivo)
 
         val ev = eventos(TipoEvento.STOCK_CORRECCION).single()
@@ -288,8 +289,21 @@ class StockCasosTest {
         assertEquals("-1500", ev.datos["cantidad"])
         assertEquals("KG", ev.datos["unidad"])
         assertEquals("ERROR", ev.datos["motivo"])
+        // El coste queda en el libro; el Registro no lo repite.
         assertNull(ev.datos["coste"])
         assertNull(ev.datos["nota"])
+    }
+
+    @Test
+    fun `la corrección guarda el coste medio de antes, sume o reste`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        e.comoEncargado { c.corregir("stk-refresco", Milesimas(1_000), MotivoCorreccionStock.ERROR, null) }
+        assertEquals(Cents.of(1, 50), stock.guardados.last().costeUnitario)
+        e.comoEncargado { c.corregir("stk-refresco", Milesimas(-21_000), MotivoCorreccionStock.ERROR, null) }
+        assertEquals(Cents.of(1, 50), stock.guardados.last().costeUnitario)
+        // Ya sin existencias, el de la última compra.
+        e.comoEncargado { c.corregir("stk-refresco", Milesimas(-1_000), MotivoCorreccionStock.ERROR, null) }
+        assertEquals(Cents.of(2), stock.guardados.last().costeUnitario)
     }
 
     @Test
@@ -322,6 +336,16 @@ class StockCasosTest {
     }
 
     // --- Merma a mano ---
+
+    @Test
+    fun `la merma a mano guarda el coste medio de antes y su valor sale de él`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        e.comoEncargado { c.merma("stk-refresco", Milesimas(20_000), MotivoMermaStock.CADUCADO, null) }
+        assertEquals(Cents.of(1, 50), stock.guardados.last().costeUnitario)
+        val datos = eventos(TipoEvento.STOCK_MERMA).single().datos
+        assertEquals("150", datos["coste"])
+        assertEquals("3000", datos["valor"])
+    }
 
     @Test
     fun `la merma resta con el coste del momento, no cambia el coste y deja su evento`() = runTest {

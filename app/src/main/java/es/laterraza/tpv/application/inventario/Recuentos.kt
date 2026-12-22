@@ -21,7 +21,6 @@ import es.laterraza.tpv.domain.inventario.InformeMermas
 import es.laterraza.tpv.domain.inventario.LineaRecuento
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MovimientoStock
-import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.Recuento
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
@@ -99,24 +98,23 @@ private fun Recuento.exigirAbierto() {
 
 /**
  * Lo contado frente al teórico y al coste de ahora, solo de los productos activos (uno de baja ya no se cuenta ni se
- * ajusta, tenga o no línea). Devuelve el resumen y los productos activos por id.
+ * ajusta, tenga o no línea). Devuelve el resumen y el coste de cada producto contado, el de antes de ajustar.
  */
 private suspend fun resumenDe(
     recuentos: RecuentosRepository,
     stock: StockRepository,
     cuentas: OrderRepository,
     recuentoId: String,
-): Pair<ResumenRecuento, Map<String, ProductoStock>> {
-    val activos = stock.todos().filter { it.activo }
-    val porId = activos.associateBy { it.id }
-    val contadas = recuentos.lineas(recuentoId).filter { it.productoId in porId && it.contado != null }
+): Pair<ResumenRecuento, Map<String, Cents>> {
+    val activos = stock.todos().filter { it.activo }.map { it.id }.toSet()
+    val contadas = recuentos.lineas(recuentoId).filter { it.productoId in activos && it.contado != null }
     val ids = contadas.map { it.productoId }
     val teoricos = ids.associateWith { stock.existencias(it) }
-    val costes = ids.associateWith { porId.getValue(it).coste }
+    val costes = ids.associateWith { stock.costeParaApuntar(it) }
     val diferencias = diferencias(contadas, teoricos, costes, stock.ultimoMovimientoTs(ids))
-    val noContados = activos.map { it.id }.filter { it !in ids }
+    val noContados = activos.filter { it !in ids }
     val abiertas = cuentas.abiertas().count { c -> c.lineasVivas.any { it.estado != EstadoLinea.PENDIENTE } }
-    return ResumenRecuento(diferencias, noContados, Cents(diferencias.sumOf { it.valor.value }), abiertas) to porId
+    return ResumenRecuento(diferencias, noContados, Cents(diferencias.sumOf { it.valor.value }), abiertas) to costes
 }
 
 /** Devuelve el recuento abierto o, si no hay, empieza uno (y solo entonces lo apunta en el Registro). */
@@ -229,11 +227,11 @@ class ConfirmarRecuento @Inject constructor(
         recuentos.paraGestion(sesion, recuentoId).exigirAbierto()
         val actor = sesion.actor()
         val ts = reloj.ahora()
-        val (resumen, productos) = resumenDe(recuentos, stock, cuentas, recuentoId)
+        val (resumen, costes) = resumenDe(recuentos, stock, cuentas, recuentoId)
         val lineas = recuentos.lineas(recuentoId).associateBy { it.productoId }
         // Las líneas se guardan mientras el recuento sigue abierto: cerrado, ya no se podría.
         for (d in resumen.diferencias) {
-            val coste = productos.getValue(d.productoId).coste
+            val coste = costes.getValue(d.productoId)
             recuentos.guardarLinea(lineas.getValue(d.productoId).copy(teorico = d.teorico, costeUnitario = coste))
             if (d.diferencia.value == 0L) continue
             stock.insertarMovimiento(

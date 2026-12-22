@@ -84,10 +84,11 @@ class DescontarAlCobrarTest {
             assertEquals(venta.ts, m.ts)
             assertEquals(turno.jornada, m.jornada)
             assertEquals(Ejemplos.ACTOR.empleadoId, m.porId)
-            assertEquals(null, m.costeUnitario)
             assertEquals(null, m.motivo)
             assertEquals(null, m.nota)
         }
+        // Sin existencias, cada uno al coste de su última compra.
+        assertEquals(listOf(Cents(250), Cents(2)), movimientos.map { it.costeUnitario })
         assertEquals(2, movimientos.map { it.id }.distinct().size)
         // Sin existencias de partida, quedan en negativo: la venta no se bloquea por el stock.
         assertEquals(Milesimas(-900), e.stock.existencias(BARRIL))
@@ -121,6 +122,17 @@ class DescontarAlCobrarTest {
         val antes = e.stock.guardados
         e.saldarCliente(cliente.id, Cents.of(3), MetodoPago.EFECTIVO, entregado = Cents.of(3))
         assertEquals(antes, e.stock.guardados)
+    }
+
+    @Test
+    fun `un producto sin coste y en negativo se cobra igual, con coste 0`() = runTest {
+        e.stock.actualizar(e.stock.producto(BARRIL)!!.copy(coste = Cents.ZERO))
+        repeat(2) {
+            val c = mesa()
+            assertEquals(Cents.of(3), e.cobrar(c.id, c.version, entregado = Cents.of(5)).venta.total)
+        }
+        assertEquals(listOf(Cents.ZERO, Cents.ZERO), ventas().filter { it.productoId == BARRIL }.map { it.costeUnitario })
+        assertEquals(Milesimas(-1_800), e.stock.existencias(BARRIL))
     }
 
     @Test

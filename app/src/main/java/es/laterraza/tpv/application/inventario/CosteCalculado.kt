@@ -47,18 +47,18 @@ class CatalogoConCostes(
         val p = base.producto(id) ?: return null
         val suyos = p.formatos.associate { it.id to escandallos.escandallo(it.id) }.filterValues { it.isNotEmpty() }
         if (suyos.isEmpty()) return p
-        val costes = suyos.values.flatten().map { it.productoStockId }.distinct().associateWith { stock.producto(it)?.coste }
+        val costes = suyos.values.flatten().map { it.productoStockId }.distinct().associateWith { stock.costeActual(it) }
         return p.conCosteCalculado(suyos) { costes[it] }
     }
 
     /**
-     * Se reemite al cambiar la carta, un escandallo o el coste de un producto de stock; no con cada movimiento del
-     * libro (las existencias no cambian el coste), para no mandar la carta a las comanderas con cada venta.
+     * Se reemite al cambiar la carta, un escandallo o el coste actual de un producto de stock; no con cada movimiento
+     * del libro, para no mandar la carta a las comanderas con cada venta (solo lo cambia la que agota las existencias).
      */
     override fun observarCarta(): Flow<Carta> = combine(
         base.observarCarta(),
         escandallos.observar(),
-        stock.observar().map { l -> l.associate { it.producto.id to it.producto.coste } }.distinctUntilChanged(),
+        stock.observar().map { l -> l.associate { it.producto.id to it.costeActual } }.distinctUntilChanged(),
     ) { carta, suyos, costes ->
         carta.copy(productos = carta.productos.map { it.conCosteCalculado(suyos) { id -> costes[id] } })
     }.distinctUntilChanged()

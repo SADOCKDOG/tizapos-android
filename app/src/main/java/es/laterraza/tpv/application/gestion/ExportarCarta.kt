@@ -64,6 +64,7 @@ class ExportarCarta @Inject constructor(
         val referencias = escandallos.todos()
         // También los de baja: uno que siga en una referencia sale con su nombre.
         val inventario = stock.todos().associateBy { it.id }
+        val costes = referencias.values.flatten().map { it.productoStockId }.distinct().associateWith { stock.costeActual(it) }
         val puestos = carta.puestos.associate { it.id to it.nombre }
         val pases = carta.pases.associate { it.id to it.nombre }
         // Con [PlatoGestion.formatosDeBaja] los formatos que trae el producto son los de baja.
@@ -84,7 +85,7 @@ class ExportarCarta @Inject constructor(
                             venta + "Con referencia" + listOf(
                                 s?.nombre ?: l.productoStockId, textoNumero(l.cantidad), s?.unidad?.texto.orEmpty(),
                                 // A 0 también se escribe: dice que falta el coste.
-                                s?.let { euros(it.coste) }.orEmpty(),
+                                costes[l.productoStockId]?.let(::euros).orEmpty(),
                             )
                         }
                     }

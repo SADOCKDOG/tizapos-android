@@ -86,8 +86,10 @@ data class VistaCartaGestion(
     val edicionAviso: EdicionAviso? = null,
     /** Los escandallos guardados, por formato. */
     val escandallos: Map<String, List<LineaEscandallo>> = emptyMap(),
-    /** Los productos de stock, activos y de baja: dan el nombre, la unidad y el coste de cada ingrediente. */
+    /** Los productos de stock, activos y de baja: dan el nombre y la unidad de cada ingrediente. */
     val stock: List<ProductoStock> = emptyList(),
+    /** El coste actual de cada producto de [stock], por id. */
+    val costesStock: Map<String, Cents> = emptyMap(),
     /** Las familias de stock, también las de baja y por su orden: agrupan el selector de la referencia. */
     val familiasStock: List<MaestroStock> = emptyList(),
     /** El escandallo que se está editando, encima de la ficha del plato. */
@@ -109,7 +111,7 @@ data class VistaCartaGestion(
     val reactivaFormatos: Boolean
         get() = borrador?.id?.let { id -> carta?.platos?.firstOrNull { it.producto.id == id }?.formatosDeBaja } == true
 
-    private fun costeStock(id: String): Cents? = stock.firstOrNull { it.id == id }?.coste
+    private fun costeStock(id: String): Cents? = costesStock[id]
 
     /** Coste calculado con la referencia de la ficha y el coste actual del stock; null sin referencia o si falta algún coste. */
     fun costeCalculado(f: BorradorFormato): Cents? = costeCompleto(f.referencia.orEmpty())
@@ -296,23 +298,25 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     /** Los agotados vigentes desde que se abre la pantalla; los que caducan a las 6:00 se filtran por hora. */
     private val agotados = casos.agotados.observarVigentes(casos.reloj.ahora())
 
-    /** Los productos de stock sin sus existencias: así una venta, que solo apunta movimientos, no reemite. */
-    private val stock = casos.consultarStock.observar().map { l -> l.map { it.producto } }.distinctUntilChanged()
+    /** Los productos de stock y su coste actual, sin sus existencias: así no se reemite con cada venta. */
+    private val stock = casos.consultarStock.observar()
+        .map { l -> l.map { it.producto } to l.associate { it.producto.id to it.costeActual } }.distinctUntilChanged()
 
     /** Las familias de stock con los productos: el selector de la referencia los agrupa; sin ellas, todo es «Sin familia». */
-    private val stockYFamilias = combine(stock, casos.maestrosStock.observar(TipoMaestroStock.FAMILIA)) { productos, familias ->
-        productos to familias
+    private val stockYFamilias = combine(stock, casos.maestrosStock.observar(TipoMaestroStock.FAMILIA)) { (productos, costes), familias ->
+        Triple(productos, costes, familias)
     }
 
     val estado: StateFlow<VistaCartaGestion> = combine(
         casos.gestionCarta.observar(), local, agotados, casos.consultarEscandallos.observar(), stockYFamilias,
-    ) { carta, l, ag, escandallos, (productosStock, familias) ->
+    ) { carta, l, ag, escandallos, (productosStock, costes, familias) ->
         l.copy(
             carta = carta,
             agotados = ag.filter { it.vigente(casos.reloj.ahora()) }.map { it.productoId }.toSet(),
             familiaId = l.familiaId ?: carta.familias.minByOrNull { it.familia.orden }?.familia?.id,
             escandallos = escandallos,
             stock = productosStock,
+            costesStock = costes,
             familiasStock = familias,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCartaGestion())

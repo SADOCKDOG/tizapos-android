@@ -3,11 +3,14 @@ package es.laterraza.tpv.ui.core.gestion
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.PlatoGestion
+import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.AVISO_COSTE
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.Margen
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
@@ -283,6 +286,25 @@ class CartaGestionViewModelTest {
         assertEquals(listOf(ErrorCampo("aviso", "entre 1 y 180 minutos")), vm.estado.value.errores)
         assertTrue(vm.estado.value.edicionAviso != null)
         assertNull(segundos().avisoMinutos)
+    }
+
+    // --- El coste de la referencia ---
+
+    @Test
+    fun `la ficha calcula el coste y el margen con el coste medio, y los rehace al entrar mercancía`() {
+        runBlocking {
+            e.stock.conDosCompras("stk-refresco")
+            e.escandallos.guardar("fmt-ensalada", listOf(LineaEscandallo("stk-refresco", Milesimas(1_000))))
+        }
+        vm.editar(Ejemplos.ENSALADA.id)
+        val formato = vm.estado.value.borrador!!.formatos.single()
+        assertEquals(Cents.of(1, 50), vm.estado.value.costeCalculado(formato))
+        // 8 € con el 10 %: 7,27 € sin IVA; 7,27 − 1,50 = 5,77 €, el 79 %.
+        assertEquals(Margen(Cents(577), 79), vm.estado.value.margenDe(formato))
+
+        // 20 más a 2,00 €, lo que ya costó la última compra: la media pasa a 1,75 €.
+        runBlocking { e.comoEncargado { casosGestion(e).entradaDeMercancia("stk-refresco", Milesimas(20_000), Cents.of(2), null) } }
+        assertEquals(Cents.of(1, 75), vm.estado.value.costeCalculado(formato))
     }
 
     // --- Crear un producto de inventario desde la referencia ---

@@ -1,6 +1,9 @@
 package es.laterraza.tpv.application.inventario
 
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.application.cuenta.LineaBorrador
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Carta
@@ -10,7 +13,10 @@ import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -109,5 +115,60 @@ class CatalogoConCostesTest {
 
         assertEquals(listOf("l-1", "l-2"), segunda.lineas.map { it.id })
         assertEquals(listOf(Cents(67), Cents(68)), segunda.lineas.map { it.costeUnitario })
+    }
+
+    /** La ensalada con 1 ud de un refresco comprado a 1,00 y a 2,00 €: 1,50 € de media. */
+    private suspend fun ensaladaConRefresco() {
+        e.stock.conDosCompras(REFRESCO)
+        e.escandallos.guardar("fmt-ensalada", listOf(LineaEscandallo(REFRESCO, Milesimas(1_000))))
+    }
+
+    private suspend fun entrada(cantidad: Long, coste: Cents) = e.comoEncargado {
+        EntradaDeMercancia(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(REFRESCO, Milesimas(cantidad), coste, null)
+    }
+
+    @Test
+    fun `la carta y la línea que se pide llevan el coste medio, no el de la última compra`() = runTest {
+        ensaladaConRefresco()
+        assertEquals(Cents.of(1, 50), e.catalogoConCostes.producto(Ejemplos.ENSALADA.id)!!.formatos.single().coste)
+        assertEquals(Cents.of(1, 50), e.catalogoConCostes.observarCarta().first().costeDe("fmt-ensalada"))
+
+        val c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        val pedida = e.anadir(c.id, c.version, Ejemplos.ENSALADA.id, "fmt-ensalada")
+        assertEquals(Cents.of(1, 50), pedida.lineas.single().costeUnitario)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `una venta no reemite la carta, y una entrada solo si cambia el coste medio`() = runTest {
+        e.abrirCaja()
+        ensaladaConRefresco()
+        val costes = mutableListOf<Cents?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            e.catalogoConCostes.observarCarta().collect { costes += it.costeDe("fmt-ensalada") }
+        }
+        assertEquals(listOf(Cents.of(1, 50)), costes)
+
+        e.reloj.ts += 1_000
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, Ejemplos.ENSALADA.id, "fmt-ensalada")
+        c = e.enviar(c.id, c.version)
+        e.cobrar(c.id, c.version, entregado = Cents.of(10))
+        assertEquals(Milesimas(19_000), e.stock.existencias(REFRESCO))
+        assertEquals(listOf(Cents.of(1, 50)), costes)
+
+        // 19 a 1,50 € y 19 a 2,00 €, que ya era lo que costó la última compra: 1,75 €.
+        e.reloj.ts += 1_000
+        entrada(19_000, Cents.of(2))
+        assertEquals(listOf(Cents.of(1, 50), Cents.of(1, 75)), costes)
+
+        // Otra que deja la media donde estaba no la reemite, aunque cambie el coste de la última compra.
+        e.reloj.ts += 1_000
+        entrada(1_000, Cents.of(1, 75))
+        assertEquals(listOf(Cents.of(1, 50), Cents.of(1, 75)), costes)
+    }
+
+    private companion object {
+        const val REFRESCO = "stk-refresco"
     }
 }

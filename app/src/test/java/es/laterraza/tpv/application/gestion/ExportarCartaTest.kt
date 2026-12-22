@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.application.inventario.EscandallosRepository
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.Ejemplos
@@ -81,6 +82,16 @@ class ExportarCartaTest {
         )
         val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
         assertArrayEquals(bom, e.descargas.ficheros.single().contenido.copyOfRange(0, 3))
+    }
+
+    @Test
+    fun `el coste por unidad es el coste medio, no el de la última compra`() = runTest {
+        e.stock.conDosCompras("stk-refresco")
+        referencia("fmt-cana", "stk-refresco" to 1_000)
+        assertEquals(
+            "fam-bebidas;Caña;Caña;1,50;10;Barra;Bebidas;Con referencia;Refresco;1;ud;1,50",
+            filas().single { it.startsWith("fam-bebidas") },
+        )
     }
 
     @Test

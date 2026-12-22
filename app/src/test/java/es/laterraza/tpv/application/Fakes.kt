@@ -42,6 +42,7 @@ import es.laterraza.tpv.domain.caja.jornadaDe
 import es.laterraza.tpv.domain.fiscal.RegistroAlta
 import es.laterraza.tpv.domain.fiscal.RegistroEncadenado
 import es.laterraza.tpv.domain.fiscal.huella
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.domain.caja.Cierre
@@ -711,6 +712,19 @@ class FakeStock : StockRepository, Deshacible {
 
     private fun sumaDe(ms: List<MovimientoStock>, productoId: String) =
         Milesimas(ms.filter { it.productoId == productoId }.sumOf { it.cantidad.value })
+}
+
+/** Un producto en ud con 10 compradas a 1,00 € y 10 a 2,00 €: 20 ud, media de 1,50 € y última compra a 2,00 €. */
+suspend fun FakeStock.conDosCompras(id: String, nombre: String = "Refresco") {
+    insertar(ProductoStock(id, nombre, UnidadStock.UD, Cents.of(2), null, activo = true, creadoTs = Ejemplos.T0 - 2_000))
+    listOf(1L, 2L).forEach { euros ->
+        insertarMovimiento(
+            MovimientoStock(
+                "compra-$euros-$id", id, Ejemplos.T0 - 3_000 + euros * 1_000, LocalDate.of(2026, 1, 1), TipoMovimientoStock.ENTRADA,
+                Milesimas(10_000), Cents.of(euros), motivo = null, nota = null, porId = "emp-encargado",
+            ),
+        )
+    }
 }
 
 /**

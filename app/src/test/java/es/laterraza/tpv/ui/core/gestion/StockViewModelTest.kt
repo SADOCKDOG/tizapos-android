@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.application.inventario.MaestrosStockRepository
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.inventario.MaestroStock
@@ -138,6 +139,30 @@ class StockViewModelTest {
     }
 
     @Test
+    fun `el valor de la fila y el del almacén son las existencias al coste medio`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        val vm = abierto()
+        assertEquals(Cents.of(30), vm.estado.value.productos.single().valor)
+        assertEquals(Cents.of(30), vm.estado.value.valorAlmacen)
+        vm.verFicha("stk-refresco")
+        assertEquals(Cents.of(30), vm.estado.value.ficha!!.fila.valor)
+    }
+
+    @Test
+    fun `el coste que guardan la venta y la corrección no se enseña en el libro`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        runBlocking { e.comoEncargado { casos.corregirStock("stk-refresco", Milesimas(-1_000), MotivoCorreccionStock.ERROR, null) } }
+        val correccion = movimientos("stk-refresco").first()
+        assertEquals(Cents.of(1, 50), correccion.costeUnitario)
+        runBlocking {
+            e.stock.insertarMovimiento(correccion.copy(id = "z-venta", tipo = TipoMovimientoStock.VENTA, motivo = null))
+        }
+        val vm = abierto()
+        vm.verFicha("stk-refresco")
+        assertEquals(listOf("Venta · -1 ud", "Corrección · -1 ud"), vm.estado.value.ficha!!.libro.take(2).map { it.titulo })
+    }
+
+    @Test
     fun `la lista se refresca sola tras cada movimiento`() {
         val id = producto("Harina", inicial = 1_000)
         val vm = abierto()
@@ -250,7 +275,8 @@ class StockViewModelTest {
         val f = vm.estado.value.ficha!!
         assertEquals("Harina", f.fila.producto.nombre)
         assertEquals("13,5 kg", f.fila.textoExistencias)
-        assertEquals(Cents(1_755), f.fila.valor)
+        // 10 kg a 1,20 € y 5 a 1,30 €: 1,23 € de media por 13,5 kg.
+        assertEquals(Cents(1_661), f.fila.valor)
         assertEquals(
             listOf(
                 LineaLibro("12/11/2026 13:00", "Corrección", "-1 kg", null, "Otro · Se cayó", "Encargado"),

@@ -65,15 +65,15 @@ internal fun textoConSigno(cantidad: Milesimas, unidad: UnidadStock): String =
 internal fun textoEditable(cantidad: Milesimas): String = textoNumero(cantidad)
 
 /** Una fila de Gestión › Stock: el producto con sus existencias y lo que se enseña de él. */
-data class FilaStock(val producto: ProductoStock, val existencias: Milesimas) {
+data class FilaStock(val producto: ProductoStock, val existencias: Milesimas, val costeActual: Cents) {
     /** «1,25 kg». */
     val textoExistencias: String get() = textoCantidad(existencias, producto.unidad)
 
     /** «0,80 €/kg». */
     val textoCoste: String get() = textoCosteStock(producto.coste, producto.unidad)
 
-    /** Existencias × coste, al céntimo; 0 con existencias negativas. */
-    val valor: Cents get() = valorDe(existencias, producto.coste)
+    /** Existencias × coste actual, al céntimo; 0 con existencias negativas. */
+    val valor: Cents get() = valorDe(existencias, costeActual)
 
     /** Solo en los activos: uno de baja no se repone. */
     val bajoMinimos: Boolean get() = producto.activo && estaBajoMinimos(existencias, producto.minimo)
@@ -93,8 +93,8 @@ data class LineaLibro(
     /** Con signo y unidad: «+5 kg», «-0,5 kg». */
     val cantidad: String,
     /**
-     * «1,30 €/kg» en la existencia inicial y las entradas; en las mermas y los recuentos, su valor («0,60 €»); null si
-     * no lleva coste (las correcciones y las ventas).
+     * «1,30 €/kg» en la existencia inicial y las entradas; en las mermas y los recuentos, su valor («0,60 €»); null en
+     * las correcciones y las ventas, que lo guardan pero no lo enseñan.
      */
     val coste: String?,
     /** El motivo y la nota, o null si no lleva ninguno (la nota de una merma automática ya va en [tipo]). */
@@ -398,7 +398,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     fun volverALista() = _estado.update { it.copy(subpantalla = SubpantallaStock.LISTA) }
 
-    private fun fila(p: ProductoConExistencias) = FilaStock(p.producto, p.existencias)
+    private fun fila(p: ProductoConExistencias) = FilaStock(p.producto, p.existencias, p.costeActual)
 
     fun buscar(texto: String) = _estado.update { it.copy(busqueda = texto) }
 
@@ -663,6 +663,8 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             cantidad = textoConSigno(m.cantidad, unidad),
             coste = when (m.tipo) {
                 TipoMovimientoStock.MERMA, TipoMovimientoStock.RECUENTO -> valorMovimiento(m.cantidad, m.costeUnitario).format()
+                // Guardan el coste del momento, pero no es un dato de la venta ni de la corrección.
+                TipoMovimientoStock.VENTA, TipoMovimientoStock.CORRECCION -> null
                 else -> m.costeUnitario?.let { textoCosteStock(it, unidad) }
             },
             detalle = listOfNotNull(m.motivo?.texto, m.nota.takeUnless { anulacion }).joinToString(" · ").ifEmpty { null },

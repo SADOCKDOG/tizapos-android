@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
@@ -262,6 +263,22 @@ class RecuentosCasosTest {
     }
 
     @Test
+    fun `el recuento valora y guarda el coste medio de antes de ajustar, aunque deje el producto a 0`() = runTest {
+        e.stock.conDosCompras(REFRESCO)
+        val r = abrir()
+        e.reloj.ts += 1_000
+        anotar(r.id, REFRESCO, 0)
+        assertEquals(Cents.of(-30), e.comoEncargado { c.diferencias(r.id) }.total)
+
+        assertEquals(Cents.of(-30), e.comoEncargado { c.confirmar(r.id) }.total)
+        val m = recuentosEnLibro().single()
+        assertEquals(Milesimas(-20_000), m.cantidad)
+        assertEquals(Cents.of(1, 50), m.costeUnitario)
+        assertEquals(Cents.of(1, 50), e.recuentos.lineas(r.id).single().costeUnitario)
+        assertEquals("-3000", eventos(TipoEvento.STOCK_RECUENTO).single().datos["valor"])
+    }
+
+    @Test
     fun `si todo cuadra no hay movimientos pero el recuento se confirma`() = runTest {
         val r = abrir()
         anotar(r.id, BARRIL, 28_800)
@@ -456,5 +473,6 @@ class RecuentosCasosTest {
         const val BARRIL = "st-barril"
         const val HARINA = "st-harina"
         const val SAL = "st-sal"
+        const val REFRESCO = "stk-refresco"
     }
 }

@@ -82,6 +82,12 @@ interface StockRepository {
     suspend fun ultimoMovimientoTs(productoIds: Collection<String>): Map<String, Long>
 }
 
+/**
+ * El coste que guarda una venta, una merma, un recuento o una corrección. Se lee **antes** de insertar el movimiento, que
+ * puede dejar el producto sin existencias y cambiarlo. Si no se sabe es 0: nunca impide cobrar ni anular.
+ */
+internal suspend fun StockRepository.costeParaApuntar(productoId: String): Cents = costeActual(productoId) ?: Cents.ZERO
+
 /*
  * Casos de uso del stock (Gestión › Stock). Todos los que escriben exigen al encargado y hacen, en una sola
  * transacción, el cambio y su apunte en el Registro. Los datos que no cuadran se rechazan con
@@ -186,7 +192,8 @@ private fun datosDe(m: MovimientoStock, unidad: UnidadStock): Map<String, String
     put("movimientoId", m.id)
     put("cantidad", m.cantidad.value.toString())
     put("unidad", unidad.name)
-    m.costeUnitario?.let { put("coste", it.value.toString()) }
+    // El de una corrección se queda en el libro: el Registro lo enseñaría como si se hubiera tecleado.
+    m.costeUnitario?.takeUnless { m.tipo == TipoMovimientoStock.CORRECCION }?.let { put("coste", it.value.toString()) }
     m.motivo?.let { put("motivo", it.name) }
     m.motivoMerma?.let { put("motivoMerma", it.name) }
     m.nota?.let { put("nota", it) }
@@ -425,8 +432,8 @@ class EntradaDeMercancia @Inject constructor(
 }
 
 /**
- * Corrección de existencias: [cantidad] con signo y distinta de 0, con su motivo; «Otro» pide nota. No cambia el
- * coste y puede dejar las existencias en negativo. Devuelve el id del movimiento.
+ * Corrección de existencias: [cantidad] con signo y distinta de 0, con su motivo; «Otro» pide nota. Guarda el coste
+ * actual del producto, no lo cambia y puede dejar las existencias en negativo. Devuelve el id del movimiento.
  */
 class CorregirStock @Inject constructor(
     private val tx: Transaccion,
@@ -453,7 +460,7 @@ class CorregirStock @Inject constructor(
         val actor = sesion.actor()
         val ts = reloj.ahora()
         val m = MovimientoStock(
-            ids.nuevo(), p.id, ts, jornada.de(ts), TipoMovimientoStock.CORRECCION, cantidad, costeUnitario = null,
+            ids.nuevo(), p.id, ts, jornada.de(ts), TipoMovimientoStock.CORRECCION, cantidad, stock.costeParaApuntar(p.id),
             motivo = motivo, nota = limpia, porId = actor.empleadoId,
         )
         stock.insertarMovimiento(m)
@@ -464,7 +471,7 @@ class CorregirStock @Inject constructor(
 
 /**
  * Merma a mano (spec §3.2): resta [cantidad] (> 0) a las existencias con su motivo, de la lista fija (no
- * «Anulación», que solo la apunta el sistema); «Otro» pide nota. Guarda el coste del producto del momento y no lo
+ * «Anulación», que solo la apunta el sistema); «Otro» pide nota. Guarda el coste actual del producto y no lo
  * cambia. Devuelve el id del movimiento.
  */
 class MermaDeStock @Inject constructor(
@@ -493,8 +500,8 @@ class MermaDeStock @Inject constructor(
         val actor = sesion.actor()
         val ts = reloj.ahora()
         val m = MovimientoStock(
-            ids.nuevo(), p.id, ts, jornada.de(ts), TipoMovimientoStock.MERMA, Milesimas(-cantidad.value), p.coste,
-            motivo = null, nota = limpia, porId = actor.empleadoId, motivoMerma = motivo,
+            ids.nuevo(), p.id, ts, jornada.de(ts), TipoMovimientoStock.MERMA, Milesimas(-cantidad.value),
+            stock.costeParaApuntar(p.id), motivo = null, nota = limpia, porId = actor.empleadoId, motivoMerma = motivo,
         )
         stock.insertarMovimiento(m)
         auditoria.registrar(nuevoEvento(ids, ts, actor, TipoEvento.STOCK_MERMA, TipoEntidad.PRODUCTO_STOCK, p.id, datosDe(m, p.unidad)))

@@ -105,9 +105,9 @@ class ConsultarEscandallos @Inject constructor(private val escandallos: Escandal
  * forma de cobro: si el cobro falla, no queda ningún movimiento.
  *
  * Lee el escandallo vigente de cada formato vendido y apunta un movimiento `VENTA` por producto de stock, en negativo,
- * con la suma de todas las líneas no anuladas (también las invitaciones) y el id de la venta. Nunca lanza por el
- * stock: las existencias pueden quedar en negativo y un producto de stock de baja se apunta igual. Un formato sin
- * escandallo no descuenta.
+ * con la suma de todas las líneas no anuladas (también las invitaciones), el coste actual del producto y el id de la
+ * venta. Nunca lanza por el stock: las existencias pueden quedar en negativo y un producto de stock de baja se apunta
+ * igual. Un formato sin escandallo no descuenta.
  */
 class DescontarVenta @Inject constructor(
     private val stock: StockRepository,
@@ -120,7 +120,7 @@ class DescontarVenta @Inject constructor(
             stock.insertarMovimiento(
                 MovimientoStock(
                     ids.nuevo(), productoId, ts, jornada, TipoMovimientoStock.VENTA, Milesimas(-consumo.value),
-                    costeUnitario = null, motivo = null, nota = null, porId = porId, ventaId = venta.id,
+                    stock.costeParaApuntar(productoId), motivo = null, nota = null, porId = porId, ventaId = venta.id,
                 ),
             )
         }
@@ -132,7 +132,7 @@ class DescontarVenta @Inject constructor(
  * de antes de anular: si la anulación falla, no queda ningún movimiento.
  *
  * Lee el escandallo vigente de cada formato gastado y apunta un movimiento `MERMA` por producto de stock, en negativo,
- * con la suma de las líneas que se gastaron, el coste del producto del momento, el motivo de anulación y la cuenta.
+ * con la suma de las líneas que se gastaron, el coste actual del producto, el motivo de anulación y la cuenta.
  * La nota dice el texto del motivo y la mesa, o «Barra»: nunca el nombre del cliente de barra. Nunca lanza por el
  * stock y un producto de stock de baja se apunta igual. Sin escandallo, o si nada se gastó, no apunta nada.
  */
@@ -153,7 +153,7 @@ class MermaDeAnulacion @Inject constructor(
             stock.insertarMovimiento(
                 MovimientoStock(
                     ids.nuevo(), productoId, ts, jornada, TipoMovimientoStock.MERMA, Milesimas(-cantidad.value),
-                    costeUnitario = stock.producto(productoId)?.coste, motivo = null, nota = nota, porId = porId,
+                    stock.costeParaApuntar(productoId), motivo = null, nota = nota, porId = porId,
                     motivoMerma = MotivoMermaStock.ANULACION, motivoAnulacionId = motivo.id, cuentaId = cuenta.id,
                 ),
             )

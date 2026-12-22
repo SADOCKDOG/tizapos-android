@@ -4,6 +4,8 @@ import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.QuienCambiable
+import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.application.cuenta.AnularLinea
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -77,6 +79,20 @@ class MermasCasosTest {
         assertEquals(Milesimas(-200), e.stock.existencias(BARRIL))
         // El coste del producto no cambia.
         assertEquals(Cents(300), e.stock.producto(BARRIL)!!.coste)
+    }
+
+    @Test
+    fun `la merma de una anulación guarda el coste medio de antes, y el informe la valora con él`() = runTest {
+        e.stock.conDosCompras(REFRESCO)
+        e.escandallos.guardar(CANA, listOf(LineaEscandallo(REFRESCO, Milesimas(20_000))))
+        val c = canaServida()
+        e.anularLinea(c.id, c.version, c.lineas.single().id, Ejemplos.ROTURA.id, nota = null, pin = PIN)
+
+        val m = mermas().single()
+        assertEquals(Milesimas(-20_000), m.cantidad)
+        assertEquals(Cents.of(1, 50), m.costeUnitario)
+        val informe = e.comoEncargado { InformeDeMermas(e.stock, e.catalogo, e.sesion)(m.jornada, m.jornada) }
+        assertEquals(Cents.of(30), informe.total)
     }
 
     @Test
@@ -192,5 +208,6 @@ class MermasCasosTest {
         const val PIN = "1234"
         const val CANA = "fmt-cana"
         const val BARRIL = "stk-barril"
+        const val REFRESCO = "stk-refresco"
     }
 }
