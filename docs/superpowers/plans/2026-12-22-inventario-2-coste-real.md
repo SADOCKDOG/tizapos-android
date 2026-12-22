@@ -193,7 +193,35 @@ coste**. Se parte de sus existencias acumuladas y su coste y se aplican solo los
 - [ ] **Step 2–4.** Con letra grande la fila no puede quedar aplastada: el rendimiento va en su propia línea.
 - [ ] **Step 5: Commit** «Carta: rendimiento de lo que se limpia o se pela».
 
-### Task 6: Versión, manuales y comprobaciones
+### Task 6: Márgenes de toda la carta
+
+Pedida por el titular el 2026-12-22, al revisar este plan.
+
+**Files:**
+- Create: `domain/inventario/Margenes.kt`, `ui/core/gestion/MargenesDialogo.kt`
+- Modify: `CartaGestionViewModel.kt`, `CartaGestionPantalla.kt` (opción en «Más»)
+- Test: `test/.../domain/inventario/MargenesTest.kt`, `CartaGestionViewModelTest.kt`, `CartaGestionPantallaTest.kt`
+
+**Interfaces:**
+- Consumes: `margen()`, `costeEscandallo()`, `sinCoste()` y el coste actual (Tasks 3 y 5); los productos vigentes de la 1b.
+- Produces: `data class FilaMargen(val productoId: String, val producto: String, val formato: String, val precio: Cents, val coste: Cents?, val margen: Margen?, val costeAMano: Boolean, val falta: List<String>)`
+  y `fun filasDeMargen(...)`: primero las que tienen margen, de menor a mayor porcentaje (a igualdad, por nombre); después las
+  que no, por nombre. Sale de lo **guardado**, no de la ficha abierta.
+
+- [ ] **Step 1: Pruebas que fallan:**
+  - una fila por formato activo de cada producto activo; nada de baja;
+  - 2,20 € al 10 % con coste 0,45 € → 1,55 € y 78 %, la misma cifra que la ficha; un coste mayor que el precio, en negativo y la
+    primera;
+  - con un componente sin coste no hay margen: «Falta el coste de Pan»; sin referencia ni coste a mano, «Sin referencia»;
+  - sin referencia y con coste a mano, su margen con la marca «coste a mano»;
+  - **«Más › Márgenes»** abre la lista con Producto y formato, Precio, Coste y Margen («1,55 € · 78 %»), y un buscador; lo negativo,
+    en rojo; lo que no tiene margen, detrás, bajo la cabecera «Sin margen todavía»;
+  - tocar una fila abre su ficha y al cerrarla se vuelve a la lista, con las cifras nuevas si se ha guardado;
+  - la lista y «Sin referencia (n)» no se abren a la vez.
+- [ ] **Step 2–4.** Con letra grande, los importes no se parten: si no caben, van debajo del nombre.
+- [ ] **Step 5: Commit** «Carta: márgenes de todos los productos, de menor a mayor».
+
+### Task 7: Versión, manuales y comprobaciones
 
 **Files:** `app/build.gradle.kts` (0.6.0), `docs/versiones.md`, `runbook.md`, `funciones.md`, `modelo-datos.md`, `planificacion.md`,
 y una nota con fecha en §5.4 de la especificación con las decisiones 1 y 2.
@@ -203,7 +231,7 @@ y una nota con fecha en §5.4 de la especificación con las decisiones 1 y 2.
   **no se debe importar en una versión anterior**: no conoce los apuntes «Coste cambiado».
 - [ ] **Step 2:** enlaces y pruebas de Python en verde.
 - [ ] **Step 3:** suites completas de debug y release, con 0 fallos en los XML.
-- [ ] **Step 4:** capturas a 1280 dp con letra normal y grande: lista y ficha de Stock, entrada, cambiar datos y referencia.
+- [ ] **Step 4:** capturas a 1280 dp con letra normal y grande: lista y ficha de Stock, entrada, cambiar datos, referencia y márgenes.
 - [ ] **Step 5:** importar una copia de la 0.5.1 en la 0.6.0, en el emulador: mismos valores de existencias, y costes iguales a los de
   antes en los productos con un solo precio de compra.
 - [ ] **Step 6: Commit** «Versión 0.6.0: coste real (fase 2)» y PR en borrador contra `main`.
@@ -213,12 +241,13 @@ y una nota con fecha en §5.4 de la especificación con las decisiones 1 y 2.
 ## En el bar, después de instalar
 
 1. Un refresco con existencias: apuntar una entrada a otro precio y ver la media en su ficha y en el margen de la carta.
-2. Venderlo: el libro enseña la venta con su coste. Los cobros de prueba, con el titular.
-3. Una patata o una verdura con rendimiento: comprobar lo que baja al venderla.
+2. «Más › Márgenes»: que las cifras cuadren con la ficha de un par de productos.
+3. Venderlo: el libro enseña la venta con su coste. Los cobros de prueba, con el titular.
+4. Una patata o una verdura con rendimiento: comprobar lo que baja al venderla.
 
 ## Fuera de esta fase
 
-- **Una lista de márgenes** de toda la carta, de menor a mayor. No está en la especificación; hoy el margen se ve ficha a ficha.
+- Márgenes por periodo o por ventas: la lista de márgenes es la de la carta de ahora.
 - Producir elaboraciones propias (fase 3); desglose del consumo por línea y cuadre (fase 4).
 - Comprar por cajas y convertir a unidades; IVA y descuentos de las facturas de proveedores (fase de compras).
 - Recalcular ventas y mermas anteriores a esta versión.
