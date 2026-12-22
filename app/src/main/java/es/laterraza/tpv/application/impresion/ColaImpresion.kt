@@ -248,6 +248,8 @@ class ColaImpresion @Inject constructor(
     /**
      * Las activas que la última vez no estaban listas sin estar caídas (p. ej., apagada al abrir la app, o sin papel): sin
      * esto, su chip seguiría con el aviso hasta imprimir. Solo pone al día el estado: ni caen ni cambia por dónde sale nada.
+     * A la que tiene algo que imprimir no se le pregunta: ya lo hace [procesar], y si la impresora solo atiende una
+     * conexión, chocar con él le daría «Sin respuesta» y enviaría sin saber que no hay papel.
      */
     private suspend fun sondearNoListas() {
         for (id in salud.estado.value.estados.keys) {
@@ -255,11 +257,17 @@ class ColaImpresion @Inject constructor(
             // Se lee al llegar a ella: mirar las anteriores puede haber tardado.
             val antes = salud.estado.value
             val ultimo = antes.estados[id]
-            if (ultimo == EstadoImpresora.LISTA || id in antes.caidas) continue
+            if (ultimo == EstadoImpresora.LISTA || id in antes.caidas || tieneTrabajos(id)) continue
             val estado = puerto.estado(i)
             // Si mientras tanto ha cambiado, ya se sabe algo más reciente que esta respuesta.
             if (salud.estado.value.estados[id] == ultimo) salud.anotar(id, estado)
         }
+    }
+
+    /** Si algún trabajo va a salir por esa impresora; el que está dentro de ella sigue pendiente hasta que acaba. */
+    private suspend fun tieneTrabajos(id: String): Boolean {
+        val c = contexto()
+        return trabajos.pendientes().any { c.rutaDe(it)?.impresora?.id == id }
     }
 
     /** Repite [bloque] sin fin: si lanza, lo pasa a [alFallar], espera y vuelve a empezar. */

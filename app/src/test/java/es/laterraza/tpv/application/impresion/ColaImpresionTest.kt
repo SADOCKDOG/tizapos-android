@@ -1748,6 +1748,57 @@ class ColaImpresionTest {
         assertEquals(EstadoImpresora.TAPA_ABIERTA, salud.estado.value.estados[cocina.id])
     }
 
+    @Test
+    fun `con una comanda esperando papel no se sondea, y al ponerlo sale una sola vez`() = runTest {
+        val p = PuertoQueApunta()
+        conImpresoras(caja, cocina)
+        puerto.porImpresora[cocina.id] = EstadoImpresora.SIN_PAPEL
+        arrancar(p)
+        encolar("pj-1", "c1")
+        advanceTimeBy(62_000); runCurrent()
+        // Solo las preguntas de su propio ciclo: una cada 5 s, de 0 a 60.
+        assertEquals(List(13) { cocina.id }, p.preguntadas)
+        assertTrue(puerto.envios.isEmpty())
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+
+        puerto.porImpresora.remove(cocina.id)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pj-1").estado)
+        assertEquals(listOf(cocina.id), puerto.envios.map { it.first })
+        assertEquals(EstadoImpresora.LISTA, salud.estado.value.estados[cocina.id])
+    }
+
+    @Test
+    fun `sin papel y ya sin trabajos se vuelve a sondear`() = runTest {
+        val p = PuertoQueApunta()
+        conImpresoras(caja, cocina)
+        puerto.porImpresora[cocina.id] = EstadoImpresora.SIN_PAPEL
+        arrancar(p)
+        encolar("pj-1", "c1")
+        runCurrent()
+        trabajos.actualizar(trabajos.trabajo("pj-1").fallido("Quitado"))
+        p.preguntadas.clear()
+        advanceTimeBy(29_000); runCurrent()
+        assertEquals(emptyList<String>(), p.preguntadas)
+        puerto.porImpresora.remove(cocina.id)
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(listOf(cocina.id), p.preguntadas)
+        assertEquals(EstadoImpresora.LISTA, salud.estado.value.estados[cocina.id])
+    }
+
+    @Test
+    fun `un trabajo que espera en otra impresora no impide sondear`() = runTest {
+        val p = PuertoQueApunta()
+        abiertaConLaCocinaApagada(p)
+        puerto.porImpresora[caja.id] = EstadoImpresora.SIN_PAPEL
+        encolar("pj-1", "c1", puestoId = Ejemplos.PUESTO_BARRA.id)
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(EstadoTrabajo.PENDIENTE, trabajos.trabajo("pj-1").estado)
+        assertEquals(1, p.preguntadas.count { it == cocina.id })
+        // La caja, solo su ciclo: de 0 a 30.
+        assertEquals(7, p.preguntadas.count { it == caja.id })
+    }
+
     /** Un tramo de Paco el 7 (20:00–02:00 en Madrid) y otro el 8 (12:00–16:00). */
     private fun fichaje(id: String, jornada: LocalDate, entrada: String, salida: String) = runBlocking {
         fun ts(texto: String) = LocalDateTime.parse(texto).atZone(madrid).toInstant().toEpochMilli()
