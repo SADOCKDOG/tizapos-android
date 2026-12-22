@@ -2,11 +2,26 @@ package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.AVISO_COSTE
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,9 +31,12 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CartaGestionViewModelTest {
 
-    @get:Rule val main = ReglaMain()
+    private val despachador = UnconfinedTestDispatcher()
+
+    @get:Rule val main = ReglaMain(despachador)
     private val e = Escenario()
     private val vm by lazy { CartaGestionViewModel(casosGestion(e)) }
 
@@ -249,5 +267,251 @@ class CartaGestionViewModelTest {
         assertEquals(listOf(ErrorCampo("aviso", "entre 1 y 180 minutos")), vm.estado.value.errores)
         assertTrue(vm.estado.value.edicionAviso != null)
         assertNull(segundos().avisoMinutos)
+    }
+
+    // --- Crear un producto de inventario desde la referencia ---
+
+    /** Un puerto que retiene la lista mientras [lista] es falso, espera a [puerta] al escribir y puede fallar. */
+    private class StockLento(private val base: StockRepository) : StockRepository by base {
+        val lista = MutableStateFlow(true)
+        val puerta = CompletableDeferred<Unit>()
+        var falla = false
+
+        override fun observar() = base.observar().onEach { lista.first { it } }
+
+        override suspend fun insertarMovimiento(m: MovimientoStock) {
+            puerta.await()
+            check(!falla) { "fallo de la base" }
+            base.insertarMovimiento(m)
+        }
+    }
+
+    private fun conStock(stock: StockRepository) = CartaGestionViewModel(casosGestion(e, stock = stock))
+
+    private fun CartaGestionViewModel.alta() = estado.value.altaInventario!!
+
+    private fun CartaGestionViewModel.filas() = estado.value.edicionEscandallo!!.filas
+
+    /** La referencia de la ensalada con el alta de [nombre] abierta y la familia «Panadería» elegida. */
+    private fun CartaGestionViewModel.altaDe(nombre: String) {
+        editar(Ejemplos.ENSALADA.id)
+        abrirEscandallo(0)
+        abrirAltaInventario(nombre)
+        cambiarAltaInventario(alta().copy(familiaId = PANADERIA))
+    }
+
+    private fun enStock() = runBlocking { e.stock.todos() }
+
+    @Test
+    fun `el producto de inventario creado desde la referencia queda en Stock sin existencias y añadido a ella`() {
+        vm.editar(Ejemplos.ENSALADA.id)
+        vm.abrirEscandallo(0)
+        vm.abrirAltaInventario(" Pan de molde ")
+        assertEquals(AltaInventario("Pan de molde"), vm.alta())
+        vm.cambiarAltaInventario(vm.alta().copy(familiaId = PANADERIA, tipo = TipoArticulo.MERCANCIA, unidad = UnidadStock.KG, coste = "2,50"))
+        vm.guardarAltaInventario()
+
+        val p = enStock().single()
+        assertEquals(
+            ProductoStock(p.id, "Pan de molde", UnidadStock.KG, Cents(250), null, true, p.creadoTs, PANADERIA, TipoArticulo.MERCANCIA),
+            p,
+        )
+        assertEquals(listOf(Milesimas(0)), e.stock.guardadosDe(p.id).map { it.cantidad })
+        assertNull(vm.estado.value.altaInventario)
+        assertEquals(listOf(FilaEscandallo(p.id, "")), vm.filas())
+        assertEquals("Producto de inventario «Pan de molde» creado", vm.mensaje.value)
+    }
+
+    @Test
+    fun `lo que ya llevaba la referencia se conserva y la ficha se guarda con el recién creado`() {
+        runBlocking { e.stock.insertar(ProductoStock("stk-sal", "Sal", UnidadStock.KG, Cents(50), null, activo = true, creadoTs = Ejemplos.T0)) }
+        vm.editar(Ejemplos.ENSALADA.id)
+        vm.abrirEscandallo(0)
+        vm.anadirIngrediente("stk-sal")
+        vm.cambiarCantidadIngrediente("stk-sal", "0,1")
+        vm.abrirAltaInventario("Pan")
+        vm.cambiarAltaInventario(vm.alta().copy(familiaId = PANADERIA))
+        vm.guardarAltaInventario()
+        val pan = enStock().single { it.nombre == "Pan" }
+        assertEquals(listOf(FilaEscandallo("stk-sal", "0,1"), FilaEscandallo(pan.id, "")), vm.filas())
+
+        // Sin coste escrito se guarda como 0 y la ficha avisa de que falta.
+        assertEquals(Cents.ZERO, pan.coste)
+        assertEquals(listOf("Pan"), vm.estado.value.sinCosteEdicion)
+        vm.cambiarCantidadIngrediente(pan.id, "2")
+        vm.aceptarEscandallo()
+        vm.guardar()
+        assertEquals(
+            listOf(LineaEscandallo("stk-sal", Milesimas(100)), LineaEscandallo(pan.id, Milesimas(2_000))),
+            runBlocking { e.escandallos.escandallo("fmt-ensalada") },
+        )
+    }
+
+    @Test
+    fun `si la lista de stock aún no lo trae, espera a que llegue antes de añadirlo`() {
+        val lento = StockLento(e.stock).apply { puerta.complete(Unit) }
+        val vm = conStock(lento)
+        vm.altaDe("Pan")
+        lento.lista.value = false
+        vm.guardarAltaInventario()
+        assertEquals("Pan", enStock().single().nombre)
+        assertTrue(vm.estado.value.stock.isEmpty())
+        assertTrue(vm.alta().guardando)
+        assertTrue(vm.filas().isEmpty())
+
+        lento.lista.value = true
+        assertNull(vm.estado.value.altaInventario)
+        assertEquals(listOf(FilaEscandallo(enStock().single().id, "")), vm.filas())
+    }
+
+    @Test
+    fun `si la lista de stock no llega, deja de esperar, dice que ya está creado y después se puede elegir`() {
+        val lento = StockLento(e.stock).apply { puerta.complete(Unit) }
+        val vm = conStock(lento)
+        vm.altaDe("Pan")
+        lento.lista.value = false
+        vm.guardarAltaInventario()
+        despachador.scheduler.advanceTimeBy(ESPERA_LISTA_STOCK_MS + 1)
+
+        assertNull(vm.estado.value.altaInventario)
+        assertTrue(vm.filas().isEmpty())
+        assertEquals(listOf(ErrorCampo(CAMPO_GENERAL, textoCreadoSinAnadir("Pan"))), vm.estado.value.edicionEscandallo!!.errores)
+
+        lento.lista.value = true
+        assertTrue("fuera de plazo no se añade solo", vm.filas().isEmpty())
+        val id = enStock().single().id
+        vm.anadirIngrediente(id)
+        assertEquals(listOf(FilaEscandallo(id, "")), vm.filas())
+        assertTrue(vm.estado.value.edicionEscandallo!!.errores.isEmpty())
+    }
+
+    @Test
+    fun `si se cierra la referencia o la ficha mientras espera, no se añade nada ni queda nada bloqueado`() {
+        val cierres = listOf<(CartaGestionViewModel) -> Unit>({ it.cerrarEscandallo() }, { it.cerrarFicha() }, { it.descartar() })
+        cierres.forEachIndexed { i, cerrar ->
+            val lento = StockLento(e.stock).apply { puerta.complete(Unit) }
+            val vm = conStock(lento)
+            vm.altaDe("Pan $i")
+            lento.lista.value = false
+            vm.guardarAltaInventario()
+            assertTrue(vm.alta().guardando)
+            cerrar(vm)
+            assertNull(vm.estado.value.edicionEscandallo)
+            assertNull(vm.estado.value.altaInventario)
+
+            // Otra referencia, con otra alta a medias, no recibe lo de la anterior.
+            vm.altaDe("Otro")
+            lento.lista.value = true
+            despachador.scheduler.advanceTimeBy(ESPERA_LISTA_STOCK_MS + 1)
+            assertTrue(vm.filas().isEmpty())
+            assertEquals(AltaInventario("Otro", PANADERIA), vm.alta())
+            assertTrue(enStock().any { it.nombre == "Pan $i" })
+        }
+    }
+
+    @Test
+    fun `sin familia o con un nombre que ya existe, el error sale en su campo y no se pierde lo escrito`() {
+        runBlocking { e.stock.insertar(ProductoStock("stk-sal", "Sal", UnidadStock.KG, Cents(50), null, activo = true, creadoTs = Ejemplos.T0)) }
+        vm.editar(Ejemplos.ENSALADA.id)
+        vm.abrirEscandallo(0)
+        vm.abrirAltaInventario("Pan")
+        val escrito = vm.alta().copy(unidad = UnidadStock.KG, coste = "1,20")
+        vm.cambiarAltaInventario(escrito)
+        vm.guardarAltaInventario()
+        assertEquals(escrito.copy(errores = listOf(ErrorCampo("familia", "Elige la familia"))), vm.alta())
+
+        val repetido = escrito.copy(nombre = "sal", familiaId = PANADERIA)
+        vm.cambiarAltaInventario(repetido)
+        assertEquals("al escribir se van los errores", repetido, vm.alta())
+        vm.guardarAltaInventario()
+        assertEquals(listOf("nombre"), vm.alta().errores.map { it.campo })
+        assertEquals(repetido, vm.alta().copy(errores = emptyList()))
+        assertEquals(listOf("Sal"), enStock().map { it.nombre })
+        assertTrue(vm.filas().isEmpty())
+    }
+
+    @Test
+    fun `un coste mal escrito lo dice en su campo y no crea nada`() {
+        vm.altaDe("Pan")
+        for (malo in listOf("abc", "1,2,3", "-1")) {
+            vm.cambiarAltaInventario(vm.alta().copy(coste = malo))
+            vm.guardarAltaInventario()
+            assertEquals(malo, listOf(ErrorCampo("coste", MENSAJE_COSTE)), vm.alta().errores)
+            assertEquals(malo, vm.alta().coste)
+        }
+        assertTrue(enStock().isEmpty())
+    }
+
+    @Test
+    fun `mientras guarda el alta no admite otro toque, ni cambios, ni cancelar`() {
+        val lento = StockLento(e.stock)
+        val vm = conStock(lento)
+        vm.altaDe("Pan")
+        vm.guardarAltaInventario()
+        val enviada = vm.alta()
+        assertTrue(enviada.guardando)
+        vm.guardarAltaInventario()
+        vm.cambiarAltaInventario(enviada.copy(nombre = "Otro", guardando = false))
+        vm.cerrarAltaInventario()
+        vm.abrirAltaInventario("Otro")
+        assertEquals(enviada, vm.alta())
+
+        lento.puerta.complete(Unit)
+        assertNull(vm.estado.value.altaInventario)
+        assertEquals(listOf("Pan"), enStock().map { it.nombre })
+        assertEquals(1, vm.filas().size)
+        assertEquals("un segundo intento lo taparía con «nombre repetido»", "Producto de inventario «Pan» creado", vm.mensaje.value)
+    }
+
+    @Test
+    fun `un error inesperado o de permiso sale en el alta, la libera y se puede reintentar`() {
+        val lento = StockLento(e.stock).apply { puerta.complete(Unit); falla = true }
+        val vm = conStock(lento)
+        vm.altaDe("Pan")
+        vm.guardarAltaInventario()
+        assertEquals(AltaInventario("Pan", PANADERIA, errores = listOf(ErrorCampo(CAMPO_GENERAL, MENSAJE_FALLO_INESPERADO))), vm.alta())
+
+        lento.falla = false
+        e.sesion.cerrar()
+        vm.guardarAltaInventario()
+        assertEquals(listOf(ErrorCampo(CAMPO_GENERAL, "No tienes permiso para gestionar el stock")), vm.alta().errores)
+        assertFalse(vm.alta().guardando)
+        assertTrue(enStock().isEmpty())
+
+        e.sesion.abrir()
+        vm.guardarAltaInventario()
+        assertNull(vm.estado.value.altaInventario)
+        assertEquals(1, vm.filas().size)
+    }
+
+    @Test
+    fun `si falla con la referencia ya cerrada, lo dice el aviso general`() {
+        val lento = StockLento(e.stock).apply { falla = true }
+        val vm = conStock(lento)
+        vm.altaDe("Pan")
+        vm.guardarAltaInventario()
+        vm.cerrarFicha()
+        lento.puerta.complete(Unit)
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.mensaje.value)
+        assertNull(vm.estado.value.altaInventario)
+        assertTrue(enStock().isEmpty())
+    }
+
+    @Test
+    fun `cancelar el alta vuelve a la referencia sin crear nada, y sin referencia abierta no se abre`() {
+        vm.editar(Ejemplos.ENSALADA.id)
+        vm.abrirAltaInventario("Pan")
+        assertNull(vm.estado.value.altaInventario)
+        vm.abrirEscandallo(0)
+        vm.abrirAltaInventario("Pan")
+        assertEquals("Pan", vm.alta().nombre)
+        vm.cerrarAltaInventario()
+        assertNull(vm.estado.value.altaInventario)
+        assertTrue(vm.filas().isEmpty())
+        assertTrue(enStock().isEmpty())
+    }
+
+    private companion object {
+        const val PANADERIA = "fam-stock-12"
     }
 }

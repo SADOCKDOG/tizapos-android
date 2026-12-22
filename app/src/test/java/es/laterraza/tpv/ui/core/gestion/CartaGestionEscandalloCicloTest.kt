@@ -93,6 +93,25 @@ class CartaGestionEscandalloCicloTest {
         assertEquals(1, e.gestionCarta.flujo.value.platos.count { it.producto.nombre == "Clara" })
     }
 
+    @Test
+    fun `un doble toque en Guardar del alta de inventario en el mismo ciclo crea uno solo y lo añade`() {
+        val vm = CartaGestionViewModel(casosGestion(e))
+        vm.preparar()
+        vm.abrirAltaInventario("Pan")
+        despachador.scheduler.advanceUntilIdle()
+        vm.cambiarAltaInventario(vm.estado.value.altaInventario!!.copy(familiaId = "fam-stock-12"))
+
+        vm.guardarAltaInventario()
+        vm.guardarAltaInventario()
+        despachador.scheduler.advanceUntilIdle()
+
+        val pan = runBlocking { e.stock.todos() }.single { it.id != BARRIL }
+        assertEquals("Pan", pan.nombre)
+        assertEquals(listOf(BARRIL, pan.id), vm.estado.value.edicionEscandallo!!.filas.map { it.productoStockId })
+        assertEquals("un segundo intento lo taparía con «nombre repetido»", "Producto de inventario «Pan» creado", vm.mensaje.value)
+        assertNull(vm.estado.value.altaInventario)
+    }
+
     private companion object {
         const val BARRIL = "stk-barril"
     }

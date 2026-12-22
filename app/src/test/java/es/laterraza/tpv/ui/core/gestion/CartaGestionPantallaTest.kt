@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -18,10 +19,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.inventario.EscandallosRepository
+import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
@@ -59,9 +62,12 @@ class CartaGestionPantallaTest {
     }
 
     /** Abre la ficha de la ensalada (8 €, 10 % de IVA, 2,40 € de coste manual). */
-    private fun fichaDeLaEnsalada(escandallos: EscandallosRepository = e.escandallos): CartaGestionViewModel {
+    private fun fichaDeLaEnsalada(
+        escandallos: EscandallosRepository = e.escandallos,
+        stock: StockRepository = e.stock,
+    ): CartaGestionViewModel {
         e.sesion.abrir()
-        val vm = CartaGestionViewModel(casosGestion(e, escandallos = escandallos))
+        val vm = CartaGestionViewModel(casosGestion(e, escandallos = escandallos, stock = stock))
         compose.setContent { CartaGestionPantalla(vm) }
         compose.waitForIdle()
         // La ensalada está en la familia «fam-varios»; al abrir se ve la primera.
@@ -237,13 +243,104 @@ class CartaGestionPantallaTest {
     }
 
     @Test
-    fun `sin nada que añadir el botón sigue desactivado`() {
-        conFamilia("stk-rioja", "Rioja", null)
+    fun `sin nada que añadir el selector se abre igual y ofrece crear uno`() {
         runBlocking { e.stock.todos().forEach { e.stock.actualizar(it.copy(activo = false)) } }
         fichaDeLaEnsalada()
-        compose.onNodeWithText("Referencia a inventario").performClick()
+        abrirSelector()
+        compose.onNodeWithText("No hay más productos de inventario para añadir").assertExists()
+        compose.onNodeWithText("+ Crear producto de inventario").assertIsEnabled()
+    }
+
+    private fun crearDesdeLaBusqueda(texto: String) {
+        abrirSelector()
+        compose.onNodeWithText("+ Crear producto de inventario").assertExists()
+        compose.onNodeWithText("Buscar").performTextInput(texto)
         compose.waitForIdle()
-        compose.onNodeWithText("Añadir producto de inventario").assertIsNotEnabled()
+        compose.onNodeWithText("Ningún producto coincide con la búsqueda").assertExists()
+        compose.onNodeWithText("+ Crear producto de inventario").performClick()
+        compose.waitForIdle()
+    }
+
+    private fun guardarAlta() {
+        compose.onAllNodesWithText("Guardar").onLast().performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `crear uno sin resultados lleva lo buscado al nombre y vuelve a la referencia con él añadido`() {
+        fichaDeLaEnsalada()
+        crearDesdeLaBusqueda("Pan de molde")
+        compose.onNodeWithText("Nuevo producto de inventario").assertExists()
+        compose.onNodeWithText("Pan de molde").assertExists()
+        compose.onNodeWithText("Unidad (no se puede cambiar después)").assertExists()
+        compose.onNodeWithText("Existencia inicial").assertDoesNotExist()
+
+        compose.onNodeWithText("kg").performClick()
+        compose.onNodeWithText("Mercancía").performClick()
+        guardarAlta()
+        compose.onNodeWithText("Elige la familia").assertExists()
+        compose.onNodeWithText("Pan de molde").assertExists()
+
+        compose.onAllNodesWithText("Familia").onLast().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Panadería").performScrollTo().performClick()
+        compose.waitForIdle()
+        guardarAlta()
+
+        compose.onNodeWithText("Nuevo producto de inventario").assertDoesNotExist()
+        compose.onNodeWithText("Elegir producto de inventario").assertDoesNotExist()
+        compose.onNodeWithText("Referencia a inventario · Ensalada mixta · Unidad").assertExists()
+        compose.onNodeWithText("Pan de molde").assertExists()
+        compose.onNodeWithText("Coste sin completar: falta el de Pan de molde").assertExists()
+        val p = runBlocking { e.stock.todos() }.single { it.nombre == "Pan de molde" }
+        assertEquals(
+            listOf(UnidadStock.KG, TipoArticulo.MERCANCIA, "fam-stock-12", Cents.ZERO),
+            listOf(p.unidad, p.tipo, p.familiaId, p.coste),
+        )
+
+        compose.onNodeWithText("Cantidad").performTextInput("0,1")
+        compose.onNodeWithText("Aceptar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Pan de molde 0,1 kg").assertExists()
+    }
+
+    @Test
+    fun `los errores del alta salen en sus campos y cancelarla vuelve a la referencia`() {
+        fichaDeLaEnsalada()
+        crearDesdeLaBusqueda("Pan")
+        compose.onNodeWithText("Coste por unidad (€)").performTextInput("abc")
+        guardarAlta()
+        compose.onNodeWithText(MENSAJE_COSTE).assertExists()
+        compose.onNodeWithText("abc").assertExists()
+
+        compose.onAllNodesWithText("Cancelar").onLast().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Nuevo producto de inventario").assertDoesNotExist()
+        compose.onNodeWithText("Referencia a inventario · Ensalada mixta · Unidad").assertExists()
+        assertEquals(3, runBlocking { e.stock.todos() }.size)
+    }
+
+    @Test
+    fun `mientras se guarda el alta, Guardar y Cancelar se desactivan`() {
+        val puerta = CompletableDeferred<Unit>()
+        val lento = object : StockRepository by e.stock {
+            override suspend fun insertar(p: ProductoStock) {
+                puerta.await()
+                e.stock.insertar(p)
+            }
+        }
+        val vm = fichaDeLaEnsalada(stock = lento)
+        vm.abrirEscandallo(0)
+        vm.abrirAltaInventario("Pan")
+        vm.cambiarAltaInventario(AltaInventario("Pan", "fam-stock-12"))
+        compose.waitForIdle()
+        guardarAlta()
+        compose.onAllNodesWithText("Guardar").onLast().assertIsNotEnabled()
+        compose.onAllNodesWithText("Cancelar").onLast().assertIsNotEnabled()
+        puerta.complete(Unit)
+        compose.waitForIdle()
+        compose.onNodeWithText("Nuevo producto de inventario").assertDoesNotExist()
+        compose.onNodeWithText("Cantidad").assertExists()
     }
 
     /** Un puerto que espera al guardar hasta que se abre [puerta]. */

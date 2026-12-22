@@ -189,6 +189,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
 
     v.borrador?.let { b -> FichaPlato(b, v, carta, vm) }
     v.edicionEscandallo?.let { EscandalloDialogo(it, v, vm) }
+    v.altaInventario?.let { AltaInventarioDialogo(it, v.familiasStock, vm) }
     v.edicionNombre?.let { NombreDialogo(it, v.errores.firstOrNull { e -> e.campo == "nombre" }?.texto, vm) }
     if (v.verFormatos) FormatosDialogo(carta, vm)
     if (v.verPases) PasesDialogo(carta, vm)
@@ -378,16 +379,19 @@ private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: Ca
 
 /**
  * «Añadir producto de inventario»: abre el selector de los productos de stock activos que aún no están en la
- * referencia. La búsqueda empieza vacía cada vez que se abre.
+ * referencia, o crear uno. La búsqueda empieza vacía cada vez que se abre.
  */
 @Composable
 private fun AnadirIngrediente(v: VistaCartaGestion, vm: CartaGestionViewModel) {
     var abierto by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { abierto = true }, enabled = v.opcionesIngrediente.isNotEmpty()) { Text("Añadir producto de inventario") }
+    OutlinedButton(onClick = { abierto = true }) { Text("Añadir producto de inventario") }
     if (abierto) SelectorProductoInventario(v, vm, alCerrar = { abierto = false })
 }
 
-/** «Elegir producto de inventario»: un buscador y la lista agrupada por familia; tocar uno lo añade y cierra. */
+/**
+ * «Elegir producto de inventario»: un buscador y la lista agrupada por familia; tocar uno lo añade y cierra. «Crear
+ * producto de inventario» también cierra, y abre el alta con lo buscado como nombre.
+ */
 @Composable
 private fun SelectorProductoInventario(v: VistaCartaGestion, vm: CartaGestionViewModel, alCerrar: () -> Unit) {
     var busqueda by remember { mutableStateOf("") }
@@ -401,9 +405,12 @@ private fun SelectorProductoInventario(v: VistaCartaGestion, vm: CartaGestionVie
                     busqueda, { busqueda = it }, label = { Text("Buscar") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // Encima de la lista: debajo, con muchos productos o con el teclado abierto, quedaría fuera de la vista.
+                OutlinedButton(onClick = { vm.abrirAltaInventario(busqueda); alCerrar() }) { Text("+ Crear producto de inventario") }
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                     if (grupos.isEmpty()) {
-                        item { Text("Ningún producto coincide con la búsqueda", style = MaterialTheme.typography.bodyMedium) }
+                        val texto = if (busqueda.isBlank()) "No hay más productos de inventario para añadir" else "Ningún producto coincide con la búsqueda"
+                        item { Text(texto, style = MaterialTheme.typography.bodyMedium) }
                     }
                     // La clave es la posición: el nombre de una familia puede repetir el de «Sin familia».
                     grupos.forEachIndexed { posicion, (familia, productos) ->

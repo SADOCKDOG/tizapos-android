@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.CartaGestion
 import es.laterraza.tpv.application.gestion.REFERENCIA_NO_SE_QUITA
@@ -21,7 +22,9 @@ import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Margen
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.costeEscandallo
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.margen
@@ -29,14 +32,19 @@ import es.laterraza.tpv.domain.inventario.sinCoste
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.VistaModeloBase
+import es.laterraza.tpv.ui.core.cobro.leerImporte
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class TipoBaja { PLATO, FAMILIA, FORMATO, PASE }
 
@@ -77,6 +85,8 @@ data class VistaCartaGestion(
     val familiasStock: List<MaestroStock> = emptyList(),
     /** El escandallo que se está editando, encima de la ficha del plato. */
     val edicionEscandallo: EdicionEscandallo? = null,
+    /** El alta de un producto de inventario, encima de la referencia: solo existe con ella abierta. */
+    val altaInventario: AltaInventario? = null,
     /**
      * Mientras se guarda, la ficha no atiende nada: otro «Guardar» crearía dos productos en un alta, y lo que se
      * cambiara se perdería al cerrarse.
@@ -177,11 +187,31 @@ data class EdicionEscandallo(
     val errores: List<ErrorCampo> = emptyList(),
 )
 
+/** Un producto de inventario que se da de alta desde la referencia, sin existencias: lo demás se completa en Stock. */
+data class AltaInventario(
+    val nombre: String,
+    /** Obligatoria; null = sin elegir. */
+    val familiaId: String? = null,
+    val tipo: TipoArticulo = TipoArticulo.MATERIA_PRIMA,
+    val unidad: UnidadStock = UnidadStock.UD,
+    /** En blanco es 0: la ficha avisa de que falta. */
+    val coste: String = "",
+    val errores: List<ErrorCampo> = emptyList(),
+    val guardando: Boolean = false,
+)
+
 /** «Coste: 0,24 € (calculado)». */
 fun textoCosteCalculado(coste: Cents): String = "Coste: ${coste.format()} (calculado)"
 
 /** «Coste sin completar: falta el de Pan, Jamón». */
 fun textoCosteSinCompletar(nombres: List<String>): String = "Coste sin completar: falta el de ${nombres.joinToString(", ")}"
+
+/** Lo que se espera a que la lista de stock traiga un producto recién creado. */
+internal const val ESPERA_LISTA_STOCK_MS = 5_000L
+
+/** El producto de inventario existe, pero la lista no ha llegado a tiempo para añadirlo a la referencia. */
+internal fun textoCreadoSinAnadir(nombre: String): String =
+    "«$nombre» ya está creado en Stock, pero no se ha podido añadir: elígelo en «Añadir producto de inventario»"
 
 internal val BorradorFormato.tieneReferencia: Boolean get() = !referencia.isNullOrEmpty()
 
@@ -326,7 +356,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     fun cerrarDialogo() = fijar { it.copy(dialogo = null) }
 
     fun cerrarFicha() = fijar {
-        it.copy(borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null, edicionEscandallo = null)
+        it.copy(borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null).sinReferencia()
     }
 
     fun pedirCerrarFicha() {
@@ -347,8 +377,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         fijar {
             it.copy(
                 borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null, edicionNombre = null,
-                edicionEscandallo = null,
-            )
+            ).sinReferencia()
         }
     }
 
@@ -402,7 +431,10 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         fijar { it.copy(edicionEscandallo = EdicionEscandallo(indice, titulo, filas)) }
     }
 
-    fun cerrarEscandallo() = fijar { it.copy(edicionEscandallo = null) }
+    fun cerrarEscandallo() = fijar { it.sinReferencia() }
+
+    /** Con la ventana de la referencia se cierra también el alta que tuviera encima. */
+    private fun VistaCartaGestion.sinReferencia() = copy(edicionEscandallo = null, altaInventario = null)
 
     private fun cambiarFilas(cambio: (List<FilaEscandallo>) -> List<FilaEscandallo>) = fijar { v ->
         v.copy(edicionEscandallo = v.edicionEscandallo?.let { d -> d.copy(filas = cambio(d.filas), errores = emptyList()) })
@@ -446,7 +478,83 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         // Sin líneas, null y no una lista vacía: así la ficha queda como se abrió y no pregunta por descartar.
         val formatos = b.formatos.mapIndexed { i, x -> if (i == d.indice) x.copy(referencia = lineas.ifEmpty { null }) else x }
         cambiarBorrador(b.copy(formatos = formatos))
-        fijar { it.copy(edicionEscandallo = null, errores = it.errores.filter { e -> e.campo != "formato.${d.indice}.referencia" }) }
+        fijar { it.sinReferencia().copy(errores = it.errores.filter { e -> e.campo != "formato.${d.indice}.referencia" }) }
+    }
+
+    // --- Alta de un producto de inventario desde la referencia ---
+
+    /** «Crear producto de inventario» del selector, con el [nombre] que se había buscado. Solo con la referencia abierta. */
+    fun abrirAltaInventario(nombre: String) = fijar { v ->
+        if (v.edicionEscandallo == null || v.altaInventario?.guardando == true) v
+        else v.copy(altaInventario = AltaInventario(nombre.trim()))
+    }
+
+    fun cambiarAltaInventario(a: AltaInventario) = fijar { v ->
+        if (v.altaInventario == null || v.altaInventario.guardando) v
+        else v.copy(altaInventario = a.copy(errores = emptyList(), guardando = false))
+    }
+
+    fun cerrarAltaInventario() = fijar { v -> if (v.altaInventario?.guardando == true) v else v.copy(altaInventario = null) }
+
+    /**
+     * Da de alta el producto en Stock, sin existencias, y lo añade a la referencia. Se guarda en el momento: si luego se
+     * descarta la ficha, el producto se queda.
+     *
+     * Mientras trabaja nadie cambia el alta, así que [enCurso] sigue siendo el mismo objeto; si ya no lo es, se cerró la
+     * referencia (o se abrió otra) y a esa no se le añade nada.
+     */
+    fun guardarAltaInventario() {
+        val d = local.value.altaInventario ?: return
+        if (d.guardando) return
+        val coste = if (d.coste.isBlank()) Cents.ZERO else leerImporte(d.coste)
+        if (coste == null) {
+            fijar { it.copy(altaInventario = d.copy(errores = listOf(ErrorCampo("coste", MENSAJE_COSTE)))) }
+            return
+        }
+        val enCurso = d.copy(errores = emptyList(), guardando = true)
+        fijar { it.copy(altaInventario = enCurso) }
+        lanzar {
+            try {
+                val id = casos.altaProductoStock(d.nombre, d.unidad, coste, Milesimas.CERO, minimo = null, familiaId = d.familiaId, tipo = d.tipo)
+                avisar("Producto de inventario «${d.nombre.trim()}» creado")
+                anadirRecienCreado(id, enCurso)
+            } catch (e: ErrorCuenta.DatosNoValidos) {
+                fallarAlta(enCurso, e.errores)
+            } catch (e: ErrorCuenta) {
+                fallarAlta(enCurso, listOf(ErrorCampo(CAMPO_GENERAL, e.message ?: MENSAJE_FALLO_INESPERADO)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("CartaGestionViewModel", "Fallo inesperado al crear un producto de inventario", e)
+                fallarAlta(enCurso, listOf(ErrorCampo(CAMPO_GENERAL, MENSAJE_FALLO_INESPERADO)))
+            } finally {
+                if (esLaDeAhora(enCurso)) fijar { it.copy(altaInventario = d) }
+            }
+        }
+    }
+
+    private fun esLaDeAhora(enCurso: AltaInventario) = local.value.altaInventario === enCurso
+
+    /**
+     * [anadirIngrediente] solo admite los productos de la lista, y el recién creado puede no haber llegado aún: se espera
+     * a que llegue. Si tarda demasiado se dice en la referencia, porque el producto ya existe y repetir el alta fallaría.
+     */
+    private suspend fun anadirRecienCreado(id: String, enCurso: AltaInventario) {
+        val haLlegado = withTimeoutOrNull(ESPERA_LISTA_STOCK_MS) { estado.first { v -> v.stock.any { it.id == id } } } != null
+        if (!esLaDeAhora(enCurso)) return
+        fijar { it.copy(altaInventario = null) }
+        if (haLlegado) {
+            anadirIngrediente(id)
+        } else {
+            val aviso = ErrorCampo(CAMPO_GENERAL, textoCreadoSinAnadir(enCurso.nombre.trim()))
+            fijar { v -> v.copy(edicionEscandallo = v.edicionEscandallo?.copy(errores = listOf(aviso))) }
+        }
+    }
+
+    /** Los errores, en el alta; si ya se cerró, en el aviso general. */
+    private fun fallarAlta(enCurso: AltaInventario, errores: List<ErrorCampo>) {
+        if (esLaDeAhora(enCurso)) fijar { it.copy(altaInventario = enCurso.copy(errores = errores, guardando = false)) }
+        else avisar(errores.first().texto)
     }
 
     fun recuperar(id: String) = lanzar {
