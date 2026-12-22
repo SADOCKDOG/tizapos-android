@@ -4,6 +4,11 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.5.1 — 22/12/2026
+
+- Al dar de alta un refresco u otra mercancía con **+ Desde inventario**, el formato que se propone es **Unidad** y no
+  Plato. Se puede cambiar en la ficha, como siempre.
+
 ## 0.5.0 — 22/12/2026
 
 - **Un producto nuevo de la carta lleva su referencia a inventario desde el principio.** En la ficha, cada formato tiene

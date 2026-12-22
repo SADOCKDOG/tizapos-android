@@ -334,7 +334,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             val guardado = BorradorPlato.desde((carta.platos.firstOrNull { it.producto.id == platoId } ?: return).producto)
             guardado.copy(formatos = guardado.formatos.map { it.copy(referencia = v.escandallos[it.id]) })
         } else {
-            borradorNuevo(carta, v.familiaId)
+            borradorNuevo(carta, v.familiaId, "plato")
         }
         abrirFicha(b)
     }
@@ -344,16 +344,21 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         val v = estado.value
         val carta = v.carta ?: return
         val p = v.mercancia.firstOrNull { it.id == productoStockId } ?: return
-        val nuevo = borradorNuevo(carta, v.familiaId)
+        val nuevo = borradorNuevo(carta, v.familiaId, "unidad")
         val referencia = listOf(LineaEscandallo(p.id, UNA_UNIDAD))
         abrirFicha(nuevo.copy(nombre = p.nombre, formatos = nuevo.formatos.map { it.copy(referencia = referencia) }))
     }
 
-    /** Lo que propone un producto nuevo en [familiaId]: el puesto y el pase de otro de la familia y un formato sin precio. */
-    private fun borradorNuevo(carta: CartaGestion, familiaId: String?): BorradorPlato {
+    /**
+     * Lo que propone un producto nuevo en [familiaId]: el puesto y el pase de otro de la familia y un formato sin precio,
+     * el que se llama [formato] (ya normalizado); si no lo hay, «Plato» o el primero.
+     */
+    private fun borradorNuevo(carta: CartaGestion, familiaId: String?, formato: String): BorradorPlato {
         val vecino = carta.platos.firstOrNull { it.producto.familiaId == familiaId }?.producto
         val maestro = carta.nombresFormato.filter { it.activo }.let { activos ->
-            activos.firstOrNull { normalizar(it.nombre) == "plato" } ?: activos.minByOrNull { it.orden }
+            activos.firstOrNull { normalizar(it.nombre) == formato }
+                ?: activos.firstOrNull { normalizar(it.nombre) == "plato" }
+                ?: activos.minByOrNull { it.orden }
         }
         return BorradorPlato(
             null, "", familiaId.orEmpty(),

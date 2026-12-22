@@ -274,17 +274,17 @@ reclasifica) y «Elegir producto de inventario» con buscador. La **0.4.1** (PR 
 una fila, menú «Más» y nombres legibles en las listas), sin cambio de esquema; en la tablet real desde el
 2026-12-18.
 
-**Revisión de carta e inventario, fase 1b: carta íntegra (versión 0.5.0, sin cambio de esquema).** Hecha el 2026-12-22,
-**pendiente de instalar** en la tablet real. Plan:
+**Revisión de carta e inventario, fase 1b: carta íntegra (versión 0.5.0, sin cambio de esquema).** Hecha: PR #70, en la tablet
+real el 2026-12-22, con 71 productos de la carta aún sin referencia. Plan:
 [2026-12-18-inventario-1b-carta-integra](superpowers/plans/2026-12-18-inventario-1b-carta-integra.md); la especificación es
 la misma (§6). La referencia a inventario se guarda con el producto y es obligatoria en productos y formatos nuevos; lo que
 ya estaba sin ella se sigue vendiendo y sale en «Sin referencia (n)». Trae también «+ Desde inventario», crear un producto de
 inventario sin salir de la ficha, el aviso del coste que falta, exportar la carta y el menú «Más» de la carta. Aparte, el
-aviso de una impresora que no está lista se quita solo.
+aviso de una impresora que no está lista se quita solo. La **0.5.1** propone el formato «Unidad» en «+ Desde inventario».
 
 **Siguen pendientes de la revisión**: el rendimiento, el precio medio ponderado y el coste congelado (fase 2), las
-elaboraciones propias (fase 3), y el detalle del consumo y el cuadre entre ventas y existencias (fase 4). En el bar, al
-instalar la 0.5.0: probar «+ Desde inventario» con un refresco, completar los que salen sin referencia y
+elaboraciones propias (fase 3), y el detalle del consumo y el cuadre entre ventas y existencias (fase 4). En el bar queda,
+con la 0.5.0 ya instalada: hacer el recuento, probar «+ Desde inventario» con un refresco, completar los que salen sin referencia y
 [separar por marcas](runbook.md#separar-por-marcas).
 
 **Base de inventario preparada aparte (2026-11-25).** El titular dejó en `C:\BARLATERRAZA`, fuera del

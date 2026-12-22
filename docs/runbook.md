@@ -248,7 +248,8 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.3.6 | 9 | `8d2301e` | El botón «Actualizar» de los tickets del móvil se ve |
 | 0.4.0 | 10 | `a802909` | Inventario clasificado (fase 1a): familias, tipo, proveedor y ubicación; importación v2; selector con buscador. La base pasa al esquema 18 |
 | 0.4.1 | 11 | `aaec6ea` | Gestión › Stock: familias en una fila deslizable, menú «Más» y nombres legibles en las listas. Sin cambio de esquema |
-| 0.5.0 | 12 | el de esta versión | Carta íntegra (fase 1b): la referencia a inventario se guarda con el producto y es obligatoria en lo nuevo, «+ Desde inventario», «Sin referencia (n)», exportar la carta y menú «Más» en la carta; el aviso de una impresora se quita solo. Sin cambio de esquema |
+| 0.5.0 | 12 | `17ac91c` | Carta íntegra (fase 1b): la referencia a inventario se guarda con el producto y es obligatoria en lo nuevo, «+ Desde inventario», «Sin referencia (n)», exportar la carta y menú «Más» en la carta; el aviso de una impresora se quita solo. Sin cambio de esquema |
+| 0.5.1 | 13 | el de esta versión | «+ Desde inventario» propone el formato «Unidad». Sin cambio de esquema |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
@@ -1349,8 +1350,8 @@ Para refrescos, cervezas de botella, aguas y todo lo que se vende sin preparar:
 2. Busca el producto y tócalo. Solo salen los de tipo **«Mercancía»**, en **ud** y activos. Si no hay ninguno, dice «No
    hay mercancía en unidades en el inventario. Se marca en Gestión › Stock, en el tipo del producto»: se cambia allí, con
    **Cambiar datos**. Si ya está en la carta, lo avisa («Ya en la carta: Refresco»), pero se puede elegir igual.
-3. Se abre «Nuevo producto» con ese nombre y un formato con su referencia de **1 ud**. **Revisa el formato** (el que
-   propone puede no ser el que quieres), pon el **precio** y **Guardar**.
+3. Se abre «Nuevo producto» con ese nombre y el formato **Unidad** (hasta la 0.5.0, Plato) con su referencia de
+   **1 ud**. Cambia el formato si no es el que quieres, pon el **precio** y **Guardar**.
 
 **Mejor con las existencias ya puestas.** Un producto a 0 en inventario sale como **«Sin existencias»** en los
 [avisos de la sala](#avisos-de-stock), que proponen marcar agotado el de la carta, en cuanto está en la referencia de algo
