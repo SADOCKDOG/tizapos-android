@@ -72,12 +72,12 @@ class ExportarCartaTest {
         val texto = exportado()
 
         assertEquals(
-            "\uFEFFFamilia;Producto;Formato;Precio;IVA;Puesto;Pase;Estado;Producto de inventario;Cantidad;Unidad;Coste por unidad\r\n" +
-                "fam-varios;Ensalada mixta;Unidad;8,00;10;Cocina;Primeros;Sin referencia;;;;\r\n" +
-                "fam-bebidas;Caña;Caña;1,50;10;Barra;Bebidas;Con referencia;Cerveza barril;0,2;L;1,20\r\n" +
-                "fam-carnes;Secreto ibérico;Plato;9,00;10;Cocina;Segundos;Sin referencia;;;;\r\n" +
-                "fam-carnes;Secreto ibérico;Ración;18,00;10;Cocina;Segundos;Con referencia;Secreto;0,25;kg;12,50\r\n" +
-                "fam-carnes;Secreto ibérico;Ración;18,00;10;Cocina;Segundos;Con referencia;Limón;1;ud;0,00\r\n",
+            "\uFEFFFamilia;Producto;Formato;Precio;IVA;Puesto;Pase;Estado;Producto de inventario;Cantidad;Unidad;Coste por unidad;Rendimiento\r\n" +
+                "fam-varios;Ensalada mixta;Unidad;8,00;10;Cocina;Primeros;Sin referencia;;;;;\r\n" +
+                "fam-bebidas;Caña;Caña;1,50;10;Barra;Bebidas;Con referencia;Cerveza barril;0,2;L;1,20;100\r\n" +
+                "fam-carnes;Secreto ibérico;Plato;9,00;10;Cocina;Segundos;Sin referencia;;;;;\r\n" +
+                "fam-carnes;Secreto ibérico;Ración;18,00;10;Cocina;Segundos;Con referencia;Secreto;0,25;kg;12,50;100\r\n" +
+                "fam-carnes;Secreto ibérico;Ración;18,00;10;Cocina;Segundos;Con referencia;Limón;1;ud;0,00;100\r\n",
             texto,
         )
         val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
@@ -89,7 +89,17 @@ class ExportarCartaTest {
         e.stock.conDosCompras("stk-refresco")
         referencia("fmt-cana", "stk-refresco" to 1_000)
         assertEquals(
-            "fam-bebidas;Caña;Caña;1,50;10;Barra;Bebidas;Con referencia;Refresco;1;ud;1,50",
+            "fam-bebidas;Caña;Caña;1,50;10;Barra;Bebidas;Con referencia;Refresco;1;ud;1,50;100",
+            filas().single { it.startsWith("fam-bebidas") },
+        )
+    }
+
+    @Test
+    fun `la cantidad sale limpia y el rendimiento, en tanto por ciento, en la última columna`() = runTest {
+        enStock("stk-patata", "Patata", UnidadStock.KG, 120)
+        e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo("stk-patata", Milesimas(250), 800)))
+        assertEquals(
+            "fam-bebidas;Caña;Caña;1,50;10;Barra;Bebidas;Con referencia;Patata;0,25;kg;1,20;80",
             filas().single { it.startsWith("fam-bebidas") },
         )
     }
@@ -122,7 +132,7 @@ class ExportarCartaTest {
             },
         )
         assertEquals(
-            listOf("fam-bebidas;Caña;Caña;1,50;10;Barra;Bebidas;Con referencia;Barril viejo;0,2;L;2,00"),
+            listOf("fam-bebidas;Caña;Caña;1,50;10;Barra;Bebidas;Con referencia;Barril viejo;0,2;L;2,00;100"),
             filas(),
         )
     }
@@ -133,7 +143,7 @@ class ExportarCartaTest {
         referencia("fmt-cana", "stk-raro" to 1_234_500)
         e.gestionCarta.guardarPlato(Ejemplos.CANA.copy(nombre = "Caña; doble"))
         assertEquals(
-            "fam-bebidas;\"Caña; doble\";Caña;1,50;10;Barra;Bebidas;Con referencia;\"Pan \"\"de pueblo\"\"\";1234,5;kg;1234,56",
+            "fam-bebidas;\"Caña; doble\";Caña;1,50;10;Barra;Bebidas;Con referencia;\"Pan \"\"de pueblo\"\"\";1234,5;kg;1234,56;100",
             filas().single { it.startsWith("fam-bebidas") },
         )
     }

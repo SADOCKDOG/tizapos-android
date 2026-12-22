@@ -96,6 +96,14 @@ class MermasCasosTest {
     }
 
     @Test
+    fun `la merma de algo que se limpia es la cantidad bruta, como en la venta`() = runTest {
+        e.escandallos.guardar(CANA, listOf(LineaEscandallo(BARRIL, Milesimas(250), 800)))
+        val c = canaServida()
+        e.anularLinea(c.id, c.version, c.lineas.single().id, Ejemplos.ROTURA.id, nota = null, pin = PIN)
+        assertEquals(Milesimas(-313), mermas().single().cantidad)
+    }
+
+    @Test
     fun `lo que no se gastó no apunta merma`() = runTest {
         val servida = canaServida()
         var c = e.anularLinea(servida.id, servida.version, servida.lineas.single().id, Ejemplos.ERROR_AL_PEDIR.id, nota = null, pin = PIN)

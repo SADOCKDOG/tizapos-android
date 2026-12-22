@@ -925,20 +925,20 @@ class RegistroViewModelTest {
         e.reloj.ts += 1_000
         guardar(LineaEscandallo(barril, Milesimas(200)))
         e.reloj.ts += 1_000
-        guardar(LineaEscandallo(barril, Milesimas(250)), LineaEscandallo(limon, Milesimas(1_000)))
+        guardar(LineaEscandallo(barril, Milesimas(250), 800), LineaEscandallo(limon, Milesimas(1_000)))
         e.reloj.ts += 1_000
         // Hoy no se puede vaciar, pero el Registro conserva los apuntes de cuando sí.
         e.auditoria.registrar(
             EventoAuditoria("vaciado", e.reloj.ts, "emp-encargado", "d", TipoEvento.ESCANDALLO_CAMBIADO, TipoEntidad.FORMATO, "fmt-secreto-plato", null,
-                mapOf("productoId" to Ejemplos.SECRETO.id, "antes" to "$barril=250,$limon=1000", "despues" to "")),
+                mapOf("productoId" to Ejemplos.SECRETO.id, "antes" to "$barril=250@800,$limon=1000", "despues" to "")),
         )
 
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         val l = vm.lineas.value.filter { it.que == "Referencia a inventario cambiada" }
         assertEquals(List(3) { "Secreto ibérico · Plato" }, l.map { it.sobre })
-        assertEquals(listOf("0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril", "Sin referencia a inventario"), l.map { it.antes })
-        assertEquals(listOf("Sin referencia a inventario", "0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril"), l.map { it.despues })
+        assertEquals(listOf("Cerveza barril 0,25 L (80 %), Limón 1 ud", "Cerveza barril 0,2 L", "Sin referencia a inventario"), l.map { it.antes })
+        assertEquals(listOf("Sin referencia a inventario", "Cerveza barril 0,25 L (80 %), Limón 1 ud", "Cerveza barril 0,2 L"), l.map { it.despues })
         assertEquals("Referencia a inventario cambiada", queEs(TipoEvento.ESCANDALLO_CAMBIADO))
     }
 }

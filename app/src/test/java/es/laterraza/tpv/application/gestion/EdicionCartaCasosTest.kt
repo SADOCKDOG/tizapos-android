@@ -521,9 +521,35 @@ class EdicionCartaCasosTest {
         assertEquals(0, e.auditoria.eventos.size)
     }
 
+    @Test
+    fun `cambiar solo el rendimiento se guarda y queda en el Registro con el antes y el después`() = runTest {
+        e.sesion.abrir()
+        e.stock.insertar(ProductoStock(PATATA, "Patata", UnidadStock.KG, Cents(100), null, activo = true, creadoTs = Ejemplos.T0))
+        val id = plato.formatos[0].id
+        e.escandallos.guardar(id, listOf(LineaEscandallo(PATATA, Milesimas(250))))
+        val b = BorradorPlato.desde(plato)
+        fun con(rendimiento: Int) = b.copy(
+            formatos = b.formatos.mapIndexed { i, f ->
+                if (i == 0) f.copy(referencia = listOf(LineaEscandallo(PATATA, Milesimas(250), rendimiento))) else f
+            },
+        )
+        guardar(con(800))
+        assertEquals(listOf(LineaEscandallo(PATATA, Milesimas(250), 800)), e.escandallos.escandallo(id))
+        val ev = e.auditoria.eventos.single()
+        assertEquals(TipoEvento.ESCANDALLO_CAMBIADO, ev.tipo)
+        assertEquals("$PATATA=250", ev.datos["antes"])
+        assertEquals("$PATATA=250@800", ev.datos["despues"])
+
+        val err = esperaError<ErrorCuenta.DatosNoValidos> { guardar(con(5)) }
+        assertEquals(
+            listOf(ErrorCampo("formato.0.referencia", "El rendimiento de «Patata» tiene que estar entre 1 y 100 %.")), err.errores,
+        )
+    }
+
     private companion object {
         const val CERVEZA = "st-cerveza"
         const val LIMON = "st-limon"
+        const val PATATA = "st-patata"
         const val VIEJO = "st-viejo"
     }
 }

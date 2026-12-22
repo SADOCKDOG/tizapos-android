@@ -491,6 +491,91 @@ class CartaGestionEscandalloTest {
         assertNull(vm.estado.value.edicionEscandallo)
     }
 
+    // --- Rendimiento ---
+
+    private fun lineaAl(id: String, milesimas: Long, rendimiento: Int) = LineaEscandallo(id, Milesimas(milesimas), rendimiento)
+
+    @Test
+    fun `cambiar solo el rendimiento es un cambio, se guarda y al reabrir sigue ahí`() {
+        guardada(ENSALADA, linea(BARRIL, 250))
+        val vm = vm()
+        vm.escandalloDeLaEnsalada()
+        assertEquals("100", vm.edicion().filas.single().rendimiento)
+        vm.cambiarRendimientoIngrediente(BARRIL, "80")
+        vm.aceptarEscandallo()
+        assertEquals("Cerveza barril 0,25 L (80 %)", vm.estado.value.resumenReferencia(vm.formatos().single()))
+        vm.pedirCerrarFicha()
+        assertEquals(DialogoCarta.Descartar("Ensalada mixta"), vm.estado.value.dialogo)
+        vm.cerrarDialogo()
+
+        vm.guardar()
+        assertEquals(listOf(lineaAl(BARRIL, 250, 800)), todos()[ENSALADA])
+        vm.escandalloDeLaEnsalada()
+        assertEquals("80", vm.edicion().filas.single().rendimiento)
+    }
+
+    @Test
+    fun `el coste y lo que gasta la fila salen de la cantidad bruta mientras se escribe`() {
+        val vm = vm()
+        vm.escandalloDeLaEnsalada()
+        vm.anadirIngrediente(BARRIL)
+        vm.cambiarCantidadIngrediente(BARRIL, "0,25")
+        fun gasto() = vm.estado.value.gastoDe(vm.edicion().filas.single())
+        assertNull(gasto())
+        vm.cambiarRendimientoIngrediente(BARRIL, "80")
+        assertEquals("Gasta 0,313 L", gasto())
+        assertEquals(Cents(78), vm.estado.value.costeEdicion)   // 0,313 × 2,50 = 0,7825; limpia, 0,63
+        // Sin leer el rendimiento, o sin cantidad, no se sabe lo que gasta.
+        vm.cambiarRendimientoIngrediente(BARRIL, "abc")
+        assertNull(gasto())
+        vm.cambiarRendimientoIngrediente(BARRIL, "80")
+        vm.cambiarCantidadIngrediente(BARRIL, "")
+        assertNull(gasto())
+    }
+
+    @Test
+    fun `un rendimiento fuera de 1 a 100 lo dice en su fila y no cierra, y vacío cuenta como 100`() {
+        val vm = vm()
+        vm.escandalloDeLaEnsalada()
+        vm.anadirIngrediente(BARRIL)
+        vm.cambiarCantidadIngrediente(BARRIL, "0,25")
+        val error = ErrorCampo(campoRendimiento(BARRIL), "El rendimiento de «Cerveza barril» tiene que estar entre 1 y 100 %.")
+        for (malo in listOf("0", "101", "-5", "80,5", "abc", "99999999999")) {
+            vm.cambiarRendimientoIngrediente(BARRIL, malo)
+            assertTrue(vm.edicion().errores.isEmpty())
+            vm.aceptarEscandallo()
+            assertEquals(malo, listOf(error), vm.edicion().errores)
+        }
+        vm.cambiarRendimientoIngrediente(BARRIL, " ")
+        vm.aceptarEscandallo()
+        assertEquals(listOf(linea(BARRIL, 250)), vm.formatos().single().referencia)
+        vm.abrirEscandallo(0)
+        vm.cambiarRendimientoIngrediente(BARRIL, "1")
+        vm.aceptarEscandallo()
+        assertEquals(listOf(lineaAl(BARRIL, 250, 10)), vm.formatos().single().referencia)
+    }
+
+    @Test
+    fun `un rendimiento guardado que no es entero se enseña y no se pierde mientras no se toque`() {
+        guardada(ENSALADA, lineaAl(BARRIL, 250, 855))
+        val vm = vm()
+        vm.escandalloDeLaEnsalada()
+        assertEquals("85,5", vm.edicion().filas.single().rendimiento)
+        vm.cambiarCantidadIngrediente(BARRIL, "0,3")
+        vm.aceptarEscandallo()
+        assertEquals(listOf(lineaAl(BARRIL, 300, 855)), vm.formatos().single().referencia)
+    }
+
+    @Test
+    fun `lo que va en unidades queda siempre al 100`() {
+        guardada(ENSALADA, lineaAl(LIMON, 1_000, 800))
+        val vm = vm()
+        vm.escandalloDeLaEnsalada()
+        assertNull(vm.estado.value.gastoDe(vm.edicion().filas.single()))
+        vm.aceptarEscandallo()
+        assertEquals(listOf(linea(LIMON, 1_000)), vm.formatos().single().referencia)
+    }
+
     private companion object {
         const val ENSALADA = "fmt-ensalada"
         const val PLATO = "fmt-secreto-plato"

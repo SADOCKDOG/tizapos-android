@@ -441,6 +441,20 @@ private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: Ca
                         )
                         TextButton(onClick = { vm.quitarIngrediente(fila.productoStockId) }) { Text("Quitar") }
                     }
+                    if (p?.unidad?.admiteDecimales == true) {
+                        // En su propia línea: con la letra grande de la tablet, en la de la cantidad no cabe.
+                        val errorRendimiento = errores(campoRendimiento(fila.productoStockId))
+                        val apoyo = errorRendimiento ?: v.gastoDe(fila)
+                        OutlinedTextField(
+                            fila.rendimiento, { vm.cambiarRendimientoIngrediente(fila.productoStockId, it) },
+                            label = { Text("Rendimiento %") },
+                            isError = errorRendimiento != null,
+                            supportingText = apoyo?.let { { Text(it) } },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 AnadirIngrediente(v, vm)
                 v.sinCosteEdicion.takeIf { it.isNotEmpty() }?.let { Text(textoCosteSinCompletar(it), fontWeight = FontWeight.SemiBold) }

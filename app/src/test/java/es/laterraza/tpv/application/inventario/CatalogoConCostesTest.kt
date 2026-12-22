@@ -65,6 +65,15 @@ class CatalogoConCostesTest {
     }
 
     @Test
+    fun `el coste de la carta cuenta lo que se pierde al limpiar`() = runTest {
+        e.stock.insertar(aceite)
+        e.escandallos.guardar("fmt-ensalada", listOf(LineaEscandallo(aceite.id, Milesimas(250), 800)))
+        // 0,313 L × 4,50 € = 1,4085 €; con la limpia serían 1,13 €.
+        assertEquals(Cents(141), e.catalogoConCostes.producto(Ejemplos.ENSALADA.id)!!.formatos.single().coste)
+        assertEquals(Cents(141), e.catalogoConCostes.observarCarta().first().costeDe("fmt-ensalada"))
+    }
+
+    @Test
     fun `un formato sin escandallo conserva su coste manual`() = runTest {
         ensaladaConEscandallo()
         e.escandallos.guardar("fmt-ensalada", emptyList())

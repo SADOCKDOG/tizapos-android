@@ -168,6 +168,15 @@ class DescontarAlCobrarTest {
     }
 
     @Test
+    fun `lo que se limpia se descuenta en bruto`() = runTest {
+        e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo(BARRIL, Milesimas(250), 800)))
+        e.escandallos.guardar("fmt-jarra", emptyList())
+        val c = mesa()
+        e.cobrar(c.id, c.version, entregado = Cents.of(5))
+        assertEquals(listOf(Milesimas(-626)), ventas().map { it.cantidad })
+    }
+
+    @Test
     fun `si el cobro falla después de descontar no queda ningún movimiento`() = runTest {
         val c = mesa()
         val falla = object : AuditLog by e.auditoria {

@@ -16,6 +16,7 @@ import es.laterraza.tpv.domain.inventario.LineaVendida
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.RENDIMIENTO_TOTAL
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.consumoDeAnulacion
 import es.laterraza.tpv.domain.inventario.consumoDeVenta
@@ -50,17 +51,22 @@ interface EscandallosRepository {
 
 /**
  * Un escandallo como lo guarda el Registro: `id=milésimas` separados por comas, en el orden del escandallo; vacío si
- * no tiene. Se guarda el id del producto de stock y no su nombre: la línea del Registro enseña el nombre de ahora.
+ * no tiene. Un rendimiento que no es el 100 % va detrás, en milésimas: `id=250@800`. Se guarda el id del producto de
+ * stock y no su nombre: la línea del Registro enseña el nombre de ahora.
  */
 fun datosEscandallo(lineas: List<LineaEscandallo>): String =
-    lineas.joinToString(",") { "${it.productoStockId}=${it.cantidad.value}" }
+    lineas.joinToString(",") {
+        "${it.productoStockId}=${it.cantidad.value}" + if (it.rendimientoMilli == RENDIMIENTO_TOTAL) "" else "@${it.rendimientoMilli}"
+    }
 
-/** Lo contrario de [datosEscandallo]; lo que no se entiende se salta. */
+/** Lo contrario de [datosEscandallo]: sin `@`, el 100 %; lo que no se entiende se salta. */
 fun leerDatosEscandallo(texto: String?): List<LineaEscandallo> =
     texto.orEmpty().split(",").mapNotNull { trozo ->
         val id = trozo.substringBeforeLast("=", missingDelimiterValue = "")
-        val milesimas = trozo.substringAfterLast("=").toLongOrNull()
-        if (id.isEmpty() || milesimas == null) null else LineaEscandallo(id, Milesimas(milesimas))
+        val valor = trozo.substringAfterLast("=")
+        val milesimas = valor.substringBefore("@").toLongOrNull()
+        val rendimiento = if ("@" in valor) valor.substringAfter("@").toIntOrNull() else RENDIMIENTO_TOTAL
+        if (id.isEmpty() || milesimas == null || rendimiento == null) null else LineaEscandallo(id, Milesimas(milesimas), rendimiento)
     }
 
 /** La línea del Registro de un escandallo que cambia; la escribe `GuardarPlato`. */

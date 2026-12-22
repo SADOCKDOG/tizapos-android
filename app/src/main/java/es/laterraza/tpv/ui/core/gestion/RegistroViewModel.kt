@@ -23,7 +23,6 @@ import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
-import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.ENCARGADO_ID
 import es.laterraza.tpv.domain.personal.MotivoCorreccion
@@ -228,14 +227,14 @@ private fun textoClasificacionAlta(d: Map<String, String>): String? = listOfNotN
 
 /**
  * Un escandallo guardado en el Registro ([es.laterraza.tpv.application.inventario.datosEscandallo]), legible con los
- * productos de stock de ahora: «0,2 L Cerveza barril, 1 ud Limón»; vacío, «Sin escandallo». Un producto que ya no
+ * productos de stock de ahora: «Cerveza barril 0,2 L, Limón 1 ud»; vacío, «Sin escandallo». Un producto que ya no
  * está se enseña por su id.
  */
 private fun textoEscandallo(datos: String?, productos: Map<String, ProductoStock>): String {
     val lineas = leerDatosEscandallo(datos)
     if (lineas.isEmpty()) return "Sin referencia a inventario"
     return lineas.joinToString(", ") { l ->
-        productos[l.productoStockId]?.let { "${textoCantidad(l.cantidad, it.unidad)} ${it.nombre}" } ?: l.productoStockId
+        productos[l.productoStockId]?.let { textoLineaReferencia(l, it) } ?: l.productoStockId
     }
 }
 

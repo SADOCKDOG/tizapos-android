@@ -16,13 +16,14 @@ import es.laterraza.tpv.application.personal.GuardarDescarga
 import es.laterraza.tpv.application.personal.JornadaDeNegocio
 import es.laterraza.tpv.domain.carta.euros
 import es.laterraza.tpv.domain.inventario.textoNumero
+import es.laterraza.tpv.domain.inventario.textoRendimiento
 import javax.inject.Inject
 
 private const val CABECERA_CARTA =
-    "Familia;Producto;Formato;Precio;IVA;Puesto;Pase;Estado;Producto de inventario;Cantidad;Unidad;Coste por unidad"
+    "Familia;Producto;Formato;Precio;IVA;Puesto;Pase;Estado;Producto de inventario;Cantidad;Unidad;Coste por unidad;Rendimiento"
 
 /** Lo que llevan en las columnas del inventario los formatos sin referencia. */
-private val SIN_INVENTARIO = List(4) { "" }
+private val SIN_INVENTARIO = List(5) { "" }
 
 /**
  * Exportar la carta a CSV: lo que está a la venta, con una fila por cada producto de inventario de cada formato, o una
@@ -86,6 +87,7 @@ class ExportarCarta @Inject constructor(
                                 s?.nombre ?: l.productoStockId, textoNumero(l.cantidad), s?.unidad?.texto.orEmpty(),
                                 // A 0 también se escribe: dice que falta el coste.
                                 costes[l.productoStockId]?.let(::euros).orEmpty(),
+                                textoRendimiento(l.rendimientoMilli),
                             )
                         }
                     }

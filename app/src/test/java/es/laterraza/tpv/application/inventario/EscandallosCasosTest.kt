@@ -31,6 +31,16 @@ class EscandallosCasosTest {
         assertEquals(mapOf("fmt-cana" to lineas), consultar.observar().first())
     }
 
+    @Test
+    fun `el Registro guarda el rendimiento solo si no es el 100, y lo ya guardado se sigue leyendo`() {
+        val lineas = listOf(LineaEscandallo("stk-patata", Milesimas(250), 800), LineaEscandallo("stk-sal", Milesimas(5)))
+        assertEquals("stk-patata=250@800,stk-sal=5", datosEscandallo(lineas))
+        assertEquals(lineas, leerDatosEscandallo("stk-patata=250@800,stk-sal=5"))
+        assertEquals(listOf(LineaEscandallo("a@b", Milesimas(200))), leerDatosEscandallo("a@b=200"))
+        // Lo que no se entiende se salta.
+        assertEquals(listOf(LineaEscandallo("stk-sal", Milesimas(5))), leerDatosEscandallo("stk-patata=250@x,stk-ajo=@800,stk-sal=5"))
+    }
+
     // --- El coste de cada venta ---
 
     /** Vende [cantidad] cañas, que gastan 1 ud del refresco cada una, en dos líneas si se puede. */

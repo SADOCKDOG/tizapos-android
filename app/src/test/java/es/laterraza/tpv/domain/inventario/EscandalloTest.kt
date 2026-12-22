@@ -56,6 +56,58 @@ class EscandalloTest {
         assertNull(costeEscandallo(emptyList()) { Cents(300) })
     }
 
+    // ---- rendimiento ----
+
+    private fun patata(milesimas: Long, rendimiento: Int) = LineaEscandallo("patata", Milesimas(milesimas), rendimiento)
+
+    @Test
+    fun `250 gramos al 80 por ciento gastan 0,313 kg por unidad y 0,626 por dos`() {
+        assertEquals(Milesimas(313), patata(250, 800).bruta)
+        val consumo = consumoDeVenta(listOf(LineaVendida("bravas", 2, false))) { listOf(patata(250, 800)) }
+        assertEquals(mapOf("patata" to Milesimas(626)), consumo)
+    }
+
+    @Test
+    fun `el coste sale de la cantidad bruta ya redondeada`() {
+        // 0,313 kg × 100,00 € = 31,30 €; con la limpia serían 25,00 € y sin redondear antes, 31,25 €.
+        assertEquals(Cents(3_130), costeEscandallo(listOf(patata(250, 800))) { Cents(10_000) })
+    }
+
+    @Test
+    fun `la cantidad bruta se redondea a la milésima, la mitad hacia arriba, y sin merma no cambia`() {
+        assertEquals(Milesimas(250), patata(250, 1_000).bruta)
+        assertEquals(Milesimas(250), LineaEscandallo("patata", Milesimas(250)).bruta)
+        assertEquals(Milesimas(333), patata(100, 300).bruta)   // 333,33
+        assertEquals(Milesimas(667), patata(200, 300).bruta)   // 666,67
+        assertEquals(Milesimas(25_000), patata(250, 10).bruta)
+        assertEquals(Milesimas.CERO, patata(0, 800).bruta)
+    }
+
+    @Test
+    fun `lo que lleva algo siempre gasta algo, y un rendimiento imposible en la base no impide cobrar`() {
+        assertEquals(Milesimas(1), patata(1, 5_000).bruta)
+        assertEquals(Milesimas(250), patata(250, 0).bruta)
+        assertEquals(Milesimas(250), patata(250, -800).bruta)
+    }
+
+    @Test
+    fun `el rendimiento va del 1 al 100 por ciento, y en ud solo el 100`() {
+        val kg = mapOf("patata" to producto("patata", UnidadStock.KG))
+        for (bueno in listOf(10, 855, 1_000)) assertTrue("$bueno", erroresEscandallo(listOf(patata(250, bueno)), kg).isEmpty())
+        val error = ErrorEscandallo.RendimientoNoValido("patata", "Producto patata")
+        for (malo in listOf(-800, 0, 9, 1_001)) {
+            assertEquals("$malo", listOf<ErrorEscandallo>(error), erroresEscandallo(listOf(patata(250, malo)), kg))
+        }
+        val ud = mapOf("patata" to producto("patata", UnidadStock.UD))
+        assertEquals(listOf<ErrorEscandallo>(error), erroresEscandallo(listOf(patata(1_000, 800)), ud))
+        assertEquals("El rendimiento de «Producto patata» tiene que estar entre 1 y 100 %.", error.mensaje)
+    }
+
+    @Test
+    fun `el rendimiento se escribe en tanto por ciento sin perder lo que no es entero`() {
+        assertEquals(listOf("100", "80", "1", "85,5"), listOf(1_000, 800, 10, 855).map(::textoRendimiento))
+    }
+
     // ---- sinCoste ----
 
     @Test

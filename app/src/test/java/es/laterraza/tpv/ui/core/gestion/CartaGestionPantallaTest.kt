@@ -850,6 +850,52 @@ class CartaGestionPantallaTest {
         compose.onAllNodesWithText("Margen:", substring = true).assertCountEquals(0)
     }
 
+    private fun abrirReferenciaConPatata() {
+        runBlocking {
+            e.stock.insertar(ProductoStock("stk-patata", "Patata", UnidadStock.KG, Cents(200), null, activo = true, creadoTs = Ejemplos.T0))
+            e.escandallos.guardar(ENSALADA, listOf(LineaEscandallo("stk-patata", Milesimas(250))))
+        }
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Referencia a inventario").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `en kg sale Rendimiento con 100 bajo la cantidad, dice lo que gasta y la ficha lo resume`() {
+        abrirReferenciaConPatata()
+        compose.onNodeWithText("Rendimiento %").assertExists()
+        assertTrue(altura("Rendimiento %") >= abajo("Cantidad"))
+        compose.onAllNodesWithText("Gasta", substring = true).assertCountEquals(0)
+
+        compose.onNodeWithText("100").performTextReplacement("80")
+        compose.waitForIdle()
+        compose.onNodeWithText("Gasta 0,313 kg", substring = true).assertExists()
+        compose.onAllNodesWithText("Coste: 0,63 € (calculado)").onLast().assertExists()
+        compose.onNodeWithText("Aceptar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Patata 0,25 kg (80 %)").assertExists()
+    }
+
+    @Test
+    fun `un rendimiento de más de 100 dice el error en su fila y no cierra`() {
+        abrirReferenciaConPatata()
+        compose.onNodeWithText("100").performTextReplacement("120")
+        compose.onNodeWithText("Aceptar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("El rendimiento de «Patata» tiene que estar entre 1 y 100 %.", substring = true).assertExists()
+        compose.onNodeWithText("Referencia a inventario · Ensalada mixta · Unidad").assertExists()
+    }
+
+    @Test
+    fun `en unidades no se pide el rendimiento`() {
+        runBlocking { e.escandallos.guardar(ENSALADA, listOf(LineaEscandallo(LIMON, Milesimas(1_000)))) }
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Referencia a inventario").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cantidad").assertExists()
+        compose.onNodeWithText("Rendimiento %").assertDoesNotExist()
+    }
+
     private companion object {
         const val ENSALADA = "fmt-ensalada"
         const val BARRIL = "stk-barril"
