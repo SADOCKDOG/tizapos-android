@@ -685,15 +685,43 @@ class CartaGestionPantallaTest {
         assertEquals(ultimo.id, vm.estado.value.borrador?.id)
     }
 
+    private fun abrirMas() {
+        compose.onNodeWithText("Más ▾").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `Más lleva a Formatos y a Pases, que ya no están sueltos`() {
+        val vm = cartaAbierta()
+        listOf("Formatos", "Pases", "Exportar carta").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        abrirMas()
+        compose.onNodeWithText("Exportar carta").assertIsEnabled()
+        compose.onNodeWithText("Formatos").performClick()
+        compose.waitForIdle()
+        assertTrue(vm.estado.value.verFormatos)
+        // Elegir una cierra el menú.
+        compose.onNodeWithText("Exportar carta").assertDoesNotExist()
+        vm.cerrarFormatos()
+        compose.waitForIdle()
+
+        abrirMas()
+        compose.onNodeWithText("Pases").performClick()
+        compose.waitForIdle()
+        assertTrue(vm.estado.value.verPases)
+    }
+
     @Test
     fun `Exportar carta guarda el CSV en Descargas y lo avisa, y mientras tanto se desactiva`() {
         e.reloj.ts = LocalDateTime.parse("2026-12-18T20:00").atZone(e.zona).toInstant().toEpochMilli()
         val suelta = CompletableDeferred<Unit>()
         e.descargas.alGuardar = { suelta.await() }
         val vm = cartaAbierta()
+        abrirMas()
         compose.onNodeWithText("Exportar carta").assertIsEnabled().performClick()
         compose.waitForIdle()
+        abrirMas()
         compose.onNodeWithText("Exportar carta").assertIsNotEnabled()
+        compose.onNodeWithText("Formatos").assertIsEnabled()
         suelta.complete(Unit)
         compose.waitForIdle()
         compose.onNodeWithText("Exportar carta").assertIsEnabled()
@@ -709,14 +737,14 @@ class CartaGestionPantallaTest {
         // Encima de la pantalla van la barra de Gestión (64 dp) y las pestañas (48 dp).
         compose.setContent { Box(Modifier.padding(top = 112.dp)) { CartaGestionPantalla(vm) } }
         compose.waitForIdle()
-        val botones = listOf("Sin referencia (3)", "+ Nueva familia", "Formatos", "Pases", "Exportar carta")
-        botones.forEach { compose.onNodeWithText(it).assertIsDisplayed() }
-        assertTrue(compose.onNodeWithText("Exportar carta").getUnclippedBoundsInRoot().bottom <= 752.dp)
 
         // La primera que se desplaza es la de familias; la otra, la de productos.
         val lista = compose.onAllNodes(hasScrollToNodeAction())[0]
         val alto = lista.getUnclippedBoundsInRoot().let { it.bottom - it.top }
-        assertTrue("$alto", alto >= 240.dp)
+        assertTrue("$alto", alto >= 380.dp)
+        val botones = listOf("Sin referencia (3)", "+ Nueva familia", "Más ▾")
+        botones.forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        assertTrue(compose.onNodeWithText("Más ▾").getUnclippedBoundsInRoot().bottom <= 752.dp)
         lista.performScrollToNode(hasText("Familia 19"))
         compose.onNodeWithText("Familia 19").assertIsDisplayed().performClick()
         compose.waitForIdle()

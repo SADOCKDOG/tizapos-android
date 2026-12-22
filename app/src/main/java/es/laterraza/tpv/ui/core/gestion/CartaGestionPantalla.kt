@@ -109,19 +109,15 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                 onClick = { vm.editarNombre(TipoBaja.FAMILIA, null) },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) { Text("+ Nueva familia") }
-            OutlinedButton(
-                onClick = vm::abrirFormatos,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            ) { Text("Formatos") }
-            OutlinedButton(
-                onClick = vm::abrirPases,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            ) { Text("Pases") }
-            OutlinedButton(
-                onClick = vm::exportarCarta,
-                enabled = !v.exportando,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            ) { Text("Exportar carta") }
+            // Lo del día a día a la vista y lo demás en «Más»: con cinco botones cabían cinco familias.
+            MenuMas(
+                listOf(
+                    OpcionMas("Formatos", accion = vm::abrirFormatos),
+                    OpcionMas("Pases", accion = vm::abrirPases),
+                    OpcionMas("Exportar carta", habilitada = !v.exportando, accion = vm::exportarCarta),
+                ),
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
         }
         VerticalDivider()
         Column(Modifier.weight(1f).fillMaxHeight().padding(8.dp)) {
