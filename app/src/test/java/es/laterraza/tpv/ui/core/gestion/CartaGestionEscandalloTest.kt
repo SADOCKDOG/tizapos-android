@@ -539,7 +539,7 @@ class CartaGestionEscandalloTest {
         vm.escandalloDeLaEnsalada()
         vm.anadirIngrediente(BARRIL)
         vm.cambiarCantidadIngrediente(BARRIL, "0,25")
-        val error = ErrorCampo(campoRendimiento(BARRIL), "El rendimiento de «Cerveza barril» tiene que estar entre 1 y 100 %.")
+        val error = ErrorCampo(campoRendimiento(BARRIL), "El rendimiento de «Cerveza barril» tiene que ser un número entero entre 1 y 100 %.")
         for (malo in listOf("0", "101", "-5", "80,5", "abc", "99999999999")) {
             vm.cambiarRendimientoIngrediente(BARRIL, malo)
             assertTrue(vm.edicion().errores.isEmpty())
@@ -564,6 +564,21 @@ class CartaGestionEscandalloTest {
         vm.cambiarCantidadIngrediente(BARRIL, "0,3")
         vm.aceptarEscandallo()
         assertEquals(listOf(lineaAl(BARRIL, 300, 855)), vm.formatos().single().referencia)
+    }
+
+    @Test
+    fun `un producto quitado y vuelto a añadir empieza al 100, sin el rendimiento que tenía`() {
+        for (guardado in listOf(800, 855)) {
+            guardada(ENSALADA, lineaAl(BARRIL, 250, guardado))
+            val vm = vm()
+            vm.escandalloDeLaEnsalada()
+            vm.quitarIngrediente(BARRIL)
+            vm.anadirIngrediente(BARRIL)
+            assertEquals("100", vm.edicion().filas.single().rendimiento)
+            vm.cambiarCantidadIngrediente(BARRIL, "0,25")
+            vm.aceptarEscandallo()
+            assertEquals(listOf(linea(BARRIL, 250)), vm.formatos().single().referencia)
+        }
     }
 
     @Test

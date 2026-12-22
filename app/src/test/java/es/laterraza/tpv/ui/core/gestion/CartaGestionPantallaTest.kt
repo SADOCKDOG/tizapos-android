@@ -882,7 +882,7 @@ class CartaGestionPantallaTest {
         compose.onNodeWithText("100").performTextReplacement("120")
         compose.onNodeWithText("Aceptar").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("El rendimiento de «Patata» tiene que estar entre 1 y 100 %.", substring = true).assertExists()
+        compose.onNodeWithText("El rendimiento de «Patata» tiene que ser un número entero entre 1 y 100 %.", substring = true).assertExists()
         compose.onNodeWithText("Referencia a inventario · Ensalada mixta · Unidad").assertExists()
     }
 

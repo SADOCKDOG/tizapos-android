@@ -37,6 +37,7 @@ class EscandallosCasosTest {
         assertEquals("stk-patata=250@800,stk-sal=5", datosEscandallo(lineas))
         assertEquals(lineas, leerDatosEscandallo("stk-patata=250@800,stk-sal=5"))
         assertEquals(listOf(LineaEscandallo("a@b", Milesimas(200))), leerDatosEscandallo("a@b=200"))
+        assertEquals(listOf(LineaEscandallo("a=b@c", Milesimas(250), 800)), leerDatosEscandallo("a=b@c=250@800"))
         // Lo que no se entiende se salta.
         assertEquals(listOf(LineaEscandallo("stk-sal", Milesimas(5))), leerDatosEscandallo("stk-patata=250@x,stk-ajo=@800,stk-sal=5"))
     }

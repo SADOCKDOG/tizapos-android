@@ -100,7 +100,7 @@ sealed interface ErrorEscandallo {
     }
 
     data class RendimientoNoValido(val productoStockId: String, val nombre: String) : ErrorEscandallo {
-        override val mensaje get() = "El rendimiento de «$nombre» tiene que estar entre 1 y 100 %."
+        override val mensaje get() = "El rendimiento de «$nombre» tiene que ser un número entero entre 1 y 100 %."
     }
 
     data class ProductoRepetido(val productoStockId: String, val nombre: String) : ErrorEscandallo {

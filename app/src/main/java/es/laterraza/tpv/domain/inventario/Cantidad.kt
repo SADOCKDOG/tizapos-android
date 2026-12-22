@@ -37,7 +37,8 @@ private const val DECIMALES = 3
 
 /**
  * Cifras enteras máximas al leer: hasta 9.999.999 unidades. Así ×1000 y × un coste de hasta 999.999,99 € nunca desbordan un `Long`
- * (9,99 × 10^9 milésimas × 10^8 céntimos ≈ 10^18, por debajo de 9,2 × 10^18).
+ * (9,99 × 10^9 milésimas × 10^8 céntimos ≈ 10^18, por debajo de 9,2 × 10^18). El rendimiento de una referencia ([LineaEscandallo.bruta]) puede multiplicar la cantidad por
+ * 100 y pasar de ahí: ese extremo no se cubre, porque pide cifras imposibles en un bar y no impide cobrar.
  */
 private const val ENTEROS_MAXIMOS = 7
 

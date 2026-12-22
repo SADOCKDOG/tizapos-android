@@ -100,7 +100,7 @@ class EscandalloTest {
         }
         val ud = mapOf("patata" to producto("patata", UnidadStock.UD))
         assertEquals(listOf<ErrorEscandallo>(error), erroresEscandallo(listOf(patata(1_000, 800)), ud))
-        assertEquals("El rendimiento de «Producto patata» tiene que estar entre 1 y 100 %.", error.mensaje)
+        assertEquals("El rendimiento de «Producto patata» tiene que ser un número entero entre 1 y 100 %.", error.mensaje)
     }
 
     @Test

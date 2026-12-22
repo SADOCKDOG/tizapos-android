@@ -542,7 +542,7 @@ class EdicionCartaCasosTest {
 
         val err = esperaError<ErrorCuenta.DatosNoValidos> { guardar(con(5)) }
         assertEquals(
-            listOf(ErrorCampo("formato.0.referencia", "El rendimiento de «Patata» tiene que estar entre 1 y 100 %.")), err.errores,
+            listOf(ErrorCampo("formato.0.referencia", "El rendimiento de «Patata» tiene que ser un número entero entre 1 y 100 %.")), err.errores,
         )
     }
 
