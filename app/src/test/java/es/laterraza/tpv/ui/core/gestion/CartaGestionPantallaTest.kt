@@ -251,6 +251,9 @@ class CartaGestionPantallaTest {
         abrirSelector()
         compose.onNodeWithText("No hay más productos de inventario para añadir").assertExists()
         compose.onNodeWithText("+ Crear producto de inventario").assertIsEnabled()
+        compose.onNodeWithText("Buscar").performTextInput("cola")
+        compose.waitForIdle()
+        compose.onNodeWithText("Ningún producto coincide con la búsqueda").assertExists()
     }
 
     private fun crearDesdeLaBusqueda(texto: String) {
@@ -465,6 +468,21 @@ class CartaGestionPantallaTest {
         compose.onNodeWithText("+ Crear producto de inventario").assertDoesNotExist()
         // El limón va en unidades, pero es materia prima.
         compose.onNodeWithText("Limón").assertDoesNotExist()
+    }
+
+    @Test
+    fun `sin mercancía en unidades lo dice también al buscar, y con ella dice que nada coincide`() {
+        cartaAbierta()
+        desdeInventario()
+        compose.onNodeWithText("Buscar").performTextInput("cola")
+        compose.waitForIdle()
+        compose.onNodeWithText("No hay mercancía en unidades en el inventario. Se marca en Gestión › Stock, en el tipo del producto").assertExists()
+        compose.onNodeWithText("Ningún producto coincide con la búsqueda").assertDoesNotExist()
+
+        mercancia("stk-agua", "Agua")
+        compose.waitForIdle()
+        compose.onNodeWithText("Ningún producto coincide con la búsqueda").assertExists()
+        compose.onNodeWithText("No hay mercancía", substring = true).assertDoesNotExist()
     }
 
     @Test

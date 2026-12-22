@@ -394,7 +394,7 @@ private fun AnadirIngrediente(v: VistaCartaGestion, vm: CartaGestionViewModel) {
     if (abierto) {
         SelectorProductoInventario(
             opciones = v::opcionesAgrupadas,
-            sinOpciones = "No hay más productos de inventario para añadir",
+            sinOpciones = { busqueda -> if (busqueda.isBlank()) "No hay más productos de inventario para añadir" else NADA_COINCIDE },
             alElegir = vm::anadirIngrediente,
             alCerrar = { abierto = false },
             alCrear = vm::abrirAltaInventario,
@@ -410,7 +410,11 @@ private fun DesdeInventario(v: VistaCartaGestion, vm: CartaGestionViewModel) {
     if (abierto) {
         SelectorProductoInventario(
             opciones = v::mercanciaAgrupada,
-            sinOpciones = "No hay mercancía en unidades en el inventario. Se marca en Gestión › Stock, en el tipo del producto",
+            // Sin ninguna mercancía lo dice también al buscar: que nada coincida no explicaría por qué.
+            sinOpciones = {
+                if (v.mercancia.isEmpty()) "No hay mercancía en unidades en el inventario. Se marca en Gestión › Stock, en el tipo del producto"
+                else NADA_COINCIDE
+            },
             alElegir = vm::nuevoDesdeInventario,
             alCerrar = { abierto = false },
             detalle = { id -> v.enLaCarta(id).takeIf { it.isNotEmpty() }?.let { "Ya en la carta: ${it.joinToString(", ")}" } },
@@ -418,15 +422,18 @@ private fun DesdeInventario(v: VistaCartaGestion, vm: CartaGestionViewModel) {
     }
 }
 
+private const val NADA_COINCIDE = "Ningún producto coincide con la búsqueda"
+
 /**
  * «Elegir producto de inventario»: un buscador y la lista de [opciones] agrupada por familia; tocar uno llama a
- * [alElegir] con su id y cierra. [sinOpciones] es lo que dice si no hay ninguna y [detalle], lo que va bajo el nombre.
+ * [alElegir] con su id y cierra. [sinOpciones] es lo que dice, según lo buscado, si no hay ninguna y [detalle], lo que va
+ * bajo el nombre.
  * Con [alCrear] ofrece también crear uno: cierra y le pasa lo buscado, que será el nombre.
  */
 @Composable
 private fun SelectorProductoInventario(
     opciones: (String) -> List<Pair<String, List<ProductoStock>>>,
-    sinOpciones: String,
+    sinOpciones: (String) -> String,
     alElegir: (String) -> Unit,
     alCerrar: () -> Unit,
     detalle: (String) -> String? = { null },
@@ -449,8 +456,7 @@ private fun SelectorProductoInventario(
                 }
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                     if (grupos.isEmpty()) {
-                        val texto = if (busqueda.isBlank()) sinOpciones else "Ningún producto coincide con la búsqueda"
-                        item { Text(texto, style = MaterialTheme.typography.bodyMedium) }
+                        item { Text(sinOpciones(busqueda), style = MaterialTheme.typography.bodyMedium) }
                     }
                     // La clave es la posición: el nombre de una familia puede repetir el de «Sin familia».
                     grupos.forEachIndexed { posicion, (familia, productos) ->
