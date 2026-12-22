@@ -3,6 +3,7 @@ package es.laterraza.tpv.application.inventario
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.data.inventario.leerFicheroGeneros
 import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,7 +44,7 @@ class ImportarGenerosTest {
     private val tresGeneros = fichero("Harina" to "KG", "Aceite" to "L", "Latas de atún" to "UD")
     private val fuente = FuenteFalsa(tresGeneros)
     private val alta = AltaProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
-    private val cambiar = CambiarProductoStock(e.tx, stock, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids)
+    private val cambiar = CambiarProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
     private val previsualizar = PrevisualizarGeneros(fuente, stock, e.maestrosStock, e.sesion, LectorGeneros(::leerFicheroGeneros))
     private val importar = ImportarGeneros(alta, cambiar, stock, e.maestrosStock, e.sesion)
 
@@ -182,6 +184,20 @@ class ImportarGenerosTest {
         assertEquals(1, stock.guardadosDe(id).size)
         val ev = e.auditoria.eventos.last { it.tipo == TipoEvento.STOCK_CAMBIADO }
         assertEquals(id, ev.entidadId)
+    }
+
+    @Test
+    fun `reclasificar un producto con media y última compra distintas no toca el coste ni apunta nada en el libro`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        fuente.texto = fichero2(g2("Refresco", "UD", "Cervezas", "MERCANCIA", "Almacén"))
+        val libro = stock.guardados
+        assertEquals(1, importarTodo().reclasificados)
+        assertEquals(TipoArticulo.MERCANCIA, stock.producto("stk-refresco")!!.tipo)
+        assertEquals(Cents.of(2), stock.producto("stk-refresco")!!.coste)
+        assertEquals(Cents.of(1, 50), stock.costeActual("stk-refresco"))
+        assertEquals(libro, stock.guardados)
+        val datos = e.auditoria.eventos.last { it.tipo == TipoEvento.STOCK_CAMBIADO }.datos
+        assertFalse("Coste" in datos.getValue("antes") + datos.getValue("despues"))
     }
 
     @Test

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performScrollTo
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.venta.MetodoPago
@@ -234,11 +235,47 @@ class StockPantallaTest {
         compose.onNodeWithText("1,20").performTextReplacement("0")
         compose.onNodeWithText("Guardar").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("¿Entrada sin coste? El coste del producto pasará a 0,00 €").assertExists()
+        compose.onNodeWithText("¿Entrada sin coste? El coste medio pasará de 1,20 € a 0,60 €/kg").assertExists()
         assertEquals(1, runBlocking { e.stock.guardadosDe(id) }.size)
         compose.onAllNodesWithText("Guardar").onLast().performClick()
         compose.waitForIdle()
         assertEquals(2, runBlocking { e.stock.guardadosDe(id) }.size)
+    }
+
+    @Test
+    fun `la lista enseña el coste medio y la ficha, también la última compra`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        pantalla()
+        compose.onNodeWithText("1,50 €/ud").assertExists()
+        compose.onNodeWithText("Refresco").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Coste medio: 1,50 €/ud · Última compra: 2,00 €/ud", substring = true).assertExists()
+    }
+
+    @Test
+    fun `un producto a 0 euros sale Sin coste en la lista y en la ficha`() {
+        runBlocking { e.comoEncargado { casos.altaProductoStock("Sal", UnidadStock.KG, Cents.ZERO, Milesimas(1_000), null, "fam-stock-01") } }
+        pantalla()
+        compose.onNodeWithText("Sin coste").assertExists()
+        compose.onNodeWithText("Sal").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Unidad: kg · Sin coste · Sin mínimo").assertExists()
+    }
+
+    @Test
+    fun `al apuntar una entrada el diálogo dice cómo queda el coste medio`() {
+        runBlocking {
+            e.comoEncargado { casos.altaProductoStock("Refresco", UnidadStock.UD, Cents.of(1), Milesimas(10_000), null, "fam-stock-01") }
+        }
+        pantalla()
+        compose.onNodeWithText("Refresco").performClick()
+        compose.onNodeWithText("Entrada de mercancía").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("El coste medio pasará", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Cantidad").performTextInput("10")
+        compose.onNodeWithText("Coste por unidad (€)").performTextReplacement("2")
+        compose.waitForIdle()
+        compose.onNodeWithText("El coste medio pasará de 1,00 € a 1,50 €/ud").assertExists()
     }
 
     /** Un puerto que espera en cada movimiento hasta que se abre [puerta]. */

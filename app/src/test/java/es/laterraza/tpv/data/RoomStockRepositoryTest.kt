@@ -123,8 +123,8 @@ class RoomStockRepositoryTest {
         repo.insertarMovimiento(mov("m-3", "st-cola", 12_000, Ejemplos.T0 + 2))
 
         val lista = repo.observar().first().associate { it.producto.id to it }
-        assertEquals(ProductoConExistencias(harina, Milesimas(9_500), Cents(95)), lista["st-harina"])
-        assertEquals(ProductoConExistencias(cocacola, Milesimas(12_000), Cents(95)), lista["st-cola"])
+        assertEquals(ProductoConExistencias(harina, Milesimas(9_500), Cents(95), Cents(95)), lista["st-harina"])
+        assertEquals(ProductoConExistencias(cocacola, Milesimas(12_000), Cents(95), Cents(95)), lista["st-cola"])
         assertEquals(ProductoConExistencias(aceite, Milesimas(0), Cents(450)), lista["st-aceite"])
     }
 
@@ -282,6 +282,23 @@ class RoomStockRepositoryTest {
     }
 
     @Test
+    fun `ultimoMovimientoTs no cuenta los cambios de coste`() = enLosDos { r ->
+        r.insertarMovimiento(mov("m-1", "st-harina", 1_000, 100))
+        r.insertarMovimiento(coste("m-2", "st-harina", 200, Cents(120)))
+        r.insertarMovimiento(coste("m-3", "st-cola", 300, Cents(80)))
+        assertEquals(mapOf("st-harina" to 100L), r.ultimoMovimientoTs(listOf("st-harina", "st-cola")))
+    }
+
+    @Test
+    fun `observar trae la media solo con existencias y si se sabe`() = enLosDos { r ->
+        r.insertarMovimiento(mov("m-1", "st-harina", 10_000, 1, coste = Cents(100)))
+        r.insertarMovimiento(mov("m-2", "st-cola", 10_000, 1, TipoMovimientoStock.RECUENTO, coste = Cents(0)))
+        r.insertarMovimiento(mov("m-3", "st-aceite", -1_000, 1, TipoMovimientoStock.CORRECCION, coste = Cents(450)))
+        val medias = r.observar().first().associate { it.producto.id to it.costeMedio }
+        assertEquals(mapOf("st-harina" to Cents(100), "st-cola" to null, "st-aceite" to null), medias)
+    }
+
+    @Test
     fun `ultimoMovimientoTs aguanta miles de productos`() = runBlocking<Unit> {
         repo.insertarMovimiento(mov("m-1", "st-harina", 1_000, 100))
         val muchos = (1..3_000).map { "no-$it" } + "st-harina"
@@ -295,6 +312,8 @@ class RoomStockRepositoryTest {
         prueba(repo)
         prueba(falso)
     }
+
+    private fun mediaVisible(estado: EstadoCoste) = estado.medio?.takeIf { estado.existencias.value > 0 }
 
     private fun venta(id: String, producto: String, cantidad: Long, ts: Long, coste: Cents? = null) =
         mov(id, producto, -cantidad, ts, TipoMovimientoStock.VENTA, coste)
@@ -372,7 +391,7 @@ class RoomStockRepositoryTest {
                 val esperado = costeActual(estado, q.coste)
                 if (esperado != q.coste) conMedia++
                 assertEquals("${q.id} tras $n", esperado, r.costeActual(q.id))
-                assertEquals("${q.id} tras $n", ProductoConExistencias(q, estado.existencias, esperado), vistos[q.id])
+                assertEquals("${q.id} tras $n", ProductoConExistencias(q, estado.existencias, esperado, mediaVisible(estado)), vistos[q.id])
             }
         }
         assertTrue("solo $conMedia con media", conMedia > 30)
@@ -408,7 +427,7 @@ class RoomStockRepositoryTest {
             if (libro.none { (it.costeUnitario?.value ?: 0) > 0 }) sinPrecio++
             if (esperado != p.coste) conMedia++
             assertEquals("libro $n", esperado, r.costeActual(p.id))
-            esperados[p.id] = ProductoConExistencias(p, estado.existencias, esperado)
+            esperados[p.id] = ProductoConExistencias(p, estado.existencias, esperado, mediaVisible(estado))
         }
         assertEquals(esperados, r.observar().first().filter { it.producto.id in esperados }.associateBy { it.producto.id })
         assertTrue("$sinPrecio sin precio y $conMedia con media", sinPrecio > 20 && conMedia > 20)
@@ -443,7 +462,7 @@ class RoomStockRepositoryTest {
         assertEquals(Cents(60), repo.costeActual("st-cola"))
         val vistos = repo.observar().first().associateBy { it.producto.id }
         assertEquals(ProductoConExistencias(cocacola, Milesimas(14_000), Cents(60)), vistos["st-cola"])
-        assertEquals(ProductoConExistencias(harina, Milesimas(10_000), Cents(100)), vistos["st-harina"])
+        assertEquals(ProductoConExistencias(harina, Milesimas(10_000), Cents(100), Cents(100)), vistos["st-harina"])
     }
 
     @Test

@@ -197,7 +197,10 @@ interface StockMovementDao {
     )
     suspend fun wasteBetween(from: String, to: String): List<StockMovementEntity>
 
-    /** La hora del último apunte de cada uno de los [productIds] que tiene alguno (versión 15). */
-    @Query("SELECT product_id, MAX(ts) AS last_ts FROM stock_movements WHERE product_id IN (:productIds) GROUP BY product_id")
+    /** La hora del último apunte de cada uno de los [productIds] que tiene alguno (versión 15), sin contar los `COSTE`. */
+    @Query(
+        "SELECT product_id, MAX(ts) AS last_ts FROM stock_movements WHERE product_id IN (:productIds) AND kind <> 'COSTE' " +
+            "GROUP BY product_id",
+    )
     suspend fun lastTsOf(productIds: List<String>): List<StockLastTs>
 }

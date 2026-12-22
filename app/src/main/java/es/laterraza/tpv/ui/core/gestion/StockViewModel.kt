@@ -7,6 +7,7 @@ import es.laterraza.tpv.application.inventario.ResumenImportacion
 import es.laterraza.tpv.application.inventario.textoCosteStock
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.inventario.EstadoCoste
 import es.laterraza.tpv.domain.inventario.GeneroFichero
 import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Milesimas
@@ -22,6 +23,7 @@ import es.laterraza.tpv.domain.inventario.VistaPreviaGeneros
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.inventario.textoNumero
+import es.laterraza.tpv.domain.inventario.tras
 import es.laterraza.tpv.domain.inventario.valorMovimiento
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import es.laterraza.tpv.domain.inventario.bajoMinimos as estaBajoMinimos
+import es.laterraza.tpv.domain.inventario.costeActual as costeActualDe
 import es.laterraza.tpv.domain.inventario.valor as valorDe
 
 /** Lo que se dice de una cantidad que no se puede leer: más de tres decimales, decimales en ud o no es un número. */
@@ -61,16 +64,47 @@ internal const val MENSAJE_MOTIVO = "Elige un motivo"
 internal fun textoConSigno(cantidad: Milesimas, unidad: UnidadStock): String =
     (if (cantidad.value > 0) "+" else "") + textoCantidad(cantidad, unidad)
 
+/** Un coste a 0 es que no se sabe. */
+internal const val SIN_COSTE = "Sin coste"
+
+private fun textoCosteOSinCoste(coste: Cents, unidad: UnidadStock): String =
+    if (coste.isPositive()) textoCosteStock(coste, unidad) else SIN_COSTE
+
 /** Una cantidad tal como se teclearía, sin la unidad: «1,25» o «12». */
 internal fun textoEditable(cantidad: Milesimas): String = textoNumero(cantidad)
 
 /** Una fila de Gestión › Stock: el producto con sus existencias y lo que se enseña de él. */
-data class FilaStock(val producto: ProductoStock, val existencias: Milesimas, val costeActual: Cents) {
+data class FilaStock(
+    val producto: ProductoStock,
+    val existencias: Milesimas,
+    val costeActual: Cents,
+    /** Ver [ProductoConExistencias.costeMedio]. */
+    val costeMedio: Cents? = null,
+) {
     /** «1,25 kg». */
     val textoExistencias: String get() = textoCantidad(existencias, producto.unidad)
 
-    /** «0,80 €/kg». */
-    val textoCoste: String get() = textoCosteStock(producto.coste, producto.unidad)
+    /** El coste actual: «0,80 €/kg» o «Sin coste». */
+    val textoCoste: String get() = textoCosteOSinCoste(costeActual, producto.unidad)
+
+    /** «Coste medio: 1,50 €/ud · Última compra: 2,00 €/ud», «Coste: 2,00 €/ud» si coinciden o «Sin coste». */
+    val textoCosteFicha: String
+        get() = when {
+            !costeActual.isPositive() -> SIN_COSTE
+            costeActual == producto.coste -> "Coste: $textoCoste"
+            else -> "Coste medio: $textoCoste · Última compra: ${textoCosteStock(producto.coste, producto.unidad)}"
+        }
+
+    /** Cómo quedaría el coste tras una entrada de [cantidad] a [coste]; null si no cambia. */
+    fun avisoEntrada(cantidad: Milesimas, coste: Cents): String? {
+        val despues = costeActualDe(EstadoCoste(existencias, costeMedio).tras(TipoMovimientoStock.ENTRADA, cantidad, coste), ultimaCompra = coste)
+        return when {
+            despues == costeActual -> null
+            !despues.isPositive() -> "El producto quedará sin coste"
+            !costeActual.isPositive() -> "El coste será ${textoCosteStock(despues, producto.unidad)}"
+            else -> "El coste medio pasará de ${costeActual.format()} a ${textoCosteStock(despues, producto.unidad)}"
+        }
+    }
 
     /** Existencias × coste actual, al céntimo; 0 con existencias negativas. */
     val valor: Cents get() = valorDe(existencias, costeActual)
@@ -87,14 +121,15 @@ data class LineaLibro(
     val fecha: String,
     /**
      * «Existencia inicial», «Entrada», «Corrección», «Venta · T-000123» («Venta» si no se encuentra la venta),
-     * «Merma · Rotura», «Merma · Anulación · Rotura o caída · I1» (con la nota de la merma automática) o «Recuento».
+     * «Merma · Rotura», «Merma · Anulación · Rotura o caída · I1» (con la nota de la merma automática), «Recuento» o
+     * «Coste cambiado».
      */
     val tipo: String,
-    /** Con signo y unidad: «+5 kg», «-0,5 kg». */
-    val cantidad: String,
+    /** Con signo y unidad: «+5 kg», «-0,5 kg»; null en un cambio de coste, que no mueve existencias. */
+    val cantidad: String?,
     /**
-     * «1,30 €/kg» en la existencia inicial y las entradas; en las mermas y los recuentos, su valor («0,60 €»); null en
-     * las correcciones y las ventas, que lo guardan pero no lo enseñan.
+     * «1,30 €/kg» en la existencia inicial, las entradas, las ventas, las correcciones y los cambios de coste (a 0,
+     * «Sin coste»); en las mermas y los recuentos, su valor («0,60 €»); null en las ventas y correcciones que no lo saben.
      */
     val coste: String?,
     /** El motivo y la nota, o null si no lleva ninguno (la nota de una merma automática ya va en [tipo]). */
@@ -136,7 +171,7 @@ data class AltaStockDialogo(
 
 data class EntradaStockDialogo(
     val cantidad: String = "",
-    /** Rellenado con el coste actual del producto. */
+    /** Rellenado con el de la última compra, no con la media: es lo que se suele volver a pagar. */
     val coste: String = "",
     val nota: String = "",
     val errores: List<ErrorCampo> = emptyList(),
@@ -209,6 +244,8 @@ data class CambiarStockDialogo(
     val ubicacionId: String? = null,
     val errores: List<ErrorCampo> = emptyList(),
     val guardando: Boolean = false,
+    /** El texto que se puso en [coste] al abrir: si sigue igual, el coste no se toca. */
+    val costeAlAbrir: String = coste,
 )
 
 /** Dar de alta o cambiar el nombre de un maestro: [id] es null en uno nuevo. [error] es lo que dijo el caso de uso. */
@@ -269,6 +306,16 @@ data class VistaStock(
         TipoMaestroStock.PROVEEDOR -> proveedores
         TipoMaestroStock.UBICACION -> ubicaciones
     }
+
+    /** Cómo quedará el coste con la entrada que se está escribiendo; null si falta algo por leer o no cambia. */
+    val avisoEntrada: String?
+        get() {
+            val fila = ficha?.fila ?: return null
+            // Mientras se guarda, la ficha puede llevar ya la entrada y se contaría dos veces.
+            val d = entrada?.takeUnless { it.guardando } ?: return null
+            val cantidad = leerCantidad(d.cantidad.trim(), fila.producto.unidad)?.takeIf { it.value > 0 } ?: return null
+            return leerImporte(d.coste)?.let { fila.avisoEntrada(cantidad, it) }
+        }
 
     private fun sinFamilia(familiaId: String?) = familiaId == null || familias.none { it.id == familiaId }
 
@@ -398,7 +445,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     fun volverALista() = _estado.update { it.copy(subpantalla = SubpantallaStock.LISTA) }
 
-    private fun fila(p: ProductoConExistencias) = FilaStock(p.producto, p.existencias, p.costeActual)
+    private fun fila(p: ProductoConExistencias) = FilaStock(p.producto, p.existencias, p.costeActual, p.costeMedio)
 
     fun buscar(texto: String) = _estado.update { it.copy(busqueda = texto) }
 
@@ -660,11 +707,13 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 TipoMovimientoStock.RECUENTO -> "Recuento"
                 TipoMovimientoStock.COSTE -> "Coste cambiado"
             },
-            cantidad = textoConSigno(m.cantidad, unidad),
+            cantidad = if (m.tipo == TipoMovimientoStock.COSTE) null else textoConSigno(m.cantidad, unidad),
             coste = when (m.tipo) {
                 TipoMovimientoStock.MERMA, TipoMovimientoStock.RECUENTO -> valorMovimiento(m.cantidad, m.costeUnitario).format()
-                // Guardan el coste del momento, pero no es un dato de la venta ni de la corrección.
-                TipoMovimientoStock.VENTA, TipoMovimientoStock.CORRECCION -> null
+                // Guardan 0 si no se sabía.
+                TipoMovimientoStock.VENTA, TipoMovimientoStock.CORRECCION ->
+                    m.costeUnitario?.takeIf { it.isPositive() }?.let { textoCosteStock(it, unidad) }
+                TipoMovimientoStock.COSTE -> textoCosteOSinCoste(m.costeUnitario ?: Cents.ZERO, unidad)
                 else -> m.costeUnitario?.let { textoCosteStock(it, unidad) }
             },
             detalle = listOfNotNull(m.motivo?.texto, m.nota.takeUnless { anulacion }).joinToString(" · ").ifEmpty { null },
@@ -859,7 +908,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         _estado.update {
             it.copy(
                 cambiar = CambiarStockDialogo(
-                    p.nombre, textoEuros(p.coste), p.minimo?.let { m -> textoEditable(m) }.orEmpty(),
+                    p.nombre, textoEuros(it.ficha?.fila?.costeActual ?: p.coste), p.minimo?.let { m -> textoEditable(m) }.orEmpty(),
                     p.familiaId, p.tipo, p.proveedorId, p.ubicacionId,
                 ),
                 errorFicha = null,
@@ -868,7 +917,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     }
 
     fun cambiarDatos(d: CambiarStockDialogo) = _estado.update { v ->
-        v.copy(cambiar = v.cambiar?.let { d.copy(errores = emptyList(), guardando = it.guardando) })
+        v.copy(cambiar = v.cambiar?.let { d.copy(errores = emptyList(), guardando = it.guardando, costeAlAbrir = it.costeAlAbrir) })
     }
 
     fun cerrarCambiar() = _estado.update { it.copy(cambiar = null) }
@@ -877,10 +926,12 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         val p = activa() ?: return
         val d = _estado.value.cambiar ?: return
         if (d.guardando) return
-        val coste = leerImporte(d.coste)
+        // Se compara lo escrito, no el importe: el coste puede haber cambiado con el diálogo abierto.
+        val tocado = d.coste.trim() != d.costeAlAbrir
+        val coste = if (tocado) leerImporte(d.coste) else null
         val minimo = if (d.minimo.isBlank()) null else leerCantidad(d.minimo.trim(), p.unidad)
         val errores = buildList {
-            if (coste == null) add(ErrorCampo("coste", MENSAJE_COSTE))
+            if (tocado && coste == null) add(ErrorCampo("coste", MENSAJE_COSTE))
             if (d.minimo.isNotBlank() && minimo == null) add(ErrorCampo("minimo", MENSAJE_CANTIDAD))
         }
         if (errores.isNotEmpty()) {
@@ -891,7 +942,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             marcar = { marcarCambiar() },
             error = { e -> _estado.update { it.copy(cambiar = it.cambiar?.copy(errores = e, guardando = false)) } },
         ) {
-            casos.cambiarProductoStock(p.id, d.nombre, coste!!, minimo, d.familiaId, d.tipo, d.proveedorId, d.ubicacionId)
+            casos.cambiarProductoStock(p.id, d.nombre, coste, minimo, d.familiaId, d.tipo, d.proveedorId, d.ubicacionId)
             avisar("Datos guardados")
             cerrarCambiar()
         }

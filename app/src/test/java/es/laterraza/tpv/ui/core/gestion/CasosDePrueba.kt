@@ -177,7 +177,7 @@ fun casosGestion(
     recuperarMaestroStock = RecuperarMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
     ordenarMaestroStock = OrdenarMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
     altaProductoStock = AltaProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
-    cambiarProductoStock = CambiarProductoStock(e.tx, stock, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
+    cambiarProductoStock = CambiarProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     bajaProductoStock = BajaProductoStock(e.tx, stock, escandallos, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     recuperarProductoStock = RecuperarProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
     entradaDeMercancia = EntradaDeMercancia(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
@@ -195,7 +195,7 @@ fun casosGestion(
     previsualizarGeneros = PrevisualizarGeneros(fuenteGeneros, stock, e.maestrosStock, e.sesion, LectorGeneros(::leerFicheroGeneros)),
     importarGeneros = ImportarGeneros(
         AltaProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
-        CambiarProductoStock(e.tx, stock, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids),
+        CambiarProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
         stock, e.maestrosStock, e.sesion,
     ),
     consultarCadenaFiscal = ConsultarCadenaFiscal(e.cadenaFiscal, e.sesion),

@@ -135,7 +135,7 @@ class RoomStockRepository @Inject constructor(db: PosDatabase) : StockRepository
             filas.map { f ->
                 val p = f.aDominio()
                 val estado = estadoDe(pasos[p.id].orEmpty())
-                ProductoConExistencias(p, estado.existencias, costeActual(estado, p.coste))
+                ProductoConExistencias(p, estado.existencias, costeActual(estado, p.coste), estado.medio?.takeIf { estado.existencias.value > 0 })
             }
         }
 

@@ -696,19 +696,22 @@ class FakeStock : StockRepository, Deshacible {
         libro.value.filter { it.tipo == TipoMovimientoStock.MERMA && it.jornada >= desde && it.jornada <= hasta }
             .sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id })
 
-    /** Como Room: solo los productos con algún movimiento. */
+    /** Como Room: solo los productos con algún movimiento, sin contar los `COSTE`. */
     override suspend fun ultimoMovimientoTs(productoIds: Collection<String>) =
-        libro.value.filter { it.productoId in productoIds }.groupBy { it.productoId }.mapValues { (_, ms) -> ms.maxOf { it.ts } }
+        libro.value.filter { it.productoId in productoIds && it.tipo != TipoMovimientoStock.COSTE }.groupBy { it.productoId }.mapValues { (_, ms) -> ms.maxOf { it.ts } }
 
     override fun observar() = combine(productos, libro) { ps, ms ->
-        ps.sortedBy { it.nombre }.map { ProductoConExistencias(it, sumaDe(ms, it.id), costeDe(ms, it)) }
+        ps.sortedBy { it.nombre }.map { p ->
+            val estado = estadoDe(ms, p)
+            ProductoConExistencias(p, estado.existencias, costeActual(estado, p.coste), estado.medio?.takeIf { estado.existencias.value > 0 })
+        }
     }
 
     /** Recorre todo el libro del producto, sin buscar desde dónde como hace Room: el resultado tiene que ser el mismo. */
-    private fun costeDe(ms: List<MovimientoStock>, p: ProductoStock): Cents {
-        val suyos = ms.filter { it.productoId == p.id }.sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id })
-        return costeActual(estadoCoste(EstadoCoste.VACIO, suyos), p.coste)
-    }
+    private fun estadoDe(ms: List<MovimientoStock>, p: ProductoStock): EstadoCoste =
+        estadoCoste(EstadoCoste.VACIO, ms.filter { it.productoId == p.id }.sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id }))
+
+    private fun costeDe(ms: List<MovimientoStock>, p: ProductoStock): Cents = costeActual(estadoDe(ms, p), p.coste)
 
     private fun sumaDe(ms: List<MovimientoStock>, productoId: String) =
         Milesimas(ms.filter { it.productoId == productoId }.sumOf { it.cantidad.value })

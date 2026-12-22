@@ -176,7 +176,7 @@ class ImportarGeneros @Inject constructor(
         val tipo = g.tipo ?: p.tipo
         val ubicacionId = p.ubicacionId ?: c.ubicacionId
         if (familiaId == p.familiaId && tipo == p.tipo && ubicacionId == p.ubicacionId) return false
-        cambiar(p.id, p.nombre, p.coste, p.minimo, familiaId, tipo, p.proveedorId, ubicacionId)
+        cambiar(p.id, p.nombre, null, p.minimo, familiaId, tipo, p.proveedorId, ubicacionId)
         return true
     }
 }

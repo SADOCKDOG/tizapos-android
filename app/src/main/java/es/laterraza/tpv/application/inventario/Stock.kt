@@ -36,7 +36,13 @@ import kotlinx.coroutines.flow.Flow
  * Un producto de stock con sus existencias (la suma, con signo, de su libro) y lo que cuesta ahora una unidad: la media
  * de compra o, si no hay existencias o no se sabe, `producto.coste`, el de la última compra.
  */
-data class ProductoConExistencias(val producto: ProductoStock, val existencias: Milesimas, val costeActual: Cents)
+data class ProductoConExistencias(
+    val producto: ProductoStock,
+    val existencias: Milesimas,
+    val costeActual: Cents,
+    /** La media de compra de lo que hay; null si no hay existencias o no se sabe, y entonces vale la última compra. */
+    val costeMedio: Cents? = null,
+)
 
 /**
  * Puerto de los productos de stock y su libro de movimientos. Lo implementa `data/repo`, en memoria en las
@@ -78,7 +84,10 @@ interface StockRepository {
     /** Los movimientos `MERMA` de las jornadas [desde] a [hasta], las dos incluidas, de más antiguo a más reciente. */
     suspend fun mermas(desde: LocalDate, hasta: LocalDate): List<MovimientoStock>
 
-    /** La hora del último movimiento, de cualquier tipo, de cada producto de [productoIds]; sin los que no tienen ninguno. */
+    /**
+     * La hora del último movimiento de cada producto de [productoIds]; sin los que no tienen ninguno. Un `COSTE` no
+     * cuenta: no mueve existencias, y un recuento diría que el producto se movió después de contarlo.
+     */
     suspend fun ultimoMovimientoTs(productoIds: Collection<String>): Map<String, Long>
 }
 
@@ -192,8 +201,7 @@ private fun datosDe(m: MovimientoStock, unidad: UnidadStock): Map<String, String
     put("movimientoId", m.id)
     put("cantidad", m.cantidad.value.toString())
     put("unidad", unidad.name)
-    // El de una corrección se queda en el libro: el Registro lo enseñaría como si se hubiera tecleado.
-    m.costeUnitario?.takeUnless { m.tipo == TipoMovimientoStock.CORRECCION }?.let { put("coste", it.value.toString()) }
+    m.costeUnitario?.let { put("coste", it.value.toString()) }
     m.motivo?.let { put("motivo", it.name) }
     m.motivoMerma?.let { put("motivoMerma", it.name) }
     m.nota?.let { put("nota", it) }
@@ -268,14 +276,20 @@ class AltaProductoStock @Inject constructor(
 /**
  * Cambia el nombre, el coste, el mínimo o la clasificación (la unidad no se cambia), con el antes y el después en
  * el Registro: solo lo que cambia. Sin cambios no escribe nada. Un producto de baja no se cambia: primero se
- * recupera. Los cuatro datos de la clasificación se pasan siempre (un null no dice «sin cambios»): el proveedor y la
- * ubicación se quitan con null; la familia, una vez puesta, no se quita. Una familia, proveedor o ubicación que el
- * producto ya tiene se acepta aunque esté de baja; solo la que se elige de nuevo debe existir y estar activa.
+ * recupera.
+ *
+ * El coste es null si no se toca. Uno distinto del actual pasa a ser el de la última compra y, si hay existencias, el
+ * de todo lo que hay: lo apunta en el libro un `COSTE`.
+ *
+ * Los cuatro datos de la clasificación se pasan siempre (un null no dice «sin cambios»): el proveedor y la ubicación
+ * se quitan con null; la familia, una vez puesta, no se quita. Una familia, proveedor o ubicación que el producto ya
+ * tiene se acepta aunque esté de baja; solo la que se elige de nuevo debe existir y estar activa.
  */
 class CambiarProductoStock @Inject constructor(
     private val tx: Transaccion,
     private val stock: StockRepository,
     private val maestros: MaestrosStockRepository,
+    private val jornada: JornadaDeNegocio,
     private val sesion: SesionEncargado,
     private val auditoria: AuditLog,
     private val reloj: Clock,
@@ -284,7 +298,7 @@ class CambiarProductoStock @Inject constructor(
     suspend operator fun invoke(
         id: String,
         nombre: String,
-        coste: Cents,
+        coste: Cents?,
         minimo: Milesimas?,
         familiaId: String?,
         tipo: TipoArticulo,
@@ -294,23 +308,25 @@ class CambiarProductoStock @Inject constructor(
         val p = stock.paraGestion(sesion, id)
         p.exigirActivo(que = "cambios")
         lanzarSiHay(
-            erroresDeDatos(nombre, p.unidad, coste, Milesimas(0), minimo, stock.todos(), ignorarId = id) +
+            erroresDeDatos(nombre, p.unidad, coste ?: Cents.ZERO, Milesimas(0), minimo, stock.todos(), ignorarId = id) +
                 erroresDeClasificacion(maestros, familiaId, proveedorId, ubicacionId, actual = p, exigirFamilia = false),
         )
+        val costeAntes = stock.costeParaApuntar(id)
+        val costeNuevo = coste?.takeIf { it != costeAntes }
         val nuevo = p.copy(
-            nombre = nombre.trim(), coste = coste, minimo = minimo,
+            nombre = nombre.trim(), coste = costeNuevo ?: p.coste, minimo = minimo,
             familiaId = familiaId, tipo = tipo, proveedorId = proveedorId, ubicacionId = ubicacionId,
         )
-        if (nuevo == p) return@ejecutar
+        if (nuevo == p && costeNuevo == null) return@ejecutar
         val antes = mutableListOf<String>()
         val despues = mutableListOf<String>()
         if (nuevo.nombre != p.nombre) {
             antes += "Nombre: ${p.nombre}"
             despues += "Nombre: ${nuevo.nombre}"
         }
-        if (nuevo.coste != p.coste) {
-            antes += "Coste: ${textoCosteStock(p.coste, p.unidad)}"
-            despues += "Coste: ${textoCosteStock(nuevo.coste, p.unidad)}"
+        if (costeNuevo != null) {
+            antes += "Coste: ${textoCosteStock(costeAntes, p.unidad)}"
+            despues += "Coste: ${textoCosteStock(costeNuevo, p.unidad)}"
         }
         if (nuevo.minimo != p.minimo) {
             antes += textoMinimo(p.minimo, p.unidad)
@@ -335,10 +351,20 @@ class CambiarProductoStock @Inject constructor(
             antes += "Ubicación: ${p.ubicacionId?.let { nombres[it] ?: it } ?: "sin ubicación"}"
             despues += "Ubicación: ${nuevo.ubicacionId?.let { nombres[it] ?: it } ?: "sin ubicación"}"
         }
+        val actor = sesion.actor()
+        val ts = reloj.ahora()
         stock.actualizar(nuevo)
+        if (costeNuevo != null && stock.existencias(id).value > 0) {
+            stock.insertarMovimiento(
+                MovimientoStock(
+                    ids.nuevo(), id, ts, jornada.de(ts), TipoMovimientoStock.COSTE, Milesimas.CERO, costeNuevo,
+                    motivo = null, nota = null, porId = actor.empleadoId,
+                ),
+            )
+        }
         auditoria.registrar(
             nuevoEvento(
-                ids, reloj.ahora(), sesion.actor(), TipoEvento.STOCK_CAMBIADO, TipoEntidad.PRODUCTO_STOCK, id,
+                ids, ts, actor, TipoEvento.STOCK_CAMBIADO, TipoEntidad.PRODUCTO_STOCK, id,
                 mapOf("antes" to antes.joinToString(" · "), "despues" to despues.joinToString(" · ")),
             ),
         )

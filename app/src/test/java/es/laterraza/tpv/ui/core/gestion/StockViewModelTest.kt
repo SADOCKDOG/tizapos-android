@@ -149,17 +149,44 @@ class StockViewModelTest {
     }
 
     @Test
-    fun `el coste que guardan la venta y la corrección no se enseña en el libro`() {
+    fun `la venta y la corrección enseñan en el libro el coste que guardaron, y las antiguas ninguno`() {
         runBlocking { e.stock.conDosCompras("stk-refresco") }
         runBlocking { e.comoEncargado { casos.corregirStock("stk-refresco", Milesimas(-1_000), MotivoCorreccionStock.ERROR, null) } }
         val correccion = movimientos("stk-refresco").first()
         assertEquals(Cents.of(1, 50), correccion.costeUnitario)
         runBlocking {
-            e.stock.insertarMovimiento(correccion.copy(id = "z-venta", tipo = TipoMovimientoStock.VENTA, motivo = null))
+            val venta = correccion.copy(tipo = TipoMovimientoStock.VENTA, motivo = null)
+            e.stock.insertarMovimiento(venta.copy(id = "z-1", ts = venta.ts + 1))
+            e.stock.insertarMovimiento(venta.copy(id = "z-2", ts = venta.ts + 2, costeUnitario = null))
+            e.stock.insertarMovimiento(correccion.copy(id = "z-3", ts = venta.ts + 3, costeUnitario = null))
+            // Guardó 0 porque no se sabía: no es un coste que enseñar.
+            e.stock.insertarMovimiento(venta.copy(id = "z-4", ts = venta.ts + 4, costeUnitario = Cents.ZERO))
         }
         val vm = abierto()
         vm.verFicha("stk-refresco")
-        assertEquals(listOf("Venta · -1 ud", "Corrección · -1 ud"), vm.estado.value.ficha!!.libro.take(2).map { it.titulo })
+        assertEquals(
+            listOf("Venta · -1 ud", "Corrección · -1 ud", "Venta · -1 ud", "Venta · -1 ud · 1,50 €/ud", "Corrección · -1 ud · 1,50 €/ud"),
+            vm.estado.value.ficha!!.libro.take(5).map { it.titulo },
+        )
+    }
+
+    @Test
+    fun `la lista enseña el coste medio y la ficha, además, la última compra`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        val vm = abierto()
+        val fila = vm.estado.value.productos.single()
+        assertEquals("1,50 €/ud", fila.textoCoste)
+        assertEquals("Coste medio: 1,50 €/ud · Última compra: 2,00 €/ud", fila.textoCosteFicha)
+    }
+
+    @Test
+    fun `si la media y la última compra coinciden la ficha enseña un solo coste, y a 0 dice Sin coste`() {
+        producto("Harina", coste = 120)
+        producto("Sal", coste = 0)
+        val filas = abierto().estado.value.productos
+        assertEquals("Coste: 1,20 €/kg", filas[0].textoCosteFicha)
+        assertEquals("Sin coste", filas[1].textoCoste)
+        assertEquals("Sin coste", filas[1].textoCosteFicha)
     }
 
     @Test
@@ -279,8 +306,8 @@ class StockViewModelTest {
         assertEquals(Cents(1_661), f.fila.valor)
         assertEquals(
             listOf(
-                LineaLibro("12/11/2026 13:00", "Corrección", "-1 kg", null, "Otro · Se cayó", "Encargado"),
-                LineaLibro("12/11/2026 12:00", "Corrección", "-0,5 kg", null, "Error al apuntar", "Encargado"),
+                LineaLibro("12/11/2026 13:00", "Corrección", "-1 kg", "1,23 €/kg", "Otro · Se cayó", "Encargado"),
+                LineaLibro("12/11/2026 12:00", "Corrección", "-0,5 kg", "1,23 €/kg", "Error al apuntar", "Encargado"),
                 LineaLibro("12/11/2026 11:00", "Entrada", "+5 kg", "1,30 €/kg", "Albarán 12", "Encargado"),
                 LineaLibro("12/11/2026 10:30", "Existencia inicial", "+10 kg", "1,20 €/kg", null, "Encargado"),
             ),
@@ -367,7 +394,7 @@ class StockViewModelTest {
     // --- Entrada ---
 
     @Test
-    fun `la entrada trae el coste actual, suma existencias y cambia el coste`() {
+    fun `la entrada trae el coste de la última compra, suma existencias y cambia el coste`() {
         val id = producto("Harina", coste = 120, inicial = 1_000)
         val vm = abierto()
         vm.verFicha(id)
@@ -385,8 +412,62 @@ class StockViewModelTest {
         assertEquals("Proveedor Pepe", m.nota)
         // La ficha y la lista se refrescan solas.
         assertEquals("3,5 kg", vm.estado.value.ficha!!.fila.textoExistencias)
-        assertEquals("1,35 €/kg", vm.estado.value.productos.single().textoCoste)
+        // 1 kg a 1,20 € y 2,5 a 1,35 €.
+        assertEquals("1,31 €/kg", vm.estado.value.productos.single().textoCoste)
         assertEquals("Entrada", vm.estado.value.ficha!!.libro.first().tipo)
+    }
+
+    /** El aviso de una entrada de [cantidad] a [coste] en el producto de la ficha. */
+    private fun StockViewModel.aviso(cantidad: String, coste: String): String? {
+        cambiarEntrada(estado.value.entrada!!.copy(cantidad = cantidad, coste = coste))
+        return estado.value.avisoEntrada
+    }
+
+    @Test
+    fun `la entrada se rellena con la última compra, no con la media, y dice cómo queda el coste`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        val vm = abierto()
+        vm.verFicha("stk-refresco")
+        assertNull(vm.estado.value.avisoEntrada)
+        vm.pedirEntrada()
+        assertEquals("2", vm.estado.value.entrada!!.coste)
+        assertNull(vm.estado.value.avisoEntrada)
+        assertEquals("El coste medio pasará de 1,50 € a 2,00 €/ud", vm.aviso("20", "2,5"))
+        assertEquals("El coste medio pasará de 1,50 € a 0,75 €/ud", vm.aviso("20", "0"))
+        // Sin cambio, sin leerse o sin cantidad, nada.
+        assertNull(vm.aviso("20", "1,50"))
+        assertNull(vm.aviso("2,5", "2"))
+        assertNull(vm.aviso("20", "x"))
+        assertNull(vm.aviso("0", "2"))
+    }
+
+    @Test
+    fun `el aviso de la entrada dice el coste que habrá en un producto sin coste o sin existencias`() {
+        val sal = producto("Sal", coste = 0, inicial = 5_000)
+        val aceite = producto("Aceite", coste = 300, inicial = 0)
+        val vm = abierto()
+        vm.verFicha(sal)
+        vm.pedirEntrada()
+        assertEquals("El coste será 0,45 €/kg", vm.aviso("24", "0,45"))
+        assertNull(vm.aviso("24", "0"))
+        vm.cerrarFicha()
+        vm.verFicha(aceite)
+        vm.pedirEntrada()
+        assertEquals("El coste medio pasará de 3,00 € a 3,50 €/kg", vm.aviso("2", "3,5"))
+        assertEquals("El producto quedará sin coste", vm.aviso("2", "0"))
+    }
+
+    @Test
+    fun `si la media no se sabe el aviso no promedia con la última compra`() {
+        // Contado a 0 € y con el coste puesto antes de que se apuntara en el libro.
+        val id = producto("Sal", coste = 0, inicial = 5_000)
+        runBlocking { e.stock.actualizar(e.stock.producto(id)!!.copy(coste = Cents(40))) }
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        assertEquals("El coste medio pasará de 0,40 € a 0,60 €/kg", vm.aviso("5", "0,6"))
+        vm.guardarEntrada()
+        assertEquals("0,60 €/kg", vm.estado.value.ficha!!.fila.textoCoste)
     }
 
     @Test
@@ -700,7 +781,8 @@ class StockViewModelTest {
         }
         val vm = abierto()
         vm.verFicha(id)
-        assertTrue(vm.estado.value.ficha!!.libro.first().titulo.startsWith("Coste cambiado · "))
+        assertEquals("Coste cambiado · 1,20 €/L", vm.estado.value.ficha!!.libro.first().titulo)
+        assertNull(vm.estado.value.ficha!!.libro.first().cantidad)
     }
 
     @Test
@@ -750,6 +832,44 @@ class StockViewModelTest {
         assertEquals("Harina de trigo", p.nombre)
         assertEquals(Cents(150), p.coste)
         assertNull(p.minimo)
+    }
+
+    @Test
+    fun `cambiar datos trae el coste medio y guardar sin tocarlo no cambia ningún coste`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        val vm = abierto()
+        vm.verFicha("stk-refresco")
+        vm.pedirCambiar()
+        assertEquals("1,50", vm.estado.value.cambiar!!.coste)
+        // Otra compra mientras el diálogo está abierto: lo no tocado sigue sin tocarse.
+        e.reloj.ts += 1_000
+        runBlocking { e.comoEncargado { casos.entradaDeMercancia("stk-refresco", Milesimas(20_000), Cents.of(3), null) } }
+        vm.cambiarDatos(vm.estado.value.cambiar!!.copy(nombre = "Refresco de limón"))
+        vm.guardarCambiar()
+        assertNull(vm.estado.value.cambiar)
+        val fila = vm.estado.value.ficha!!.fila
+        assertEquals("Refresco de limón", fila.producto.nombre)
+        assertEquals("Coste medio: 2,25 €/ud · Última compra: 3,00 €/ud", fila.textoCosteFicha)
+        assertEquals(3, movimientos("stk-refresco").size)
+    }
+
+    @Test
+    fun `cambiar el coste con existencias lo deja en la ficha y en el libro, y a 0 queda Sin coste`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        val vm = abierto()
+        vm.verFicha("stk-refresco")
+        vm.pedirCambiar()
+        vm.cambiarDatos(vm.estado.value.cambiar!!.copy(coste = "0,45"))
+        vm.guardarCambiar()
+        assertEquals("Coste: 0,45 €/ud", vm.estado.value.ficha!!.fila.textoCosteFicha)
+        assertEquals("Coste cambiado · 0,45 €/ud", vm.estado.value.ficha!!.libro.first().titulo)
+
+        e.reloj.ts += 1_000
+        vm.pedirCambiar()
+        vm.cambiarDatos(vm.estado.value.cambiar!!.copy(coste = "0"))
+        vm.guardarCambiar()
+        assertEquals("Sin coste", vm.estado.value.ficha!!.fila.textoCosteFicha)
+        assertEquals("Coste cambiado · Sin coste", vm.estado.value.ficha!!.libro.first().titulo)
     }
 
     @Test

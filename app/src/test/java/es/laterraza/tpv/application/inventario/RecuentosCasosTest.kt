@@ -14,6 +14,7 @@ import es.laterraza.tpv.domain.inventario.LineaRecuento
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
@@ -173,6 +174,23 @@ class RecuentosCasosTest {
         e.reloj.ts += 5_000
         anotar(r.id, BARRIL, 28_300)
         assertFalse(e.comoEncargado { c.diferencias(r.id) }.diferencias.single().cambioDuranteRecuento)
+    }
+
+    @Test
+    fun `cambiar el coste después de anotar no cuenta como movimiento`() = runTest {
+        val r = abrir()
+        e.reloj.ts += 1_000
+        anotar(r.id, HARINA, 9_000)
+        e.reloj.ts += 1_000
+        e.comoEncargado {
+            CambiarProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+                HARINA, "Harina", Cents(200), null, null, TipoArticulo.MATERIA_PRIMA, null, null,
+            )
+        }
+        assertEquals(TipoMovimientoStock.COSTE, e.stock.guardados.last().tipo)
+        val d = e.comoEncargado { c.diferencias(r.id) }.diferencias.single()
+        assertFalse(d.cambioDuranteRecuento)
+        assertEquals(Cents(-200), d.valor)
     }
 
     @Test
