@@ -139,14 +139,18 @@ class RoomStockRepository @Inject constructor(db: PosDatabase) : StockRepository
             }
         }
 
-    /** El estado de un producto a partir de lo que leen [StockDao.costSteps] y [StockDao.costStepsOf]. */
+    /**
+     * El estado de un producto a partir de lo que leen [StockDao.costSteps] y [StockDao.costStepsOf]. Con un tipo de
+     * movimiento desconocido (una copia de una versión posterior) la media no se sabe: si lanzara, no habría carta.
+     */
     private fun estadoDe(pasos: List<StockCostStep>): EstadoCoste {
         val ultimo = pasos.lastOrNull() ?: return EstadoCoste.VACIO
+        val existencias = Milesimas(ultimo.stockMilli)
         val medio = pasos.fold(EstadoCoste.VACIO.medio) { medio, p ->
-            EstadoCoste(Milesimas(p.beforeMilli), medio)
-                .tras(TipoMovimientoStock.valueOf(p.kind), Milesimas(p.qtyMilli), p.unitCostCents?.let(::Cents)).medio
+            val tipo = TipoMovimientoStock.entries.firstOrNull { it.name == p.kind } ?: return EstadoCoste(existencias, null)
+            EstadoCoste(Milesimas(p.beforeMilli), medio).tras(tipo, Milesimas(p.qtyMilli), p.unitCostCents?.let(::Cents)).medio
         }
-        return EstadoCoste(Milesimas(ultimo.stockMilli), medio)
+        return EstadoCoste(existencias, medio)
     }
 
     override suspend fun mermas(desde: LocalDate, hasta: LocalDate): List<MovimientoStock> =
