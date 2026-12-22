@@ -362,6 +362,19 @@ class CartaGestionEscandalloTest {
         assertEquals(DialogoCarta.Descartar("Ensalada mixta"), vm.estado.value.dialogo)
     }
 
+    @Test
+    fun `una referencia que no se ha tocado en la ficha no repone la que leyó al abrirse`() {
+        guardada(PLATO, linea(BARRIL, 200))
+        val vm = vm()
+        vm.editar(Ejemplos.SECRETO.id)
+        // Por debajo cambia: la ficha se quedó con la antigua.
+        guardada(PLATO, linea(BARRIL, 300))
+        vm.cambiarBorrador(vm.estado.value.borrador!!.copy(nombre = "Secreto ibérico"))
+        vm.guardar()
+        assertNull(vm.estado.value.borrador)
+        assertEquals(listOf(linea(BARRIL, 300)), todos()[PLATO])
+    }
+
     /** Un puerto que falla al guardar mientras [falla]. */
     private class EscandallosQueFallan(private val base: EscandallosRepository) : EscandallosRepository by base {
         var falla = true

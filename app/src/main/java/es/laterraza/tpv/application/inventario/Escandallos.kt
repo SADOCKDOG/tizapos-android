@@ -97,8 +97,6 @@ fun Cuenta.lineasVendidas(): List<LineaVendida> = lineas.map { LineaVendida(it.f
 
 /** Los escandallos, para la carta de Gestión. Solo lee. */
 class ConsultarEscandallos @Inject constructor(private val escandallos: EscandallosRepository) {
-    suspend fun de(formatoId: String): List<LineaEscandallo> = escandallos.escandallo(formatoId)
-
     fun observar(): Flow<Map<String, List<LineaEscandallo>>> = escandallos.observar()
 }
 

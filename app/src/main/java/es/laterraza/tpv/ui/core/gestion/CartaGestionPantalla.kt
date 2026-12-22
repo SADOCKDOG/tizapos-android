@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -59,6 +60,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.CartaGestion
+import es.laterraza.tpv.application.gestion.FALTA_REFERENCIA
 import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
@@ -308,88 +310,97 @@ private fun FichaPlato(
                     volviendoDelEscandallo = false
                 }
             }
-            Column(
-                Modifier
-                    // Se lee al entrar el foco, no al componer: así vale el valor de ese momento.
-                    .focusProperties { onEnter = { if (volviendoDelEscandallo) cancelFocusChange() } }
-                    .focusGroup()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (reactivaFormatos) {
-                    Text(
-                        "Este producto tenía todos los formatos dados de baja; al guardar se activarán.",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                Campo("Nombre", b.nombre, error("nombre")) { vm.cambiarBorrador(b.copy(nombre = it)) }
-                Elegir("Familia", carta.familias.map { it.familia.id to it.familia.nombre }, b.familiaId, error("familia")) { vm.cambiarBorrador(b.copy(familiaId = it)) }
-                Elegir("Puesto", carta.puestos.map { it.id to it.nombre }, b.puestoId, error("puesto")) { vm.cambiarBorrador(b.copy(puestoId = it)) }
-                Elegir("Pase", pasesDe(carta, b), b.paseId, error("pase")) { vm.cambiarBorrador(b.copy(paseId = it)) }
-                Elegir("IVA", CargaCarta.IVA_ADMITIDOS.map { it.toString() to "$it %" }, b.iva.toString(), error("iva")) { vm.cambiarBorrador(b.copy(iva = it.toInt())) }
-                Text("Formatos", style = MaterialTheme.typography.titleSmall)
-                error("formatos")?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                b.formatos.forEachIndexed { i, f ->
-                    fun cambiar(nuevo: BorradorFormato) =
-                        vm.cambiarBorrador(b.copy(formatos = b.formatos.toMutableList().also { it[i] = nuevo }))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Elegir(
-                            "Formato",
-                            carta.nombresFormato.filter { it.activo || it.id == f.nombreId }
-                                .sortedBy { it.orden }
-                                .map { it.id to if (it.activo) it.nombre else "${it.nombre} (de baja)" },
-                            f.nombreId,
-                            error("formato.$i.nombre"),
-                            Modifier.weight(1f),
-                        ) { id -> cambiar(f.copy(nombreId = id)) }
-                        Campo("Precio", f.precio, error("formato.$i.precio"), Modifier.weight(1f), KeyboardType.Decimal) { cambiar(f.copy(precio = it)) }
-                        // Con referencia el coste es el calculado: el manual se oculta, pero no se toca.
-                        val calculado = v.costeCalculado(f)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    Modifier
+                        // Se lee al entrar el foco, no al componer: así vale el valor de ese momento.
+                        .focusProperties { onEnter = { if (volviendoDelEscandallo) cancelFocusChange() } }
+                        .focusGroup()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (reactivaFormatos) {
+                        Text(
+                            "Este producto tenía todos los formatos dados de baja; al guardar se activarán.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Campo("Nombre", b.nombre, error("nombre")) { vm.cambiarBorrador(b.copy(nombre = it)) }
+                    Elegir("Familia", carta.familias.map { it.familia.id to it.familia.nombre }, b.familiaId, error("familia")) { vm.cambiarBorrador(b.copy(familiaId = it)) }
+                    Elegir("Puesto", carta.puestos.map { it.id to it.nombre }, b.puestoId, error("puesto")) { vm.cambiarBorrador(b.copy(puestoId = it)) }
+                    Elegir("Pase", pasesDe(carta, b), b.paseId, error("pase")) { vm.cambiarBorrador(b.copy(paseId = it)) }
+                    Elegir("IVA", CargaCarta.IVA_ADMITIDOS.map { it.toString() to "$it %" }, b.iva.toString(), error("iva")) { vm.cambiarBorrador(b.copy(iva = it.toInt())) }
+                    Text("Formatos", style = MaterialTheme.typography.titleSmall)
+                    error("formatos")?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    b.formatos.forEachIndexed { i, f ->
+                        fun cambiar(nuevo: BorradorFormato) =
+                            vm.cambiarBorrador(b.copy(formatos = b.formatos.toMutableList().also { it[i] = nuevo }))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Elegir(
+                                "Formato",
+                                carta.nombresFormato.filter { it.activo || it.id == f.nombreId }
+                                    .sortedBy { it.orden }
+                                    .map { it.id to if (it.activo) it.nombre else "${it.nombre} (de baja)" },
+                                f.nombreId,
+                                error("formato.$i.nombre"),
+                                Modifier.weight(1f),
+                            ) { id -> cambiar(f.copy(nombreId = id)) }
+                            Campo("Precio", f.precio, error("formato.$i.precio"), Modifier.weight(1f), KeyboardType.Decimal) { cambiar(f.copy(precio = it)) }
+                            // Con referencia el coste es el calculado, debajo: el manual se oculta, pero no se toca.
+                            if (f.conCosteManual) {
+                                Campo("Coste", f.coste, error("formato.$i.coste"), Modifier.weight(1f), KeyboardType.Decimal, vm::guardar) { cambiar(f.copy(coste = it)) }
+                            }
+                            TextButton(onClick = {
+                                if (i > 0) vm.cambiarBorrador(b.copy(formatos = b.formatos.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }))
+                            }) { Text("↑") }
+                            TextButton(onClick = { vm.cambiarBorrador(b.copy(formatos = b.formatos.filterIndexed { j, _ -> j != i })) }) { Text("Quitar") }
+                        }
+                        // En su propia línea: dentro de la fila dejaba sin sitio al formato, el precio y el coste.
+                        OutlinedButton(onClick = { vm.abrirEscandallo(i) }) { Text("Referencia a inventario") }
+                        val errorReferencia = error("formato.$i.referencia")
+                        // Si falta, ya lo dice el error.
+                        if (errorReferencia != FALTA_REFERENCIA) Text(v.resumenReferencia(f), style = MaterialTheme.typography.bodySmall)
+                        errorReferencia?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        v.sinCosteDe(f).takeIf { it.isNotEmpty() }?.let {
+                            Text(textoCosteSinCompletar(it), style = MaterialTheme.typography.bodySmall)
+                        }
+                        val importes = listOfNotNull(v.costeCalculado(f)?.let(::textoCosteCalculado), v.margenDe(f)?.let(::textoMargen))
+                        if (importes.isNotEmpty()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                importes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            }
+                        }
                         if (f.conCosteManual) {
-                            Campo("Coste", f.coste, error("formato.$i.coste"), Modifier.weight(1f), KeyboardType.Decimal, vm::guardar) { cambiar(f.copy(coste = it)) }
-                        } else if (calculado != null) {
-                            Text(textoCosteCalculado(calculado), modifier = Modifier.weight(1f))
+                            avisos.firstOrNull { it.campo == "formato.$i.coste" }?.takeIf { error("formato.$i.coste") == null }?.let {
+                                Text(it.texto, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else {
+                            // El campo del coste manual está oculto, pero su error impide guardar el producto: se ve aquí.
+                            error("formato.$i.coste")?.let {
+                                Text("Coste manual: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                        TextButton(onClick = {
-                            if (i > 0) vm.cambiarBorrador(b.copy(formatos = b.formatos.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }))
-                        }) { Text("↑") }
-                        TextButton(onClick = { vm.cambiarBorrador(b.copy(formatos = b.formatos.filterIndexed { j, _ -> j != i })) }) { Text("Quitar") }
+                        error("formato.$i")?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
-                    // En su propia línea: dentro de la fila dejaba sin sitio al formato, el precio y el coste.
-                    OutlinedButton(onClick = { vm.abrirEscandallo(i) }) { Text("Referencia a inventario") }
-                    Text(v.resumenReferencia(f), style = MaterialTheme.typography.bodySmall)
-                    error("formato.$i.referencia")?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
-                    v.sinCosteDe(f).takeIf { it.isNotEmpty() }?.let {
-                        Text(textoCosteSinCompletar(it), style = MaterialTheme.typography.bodySmall)
-                    }
-                    v.margenDe(f)?.let { Text(textoMargen(it), style = MaterialTheme.typography.bodySmall) }
-                    if (f.conCosteManual) {
-                        avisos.firstOrNull { it.campo == "formato.$i.coste" }?.takeIf { error("formato.$i.coste") == null }?.let {
-                            Text(it.texto, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = {
+                        val usados = b.formatos.map { it.nombreId }.toSet()
+                        val libre = carta.nombresFormato.filter { it.activo && it.id !in usados }.minByOrNull { it.orden }
+                        vm.cambiarBorrador(b.copy(formatos = b.formatos + BorradorFormato(null, libre?.id.orEmpty(), "")))
+                    }) { Text("Añadir formato") }
+                    Text("Alérgenos", style = MaterialTheme.typography.titleSmall)
+                    Alergeno.TODOS.forEach { a ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(a in b.alergenos, { si -> vm.cambiarBorrador(b.copy(alergenos = if (si) b.alergenos + a else b.alergenos - a)) })
+                            Text(a.nombre)
                         }
-                    } else {
-                        // El campo del coste manual está oculto, pero su error impide guardar el producto: se ve aquí.
-                        error("formato.$i.coste")?.let {
-                            Text("Coste manual: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    error("formato.$i")?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                }
-                TextButton(onClick = {
-                    val usados = b.formatos.map { it.nombreId }.toSet()
-                    val libre = carta.nombresFormato.filter { it.activo && it.id !in usados }.minByOrNull { it.orden }
-                    vm.cambiarBorrador(b.copy(formatos = b.formatos + BorradorFormato(null, libre?.id.orEmpty(), "")))
-                }) { Text("Añadir formato") }
-                Text("Alérgenos", style = MaterialTheme.typography.titleSmall)
-                Alergeno.TODOS.forEach { a ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(a in b.alergenos, { si -> vm.cambiarBorrador(b.copy(alergenos = if (si) b.alergenos + a else b.alergenos - a)) })
-                        Text(a.nombre)
                     }
                 }
+                // Fuera de lo que se desplaza: el campo con el error puede quedar bajo el borde.
+                if (errores.isNotEmpty()) Text(AVISO_SIN_GUARDAR, color = MaterialTheme.colorScheme.error)
             }
         },
         confirmButton = { TextButton(onClick = vm::guardar, enabled = !v.guardando) { Text("Guardar") } },
@@ -482,6 +493,8 @@ private fun DesdeInventario(v: VistaCartaGestion, vm: CartaGestionViewModel) {
         )
     }
 }
+
+private const val AVISO_SIN_GUARDAR = "No se ha guardado: revisa lo marcado en rojo"
 
 private const val NADA_COINCIDE = "Ningún producto coincide con la búsqueda"
 

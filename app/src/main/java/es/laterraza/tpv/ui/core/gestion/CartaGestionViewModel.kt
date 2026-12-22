@@ -467,22 +467,34 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             (antes != ahora && antes.groupingBy { it }.eachCount() == ahora.groupingBy { it }.eachCount())
 
     fun guardar() {
-        val b = local.value.borrador ?: return
-        if (local.value.guardando) return
+        val v = local.value
+        val b = v.borrador ?: return
+        if (v.guardando) return
         fijar { it.copy(guardando = true) }
         lanzar {
             try {
-                casos.guardarPlato(b)
+                casos.guardarPlato(sinReferenciasIntactas(b, v.original))
                 cerrarFicha()
                 avisar(textoHecho(TipoBaja.PLATO, b.nombre.trim(), Hecho.GUARDADO))
             } catch (e: ErrorCuenta.DatosNoValidos) {
                 fijar { it.copy(errores = e.errores.map(::paraLaPantalla)) }
             } catch (e: ErrorCuenta.EnUso) {
+                // Los vínculos se miran con los datos ya comprobados: los errores de un intento anterior ya no valen.
+                fijar { it.copy(errores = emptyList()) }
                 noSePuede(e)
             } finally {
                 fijar { it.copy(guardando = false) }
             }
         }
+    }
+
+    /**
+     * [b] con null («no se ha tocado») en las referencias que siguen como al abrir la ficha: la que se leyó entonces
+     * puede no ser ya la guardada. Solo en los formatos guardados: uno nuevo tiene que llevar la suya.
+     */
+    private fun sinReferenciasIntactas(b: BorradorPlato, original: BorradorPlato?): BorradorPlato {
+        val leidas = original?.formatos.orEmpty().filter { it.id != null }.associate { it.id to it.referencia }
+        return b.copy(formatos = b.formatos.map { if (it.id in leidas && it.referencia == leidas[it.id]) it.copy(referencia = null) else it })
     }
 
     // --- Referencia a inventario del formato ---

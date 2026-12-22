@@ -34,8 +34,8 @@ fun Producto.conCosteCalculado(escandallos: Map<String, List<LineaEscandallo>>, 
  * `EnviarDesdeComandera`) fotografía el coste calculado del momento de pedir; lo ya pedido conserva el suyo.
  *
  * La carta de Gestión (`GestionCartaRepository`) no pasa por aquí a propósito: allí `Formato.coste` es el coste
- * manual que se edita y se vuelve a guardar, y tiene que seguir ahí para cuando se vacíe el escandallo. La ficha
- * del formato tiene que sacar el calculado que enseña de esta misma función.
+ * manual que se edita y se vuelve a guardar. La ficha del formato tiene que sacar el calculado que enseña de esta
+ * misma función.
  */
 class CatalogoConCostes(
     private val base: CatalogRepository,

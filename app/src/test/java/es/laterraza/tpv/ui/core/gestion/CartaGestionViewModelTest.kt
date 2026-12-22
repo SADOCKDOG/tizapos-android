@@ -65,6 +65,21 @@ class CartaGestionViewModelTest {
     }
 
     @Test
+    fun `si lo escrito ya vale pero está en una cuenta abierta, los errores de antes se quitan`() = runTest {
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        e.anadir(c.id, c.version, Ejemplos.SECRETO.id, Ejemplos.SECRETO.formatos[1].id)
+        vm.editar(Ejemplos.SECRETO.id)
+        val b = vm.estado.value.borrador!!
+        vm.cambiarBorrador(b.copy(nombre = "", formatos = b.formatos.take(1)))
+        vm.guardar()
+        assertEquals(listOf("nombre"), vm.estado.value.errores.map { it.campo })
+        vm.cambiarBorrador(vm.estado.value.borrador!!.copy(nombre = b.nombre))
+        vm.guardar()
+        assertTrue(vm.estado.value.dialogo is DialogoCarta.NoSePuede)
+        assertEquals(emptyList<ErrorCampo>(), vm.estado.value.errores)
+    }
+
+    @Test
     fun `un formato con el id de otro plato no enseña el UUID, sino un texto genérico`() = runTest {
         val ajeno = e.gestionCarta.carta().platos
             .first { it.producto.id != Ejemplos.SECRETO.id }.producto.formatos.first().id

@@ -106,7 +106,9 @@ fun BorradorPlato.aProducto(
     val leidos = formatos.mapIndexedNotNull { i, f ->
         val precio = precioEnEuros(f.precio.trim())
         val coste = f.coste.trim().takeIf { it.isNotEmpty() }?.let { precioEnEuros(it) }
-        if (precio == null) errores += ErrorCampo("formato.$i.precio", "precio no válido «${f.precio}»")
+        if (precio == null) {
+            errores += ErrorCampo("formato.$i.precio", if (f.precio.isBlank()) "falta el precio" else "precio no válido «${f.precio}»")
+        }
         if (f.coste.isNotBlank() && coste == null) errores += ErrorCampo("formato.$i.coste", "coste no válido «${f.coste}»")
         val maestro = maestros.firstOrNull { it.id == f.nombreId && it.activo }
         if (maestro == null) {

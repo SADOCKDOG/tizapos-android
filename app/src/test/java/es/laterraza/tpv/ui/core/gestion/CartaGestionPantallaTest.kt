@@ -37,6 +37,8 @@ import es.laterraza.tpv.application.inventario.EscandallosRepository
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Familia
+import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.carta.nombre
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
@@ -116,6 +118,14 @@ class CartaGestionPantallaTest {
 
         compose.onNodeWithText("Coste: 0,50 € (calculado)").assertExists()
         compose.onNodeWithText("Coste manual: coste no válido «abc»").assertExists()
+    }
+
+    @Test
+    fun `el coste calculado y el margen van en una línea bajo el resumen de la referencia`() {
+        runBlocking { e.escandallos.guardar(ENSALADA, listOf(LineaEscandallo(BARRIL, Milesimas(200)))) }
+        fichaDeLaEnsalada()
+        assertTrue(altura("Coste: 0,50 € (calculado)") >= abajo("Cerveza barril 0,2 L"))
+        assertEquals(altura("Coste: 0,50 € (calculado)"), altura("Margen: 6,77 € · 93 %"))
     }
 
     @Test
@@ -442,7 +452,40 @@ class CartaGestionPantallaTest {
         compose.onNodeWithText("Guardar").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Falta la referencia a inventario").assertExists()
+        // El error ya lo dice: el resumen no lo repite.
+        compose.onNodeWithText("Sin referencia a inventario").assertDoesNotExist()
         compose.onNodeWithText("Nuevo producto").assertExists()
+    }
+
+    @Test
+    fun `tras guardar con errores un aviso fijo lo dice sobre los botones hasta que no quede ninguno`() {
+        val aviso = "No se ha guardado: revisa lo marcado en rojo"
+        val vm = fichaDeLaEnsalada()
+        compose.onNodeWithText(aviso).assertDoesNotExist()
+        vm.cambiarBorrador(vm.estado.value.borrador!!.copy(nombre = ""))
+        compose.waitForIdle()
+        compose.onNodeWithText(aviso).assertDoesNotExist()
+
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("falta el nombre").assertExists()
+        // Se ve desplazada la ficha hasta el principio y hasta el final, siempre justo encima de los botones.
+        for (extremo in listOf("Nombre", Alergeno.TODOS.last().nombre)) {
+            compose.onNodeWithText(extremo).performScrollTo()
+            compose.waitForIdle()
+            compose.onNodeWithText(extremo).assertIsDisplayed()
+            compose.onNodeWithText(aviso).assertIsDisplayed()
+            assertTrue(abajo(extremo) <= altura(aviso))
+            assertTrue(abajo(aviso) <= altura("Guardar"))
+        }
+
+        vm.cambiarBorrador(vm.estado.value.borrador!!.copy(nombre = "Ensalada"))
+        compose.waitForIdle()
+        compose.onNodeWithText(aviso).assertIsDisplayed()
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(aviso).assertDoesNotExist()
+        assertNull(vm.estado.value.borrador)
     }
 
     private fun mercancia(id: String, nombre: String) = runBlocking {
@@ -752,6 +795,8 @@ class CartaGestionPantallaTest {
     }
 
     private fun altura(texto: String) = compose.onNodeWithText(texto).getUnclippedBoundsInRoot().top
+
+    private fun abajo(texto: String) = compose.onNodeWithText(texto).getUnclippedBoundsInRoot().bottom
 
     @Test
     fun `subir y quitar un formato lleva su referencia y quita los errores, que iban por posición`() {

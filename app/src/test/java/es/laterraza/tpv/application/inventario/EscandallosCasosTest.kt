@@ -15,11 +15,9 @@ class EscandallosCasosTest {
     private val consultar = ConsultarEscandallos(e.escandallos)
 
     @Test
-    fun `consultar da el escandallo de un formato y observa todos`() = runTest {
+    fun `consultar observa los escandallos de todos los formatos`() = runTest {
         val lineas = listOf(LineaEscandallo("stk-barril", Milesimas(200)))
         e.escandallos.guardar("fmt-cana", lineas)
-        assertEquals(lineas, consultar.de("fmt-cana"))
-        assertEquals(emptyList<LineaEscandallo>(), consultar.de("fmt-otro"))
         assertEquals(mapOf("fmt-cana" to lineas), consultar.observar().first())
     }
 }
