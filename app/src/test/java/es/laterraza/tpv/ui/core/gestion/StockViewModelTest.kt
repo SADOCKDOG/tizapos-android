@@ -662,6 +662,22 @@ class StockViewModelTest {
     }
 
     @Test
+    fun `el libro lee un cambio de coste`() {
+        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Leche", UnidadStock.L, Cents(100), Milesimas(10_000), null, "fam-stock-01") } }
+        runBlocking {
+            e.stock.insertarMovimiento(
+                MovimientoStock(
+                    "m-coste", id, e.reloj.ts + 1_000, LocalDate.of(2026, 11, 12), TipoMovimientoStock.COSTE, Milesimas.CERO,
+                    Cents(120), motivo = null, nota = null, porId = "emp-encargado",
+                ),
+            )
+        }
+        val vm = abierto()
+        vm.verFicha(id)
+        assertTrue(vm.estado.value.ficha!!.libro.first().titulo.startsWith("Coste cambiado · "))
+    }
+
+    @Test
     fun `la merma a mano con nota la enseña en el detalle`() {
         val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Leche", UnidadStock.L, Cents(100), Milesimas(10_000), null, "fam-stock-01") } }
         e.reloj.ts += 1_000

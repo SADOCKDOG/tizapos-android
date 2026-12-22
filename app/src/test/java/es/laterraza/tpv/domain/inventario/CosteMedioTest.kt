@@ -1,0 +1,156 @@
+package es.laterraza.tpv.domain.inventario
+
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.CORRECCION
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.COSTE
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.ENTRADA
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.INICIAL
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.MERMA
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.RECUENTO
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.VENTA
+import es.laterraza.tpv.domain.money.Cents
+import java.time.LocalDate
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Pruebas del coste medio de compra, calculado desde el libro. Las cantidades van en milésimas y los costes en céntimos. */
+class CosteMedioTest {
+
+    private fun mov(tipo: TipoMovimientoStock, cantidad: Long, coste: Long? = null) = MovimientoStock(
+        id = "m", productoId = "p1", ts = 0L, jornada = LocalDate.of(2026, 11, 12), tipo = tipo,
+        cantidad = Milesimas(cantidad), costeUnitario = coste?.let(::Cents), motivo = null, nota = null, porId = "e1",
+    )
+
+    private fun estado(existencias: Long, medio: Long?) = EstadoCoste(Milesimas(existencias), medio?.let(::Cents))
+
+    private fun tras(vararg movimientos: MovimientoStock) = estadoCoste(EstadoCoste.VACIO, movimientos.toList())
+
+    @Test
+    fun `dos entradas promedian y vender no cambia la media`() {
+        val dos = tras(mov(ENTRADA, 10_000, 100), mov(ENTRADA, 10_000, 200))
+        assertEquals(estado(20_000, 150), dos)
+        val vendido = dos.tras(mov(VENTA, -5_000))
+        assertEquals(estado(15_000, 150), vendido)
+        assertEquals(estado(15_000, 150), dos.tras(mov(VENTA, -5_000, 150)))
+        assertEquals(estado(20_000, 188), vendido.tras(mov(ENTRADA, 5_000, 300)))   // 1,875: la mitad, hacia arriba
+    }
+
+    @Test
+    fun `lo contado sin coste toma el de la primera compra con precio`() {
+        val contado = tras(mov(INICIAL, 0, 0), mov(RECUENTO, 50_000, 0))
+        assertEquals(estado(50_000, null), contado)
+        assertEquals(Cents(45), costeActual(contado, ultimaCompra = Cents(45)))
+        assertEquals(estado(74_000, 45), contado.tras(mov(ENTRADA, 24_000, 45)))
+    }
+
+    @Test
+    fun `un regalo baja la media y sin nada antes no se sabe el coste`() {
+        assertEquals(estado(20_000, 50), tras(mov(ENTRADA, 10_000, 100), mov(ENTRADA, 10_000, 0)))
+        assertEquals(estado(10_000, null), tras(mov(ENTRADA, 10_000, 0)))
+    }
+
+    @Test
+    fun `una entrada sin coste escrito conserva la media que hay`() {
+        assertEquals(estado(20_000, 100), estado(10_000, 100).tras(mov(ENTRADA, 10_000)))
+        assertEquals(estado(20_000, null), estado(10_000, null).tras(mov(ENTRADA, 10_000)))
+        assertEquals(estado(10_000, null), estado(0, 100).tras(mov(ENTRADA, 10_000)))
+    }
+
+    @Test
+    fun `al reponer desde negativo la media es la de la reposición`() {
+        val negativo = tras(mov(ENTRADA, 5_000, 100), mov(VENTA, -10_000, 100))
+        assertEquals(estado(-5_000, 100), negativo)
+        assertEquals(estado(5_000, 120), negativo.tras(mov(ENTRADA, 10_000, 120)))
+    }
+
+    @Test
+    fun `sin existencias el coste actual es el de la última compra`() {
+        val corta = tras(mov(VENTA, -5_000), mov(ENTRADA, 3_000, 120))
+        assertEquals(estado(-2_000, 120), corta)
+        assertEquals(Cents(130), costeActual(corta, ultimaCompra = Cents(130)))
+        assertEquals(Cents(130), costeActual(estado(0, 120), ultimaCompra = Cents(130)))
+        assertEquals(Cents(120), costeActual(estado(1, 120), ultimaCompra = Cents(130)))
+    }
+
+    @Test
+    fun `cambiar el coste fija la media y la entrada siguiente promedia desde ella`() {
+        val fijado = tras(mov(ENTRADA, 10_000, 450), mov(COSTE, 0, 45))
+        assertEquals(estado(10_000, 45), fijado)
+        assertEquals(estado(20_000, 50), fijado.tras(mov(ENTRADA, 10_000, 55)))
+        assertEquals(estado(10_000, null), fijado.tras(mov(COSTE, 0, 0)))
+        assertEquals(estado(10_000, null), fijado.tras(mov(COSTE, 0)))
+    }
+
+    @Test
+    fun `una corrección o un recuento no cambian la media de lo que hay`() {
+        val antes = tras(mov(ENTRADA, 10_000, 100))
+        assertEquals(estado(15_000, 100), antes.tras(mov(CORRECCION, 5_000)))
+        assertEquals(estado(15_000, 100), antes.tras(mov(RECUENTO, 5_000, 200)))
+        assertEquals(estado(7_000, 100), antes.tras(mov(CORRECCION, -3_000)))
+    }
+
+    @Test
+    fun `lo que suma sin existencias entra a su coste, si lo trae`() {
+        assertEquals(estado(10_000, 80), tras(mov(INICIAL, 10_000, 80)))
+        assertEquals(estado(5_000, 90), estado(-5_000, 70).tras(mov(RECUENTO, 10_000, 90)))
+        assertEquals(estado(5_000, null), estado(0, 70).tras(mov(CORRECCION, 5_000)))
+    }
+
+    @Test
+    fun `partir de la última salida con coste da lo mismo que recorrer todo el libro`() {
+        val azar = Random(20261222)
+        var conSalida = 0
+        repeat(100) { n ->
+            val libro = libroAlAzar(azar)
+            val completo = estadoCoste(EstadoCoste.VACIO, libro)
+            assertEquals("libro $n", existencias(libro), completo.existencias)
+            val i = libro.indexOfLast { it.cantidad.value < 0 && (it.costeUnitario?.value ?: 0) > 0 }
+            if (i < 0) return@repeat
+            conSalida++
+            val partida = EstadoCoste(existencias(libro.take(i + 1)), libro[i].costeUnitario)
+            assertEquals("libro $n", completo, estadoCoste(partida, libro.drop(i + 1)))
+        }
+        assertTrue("solo $conSalida libros con salida", conSalida > 80)
+    }
+
+    /**
+     * Un libro como los que escribe la aplicación: cada salida guarda el coste actual de su momento. Hay más salidas que
+     * entradas para que pase a menudo por debajo de 0, donde lo que guardan no es la media sino la última compra.
+     */
+    private fun libroAlAzar(azar: Random): List<MovimientoStock> {
+        var ultimaCompra = Cents(azar.nextLong(0, 3) * 100)
+        val libro = mutableListOf(mov(INICIAL, azar.nextLong(0, 3) * 5_000, ultimaCompra.value))
+        var estado = EstadoCoste.VACIO.tras(libro.first())
+        repeat(azar.nextInt(5, 40)) {
+            val cantidad = azar.nextLong(1, 20_000)
+            val actual = costeActual(estado, ultimaCompra).value
+            val m = when (azar.nextInt(12)) {
+                0, 1 -> mov(ENTRADA, cantidad, if (azar.nextInt(5) == 0) 0 else azar.nextLong(1, 1_000))
+                2 -> mov(COSTE, 0, azar.nextLong(0, 1_000))
+                3 -> mov(CORRECCION, cantidad)
+                4 -> mov(RECUENTO, cantidad, actual)
+                5 -> mov(RECUENTO, -cantidad, actual)
+                6 -> mov(MERMA, -cantidad, actual)
+                else -> mov(VENTA, -cantidad, actual)
+            }
+            if (m.tipo == ENTRADA || m.tipo == COSTE) ultimaCompra = m.costeUnitario!!
+            libro += m
+            estado = estado.tras(m)
+        }
+        return libro
+    }
+
+    @Test
+    fun `una salida que trae coste deja ese como media`() {
+        assertEquals(estado(-7_000, 130), estado(-5_000, 100).tras(mov(VENTA, -2_000, 130)))
+        assertEquals(estado(3_000, 130), estado(5_000, null).tras(mov(MERMA, -2_000, 130)))
+        assertEquals(estado(3_000, 100), estado(5_000, 100).tras(mov(RECUENTO, -2_000, 0)))
+    }
+
+    @Test
+    fun `un millón de kilos a casi diez mil euros no desborda`() {
+        val millon = mov(ENTRADA, 1_000_000_000, 999_999)
+        assertEquals(estado(2_000_000_000, 999_999), tras(millon, millon))
+    }
+}

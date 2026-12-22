@@ -74,7 +74,7 @@ Reglas de `tras`, con `q` = existencias antes, `n` = cantidad, `c` = `costeUnita
 |---|---|---|
 | `COSTE` (cantidad 0) | igual | `c`; sin coste → nulo |
 | `ENTRADA`, con `q ≤ 0` o medio nulo | `q + n` | `c`; sin coste → nulo |
-| `ENTRADA`, con `q > 0` y medio | `q + n` | `(q × medio + n × c) / (q + n)`, redondeado; aquí 0 € cuenta como 0 |
+| `ENTRADA`, con `q > 0` y medio | `q + n` | `(q × medio + n × c) / (q + n)`, redondeado; aquí 0 € cuenta como 0 y un `c` nulo conserva el medio |
 | `INICIAL`, y `RECUENTO` o `CORRECCION` que suman | `q + n` | el que había si `q > 0`; si no, `c` (sin coste → nulo) |
 | Cualquier salida (`n < 0`) | `q + n` | `c` si trae coste; si no, el que había |
 
