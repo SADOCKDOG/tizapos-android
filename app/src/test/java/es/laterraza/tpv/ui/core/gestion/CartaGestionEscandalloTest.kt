@@ -9,11 +9,13 @@ import es.laterraza.tpv.application.inventario.EscandallosRepository
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.ErrorCampo
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -104,6 +106,8 @@ class CartaGestionEscandalloTest {
         vm.anadirIngrediente(LIMON)
         vm.cambiarCantidadIngrediente(LIMON, "0,5")
         assertEquals(Cents(50), vm.estado.value.costeEdicion)
+        assertEquals("Margen: 6,77 € · 93 %", textoMargen(vm.estado.value.margenEdicion!!))
+        assertTrue(vm.estado.value.sinCosteEdicion.isEmpty())
         assertTrue(todos().isEmpty())
     }
 
@@ -270,11 +274,14 @@ class CartaGestionEscandalloTest {
         vm.anadirIngrediente(BARRIL)
         vm.cambiarCantidadIngrediente(BARRIL, "0,2")
         assertEquals(emptyList<String>(), vm.estado.value.sinCosteEdicion)
+        // Desde que se añade, también sin cantidad o con una mal escrita.
         vm.anadirIngrediente(PAN)
-        vm.cambiarCantidadIngrediente(PAN, "0,1")
-        assertEquals(listOf("Pan"), vm.estado.value.sinCosteEdicion)
-        assertNull(vm.estado.value.costeEdicion)
-        assertNull(vm.estado.value.margenEdicion)
+        for (cantidad in listOf("", "abc", "0,1")) {
+            vm.cambiarCantidadIngrediente(PAN, cantidad)
+            assertEquals(cantidad, listOf("Pan"), vm.estado.value.sinCosteEdicion)
+            assertNull(cantidad, vm.estado.value.costeEdicion)
+            assertNull(cantidad, vm.estado.value.margenEdicion)
+        }
         vm.anadirIngrediente(JAMON)
         vm.cambiarCantidadIngrediente(JAMON, "0,05")
         vm.aceptarEscandallo()
@@ -326,6 +333,84 @@ class CartaGestionEscandalloTest {
         assertNull(vm.estado.value.borrador)
         assertFalse(vm.estado.value.guardando)
         assertEquals(1, espera.guardados)
+    }
+
+    @Test
+    fun `mientras se guarda la ficha no admite cambios, ni abrir la ventana, ni cancelar, y tras un error sí`() {
+        val espera = EscandallosQueEsperan(e.escandallos)
+        val vm = vm(espera)
+        vm.editar(Ejemplos.ENSALADA.id)
+        vm.poner(0, BARRIL, "0,2")
+        val enviado = vm.estado.value.borrador!!
+        vm.guardar()
+        vm.cambiarBorrador(enviado.copy(nombre = "Otra"))
+        assertEquals(enviado, vm.estado.value.borrador)
+        vm.abrirEscandallo(0)
+        assertNull(vm.estado.value.edicionEscandallo)
+        vm.pedirCerrarFicha()
+        assertNull(vm.estado.value.dialogo)
+        vm.descartar()
+        assertEquals(enviado, vm.estado.value.borrador)
+
+        espera.puerta.completeExceptionally(ErrorCuenta.SinPermiso("cambiar la carta"))
+        vm.abrirEscandallo(0)
+        assertEquals(listOf(FilaEscandallo(BARRIL, "0,2")), vm.edicion().filas)
+        vm.cerrarEscandallo()
+        vm.cambiarBorrador(enviado.copy(nombre = "Otra"))
+        assertEquals("Otra", vm.estado.value.borrador!!.nombre)
+        vm.pedirCerrarFicha()
+        assertEquals(DialogoCarta.Descartar("Ensalada mixta"), vm.estado.value.dialogo)
+    }
+
+    /** Un puerto que falla al guardar mientras [falla]. */
+    private class EscandallosQueFallan(private val base: EscandallosRepository) : EscandallosRepository by base {
+        var falla = true
+
+        override suspend fun guardar(formatoId: String, lineas: List<LineaEscandallo>) {
+            check(!falla) { "fallo de la base" }
+            base.guardar(formatoId, lineas)
+        }
+    }
+
+    @Test
+    fun `un error inesperado al guardar deja la ficha abierta y se puede reintentar`() {
+        val roto = EscandallosQueFallan(e.escandallos)
+        val vm = vm(roto)
+        vm.editar(Ejemplos.ENSALADA.id)
+        vm.poner(0, BARRIL, "0,2")
+        vm.guardar()
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.mensaje.value)
+        assertFalse(vm.estado.value.guardando)
+        assertEquals(listOf(linea(BARRIL, 200)), vm.formatos().single().referencia)
+        assertTrue(todos().isEmpty())
+
+        roto.falla = false
+        vm.guardar()
+        assertNull(vm.estado.value.borrador)
+        assertEquals(listOf(linea(BARRIL, 200)), todos()[ENSALADA])
+    }
+
+    @Test
+    fun `los errores de los formatos se quitan al cambiar su orden o su número, pero no al escribir`() {
+        val vm = vm()
+        val cambios = listOf<(List<BorradorFormato>) -> List<BorradorFormato>>(
+            { it.reversed() }, { it.drop(1) }, { it + BorradorFormato(null, "fn-unidad", "") },
+        )
+        for (cambio in cambios) {
+            vm.editar(Ejemplos.SECRETO.id)
+            val b = vm.estado.value.borrador!!
+            vm.cambiarBorrador(b.copy(nombre = "", formatos = listOf(b.formatos[0], BorradorFormato(null, "fn-racion", "18"))))
+            vm.guardar()
+            // Escribir en otro campo, o en el del propio formato, no los quita.
+            vm.cambiarBorrador(vm.estado.value.borrador!!.let { x -> x.copy(formatos = x.formatos.map { it.copy(precio = "20") }) })
+            assertTrue(ErrorCampo("formato.1.referencia", FALTA_REFERENCIA) in vm.estado.value.errores)
+            val otros = vm.estado.value.errores.filterNot { it.campo.startsWith("formato.") }
+            assertEquals(listOf("nombre"), otros.map { it.campo })
+
+            vm.cambiarBorrador(vm.estado.value.borrador!!.let { it.copy(formatos = cambio(it.formatos)) })
+            assertEquals(otros, vm.estado.value.errores)
+            vm.cerrarFicha()
+        }
     }
 
     @Test

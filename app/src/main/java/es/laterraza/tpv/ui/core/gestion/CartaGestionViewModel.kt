@@ -19,6 +19,7 @@ import es.laterraza.tpv.domain.carta.precioEnEuros
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Margen
+import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.costeEscandallo
@@ -76,7 +77,10 @@ data class VistaCartaGestion(
     val familiasStock: List<MaestroStock> = emptyList(),
     /** El escandallo que se está editando, encima de la ficha del plato. */
     val edicionEscandallo: EdicionEscandallo? = null,
-    /** Mientras se guarda la ficha, otro toque no hace nada: en un alta crearía dos productos. */
+    /**
+     * Mientras se guarda, la ficha no atiende nada: otro «Guardar» crearía dos productos en un alta, y lo que se
+     * cambiara se perdería al cerrarse.
+     */
     val guardando: Boolean = false,
 ) {
     /**
@@ -141,11 +145,15 @@ data class VistaCartaGestion(
             leerCantidad(fila.cantidad.trim(), unidad)?.let { LineaEscandallo(fila.productoStockId, it) }
         }
 
-    /** Coste calculado de lo que se está editando; las cantidades que no se leen no cuentan. Null si falta algún coste. */
-    val costeEdicion: Cents? get() = costeCompleto(lineasEdicion)
+    /**
+     * Coste calculado de lo que se está editando; las cantidades que no se leen no cuentan. Null si falta el coste de
+     * alguno de sus productos.
+     */
+    val costeEdicion: Cents? get() = if (sinCosteEdicion.isEmpty()) costeEscandallo(lineasEdicion, ::costeStock) else null
 
-    /** Nombres de los productos de lo que se está editando que no tienen coste. */
-    val sinCosteEdicion: List<String> get() = nombresSinCoste(lineasEdicion)
+    /** Nombres de los productos de lo que se está editando que no tienen coste, aunque su cantidad aún no se lea. */
+    val sinCosteEdicion: List<String>
+        get() = nombresSinCoste(edicionEscandallo?.filas.orEmpty().map { LineaEscandallo(it.productoStockId, Milesimas.CERO) })
 
     /** Margen del formato con el escandallo en edición y el precio que tiene la ficha. */
     val margenEdicion: Margen?
@@ -323,6 +331,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     fun pedirCerrarFicha() {
         val v = local.value
+        if (v.guardando) return
         val n = v.edicionNombre
         if (v.borrador != null && v.borrador != v.original) {
             fijar { it.copy(dialogo = DialogoCarta.Descartar(v.original?.nombre?.ifBlank { null } ?: "el producto nuevo")) }
@@ -333,14 +342,29 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         }
     }
 
-    fun descartar() = fijar {
-        it.copy(
-            borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null, edicionNombre = null,
-            edicionEscandallo = null,
-        )
+    fun descartar() {
+        if (local.value.guardando) return
+        fijar {
+            it.copy(
+                borrador = null, original = null, errores = emptyList(), avisos = emptyList(), dialogo = null, edicionNombre = null,
+                edicionEscandallo = null,
+            )
+        }
     }
 
-    fun cambiarBorrador(b: BorradorPlato) = fijar { it.copy(borrador = b, avisos = b.avisos()) }
+    /** Los errores de los formatos van por posición: si cambia su orden o su número, se quitan para no quedar junto a otro. */
+    fun cambiarBorrador(b: BorradorPlato) {
+        val v = local.value
+        if (v.guardando) return
+        val movidos = v.borrador != null && seMueven(v.borrador.formatos, b.formatos)
+        val errores = if (movidos) v.errores.filterNot { it.campo.startsWith("formato.") } else v.errores
+        fijar { it.copy(borrador = b, avisos = b.avisos(), errores = errores) }
+    }
+
+    /** Si cambian el número o el orden. Escribir en uno no es moverlo: la lista deja de tener los mismos formatos. */
+    private fun seMueven(antes: List<BorradorFormato>, ahora: List<BorradorFormato>): Boolean =
+        antes.size != ahora.size ||
+            (antes != ahora && antes.groupingBy { it }.eachCount() == ahora.groupingBy { it }.eachCount())
 
     fun guardar() {
         val b = local.value.borrador ?: return
@@ -365,6 +389,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     /** Abre la referencia del formato que está en la posición [indice] de la ficha, con lo que lleva en ella. */
     fun abrirEscandallo(indice: Int) {
+        if (local.value.guardando) return
         val v = estado.value
         val b = local.value.borrador ?: return
         val f = b.formatos.getOrNull(indice) ?: return

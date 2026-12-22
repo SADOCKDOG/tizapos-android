@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -297,6 +298,39 @@ class CartaGestionPantallaTest {
         compose.waitForIdle()
         compose.onNodeWithText("Falta la referencia a inventario").assertExists()
         compose.onNodeWithText("Nuevo producto").assertExists()
+    }
+
+    private fun altura(texto: String) = compose.onNodeWithText(texto).getUnclippedBoundsInRoot().top
+
+    @Test
+    fun `subir y quitar un formato lleva su referencia y quita los errores, que iban por posición`() {
+        e.sesion.abrir()
+        runBlocking {
+            e.escandallos.guardar("fmt-secreto-plato", listOf(LineaEscandallo(BARRIL, Milesimas(200))))
+            e.escandallos.guardar("fmt-secreto-racion", listOf(LineaEscandallo(LIMON, Milesimas(1_000))))
+        }
+        val vm = CartaGestionViewModel(casosGestion(e))
+        compose.setContent { CartaGestionPantalla(vm) }
+        compose.waitForIdle()
+        compose.onNodeWithText("fam-carnes").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(Ejemplos.SECRETO.nombre).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("18,00").performTextReplacement("abc")
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("precio no válido «abc»", substring = true).assertExists()
+        assertTrue(altura("Cerveza barril 0,2 L") < altura("Limón 1 ud"))
+
+        compose.onAllNodesWithText("↑")[1].performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue(altura("Limón 1 ud") < altura("Cerveza barril 0,2 L"))
+        compose.onNodeWithText("precio no válido «abc»", substring = true).assertDoesNotExist()
+
+        compose.onAllNodesWithText("Quitar")[0].performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Limón 1 ud").assertDoesNotExist()
+        compose.onNodeWithText("Cerveza barril 0,2 L").assertExists()
     }
 
     @Test
