@@ -212,10 +212,31 @@ class StockCasosTest {
     fun `la entrada sin nota no la guarda y admite coste 0`() = runTest {
         val id = harina()
         e.comoEncargado { c.entrada(id, Milesimas(1_000), Cents.ZERO, "   ") }
-        assertEquals(Cents.ZERO, stock.producto(id)!!.coste)
         assertNull(stock.guardadosDe(id).first().nota)
         assertNull(eventos(TipoEvento.STOCK_ENTRADA).single().datos["nota"])
         assertEquals("0", eventos(TipoEvento.STOCK_ENTRADA).single().datos["coste"])
+    }
+
+    @Test
+    fun `un regalo baja la media pero no cambia la última compra`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        e.comoEncargado { c.entrada("stk-refresco", Milesimas(10_000), Cents.ZERO, null) }
+        assertEquals(Cents.ZERO, stock.guardados.last().costeUnitario)
+        assertEquals(Cents.of(1), stock.costeActual("stk-refresco"))
+        assertEquals(Cents.of(2), stock.producto("stk-refresco")!!.coste)
+        // Al agotarse vale lo último que se pagó.
+        e.reloj.ts += 1_000
+        e.comoEncargado { c.corregir("stk-refresco", Milesimas(-30_000), MotivoCorreccionStock.ERROR, null) }
+        assertEquals(Cents.of(2), stock.costeActual("stk-refresco"))
+    }
+
+    @Test
+    fun `un regalo sin existencias deja el producto con el coste de su última compra`() = runTest {
+        val id = harina(inicial = 0)
+        e.reloj.ts += 1_000
+        e.comoEncargado { c.entrada(id, Milesimas(1_000), Cents.ZERO, null) }
+        assertEquals(Cents(120), stock.costeActual(id))
+        assertEquals(Cents(120), stock.producto(id)!!.coste)
     }
 
     @Test

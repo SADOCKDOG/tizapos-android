@@ -45,6 +45,9 @@ private fun promedio(q: Milesimas, medio: Cents, n: Milesimas, coste: Cents): Ce
 fun estadoCoste(partida: EstadoCoste, movimientos: List<MovimientoStock>): EstadoCoste =
     movimientos.fold(partida) { estado, m -> estado.tras(m) }
 
+/** El coste de la última compra tras una entrada a [costeEntrada]: a 0 € es un regalo, no una compra, y no lo cambia. */
+fun ultimaCompraTras(costeEntrada: Cents, anterior: Cents): Cents = if (costeEntrada.isPositive()) costeEntrada else anterior
+
 /** Lo que cuesta ahora una unidad: la media si hay existencias y se sabe; si no, lo que costó la última compra. */
 fun costeActual(estado: EstadoCoste, ultimaCompra: Cents): Cents =
     estado.medio?.takeIf { estado.existencias.value > 0 } ?: ultimaCompra

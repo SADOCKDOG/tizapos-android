@@ -41,6 +41,7 @@ la última compra). **Sin cambio de esquema**: la base sigue en la 18.
    que baja en Stock salen de la misma cifra.
 6. **Dos costes, cada uno para lo suyo.** La línea de la cuenta guarda el coste del momento de **pedir** (margen); el libro, el
    del momento de **cobrar** (valor del almacén). Pueden diferir en céntimos si entra mercancía entre medias. No se tocan.
+7. **Una entrada a 0 € no cambia la última compra**: un regalo no es una compra. Con existencias y media, la baja; si no, el producto se queda con su última compra.
 
 ## Review Focus
 

@@ -26,6 +26,7 @@ import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.erroresProducto
 import es.laterraza.tpv.domain.inventario.motivosMermaAMano
 import es.laterraza.tpv.domain.inventario.textoCantidad
+import es.laterraza.tpv.domain.inventario.ultimaCompraTras
 import es.laterraza.tpv.domain.inventario.valorMovimiento
 import es.laterraza.tpv.domain.money.Cents
 import java.time.LocalDate
@@ -420,8 +421,8 @@ class RecuperarProductoStock @Inject constructor(
 }
 
 /**
- * Entrada de mercancía: suma [cantidad] (> 0) a las existencias y deja [costeUnitario] como el coste del producto.
- * Un coste 0 se admite (regalo o muestra; el aviso lo da la pantalla). Devuelve el id del movimiento.
+ * Entrada de mercancía: suma [cantidad] (> 0) a las existencias, promedia [costeUnitario] con lo que hay y lo deja como
+ * el de la última compra. A 0 (regalo o muestra; pregunta la pantalla) baja la media, pero la última compra no cambia. Devuelve el id del movimiento.
  */
 class EntradaDeMercancia @Inject constructor(
     private val tx: Transaccion,
@@ -451,7 +452,8 @@ class EntradaDeMercancia @Inject constructor(
             motivo = null, nota = notaLimpia(nota), porId = actor.empleadoId,
         )
         stock.insertarMovimiento(m)
-        if (p.coste != costeUnitario) stock.actualizar(p.copy(coste = costeUnitario))
+        val ultimaCompra = ultimaCompraTras(costeUnitario, anterior = p.coste)
+        if (p.coste != ultimaCompra) stock.actualizar(p.copy(coste = ultimaCompra))
         auditoria.registrar(nuevoEvento(ids, ts, actor, TipoEvento.STOCK_ENTRADA, TipoEntidad.PRODUCTO_STOCK, p.id, datosDe(m, p.unidad)))
         m.id
     }

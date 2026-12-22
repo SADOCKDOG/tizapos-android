@@ -24,6 +24,7 @@ import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.inventario.textoNumero
 import es.laterraza.tpv.domain.inventario.tras
+import es.laterraza.tpv.domain.inventario.ultimaCompraTras
 import es.laterraza.tpv.domain.inventario.valorMovimiento
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
@@ -97,14 +98,24 @@ data class FilaStock(
 
     /** Cómo quedaría el coste tras una entrada de [cantidad] a [coste]; null si no cambia. */
     fun avisoEntrada(cantidad: Milesimas, coste: Cents): String? {
-        val despues = costeActualDe(EstadoCoste(existencias, costeMedio).tras(TipoMovimientoStock.ENTRADA, cantidad, coste), ultimaCompra = coste)
+        val estado = EstadoCoste(existencias, costeMedio).tras(TipoMovimientoStock.ENTRADA, cantidad, coste)
+        val despues = costeActualDe(estado, ultimaCompraTras(coste, anterior = producto.coste))
         return when {
             despues == costeActual -> null
-            !despues.isPositive() -> "El producto quedará sin coste"
             !costeActual.isPositive() -> "El coste será ${textoCosteStock(despues, producto.unidad)}"
-            else -> "El coste medio pasará de ${costeActual.format()} a ${textoCosteStock(despues, producto.unidad)}"
+            else -> "${nombreCoste()} pasará de ${costeActual.format()} a ${textoCosteStock(despues, producto.unidad)}"
         }
     }
+
+    /** Lo mismo para una entrada a 0 €, diciendo también si el coste no cambia. */
+    fun avisoRegalo(cantidad: Milesimas): String = avisoEntrada(cantidad, Cents.ZERO) ?: when {
+        !costeActual.isPositive() -> "El producto seguirá sin coste"
+        costeMedio != null -> "${nombreCoste()} seguirá en $textoCoste"
+        else -> "${nombreCoste()} seguirá en $textoCoste, el de la última compra"
+    }
+
+    /** Sin media, el coste actual es el de la última compra. */
+    private fun nombreCoste() = if (costeMedio != null) "El coste medio" else "El coste"
 
     /** Existencias × coste actual, al céntimo; 0 con existencias negativas. */
     val valor: Cents get() = valorDe(existencias, costeActual)
@@ -128,8 +139,8 @@ data class LineaLibro(
     /** Con signo y unidad: «+5 kg», «-0,5 kg»; null en un cambio de coste, que no mueve existencias. */
     val cantidad: String?,
     /**
-     * «1,30 €/kg» en la existencia inicial, las entradas, las ventas, las correcciones y los cambios de coste (a 0,
-     * «Sin coste»); en las mermas y los recuentos, su valor («0,60 €»); null en las ventas y correcciones que no lo saben.
+     * «1,30 €/kg» en la existencia inicial, las entradas, las ventas, las correcciones y los cambios de coste (a 0, en la
+     * inicial y los cambios, «Sin coste»); en las mermas y los recuentos, su valor («0,60 €»); null en las ventas y correcciones que no lo saben.
      */
     val coste: String?,
     /** El motivo y la nota, o null si no lleva ninguno (la nota de una merma automática ya va en [tipo]). */
@@ -171,7 +182,7 @@ data class AltaStockDialogo(
 
 data class EntradaStockDialogo(
     val cantidad: String = "",
-    /** Rellenado con el de la última compra, no con la media: es lo que se suele volver a pagar. */
+    /** Rellenado con lo último que se pagó, no con la media: es lo que se suele volver a pagar. */
     val coste: String = "",
     val nota: String = "",
     val errores: List<ErrorCampo> = emptyList(),
@@ -315,6 +326,14 @@ data class VistaStock(
             val d = entrada?.takeUnless { it.guardando } ?: return null
             val cantidad = leerCantidad(d.cantidad.trim(), fila.producto.unidad)?.takeIf { it.value > 0 } ?: return null
             return leerImporte(d.coste)?.let { fila.avisoEntrada(cantidad, it) }
+        }
+
+    /** Lo que se pregunta antes de guardar una entrada a 0 €. */
+    val preguntaRegalo: String
+        get() {
+            val fila = ficha?.fila
+            val cantidad = fila?.let { leerCantidad(entrada?.cantidad.orEmpty().trim(), it.producto.unidad) }
+            return listOfNotNull("¿Entrada sin coste?", cantidad?.let { fila.avisoRegalo(it) }).joinToString(" ")
         }
 
     private fun sinFamilia(familiaId: String?) = familiaId == null || familias.none { it.id == familiaId }
@@ -713,6 +732,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 // Guardan 0 si no se sabía.
                 TipoMovimientoStock.VENTA, TipoMovimientoStock.CORRECCION ->
                     m.costeUnitario?.takeIf { it.isPositive() }?.let { textoCosteStock(it, unidad) }
+                TipoMovimientoStock.INICIAL -> m.costeUnitario?.let { textoCosteOSinCoste(it, unidad) }
                 TipoMovimientoStock.COSTE -> textoCosteOSinCoste(m.costeUnitario ?: Cents.ZERO, unidad)
                 else -> m.costeUnitario?.let { textoCosteStock(it, unidad) }
             },

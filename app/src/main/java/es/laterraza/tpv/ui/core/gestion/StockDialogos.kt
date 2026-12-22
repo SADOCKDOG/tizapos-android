@@ -64,7 +64,7 @@ internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
         ListaMaestrosDialogo(d, v.listaDe(d.tipo), vm)
         d.edicion?.let { NombreMaestroDialogo(d.tipo, it, vm) }
     }
-    if (v.entrada?.confirmarSinCoste == true) ConfirmarSinCoste(v.avisoEntrada, vm)
+    if (v.entrada?.confirmarSinCoste == true) ConfirmarSinCoste(v.preguntaRegalo, vm)
     if (v.confirmarBaja) v.ficha?.fila?.producto?.let { ConfirmarBaja(it.nombre, vm) }
 }
 
@@ -515,15 +515,15 @@ private fun EntradaDialogo(d: EntradaStockDialogo, unidad: UnidadStock, aviso: S
     )
 }
 
-/** Una entrada con coste 0 (regalo o muestra) baja la media o deja el producto sin coste: se pregunta antes y se dice en cuánto queda. */
+/** Una entrada con coste 0 puede ser un regalo o un descuido: se pregunta antes, diciendo cómo queda el coste. */
 @Composable
-private fun ConfirmarSinCoste(aviso: String?, vm: StockViewModel) {
+private fun ConfirmarSinCoste(pregunta: String, vm: StockViewModel) {
     AlertDialog(
         onDismissRequest = vm::cancelarSinCoste,
         title = { Text("Entrada sin coste") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(listOfNotNull("¿Entrada sin coste?", aviso).joinToString(" "))
+                Text(pregunta)
             }
         },
         confirmButton = { Button(onClick = vm::confirmarSinCoste) { Text("Guardar") } },

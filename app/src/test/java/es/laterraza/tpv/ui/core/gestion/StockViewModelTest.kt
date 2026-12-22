@@ -453,8 +453,8 @@ class StockViewModelTest {
         vm.cerrarFicha()
         vm.verFicha(aceite)
         vm.pedirEntrada()
-        assertEquals("El coste medio pasará de 3,00 € a 3,50 €/kg", vm.aviso("2", "3,5"))
-        assertEquals("El producto quedará sin coste", vm.aviso("2", "0"))
+        assertEquals("El coste pasará de 3,00 € a 3,50 €/kg", vm.aviso("2", "3,5"))
+        assertNull(vm.aviso("2", "0"))
     }
 
     @Test
@@ -465,7 +465,7 @@ class StockViewModelTest {
         val vm = abierto()
         vm.verFicha(id)
         vm.pedirEntrada()
-        assertEquals("El coste medio pasará de 0,40 € a 0,60 €/kg", vm.aviso("5", "0,6"))
+        assertEquals("El coste pasará de 0,40 € a 0,60 €/kg", vm.aviso("5", "0,6"))
         vm.guardarEntrada()
         assertEquals("0,60 €/kg", vm.estado.value.ficha!!.fila.textoCoste)
     }
@@ -489,7 +489,45 @@ class StockViewModelTest {
         vm.confirmarSinCoste()
         assertNull(vm.estado.value.entrada)
         assertEquals(2, movimientos(id).size)
-        assertEquals(Cents.ZERO, runBlocking { e.stock.producto(id)!!.coste })
+        assertEquals(Cents(120), runBlocking { e.stock.producto(id)!!.coste })
+        // La siguiente viene con lo último que se pagó.
+        vm.pedirEntrada()
+        assertEquals("1,20", vm.estado.value.entrada!!.coste)
+    }
+
+    /** Lo que se pregunta al apuntar [cantidad] sin coste en el producto [id]. */
+    private fun preguntaDe(id: String, cantidad: String): String {
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = cantidad, coste = "0"))
+        vm.guardarEntrada()
+        assertTrue(vm.estado.value.entrada!!.confirmarSinCoste)
+        return vm.estado.value.preguntaRegalo
+    }
+
+    @Test
+    fun `la pregunta del regalo dice cómo queda el coste en cada caso`() {
+        val harina = producto("Harina", coste = 45, inicial = 100_000)
+        assertEquals("¿Entrada sin coste? El coste medio pasará de 0,45 € a 0,23 €/kg", preguntaDe(harina, "100"))
+        assertEquals("¿Entrada sin coste? El coste medio seguirá en 0,45 €/kg", preguntaDe(harina, "1"))
+        val aceite = producto("Aceite", coste = 300, inicial = 0)
+        assertEquals("¿Entrada sin coste? El coste seguirá en 3,00 €/kg, el de la última compra", preguntaDe(aceite, "2"))
+        val sal = producto("Sal", coste = 0, inicial = 5_000)
+        assertEquals("¿Entrada sin coste? El producto seguirá sin coste", preguntaDe(sal, "2"))
+    }
+
+    @Test
+    fun `la existencia inicial a 0 euros dice Sin coste en el libro, y una entrada a 0 sigue siendo un regalo`() {
+        val id = producto("Sal", coste = 0, inicial = 5_000)
+        e.reloj.ts += 1_000
+        runBlocking { e.comoEncargado { casos.entradaDeMercancia(id, Milesimas(1_000), Cents.ZERO, null) } }
+        val vm = abierto()
+        vm.verFicha(id)
+        assertEquals(
+            listOf("Entrada · +1 kg · 0,00 €/kg", "Existencia inicial · +5 kg · Sin coste"),
+            vm.estado.value.ficha!!.libro.map { it.titulo },
+        )
     }
 
     @Test

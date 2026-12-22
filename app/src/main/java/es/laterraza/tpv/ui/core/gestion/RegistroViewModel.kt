@@ -207,13 +207,13 @@ private fun siNo(valor: String?): String? = when (valor) {
 
 /**
  * Un movimiento de stock: la cantidad con signo y unidad («+12 ud», «-0,5 kg») y, si lo lleva, el coste por unidad
- * («+12 ud · 0,85 €/ud»). Sin unidad legible, vacío.
+ * («+12 ud · 0,85 €/ud»). Con [callarCero], un coste a 0 no se dice: es que no se sabía. Sin unidad legible, vacío.
  */
-private fun textoMovimientoStock(d: Map<String, String>): String? {
+private fun textoMovimientoStock(d: Map<String, String>, callarCero: Boolean): String? {
     val unidad = d["unidad"]?.let { u -> UnidadStock.entries.firstOrNull { it.name == u } } ?: return null
     val cantidad = d["cantidad"]?.toLongOrNull()?.let(::Milesimas) ?: return null
     val texto = textoConSigno(cantidad, unidad)
-    val coste = d["coste"]?.toLongOrNull()?.let { textoCosteStock(Cents(it), unidad) }
+    val coste = d["coste"]?.toLongOrNull()?.takeUnless { callarCero && it == 0L }?.let { textoCosteStock(Cents(it), unidad) }
     return listOfNotNull(texto, coste).joinToString(" · ")
 }
 
@@ -449,7 +449,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 val motivo = d["motivo"]?.let { m -> MotivoCorreccionStock.entries.firstOrNull { it.name == m }?.texto ?: m }
                     ?: d["motivoMerma"]?.let { m -> MotivoMermaStock.entries.firstOrNull { it.name == m }?.texto ?: m }
                 sobre = listOfNotNull(nombresStock[ev.entidadId] ?: ev.entidadId, motivo, d["nota"]).joinToString(" · ")
-                despues = textoMovimientoStock(d)
+                despues = textoMovimientoStock(d, callarCero = ev.tipo == TipoEvento.STOCK_CORRECCION)
                 // El alta apunta también la clasificación con la que se dio (las de antes no la traen).
                 if (ev.tipo == TipoEvento.STOCK_ALTA) {
                     despues = listOfNotNull(despues, textoClasificacionAlta(d)).joinToString(" · ").ifEmpty { null }

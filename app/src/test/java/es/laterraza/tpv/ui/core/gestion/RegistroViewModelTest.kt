@@ -825,6 +825,21 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `una corrección de algo sin coste no enseña 0 euros, y una entrada de regalo sí`() = runTest {
+        e.sesion.abrir()
+        val sal = AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+            "Sal", UnidadStock.UD, Cents.ZERO, Milesimas(5_000), null, "fam-stock-01",
+        )
+        e.reloj.ts += 1_000
+        CorregirStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(sal, Milesimas(-1_000), MotivoCorreccionStock.ERROR, null)
+        e.reloj.ts += 1_000
+        EntradaDeMercancia(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(sal, Milesimas(2_000), Cents.ZERO, null)
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals(listOf("+2 ud · 0,00 €/ud", "-1 ud"), vm.lineas.value.take(2).map { it.despues })
+    }
+
+    @Test
     fun `una corrección antigua, sin coste, se lee como antes`() = runTest {
         e.stock.conDosCompras("stk-refresco")
         e.auditoria.registrar(
