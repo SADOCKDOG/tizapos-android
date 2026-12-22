@@ -428,7 +428,8 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             val unidad = v.stock.firstOrNull { it.id == l.productoStockId }?.unidad
             FilaEscandallo(l.productoStockId, unidad?.let { textoEditable(l.cantidad, it) } ?: l.cantidad.value.toString())
         }
-        fijar { it.copy(edicionEscandallo = EdicionEscandallo(indice, titulo, filas)) }
+        // Un alta a medias era de la referencia anterior: si siguiera, su producto caería en esta.
+        fijar { it.copy(edicionEscandallo = EdicionEscandallo(indice, titulo, filas), altaInventario = null) }
     }
 
     fun cerrarEscandallo() = fijar { it.sinReferencia() }

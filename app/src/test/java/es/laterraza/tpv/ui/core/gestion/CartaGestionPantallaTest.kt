@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
+import android.view.MotionEvent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -38,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 /** Gestión › Carta en pantalla: el apartado Escandallo del formato, con su coste calculado y su margen. */
 @RunWith(RobolectricTestRunner::class)
@@ -320,8 +322,30 @@ class CartaGestionPantallaTest {
         assertEquals(3, runBlocking { e.stock.todos() }.size)
     }
 
+    /** Un toque lejos del contenido de la ventana que está encima. */
+    private fun tocarFuera() {
+        compose.runOnUiThread {
+            val dialogo = ShadowDialog.getLatestDialog()
+            for (accion in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val toque = MotionEvent.obtain(0L, 0L, accion, -500f, -500f, 0)
+                dialogo.onTouchEvent(toque)
+                toque.recycle()
+            }
+        }
+        compose.waitForIdle()
+    }
+
     @Test
-    fun `mientras se guarda el alta, Guardar y Cancelar se desactivan`() {
+    fun `un toque fuera de la ventana de la referencia no pierde sus filas`() {
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Referencia a inventario").performClick()
+        compose.waitForIdle()
+        tocarFuera()
+        compose.onNodeWithText("Referencia a inventario · Ensalada mixta · Unidad").assertExists()
+    }
+
+    @Test
+    fun `mientras se guarda el alta lo dice el botón, y ni los campos ni Cancelar se pueden tocar`() {
         val puerta = CompletableDeferred<Unit>()
         val lento = object : StockRepository by e.stock {
             override suspend fun insertar(p: ProductoStock) {
@@ -334,9 +358,13 @@ class CartaGestionPantallaTest {
         vm.abrirAltaInventario("Pan")
         vm.cambiarAltaInventario(AltaInventario("Pan", "fam-stock-12"))
         compose.waitForIdle()
+        val delAlta = listOf("Pan", "Panadería", "Materia prima", "ud", "Coste por unidad (€)")
+        delAlta.forEach { compose.onNodeWithText(it).assertIsEnabled() }
+        compose.onNodeWithText("Guardando…").assertDoesNotExist()
         guardarAlta()
-        compose.onAllNodesWithText("Guardar").onLast().assertIsNotEnabled()
+        compose.onNodeWithText("Guardando…").assertIsNotEnabled()
         compose.onAllNodesWithText("Cancelar").onLast().assertIsNotEnabled()
+        delAlta.forEach { compose.onNodeWithText(it).assertIsNotEnabled() }
         puerta.complete(Unit)
         compose.waitForIdle()
         compose.onNodeWithText("Nuevo producto de inventario").assertDoesNotExist()

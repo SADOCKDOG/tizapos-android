@@ -342,6 +342,7 @@ private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: Ca
     fun errores(campo: String) = d.errores.filter { it.campo == campo }.joinToString(" ") { it.texto }.ifEmpty { null }
     AlertDialog(
         onDismissRequest = vm::cerrarEscandallo,
+        properties = SIN_TOQUE_FUERA,
         title = { Text("Referencia a inventario · ${d.titulo}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -473,13 +474,21 @@ internal fun Campo(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Elegir(etiqueta: String, opciones: List<Pair<String, String>>, elegido: String, error: String?, modifier: Modifier = Modifier, alElegir: (String) -> Unit) {
+internal fun Elegir(
+    etiqueta: String,
+    opciones: List<Pair<String, String>>,
+    elegido: String,
+    error: String?,
+    modifier: Modifier = Modifier,
+    habilitado: Boolean = true,
+    alElegir: (String) -> Unit,
+) {
     var abierto by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(abierto, { abierto = it }, modifier = modifier) {
         OutlinedTextField(
-            opciones.firstOrNull { it.first == elegido }?.second.orEmpty(), {}, readOnly = true,
+            opciones.firstOrNull { it.first == elegido }?.second.orEmpty(), {}, readOnly = true, enabled = habilitado,
             label = { Text(etiqueta) }, isError = error != null, supportingText = error?.let { { Text(it) } },
-            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = habilitado),
         )
         ExposedDropdownMenu(abierto, { abierto = false }, modifier = Modifier.dialogoDeTablet()) {
             opciones.forEach { (id, nombre) -> DropdownMenuItem(text = { Text(nombre) }, onClick = { alElegir(id); abierto = false }) }

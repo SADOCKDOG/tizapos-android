@@ -410,6 +410,26 @@ class CartaGestionViewModelTest {
     }
 
     @Test
+    fun `abrir la referencia de otro formato mientras espera quita el alta y no recibe el producto`() {
+        val lento = StockLento(e.stock).apply { puerta.complete(Unit) }
+        val vm = conStock(lento)
+        vm.editar(Ejemplos.SECRETO.id)
+        vm.abrirEscandallo(0)
+        vm.abrirAltaInventario("Pan")
+        vm.cambiarAltaInventario(vm.alta().copy(familiaId = PANADERIA))
+        lento.lista.value = false
+        vm.guardarAltaInventario()
+        assertTrue(vm.alta().guardando)
+
+        vm.abrirEscandallo(1)
+        assertNull(vm.estado.value.altaInventario)
+        lento.lista.value = true
+        assertEquals(1, vm.estado.value.edicionEscandallo!!.indice)
+        assertTrue(vm.filas().isEmpty())
+        assertEquals(listOf("Pan"), enStock().map { it.nombre })
+    }
+
+    @Test
     fun `sin familia o con un nombre que ya existe, el error sale en su campo y no se pierde lo escrito`() {
         runBlocking { e.stock.insertar(ProductoStock("stk-sal", "Sal", UnidadStock.KG, Cents(50), null, activo = true, creadoTs = Ejemplos.T0)) }
         vm.editar(Ejemplos.ENSALADA.id)
