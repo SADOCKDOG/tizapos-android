@@ -8,9 +8,11 @@ import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.csv
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.gestion.exigirEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
+import es.laterraza.tpv.application.guardarCsv
 import es.laterraza.tpv.application.impresion.PrintJobRepository
 import es.laterraza.tpv.application.impresion.PrinterRepository
 import es.laterraza.tpv.application.impresion.SIN_IMPRESORA_CAJA
@@ -26,7 +28,6 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
-import kotlin.coroutines.cancellation.CancellationException
 
 /** Mensaje si la tablet no puede guardar en Descargas (API 29 o más). */
 const val NECESITA_ANDROID_10 = "Exportar CSV necesita Android 10 o superior"
@@ -74,15 +75,9 @@ class ExportarFichajes @Inject constructor(
      * [hoy] decide «Sin salida» frente a «En curso» en un tramo abierto.
      */
     fun csv(tramos: List<Tramo>, historial: Map<String, List<Tramo>>, nombre: (String) -> String, hoy: LocalDate): ByteArray {
-        fun campo(valor: String): String =
-            if (valor.any { it == ';' || it == '"' || it == '\n' || it == '\r' }) {
-                "\"" + valor.replace("\"", "\"\"") + "\""
-            } else valor
-
         fun fechaHora(ts: Long): String = FECHA_HORA_CSV.format(Instant.ofEpochMilli(ts).atZone(zona))
 
-        val lineas = mutableListOf(CABECERA_CSV)
-        for (t in tramos) {
+        val filas = tramos.map { t ->
             val historico = historial[t.id].orEmpty()
             val original = historico.firstOrNull()
             // Solo se muestran los originales si hubo corrección o anulación (hay versión anterior).
@@ -94,7 +89,7 @@ class ExportarFichajes @Inject constructor(
             }
             val minutos = if (t.salida == null) "" else t.minutos().toString()
             val estado = if (t.estado == EstadoTramo.ANULADO) "Anulado" else "Vigente"
-            val fila = listOf(
+            listOf(
                 nombre(t.empleadoId),
                 FECHA_CSV.format(t.jornada),
                 fechaHora(t.entrada),
@@ -107,11 +102,9 @@ class ExportarFichajes @Inject constructor(
                 t.nota ?: "",
                 t.corregidoPor?.let(nombre) ?: "",
                 t.corregidoTs?.let(::fechaHora) ?: "",
-            ).joinToString(";") { campo(it) }
-            lineas += fila
+            )
         }
-        val texto = lineas.joinToString("\r\n") + "\r\n"
-        return byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + texto.toByteArray(Charsets.UTF_8)
+        return csv(CABECERA_CSV, filas)
     }
 
     /**
@@ -129,16 +122,7 @@ class ExportarFichajes @Inject constructor(
                 .associate { it.id to tramos.historial(it.id) }
             csv(vigentes, historial, nombreDe, jornada.hoy())
         }
-        val final = try {
-            descargas.guardar(nombre, "text/csv", bytes)
-        } catch (e: ErrorCuenta) {
-            throw e
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val motivo = e.message?.takeIf { it.isNotBlank() }
-            throw ErrorCuenta.TransicionInvalida(if (motivo == null) "No se pudo guardar el CSV" else "No se pudo guardar el CSV: $motivo")
-        }
+        val final = descargas.guardarCsv(nombre, bytes)
         val ts = reloj.ahora()
         val idEmpleado = empleadoId ?: "*"
         val nombreEmpleado = empleadoId?.let { nombreDe(it) } ?: "Todos"

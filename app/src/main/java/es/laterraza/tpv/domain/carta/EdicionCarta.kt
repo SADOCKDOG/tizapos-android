@@ -138,4 +138,5 @@ fun Producto.resumen(): String = listOf(
 
 fun Familia.resumen(): String = "nombre=$nombre; orden=$orden"
 
-private fun euros(c: Cents): String = "%d,%02d".format(c.value / 100, c.value % 100)
+/** «1,50»: siempre con dos decimales, sin símbolo ni separador de millares. */
+internal fun euros(c: Cents): String = "%d,%02d".format(c.value / 100, c.value % 100)

@@ -715,4 +715,39 @@ class CartaGestionViewModelTest {
     private companion object {
         const val PANADERIA = "fam-stock-12"
     }
+
+    @Test
+    fun `mientras exporta la carta otro toque no hace nada, y al acabar avisa y se puede repetir`() = runTest {
+        val suelta = CompletableDeferred<Unit>()
+        var llamadas = 0
+        e.descargas.alGuardar = { llamadas++; suelta.await() }
+        vm.exportarCarta()
+        assertTrue(vm.estado.value.exportando)
+        vm.exportarCarta()
+        assertNull(vm.mensaje.value)
+        suelta.complete(Unit)
+        assertEquals(1, llamadas)
+        assertFalse(vm.estado.value.exportando)
+        assertEquals("Guardado en Descargas: ${e.descargas.ficheros.single().nombre}", vm.mensaje.value)
+        vm.exportarCarta()
+        assertEquals(2, e.descargas.ficheros.size)
+    }
+
+    @Test
+    fun `si la exportación falla lo dice y se puede repetir, también con un error inesperado`() = runTest {
+        e.descargas.fallo = java.io.IOException("Disco lleno")
+        vm.exportarCarta()
+        assertEquals("No se pudo guardar el CSV: Disco lleno", vm.mensaje.value)
+        assertFalse(vm.estado.value.exportando)
+
+        e.descargas.fallo = null
+        e.tx.antesDeEntrar = { error("base cerrada") }
+        vm.exportarCarta()
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.mensaje.value)
+        assertFalse(vm.estado.value.exportando)
+
+        e.tx.antesDeEntrar = null
+        vm.exportarCarta()
+        assertEquals(1, e.descargas.ficheros.size)
+    }
 }

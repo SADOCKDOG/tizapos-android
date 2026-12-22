@@ -140,6 +140,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.TRAMO_ANADIDO -> "Fichaje añadido"
     TipoEvento.EMPLEADO_VIGENCIA -> "Vigencia cambiada"
     TipoEvento.FICHAJES_EXPORTADOS -> "Fichajes exportados"
+    TipoEvento.CARTA_EXPORTADA -> "Carta exportada"
     TipoEvento.CLIENTE_DADO_DE_ALTA -> "Cliente dado de alta"
     TipoEvento.CLIENTE_BAJA -> "Cliente dado de baja"
     TipoEvento.CLIENTE_RECUPERADO -> "Cliente recuperado"
@@ -376,6 +377,8 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 }
                 despues = listOfNotNull(d["formato"], fechas, d["fichero"]).joinToString(" · ").ifEmpty { null }
             }
+            // El fichero que quedó en Descargas.
+            TipoEvento.CARTA_EXPORTADA -> despues = d["fichero"]
             TipoEvento.FICHAJE_ENTRADA, TipoEvento.FICHAJE_SALIDA -> {
                 val pendiente = d["salidaPendiente"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                 despues = listOfNotNull(

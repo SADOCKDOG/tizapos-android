@@ -117,6 +117,11 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                 onClick = vm::abrirPases,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) { Text("Pases") }
+            OutlinedButton(
+                onClick = vm::exportarCarta,
+                enabled = !v.exportando,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) { Text("Exportar carta") }
         }
         VerticalDivider()
         Column(Modifier.weight(1f).fillMaxHeight().padding(8.dp)) {

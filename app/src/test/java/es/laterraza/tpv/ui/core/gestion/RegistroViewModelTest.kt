@@ -697,6 +697,20 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `la carta exportada enseña el fichero`() = runTest {
+        e.auditoria.registrar(
+            EventoAuditoria("ev-1", e.reloj.ts, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.CARTA_EXPORTADA,
+                TipoEntidad.PRODUCTO, "*", null, mapOf("fichero" to "carta_2026-12-18.csv")),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.single()
+        assertEquals("Carta exportada", l.que)
+        assertNull(l.sobre)
+        assertEquals("carta_2026-12-18.csv", l.despues)
+    }
+
+    @Test
     fun `fichajes exportados enseña el formato, las fechas y el fichero`() = runTest {
         e.auditoria.registrar(
             EventoAuditoria("ev-1", e.reloj.ts, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.FICHAJES_EXPORTADOS,

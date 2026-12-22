@@ -25,6 +25,7 @@ import es.laterraza.tpv.application.gestion.DarDeBajaPlato
 import es.laterraza.tpv.application.gestion.GuardarEmisor
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarFranja
+import es.laterraza.tpv.application.gestion.ExportarCarta
 import es.laterraza.tpv.application.gestion.GuardarPlato
 import es.laterraza.tpv.application.gestion.RecuperarFamilia
 import es.laterraza.tpv.application.gestion.GuardarNombreFormato
@@ -158,6 +159,7 @@ fun casosGestion(
     anularTramo = e.anularTramo,
     anadirTramo = e.anadirTramo,
     exportarFichajes = e.exportarFichajes,
+    exportarCarta = ExportarCarta(e.tx, e.gestionCarta, escandallos, stock, e.jornada, e.descargas, e.sesion, e.auditoria, e.reloj, e.ids),
     altaCliente = e.altaCliente,
     consultarClientes = e.consultarClientes,
     saldarCliente = e.saldarCliente,

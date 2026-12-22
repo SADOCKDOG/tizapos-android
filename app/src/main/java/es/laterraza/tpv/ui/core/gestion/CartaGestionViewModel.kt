@@ -98,6 +98,8 @@ data class VistaCartaGestion(
      * cambiara se perdería al cerrarse.
      */
     val guardando: Boolean = false,
+    /** Mientras se escribe el CSV de la carta, otro toque en «Exportar carta» no hace nada. */
+    val exportando: Boolean = false,
 ) {
     /**
      * El plato de la ficha se muestra con todos sus formatos dados de baja: al guardarlo se
@@ -679,6 +681,21 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             fijar { it.copy(errores = e.errores) }
         }
     }
+
+    /** Guarda la carta en Descargas y avisa con el nombre del fichero. */
+    fun exportarCarta() {
+        // Se marca antes de lanzar, en el mismo hilo: un segundo toque ya la ve ocupada.
+        if (local.value.exportando) return
+        fijar { it.copy(exportando = true) }
+        lanzar {
+            try {
+                avisar("Guardado en Descargas: ${casos.exportarCarta.guardarCsv()}")
+            } finally {
+                fijar { it.copy(exportando = false) }
+            }
+        }
+    }
+
     fun abrirPases() = fijar { it.copy(verPases = true) }
     fun cerrarPases() = fijar { it.copy(verPases = false) }
     fun abrirSinReferencia() {

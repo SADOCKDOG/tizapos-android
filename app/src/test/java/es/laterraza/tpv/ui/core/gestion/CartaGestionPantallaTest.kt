@@ -2,9 +2,13 @@ package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
 import android.view.MotionEvent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -32,6 +36,7 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.inventario.EscandallosRepository
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
@@ -51,6 +56,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.time.LocalDateTime
 
 /** Gestión › Carta en pantalla: el apartado Escandallo del formato, con su coste calculado y su margen. */
 @RunWith(RobolectricTestRunner::class)
@@ -677,6 +683,44 @@ class CartaGestionPantallaTest {
         pendiente(ultimo.nombre).performClick()
         compose.waitForIdle()
         assertEquals(ultimo.id, vm.estado.value.borrador?.id)
+    }
+
+    @Test
+    fun `Exportar carta guarda el CSV en Descargas y lo avisa, y mientras tanto se desactiva`() {
+        e.reloj.ts = LocalDateTime.parse("2026-12-18T20:00").atZone(e.zona).toInstant().toEpochMilli()
+        val suelta = CompletableDeferred<Unit>()
+        e.descargas.alGuardar = { suelta.await() }
+        val vm = cartaAbierta()
+        compose.onNodeWithText("Exportar carta").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Exportar carta").assertIsNotEnabled()
+        suelta.complete(Unit)
+        compose.waitForIdle()
+        compose.onNodeWithText("Exportar carta").assertIsEnabled()
+        assertEquals("Guardado en Descargas: carta_2026-12-18.csv", vm.mensaje.value)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h752dp")
+    fun `con todos los botones a la izquierda la lista de familias tiene sitio y se desplaza`() {
+        runBlocking { repeat(20) { i -> e.gestionCarta.guardarFamilia(Familia("fam-$i", "Familia $i", 100 + i)) } }
+        e.sesion.abrir()
+        val vm = CartaGestionViewModel(casosGestion(e))
+        // Encima de la pantalla van la barra de Gestión (64 dp) y las pestañas (48 dp).
+        compose.setContent { Box(Modifier.padding(top = 112.dp)) { CartaGestionPantalla(vm) } }
+        compose.waitForIdle()
+        val botones = listOf("Sin referencia (3)", "+ Nueva familia", "Formatos", "Pases", "Exportar carta")
+        botones.forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        assertTrue(compose.onNodeWithText("Exportar carta").getUnclippedBoundsInRoot().bottom <= 752.dp)
+
+        // La primera que se desplaza es la de familias; la otra, la de productos.
+        val lista = compose.onAllNodes(hasScrollToNodeAction())[0]
+        val alto = lista.getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        assertTrue("$alto", alto >= 240.dp)
+        lista.performScrollToNode(hasText("Familia 19"))
+        compose.onNodeWithText("Familia 19").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals("fam-19", vm.estado.value.familiaId)
     }
 
     private fun altura(texto: String) = compose.onNodeWithText(texto).getUnclippedBoundsInRoot().top

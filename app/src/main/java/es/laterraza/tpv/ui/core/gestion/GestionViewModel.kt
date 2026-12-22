@@ -32,6 +32,7 @@ import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.application.gestion.CrearPin
 import es.laterraza.tpv.application.gestion.DarDeBajaFamilia
 import es.laterraza.tpv.application.gestion.DarDeBajaPlato
+import es.laterraza.tpv.application.gestion.ExportarCarta
 import es.laterraza.tpv.application.gestion.GuardarEmisor
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarFranja
@@ -193,6 +194,7 @@ class CasosGestion @Inject constructor(
     val anularTramo: AnularTramo,
     val anadirTramo: AnadirTramo,
     val exportarFichajes: ExportarFichajes,
+    val exportarCarta: ExportarCarta,
     val altaCliente: AltaCliente,
     val consultarClientes: ConsultarClientes,
     val saldarCliente: SaldarCliente,
