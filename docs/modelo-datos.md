@@ -654,8 +654,8 @@ stock_movements   (una columna nueva y un tipo nuevo)
 - **Sin coste calculado guardado.** Con escandallo, el coste de un formato es Σ `qty_milli` × coste
   actual del producto de stock / 1000, redondeado al céntimo (mitad hacia arriba) **una sola vez**, al
   final. Se calcula en un único sitio (`conCosteCalculado`) al leer la carta de la sala.
-  `product_formats.cost_cents` sigue guardando el **coste manual**: se conserva mientras haya escandallo
-  y vuelve a valer si el escandallo se vacía. Las líneas de las cuentas guardan la foto del coste del
+  `product_formats.cost_cents` sigue guardando el **coste manual**, que no se usa mientras haya escandallo
+  (desde la 0.5.0, un escandallo puesto se cambia pero no se vacía). Las líneas de las cuentas guardan la foto del coste del
   momento de pedir (`unit_cost_cents`), así que lo ya pedido no cambia aunque cambie el escandallo o el
   coste del producto de stock.
 - **Margen (no se guarda).** Precio sin IVA (con la misma regla del desglose del ticket) menos coste;
