@@ -3,6 +3,7 @@ package es.laterraza.tpv.ui.core.gestion
 import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.CartaGestion
+import es.laterraza.tpv.application.FamiliaGestion
 import es.laterraza.tpv.application.gestion.REFERENCIA_NO_SE_QUITA
 import es.laterraza.tpv.application.gestion.platosQueUsan
 import es.laterraza.tpv.domain.carta.BorradorFormato
@@ -22,12 +23,14 @@ import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Margen
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.SinReferencia
 import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.costeEscandallo
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.margen
+import es.laterraza.tpv.domain.inventario.productosSinReferencia
 import es.laterraza.tpv.domain.inventario.sinCoste
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.money.Cents
@@ -44,6 +47,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 enum class TipoBaja { PLATO, FAMILIA, FORMATO, PASE }
@@ -76,6 +80,8 @@ data class VistaCartaGestion(
     val edicionNombre: EdicionNombre? = null,
     val verFormatos: Boolean = false,
     val verPases: Boolean = false,
+    /** La lista de [sinReferencia], debajo de la ficha que se abra desde ella. */
+    val verSinReferencia: Boolean = false,
     val edicionAviso: EdicionAviso? = null,
     /** Los escandallos guardados, por formato. */
     val escandallos: Map<String, List<LineaEscandallo>> = emptyMap(),
@@ -165,6 +171,23 @@ data class VistaCartaGestion(
             .filter { p -> p.producto.formatos.any { f -> escandallos[f.id].orEmpty().any { it.productoStockId == productoStockId } } }
             .map { it.producto.nombre }
             .sortedBy { it.lowercase() }
+
+    /** Los productos activos con algún formato activo sin referencia guardada: lo que haya en la ficha no cuenta. */
+    val sinReferencia: List<SinReferencia>
+        get() = productosSinReferencia(
+            // Con [PlatoGestion.formatosDeBaja] los formatos que trae el producto son los de baja.
+            carta?.platos.orEmpty().filter { it.activo && !it.formatosDeBaja }.map { it.producto },
+            escandallos.filterValues { it.isNotEmpty() }.keys,
+        )
+
+    /** [sinReferencia] por familia, todo en el orden de la carta; también las de baja, si les queda algún producto activo. */
+    val sinReferenciaPorFamilia: List<Pair<FamiliaGestion, List<SinReferencia>>>
+        get() {
+            val porFamilia = sinReferencia.groupBy { it.producto.familiaId }
+            return carta?.familias.orEmpty().sortedBy { it.familia.orden }.mapNotNull { f ->
+                porFamilia[f.familia.id]?.let { suyos -> f to suyos.sortedBy { it.producto.orden } }
+            }
+        }
 
     /** Lo que se está editando, con las filas cuya cantidad se lee. */
     private val lineasEdicion: List<LineaEscandallo>
@@ -291,6 +314,13 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             familiasStock = familias,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCartaGestion())
+
+    init {
+        // Al completar el último se cierra de verdad: solo con ocultarla, un pendiente nuevo la volvería a abrir.
+        viewModelScope.launch {
+            estado.collect { if (it.verSinReferencia && it.sinReferencia.isEmpty()) cerrarSinReferencia() }
+        }
+    }
 
     fun elegirFamilia(id: String) { local.value = local.value.copy(familiaId = id) }
 
@@ -651,6 +681,10 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     }
     fun abrirPases() = fijar { it.copy(verPases = true) }
     fun cerrarPases() = fijar { it.copy(verPases = false) }
+    fun abrirSinReferencia() {
+        if (estado.value.sinReferencia.isNotEmpty()) fijar { it.copy(verSinReferencia = true) }
+    }
+    fun cerrarSinReferencia() = fijar { it.copy(verSinReferencia = false) }
 
     fun editarNombre(tipo: TipoBaja, id: String?) {
         val actual = id?.let { nombreDe(tipo, it) }.orEmpty()

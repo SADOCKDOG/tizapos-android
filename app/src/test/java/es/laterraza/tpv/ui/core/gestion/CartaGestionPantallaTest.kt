@@ -2,6 +2,8 @@ package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
 import android.view.MotionEvent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -9,15 +11,23 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.inventario.EscandallosRepository
 import es.laterraza.tpv.application.inventario.StockRepository
@@ -33,6 +43,7 @@ import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -525,6 +536,149 @@ class CartaGestionPantallaTest {
         assertEquals("Refresco de cola", vm.estado.value.borrador!!.nombre)
     }
 
+    private fun conReferencia(vararg formatos: String) = runBlocking {
+        formatos.forEach { e.escandallos.guardar(it, listOf(LineaEscandallo(LIMON, Milesimas(1_000)))) }
+    }
+
+    private fun abrirPendientes(cuantos: Int) {
+        compose.onNodeWithText("Sin referencia ($cuantos)").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(TITULO_PENDIENTES).assertExists()
+    }
+
+    /** La fila de un producto en la lista de pendientes: lleva debajo lo que le falta. */
+    private fun pendiente(nombre: String) = compose.onNode(hasText(nombre) and hasText("Falta en", substring = true))
+
+    private fun izquierda(texto: String) = compose.onNodeWithText(texto, useUnmergedTree = true).getUnclippedBoundsInRoot().left
+
+    @Test
+    fun `la fila de un pendiente lo dice debajo del nombre sin mover las columnas, y uno completo no lo lleva`() {
+        cartaAbierta()
+        compose.onNodeWithText("fam-varios").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Ensalada mixta") and hasText("Sin referencia")).assertExists()
+        assertEquals(izquierda("Ensalada mixta"), izquierda("Sin referencia"))
+        val debajo = compose.onNodeWithText("Sin referencia", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        assertTrue(debajo > compose.onNodeWithText("Ensalada mixta", useUnmergedTree = true).getUnclippedBoundsInRoot().top)
+        val columnas = listOf("Cocina", "Primeros", "Marcar agotado", "Dar de baja")
+        val antes = columnas.map(::izquierda)
+
+        conReferencia(ENSALADA)
+        compose.waitForIdle()
+        compose.onNodeWithText("Ensalada mixta").assertExists()
+        compose.onNodeWithText("Sin referencia").assertDoesNotExist()
+        assertEquals(antes, columnas.map(::izquierda))
+    }
+
+    @Test
+    fun `Sin referencia cuenta productos y abre la lista por familia con los formatos que faltan, y sin ninguno no sale`() {
+        cartaAbierta()
+        // El secreto tiene dos formatos y cuenta una vez.
+        abrirPendientes(3)
+        val familias = compose.onAllNodesWithTag(ETIQUETA_CABECERA_FAMILIA)
+        familias.assertCountEquals(3)
+        pendiente("Secreto ibérico").assertTextEquals("Secreto ibérico", "Falta en: Plato, Ración")
+        pendiente("Ensalada mixta").assertTextEquals("Ensalada mixta", "Falta en: Unidad")
+
+        conReferencia("fmt-secreto-plato", ENSALADA)
+        runBlocking { e.gestionCarta.activarFamilia("fam-bebidas", false) }
+        compose.waitForIdle()
+        familias.assertCountEquals(2)
+        pendiente("Secreto ibérico").assertTextEquals("Secreto ibérico", "Falta en: Ración")
+        assertTrue(listOf(0, 1).any { i -> familias[i].fetchSemanticsNode().config[SemanticsProperties.Text].single().text == "fam-bebidas (de baja)" })
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(TITULO_PENDIENTES).assertDoesNotExist()
+        compose.onNodeWithText("Sin referencia (2)").assertExists()
+
+        conReferencia("fmt-secreto-racion", "fmt-cana")
+        compose.waitForIdle()
+        compose.onNodeWithText("Sin referencia (", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `la fila entera del pendiente abre su ficha encima, y cancelar o descartar vuelve a la lista`() {
+        val vm = cartaAbierta()
+        val familia = vm.estado.value.familiaId
+        abrirPendientes(3)
+        val fila = pendiente("Secreto ibérico")
+        val alto = fila.getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        assertTrue("$alto", alto >= 48.dp)
+        fila.performTouchInput { click(Offset(right - 2f, centerY)) }
+        compose.waitForIdle()
+        assertEquals(Ejemplos.SECRETO.id, vm.estado.value.borrador?.id)
+        compose.onAllNodesWithText("Referencia a inventario").assertCountEquals(2)
+        compose.onNodeWithText(TITULO_PENDIENTES).assertExists()
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Referencia a inventario").assertDoesNotExist()
+        pendiente("Secreto ibérico").performClick()
+        compose.waitForIdle()
+
+        vm.cambiarBorrador(vm.estado.value.borrador!!.copy(nombre = "Otro"))
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Descartar").performClick()
+        compose.waitForIdle()
+        assertNull(vm.estado.value.borrador)
+        pendiente("Secreto ibérico").assertExists()
+        assertEquals(familia, vm.estado.value.familiaId)
+    }
+
+    /** Pone 1 ud de limón a cada formato de la ficha abierta y la guarda. */
+    private fun completarYGuardar(vm: CartaGestionViewModel) {
+        val b = vm.estado.value.borrador!!
+        vm.cambiarBorrador(b.copy(formatos = b.formatos.map { it.copy(referencia = listOf(LineaEscandallo(LIMON, Milesimas(1_000)))) }))
+        compose.waitForIdle()
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `al guardar se vuelve a la lista, sin él si quedó completo, y al completar el último se cierra`() {
+        conReferencia("fmt-cana")
+        val vm = cartaAbierta()
+        abrirPendientes(2)
+        // Guardar sin completar: sigue en la lista.
+        pendiente("Ensalada mixta").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        assertNull(vm.estado.value.borrador)
+        pendiente("Ensalada mixta").performClick()
+        compose.waitForIdle()
+        completarYGuardar(vm)
+        compose.onNodeWithText(TITULO_PENDIENTES).assertExists()
+        pendiente("Ensalada mixta").assertDoesNotExist()
+
+        pendiente("Secreto ibérico").performClick()
+        compose.waitForIdle()
+        completarYGuardar(vm)
+        assertNull(vm.estado.value.borrador)
+        compose.onNodeWithText(TITULO_PENDIENTES).assertDoesNotExist()
+        compose.onNodeWithText("Sin referencia (", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `con muchos pendientes la lista se desplaza hasta el último`() {
+        runBlocking {
+            repeat(40) { i ->
+                val id = "prod-varios-$i"
+                e.gestionCarta.guardarPlato(
+                    Ejemplos.CANA.copy(id = id, nombre = "Refresco $i", orden = 10 + i, formatos = Ejemplos.CANA.formatos.map { it.copy(id = "fmt-$i", productoId = id) }),
+                )
+            }
+        }
+        val vm = cartaAbierta()
+        abrirPendientes(43)
+        val ultimo = vm.estado.value.sinReferenciaPorFamilia.last().second.last().producto
+        val lista = compose.onNode(hasScrollToNodeAction() and hasAnyAncestor(isDialog()))
+        lista.performScrollToNode(hasText(ultimo.nombre))
+        pendiente(ultimo.nombre).performClick()
+        compose.waitForIdle()
+        assertEquals(ultimo.id, vm.estado.value.borrador?.id)
+    }
+
     private fun altura(texto: String) = compose.onNodeWithText(texto).getUnclippedBoundsInRoot().top
 
     @Test
@@ -584,6 +738,7 @@ class CartaGestionPantallaTest {
         const val BARRIL = "stk-barril"
         const val LIMON = "stk-limon"
         const val VIEJO = "stk-viejo"
+        const val TITULO_PENDIENTES = "Productos sin referencia a inventario"
     }
 
     @Test

@@ -71,6 +71,7 @@ import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     val v by vm.estado.collectAsStateWithLifecycle()
     val carta = v.carta ?: return
+    val pendientes = remember(carta, v.escandallos) { v.sinReferencia.map { it.producto.id }.toSet() }
 
     Row(Modifier.fillMaxSize()) {
         // Izquierda, solo para elegir familia; lo que se hace con ella va a la derecha, junto a sus platos.
@@ -97,6 +98,12 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                             .padding(horizontal = 12.dp, vertical = 14.dp),
                     )
                 }
+            }
+            if (pendientes.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = vm::abrirSinReferencia,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) { Text("Sin referencia (${pendientes.size})") }
             }
             OutlinedButton(
                 onClick = { vm.editarNombre(TipoBaja.FAMILIA, null) },
@@ -164,7 +171,12 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val color = if (p.activo) Color.Unspecified else MaterialTheme.colorScheme.outline
-                        Text(p.producto.nombre, color = color, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.producto.nombre, color = color)
+                            if (p.producto.id in pendientes) {
+                                Text("Sin referencia", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         Text(
                             puestos[p.producto.puestoId] ?: "—", color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.width(ANCHO_COLUMNA),
@@ -192,6 +204,8 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
         }
     }
 
+    // Antes que la ficha: la que se abre desde la lista queda encima, y al cerrarla se vuelve a ella.
+    if (v.verSinReferencia) SinReferenciaDialogo(v, vm)
     v.borrador?.let { b -> FichaPlato(b, v, carta, vm) }
     v.edicionEscandallo?.let { EscandalloDialogo(it, v, vm) }
     v.altaInventario?.let { AltaInventarioDialogo(it, v.familiasStock, vm) }
@@ -200,6 +214,46 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     if (v.verPases) PasesDialogo(carta, vm)
     v.edicionAviso?.let { AvisoDialogo(it, v.errores.firstOrNull { e -> e.campo == "aviso" }?.texto, vm) }
     v.dialogo?.let { DialogoCartaVista(it, vm) }
+}
+
+/** Los productos a los que les falta la referencia de algún formato, por familia; tocar uno abre su ficha. */
+@Composable
+private fun SinReferenciaDialogo(v: VistaCartaGestion, vm: CartaGestionViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::cerrarSinReferencia,
+        properties = SIN_TOQUE_FUERA,
+        title = { Text("Productos sin referencia a inventario") },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth()) {
+                v.sinReferenciaPorFamilia.forEach { (f, productos) ->
+                    item(key = "familia-${f.familia.id}") {
+                        Text(
+                            if (f.activa) f.familia.nombre else "${f.familia.nombre} (de baja)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).testTag(ETIQUETA_CABECERA_FAMILIA),
+                        )
+                        HorizontalDivider()
+                    }
+                    items(productos, key = { it.producto.id }) { p ->
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .clickable { vm.editar(p.producto.id) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(p.producto.nombre)
+                            Text("Falta en: ${p.formatos.joinToString(", ") { it.nombre }}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = vm::cerrarSinReferencia) { Text("Cerrar") } },
+        modifier = Modifier.dialogoDeTablet(),
+    )
 }
 
 /** Lo que espera la ficha a recuperar la ventana al cerrar el escandallo antes de dejar entrar el foco otra vez. */

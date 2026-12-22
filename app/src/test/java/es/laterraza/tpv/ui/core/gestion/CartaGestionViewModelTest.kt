@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.PlatoGestion
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.AVISO_COSTE
@@ -626,6 +627,89 @@ class CartaGestionViewModelTest {
             },
         )
         assertEquals(listOf("Secreto ibérico"), vm.estado.value.enLaCarta("stk-refresco"))
+    }
+
+    private fun referencias(vararg formatos: String) = runBlocking {
+        formatos.forEach { e.escandallos.guardar(it, listOf(LineaEscandallo("stk-refresco", Milesimas(1_000)))) }
+    }
+
+    private fun pendientes() = vm.estado.value.sinReferencia.map { p -> p.producto.nombre to p.formatos.map { it.nombre } }
+
+    @Test
+    fun `sin referencia salen los productos activos con lo que les falta, no los de baja ni los de formatos de baja`() {
+        referencias("fmt-secreto-plato")
+        assertEquals(
+            setOf("Caña" to listOf("Caña"), "Ensalada mixta" to listOf("Unidad"), "Secreto ibérico" to listOf("Ración")),
+            pendientes().toSet(),
+        )
+
+        val c = e.gestionCarta.flujo.value
+        e.gestionCarta.flujo.value = c.copy(
+            platos = c.platos.map {
+                when (it.producto.id) {
+                    Ejemplos.CANA.id -> it.copy(activo = false)
+                    Ejemplos.ENSALADA.id -> it.copy(formatosDeBaja = true)
+                    else -> it
+                }
+            },
+        )
+        assertEquals(listOf("Secreto ibérico" to listOf("Ración")), pendientes())
+        referencias("fmt-secreto-racion")
+        assertTrue(pendientes().isEmpty())
+    }
+
+    @Test
+    fun `lo que falta va por familia en el orden de la carta, también en una de baja, y sin familias vacías`() {
+        val c = e.gestionCarta.flujo.value
+        val otro = Ejemplos.SECRETO.copy(
+            id = "prod-otro", nombre = "Abanico", orden = 2,
+            formatos = Ejemplos.SECRETO.formatos.map { it.copy(id = "otro-${it.id}", productoId = "prod-otro") },
+        )
+        val orden = mapOf("fam-carnes" to 1, "fam-bebidas" to 2, "fam-varios" to 3)
+        e.gestionCarta.flujo.value = c.copy(
+            familias = c.familias.map { it.copy(familia = it.familia.copy(orden = orden.getValue(it.familia.id)), activa = it.familia.id != "fam-bebidas") },
+            // El orden es el del producto, no el de llegada ni el alfabético.
+            platos = listOf(PlatoGestion(otro, true)) + c.platos,
+        )
+        referencias("fmt-ensalada")
+        assertEquals(
+            listOf("fam-carnes" to listOf("Secreto ibérico", "Abanico"), "fam-bebidas" to listOf("Caña")),
+            vm.estado.value.sinReferenciaPorFamilia.map { (f, l) -> f.familia.id to l.map { it.producto.nombre } },
+        )
+    }
+
+    @Test
+    fun `una referencia puesta en la ficha no cuenta hasta que se guarda`() {
+        referencias("fmt-cana", "fmt-secreto-plato", "fmt-secreto-racion")
+        enInventario("stk-refresco", "Refresco de cola")
+        vm.abrirSinReferencia()
+        vm.editar(Ejemplos.ENSALADA.id)
+        val b = vm.estado.value.borrador!!
+        vm.cambiarBorrador(b.copy(formatos = b.formatos.map { it.copy(referencia = listOf(LineaEscandallo("stk-refresco", Milesimas(1_000)))) }))
+        assertEquals(listOf("Ensalada mixta" to listOf("Unidad")), pendientes())
+        assertTrue(vm.estado.value.verSinReferencia)
+
+        vm.guardar()
+        assertNull(vm.estado.value.borrador)
+        assertTrue(pendientes().isEmpty())
+        assertFalse(vm.estado.value.verSinReferencia)
+
+        // Cerrada de verdad: un pendiente nuevo no la vuelve a abrir solo.
+        runBlocking { e.gestionCarta.guardarPlato(Ejemplos.CANA.copy(id = "prod-doble", formatos = Ejemplos.CANA.formatos.map { it.copy(id = "fmt-doble") })) }
+        assertEquals(1, pendientes().size)
+        assertFalse(vm.estado.value.verSinReferencia)
+    }
+
+    @Test
+    fun `sin nada pendiente la lista no se abre, y se puede cerrar sin completar`() {
+        vm.abrirSinReferencia()
+        assertTrue(vm.estado.value.verSinReferencia)
+        vm.cerrarSinReferencia()
+        assertFalse(vm.estado.value.verSinReferencia)
+
+        referencias("fmt-cana", "fmt-ensalada", "fmt-secreto-plato", "fmt-secreto-racion")
+        vm.abrirSinReferencia()
+        assertFalse(vm.estado.value.verSinReferencia)
     }
 
     private companion object {
