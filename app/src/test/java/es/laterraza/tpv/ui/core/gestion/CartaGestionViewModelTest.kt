@@ -575,7 +575,7 @@ class CartaGestionViewModelTest {
     }
 
     @Test
-    fun `desde inventario propone lo de un producto nuevo, con el nombre y 1 ud de referencia, y el precio en blanco`() {
+    fun `desde inventario propone lo de un producto nuevo, con el nombre, el formato Unidad con 1 ud de referencia y el precio en blanco`() {
         enInventario("stk-refresco", "Refresco de cola")
         vm.elegirFamilia(Ejemplos.SECRETO.familiaId)
         vm.editar(null)
@@ -584,13 +584,27 @@ class CartaGestionViewModelTest {
         vm.cerrarFicha()
 
         vm.nuevoDesdeInventario("stk-refresco")
-        val formato = nuevo.formatos.single().copy(precio = "", referencia = listOf(LineaEscandallo("stk-refresco", Milesimas(1_000))))
+        val formato = nuevo.formatos.single().copy(nombreId = "fn-unidad", precio = "", referencia = listOf(LineaEscandallo("stk-refresco", Milesimas(1_000))))
         assertEquals(nuevo.copy(nombre = "Refresco de cola", formatos = listOf(formato)), vm.estado.value.borrador)
 
         // Lo propuesto no es un cambio: cancelar no pregunta.
         vm.pedirCerrarFicha()
         assertNull(vm.estado.value.dialogo)
         assertNull(vm.estado.value.borrador)
+    }
+
+    @Test
+    fun `sin un formato Unidad activo, desde inventario propone el de un producto nuevo`() {
+        enInventario("stk-refresco", "Refresco de cola")
+        val carta = e.gestionCarta.flujo.value
+        e.gestionCarta.flujo.value =
+            carta.copy(nombresFormato = carta.nombresFormato.map { if (it.id == "fn-unidad") it.copy(activo = false) else it })
+        vm.editar(null)
+        val propuesto = vm.estado.value.borrador!!.formatos.single().nombreId
+        vm.cerrarFicha()
+
+        vm.nuevoDesdeInventario("stk-refresco")
+        assertEquals(propuesto, vm.estado.value.borrador!!.formatos.single().nombreId)
     }
 
     @Test

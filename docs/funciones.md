@@ -447,7 +447,7 @@ Paso a paso en el [runbook](runbook.md#familias-tipo-proveedor-y-ubicación). En
 
 ### Carta íntegra (versión 0.5.0)
 
-Fase 1b de la revisión de carta e inventario: hecha, pendiente de instalar en la tablet real. Especificación: §6 de
+Fase 1b de la revisión de carta e inventario: hecha y en la tablet real desde el 2026-12-22. Especificación: §6 de
 [clasificación, elaboraciones y trazabilidad](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
 Paso a paso en el [runbook](runbook.md#dar-de-alta-un-producto-en-la-carta). Sin cambio de esquema (sigue en el 18).
 
@@ -457,8 +457,8 @@ Paso a paso en el [runbook](runbook.md#dar-de-alta-un-producto-en-la-carta). Sin
 - **Lo que ya estaba sin referencia sigue vendiéndose** y se puede editar o recuperar sin completarla. Sale marcado «Sin
   referencia» y en la lista **«Sin referencia (n)»**, por familia, que se calcula de la carta y no se guarda.
 - **«+ Crear producto de inventario»** desde la propia referencia: se guarda en el momento, con existencias 0.
-- **«+ Desde inventario»**: producto nuevo desde una mercancía en unidades, con su nombre y su referencia de 1 ud; falta
-  el precio. Avisa si ya está en la carta, sin impedirlo.
+- **«+ Desde inventario»**: producto nuevo desde una mercancía en unidades, con su nombre y el formato «Unidad» (0.5.1) con
+  su referencia de 1 ud; falta el precio. Avisa si ya está en la carta, sin impedirlo.
 - **Coste que falta**: con algún producto de la referencia a 0 €, la ficha dice cuál en lugar del coste y del margen.
 - **Exportar carta**: CSV en Descargas (`carta_2026-12-18.csv`, `;`, UTF-8 con BOM) con lo que está a la venta y sus
   referencias. Queda en el Registro.
