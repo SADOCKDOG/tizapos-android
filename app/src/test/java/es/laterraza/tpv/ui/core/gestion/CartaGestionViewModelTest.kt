@@ -531,6 +531,103 @@ class CartaGestionViewModelTest {
         assertTrue(enStock().isEmpty())
     }
 
+    // --- Producto nuevo desde el inventario ---
+
+    private fun enInventario(
+        id: String,
+        nombre: String,
+        tipo: TipoArticulo = TipoArticulo.MERCANCIA,
+        unidad: UnidadStock = UnidadStock.UD,
+        activo: Boolean = true,
+        familiaId: String? = null,
+    ) = runBlocking { e.stock.insertar(ProductoStock(id, nombre, unidad, Cents(40), null, activo, Ejemplos.T0, familiaId, tipo)) }
+
+    @Test
+    fun `desde inventario solo se ofrece la mercancía activa en unidades, por familia y con buscador`() {
+        enInventario("stk-pan", "Pan de barra", familiaId = PANADERIA)
+        enInventario("stk-refresco", "Refresco de limón")
+        enInventario("stk-agua", "Agua")
+        enInventario("stk-harina", "Harina", tipo = TipoArticulo.MATERIA_PRIMA)
+        enInventario("stk-salsa", "Salsa", tipo = TipoArticulo.ELABORACION_PROPIA)
+        enInventario("stk-granel", "Vino a granel", unidad = UnidadStock.L)
+        enInventario("stk-viejo", "Refresco viejo", activo = false)
+        fun ofrecido(busqueda: String) = vm.estado.value.mercanciaAgrupada(busqueda).map { (f, l) -> f to l.map { it.nombre } }
+
+        assertEquals(listOf("Panadería" to listOf("Pan de barra"), "Sin familia" to listOf("Agua", "Refresco de limón")), ofrecido(""))
+        assertEquals(listOf("Sin familia" to listOf("Refresco de limón")), ofrecido("LIMON"))
+        assertTrue(ofrecido("harina").isEmpty())
+    }
+
+    @Test
+    fun `desde inventario propone lo de un producto nuevo, con el nombre y 1 ud de referencia, y el precio en blanco`() {
+        enInventario("stk-refresco", "Refresco de cola")
+        vm.elegirFamilia(Ejemplos.SECRETO.familiaId)
+        vm.editar(null)
+        val nuevo = vm.estado.value.borrador!!
+        assertEquals(Ejemplos.SECRETO.puestoId, nuevo.puestoId)
+        vm.cerrarFicha()
+
+        vm.nuevoDesdeInventario("stk-refresco")
+        val formato = nuevo.formatos.single().copy(precio = "", referencia = listOf(LineaEscandallo("stk-refresco", Milesimas(1_000))))
+        assertEquals(nuevo.copy(nombre = "Refresco de cola", formatos = listOf(formato)), vm.estado.value.borrador)
+
+        // Lo propuesto no es un cambio: cancelar no pregunta.
+        vm.pedirCerrarFicha()
+        assertNull(vm.estado.value.dialogo)
+        assertNull(vm.estado.value.borrador)
+    }
+
+    @Test
+    fun `sin precio lo dice en su campo, y con él queda en la carta con su referencia`() {
+        enInventario("stk-refresco", "Refresco de cola")
+        vm.nuevoDesdeInventario("stk-refresco")
+        vm.guardar()
+        assertEquals(listOf("formato.0.precio"), vm.estado.value.errores.map { it.campo })
+
+        val b = vm.estado.value.borrador!!
+        vm.cambiarBorrador(b.copy(formatos = b.formatos.map { it.copy(precio = "2,20") }))
+        vm.guardar()
+        assertNull(vm.estado.value.borrador)
+        val p = e.gestionCarta.flujo.value.platos.single { it.producto.nombre == "Refresco de cola" }.producto
+        assertEquals(Cents(220), p.formatos.single().precio)
+        assertEquals(
+            listOf(LineaEscandallo("stk-refresco", Milesimas(1_000))),
+            runBlocking { e.escandallos.escandallo(p.formatos.single().id) },
+        )
+        assertEquals(listOf("Refresco de cola"), vm.estado.value.enLaCarta("stk-refresco"))
+    }
+
+    @Test
+    fun `lo que no se ofrece desde inventario no abre la ficha`() {
+        enInventario("stk-harina", "Harina", tipo = TipoArticulo.MATERIA_PRIMA)
+        vm.nuevoDesdeInventario("stk-harina")
+        vm.nuevoDesdeInventario("no-existe")
+        assertNull(vm.estado.value.borrador)
+    }
+
+    @Test
+    fun `ya en la carta cuenta los productos activos con formatos activos, cada uno una vez`() {
+        val linea = listOf(LineaEscandallo("stk-refresco", Milesimas(1_000)))
+        enInventario("stk-refresco", "Refresco de cola")
+        assertTrue(vm.estado.value.enLaCarta("stk-refresco").isEmpty())
+        runBlocking {
+            (Ejemplos.SECRETO.formatos + Ejemplos.ENSALADA.formatos + Ejemplos.CANA.formatos).forEach { e.escandallos.guardar(it.id, linea) }
+        }
+        assertEquals(listOf("Caña", "Ensalada mixta", "Secreto ibérico"), vm.estado.value.enLaCarta("stk-refresco"))
+
+        val c = e.gestionCarta.flujo.value
+        e.gestionCarta.flujo.value = c.copy(
+            platos = c.platos.map {
+                when (it.producto.id) {
+                    Ejemplos.CANA.id -> it.copy(activo = false)
+                    Ejemplos.ENSALADA.id -> it.copy(formatosDeBaja = true)
+                    else -> it
+                }
+            },
+        )
+        assertEquals(listOf("Secreto ibérico"), vm.estado.value.enLaCarta("stk-refresco"))
+    }
+
     private companion object {
         const val PANADERIA = "fam-stock-12"
     }

@@ -137,7 +137,12 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                 }
             }
             HorizontalDivider()
-            if (familia.activa) Button(onClick = { vm.editar(null) }, modifier = Modifier.padding(8.dp)) { Text("+ Nuevo producto") }
+            if (familia.activa) {
+                Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { vm.editar(null) }) { Text("+ Nuevo producto") }
+                    DesdeInventario(v, vm)
+                }
+            }
             val puestos = carta.puestos.associate { it.id to it.nombre }
             val pases = carta.pases.associate { it.id to it.nombre }
             // Puesto y pase a la vista: el puesto decide si el plato sale en una franja sin cocina.
@@ -386,17 +391,49 @@ private fun EscandalloDialogo(d: EdicionEscandallo, v: VistaCartaGestion, vm: Ca
 private fun AnadirIngrediente(v: VistaCartaGestion, vm: CartaGestionViewModel) {
     var abierto by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { abierto = true }) { Text("Añadir producto de inventario") }
-    if (abierto) SelectorProductoInventario(v, vm, alCerrar = { abierto = false })
+    if (abierto) {
+        SelectorProductoInventario(
+            opciones = v::opcionesAgrupadas,
+            sinOpciones = "No hay más productos de inventario para añadir",
+            alElegir = vm::anadirIngrediente,
+            alCerrar = { abierto = false },
+            alCrear = vm::abrirAltaInventario,
+        )
+    }
+}
+
+/** «+ Desde inventario»: elegir una mercancía para darla de alta en la carta. La que ya está lo dice, sin impedirlo. */
+@Composable
+private fun DesdeInventario(v: VistaCartaGestion, vm: CartaGestionViewModel) {
+    var abierto by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { abierto = true }) { Text("+ Desde inventario") }
+    if (abierto) {
+        SelectorProductoInventario(
+            opciones = v::mercanciaAgrupada,
+            sinOpciones = "No hay mercancía en unidades en el inventario. Se marca en Gestión › Stock, en el tipo del producto",
+            alElegir = vm::nuevoDesdeInventario,
+            alCerrar = { abierto = false },
+            detalle = { id -> v.enLaCarta(id).takeIf { it.isNotEmpty() }?.let { "Ya en la carta: ${it.joinToString(", ")}" } },
+        )
+    }
 }
 
 /**
- * «Elegir producto de inventario»: un buscador y la lista agrupada por familia; tocar uno lo añade y cierra. «Crear
- * producto de inventario» también cierra, y abre el alta con lo buscado como nombre.
+ * «Elegir producto de inventario»: un buscador y la lista de [opciones] agrupada por familia; tocar uno llama a
+ * [alElegir] con su id y cierra. [sinOpciones] es lo que dice si no hay ninguna y [detalle], lo que va bajo el nombre.
+ * Con [alCrear] ofrece también crear uno: cierra y le pasa lo buscado, que será el nombre.
  */
 @Composable
-private fun SelectorProductoInventario(v: VistaCartaGestion, vm: CartaGestionViewModel, alCerrar: () -> Unit) {
+private fun SelectorProductoInventario(
+    opciones: (String) -> List<Pair<String, List<ProductoStock>>>,
+    sinOpciones: String,
+    alElegir: (String) -> Unit,
+    alCerrar: () -> Unit,
+    detalle: (String) -> String? = { null },
+    alCrear: ((String) -> Unit)? = null,
+) {
     var busqueda by remember { mutableStateOf("") }
-    val grupos = v.opcionesAgrupadas(busqueda)
+    val grupos = opciones(busqueda)
     AlertDialog(
         onDismissRequest = alCerrar,
         title = { Text("Elegir producto de inventario") },
@@ -407,10 +444,12 @@ private fun SelectorProductoInventario(v: VistaCartaGestion, vm: CartaGestionVie
                     modifier = Modifier.fillMaxWidth(),
                 )
                 // Encima de la lista: debajo, con muchos productos o con el teclado abierto, quedaría fuera de la vista.
-                OutlinedButton(onClick = { vm.abrirAltaInventario(busqueda); alCerrar() }) { Text("+ Crear producto de inventario") }
+                alCrear?.let { crear ->
+                    OutlinedButton(onClick = { crear(busqueda); alCerrar() }) { Text("+ Crear producto de inventario") }
+                }
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                     if (grupos.isEmpty()) {
-                        val texto = if (busqueda.isBlank()) "No hay más productos de inventario para añadir" else "Ningún producto coincide con la búsqueda"
+                        val texto = if (busqueda.isBlank()) sinOpciones else "Ningún producto coincide con la búsqueda"
                         item { Text(texto, style = MaterialTheme.typography.bodyMedium) }
                     }
                     // La clave es la posición: el nombre de una familia puede repetir el de «Sin familia».
@@ -428,12 +467,15 @@ private fun SelectorProductoInventario(v: VistaCartaGestion, vm: CartaGestionVie
                         items(productos, key = { it.id }) { p ->
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .clickable { vm.anadirIngrediente(p.id); alCerrar() }
+                                    .clickable { alElegir(p.id); alCerrar() }
                                     .padding(horizontal = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(p.nombre, modifier = Modifier.weight(1f))
+                                Column(Modifier.weight(1f)) {
+                                    Text(p.nombre)
+                                    detalle(p.id)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                }
                                 Text(p.unidad.texto, style = MaterialTheme.typography.bodySmall)
                             }
                             HorizontalDivider()

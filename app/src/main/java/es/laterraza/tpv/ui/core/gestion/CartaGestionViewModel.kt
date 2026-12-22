@@ -148,6 +148,24 @@ data class VistaCartaGestion(
     fun opcionesAgrupadas(busqueda: String): List<Pair<String, List<ProductoStock>>> =
         agruparPorFamilia(opcionesIngrediente.filter { coincideConTexto(it.nombre, busqueda) }, { it.familiaId }, familiasStock)
 
+    /** Lo que se puede vender tal cual: mercancía activa en unidades. «1 ud» de algo en litros no tiene sentido. */
+    val mercancia: List<ProductoStock>
+        get() = stock.filter { it.activo && it.tipo == TipoArticulo.MERCANCIA && it.unidad == UnidadStock.UD }
+            .sortedBy { it.nombre.lowercase() }
+
+    /** El selector de «Desde inventario»: la [mercancia] que coincide con [busqueda], por familia como [opcionesAgrupadas]. */
+    fun mercanciaAgrupada(busqueda: String): List<Pair<String, List<ProductoStock>>> =
+        agruparPorFamilia(mercancia.filter { coincideConTexto(it.nombre, busqueda) }, { it.familiaId }, familiasStock)
+
+    /** Los productos activos de la carta con ese producto de inventario en la referencia guardada de un formato activo. */
+    fun enLaCarta(productoStockId: String): List<String> =
+        carta?.platos.orEmpty()
+            // Con [PlatoGestion.formatosDeBaja] los formatos que trae el producto son los de baja.
+            .filter { it.activo && !it.formatosDeBaja }
+            .filter { p -> p.producto.formatos.any { f -> escandallos[f.id].orEmpty().any { it.productoStockId == productoStockId } } }
+            .map { it.producto.nombre }
+            .sortedBy { it.lowercase() }
+
     /** Lo que se está editando, con las filas cuya cantidad se lee. */
     private val lineasEdicion: List<LineaEscandallo>
         get() = edicionEscandallo?.filas.orEmpty().mapNotNull { fila ->
@@ -199,6 +217,9 @@ data class AltaInventario(
     val errores: List<ErrorCampo> = emptyList(),
     val guardando: Boolean = false,
 )
+
+/** La referencia de la mercancía: se vende una unidad de lo que se compra. */
+private val UNA_UNIDAD = Milesimas(1_000)
 
 /** «Coste: 0,24 € (calculado)». */
 fun textoCosteCalculado(coste: Cents): String = "Coste: ${coste.format()} (calculado)"
@@ -281,20 +302,38 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             val guardado = BorradorPlato.desde((carta.platos.firstOrNull { it.producto.id == platoId } ?: return).producto)
             guardado.copy(formatos = guardado.formatos.map { it.copy(referencia = v.escandallos[it.id]) })
         } else {
-            val vecino = carta.platos.firstOrNull { it.producto.familiaId == v.familiaId }?.producto
-            val maestro = carta.nombresFormato.filter { it.activo }.let { activos ->
-                activos.firstOrNull { normalizar(it.nombre) == "plato" } ?: activos.minByOrNull { it.orden }
-            }
-            BorradorPlato(
-                null, "", v.familiaId.orEmpty(),
-                vecino?.puestoId ?: carta.puestos.firstOrNull()?.id.orEmpty(),
-                vecino?.paseId?.takeIf { id -> carta.pases.any { it.id == id && it.activo } }
-                    ?: carta.pases.filter { it.activo }.minByOrNull { it.orden }?.id.orEmpty(),
-                10, listOf(BorradorFormato(null, maestro?.id.orEmpty(), "")), emptySet(),
-            )
+            borradorNuevo(carta, v.familiaId)
         }
-        local.value = local.value.copy(borrador = b, original = b, avisos = b.avisos(), errores = emptyList())
+        abrirFicha(b)
     }
+
+    /** Un producto nuevo con el nombre de esa mercancía y 1 ud de ella como referencia: falta ponerle el precio. */
+    fun nuevoDesdeInventario(productoStockId: String) {
+        val v = estado.value
+        val carta = v.carta ?: return
+        val p = v.mercancia.firstOrNull { it.id == productoStockId } ?: return
+        val nuevo = borradorNuevo(carta, v.familiaId)
+        val referencia = listOf(LineaEscandallo(p.id, UNA_UNIDAD))
+        abrirFicha(nuevo.copy(nombre = p.nombre, formatos = nuevo.formatos.map { it.copy(referencia = referencia) }))
+    }
+
+    /** Lo que propone un producto nuevo en [familiaId]: el puesto y el pase de otro de la familia y un formato sin precio. */
+    private fun borradorNuevo(carta: CartaGestion, familiaId: String?): BorradorPlato {
+        val vecino = carta.platos.firstOrNull { it.producto.familiaId == familiaId }?.producto
+        val maestro = carta.nombresFormato.filter { it.activo }.let { activos ->
+            activos.firstOrNull { normalizar(it.nombre) == "plato" } ?: activos.minByOrNull { it.orden }
+        }
+        return BorradorPlato(
+            null, "", familiaId.orEmpty(),
+            vecino?.puestoId ?: carta.puestos.firstOrNull()?.id.orEmpty(),
+            vecino?.paseId?.takeIf { id -> carta.pases.any { it.id == id && it.activo } }
+                ?: carta.pases.filter { it.activo }.minByOrNull { it.orden }?.id.orEmpty(),
+            10, listOf(BorradorFormato(null, maestro?.id.orEmpty(), "")), emptySet(),
+        )
+    }
+
+    /** Abre la ficha con [b], que queda también como original: cancelar sin tocar nada no pregunta. */
+    private fun abrirFicha(b: BorradorPlato) = fijar { it.copy(borrador = b, original = b, avisos = b.avisos(), errores = emptyList()) }
 
     private fun fijar(cambio: (VistaCartaGestion) -> VistaCartaGestion) { local.value = cambio(local.value) }
 

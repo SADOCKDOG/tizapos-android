@@ -425,6 +425,88 @@ class CartaGestionPantallaTest {
         compose.onNodeWithText("Nuevo producto").assertExists()
     }
 
+    private fun mercancia(id: String, nombre: String) = runBlocking {
+        e.stock.insertar(
+            ProductoStock(id, nombre, UnidadStock.UD, Cents(40), null, activo = true, creadoTs = Ejemplos.T0, tipo = TipoArticulo.MERCANCIA),
+        )
+    }
+
+    private fun cartaAbierta(): CartaGestionViewModel {
+        e.sesion.abrir()
+        val vm = CartaGestionViewModel(casosGestion(e))
+        compose.setContent { CartaGestionPantalla(vm) }
+        compose.waitForIdle()
+        return vm
+    }
+
+    private fun desdeInventario() {
+        compose.onNodeWithText("+ Desde inventario").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `una familia de baja no enseña ni Nuevo producto ni Desde inventario`() {
+        val vm = cartaAbierta()
+        compose.onNodeWithText("+ Nuevo producto").assertExists()
+        compose.onNodeWithText("+ Desde inventario").assertExists()
+
+        runBlocking { e.gestionCarta.activarFamilia(vm.estado.value.familiaId!!, false) }
+        compose.waitForIdle()
+        compose.onNodeWithText("+ Nuevo producto").assertDoesNotExist()
+        compose.onNodeWithText("+ Desde inventario").assertDoesNotExist()
+    }
+
+    @Test
+    fun `sin mercancía en unidades lo dice, y no ofrece crear`() {
+        cartaAbierta()
+        desdeInventario()
+        compose.onNodeWithText("Elegir producto de inventario").assertExists()
+        compose.onNodeWithText("No hay mercancía en unidades en el inventario. Se marca en Gestión › Stock, en el tipo del producto").assertExists()
+        compose.onNodeWithText("+ Crear producto de inventario").assertDoesNotExist()
+        // El limón va en unidades, pero es materia prima.
+        compose.onNodeWithText("Limón").assertDoesNotExist()
+    }
+
+    @Test
+    fun `elegir mercancía abre la ficha con su nombre y 1 ud, y al poner el precio se guarda`() {
+        mercancia("stk-refresco", "Refresco de cola")
+        mercancia("stk-agua", "Agua")
+        cartaAbierta()
+        desdeInventario()
+        compose.onNodeWithText("Buscar").performTextInput("cola")
+        compose.waitForIdle()
+        compose.onNodeWithText("Agua").assertDoesNotExist()
+        compose.onNodeWithText("Refresco de cola").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Elegir producto de inventario").assertDoesNotExist()
+        compose.onNodeWithText("Nuevo producto").assertExists()
+        compose.onNodeWithText("Refresco de cola").assertExists()
+        compose.onNodeWithText("Refresco de cola 1 ud").assertExists()
+        compose.onNodeWithText("Precio").performScrollTo().performTextInput("2,20")
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Nuevo producto").assertDoesNotExist()
+        compose.onNodeWithText("Refresco de cola").assertExists()
+        assertEquals(1, runBlocking { e.escandallos.todos() }.size)
+    }
+
+    @Test
+    fun `la mercancía que ya está en la carta lo dice con los nombres y se puede elegir igualmente`() {
+        mercancia("stk-refresco", "Refresco de cola")
+        mercancia("stk-agua", "Agua")
+        runBlocking {
+            listOf(ENSALADA, "fmt-cana").forEach { e.escandallos.guardar(it, listOf(LineaEscandallo("stk-refresco", Milesimas(1_000)))) }
+        }
+        val vm = cartaAbierta()
+        desdeInventario()
+        compose.onAllNodesWithText("Ya en la carta", substring = true).assertCountEquals(1)
+        compose.onNodeWithText("Ya en la carta: Caña, Ensalada mixta").assertExists()
+        compose.onNodeWithText("Refresco de cola").performClick()
+        compose.waitForIdle()
+        assertEquals("Refresco de cola", vm.estado.value.borrador!!.nombre)
+    }
+
     private fun altura(texto: String) = compose.onNodeWithText(texto).getUnclippedBoundsInRoot().top
 
     @Test
