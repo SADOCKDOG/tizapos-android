@@ -2,7 +2,6 @@ package es.laterraza.tpv.data.db
 
 import androidx.room.ColumnInfo
 import androidx.room.Dao
-import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -90,9 +89,16 @@ data class StockLastTs(
     @ColumnInfo(name = "last_ts") val lastTs: Long,
 )
 
-/** Un producto con la suma de su libro, leída en la misma consulta. */
-data class StockProductWithStock(
-    @Embedded val product: StockProductEntity,
+/**
+ * Un movimiento de los que hay que recorrer para saber el coste medio de su producto: su tipo, cantidad y coste, las
+ * existencias que había antes de él ([beforeMilli]) y las de ahora, con todo el libro ([stockMilli]).
+ */
+data class StockCostStep(
+    @ColumnInfo(name = "product_id") val productId: String,
+    @ColumnInfo(name = "kind") val kind: String,
+    @ColumnInfo(name = "qty_milli") val qtyMilli: Long,
+    @ColumnInfo(name = "unit_cost_cents") val unitCostCents: Long?,
+    @ColumnInfo(name = "before_milli") val beforeMilli: Long,
     @ColumnInfo(name = "stock_milli") val stockMilli: Long,
 )
 
@@ -118,14 +124,37 @@ interface StockDao {
     suspend fun products(): List<StockProductEntity>
 
     /**
-     * Todos los productos con sus existencias. Room vigila las dos tablas de la consulta: reemite al cambiar un
-     * producto o al apuntar un movimiento.
+     * Lo que hay que recorrer del libro de cada producto para saber su coste medio, del más antiguo al más reciente. Se
+     * empieza en la hora de su último `COSTE` o salida con coste (mayor que 0), que deja ese coste como media sea cual
+     * sea la anterior; sin ninguno, desde el principio. Una salida sin coste solo mueve las existencias, que ya van en
+     * [StockCostStep.beforeMilli]: no se lee, salvo la última. Un producto con movimientos trae al menos uno.
+     *
+     * `NOT INDEXED` y `CROSS JOIN`, porque leer la tabla seguida cuesta menos que ir otra vez a cada fila por el índice.
      */
     @Query(
-        "SELECT p.*, COALESCE((SELECT SUM(m.qty_milli) FROM stock_movements m WHERE m.product_id = p.id), 0) AS stock_milli " +
-            "FROM stock_products p ORDER BY p.name",
+        "SELECT product_id, kind, qty_milli, unit_cost_cents, before_milli, stock_milli FROM (" +
+            "SELECT m.product_id, m.kind, m.qty_milli, m.unit_cost_cents, m.ts, m.id, r.stock_milli, " +
+            "r.stock_milli - SUM(m.qty_milli) OVER (PARTITION BY m.product_id ORDER BY m.ts DESC, m.id DESC) AS before_milli " +
+            "FROM stock_movements m NOT INDEXED CROSS JOIN (SELECT product_id, SUM(qty_milli) AS stock_milli, " +
+            "MAX(CASE WHEN qty_milli < 0 THEN CASE WHEN unit_cost_cents > 0 THEN ts END WHEN kind = 'COSTE' THEN ts END) AS from_ts " +
+            "FROM stock_movements GROUP BY product_id) r WHERE r.product_id = m.product_id " +
+            "AND (r.from_ts IS NULL OR m.ts >= r.from_ts)) " +
+            "WHERE qty_milli >= 0 OR unit_cost_cents > 0 OR before_milli + qty_milli = stock_milli ORDER BY product_id, ts, id",
     )
-    fun observeProductsWithStock(): Flow<List<StockProductWithStock>>
+    suspend fun costSteps(): List<StockCostStep>
+
+    /** Lo mismo que [costSteps], de un solo producto. */
+    @Query(
+        "SELECT product_id, kind, qty_milli, unit_cost_cents, before_milli, stock_milli FROM (" +
+            "SELECT m.product_id, m.kind, m.qty_milli, m.unit_cost_cents, m.ts, m.id, r.stock_milli, " +
+            "r.stock_milli - SUM(m.qty_milli) OVER (ORDER BY m.ts DESC, m.id DESC) AS before_milli " +
+            "FROM (SELECT SUM(qty_milli) AS stock_milli, " +
+            "MAX(CASE WHEN qty_milli < 0 THEN CASE WHEN unit_cost_cents > 0 THEN ts END WHEN kind = 'COSTE' THEN ts END) AS from_ts " +
+            "FROM stock_movements WHERE product_id = :productId) r CROSS JOIN stock_movements m WHERE m.product_id = :productId " +
+            "AND (r.from_ts IS NULL OR m.ts >= r.from_ts)) " +
+            "WHERE qty_milli >= 0 OR unit_cost_cents > 0 OR before_milli + qty_milli = stock_milli ORDER BY ts, id",
+    )
+    suspend fun costStepsOf(productId: String): List<StockCostStep>
 }
 
 /**

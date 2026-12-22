@@ -32,8 +32,11 @@ import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 
-/** Un producto de stock con sus existencias: la suma, con signo, de su libro. */
-data class ProductoConExistencias(val producto: ProductoStock, val existencias: Milesimas)
+/**
+ * Un producto de stock con sus existencias (la suma, con signo, de su libro) y lo que cuesta ahora una unidad: la media
+ * de compra o, si no hay existencias o no se sabe, `producto.coste`, el de la última compra.
+ */
+data class ProductoConExistencias(val producto: ProductoStock, val existencias: Milesimas, val costeActual: Cents)
 
 /**
  * Puerto de los productos de stock y su libro de movimientos. Lo implementa `data/repo`, en memoria en las
@@ -66,7 +69,10 @@ interface StockRepository {
     /** La suma, con signo, del libro del producto; 0 si no tiene movimientos. */
     suspend fun existencias(productoId: String): Milesimas
 
-    /** Todos los productos con sus existencias (suma en SQL); se reemite al cambiar productos o movimientos. */
+    /** Lo que cuesta ahora una unidad del producto (ver [ProductoConExistencias]); null si no existe. */
+    suspend fun costeActual(productoId: String): Cents?
+
+    /** Todos los productos con sus existencias y su coste actual; se reemite al cambiar productos o movimientos. */
     fun observar(): Flow<List<ProductoConExistencias>>
 
     /** Los movimientos `MERMA` de las jornadas [desde] a [hasta], las dos incluidas, de más antiguo a más reciente. */

@@ -87,6 +87,7 @@ import es.laterraza.tpv.application.inventario.MermaDeAnulacion
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.RecuentosRepository
 import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.domain.inventario.EstadoCoste
 import es.laterraza.tpv.domain.inventario.EstadoRecuento
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.LineaRecuento
@@ -97,6 +98,8 @@ import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.Recuento
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
+import es.laterraza.tpv.domain.inventario.costeActual
+import es.laterraza.tpv.domain.inventario.estadoCoste
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.RecuperarCliente
 import es.laterraza.tpv.application.cuenta.SaldarCliente
@@ -685,6 +688,8 @@ class FakeStock : StockRepository, Deshacible {
 
     override suspend fun existencias(productoId: String) = sumaDe(libro.value, productoId)
 
+    override suspend fun costeActual(productoId: String) = producto(productoId)?.let { costeDe(libro.value, it) }
+
     /** Como Room: tipo `MERMA` y jornada entre las dos fechas, de más antiguo a más reciente por (`ts`, `id`). */
     override suspend fun mermas(desde: LocalDate, hasta: LocalDate) =
         libro.value.filter { it.tipo == TipoMovimientoStock.MERMA && it.jornada >= desde && it.jornada <= hasta }
@@ -695,7 +700,13 @@ class FakeStock : StockRepository, Deshacible {
         libro.value.filter { it.productoId in productoIds }.groupBy { it.productoId }.mapValues { (_, ms) -> ms.maxOf { it.ts } }
 
     override fun observar() = combine(productos, libro) { ps, ms ->
-        ps.sortedBy { it.nombre }.map { ProductoConExistencias(it, sumaDe(ms, it.id)) }
+        ps.sortedBy { it.nombre }.map { ProductoConExistencias(it, sumaDe(ms, it.id), costeDe(ms, it)) }
+    }
+
+    /** Recorre todo el libro del producto, sin buscar desde dónde como hace Room: el resultado tiene que ser el mismo. */
+    private fun costeDe(ms: List<MovimientoStock>, p: ProductoStock): Cents {
+        val suyos = ms.filter { it.productoId == p.id }.sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id })
+        return costeActual(estadoCoste(EstadoCoste.VACIO, suyos), p.coste)
     }
 
     private fun sumaDe(ms: List<MovimientoStock>, productoId: String) =
