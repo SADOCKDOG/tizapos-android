@@ -33,10 +33,10 @@ ha ensayado antes.
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| "Sin conexión con el Core" en un móvil | Ese móvil ha perdido el Wi-Fi | Activar el Wi-Fi y comprobar que está en la red del bar, no en datos móviles |
+| «Sin conexión con la caja» en un móvil | Ese móvil ha perdido el Wi-Fi | Activar el Wi-Fi y comprobar que está en la red del bar, no en datos móviles |
 | Todas las comanderas sin conexión | Router o Wi-Fi caído, o el Core apagado | Mirar el Core; si está bien, reiniciar el router. Mientras, **comanda en papel** (las bandas, en [Las bandas de conexión del móvil](#las-bandas-de-conexión-del-móvil)) |
-| "Dispositivo no autorizado" | El dispositivo se revocó o no está emparejado | El gerente lo empareja de nuevo desde Gestión |
-| La comanda no aparece en la mesa | No llegó la confirmación del Core | La comandera reintenta sola; no volver a teclearla |
+| «Este móvil se ha dado de baja» | El dispositivo se revocó | El encargado lo empareja de nuevo desde Gestión |
+| La comanda no aparece en la mesa | No llegó a la caja: el móvil **no la envía solo** | Sigue guardada en el móvil: abrir la mesa y pulsar **Enviar** otra vez. No volver a teclearla; repetir el envío no duplica nada |
 
 ## El Core está apagado o colgado
 
@@ -154,8 +154,9 @@ Una instalación nueva pregunta además qué rol tiene la app.
   **no se ha podido abrir**, reiniciar la app de la caja e intentarlo otra vez.
 - El enlace funciona solo mientras la pantalla está abierta, y como mucho 5 minutos. Al
   salir de ella, se cierra.
-- Si el navegador no deja descargar el archivo de ninguna manera, queda el plan B: pasar el
-  archivo desde la tablet con Quick Share o similar.
+- Si el navegador no deja descargar el archivo de ninguna manera, queda el plan B: instalarla por USB
+  desde el ordenador, con el mismo APK que tiene la caja. En la tablet no hay ningún archivo que
+  pasar: la caja reparte la app que tiene instalada.
 
 ### Actualizar un móvil
 
@@ -223,7 +224,9 @@ El archivo de la app de pruebas (debug) pesa unos 51 MB; el de la versión defin
 Quien prepara la release (con el ordenador, no en el bar):
 
 1. **Subir siempre `versionCode`** en `app/build.gradle.kts` (y `versionName` si procede). Si no se
-   sube, los móviles no ven la versión nueva y Android rechaza la instalación.
+   sube, los móviles no ven la versión nueva: solo la ofrecen si el de la caja es mayor que el suyo.
+   Android no avisa del descuido: rechaza un `versionCode` **menor**, pero uno **igual** se instala
+   encima sin problema con `adb install -r`, y la caja y los móviles se quedan con APK distintos.
 2. **Subir `PROTOCOLO_LAN` solo si se rompe la compatibilidad** entre móvil y caja
    (`domain/lan/Versiones.kt`). Añadir rutas no es romperla. Subirlo obliga a todos los móviles a
    actualizar antes de poder trabajar.
@@ -282,10 +285,14 @@ El móvil dice «No se ha podido instalar: avisa al encargado». Causas habitual
 
 | Causa | Qué hacer |
 |---|---|
-| Firma distinta (la app instalada es debug y la nueva release, o al revés) | Instalar la misma variante que ya tiene el móvil. Desinstalar solo en una comandera (no guarda ventas) y volver a [instalarla](#instalar-la-app-en-un-móvil-nuevo) y emparejarla |
+| Firma distinta (la misma app, compilada con otra clave; por ejemplo, la de pruebas hecha en otro PC) | Instalar el APK firmado con la misma clave. Desinstalar solo en una comandera (no guarda ventas) y volver a [instalarla](#instalar-la-app-en-un-móvil-nuevo) y emparejarla |
 | Versión más antigua que la instalada | No se puede. Subir `versionCode` en la release y repartirla |
 | Permiso de instalar desde esta fuente sin activar | Activarlo en los ajustes del móvil y repetir |
 | Sin espacio en el móvil | Liberar espacio |
+
+La app de pruebas y la real **no chocan**: son dos apps distintas para Android y se instalan una al lado de la otra. Un
+móvil con la de pruebas emparejado con la caja real no se actualiza: al aceptar, se le instala aparte la real. Hay que abrir
+esa, emparejarla y quitar la de pruebas del móvil.
 
 **Nunca desinstalar la caja** para salir del paso: ver [Desinstalar y reinstalar](#desinstalar-y-reinstalar).
 
@@ -344,7 +351,8 @@ Comprobado en móviles reales tras una caída del router.
 - **Si el router bloquea NSD** (aislamiento de clientes entre dispositivos del Wi-Fi),
   el móvil no la encuentra y sigue en «Sin conexión con la caja». Solución: reservar
   la IP de la tablet en el router o **Emparejar de nuevo** en el móvil (el Core puede
-  revocar antes la entrada vieja).
+  revocar antes la entrada vieja). Ojo: emparejar de nuevo **borra los pedidos sin enviar de
+  ese móvil**; apuntarlos antes en papel.
 - **Prevención:** reservar la IP de la tablet en el router (opción de DHCP,
   «reserva de dirección», tipo `192.168.1.x`). Así ni siquiera hace falta buscarla.
 
@@ -367,7 +375,7 @@ abierto y cada 5 sin él.
 
 - **Desactivado** (gris) cuando no hay nada sin enviar *de ese móvil*: la barra de
   abajo dice «Nada pendiente · total». Lo que se dejó sin enviar en la tablet se
-  envía desde la tablet.
+  envía desde la tablet, o sale junto con lo siguiente que el móvil envíe en esa cuenta.
 - **Activado** en cuanto se añade algo con la ventana de cantidad («N sin
   enviar · total»).
 - Al pulsarlo sale **«Enviando…»** (no se puede cerrar ni volver a pulsar); si va
@@ -440,8 +448,8 @@ hoja ya enseña lo nuevo: revisarla y repetir la orden si sigue haciendo falta.
 - Dentro de una **cuenta** pide confirmación y, si se acepta, vuelve a la Sala en la
   pestaña de la zona de esa cuenta.
 
-En el móvil, Atrás se comporta igual: en la Sala no hace nada y dentro de una cuenta
-pide confirmación.
+En el móvil, en la Sala tampoco hace nada. Dentro de una cuenta vuelve a la Sala sin
+preguntar; solo pide confirmación si queda algo sin enviar.
 
 ### Reinstalar el Core
 
@@ -501,8 +509,10 @@ cerrar la caja. Ver [ADR 0003](adr/0003-cobro-con-tarjeta.md).
 
 ### Diagnóstico
 
-1. **Imprimir de prueba** desde Configuración. Dice la IP, el estado y la versión.
-2. Desde la tablet, probar la conexión a `IP:puerto 9100`.
+1. **Gestión › Impresoras › Imprimir de prueba** (solo el encargado). En la tablet sale el resultado
+   («Última prueba: …»); el papel lleva la IP, el estado, las columnas y los puestos que la usan.
+2. Desde un ordenador en la misma red, probar la conexión al puerto 9100
+   ([cómo](manual-tecnico.md#4-red-local-y-puertos)).
 
 ### Causas y qué hacer
 
@@ -517,7 +527,8 @@ cerrar la caja. Ver [ADR 0003](adr/0003-cobro-con-tarjeta.md).
 
 ### Reintentos
 
-3 intentos: 0 s, 2 s, 5 s. Después la impresora queda caída: las comandas salen
+Si no contesta, 3 intentos: 0 s, 2 s, 5 s. Si contesta que no tiene papel, que la tapa está
+abierta o que hay un error, espera hasta 2 minutos. Después la impresora queda caída: las comandas salen
 por el respaldo del puesto si lo tiene y, si no, el papel queda en Tickets ›
 «Sin imprimir» para reimprimirlo a mano. La venta se conserva siempre. El sondeo
 cada 30 s recupera la impresora sola cuando vuelve a responder. El mismo sondeo pone al
@@ -1016,7 +1027,7 @@ el fondo + las ventas en efectivo + los cobros de fiado en efectivo + las entrad
 | Causa habitual | Cómo se comprueba |
 |---|---|
 | Entrada o salida sin apuntar | Repasar el Z (apartado «Entradas y salidas») y el Registro |
-| Venta anulada ya cobrada | Mirar «Anulaciones» y los tickets del turno en Tickets |
+| Cobro hecho por error, o con otra forma de pago | Repasar los tickets del turno en Tickets. Una venta cobrada **no se puede anular** en la app |
 | Cambio mal dado | Mirar los tickets en efectivo del turno y lo entregado |
 | Fiado cobrado en efectivo | Mirar «Cobros de fiado» en el X o el Z: su efectivo está en el esperado |
 | Cuenta cobrada en el turno equivocado | Una cuenta abierta antes de cerrar cuenta en el turno en el que se **cobra** |
@@ -1034,13 +1045,20 @@ corrigen.**
 
 **Esto es grave. No reinstalar la app.**
 
+La app se queda en una pantalla con «No se ha podido arrancar. …» y el motivo.
+
 | Qué hacer | Por qué |
 |---|---|
-| **No** reinstalar | Se perderían las ventas y la cadena fiscal |
-| No borrar datos de la app | Igual que arriba |
-| Copiar la base de datos a un sitio seguro | Preservar las ventas pendientes |
-| Reiniciar la tablet | Solo **después** de copiar |
-| Contactar | Con la copia ya se puede reconstruir |
+| **No** desinstalar ni reinstalar | Se perderían las ventas y la cadena fiscal |
+| No borrar datos de la app ni restablecer la tablet | Igual que arriba; además se pierde la clave, y sin ella la base no se abre nunca más |
+| Hacer una foto de la pantalla y, con un ordenador, guardar el [logcat](manual-tecnico.md#logs) | El motivo decide el arreglo |
+| Después, reiniciar la tablet una vez | Puede ser un fallo pasajero; reiniciar no borra la base |
+| Contactar, y seguir con la [comanda en papel](#comanda-en-papel-procedimiento-de-emergencia) | Si falta una migración, se arregla instalando **encima** una versión corregida |
+| Buscar la última [copia exportada](#copias-de-seguridad) (`.ltcopia`) y su contraseña | Es lo único que se puede recuperar en otra tablet |
+
+**Copiar el fichero de la base no sirve.** Está cifrado con una clave que vive en el Keystore de esa tablet y no se puede
+sacar: en otro aparato no se abre. Además, Android no deja leer por USB los datos privados de la app real. Lo que hay dentro
+solo lo puede abrir la app, en esa misma tablet.
 
 Causa típica: se desplegó una versión con una migración que falta. Por eso el
 proyecto **no usa `fallbackToDestructiveMigration()`**: sin él, Room falla al
@@ -1048,17 +1066,12 @@ abrir en vez de borrar los datos. Ver [Modelo de datos](modelo-datos.md).
 
 ---
 
-## Un código QR no se lee (escáner opcional)
+## Un código QR no se lee
 
-| Síntoma | Causa | Solución |
-|---|---|---|
-| No suena | Sonido desactivado | Activarlo en Configuración |
-| Suena dos veces | El antirrebote está en 1,5 s | Normal si se pasa rápido |
-| Suena y no añade | Código no está en el catálogo | Darlo de alta en Inventario |
-| Suena por el producto equivocado | Se ha escaneado el producto de al lado | Alejar la cámara |
-
-La cámara usa **ML Kit bundled**: funciona sin internet y sin Google Play
-Services.
+La app **no lee códigos de productos**: eso no está hecho. El único QR que lee es el de
+[emparejar una comandera](#emparejar-una-comandera), con el escáner de Google Play Services, que necesita
+internet la primera vez. Si no lo lee o el móvil no tiene esos servicios,
+[emparejar con código](#emparejar-con-código-sin-cámara).
 
 ---
 
@@ -2087,7 +2100,7 @@ Solo el encargado. En **Gestión › Fiscal**:
 
 - **«La cadena se rompe en el ticket …: la huella no cuadra»** o **«no enlaza con el anterior»**: un
   registro no coincide con lo que se guardó. No se corrige a mano (los registros no se editan ni se borran).
-  Anotar el ticket, hacer una copia de la base de datos y avisar.
+  Anotar el ticket, [exportar una copia](#exportar-una-copia) y avisar.
 - **«… falta el NIF del emisor»**: el ticket se emitió con «Datos del bar» sin NIF. Rellenarlo en Gestión
   para los siguientes; el registro ya creado no cambia.
 - **«Ventas sin registro: N»**: ventas cerradas cuyo registro falló al crearse. El cobro fue válido; el
@@ -2238,7 +2251,7 @@ Si falta la contraseña de la copia, mira [Si se olvida la contraseña](#si-se-o
 | Situación | Dónde |
 |---|---|
 | Un dato está mal | Se corrige en la app, con su registro de auditoría |
-| Fallo repetido | Logcat + copia de la base de datos |
+| Fallo repetido | Logcat + [copia exportada](#exportar-una-copia) desde Gestión › Copias |
 | Pregunta fiscal | Asesor fiscal. Ver [Legal](legal.md) |
 
 Para cualquier informe, la información útil es: **versión de la app**, modelo de

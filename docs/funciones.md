@@ -12,12 +12,11 @@ intenciones y muestra lo que el Core confirma. Ver
 - Las mesas se agrupan por **zona** (interior, terraza). El gerente da de alta
   zonas y mesas desde Gestión.
 - Una mesa está **libre** u **ocupada**. Abrir una mesa crea una cuenta y pide el
-  número de comensales (se puede cambiar después).
+  número de comensales, que después no se cambia.
 - Una mesa tiene **una sola cuenta abierta** a la vez.
 - **Pedido de barra:** una cuenta sin mesa, para lo que se sirve y se cobra en la
   barra.
-- **Mover una cuenta** a otra mesa y **juntar mesas** dejan constancia de quién y
-  cuándo.
+- **Sin hacer:** mover una cuenta a otra mesa y juntar mesas.
 
 ## Comanda
 
@@ -36,31 +35,36 @@ intenciones y muestra lo que el Core confirma. Ver
 
 ```
 1. El camarero pulsa Enviar en la comandera
-2. La comandera manda al Core: cuenta, versión que conoce y líneas nuevas
-3. El Core comprueba la versión:
-     · si coincide → guarda las líneas, sube la versión y confirma
-     · si no → devuelve el estado actual; la comandera lo muestra y reintenta
+2. La comandera manda al Core: cuenta y líneas nuevas
+3. El Core comprueba que la cuenta sigue abierta y que todo se puede pedir:
+     · si es así → guarda las líneas (las que ya tenía se saltan) y confirma
+     · si no → no guarda ninguna y dice por qué; el pedido sigue en el móvil
 4. Los pases que salen al enviar se marchan (ver abajo)
 5. Todas las comanderas reciben el nuevo estado de la mesa
 ```
+
+Las demás órdenes (marchar, servir, anular, invitar, precuenta) sí llevan la versión de la
+cuenta: si ha cambiado desde otro sitio, no se hacen y hay que repetirlas.
 
 La comandera **no da la comanda por enviada hasta que el Core confirma**.
 
 ### Marchar un pase
 
-- Marchar un pase manda sus líneas a imprimir **en su puesto**: la comida a cocina,
-  la bebida a barra.
-- Qué pases salen solos al enviar y cuáles espera el camarero es configurable
-  (decisión abierta 7 de la [planificación](planificacion.md)).
+- Al enviar, cada puesto imprime todo lo suyo: la comida a cocina, la bebida a barra. Lo de los
+  pases que no salen solos va marcado «EN ESPERA». En una cuenta de barra, lo de un puesto que no avisa de
+  los pedidos de barra no imprime comanda: queda servido al enviar.
+- Marchar un pase imprime en su puesto otro papel, «MARCHA», con sus líneas.
+- Qué pases salen solos al enviar y cuáles espera el camarero se elige en
+  **Gestión › Carta › Más › Pases**.
 - **El stock no se descuenta al marchar.** Se descuenta **al cobrar**, en la misma
   transacción que la venta (fase 5, entrega 2; ver [Inventario](#inventario)). Lo
   anulado no descuenta al cobrar: si se gastó, es una merma.
 
 ### Anular una línea
 
-- Una línea **no marchada** se quita sin más.
-- Una línea **marchada** no se borra: se anula con motivo y con permiso del rol,
-  se imprime la anulación en su puesto y, si lo anulado se gastó y el formato tiene
+- Una línea **sin enviar** la quita cualquiera, sin PIN.
+- Una línea **enviada**, aunque siga en espera, no se borra: se anula con motivo y con permiso
+  del rol, se imprime la anulación en su puesto (si aún no se había servido) y, si lo anulado se gastó y el formato tiene
   escandallo, se apunta sola una **merma** (fase 5, entrega 3; ver [Inventario](#inventario)).
 
 ## Cobro (solo en el Core)
@@ -75,13 +79,13 @@ No genera registro fiscal. Su validez está pendiente del asesor (decisión abie
 
 ```
 1. Se elige la cuenta (mesa o pedido de barra) y se pulsa COBRAR
-2. Se elige cómo: Efectivo, A cuenta o Tarjeta (manual); opcionalmente, dividir la cuenta
+2. Se elige cómo: Efectivo, A cuenta o Tarjeta (manual), siempre por el total
 3. Efectivo → importe recibido → cambio
    Tarjeta (manual) → se cobra antes en el terminal y se escribe el nº de operación del recibo (o «Sin recibo»)
    Tarjeta (integrada, solo en la app de pruebas con datáfono) → CardPaymentPort.charge(), ver [Tarjeta integrada](#tarjeta-integrada-solo-en-la-app-de-pruebas)
 4. En una sola transacción de Room:
-     · se insertan la venta, sus líneas y sus pagos
-     · se cierra la cuenta (o la parte cobrada)
+     · se insertan la venta, sus líneas y su pago
+     · se cierra la cuenta
      · se escribe la fila en la outbox
 5. Se imprime el ticket y, si hay efectivo, se abre el cajón (la tarjeta manual no lo abre)
 6. La mesa queda libre
@@ -95,8 +99,8 @@ con la cuenta aún abierta, es un descuadre que alguien tiene que corregir a man
 - En el cobro de la cuenta (mesa o barra), **A cuenta** es un método más junto a
   Efectivo y Tarjeta (manual). Antes de confirmar hay que **elegir el cliente** de la
   lista de clientes activos de Gestión, **solo con nombre y apodo: el camarero no ve
-  saldos**; uno con «Saldo por revisar» sale desactivado. Si no hay ninguno, se avisa
-  que hay que darlo de alta en **Gestión › Clientes** y no se cobra.
+  saldos**; uno con «Saldo por revisar» sale desactivado. Si no está, **Crear cliente** lo da
+  de alta ahí mismo (un camarero, con el PIN del encargado).
 - Al confirmar, en **una sola transacción**: se inserta la venta con el método
   «A cuenta» (con su número de la serie `T` y su fila en la outbox, como el resto),
   se cierra la cuenta de mesa, se crea el movimiento **ALTA** de la deuda del
@@ -126,7 +130,7 @@ con la cuenta aún abierta, es un descuadre que alguien tiene que corregir a man
   **Tarjeta (manual)**), el **turno** abierto de hoy, quién y cuándo, y un número de
   **justificante `P-000001`**, propio y correlativo. **No crea venta**, no lleva IVA (se
   facturó al fiar) y no entra en la serie T ni en la cola fiscal. Se hace desde
-  **Cobrar fiado** en la Sala (cualquiera que pueda cobrar; la lista no enseña saldos y,
+  **Cobrar fiado** en la Sala (cualquiera que pueda cobrar; la lista solo enseña saldos al encargado y,
   al elegir cliente, se ve el suyo) y desde la ficha en Gestión › Clientes. Importe
   con atajo **«Todo»** y parciales; con efectivo pide el entregado, calcula el cambio y
   abre el cajón; con tarjeta manual no. Pide la caja abierta de hoy (ofrece abrirla).
@@ -212,16 +216,11 @@ adaptador ni sus claves y su pantalla de cobro es la de siempre.
 - Sin datos de tarjeta en ningún sitio. Tabla `card_payment_attempts`
   ([modelo de datos](modelo-datos.md#cobro-con-tarjeta-integrado-intentos-de-cobro-versión-17-de-la-base)).
 
-### Dividir la cuenta
+### Dividir la cuenta (sin hacer)
 
-| Modo | Cómo | Qué se registra |
-|---|---|---|
-| Por platos | Cada comensal paga lo suyo | Una venta por comensal, cada una con su ticket |
-| A partes iguales | Entre N; los céntimos que sobran van a la última parte | Una venta con N pagos |
-| Pago mixto | Parte en efectivo y parte con tarjeta | Una venta con varios pagos |
-
-La cuenta se cierra cuando no queda nada pendiente. Ver
-[modelo de datos](modelo-datos.md).
+La app **no divide cuentas** ni admite dos formas de pago en el mismo cobro: cada cuenta se
+cobra entera, de una vez y de una sola forma. La idea, sin fecha, es dividir por platos, a partes
+iguales o con pago mixto.
 
 ### Si falla la impresión
 
@@ -229,25 +228,25 @@ La venta **ya está guardada**. El trabajo queda en la cola de impresión y se
 reintenta; se puede reimprimir desde el menú de tickets. Un ticket de más es un
 problema menor; una venta perdida no se recupera.
 
-### Venta anulada
+### Anular una venta (sin hacer)
 
-Solo con el turno abierto y antes del cierre fiscal. Se marca como anulada, **no se
-borra**: el histórico tiene que mostrar que existió.
+Una venta ya cobrada **no se puede anular ni devolver** desde la app. Se anulan líneas y cuentas
+antes de cobrar. La rectificación llegará con la fase fiscal.
 
 ## Impresión por puesto
 
 - Cada producto tiene un **puesto** (cocina, barra) y cada puesto, una impresora
   principal y una de **respaldo**.
 - Si la impresora de cocina no responde, el trabajo se reintenta, se avisa en la
-  barra y se puede **desviar a la de respaldo**.
+  barra y las comandas **salen solas por la de respaldo**, si el puesto la tiene.
 - La comanda impresa lleva mesa, comensales, camarero, hora, pase, cantidades y
   notas, en letra grande.
 
 ## Empleados y dispositivos
 
 - El gerente da de alta los **empleados**, con rol y PIN.
-- Un **dispositivo** nuevo se empareja leyendo un QR en el Core y confirmando con
-  el PIN del gerente. Se puede **revocar** en cualquier momento (móvil perdido).
+- Un **dispositivo** nuevo se empareja leyendo un QR en el Core, en Gestión › Dispositivos, y el
+  encargado lo **acepta** allí. Se puede **revocar** en cualquier momento (móvil perdido).
 - Cada operación queda asociada al empleado y al dispositivo que la hizo.
 
 ## Roles y permisos
@@ -361,7 +360,7 @@ Paso a paso en el [runbook](runbook.md#referencias-a-inventario-escandallos-qué
   platos y formatos de baja no cuentan.
 - Las comanderas no cambian.
 
-**Entrega 3, mermas y recuentos (en curso: pendientes las pruebas en el bar)**
+**Entrega 3, mermas y recuentos (hecha)**
 
 Especificación: [mermas y recuentos](superpowers/specs/2026-11-20-fase5-inventario-3-mermas-recuentos-design.md).
 Paso a paso en el [runbook](runbook.md#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad).
@@ -511,7 +510,7 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
   descuadre, que se muestra siempre** («Sobran», «Faltan» o «Cuadra»). Con
   descuadre, motivo obligatorio. Dice cuánto retirar dejando el fondo fijo.
   **Volver** desde el resultado borra el recuento.
-- **Lo esperado** = fondo + ventas en efectivo del turno + entradas − salidas.
+- **Lo esperado** = fondo + ventas en efectivo del turno + cobros de fiado en efectivo + entradas − salidas.
   **Descuadre** = contado − esperado. Las propinas quedan fuera de la caja.
 - **Inalterable:** turno cerrado, recuento y Z no se modifican. El cierre se guarda
   entero en una sola transacción. Z correlativo (Z-0001, Z-0002…).
@@ -541,7 +540,7 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
 - **Clientes**: los clientes «a cuenta», con su saldo y sus movimientos; alta, baja
   lógica, recuperar, renombrar, anonimizar y saldar el saldo (ver
   [Cobrar «a cuenta»](#cobrar-a-cuenta-fiado)).
-- **Stock**: productos de stock con sus existencias, entradas y correcciones, agrupados por familia, y los botones
+- **Stock**: productos de stock con sus existencias, entradas y correcciones, agrupados por familia, y, en **Más**,
   Familias, Proveedores y Ubicaciones (ver [Inventario](#inventario)).
 - Las pestañas de Gestión se desplazan hacia los lados cuando no caben en la pantalla.
 - Proveedor de cobro con tarjeta (Comercia, SumUp de pruebas o solo manual). Hoy no hay pantalla: el
@@ -603,11 +602,11 @@ guarda el encargado con «Guardar como» en una carpeta del propietario (Drive, 
   de la copia quedan dadas de baja; la contraseña usada pasa a ser la de las copias y «Última copia» queda
   vacía. Si el cambio falla, la caja sigue como estaba y Gestión › Copias dice «No se pudo importar la copia.
   La caja sigue como estaba.».
-- Sin cambios de esquema (sigue en `version = 17`).
+- Sin cambios de esquema.
 
 ## Batería, apagado y arranque de la caja
 
-Fase 7, entrega 3 (en curso: pendientes las pruebas en dispositivo y la instalación). Especificación:
+Fase 7, entrega 3 (hecha; en la tablet real desde el 2026-11-29). Especificación:
 [avisos y arranque](superpowers/specs/2026-11-26-fase7-avisos-apagado-design.md). Paso a paso en el
 [runbook](runbook.md#el-core-está-apagado-o-colgado). Todo es local: **no hay avisos fuera del bar**.
 
@@ -634,9 +633,11 @@ Fase 7, entrega 3 (en curso: pendientes las pruebas en dispositivo y la instalac
   (datos, comanderas e impresión) y avisa con «Toca para abrir la caja»; al abrirla hay que identificarse.
   Permiso de notificaciones y casos en que no arranca, en el
   [runbook](runbook.md#el-core-está-apagado-o-colgado).
-- Nada de esto bloquea ni retrasa un cobro. Sin cambios de esquema (sigue en `version = 17`).
+- Nada de esto bloquea ni retrasa un cobro. Sin cambios de esquema.
 
-## Escáner (opcional)
+## Escáner (opcional, sin hacer)
+
+La app no lee códigos de productos. Si se hace algún día:
 
 - Antirrebote de 1,5 s por código.
 - Código desconocido → aviso con sonido.
@@ -644,15 +645,18 @@ Fase 7, entrega 3 (en curso: pendientes las pruebas en dispositivo y la instalac
 
 ## Estados de hardware
 
-Se muestran en la barra superior del Core, siempre visibles:
+En la barra superior de la **Sala** y de la **Cuenta** sale una etiqueta por impresora activa. Al tocarla se
+ven su estado, su IP y el último error, con **Reintentar ahora**:
 
 | Indicador | Significado | Qué hacer |
 |---|---|---|
-| Impresora verde | Conectada y responde | Nada |
-| Impresora ámbar | No responde, se reintentará | Avisar del retraso |
-| Impresora roja | Inaccesible | Desviar a la de respaldo; se reimprime luego |
-| Datáfono rojo | Sin conexión | Cobrar en el datáfono a mano |
-| Comanderas | Cuántas están conectadas | Si una no está, revisar su Wi-Fi |
+| Impresora, solo el nombre | Lista | Nada |
+| «Sin papel», «Tapa abierta», «Con error» o «Reintentando» | Contesta, pero no puede imprimir, o se está reintentando | Arreglarla; se quita solo |
+| «Sin respuesta» o «N sin imprimir» | No contesta, o hay papeles de hoy que no salieron | Revisarla y **Reimprimir** |
+| Banda «Las comanderas no pueden conectarse» (solo en la Sala) | El servidor de los móviles no ha arrancado | Ver [La caja real y la de pruebas a la vez](runbook.md#la-caja-real-y-la-de-pruebas-a-la-vez) |
+
+No hay indicador del datáfono ni de cuántas comanderas están conectadas: en **Gestión › Dispositivos** se
+ve el último contacto de cada móvil.
 
 ## La regla que atraviesa toda la aplicación
 

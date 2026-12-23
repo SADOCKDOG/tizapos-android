@@ -118,9 +118,9 @@ Imprime esta página y pégala junto a la caja.
 3. Escribe tu PIN (de 4 a 6 cifras). **Borrar** quita lo escrito.
 4. Toca **Entrar**.
 
-Si fallas el PIN sale **PIN incorrecto**. Tras varios fallos seguidos hay que esperar unos minutos (**Demasiados intentos. Espera...**).
+Si fallas el PIN sale **PIN incorrecto**. A los 5 fallos seguidos hay que esperar 1 minuto (**Demasiados intentos. Espera...**), y si se sigue fallando, cada vez el doble, hasta 30.
 
-Si entras sin haber fichado, puede salir **No has fichado la entrada**. Toca **Fichar ahora** o **Seguir sin fichar**.
+Si eres camarero y entras sin haber fichado, sale **No has fichado la entrada**. Toca **Fichar ahora** o **Seguir sin fichar**.
 
 ### Cambiar de persona
 
@@ -130,7 +130,7 @@ La tablet también vuelve a pedir **¿Quién eres?** si:
 
 - Lleva un rato sin tocarse (10 minutos de serie; se cambia en **Gestión › Permisos**).
 - Se ha cerrado con **Salir** o se ha reiniciado.
-- Te han dado de baja.
+- Te han dado de baja o se han pasado tus fechas de trabajo.
 
 No se pierde nada: las mesas siguen como estaban.
 
@@ -149,6 +149,7 @@ Hay **un solo encargado**. Todos los demás son camareros.
 | Abrir la caja y apuntar entradas de dinero | Sí | Sí |
 | Apuntar salidas de dinero | Con el PIN del encargado | Sí |
 | Abrir el cajón sin cobrar | Sí, diciendo el motivo (se puede cambiar) | Sí, diciendo el motivo |
+| Marcar un producto agotado en la tablet | Sí (se puede cambiar) | Sí |
 | Ver tickets y reimprimir un ticket | Sí | Sí |
 | Informe X, cerrar la caja, reimprimir un cierre | No | Sí |
 | Entrar en Gestión | No | Sí |
@@ -165,9 +166,9 @@ Fichar es apuntar a qué hora entras y a qué hora sales. **No es lo mismo que e
 4. El botón grande dice lo que va a hacer:
    - **Fichar entrada**, si no estás dentro.
    - **Fichar salida · desde las 12:03**, si ya fichaste la entrada.
-5. Tócalo. Sale, por ejemplo, **Entrada fichada a las 12:03 · Lucía**.
+5. Tócalo. Sale, por ejemplo, **Entrada fichada a las 12:03 · LUCÍA**.
 
-Se ficha en la tablet de la caja.
+Se ficha en la tablet de la caja. El encargado no ficha: no sale en esta lista.
 
 Si un día se te olvidó fichar la salida, la app te avisa: **Tu salida del ... quedó sin fichar: díselo al encargado**. Toca **Aceptar** y avísale; él lo corrige en [Gestión › Fichajes](#fichajes).
 
@@ -175,13 +176,17 @@ Si un día se te olvidó fichar la salida, la app te avisa: **Tu salida del ... 
 
 **Sin caja abierta no se puede cobrar.** Se abre una vez al empezar el día.
 
-1. En la Sala, toca **Caja** y después **Abrir caja**. (Si intentas cobrar con la caja cerrada, te lo ofrece sola).
+1. En la Sala, toca **Caja** y después **Abrir caja**. (Si intentas cobrar con la caja cerrada, te lo ofrece sola, y **al abrirla el cobro se hace solo**: no lo repitas. Con **A cuenta** no te lo ofrece: ábrela tú antes).
 2. Si hay un fondo de cambio fijado, sale **Comprueba que hay ... de cambio**. Cuenta el cajón.
    - Si está bien, toca **Es correcto**.
    - Si no, toca **No coincide**, escribe lo que hay en **Importe en caja (€)**, escribe el **Motivo** y toca **Abrir**.
 3. Si no hay fondo fijado, escribe lo que hay en **Importe en caja (€)** y toca **Abrir**.
 
 Con la caja abierta, el botón **Caja** te dice desde qué hora y de qué jornada es.
+
+Abrir la caja en la app **no abre el cajón**: para contar el cambio, ábrelo con la llave.
+
+Si se cerró antes de tiempo, se puede volver a abrir. Será otro turno, con su propio Z.
 
 ### Si ayer no se cerró la caja
 
@@ -207,7 +212,7 @@ En una mesa ocupada ves el total, las personas y cuánto lleva abierta: en minut
 ### Abrir una mesa
 
 1. Toca una mesa libre.
-2. Sale **¿cuántos comensales?** Toca un número del 1 al 8. Si son más, **Más** y escríbelo. Si no quieres decirlo, **Saltar**.
+2. Sale **¿cuántos comensales?** Toca un número del 1 al 8. Si son más, toca **Más**, escríbelo y toca **Abrir con ...**. Si no quieres decirlo, **Saltar**.
 3. Se abre la cuenta de esa mesa.
 
 Para volver a una mesa ocupada, tócala.
@@ -248,7 +253,7 @@ Un triángulo rojo junto a un producto significa que **tiene alérgenos**. Toca 
 
 ### Cambiar la cantidad antes de enviar
 
-Vuelve a tocar el producto (o toca la línea y **Cambiar cantidad**). La ventana se abre con lo que llevas:
+Vuelve a tocar el producto (o toca la línea y **Cambiar cantidad**; si la línea lleva una nota, tiene que ser así). La ventana se abre con lo que llevas:
 
 - Si cambias el número, el botón dice **Modificar**.
 - Si lo bajas a 0, el botón dice **Quitar** (te pedirá un motivo).
@@ -273,22 +278,24 @@ Los camareros pueden hacerlo solo si el encargado lo tiene permitido en [Gestió
 
 ### No encuentro un producto
 
-Arriba de la carta se ve la franja horaria en curso. Puede que ese producto no esté disponible a esta hora. Se cambia en [Gestión › Calendario](#calendario).
+Arriba de la carta se ve la franja horaria en curso. Puede que ese producto no esté disponible a esta hora. Si pone **sin cocina**, no sale nada de lo que prepara la cocina. Se cambia en [Gestión › Calendario](#calendario).
 
 ## 8. Enviar, pases y marchar
 
 **Hasta que no tocas Enviar, en cocina y en barra no se enteran.**
 
 1. Revisa lo pedido.
-2. Toca **Enviar (N)**. N es el número de cosas sin enviar.
+2. Toca **Enviar (N)**. N es el número de líneas sin enviar: 3 cañas en una línea cuentan como una.
 3. Salen las comandas por las impresoras que toquen.
+
+En las cuentas de la **barra**, lo que sirve la propia barra puede pasar directamente a **Servida** sin sacar papel, según cómo esté configurado ese puesto.
 
 ### Qué son los pases
 
 Un pase es el momento en que sale cada cosa: por ejemplo, bebidas, primeros, segundos, postres. Los define el encargado.
 
 - Hay pases que **salen al enviar**.
-- Otros se quedan **En espera** hasta que tú digas.
+- Otros se quedan **En espera** hasta que tú digas. La comanda sale igualmente al enviar, con **EN ESPERA** junto al pase, para que se sepa lo que viene.
 
 ### Marchar
 
@@ -296,6 +303,8 @@ Cuando la mesa esté lista para lo siguiente:
 
 - Si solo hay un pase esperando, el botón dice por ejemplo **Marchar segundos**. Tócalo.
 - Si hay varios, el botón dice **Marchar pase**. Tócalo y elige cuál.
+
+Sale otro papel que pone **MARCHA**.
 
 ### Cómo está cada línea
 
@@ -325,6 +334,8 @@ No pide PIN.
 2. Elige el motivo. Si pone **(con nota)**, escribe además la **Nota**.
 3. Si eres camarero, el encargado escribe su **PIN del encargado**.
 4. Toca **Anular**.
+
+Si aún no estaba servido, sale un papel que pone **ANULACIÓN · NO PREPARAR**.
 
 **Anular no se puede deshacer.** Elige bien el motivo: con algunos (rotura, devuelto, error de cocina o de barra...) la app entiende que el género se ha gastado y lo descuenta del stock como merma. Mira [Mermas](#mermas).
 
@@ -358,16 +369,20 @@ La precuenta es el papel con lo que lleva la mesa, para enseñárselo al cliente
 
 Si después de la precuenta añades algo o cambias una cantidad, la mesa vuelve a azul. Saca otra precuenta.
 
+**Si anulas o invitas algo, la mesa sigue naranja**, pero el papel ya no vale: saca otra precuenta igualmente.
+
 ## 11. Cobrar
 
 1. Abre la mesa y toca **Cobrar**.
 2. A la izquierda ves el **Total** y el IVA. A la derecha, las formas de cobrar.
 
+**Si queda algo sin enviar, no te deja cobrar**: sale **Queda 1 línea sin enviar: envíala o anúlala antes de cobrar**. Mira la cuenta y envíalo o anúlalo.
+
 Si la cuenta pasa de 3.000 €, sale un aviso de que conviene hacer factura completa. Se puede cobrar igualmente.
 
 ### En efectivo
 
-1. Escribe lo que te da el cliente en **Entregado (€)**. O toca un billete, o **Exacto** si te da el importe justo. **Borrar** lo quita.
+1. Escribe lo que te da el cliente en **Entregado (€)**. O toca los billetes (se van sumando), o **Exacto** si te da el importe justo. **Borrar** lo quita.
 2. Mira el **Cambio**. Si pone **Faltan ...** en rojo, no llega.
 3. Toca **Cobrar**.
 4. Se abre el cajón y sale el ticket. Da el cambio.
@@ -400,9 +415,9 @@ Mira el apartado siguiente.
 
 Sale **Hace falta el encargado**. El encargado escribe su PIN y se toca **Cobrar con el PIN**.
 
-### Pagar una parte en efectivo y otra con tarjeta
+### Pagar entre varios, o una parte en efectivo y otra con tarjeta
 
-La pantalla de cobro no tiene esa opción: cada cuenta se cobra entera con una sola forma de pago.
+La app **no divide la cuenta** de ninguna manera: ni por personas, ni por importe, ni por productos. Cada cuenta se cobra entera, con una sola forma de pago y un solo ticket.
 
 ## 12. Fiado: cobrar a cuenta y saldar
 
@@ -429,7 +444,7 @@ Si un cliente sale en gris con **Saldo por revisar**, no se le puede fiar hasta 
 
 1. En la Sala, toca **Cobrar fiado**.
 2. En **¿Quién paga?**, toca su nombre. Verás su **Saldo pendiente** y de qué es. (En la lista, lo que debe cada uno solo lo ve el encargado).
-3. Escribe el **Importe a saldar (€)**, o toca **Todo** si lo paga entero. Puede pagar solo una parte.
+3. En **Importe a saldar (€)** ya viene puesto todo lo que debe. Si paga solo una parte, cámbialo; **Todo** vuelve a poner el total.
 4. En **¿Cómo paga?**, elige:
    - **Efectivo**: escribe lo que te da en **Entrega (€)** y mira el **Cambio**.
    - **Tarjeta (manual)**: cobra antes en el datáfono. La app te pedirá el número de operación.
@@ -457,12 +472,13 @@ Toca **Tickets** en la Sala de la tablet. (En el móvil también hay un botón *
 Lo cobrado cada día: hora, número de ticket, mesa, forma de pago y total.
 
 - **‹ Día anterior** y **Día siguiente ›** para cambiar de día.
+- Aquí el día cambia **a medianoche**, no con la jornada: pasadas las 12, lo cobrado antes está en **‹ Día anterior**.
 - Toca un ticket para verlo entero.
 - **Reimprimir** saca una copia. Reimprimir no abre el cajón ni cobra otra vez.
 
 ### Sin imprimir
 
-Lo que hoy no llegó a salir por la impresora (comandas, tickets...), por ejemplo porque no tenía papel. Arregla la impresora y toca **Reimprimir** en cada uno.
+Lo que hoy no llegó a salir por la impresora (comandas, tickets...), por ejemplo porque no tenía papel. Arregla la impresora y toca **Reimprimir** en cada uno. **Hazlo antes de medianoche**: después, lo de ese día ya no sale en esta lista (los tickets sí se pueden reimprimir desde su día).
 
 Si lo que falló fue abrir el cajón, pone **Ábrelo con la llave**.
 
@@ -514,15 +530,15 @@ El Z es el cierre del turno. Solo el encargado.
 1. Cobra o anula las mesas pendientes, si puedes.
 2. **Caja › Cerrar caja**.
 3. Si quedan mesas, sale **Hay cuentas sin cobrar** con la lista. Toca **Volver** para cobrarlas, o **Cerrar igualmente** (esas cuentas se cobrarán en el turno siguiente).
-4. **Cobros con tarjeta del turno.** Verás cuántos cobros hay con tarjeta y cuánto suman. **Compáralo con el cierre del datáfono.** Los que se cobraron con **Sin recibo** salen arriba: si tienes el papel, toca **Añadir nº**. Después, **Seguir al recuento**.
-5. **Cuenta el dinero.** Escribe cuántos billetes y monedas hay de cada clase. Si ya lo tienes sumado, toca **Escribir el total**. La app **no te dice antes cuánto debería haber**, a propósito. Toca **Continuar**.
+4. **Cobros con tarjeta del turno** (solo sale si hubo alguno). Verás cuántos cobros hay con tarjeta y cuánto suman. **Compáralo con el cierre del datáfono.** Los que se cobraron con **Sin recibo** salen arriba: si tienes el papel, toca **Añadir nº**. Después, **Seguir al recuento**.
+5. **Cuenta el dinero.** El cajón no se abre solo: usa la llave, o **Abrir cajón** antes de empezar el cierre. Escribe cuántos billetes y monedas hay de cada clase. Si ya lo tienes sumado, toca **Escribir el total**. La app **no te dice antes cuánto debería haber**, a propósito. Toca **Continuar**.
 6. **Resultado.** Ahora sí ves lo **Esperado**, lo **Contado** y si **Cuadra**, **Sobran ...** o **Faltan ...**.
 7. Si no cuadra, contesta **¿Por qué no cuadra?**: **Cambio mal dado**, **Venta sin cobrar**, **Entrada o salida sin apuntar**, **Error al contar** u **Otro** (con nota).
 8. Lee la línea en negrita. Te dice cuánto retirar, por ejemplo **Retira 294,00 € y deja el fondo de 150,00 €**.
 9. Toca **Cerrar caja**. Sale **Caja cerrada · Z-0012** y se imprime el Z.
 10. Toca **Listo**. Si hace más de una semana que no se hace copia de seguridad, te lo dirá aquí: **Exportar ahora** o **Más tarde**.
 
-Hasta que no tocas **Cerrar caja** en el paso 9, puedes ir hacia atrás con **Volver** y no se guarda nada.
+Hasta que no tocas **Cerrar caja** en el paso 9, puedes ir hacia atrás con **Volver** y no se guarda nada. Si vuelves desde el resultado, hay que contar otra vez.
 
 ### Si hay descuadre
 
@@ -549,9 +565,10 @@ Cuatro bloques se confunden a menudo. Son cosas distintas:
 | **Fiado pendiente** | Lo que deben **todos los clientes en ese momento**, sea de hoy o de antes: **Total pendiente** y **Clientes con deuda**. | No lleva dinero: es lo que falta por cobrar. |
 | **Cajón sin cobro** | Las veces que se **abrió el cajón sin cobrar nada**: hora y motivo («Dar cambio», «Error en un cobro»…). Si no hubo, pone «Ninguna». | No lleva importes. |
 
-Dos precisiones más sobre lo que enseña el Z:
+Tres precisiones más sobre lo que enseña el Z:
 
 - **«Cobros de fiado» solo sale si hubo cobros** de deudas en ese turno. Sin ellos, el bloque no aparece.
+- **«Anulaciones» solo cuenta lo anulado en cuentas que se cobraron.** Las cuentas anuladas enteras no salen: míralas en **Gestión › Registro**.
 - **«Cajón sin cobro» apunta las veces que se pidió abrir el cajón**, no que se haya abierto físicamente: si el cajón se atasca o la llave está echada, el apunte sale igual.
 
 #### Cuánto te deben ahora mismo
@@ -608,7 +625,9 @@ Cosas a saber:
 
 - **Desde el móvil no se cobra.** Se cobra en la tablet.
 - Lo que alguien dejó sin enviar en la tablet sale en el móvil como **Sin enviar (en la caja)**: se envía desde la tablet.
-- Marcar o quitar un agotado desde el móvil es solo para el encargado (mantener pulsado el producto).
+- **Lo que no has enviado, la caja no lo ve.** Si cobran o anulan esa mesa en la tablet, lo que tenías sin enviar se descarta y el móvil te avisa.
+- En el móvil las mesas no se ponen rojas cuando algo lleva demasiado en espera. Eso se ve en la tablet.
+- Marcar o quitar un agotado desde el móvil es solo para el encargado (mantener pulsado el producto y **Marcar agotado** o **Quitar agotado**).
 - En la barra, el móvil no enseña la lista de clientes de fiado. Escribe el nombre igual que en su ficha y la tablet lo reconocerá al cobrar.
 - Si dos personas tocan la misma mesa a la vez, una orden puede no hacerse. Mira cómo ha quedado la cuenta y repítela si hace falta.
 
@@ -627,7 +646,7 @@ Es solo para consultar: se reimprime en la tablet.
 
 Sin conexión:
 
-- **Sí puedes** añadir productos a una mesa que ya estaba abierta. Se guardan en el móvil.
+- **Sí puedes** añadir productos a una mesa abierta en la que ya habías entrado con ese móvil. Se guardan en el móvil. Si no habías entrado, se queda cargando.
 - **No puedes** abrir mesas ni cuentas de barra, enviar, marchar, servir, sacar precuenta, anular, invitar ni ver los tickets.
 - **Nada se envía solo.** Cuando vuelva la conexión, entra en cada mesa y toca **Enviar**.
 - Si la gente está esperando, **no esperes tú: comanda en papel.**
@@ -657,7 +676,7 @@ El encargado, en la tablet: **Gestión › Dispositivos**, busca ese móvil y to
 
 ## 16. Gestión, pestaña por pestaña
 
-**Gestión** solo la ve el encargado. Toca **Gestión** en la Sala. Si te pide PIN, es el del encargado. Se cierra sola tras unos minutos sin uso. Arriba, en la barra, pone la versión de la app.
+**Gestión** solo la ve el encargado. Toca **Gestión** en la Sala. Si ya estás dentro como encargado, no te pide el PIN otra vez. **Al acabar, sal con la flecha y usa Cambiar de persona**: con Gestión abierta, la tablet puede no volver sola a **¿Quién eres?**. Arriba, en la barra, pone la versión de la app.
 
 Las pestañas están arriba. Son más de las que caben: desliza hacia los lados.
 
@@ -715,16 +734,18 @@ Sirve para que la carta cambie según el día y la hora. Cada tramo es una **fra
 
 1. **Nueva franja** (o **Editar ...** para cambiar una).
 2. Pon el **Nombre**, marca los días (L M X J V S D) y escribe **Desde** y **Hasta**, con este formato: 13:00.
-3. Marca o desmarca **Con cocina**.
+3. **Con cocina**: si lo apagas, en esa franja no se ofrece nada de lo que prepara la cocina.
 4. **Guardar**.
-5. En **No disponibles en esta franja**, marca los productos o familias que no quieres que se ofrezcan a esas horas. **Copiar de...** copia lo de otra franja.
+5. En **No disponibles en esta franja**, **apaga** el interruptor de los productos o familias que no quieres que se ofrezcan a esas horas. **Encendido es que sí se ofrece.** Se guarda al momento. **Copiar de...** copia lo de otra franja.
+
+Dos franjas no se pueden pisar. Las horas que no cubre ninguna son **Fuera de servicio**: no hay cocina, y puedes elegir qué se ofrece igual que en las demás.
 
 ### Permisos
 
 | Ajuste | Qué hace |
 |---|---|
 | **Los camareros pueden marcar agotado** | Si pueden marcar y quitar agotados en la tablet |
-| **Cerrar Gestión tras** | Minutos sin uso antes de que Gestión vuelva a pedir el PIN |
+| **Cerrar Gestión tras** | Minutos sin uso antes de cerrar Gestión. Mientras el encargado siga dentro de la tablet, no se le vuelve a pedir el PIN |
 | **Los camareros pueden cobrar** | Si lo apagas, cada cobro de un camarero pide tu PIN |
 | **Los camareros pueden abrir el cajón sin cobrar** | Si lo apagas, **Abrir cajón** pide tu PIN |
 | **Cerrar la sesión de la tablet tras** | Minutos sin tocar la tablet antes de volver a **¿Quién eres?** |
@@ -745,7 +766,7 @@ La venta cuenta para **quien abrió la mesa**, no para quien la cobró.
 
 ### Registro
 
-La lista de todo lo que ha pasado: quién hizo qué y cuándo. Anulaciones, invitaciones, cambios de precio, cajón abierto, entradas en la tablet, PIN fallados, cierres, apagones... Solo se lee. Es el sitio donde mirar cuando te preguntas «¿quién ha hecho esto?».
+Lo que ha pasado, de lo último a lo más antiguo: quién hizo qué y cuándo. Enseña **los 200 últimos apuntes**. Anulaciones, invitaciones, cambios de precio, cajón abierto, entradas en la tablet, PIN fallados, cierres, apagones... Solo se lee. Es el sitio donde mirar cuando te preguntas «¿quién ha hecho esto?».
 
 ### Datos del bar
 
@@ -789,7 +810,7 @@ Los clientes a los que se fía.
 - **Añadir cliente**: **Nombre** y, si quieres, **Apodo (opcional)**. **Guardar**.
 - Arriba ves el **Total pendiente**: lo que deben todos juntos. En la lista, el **Saldo** de cada uno.
 - **Ver ficha**: todos sus movimientos, **Reimprimir** un justificante, **Saldar** y **Cambiar nombre**.
-- **Dar de baja** y **Recuperar**.
+- **Dar de baja** y **Recuperar**. A un cliente de baja no se le puede fiar, pero sí puede pagar lo que debe.
 - **Anonimizar**: borra su nombre y su apodo para siempre (por ejemplo, si te pide que elimines sus datos). Solo se puede con el saldo a 0. **No se puede deshacer.**
 
 ### Stock
@@ -1112,11 +1133,12 @@ En los móviles también se ve el aviso, pero **se reimprime en la tablet**.
 | **No me deja cobrar: «Hace falta el encargado»** | Los cobros de camareros están bloqueados. PIN del encargado, o que lo cambie en **Gestión › Permisos** |
 | **He cobrado con tarjeta en la app y el datáfono la rechazó** | La app no lo sabe. No cobres otra vez en la app. Cobra al cliente de otra forma y díselo al encargado para que lo tenga en cuenta en el cierre |
 | **He puesto efectivo y era tarjeta (o al revés)** | Un cobro hecho no se cambia. Díselo al encargado: descuadrará el efectivo y se explica al cerrar |
-| **No sale la comanda** | ¿Tocaste **Enviar**? ¿Está **En espera** y hay que **Marchar**? ¿Tiene papel la impresora? Mira **Tickets › Sin imprimir** |
+| **No me deja cobrar: «Queda 1 línea sin enviar...»** | Envíala o anúlala, y cobra |
+| **No sale la comanda** | ¿Tocaste **Enviar**? ¿Tiene papel la impresora? En la barra, lo que pone **Servida** puede no sacar papel. Mira **Tickets › Sin imprimir** |
 | **No sale el ticket** | Papel, tapa, encendida. Después **Tickets › Sin imprimir › Reimprimir**. La venta está guardada: **no cobres otra vez** |
 | **La impresora pone «Sin respuesta»** | Apágala y enciéndela, mira el cable. En medio minuto se quita solo; si no, toca su etiqueta › **Reintentar ahora** |
 | **Sale el ticket pero no se abre el cajón** | Ábrelo con la llave. Mira que el cable del cajón esté enchufado a la impresora y que no haya una moneda atascándolo |
-| **Un producto no sale en la carta** | Puede estar fuera de su franja horaria (**Gestión › Calendario**) o dado de baja (**Gestión › Carta**) |
+| **Un producto no sale en la carta** | Puede estar fuera de su franja horaria o ser de cocina y no haber cocina a esa hora (**Gestión › Calendario**), o dado de baja (**Gestión › Carta**) |
 | **Un producto no se deja añadir** | Está **Agotado**. Mantén pulsado › **Ya hay otra vez** |
 | **No me deja guardar un producto: «Falta la referencia a inventario»** | Toca **Referencia a inventario** en ese formato y di qué gasta. Mira [Referencias a inventario](#referencias-a-inventario) |
 | **No sale el margen de un producto** | Le falta la referencia, o el coste de algo que lleva. Lo dice en **Gestión › Carta › Más › Márgenes**, al final |

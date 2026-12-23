@@ -589,6 +589,9 @@ AVISO     Intento de cobro con tarjeta sin resolver durante más de 10 minutos
 AVISO     Caja desenchufada o con poca batería, con la caja abierta (fase 7, entrega 3)
 ```
 
+Hechos con esas condiciones están solo el primero y el último. Los otros tres se ven sin límite de importe ni de
+tiempo: el descuadre, al cerrar la caja; la impresora, en la Sala en cuanto falla; y el cobro sin resolver bloquea el cierre.
+
 **Caja apagada.** El caso más grave y más frecuente en un TPV de un solo local es
 **la tablet apagada y nadie lo sabe hasta que un cliente pide pagar.** Sin nube, no
 hay latido que alerte fuera del bar: la entrega 3 de la fase 7 avisa en la propia

@@ -210,9 +210,11 @@ Para trabajar en una rama sin mover la carpeta principal se usa un *worktree* de
 git fetch origin
 git worktree add .claude/worktrees/<nombre> -b <rama> origin/main
 git worktree list
-git worktree remove .claude/worktrees/<nombre>     # al terminar; se niega si quedan cambios sin guardar
+git worktree remove .claude/worktrees/<nombre>     # al terminar
 ```
 
+- `git worktree remove` se niega si quedan cambios sin guardar, pero **los ficheros ignorados los borra sin avisar**:
+  `local.properties`, `keystore.properties`, un `PRIVATE/` o un `.jks` que hayas copiado ahí. Sácalos antes.
 - La carpeta se ignora en `.git/info/exclude`, que **no viaja con el repositorio**. En un clon nuevo, añade allí la línea
   `.claude/worktrees/`.
 - Un worktree nuevo **no trae los ficheros ignorados**: ni `local.properties` ni `keystore.properties`. Sin el primero, el SDK
@@ -407,8 +409,9 @@ Notas:
 
 - La codificación es PC858 (`ESC t 19`) y el pulso del cajón `ESC p 0 25 250`; están en el código,
   no se configuran. Detalle y ajuste del rollo de 58 mm en [Hardware](hardware.md).
-- Cada trabajo se intenta 3 veces (0 s, 2 s, 5 s). Si falla, la impresora queda **caída**: las comandas salen por la de
-  respaldo del puesto, si la hay, y lo que no sale queda en **Tickets › Sin imprimir**.
+- Si la impresora no contesta, cada trabajo se intenta 3 veces (0 s, 2 s, 5 s). Si contesta que no tiene papel, que la tapa
+  está abierta o que hay un error, se espera hasta 2 minutos a que se arregle. Después queda **caída**: las comandas salen por
+  la de respaldo del puesto, si la hay, y lo que no sale queda en **Tickets › Sin imprimir**.
 - **Sondeo.** El estado se consulta al arrancar la app y, después, cada 30 s, pero solo el de las impresoras que lo
   necesitan. No imprime nada:
   - Las **caídas**: si responden que están listas, dejan de estarlo y vuelven a recibir trabajos.

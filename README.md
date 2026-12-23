@@ -66,7 +66,7 @@ obligación activa. Ver [Documentación legal](docs/legal.md).
 | **Facturación VERI\*FACTU** (QR, envío a la AEAT) | En desarrollo, [PR 54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) en borrador. **No está en la caja real.** Faltan un certificado nuevo, probar el envío y las dudas del asesor |
 | **Cobro integrado con el datáfono** | A la espera de Comercia: el terminal actual no admite integraciones |
 | **Sincronización en la nube** | Aparcada por decisión del titular (2026-11-25): nada sale del bar |
-| **División de cuenta** | Sin hacer |
+| **Dividir una cuenta, moverla de mesa o juntar mesas** | Sin hacer |
 | **Lectura de códigos con la cámara** | Opcional, sin fecha |
 | **Compras y proveedores** | Idea, después de las fases actuales |
 
