@@ -47,8 +47,8 @@ data class StockProductEntity(
  * [businessDate] es la jornada de negocio, ISO `yyyy-MM-dd`. [kind] y [reason] llevan los `name` de
  * `TipoMovimientoStock` y `MotivoCorreccionStock`; [kind] queda abierto a los tipos de entregas siguientes.
  * [qtyMilli] lleva signo. [unitCostCents] va en todos los movimientos nuevos (0 si no se sabe); en las ventas y
- * correcciones anteriores al coste medio (0.6.0) es null. [reason] y [note], en las correcciones. [byId] es el empleado que lo apuntó. [saleId] (versión 14) es la venta de un movimiento `VENTA`;
- * en los demás, null.
+ * correcciones anteriores al coste medio (0.6.0) es null. [reason] y [note], en las correcciones. [byId] es el empleado
+ * que lo apuntó. [saleId] (versión 14) es la venta de un movimiento `VENTA`; en los demás, null.
  *
  * Versión 15: [kind] admite también `MERMA` y `RECUENTO`. [reason] lleva el `name` de `MotivoCorreccionStock` en
  * `CORRECCION` y el de `MotivoMermaStock` en `MERMA`. [countId] es el recuento de un `RECUENTO`; [voidReasonId], el

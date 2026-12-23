@@ -1,7 +1,11 @@
 package es.laterraza.tpv.data
 
 import android.app.Application
+import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.FakeStock
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.inventario.EntradaDeMercancia
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.data.db.PosDatabase
@@ -335,6 +339,36 @@ class RoomStockRepositoryTest {
         r.insertarMovimiento(venta("m-6", "st-harina", 28_000, 6, Cents(200)))
         assertEquals(Cents(95), r.costeActual("st-harina"))
         assertEquals(Cents(60), r.costeActual("st-cola"))
+    }
+
+    @Test
+    fun `el coste fijado antes de una entrada queda entre el último movimiento y ella, sea cual sea su id`() = enLosDos { r ->
+        // Lo que falta desde el último movimiento hasta la hora de la entrada; en el último, el reloj ha retrocedido.
+        for (desfase in listOf(60_000L, 1L, 0L, -5_000L)) {
+            val e = Escenario()
+            val id = "st-fijado-$desfase"
+            r.insertar(cocacola.copy(id = id, nombre = "Refresco $desfase", coste = Cents(45)))
+            // Contado sin nada antes: si el coste se colara delante del recuento, se perdería.
+            val ultimo = e.reloj.ts - desfase
+            r.insertarMovimiento(mov("zz-$desfase", id, 50_000, ultimo, TipoMovimientoStock.RECUENTO, Cents(0)))
+            // Cada id va delante del anterior: el orden solo lo puede dar la hora.
+            var siguiente = 9
+            val ids = object : IdGenerator {
+                override fun nuevo() = "a${siguiente--}$desfase"
+            }
+            val entrada = EntradaDeMercancia(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, ids)
+            e.comoEncargado { entrada(id, Milesimas(24_000), Cents(60), null) }
+
+            assertEquals("a $desfase ms", Cents(50), r.costeActual(id))
+            val libro = r.movimientos(id, 50, antesDe = null)
+            assertEquals(
+                "a $desfase ms",
+                listOf(TipoMovimientoStock.ENTRADA, TipoMovimientoStock.COSTE, TipoMovimientoStock.RECUENTO),
+                libro.map { it.tipo },
+            )
+            assertTrue("a $desfase ms", libro[0].ts > libro[1].ts && libro[1].ts > ultimo)
+            assertEquals("a $desfase ms", maxOf(e.reloj.ts, ultimo + 2), libro[0].ts)
+        }
     }
 
     @Test

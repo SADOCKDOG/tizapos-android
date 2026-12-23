@@ -11,6 +11,7 @@ import es.laterraza.tpv.domain.money.Cents
 import java.time.LocalDate
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -98,6 +99,29 @@ class CosteMedioTest {
     }
 
     @Test
+    fun `antes de una entrada se fija el coste de lo que hay si solo se sabe la última compra`() {
+        val contado = tras(mov(RECUENTO, 50_000, 0))
+        assertEquals(Cents(45), contado.costePorFijar(Cents(45)))
+        assertEquals(estado(74_000, 50), contado.trasEntrada(Milesimas(24_000), Cents(60), Cents(45)))   // 49,86
+        assertEquals(estado(100_000, 23), contado.trasEntrada(Milesimas(50_000), Cents.ZERO, Cents(45)))   // un regalo
+        // Es lo mismo que quedará en el libro.
+        assertEquals(estado(74_000, 50), contado.tras(mov(COSTE, 0, 45)).tras(mov(ENTRADA, 24_000, 60)))
+    }
+
+    @Test
+    fun `no se fija nada con la última compra a 0, sin existencias o si la media ya se sabe`() {
+        for ((antes, ultima) in listOf(
+            estado(50_000, null) to Cents.ZERO,
+            estado(0, null) to Cents(45),
+            estado(-5_000, null) to Cents(45),
+            estado(50_000, 30) to Cents(45),
+        )) {
+            assertNull("$antes", antes.costePorFijar(ultima))
+            assertEquals("$antes", antes.tras(mov(ENTRADA, 24_000, 60)), antes.trasEntrada(Milesimas(24_000), Cents(60), ultima))
+        }
+    }
+
+    @Test
     fun `partir de la última salida con coste da lo mismo que recorrer todo el libro`() {
         val azar = Random(20261222)
         var conSalida = 0
@@ -116,7 +140,8 @@ class CosteMedioTest {
 
     /**
      * Un libro como los que escribe la aplicación: cada salida guarda el coste actual de su momento. Hay más salidas que
-     * entradas para que pase a menudo por debajo de 0, donde lo que guardan no es la media sino la última compra.
+     * entradas para que pase a menudo por debajo de 0, donde lo que guardan no es la media sino la última compra. Un
+     * regalo no la cambia, y cambiar el coste sin existencias no se apunta en el libro.
      */
     private fun libroAlAzar(azar: Random): List<MovimientoStock> {
         var ultimaCompra = Cents(azar.nextLong(0, 3) * 100)
@@ -134,7 +159,17 @@ class CosteMedioTest {
                 6 -> mov(MERMA, -cantidad, actual)
                 else -> mov(VENTA, -cantidad, actual)
             }
-            if (m.tipo == ENTRADA || m.tipo == COSTE) ultimaCompra = m.costeUnitario!!
+            if (m.tipo == ENTRADA) {
+                estado.costePorFijar(ultimaCompra)?.let { fijado ->
+                    libro += mov(COSTE, 0, fijado.value)
+                    estado = estado.tras(libro.last())
+                }
+                ultimaCompra = ultimaCompraTras(m.costeUnitario!!, anterior = ultimaCompra)
+            }
+            if (m.tipo == COSTE) {
+                ultimaCompra = m.costeUnitario!!
+                if (estado.existencias.value <= 0) return@repeat
+            }
             libro += m
             estado = estado.tras(m)
         }

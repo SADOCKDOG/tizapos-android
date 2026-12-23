@@ -458,16 +458,31 @@ class StockViewModelTest {
     }
 
     @Test
-    fun `si la media no se sabe el aviso no promedia con la última compra`() {
+    fun `si la media no se sabe el aviso promedia con la última compra, y es lo que queda al guardar`() {
         // Contado a 0 € y con el coste puesto antes de que se apuntara en el libro.
         val id = producto("Sal", coste = 0, inicial = 5_000)
         runBlocking { e.stock.actualizar(e.stock.producto(id)!!.copy(coste = Cents(40))) }
         val vm = abierto()
         vm.verFicha(id)
         vm.pedirEntrada()
-        assertEquals("El coste pasará de 0,40 € a 0,60 €/kg", vm.aviso("5", "0,6"))
+        assertEquals("El coste pasará de 0,40 € a 0,50 €/kg", vm.aviso("5", "0,6"))
         vm.guardarEntrada()
-        assertEquals("0,60 €/kg", vm.estado.value.ficha!!.fila.textoCoste)
+        assertEquals("0,50 €/kg", vm.estado.value.ficha!!.fila.textoCoste)
+        assertEquals(listOf("Entrada", "Coste cambiado"), vm.estado.value.ficha!!.libro.take(2).map { it.tipo })
+    }
+
+    @Test
+    fun `la pregunta del regalo dice lo que queda al guardar aunque la media no se sepa`() {
+        val id = producto("Sal", coste = 0, inicial = 5_000)
+        runBlocking { e.stock.actualizar(e.stock.producto(id)!!.copy(coste = Cents(40))) }
+        assertEquals("¿Entrada sin coste? El coste pasará de 0,40 € a 0,20 €/kg", preguntaDe(id, "5"))
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "5", coste = "0"))
+        vm.guardarEntrada()
+        vm.confirmarSinCoste()
+        assertEquals("0,20 €/kg", vm.estado.value.ficha!!.fila.textoCoste)
     }
 
     @Test

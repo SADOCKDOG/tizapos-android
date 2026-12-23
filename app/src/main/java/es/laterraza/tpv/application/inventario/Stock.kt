@@ -14,6 +14,7 @@ import es.laterraza.tpv.application.personal.JornadaDeNegocio
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.inventario.ErrorStock
+import es.laterraza.tpv.domain.inventario.EstadoCoste
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
@@ -23,6 +24,7 @@ import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.costePorFijar
 import es.laterraza.tpv.domain.inventario.erroresProducto
 import es.laterraza.tpv.domain.inventario.motivosMermaAMano
 import es.laterraza.tpv.domain.inventario.textoCantidad
@@ -78,6 +80,9 @@ interface StockRepository {
 
     /** Lo que cuesta ahora una unidad del producto (ver [ProductoConExistencias]); null si no existe. */
     suspend fun costeActual(productoId: String): Cents?
+
+    /** Las existencias del producto y su coste medio, según su libro; [EstadoCoste.VACIO] si no tiene movimientos. */
+    suspend fun estadoCoste(productoId: String): EstadoCoste
 
     /** Todos los productos con sus existencias y su coste actual; se reemite al cambiar productos o movimientos. */
     fun observar(): Flow<List<ProductoConExistencias>>
@@ -422,7 +427,10 @@ class RecuperarProductoStock @Inject constructor(
 
 /**
  * Entrada de mercancía: suma [cantidad] (> 0) a las existencias, promedia [costeUnitario] con lo que hay y lo deja como
- * el de la última compra. A 0 (regalo o muestra; pregunta la pantalla) baja la media, pero la última compra no cambia. Devuelve el id del movimiento.
+ * el de la última compra. A 0 (regalo o muestra; pregunta la pantalla) baja la media, pero la última compra no cambia.
+ *
+ * Si no se sabe la media de lo que hay pero sí la última compra, antes apunta un `COSTE` con ella (ver [costePorFijar]);
+ * el Registro solo guarda la entrada. Devuelve el id del movimiento de la entrada.
  */
 class EntradaDeMercancia @Inject constructor(
     private val tx: Transaccion,
@@ -447,8 +455,22 @@ class EntradaDeMercancia @Inject constructor(
         )
         val actor = sesion.actor()
         val ts = reloj.ahora()
+        val dia = jornada.de(ts)
+        var tsEntrada = ts
+        stock.estadoCoste(p.id).costePorFijar(p.coste)?.let { coste ->
+            // El libro ordena por hora y, a igual hora, por un id al azar: el coste va una milésima antes que la entrada y
+            // después del último movimiento, aunque para eso la entrada tenga que ir algo más tarde.
+            val tsCoste = maxOf(ts - 1, (stock.ultimoMovimientoTs(listOf(p.id))[p.id] ?: 0L) + 1)
+            tsEntrada = tsCoste + 1
+            stock.insertarMovimiento(
+                MovimientoStock(
+                    ids.nuevo(), p.id, tsCoste, dia, TipoMovimientoStock.COSTE, Milesimas.CERO, coste,
+                    motivo = null, nota = null, porId = actor.empleadoId,
+                ),
+            )
+        }
         val m = MovimientoStock(
-            ids.nuevo(), p.id, ts, jornada.de(ts), TipoMovimientoStock.ENTRADA, cantidad, costeUnitario,
+            ids.nuevo(), p.id, tsEntrada, dia, TipoMovimientoStock.ENTRADA, cantidad, costeUnitario,
             motivo = null, nota = notaLimpia(nota), porId = actor.empleadoId,
         )
         stock.insertarMovimiento(m)

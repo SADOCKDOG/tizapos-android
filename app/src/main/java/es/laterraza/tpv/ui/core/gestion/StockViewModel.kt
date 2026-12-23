@@ -23,7 +23,7 @@ import es.laterraza.tpv.domain.inventario.VistaPreviaGeneros
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.inventario.textoNumero
-import es.laterraza.tpv.domain.inventario.tras
+import es.laterraza.tpv.domain.inventario.trasEntrada
 import es.laterraza.tpv.domain.inventario.ultimaCompraTras
 import es.laterraza.tpv.domain.inventario.valorMovimiento
 import es.laterraza.tpv.domain.money.Cents
@@ -98,7 +98,7 @@ data class FilaStock(
 
     /** Cómo quedaría el coste tras una entrada de [cantidad] a [coste]; null si no cambia. */
     fun avisoEntrada(cantidad: Milesimas, coste: Cents): String? {
-        val estado = EstadoCoste(existencias, costeMedio).tras(TipoMovimientoStock.ENTRADA, cantidad, coste)
+        val estado = EstadoCoste(existencias, costeMedio).trasEntrada(cantidad, coste, producto.coste)
         val despues = costeActualDe(estado, ultimaCompraTras(coste, anterior = producto.coste))
         return when {
             despues == costeActual -> null
@@ -140,7 +140,8 @@ data class LineaLibro(
     val cantidad: String?,
     /**
      * «1,30 €/kg» en la existencia inicial, las entradas, las ventas, las correcciones y los cambios de coste (a 0, en la
-     * inicial y los cambios, «Sin coste»); en las mermas y los recuentos, su valor («0,60 €»); null en las ventas y correcciones que no lo saben.
+     * inicial y los cambios, «Sin coste»); en las mermas y los recuentos, su valor («0,60 €»); null en las ventas y
+     * correcciones que no lo saben.
      */
     val coste: String?,
     /** El motivo y la nota, o null si no lleva ninguno (la nota de una merma automática ya va en [tipo]). */

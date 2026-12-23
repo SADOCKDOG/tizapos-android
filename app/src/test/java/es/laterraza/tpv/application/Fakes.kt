@@ -691,6 +691,8 @@ class FakeStock : StockRepository, Deshacible {
 
     override suspend fun costeActual(productoId: String) = producto(productoId)?.let { costeDe(libro.value, it) }
 
+    override suspend fun estadoCoste(productoId: String) = estadoDe(libro.value, productoId)
+
     /** Como Room: tipo `MERMA` y jornada entre las dos fechas, de más antiguo a más reciente por (`ts`, `id`). */
     override suspend fun mermas(desde: LocalDate, hasta: LocalDate) =
         libro.value.filter { it.tipo == TipoMovimientoStock.MERMA && it.jornada >= desde && it.jornada <= hasta }
@@ -702,16 +704,16 @@ class FakeStock : StockRepository, Deshacible {
 
     override fun observar() = combine(productos, libro) { ps, ms ->
         ps.sortedBy { it.nombre }.map { p ->
-            val estado = estadoDe(ms, p)
+            val estado = estadoDe(ms, p.id)
             ProductoConExistencias(p, estado.existencias, costeActual(estado, p.coste), estado.medio?.takeIf { estado.existencias.value > 0 })
         }
     }
 
     /** Recorre todo el libro del producto, sin buscar desde dónde como hace Room: el resultado tiene que ser el mismo. */
-    private fun estadoDe(ms: List<MovimientoStock>, p: ProductoStock): EstadoCoste =
-        estadoCoste(EstadoCoste.VACIO, ms.filter { it.productoId == p.id }.sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id }))
+    private fun estadoDe(ms: List<MovimientoStock>, productoId: String): EstadoCoste =
+        estadoCoste(EstadoCoste.VACIO, ms.filter { it.productoId == productoId }.sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id }))
 
-    private fun costeDe(ms: List<MovimientoStock>, p: ProductoStock): Cents = costeActual(estadoDe(ms, p), p.coste)
+    private fun costeDe(ms: List<MovimientoStock>, p: ProductoStock): Cents = costeActual(estadoDe(ms, p.id), p.coste)
 
     private fun sumaDe(ms: List<MovimientoStock>, productoId: String) =
         Milesimas(ms.filter { it.productoId == productoId }.sumOf { it.cantidad.value })

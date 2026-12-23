@@ -124,7 +124,9 @@ class RoomStockRepository @Inject constructor(db: PosDatabase) : StockRepository
     override suspend fun existencias(productoId: String): Milesimas = Milesimas(libro.stockOf(productoId))
 
     override suspend fun costeActual(productoId: String): Cents? =
-        productos.product(productoId)?.let { costeActual(estadoDe(productos.costStepsOf(productoId)), Cents(it.costCents)) }
+        productos.product(productoId)?.let { costeActual(estadoCoste(productoId), Cents(it.costCents)) }
+
+    override suspend fun estadoCoste(productoId: String): EstadoCoste = estadoDe(productos.costStepsOf(productoId))
 
     override fun observar(): Flow<List<ProductoConExistencias>> =
         cambios.map {
