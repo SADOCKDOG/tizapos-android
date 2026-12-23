@@ -319,7 +319,8 @@ Paso a paso en el [runbook](runbook.md#fichaje-entrar-salir-y-corregir).
 Fase 5. Se hace por entregas: la 1 son los productos de stock y el libro de movimientos, la 2 los
 escandallos, la 3 las mermas y los recuentos, la 4 añade avisos y agotado, y la 5 carga los géneros de una vez. Después, la fase 1a de la revisión de carta e
 inventario (versión 0.4.0) clasifica el stock (ver [más abajo](#clasificación-del-stock-versión-040)) y la fase 1b (versión
-0.5.0) exige la referencia en la carta (ver [Carta íntegra](#carta-íntegra-versión-050)). Cómo se usa:
+0.5.0) exige la referencia en la carta (ver [Carta íntegra](#carta-íntegra-versión-050)). La fase 2
+(versión 0.6.0) calcula el coste real (ver [Coste real](#coste-real-versión-060)). Cómo se usa:
 [runbook](runbook.md#inventario-productos-de-stock-y-sus-movimientos).
 
 **Entrega 1, productos de stock (hecha)**
@@ -331,7 +332,8 @@ inventario (versión 0.4.0) clasifica el stock (ver [más abajo](#clasificación
 - **Las existencias son la suma de un libro** que solo admite inserciones: existencia inicial,
   entrada de mercancía y corrección (con motivo «Error al apuntar» u «Otro» con nota).
   **Toda corrección deja rastro** con empleado y hora, y todo va al Registro.
-- El coste del producto es el de la última entrada; una entrada con coste 0 avisa antes de guardar.
+- El coste del producto es el medio de lo que hay (desde la 0.6.0; antes, el de la última entrada: ver
+  [Coste real](#coste-real-versión-060)); una entrada con coste 0 avisa antes de guardar.
 - Mínimo opcional: marca «Bajo mínimos». Las existencias negativas salen en rojo y no bloquean.
 - Dar de baja no borra el producto; un producto de baja no admite movimientos ni cambios, y se
   puede recuperar.
@@ -354,7 +356,7 @@ Paso a paso en el [runbook](runbook.md#referencias-a-inventario-escandallos-qué
   invitaciones descuentan; lo anulado no (si se gastó, es una merma), y saldar un fiado tampoco.
 - **La venta nunca se bloquea por el stock**: las existencias pueden quedar negativas.
 - **Gestión › Stock**: la ficha enseña **Se usa en** («Plato · Formato»), el libro con **Ver más** de 50 en
-  50 y las ventas como «Venta · T-000123 · -0,4 L».
+  50 y las ventas como «Venta · T-000123 · -0,4 L · 2,50 €/L» (el coste, desde la 0.6.0).
 - **No se da de baja un producto de stock que está en uso** («Quítalo antes de: Plato · Formato»); los
   platos y formatos de baja no cuentan.
 - Las comanderas no cambian.
@@ -441,7 +443,7 @@ Paso a paso en el [runbook](runbook.md#familias-tipo-proveedor-y-ubicación). En
   en la revisión.
 - **«Elegir producto de inventario»** (Referencia a inventario): lista con buscador, agrupada por familia.
 - Esquema 18: ver [modelo de datos](modelo-datos.md#inventario-clasificación-del-stock-versión-18-de-la-base).
-- **Todavía no**: el coste medio ponderado (fase 2), las elaboraciones propias (fase 3) y el cuadre entre ventas y
+- **Todavía no**: las elaboraciones propias (fase 3) y el cuadre entre ventas y
   existencias (fase 4). El proveedor y la ubicación solo se guardan y se ven; el tipo decide además qué ofrece «+ Desde
   inventario» (ver abajo).
 
@@ -462,8 +464,26 @@ Paso a paso en el [runbook](runbook.md#dar-de-alta-un-producto-en-la-carta). Sin
 - **Coste que falta**: con algún producto de la referencia a 0 €, la ficha dice cuál en lugar del coste y del margen.
 - **Exportar carta**: CSV en Descargas (`carta_2026-12-18.csv`, `;`, UTF-8 con BOM) con lo que está a la venta y sus
   referencias. Queda en el Registro.
-- **«Más»** en la columna de familias reúne Formatos, Pases y Exportar carta.
+- **«Más»** en la columna de familias reúne Formatos, Pases y Exportar carta (y, desde la 0.6.0, Márgenes).
 - Todo, solo del encargado y en el Registro.
+
+### Coste real (versión 0.6.0)
+
+Fase 2 de la revisión de carta e inventario: hecha, pendiente de instalar en la tablet real. Especificación: §5.4 y §5.5 de
+[clasificación, elaboraciones y trazabilidad](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
+Paso a paso en el [runbook](runbook.md#el-coste-medio-cuánto-cuesta-lo-que-hay). Sin cambio de esquema (sigue en el 18).
+
+- **Coste medio de compra** de cada producto de inventario, calculado desde su libro. Sin existencias vale el de la **última
+  compra**; a 0 € sale «Sin coste». Con él se valoran el almacén, las mermas, los recuentos y la carta.
+- **Cada venta, merma, corrección y recuento guarda el coste del momento.** Lo anterior a la 0.6.0 no se rellena.
+- **Entrada de mercancía**: dice cómo quedará el coste antes de guardar. A 0 € es un regalo: baja la media y no cambia la
+  última compra.
+- **Cambiar el coste a mano** fija el de todo lo que hay y queda en el libro como «Coste cambiado».
+- **Rendimiento** en la referencia, en % y solo en kg y L: lo que se descuenta y lo que cuesta cuentan lo que se pierde al
+  limpiar o pelar («Patata 0,25 kg (80 %)» gasta 0,313 kg). También sale en el CSV de la carta.
+- **Más › Márgenes**: todos los formatos a la venta con precio, coste y margen, de menor a mayor porcentaje; lo negativo, en
+  rojo, y detrás lo que aún no tiene margen, con lo que le falta. Un coste a mano de 0 € cuenta como que no se sabe.
+- Nada de esto impide cobrar ni anular. Todo cambio, solo del encargado y en el Registro.
 
 ## Caja
 

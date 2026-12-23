@@ -201,6 +201,17 @@ es lo habitual hoy), **no hay PMP** y el consumo usa el **coste de referencia** 
 Para que el valor histórico sea estable, **todo movimiento que resta guarda `unit_cost_cents`** (decisión 8).
 `stock_products.cost_cents` se conserva como "coste de referencia" para mostrar y para la regla anterior.
 
+> **Nota (23/12/2026), cómo quedó en la 0.6.0.** El [plan de la fase 2](../plans/2026-12-22-inventario-2-coste-real.md)
+> precisa tres cosas que aquí no se decían:
+>
+> 1. **Un coste 0 es «no se sabe», salvo en una entrada.** Lo contado a 0 € no entra en la media: toma el coste de la primera
+>    compra con precio. Si entrara, 50 ud contadas a 0 € y 24 compradas a 0,45 € darían 0,15 €.
+> 2. **Cambiar el coste a mano fija el de todo lo que hay.** Se apunta en el libro como «Coste cambiado», un movimiento `COSTE`
+>    de cantidad 0. Es la forma de poner los costes y de corregir una entrada con el precio mal escrito. Tampoco cambia el
+>    esquema.
+> 3. **Una entrada a 0 € es un regalo**: con existencias y media, la baja, pero no cambia la última compra
+>    (`stock_products.cost_cents`), porque no es una compra.
+
 ### 5.5 Rendimiento de receta
 
 `recipe_lines` gana `rendimiento_milli` (por defecto `1000`). El consumo efectivo por unidad vendida es

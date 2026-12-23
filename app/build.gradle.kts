@@ -33,8 +33,8 @@ android {
         // razonable para una app que maneja datos fiscales y de pago.
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.5.1"
+        versionCode = 14
+        versionName = "0.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -4,6 +4,32 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.6.0 — 23/12/2026
+
+- **El coste de cada producto de inventario es ahora el medio de lo que hay**, no el de la última compra. Con 24 refrescos
+  comprados a 0,40 € y otros 24 a 0,50 €, cada uno cuesta 0,45 €. Con ese coste salen el margen de la carta, el valor del
+  almacén, las mermas y los recuentos.
+- **En la ficha de Stock se ven los dos**: «Coste medio» y «Última compra», o solo «Coste» si son iguales. Si no quedan
+  existencias, vale el de la última compra. Un producto a 0 € sale como **«Sin coste»**: es que aún no se sabe.
+- **Al apuntar una entrada, la tablet avisa de cómo queda el coste** antes de guardar («El coste medio pasará de 0,40 € a
+  0,45 €/ud»).
+- **Cambiar el coste a mano corrige el de todo lo que hay.** Está en **Cambiar datos**, en la ficha del producto. Sirve
+  para poner los costes la primera vez y para arreglar una entrada con el precio mal escrito. Queda en el libro como
+  «Coste cambiado».
+- **Los regalos** se apuntan como una entrada a 0 €: bajan el coste medio, pero no cambian la última compra.
+- **En el libro de cada producto**, las ventas y las correcciones nuevas llevan el coste que tenía en ese momento. Las de
+  antes se quedan como estaban.
+- **Rendimiento de lo que se limpia o se pela.** En la referencia a inventario, lo que va en kg o en L tiene «Rendimiento
+  %». Si una ración lleva 0,25 kg de patata pelada y al pelar queda el 80 %, la tablet dice «Gasta 0,313 kg», y eso es lo
+  que descuenta y lo que cuesta. Con 100, que es lo que viene puesto, todo sigue igual.
+- **Márgenes de toda la carta**, en **Gestión › Carta › Más › Márgenes**: precio, coste y margen de cada producto, con lo
+  que menos deja primero y lo que pierde dinero en rojo. Al final, los que aún no tienen margen y lo que les falta. Al
+  tocar uno se abre su ficha.
+- **Un coste a mano de 0 € en la carta** ya no da un margen del 100 %: cuenta como que no se sabe.
+- **Exportar carta** añade al final la columna «Rendimiento».
+- Esta versión **no cambia la base de datos**: existencias, ventas y costes apuntados se quedan como están. Eso sí, una
+  copia de seguridad hecha con ella no se debe importar en una versión anterior.
+
 ## 0.5.1 — 22/12/2026
 
 - Al dar de alta un refresco u otra mercancía con **+ Desde inventario**, el formato que se propone es **Unidad** y no

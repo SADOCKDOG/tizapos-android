@@ -605,13 +605,14 @@ stock_movements   El libro de movimientos: solo inserciones
   del alta), `ENTRADA` (cantidad positiva y coste de esa entrada) y `CORRECCION` (cantidad
   con signo, distinta de 0, con `reason`: `ERROR` «Error al apuntar» u `OTRO` «Otro», este
   con `note` obligatoria). `business_date` es la jornada de negocio del `ts`.
-- **El coste del producto es el de la última entrada.** Una `ENTRADA` pone su coste en
-  `stock_products.cost_cents`; una `CORRECCION` no lo toca. El coste 0 se admite.
+- **`stock_products.cost_cents` es el coste de la última compra.** Una `ENTRADA` pone ahí su coste (desde la 0.6.0, salvo a
+  0 €, que es un regalo); una `CORRECCION` no lo toca. El coste 0 se admite. Hasta la 0.5.1 era también el coste con el que se
+  valoraba todo; desde la 0.6.0 se valora con el [coste actual](#inventario-coste-real-versión-060-sin-cambio-de-esquema).
 - **La unidad no cambia nunca**: la consulta `UPDATE` del DAO cambia nombre, coste, mínimo y
   activo, y ni la unidad ni el alta.
 - **Nombre único** entre los productos **activos**, sin distinguir mayúsculas; uno de baja
   puede repetir nombre, pero no se recupera si ya hay otro activo con él.
-- **Valor del almacén** (no se guarda, se calcula): existencias × coste / 1000, redondeado
+- **Valor del almacén** (no se guarda, se calcula): existencias × coste actual / 1000, redondeado
   al céntimo, con las existencias negativas contadas como 0; solo suma los activos.
 - **Eventos nuevos del Registro** (los tipos se guardan por nombre) y entidad
   `stock_product`: `STOCK_ALTA` («Producto de stock dado de alta»), `STOCK_CAMBIADO`
@@ -651,7 +652,8 @@ stock_movements   (una columna nueva y un tipo nuevo)
   vigila los libros (`stock_movements` sigue sin `@Update` ni `@Delete`). La clave primaria impide
   repetir un producto de stock en el mismo formato. Las cantidades son milésimas enteras de la unidad
   del producto de stock (`qty_milli` > 0); ningún `Double`.
-- **Sin coste calculado guardado.** Con escandallo, el coste de un formato es Σ `qty_milli` × coste
+- **Sin coste calculado guardado.** Con escandallo, el coste de un formato es Σ `qty_milli` (en bruto desde la
+  0.6.0, según el [rendimiento](#inventario-coste-real-versión-060-sin-cambio-de-esquema)) × coste
   actual del producto de stock / 1000, redondeado al céntimo (mitad hacia arriba) **una sola vez**, al
   final. Se calcula en un único sitio (`conCosteCalculado`) al leer la carta de la sala.
   `product_formats.cost_cents` sigue guardando el **coste manual**, que no se usa mientras haya escandallo
@@ -660,12 +662,13 @@ stock_movements   (una columna nueva y un tipo nuevo)
   coste del producto de stock.
 - **Margen (no se guarda).** Precio sin IVA (con la misma regla del desglose del ticket) menos coste;
   el porcentaje es margen / precio sin IVA, entero y con la mitad hacia arriba. Se calcula también con
-  el coste manual si no hay escandallo; sin coste conocido no hay margen.
+  el coste manual si no hay escandallo; sin coste conocido no hay margen (un coste manual de 0 tampoco lo es, desde la
+  0.6.0).
 - **`VENTA` en `stock_movements`.** Al cobrar, en la misma transacción que la venta, se inserta
   **un movimiento `VENTA` por producto de stock y venta**: `qty_milli` negativa (la suma de todas las
   líneas no anuladas de la venta que llevan ese producto), `sale_id` con el id de la venta,
-  `unit_cost_cents`, `reason` y `note` nulos (la venta no guarda su coste; las mermas y los recuentos sí, en la
-  [versión 15](#inventario-mermas-y-recuentos-versión-15-de-la-base)), `by_id`
+  `reason` y `note` nulos, `unit_cost_cents` con el coste actual del producto (desde la 0.6.0; nulo en las
+  anteriores), `by_id`
   quien cobra y `business_date` la jornada del turno. Vale para efectivo, tarjeta manual y a cuenta.
   Las líneas anuladas no cuentan; las invitaciones sí. Saldar un fiado no es una venta y no descuenta.
   El escandallo que se lee es el **vigente en el momento de cobrar**. Si la transacción falla, no queda
@@ -681,7 +684,8 @@ stock_movements   (una columna nueva y un tipo nuevo)
 - **Evento nuevo del Registro:** `ESCANDALLO_CAMBIADO` (valor guardado `RECIPE_UPDATED`: las fases 1 a
   4.3 guardan el valor en inglés), sobre la entidad `product_format`. Lo escribe el encargado al
   guardar, **solo si el escandallo cambia**, en la misma transacción. Lleva el id del plato
-  (`productoId`) y el antes y el después (`antes`, `despues`) como `id=milésimas` separados por comas,
+  (`productoId`) y el antes y el después (`antes`, `despues`) como `id=milésimas` separados por comas
+  (desde la 0.6.0, `id=250@800` si el rendimiento no es 1000),
   con el id del producto de stock y no su nombre; el Registro enseña el nombre de ahora.
 
 ## Inventario: mermas y recuentos (versión 15 de la base)
@@ -872,14 +876,38 @@ stock_movement_details   Desglose de lo que consumió un movimiento (solo inserc
 - **Sin claves foráneas** en las columnas nuevas de `stock_products` (como `sale_id` de los movimientos): la
   clasificación se guarda por id y el nombre se resuelve en la lectura. Las tablas nuevas sí pueden llevarlas
   (`stock_movement_details`).
-- **`stock_movement_details` y `recipe_lines.rendimiento_milli` existen pero nada los usa todavía**: son de fases
-  posteriores (trazabilidad del consumo y rendimiento). El consumo sigue siendo `qty_milli` sin dividir.
+- **`stock_movement_details` existe pero nada la usa todavía**: es de una fase posterior (trazabilidad del consumo).
+  `recipe_lines.rendimiento_milli` se usa desde la 0.6.0 (ver
+  [Coste real](#inventario-coste-real-versión-060-sin-cambio-de-esquema)).
 - **Nada se borra**: familias, proveedores y ubicaciones solo se dan de baja (`is_active = 0`), y no se puede
   dar de baja uno que usa un producto de stock activo. `SinBorradosTest` los cubre.
 - **Registro**: eventos `MAESTRO_STOCK_*` (alta, cambiado —nombre u orden—, baja y recuperado) sobre la entidad
   `stock_master`; el alta y el cambio de un producto de stock llevan la familia, el tipo, el proveedor y la
   ubicación (la familia, el proveedor y la ubicación, por su nombre).
 - Los productos existentes quedan con `family_id` nulo («Sin familia») y `kind = MATERIA_PRIMA` hasta clasificarlos.
+
+## Inventario: coste real (versión 0.6.0, sin cambio de esquema)
+
+Fase 2 de la revisión de carta e inventario ([especificación](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md),
+§5.4 y §5.5; [plan](superpowers/plans/2026-12-22-inventario-2-coste-real.md)). La base sigue en `version = 18`: ni
+migración ni columnas nuevas.
+
+- **Coste actual (no se guarda).** El coste medio de compra si hay existencias (> 0) y se sabe; si no,
+  `stock_products.cost_cents`, la última compra. Lo calcula una función pura (`CosteMedio.kt`) recorriendo el libro por `ts` e
+  `id`, en céntimos por unidad y con la mitad hacia arriba. Como cada salida guarda su coste, se lee solo desde el último
+  `COSTE` o la última salida con coste, no el libro entero.
+- **`kind` admite además `COSTE`** («Coste cambiado»): `qty_milli = 0` y `unit_cost_cents` con el coste nuevo de todo lo que
+  hay. Se inserta al cambiar el coste a mano con existencias, en la misma transacción que `cost_cents` y el Registro. No cuenta
+  como movimiento posterior a un conteo. Las versiones anteriores no conocen este valor y fallan al leer ese libro: una copia de
+  la 0.6.0 no se importa en ellas.
+- **Todos los movimientos nuevos llevan `unit_cost_cents`.** `VENTA`, `MERMA`, `RECUENTO` y `CORRECCION` guardan el coste
+  actual de antes del movimiento; `INICIAL` y `ENTRADA`, el suyo. El 0 es «no se sabe», salvo en una `ENTRADA`, que es un regalo:
+  baja la media y no cambia `cost_cents`. Las `VENTA` y `CORRECCION` anteriores siguen con nulo: el libro no se rellena.
+- **`recipe_lines.rendimiento_milli`** (de 10 a 1000; en `UD`, siempre 1000): `qty_milli` es la cantidad ya limpia, y lo que se
+  descuenta y se valora es la bruta, `qty_milli × 1000 / rendimiento_milli`, redondeada a la milésima **por unidad vendida** y
+  después multiplicada. 250 al 80 % son 313, y dos raciones, 626.
+- **Dos costes, cada uno para lo suyo**: la línea de la cuenta guarda el del momento de pedir; el movimiento `VENTA`, el del
+  momento de cobrar.
 
 ## Decisiones estructurales
 
