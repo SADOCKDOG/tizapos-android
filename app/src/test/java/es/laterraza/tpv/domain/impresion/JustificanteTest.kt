@@ -126,4 +126,15 @@ class JustificanteTest {
         assertEquals(tarjeta, d)
         assertNull(d.numeroOperacion)
     }
+
+    @Test
+    fun `dice de qué tickets es lo que se paga, y uno guardado antes sale como entonces`() {
+        val t = lineas(efectivo.copy(cubre = listOf(DeudaCubierta("T-000001", Cents.of(5)), DeudaCubierta("T-000003", Cents.of(15)))))
+        val i = t.indexOf("Paga de")
+        assertEquals(listOf(fila("  T-000001", "5,00 €", 48), fila("  T-000003", "15,00 €", 48)), t.subList(i + 1, i + 3))
+        val viejo = efectivo.comoTexto().replace(",\"cubre\":[]", "")
+        assertFalse(viejo.contains("cubre"))
+        assertEquals(lineas(efectivo), lineas(DatosJustificante.leer(viejo)!!))
+        assertFalse(lineas(efectivo).contains("Paga de"))
+    }
 }

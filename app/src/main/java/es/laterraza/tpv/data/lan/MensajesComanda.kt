@@ -119,3 +119,23 @@ import kotlinx.serialization.Serializable
 @Serializable data class ImpresorasDto(val impresoras: List<ImpresoraLanDto>)
 
 fun VistaAvisos.aImpresorasDto() = ImpresorasDto(impresoras.map { ImpresoraLanDto(it.nombre, it.texto, it.tono.name, it.pendientes, it.fallidos, it.averia) })
+
+/** Una fila de los tickets de hoy en el móvil; [pago] es el nombre de `MetodoPago`. Importes en céntimos. */
+@Serializable data class TicketResumenDto(val ventaId: String, val ticket: String, val ts: Long, val donde: String, val pago: String, val total: Long)
+
+@Serializable data class TicketsHoyDto(val tickets: List<TicketResumenDto>, val total: Long)
+
+@Serializable data class LineaTicketDto(val cantidad: Int, val nombre: String, val formato: String, val importe: Long, val invitacion: Boolean)
+
+/** Un ticket de hoy, solo para consultar en el móvil. [aCuentaDe], el cliente si se cobró «a cuenta». */
+@Serializable data class TicketDetalleDto(
+    val ventaId: String,
+    val ticket: String,
+    val ts: Long,
+    val donde: String,
+    val pago: String,
+    val total: Long,
+    val cobradoPor: String,
+    val lineas: List<LineaTicketDto>,
+    val aCuentaDe: String? = null,
+)

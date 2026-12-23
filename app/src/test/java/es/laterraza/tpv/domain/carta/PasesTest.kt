@@ -33,8 +33,8 @@ class PasesTest {
     @Test
     fun `un pase con platos activos no se da de baja`() {
         val b = bloqueoBajaPase(Ejemplos.SEGUNDOS.id, listOf(s), emptyList(), donde, quedanActivos = 3)!!
-        assertEquals(listOf("lo usa 1 plato activo: ${s.nombre}"), b.vinculos)
-        assertEquals("Pon otro pase a esos platos antes.", b.queHacer)
+        assertEquals(listOf("lo usa 1 producto activo: ${s.nombre}"), b.vinculos)
+        assertEquals("Pon otro pase a esos productos antes.", b.queHacer)
     }
 
     @Test
@@ -50,7 +50,7 @@ class PasesTest {
     fun `un plato con su pase de baja no se recupera`() {
         val b = bloqueoRecuperarPlato(s, null, true, emptyList(), pase = Ejemplos.SEGUNDOS.copy(activo = false))!!
         assertEquals(listOf("su pase «Segundos» está de baja"), b.vinculos)
-        assertEquals("Recupera antes el pase o ponle otro al plato.", b.queHacer)
+        assertEquals("Recupera antes el pase o ponle otro al producto.", b.queHacer)
         assertNull(bloqueoRecuperarPlato(s, null, true, emptyList(), pase = Ejemplos.SEGUNDOS))
     }
 }

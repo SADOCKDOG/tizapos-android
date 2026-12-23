@@ -173,7 +173,7 @@ class CopiasViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     }
 
     /**
-     * Importa la copia leída con los últimos números impresos que se escribieron. Si no son enteros ≥ 0 o bajan de los
+     * Importa la copia leída con los últimos números emitidos que se escribieron. Si no son enteros ≥ 0 o bajan de los
      * de la copia no hace nada. Al acabar bien la app se reinicia y el cambio se hace al arrancar.
      */
     fun importar(ultimoTicket: String, ultimoZ: String, ultimoJustificante: String) {

@@ -296,6 +296,43 @@ el 2026-11-25, después de las entregas 1 y 2 de la fase 6 (esquemas 16 y 17; ve
 con el almacén vacío antes: están a 0 de existencias y de coste. Quedan el recuento y los escandallos, que
 apunta el titular plato a plato.
 
+**Revisión de carta e inventario, fase 1a: clasificación del stock (versión 0.4.0, base `version = 18`).**
+Hecha: PR #68, en la tablet real el 2026-12-18. Ese día el titular importó el fichero de la versión 2 y los 98
+géneros quedaron clasificados. Plan: [2026-12-18-inventario-1a-clasificacion](superpowers/plans/2026-12-18-inventario-1a-clasificacion.md).
+Especificación: [2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
+Trae la migración 17 → 18 (familias, proveedores, ubicaciones, clasificación de los productos de stock, el
+detalle de consumo y el rendimiento, estos dos últimos sin uso todavía, y la protección contra descontar dos veces una venta), Gestión ›
+Stock por familias con buscador, los maestros editables, la importación de géneros de la versión 2 (clasifica y
+reclasifica) y «Elegir producto de inventario» con buscador. La **0.4.1** (PR #69) corrige el aspecto de Gestión › Stock (filtros en
+una fila, menú «Más» y nombres legibles en las listas), sin cambio de esquema; en la tablet real desde el
+2026-12-18.
+
+**Revisión de carta e inventario, fase 1b: carta íntegra (versión 0.5.0, sin cambio de esquema).** Hecha: PR #70, en la tablet
+real el 2026-12-22, con 71 productos de la carta aún sin referencia. Plan:
+[2026-12-18-inventario-1b-carta-integra](superpowers/plans/2026-12-18-inventario-1b-carta-integra.md); la especificación es
+la misma (§6). La referencia a inventario se guarda con el producto y es obligatoria en productos y formatos nuevos; lo que
+ya estaba sin ella se sigue vendiendo y sale en «Sin referencia (n)». Trae también «+ Desde inventario», crear un producto de
+inventario sin salir de la ficha, el aviso del coste que falta, exportar la carta y el menú «Más» de la carta. Aparte, el
+aviso de una impresora que no está lista se quita solo. La **0.5.1** propone el formato «Unidad» en «+ Desde inventario»;
+en la tablet real desde el 2026-12-22.
+
+**Revisión de carta e inventario, fase 2: coste real (versión 0.6.0, sin cambio de esquema).** Hecha el 2026-12-23 y
+**pendiente de instalar** en la tablet real. Plan:
+[2026-12-22-inventario-2-coste-real](superpowers/plans/2026-12-22-inventario-2-coste-real.md); la especificación es la misma
+(§5.4 y §5.5). Coste medio de compra calculado desde el libro, coste guardado en cada salida, cambiar el coste a mano como
+corrección («Coste cambiado»), rendimiento en la referencia y «Más › Márgenes», pedida por el titular el 2026-12-22.
+
+**Siguen pendientes de la revisión**: las elaboraciones propias (fase 3), y el detalle del consumo y el cuadre entre ventas y
+existencias (fase 4). En el bar queda, con la 0.5.1 instalada: hacer el recuento, probar «+ Desde inventario» con un refresco,
+completar los que salen sin referencia y [separar por marcas](runbook.md#separar-por-marcas). Al instalar la 0.6.0: poner los
+costes después del recuento, y las comprobaciones que lista su plan.
+
+**Para cuando se hagan márgenes por ventas o por periodo** (sin fase asignada): la línea de la cuenta guarda un coste **a
+medias** si falta el de algún producto de la referencia. Un bocadillo con jamón a 1,00 € y pan a 0 € guarda 1,00 €, mientras que
+la ficha y «Márgenes» dicen «Falta el coste de Pan»; si no se sabe ninguno, guarda 0 €. Hoy ese dato no se enseña en ninguna
+pantalla. Antes de usarlo habrá que distinguir «no se sabe» de un coste de verdad y decidir qué hacer con lo vendido hasta
+entonces, que no lleva ninguna marca.
+
 **Base de inventario preparada aparte (2026-11-25).** El titular dejó en `C:\BARLATERRAZA`, fuera del
 repositorio, una base SQLite independiente (`inventario-la-terraza.sqlite`) hecha a partir de la carta actual,
 con el TPV solo como referencia: 111 referencias de género, 54 platos de la carta con 88 formatos y 421
@@ -488,8 +525,8 @@ demás:
 | IP fijas (antes decisión 12) | **Reserva DHCP en el router** para las dos impresoras, el Core y el datáfono | Los aparatos se quedan como vienen de fábrica. Las IP concretas las elige el instalador en el router el día de instalar; en la fase 2 la app pide en Gestión la IP de cada impresora |
 | Red de la cocina (antes decisión 11) | **Cable Ethernet del router a la cocina** | Sin puente Wi-Fi: un aparato menos que pueda fallar. Hay que pasar el cable antes de instalar la impresora, y la impresora necesita IP fija |
 | Roles y permisos (antes decisión 8) | **Anular lo ya enviado a cocina e invitar: el camarero, con el PIN del encargado en el momento. Abrir el cajón sin cobrar: cualquier camarero, con motivo, mientras el interruptor de Gestión › Permisos lo permita (por defecto sí; apagado, con el PIN del encargado). Cierre de caja: solo el encargado** | Todo queda en el Registro con quién lo pidió y quién lo autorizó. El cajón sin cobro cuenta en el arqueo. Se aplica en la fase 4, con los empleados con nombre. Corregido en la entrega 2: ya no pide el PIN del encargado salvo con el interruptor apagado, y el motivo es de una lista fija («Dar cambio», «Error en un cobro», «Otro» con nota) |
-| Aviso por tiempo en espera (antes decisión 7) | **Cada pase que no sale al enviar puede llevar «Avisar tras … min»**, de 1 a 180, en Gestión › Carta › Pases; vacío, sin aviso | La mesa o la cuenta de barra con líneas en espera más de ese rato sale en rojo en la Sala, con «Segundos en espera desde hace 25 min». Solo en pantalla: el sonido y la impresión quedan para las fases 2 y 3 |
-| Pases y si salen al enviar (antes decisión 6 y parte de la 7) | **Los gestiona el encargado en Gestión › Carta › Pases** | Alta, nombre, orden, «Sale al enviar», baja y recuperación, con su apunte en el Registro. Ver [especificación](superpowers/specs/2026-10-15-gestion-pases-design.md) |
+| Aviso por tiempo en espera (antes decisión 7) | **Cada pase que no sale al enviar puede llevar «Avisar tras … min»**, de 1 a 180, en Gestión › Carta › Más › Pases; vacío, sin aviso | La mesa o la cuenta de barra con líneas en espera más de ese rato sale en rojo en la Sala, con «Segundos en espera desde hace 25 min». Solo en pantalla: el sonido y la impresión quedan para las fases 2 y 3 |
+| Pases y si salen al enviar (antes decisión 6 y parte de la 7) | **Los gestiona el encargado en Gestión › Carta › Más › Pases** | Alta, nombre, orden, «Sale al enviar», baja y recuperación, con su apunte en el Registro. Ver [especificación](superpowers/specs/2026-10-15-gestion-pases-design.md) |
 | Carta, mesas y zonas (antes decisiones 4 y 5) | **Las da de alta el encargado en Gestión**, desde el papel | No hay nada que importar de la carta; la carta y la sala iniciales de release salen de `carta-sala.json`. El inventario sí tiene una base preparada aparte: [decisión 14](#decisiones-cerradas) |
 | ¿Cargar la base de inventario preparada aparte? (antes decisión 14) | **Solo los géneros, de una vez** (98 tras la revisión del titular, con coste 0, existencias 0 y sin mínimo); los escandallos, a mano y plato a plato; la carta que falta, la da de alta el titular en Gestión | Fase 5, entrega 5: [especificación](superpowers/specs/2026-11-25-fase5-inventario-5-carga-generos-design.md). Orden en el bar: importar, recuento y escandallos |
 | ¿Impresora de cocina? | **Epson TM-U220IIB (142)**, de impacto | Aguanta el calor de cocina. Va por cable Ethernet. Ver [hardware](hardware.md) |

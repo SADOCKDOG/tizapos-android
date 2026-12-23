@@ -20,8 +20,9 @@ import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
-import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.ENCARGADO_ID
 import es.laterraza.tpv.domain.personal.MotivoCorreccion
@@ -41,6 +42,28 @@ private val DIA_MES = DateTimeFormatter.ofPattern("dd/MM")
 /** Quien firma el evento del receptor de adb (el mismo texto que usa `BorrarPinReceiver`). */
 private const val EMPLEADO_ADB = "adb"
 
+/**
+ * El texto de un evento de los maestros del stock, con el género de su tipo («Familia de stock nueva», «Proveedor
+ * nuevo», «Ubicación nueva»…); sin tipo conocido, el genérico.
+ */
+fun queEsMaestroStock(evento: String, tipoMaestro: String?): String {
+    val tipo = TipoMaestroStock.entries.firstOrNull { it.name == tipoMaestro }
+    // Femenino (familia, ubicación) o masculino (proveedor).
+    val (nombre, f) = when (tipo) {
+        TipoMaestroStock.FAMILIA -> "Familia de stock" to true
+        TipoMaestroStock.PROVEEDOR -> "Proveedor" to false
+        TipoMaestroStock.UBICACION -> "Ubicación" to true
+        null -> "Maestro de stock" to false
+    }
+    val participio = when (evento) {
+        TipoEvento.MAESTRO_STOCK_ALTA -> if (f) "nueva" else "nuevo"
+        TipoEvento.MAESTRO_STOCK_CAMBIADO -> if (f) "cambiada" else "cambiado"
+        TipoEvento.MAESTRO_STOCK_BAJA -> if (f) "dada de baja" else "dado de baja"
+        else -> if (f) "recuperada" else "recuperado"
+    }
+    return "$nombre $participio"
+}
+
 /** El texto legible de cada tipo de evento; uno desconocido se enseña tal cual. */
 fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.LINEA_ANULADA -> "Línea anulada"
@@ -48,10 +71,10 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.INVITACION -> "Invitación"
     TipoEvento.PRECUENTA_REABIERTA -> "Precuenta reabierta"
     TipoEvento.CANTIDAD_CAMBIADA -> "Cantidad cambiada"
-    TipoEvento.PRODUCTO_CREADO -> "Plato nuevo"
-    TipoEvento.PRODUCTO_CAMBIADO -> "Plato cambiado"
-    TipoEvento.PRODUCTO_BAJA -> "Plato dado de baja"
-    TipoEvento.PRODUCTO_RECUPERADO -> "Plato recuperado"
+    TipoEvento.PRODUCTO_CREADO -> "Producto nuevo"
+    TipoEvento.PRODUCTO_CAMBIADO -> "Producto cambiado"
+    TipoEvento.PRODUCTO_BAJA -> "Producto dado de baja"
+    TipoEvento.PRODUCTO_RECUPERADO -> "Producto recuperado"
     TipoEvento.FAMILIA_CREADA -> "Familia nueva"
     TipoEvento.FAMILIA_CAMBIADA -> "Familia cambiada"
     TipoEvento.FAMILIA_BAJA -> "Familia dada de baja"
@@ -116,6 +139,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.TRAMO_ANADIDO -> "Fichaje añadido"
     TipoEvento.EMPLEADO_VIGENCIA -> "Vigencia cambiada"
     TipoEvento.FICHAJES_EXPORTADOS -> "Fichajes exportados"
+    TipoEvento.CARTA_EXPORTADA -> "Carta exportada"
     TipoEvento.CLIENTE_DADO_DE_ALTA -> "Cliente dado de alta"
     TipoEvento.CLIENTE_BAJA -> "Cliente dado de baja"
     TipoEvento.CLIENTE_RECUPERADO -> "Cliente recuperado"
@@ -133,13 +157,15 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.STOCK_CAMBIADO -> "Producto de stock cambiado"
     TipoEvento.STOCK_BAJA -> "Producto de stock dado de baja"
     TipoEvento.STOCK_RECUPERADO -> "Producto de stock recuperado"
+    TipoEvento.MAESTRO_STOCK_ALTA, TipoEvento.MAESTRO_STOCK_CAMBIADO, TipoEvento.MAESTRO_STOCK_BAJA,
+    TipoEvento.MAESTRO_STOCK_RECUPERADO -> queEsMaestroStock(tipo, null)
     TipoEvento.STOCK_ENTRADA -> "Entrada de mercancía"
     TipoEvento.STOCK_CORRECCION -> "Corrección de existencias"
     TipoEvento.STOCK_MERMA -> "Merma"
     TipoEvento.STOCK_RECUENTO_ABIERTO -> "Recuento abierto"
     TipoEvento.STOCK_RECUENTO_DESCARTADO -> "Recuento descartado"
     TipoEvento.STOCK_RECUENTO -> "Recuento"
-    TipoEvento.ESCANDALLO_CAMBIADO -> "Escandallo cambiado"
+    TipoEvento.ESCANDALLO_CAMBIADO -> "Referencia a inventario cambiada"
     TipoEvento.CADENA_FISCAL_COMPROBADA -> "Cadena fiscal comprobada"
     TipoEvento.COPIA_EXPORTADA -> "Copia exportada"
     TipoEvento.COPIA_IMPORTADA -> "Copia importada"
@@ -181,26 +207,34 @@ private fun siNo(valor: String?): String? = when (valor) {
 
 /**
  * Un movimiento de stock: la cantidad con signo y unidad («+12 ud», «-0,5 kg») y, si lo lleva, el coste por unidad
- * («+12 ud · 0,85 €/ud»). Sin unidad legible, vacío.
+ * («+12 ud · 0,85 €/ud»). Con [callarCero], un coste a 0 no se dice: es que no se sabía. Sin unidad legible, vacío.
  */
-private fun textoMovimientoStock(d: Map<String, String>): String? {
+private fun textoMovimientoStock(d: Map<String, String>, callarCero: Boolean): String? {
     val unidad = d["unidad"]?.let { u -> UnidadStock.entries.firstOrNull { it.name == u } } ?: return null
     val cantidad = d["cantidad"]?.toLongOrNull()?.let(::Milesimas) ?: return null
     val texto = textoConSigno(cantidad, unidad)
-    val coste = d["coste"]?.toLongOrNull()?.let { textoCosteStock(Cents(it), unidad) }
+    val coste = d["coste"]?.toLongOrNull()?.takeUnless { callarCero && it == 0L }?.let { textoCosteStock(Cents(it), unidad) }
     return listOfNotNull(texto, coste).joinToString(" · ")
 }
 
+/** «Familia: Vinos · Tipo: Mercancía · Proveedor: Makro · Ubicación: Barra», solo con lo que trae el apunte. */
+private fun textoClasificacionAlta(d: Map<String, String>): String? = listOfNotNull(
+    d["familia"]?.let { "Familia: $it" },
+    d["tipo"]?.let { t -> "Tipo: " + (TipoArticulo.entries.firstOrNull { it.name == t }?.texto ?: t) },
+    d["proveedor"]?.let { "Proveedor: $it" },
+    d["ubicacion"]?.let { "Ubicación: $it" },
+).joinToString(" · ").ifEmpty { null }
+
 /**
  * Un escandallo guardado en el Registro ([es.laterraza.tpv.application.inventario.datosEscandallo]), legible con los
- * productos de stock de ahora: «0,2 L Cerveza barril, 1 ud Limón»; vacío, «Sin escandallo». Un producto que ya no
- * está se enseña por su id.
+ * productos de stock de ahora: «Cerveza barril 0,2 L, Limón 1 ud»; vacío, «Sin referencia a inventario». Un producto
+ * que ya no está se enseña por su id.
  */
 private fun textoEscandallo(datos: String?, productos: Map<String, ProductoStock>): String {
     val lineas = leerDatosEscandallo(datos)
-    if (lineas.isEmpty()) return "Sin escandallo"
+    if (lineas.isEmpty()) return "Sin referencia a inventario"
     return lineas.joinToString(", ") { l ->
-        productos[l.productoStockId]?.let { "${textoCantidad(l.cantidad, it.unidad)} ${it.nombre}" } ?: l.productoStockId
+        productos[l.productoStockId]?.let { textoLineaReferencia(l, it) } ?: l.productoStockId
     }
 }
 
@@ -272,7 +306,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             TipoEvento.PRODUCTO_CREADO, TipoEvento.PRODUCTO_CAMBIADO, TipoEvento.FAMILIA_CREADA, TipoEvento.FAMILIA_CAMBIADA -> {
                 val actual = if (ev.tipoEntidad == TipoEntidad.PRODUCTO) platos[ev.entidadId] else nombres.familias[ev.entidadId]
                 sobre = actual ?: despues?.let { camposDe(it, nombres)["Nombre"] }
-                val (a, b) = antesYDespues(antes, despues, d["formatosReactivados"] == "1", nombres)
+                val (a, b) = antesYDespues(antes, despues, d["formatosReactivados"] == "1", d["formatosNuevos"], nombres)
                 antes = a
                 despues = b
             }
@@ -342,6 +376,8 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 }
                 despues = listOfNotNull(d["formato"], fechas, d["fichero"]).joinToString(" · ").ifEmpty { null }
             }
+            // El fichero que quedó en Descargas.
+            TipoEvento.CARTA_EXPORTADA -> despues = d["fichero"]
             TipoEvento.FICHAJE_ENTRADA, TipoEvento.FICHAJE_SALIDA -> {
                 val pendiente = d["salidaPendiente"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                 despues = listOfNotNull(
@@ -406,12 +442,18 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             // Antes y después ya vienen escritos («Nombre: Harina · Coste: 1,20 €/kg»).
             TipoEvento.STOCK_CAMBIADO, TipoEvento.STOCK_BAJA, TipoEvento.STOCK_RECUPERADO ->
                 sobre = nombresStock[ev.entidadId] ?: ev.entidadId
+            TipoEvento.MAESTRO_STOCK_ALTA, TipoEvento.MAESTRO_STOCK_CAMBIADO, TipoEvento.MAESTRO_STOCK_BAJA,
+            TipoEvento.MAESTRO_STOCK_RECUPERADO -> que = queEsMaestroStock(ev.tipo, d["tipo"])
             // Los movimientos: el producto, el motivo y la nota; después, la cantidad con signo y el coste.
             TipoEvento.STOCK_ALTA, TipoEvento.STOCK_ENTRADA, TipoEvento.STOCK_CORRECCION, TipoEvento.STOCK_MERMA -> {
                 val motivo = d["motivo"]?.let { m -> MotivoCorreccionStock.entries.firstOrNull { it.name == m }?.texto ?: m }
                     ?: d["motivoMerma"]?.let { m -> MotivoMermaStock.entries.firstOrNull { it.name == m }?.texto ?: m }
                 sobre = listOfNotNull(nombresStock[ev.entidadId] ?: ev.entidadId, motivo, d["nota"]).joinToString(" · ")
-                despues = textoMovimientoStock(d)
+                despues = textoMovimientoStock(d, callarCero = ev.tipo == TipoEvento.STOCK_CORRECCION)
+                // El alta apunta también la clasificación con la que se dio (las de antes no la traen).
+                if (ev.tipo == TipoEvento.STOCK_ALTA) {
+                    despues = listOfNotNull(despues, textoClasificacionAlta(d)).joinToString(" · ").ifEmpty { null }
+                }
             }
             // El plato y el formato de ahora (uno dado de baja ya no está en la carta: el plato, si se conoce); antes
             // y después, los ingredientes legibles.

@@ -25,6 +25,7 @@ import es.laterraza.tpv.application.gestion.DarDeBajaPlato
 import es.laterraza.tpv.application.gestion.GuardarEmisor
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarFranja
+import es.laterraza.tpv.application.gestion.ExportarCarta
 import es.laterraza.tpv.application.gestion.GuardarPlato
 import es.laterraza.tpv.application.gestion.RecuperarFamilia
 import es.laterraza.tpv.application.gestion.GuardarNombreFormato
@@ -46,7 +47,13 @@ import es.laterraza.tpv.application.gestion.OrdenarZona
 import es.laterraza.tpv.application.gestion.RecuperarMesa
 import es.laterraza.tpv.application.gestion.RecuperarZona
 import es.laterraza.tpv.application.inventario.AbrirRecuento
+import es.laterraza.tpv.application.inventario.AltaMaestroStock
+import es.laterraza.tpv.application.inventario.MaestrosStockRepository
 import es.laterraza.tpv.application.inventario.AltaProductoStock
+import es.laterraza.tpv.application.inventario.BajaMaestroStock
+import es.laterraza.tpv.application.inventario.OrdenarMaestroStock
+import es.laterraza.tpv.application.inventario.RecuperarMaestroStock
+import es.laterraza.tpv.application.inventario.RenombrarMaestroStock
 import es.laterraza.tpv.application.inventario.AnotarRecuento
 import es.laterraza.tpv.application.inventario.ConfirmarRecuento
 import es.laterraza.tpv.application.inventario.ConsultarRecuentos
@@ -61,7 +68,6 @@ import es.laterraza.tpv.application.inventario.ConsultarEscandallos
 import es.laterraza.tpv.application.inventario.CorregirStock
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
 import es.laterraza.tpv.application.inventario.EscandallosRepository
-import es.laterraza.tpv.application.inventario.GuardarEscandallo
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.application.inventario.FuenteGeneros
@@ -87,6 +93,7 @@ fun casosGestion(
     consultarTramos: ConsultarTramos = e.consultarTramos,
     stock: StockRepository = e.stock,
     escandallos: EscandallosRepository = e.escandallos,
+    maestros: MaestrosStockRepository = e.maestrosStock,
     fuenteGeneros: FuenteGeneros = FuenteGenerosDePrueba(),
 ) = CasosGestion(
     almacen = almacen,
@@ -95,7 +102,7 @@ fun casosGestion(
     comprobarPin = ComprobarPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
     cambiarPin = CambiarPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
     gestionCarta = e.gestionCarta,
-    guardarPlato = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo),
+    guardarPlato = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, escandallos, stock),
     darDeBajaPlato = DarDeBajaPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo),
     recuperarPlato = RecuperarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     guardarFamilia = GuardarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
@@ -152,6 +159,7 @@ fun casosGestion(
     anularTramo = e.anularTramo,
     anadirTramo = e.anadirTramo,
     exportarFichajes = e.exportarFichajes,
+    exportarCarta = ExportarCarta(e.tx, e.gestionCarta, escandallos, stock, e.jornada, e.descargas, e.sesion, e.auditoria, e.reloj, e.ids),
     altaCliente = e.altaCliente,
     consultarClientes = e.consultarClientes,
     saldarCliente = e.saldarCliente,
@@ -162,14 +170,19 @@ fun casosGestion(
     reimprimirJustificante = e.reimprimirJustificante,
     cuentasCliente = e.clientes,
     stock = stock,
-    altaProductoStock = AltaProductoStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
-    cambiarProductoStock = CambiarProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
+    maestrosStock = maestros,
+    altaMaestroStock = AltaMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
+    renombrarMaestroStock = RenombrarMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
+    bajaMaestroStock = BajaMaestroStock(e.tx, maestros, stock, e.sesion, e.auditoria, e.reloj, e.ids),
+    recuperarMaestroStock = RecuperarMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
+    ordenarMaestroStock = OrdenarMaestroStock(e.tx, maestros, e.sesion, e.auditoria, e.reloj, e.ids),
+    altaProductoStock = AltaProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    cambiarProductoStock = CambiarProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     bajaProductoStock = BajaProductoStock(e.tx, stock, escandallos, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     recuperarProductoStock = RecuperarProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
     entradaDeMercancia = EntradaDeMercancia(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     corregirStock = CorregirStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarStock = ConsultarStock(stock, escandallos, e.gestionCarta),
-    guardarEscandallo = GuardarEscandallo(e.tx, escandallos, stock, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarEscandallos = ConsultarEscandallos(escandallos),
     mermaDeStock = MermaDeStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     abrirRecuento = AbrirRecuento(e.tx, e.recuentos, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
@@ -179,8 +192,12 @@ fun casosGestion(
     confirmarRecuento = ConfirmarRecuento(e.tx, e.recuentos, stock, e.cuentas, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarRecuentos = ConsultarRecuentos(e.recuentos, e.sesion),
     informeDeMermas = InformeDeMermas(stock, e.catalogo, e.sesion),
-    previsualizarGeneros = PrevisualizarGeneros(fuenteGeneros, stock, e.sesion, LectorGeneros(::leerFicheroGeneros)),
-    importarGeneros = ImportarGeneros(AltaProductoStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids), e.sesion),
+    previsualizarGeneros = PrevisualizarGeneros(fuenteGeneros, stock, e.maestrosStock, e.sesion, LectorGeneros(::leerFicheroGeneros)),
+    importarGeneros = ImportarGeneros(
+        AltaProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+        CambiarProductoStock(e.tx, stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+        stock, e.maestrosStock, e.sesion,
+    ),
     consultarCadenaFiscal = ConsultarCadenaFiscal(e.cadenaFiscal, e.sesion),
     comprobarCadenaFiscal = ComprobarCadenaFiscal(e.tx, e.cadenaFiscal, e.sesion, e.auditoria, e.reloj, e.ids),
     consultarCopias = e.consultarCopias,

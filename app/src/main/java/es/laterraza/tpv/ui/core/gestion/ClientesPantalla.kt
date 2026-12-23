@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.domain.cuenta.textoClientes
+import es.laterraza.tpv.domain.cuenta.TotalFiado
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -76,6 +78,7 @@ fun ClientesPantalla(vm: ClientesViewModel, saldar: SaldarViewModel, caja: CajaV
             }
             if (v.clientes.isEmpty()) Text("No hay clientes dados de alta", style = MaterialTheme.typography.bodyMedium)
         }
+        item { TotalPendiente(v.total) }
         items(v.clientes, key = { it.cliente.id }) { TarjetaCliente(it, vm) }
     }
 
@@ -84,6 +87,24 @@ fun ClientesPantalla(vm: ClientesViewModel, saldar: SaldarViewModel, caja: CajaV
     v.renombrar?.let { RenombrarDialogo(it, vm) }
     if (v.confirmarAnonimizar) v.ficha?.let { ConfirmarAnonimizar(it, vm) }
     DialogoSaldar(saldar, caja)
+}
+
+/** Lo que deben todos los clientes juntos, con los de baja: es lo que hay que cobrar. */
+@Composable
+private fun TotalPendiente(total: TotalFiado) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Total pendiente: ${total.pendiente.format()}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(total.textoClientes(), style = MaterialTheme.typography.bodyLarge)
+            if (total.porRevisar > 0) {
+                val n = total.porRevisar
+                Text(
+                    "${if (n == 1) "1 cliente tiene" else "$n clientes tienen"} el saldo por revisar: no suma en el total",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
 }
 
 @Composable

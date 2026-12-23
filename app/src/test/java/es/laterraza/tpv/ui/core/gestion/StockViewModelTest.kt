@@ -2,11 +2,16 @@ package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.conDosCompras
+import es.laterraza.tpv.application.inventario.MaestrosStockRepository
 import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
@@ -22,6 +27,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -44,7 +50,7 @@ class StockViewModelTest {
         inicial: Long = 1_250,
         minimo: Long? = null,
     ): String = runBlocking {
-        e.comoEncargado { casos.altaProductoStock(nombre, unidad, Cents(coste), Milesimas(inicial), minimo?.let(::Milesimas)) }
+        e.comoEncargado { casos.altaProductoStock(nombre, unidad, Cents(coste), Milesimas(inicial), minimo?.let(::Milesimas), "fam-stock-01") }
     }
 
     private fun baja(id: String) = runBlocking { e.comoEncargado { casos.bajaProductoStock(id) } }
@@ -133,6 +139,57 @@ class StockViewModelTest {
     }
 
     @Test
+    fun `el valor de la fila y el del almacén son las existencias al coste medio`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        val vm = abierto()
+        assertEquals(Cents.of(30), vm.estado.value.productos.single().valor)
+        assertEquals(Cents.of(30), vm.estado.value.valorAlmacen)
+        vm.verFicha("stk-refresco")
+        assertEquals(Cents.of(30), vm.estado.value.ficha!!.fila.valor)
+    }
+
+    @Test
+    fun `la venta y la corrección enseñan en el libro el coste que guardaron, y las antiguas ninguno`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        runBlocking { e.comoEncargado { casos.corregirStock("stk-refresco", Milesimas(-1_000), MotivoCorreccionStock.ERROR, null) } }
+        val correccion = movimientos("stk-refresco").first()
+        assertEquals(Cents.of(1, 50), correccion.costeUnitario)
+        runBlocking {
+            val venta = correccion.copy(tipo = TipoMovimientoStock.VENTA, motivo = null)
+            e.stock.insertarMovimiento(venta.copy(id = "z-1", ts = venta.ts + 1))
+            e.stock.insertarMovimiento(venta.copy(id = "z-2", ts = venta.ts + 2, costeUnitario = null))
+            e.stock.insertarMovimiento(correccion.copy(id = "z-3", ts = venta.ts + 3, costeUnitario = null))
+            // Guardó 0 porque no se sabía: no es un coste que enseñar.
+            e.stock.insertarMovimiento(venta.copy(id = "z-4", ts = venta.ts + 4, costeUnitario = Cents.ZERO))
+        }
+        val vm = abierto()
+        vm.verFicha("stk-refresco")
+        assertEquals(
+            listOf("Venta · -1 ud", "Corrección · -1 ud", "Venta · -1 ud", "Venta · -1 ud · 1,50 €/ud", "Corrección · -1 ud · 1,50 €/ud"),
+            vm.estado.value.ficha!!.libro.take(5).map { it.titulo },
+        )
+    }
+
+    @Test
+    fun `la lista enseña el coste medio y la ficha, además, la última compra`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        val vm = abierto()
+        val fila = vm.estado.value.productos.single()
+        assertEquals("1,50 €/ud", fila.textoCoste)
+        assertEquals("Coste medio: 1,50 €/ud · Última compra: 2,00 €/ud", fila.textoCosteFicha)
+    }
+
+    @Test
+    fun `si la media y la última compra coinciden la ficha enseña un solo coste, y a 0 dice Sin coste`() {
+        producto("Harina", coste = 120)
+        producto("Sal", coste = 0)
+        val filas = abierto().estado.value.productos
+        assertEquals("Coste: 1,20 €/kg", filas[0].textoCosteFicha)
+        assertEquals("Sin coste", filas[1].textoCoste)
+        assertEquals("Sin coste", filas[1].textoCosteFicha)
+    }
+
+    @Test
     fun `la lista se refresca sola tras cada movimiento`() {
         val id = producto("Harina", inicial = 1_000)
         val vm = abierto()
@@ -157,7 +214,7 @@ class StockViewModelTest {
         val vm = abierto()
         vm.nuevo()
         vm.cambiarAlta(
-            vm.estado.value.alta!!.copy(nombre = "Harina", unidad = UnidadStock.KG, coste = "1,20", inicial = "1,25", minimo = "2"),
+            vm.estado.value.alta!!.copy(nombre = "Harina", unidad = UnidadStock.KG, coste = "1,20", inicial = "1,25", minimo = "2", familiaId = "fam-stock-01"),
         )
         vm.guardarAlta()
         assertNull(vm.estado.value.alta)
@@ -174,7 +231,7 @@ class StockViewModelTest {
     fun `el alta sin mínimo lo deja vacío`() {
         val vm = abierto()
         vm.nuevo()
-        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Latas", unidad = UnidadStock.UD, coste = "0,90", inicial = "12", minimo = " "))
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Latas", unidad = UnidadStock.UD, coste = "0,90", inicial = "12", minimo = " ", familiaId = "fam-stock-01"))
         vm.guardarAlta()
         assertNull(vm.estado.value.productos.single().producto.minimo)
     }
@@ -184,7 +241,7 @@ class StockViewModelTest {
         producto("Harina")
         val vm = abierto()
         vm.nuevo()
-        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "harina", coste = "1", inicial = "0"))
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "harina", coste = "1", inicial = "0", familiaId = "fam-stock-01"))
         vm.guardarAlta()
         val alta = vm.estado.value.alta!!
         assertEquals("Ya hay un producto con ese nombre.", alta.errores.single { it.campo == "nombre" }.texto)
@@ -204,7 +261,7 @@ class StockViewModelTest {
         val vm = abierto()
         vm.nuevo()
         // «2,5» en ud y un mínimo con cuatro decimales.
-        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Latas", unidad = UnidadStock.UD, coste = "1", inicial = "2,5", minimo = "1,2345"))
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Latas", unidad = UnidadStock.UD, coste = "1", inicial = "2,5", minimo = "1,2345", familiaId = "fam-stock-01"))
         vm.guardarAlta()
         val errores = vm.estado.value.alta!!.errores
         assertEquals("Cantidad no válida", errores.single { it.campo == "inicial" }.texto)
@@ -221,7 +278,7 @@ class StockViewModelTest {
     fun `un coste mal escrito se dice en su campo y no guarda`() {
         val vm = abierto()
         vm.nuevo()
-        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Harina", coste = "uno", inicial = "1"))
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Harina", coste = "uno", inicial = "1", familiaId = "fam-stock-01"))
         vm.guardarAlta()
         assertEquals(MENSAJE_COSTE, vm.estado.value.alta!!.errores.single { it.campo == "coste" }.texto)
         assertTrue(vm.estado.value.productos.isEmpty())
@@ -245,11 +302,12 @@ class StockViewModelTest {
         val f = vm.estado.value.ficha!!
         assertEquals("Harina", f.fila.producto.nombre)
         assertEquals("13,5 kg", f.fila.textoExistencias)
-        assertEquals(Cents(1_755), f.fila.valor)
+        // 10 kg a 1,20 € y 5 a 1,30 €: 1,23 € de media por 13,5 kg.
+        assertEquals(Cents(1_661), f.fila.valor)
         assertEquals(
             listOf(
-                LineaLibro("12/11/2026 13:00", "Corrección", "-1 kg", null, "Otro · Se cayó", "Encargado"),
-                LineaLibro("12/11/2026 12:00", "Corrección", "-0,5 kg", null, "Error al apuntar", "Encargado"),
+                LineaLibro("12/11/2026 13:00", "Corrección", "-1 kg", "1,23 €/kg", "Otro · Se cayó", "Encargado"),
+                LineaLibro("12/11/2026 12:00", "Corrección", "-0,5 kg", "1,23 €/kg", "Error al apuntar", "Encargado"),
                 LineaLibro("12/11/2026 11:00", "Entrada", "+5 kg", "1,30 €/kg", "Albarán 12", "Encargado"),
                 LineaLibro("12/11/2026 10:30", "Existencia inicial", "+10 kg", "1,20 €/kg", null, "Encargado"),
             ),
@@ -336,7 +394,7 @@ class StockViewModelTest {
     // --- Entrada ---
 
     @Test
-    fun `la entrada trae el coste actual, suma existencias y cambia el coste`() {
+    fun `la entrada trae el coste de la última compra, suma existencias y cambia el coste`() {
         val id = producto("Harina", coste = 120, inicial = 1_000)
         val vm = abierto()
         vm.verFicha(id)
@@ -354,8 +412,77 @@ class StockViewModelTest {
         assertEquals("Proveedor Pepe", m.nota)
         // La ficha y la lista se refrescan solas.
         assertEquals("3,5 kg", vm.estado.value.ficha!!.fila.textoExistencias)
-        assertEquals("1,35 €/kg", vm.estado.value.productos.single().textoCoste)
+        // 1 kg a 1,20 € y 2,5 a 1,35 €.
+        assertEquals("1,31 €/kg", vm.estado.value.productos.single().textoCoste)
         assertEquals("Entrada", vm.estado.value.ficha!!.libro.first().tipo)
+    }
+
+    /** El aviso de una entrada de [cantidad] a [coste] en el producto de la ficha. */
+    private fun StockViewModel.aviso(cantidad: String, coste: String): String? {
+        cambiarEntrada(estado.value.entrada!!.copy(cantidad = cantidad, coste = coste))
+        return estado.value.avisoEntrada
+    }
+
+    @Test
+    fun `la entrada se rellena con la última compra, no con la media, y dice cómo queda el coste`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        val vm = abierto()
+        vm.verFicha("stk-refresco")
+        assertNull(vm.estado.value.avisoEntrada)
+        vm.pedirEntrada()
+        assertEquals("2", vm.estado.value.entrada!!.coste)
+        assertNull(vm.estado.value.avisoEntrada)
+        assertEquals("El coste medio pasará de 1,50 € a 2,00 €/ud", vm.aviso("20", "2,5"))
+        assertEquals("El coste medio pasará de 1,50 € a 0,75 €/ud", vm.aviso("20", "0"))
+        // Sin cambio, sin leerse o sin cantidad, nada.
+        assertNull(vm.aviso("20", "1,50"))
+        assertNull(vm.aviso("2,5", "2"))
+        assertNull(vm.aviso("20", "x"))
+        assertNull(vm.aviso("0", "2"))
+    }
+
+    @Test
+    fun `el aviso de la entrada dice el coste que habrá en un producto sin coste o sin existencias`() {
+        val sal = producto("Sal", coste = 0, inicial = 5_000)
+        val aceite = producto("Aceite", coste = 300, inicial = 0)
+        val vm = abierto()
+        vm.verFicha(sal)
+        vm.pedirEntrada()
+        assertEquals("El coste será 0,45 €/kg", vm.aviso("24", "0,45"))
+        assertNull(vm.aviso("24", "0"))
+        vm.cerrarFicha()
+        vm.verFicha(aceite)
+        vm.pedirEntrada()
+        assertEquals("El coste pasará de 3,00 € a 3,50 €/kg", vm.aviso("2", "3,5"))
+        assertNull(vm.aviso("2", "0"))
+    }
+
+    @Test
+    fun `si la media no se sabe el aviso promedia con la última compra, y es lo que queda al guardar`() {
+        // Contado a 0 € y con el coste puesto antes de que se apuntara en el libro.
+        val id = producto("Sal", coste = 0, inicial = 5_000)
+        runBlocking { e.stock.actualizar(e.stock.producto(id)!!.copy(coste = Cents(40))) }
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        assertEquals("El coste pasará de 0,40 € a 0,50 €/kg", vm.aviso("5", "0,6"))
+        vm.guardarEntrada()
+        assertEquals("0,50 €/kg", vm.estado.value.ficha!!.fila.textoCoste)
+        assertEquals(listOf("Entrada", "Coste cambiado"), vm.estado.value.ficha!!.libro.take(2).map { it.tipo })
+    }
+
+    @Test
+    fun `la pregunta del regalo dice lo que queda al guardar aunque la media no se sepa`() {
+        val id = producto("Sal", coste = 0, inicial = 5_000)
+        runBlocking { e.stock.actualizar(e.stock.producto(id)!!.copy(coste = Cents(40))) }
+        assertEquals("¿Entrada sin coste? El coste pasará de 0,40 € a 0,20 €/kg", preguntaDe(id, "5"))
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = "5", coste = "0"))
+        vm.guardarEntrada()
+        vm.confirmarSinCoste()
+        assertEquals("0,20 €/kg", vm.estado.value.ficha!!.fila.textoCoste)
     }
 
     @Test
@@ -377,7 +504,45 @@ class StockViewModelTest {
         vm.confirmarSinCoste()
         assertNull(vm.estado.value.entrada)
         assertEquals(2, movimientos(id).size)
-        assertEquals(Cents.ZERO, runBlocking { e.stock.producto(id)!!.coste })
+        assertEquals(Cents(120), runBlocking { e.stock.producto(id)!!.coste })
+        // La siguiente viene con lo último que se pagó.
+        vm.pedirEntrada()
+        assertEquals("1,20", vm.estado.value.entrada!!.coste)
+    }
+
+    /** Lo que se pregunta al apuntar [cantidad] sin coste en el producto [id]. */
+    private fun preguntaDe(id: String, cantidad: String): String {
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirEntrada()
+        vm.cambiarEntrada(vm.estado.value.entrada!!.copy(cantidad = cantidad, coste = "0"))
+        vm.guardarEntrada()
+        assertTrue(vm.estado.value.entrada!!.confirmarSinCoste)
+        return vm.estado.value.preguntaRegalo
+    }
+
+    @Test
+    fun `la pregunta del regalo dice cómo queda el coste en cada caso`() {
+        val harina = producto("Harina", coste = 45, inicial = 100_000)
+        assertEquals("¿Entrada sin coste? El coste medio pasará de 0,45 € a 0,23 €/kg", preguntaDe(harina, "100"))
+        assertEquals("¿Entrada sin coste? El coste medio seguirá en 0,45 €/kg", preguntaDe(harina, "1"))
+        val aceite = producto("Aceite", coste = 300, inicial = 0)
+        assertEquals("¿Entrada sin coste? El coste seguirá en 3,00 €/kg, el de la última compra", preguntaDe(aceite, "2"))
+        val sal = producto("Sal", coste = 0, inicial = 5_000)
+        assertEquals("¿Entrada sin coste? El producto seguirá sin coste", preguntaDe(sal, "2"))
+    }
+
+    @Test
+    fun `la existencia inicial a 0 euros dice Sin coste en el libro, y una entrada a 0 sigue siendo un regalo`() {
+        val id = producto("Sal", coste = 0, inicial = 5_000)
+        e.reloj.ts += 1_000
+        runBlocking { e.comoEncargado { casos.entradaDeMercancia(id, Milesimas(1_000), Cents.ZERO, null) } }
+        val vm = abierto()
+        vm.verFicha(id)
+        assertEquals(
+            listOf("Entrada · +1 kg · 0,00 €/kg", "Existencia inicial · +5 kg · Sin coste"),
+            vm.estado.value.ficha!!.libro.map { it.titulo },
+        )
     }
 
     @Test
@@ -628,7 +793,7 @@ class StockViewModelTest {
 
     @Test
     fun `el libro lee las mermas a mano, las de anulación y los recuentos con su valor`() {
-        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Cerveza barril", UnidadStock.L, Cents(300), Milesimas(10_000), null) } }
+        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Cerveza barril", UnidadStock.L, Cents(300), Milesimas(10_000), null, "fam-stock-01") } }
         e.reloj.ts += 1_000
         runBlocking {
             e.comoEncargado { casos.mermaDeStock(id, Milesimas(200), MotivoMermaStock.ROTURA, null) }
@@ -657,8 +822,25 @@ class StockViewModelTest {
     }
 
     @Test
+    fun `el libro lee un cambio de coste`() {
+        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Leche", UnidadStock.L, Cents(100), Milesimas(10_000), null, "fam-stock-01") } }
+        runBlocking {
+            e.stock.insertarMovimiento(
+                MovimientoStock(
+                    "m-coste", id, e.reloj.ts + 1_000, LocalDate.of(2026, 11, 12), TipoMovimientoStock.COSTE, Milesimas.CERO,
+                    Cents(120), motivo = null, nota = null, porId = "emp-encargado",
+                ),
+            )
+        }
+        val vm = abierto()
+        vm.verFicha(id)
+        assertEquals("Coste cambiado · 1,20 €/L", vm.estado.value.ficha!!.libro.first().titulo)
+        assertNull(vm.estado.value.ficha!!.libro.first().cantidad)
+    }
+
+    @Test
     fun `la merma a mano con nota la enseña en el detalle`() {
-        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Leche", UnidadStock.L, Cents(100), Milesimas(10_000), null) } }
+        val id = runBlocking { e.comoEncargado { casos.altaProductoStock("Leche", UnidadStock.L, Cents(100), Milesimas(10_000), null, "fam-stock-01") } }
         e.reloj.ts += 1_000
         runBlocking { e.comoEncargado { casos.mermaDeStock(id, Milesimas(1_000), MotivoMermaStock.OTRO, "Cortada") } }
         val vm = abierto()
@@ -694,7 +876,7 @@ class StockViewModelTest {
         vm.verFicha(id)
         vm.pedirCambiar()
         val d = vm.estado.value.cambiar!!
-        assertEquals(CambiarStockDialogo("Harina", "1,20", "2,5"), d)
+        assertEquals(CambiarStockDialogo("Harina", "1,20", "2,5", familiaId = "fam-stock-01"), d)
         vm.cambiarDatos(d.copy(nombre = "Harina de trigo", coste = "1,5", minimo = ""))
         vm.guardarCambiar()
         assertNull(vm.estado.value.cambiar)
@@ -703,6 +885,44 @@ class StockViewModelTest {
         assertEquals("Harina de trigo", p.nombre)
         assertEquals(Cents(150), p.coste)
         assertNull(p.minimo)
+    }
+
+    @Test
+    fun `cambiar datos trae el coste medio y guardar sin tocarlo no cambia ningún coste`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        val vm = abierto()
+        vm.verFicha("stk-refresco")
+        vm.pedirCambiar()
+        assertEquals("1,50", vm.estado.value.cambiar!!.coste)
+        // Otra compra mientras el diálogo está abierto: lo no tocado sigue sin tocarse.
+        e.reloj.ts += 1_000
+        runBlocking { e.comoEncargado { casos.entradaDeMercancia("stk-refresco", Milesimas(20_000), Cents.of(3), null) } }
+        vm.cambiarDatos(vm.estado.value.cambiar!!.copy(nombre = "Refresco de limón"))
+        vm.guardarCambiar()
+        assertNull(vm.estado.value.cambiar)
+        val fila = vm.estado.value.ficha!!.fila
+        assertEquals("Refresco de limón", fila.producto.nombre)
+        assertEquals("Coste medio: 2,25 €/ud · Última compra: 3,00 €/ud", fila.textoCosteFicha)
+        assertEquals(3, movimientos("stk-refresco").size)
+    }
+
+    @Test
+    fun `cambiar el coste con existencias lo deja en la ficha y en el libro, y a 0 queda Sin coste`() {
+        runBlocking { e.stock.conDosCompras("stk-refresco") }
+        val vm = abierto()
+        vm.verFicha("stk-refresco")
+        vm.pedirCambiar()
+        vm.cambiarDatos(vm.estado.value.cambiar!!.copy(coste = "0,45"))
+        vm.guardarCambiar()
+        assertEquals("Coste: 0,45 €/ud", vm.estado.value.ficha!!.fila.textoCosteFicha)
+        assertEquals("Coste cambiado · 0,45 €/ud", vm.estado.value.ficha!!.libro.first().titulo)
+
+        e.reloj.ts += 1_000
+        vm.pedirCambiar()
+        vm.cambiarDatos(vm.estado.value.cambiar!!.copy(coste = "0"))
+        vm.guardarCambiar()
+        assertEquals("Sin coste", vm.estado.value.ficha!!.fila.textoCosteFicha)
+        assertEquals("Coste cambiado · Sin coste", vm.estado.value.ficha!!.libro.first().titulo)
     }
 
     @Test
@@ -888,5 +1108,327 @@ class StockViewModelTest {
         vm.verFicha(id)
         assertNull(vm.estado.value.errorFicha)
     }
-}
 
+    // --- Clasificación: familias, buscador y maestros ---
+
+    private fun sinFamilia(nombre: String): String = runBlocking {
+        e.comoEncargado { casos.altaProductoStock(nombre, UnidadStock.KG, Cents(120), Milesimas(1_000), null, null, exigirFamilia = false) }
+    }
+
+    private fun clasificado(nombre: String, familiaId: String?): String = runBlocking {
+        e.comoEncargado { casos.altaProductoStock(nombre, UnidadStock.KG, Cents(120), Milesimas(1_000), null, familiaId, exigirFamilia = false) }
+    }
+
+    @Test
+    fun `abrir trae las familias, proveedores y ubicaciones con los de baja`() {
+        val vm = abierto()
+        assertEquals(15, vm.estado.value.familias.size)
+        assertEquals("Cervezas", vm.estado.value.familias.first().nombre)
+        assertTrue(vm.estado.value.proveedores.isEmpty())
+        assertEquals(listOf("Almacén", "Cámara", "Congelador", "Barra"), vm.estado.value.ubicaciones.map { it.nombre })
+    }
+
+    @Test
+    fun `el buscador encuentra por trozo del nombre sin mayúsculas ni tildes`() {
+        producto("Refresco de cola")
+        producto("Refresco de cola sin azúcar")
+        producto("Harina")
+        val vm = abierto()
+        vm.buscar("cola")
+        assertEquals(listOf("Refresco de cola", "Refresco de cola sin azúcar"), vm.nombres())
+        vm.buscar("AZUCAR")
+        assertEquals(listOf("Refresco de cola sin azúcar"), vm.nombres())
+    }
+
+    @Test
+    fun `los grupos siguen el orden de las familias y Sin familia va al final`() {
+        clasificado("Rioja", "fam-stock-03")
+        clasificado("Barril", "fam-stock-01")
+        sinFamilia("Suelto")
+        val vm = abierto()
+        assertEquals(
+            listOf("Cervezas" to listOf("Barril"), "Vinos" to listOf("Rioja"), "Sin familia" to listOf("Suelto")),
+            vm.estado.value.grupos.map { (g, l) -> g to l.map { it.producto.nombre } },
+        )
+    }
+
+    @Test
+    fun `el chip de una familia filtra y se combina con el buscador y con ocultar los de baja`() {
+        clasificado("Barril", "fam-stock-01")
+        clasificado("Lata", "fam-stock-01")
+        val rioja = clasificado("Rioja", "fam-stock-03")
+        sinFamilia("Suelto")
+        val vm = abierto()
+        vm.filtrarFamilia("fam-stock-01")
+        assertEquals(listOf("Barril", "Lata"), vm.nombres())
+        vm.buscar("lat")
+        assertEquals(listOf("Lata"), vm.nombres())
+        vm.buscar("")
+        vm.filtrarFamilia(SIN_FAMILIA_ID)
+        assertEquals(listOf("Suelto"), vm.nombres())
+        vm.filtrarFamilia("fam-stock-03")
+        baja(rioja)
+        vm.cambiarOcultarBaja(true)
+        assertTrue(vm.nombres().isEmpty())
+        vm.filtrarFamilia(null)
+        assertEquals(listOf("Barril", "Lata", "Suelto"), vm.nombres())
+    }
+
+    @Test
+    fun `un producto de una familia dada de baja sigue en su grupo con su nombre`() {
+        val id = clasificado("Rioja", "fam-stock-03")
+        baja(id)
+        runBlocking { e.comoEncargado { casos.bajaMaestroStock(TipoMaestroStock.FAMILIA, "fam-stock-03") } }
+        runBlocking { e.comoEncargado { casos.recuperarProductoStock(id) } }
+        val vm = abierto()
+        assertEquals(listOf("Vinos"), vm.estado.value.grupos.map { it.first })
+    }
+
+    @Test
+    fun `el alta guarda la clasificación elegida`() {
+        val prov = runBlocking { e.comoEncargado { casos.altaMaestroStock(TipoMaestroStock.PROVEEDOR, "Makro") } }
+        val vm = abierto()
+        vm.nuevo()
+        vm.cambiarAlta(
+            vm.estado.value.alta!!.copy(
+                nombre = "Rioja", unidad = UnidadStock.UD, coste = "3", inicial = "6", familiaId = "fam-stock-03",
+                tipo = TipoArticulo.MERCANCIA, proveedorId = prov, ubicacionId = "loc-barra",
+            ),
+        )
+        vm.guardarAlta()
+        assertNull(vm.estado.value.alta)
+        val p = vm.estado.value.productos.single().producto
+        assertEquals("fam-stock-03", p.familiaId)
+        assertEquals(TipoArticulo.MERCANCIA, p.tipo)
+        assertEquals(prov, p.proveedorId)
+        assertEquals("loc-barra", p.ubicacionId)
+    }
+
+    @Test
+    fun `el alta sin familia lo dice en su campo y no guarda`() {
+        val vm = abierto()
+        vm.nuevo()
+        assertEquals(TipoArticulo.MATERIA_PRIMA, vm.estado.value.alta!!.tipo)
+        vm.cambiarAlta(vm.estado.value.alta!!.copy(nombre = "Rioja", coste = "3", inicial = "6"))
+        vm.guardarAlta()
+        assertNotNull(vm.estado.value.alta!!.errores.firstOrNull { it.campo == "familia" })
+        assertTrue(vm.estado.value.productos.isEmpty())
+    }
+
+    @Test
+    fun `cambiar datos trae la clasificación de ahora y cambiar solo el coste la conserva`() {
+        val prov = runBlocking { e.comoEncargado { casos.altaMaestroStock(TipoMaestroStock.PROVEEDOR, "Makro") } }
+        val id = runBlocking {
+            e.comoEncargado {
+                casos.altaProductoStock("Rioja", UnidadStock.UD, Cents(300), Milesimas(1_000), null, "fam-stock-03", TipoArticulo.MERCANCIA, prov, "loc-barra")
+            }
+        }
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirCambiar()
+        val d = vm.estado.value.cambiar!!
+        assertEquals("fam-stock-03", d.familiaId)
+        assertEquals(TipoArticulo.MERCANCIA, d.tipo)
+        assertEquals(prov, d.proveedorId)
+        assertEquals("loc-barra", d.ubicacionId)
+
+        vm.cambiarDatos(d.copy(coste = "3,5"))
+        vm.guardarCambiar()
+        assertNull(vm.estado.value.cambiar)
+        val p = runBlocking { e.stock.producto(id)!! }
+        assertEquals(Cents(350), p.coste)
+        assertEquals("fam-stock-03", p.familiaId)
+        assertEquals(TipoArticulo.MERCANCIA, p.tipo)
+        assertEquals(prov, p.proveedorId)
+        assertEquals("loc-barra", p.ubicacionId)
+    }
+
+    @Test
+    fun `un producto sin familia se guarda sin elegirla y se puede clasificar después`() {
+        val id = sinFamilia("Harina")
+        val vm = abierto()
+        vm.verFicha(id)
+        vm.pedirCambiar()
+        assertNull(vm.estado.value.cambiar!!.familiaId)
+        vm.cambiarDatos(vm.estado.value.cambiar!!.copy(coste = "2"))
+        vm.guardarCambiar()
+        assertNull(vm.estado.value.cambiar)
+        assertNull(runBlocking { e.stock.producto(id)!!.familiaId })
+
+        vm.pedirCambiar()
+        vm.cambiarDatos(vm.estado.value.cambiar!!.copy(familiaId = "fam-stock-13", ubicacionId = "loc-camara"))
+        vm.guardarCambiar()
+        val p = runBlocking { e.stock.producto(id)!! }
+        assertEquals("fam-stock-13", p.familiaId)
+        assertEquals("loc-camara", p.ubicacionId)
+    }
+
+    @Test
+    fun `la lista de maestros se abre, da de alta, cambia el nombre y ordena`() {
+        val vm = abierto()
+        vm.verMaestros(TipoMaestroStock.PROVEEDOR)
+        assertEquals(TipoMaestroStock.PROVEEDOR, vm.estado.value.maestros!!.tipo)
+
+        vm.nuevoMaestro()
+        vm.cambiarNombreMaestro("Makro")
+        vm.guardarMaestro()
+        assertNull(vm.estado.value.maestros!!.edicion)
+        vm.nuevoMaestro()
+        vm.cambiarNombreMaestro("Coca-Cola")
+        vm.guardarMaestro()
+        assertEquals(listOf("Makro", "Coca-Cola"), vm.estado.value.proveedores.map { it.nombre })
+
+        val coca = vm.estado.value.proveedores[1]
+        vm.moverMaestro(coca.id, subir = true)
+        assertEquals(listOf("Coca-Cola", "Makro"), vm.estado.value.proveedores.map { it.nombre })
+
+        vm.renombrarMaestro(coca.id)
+        assertEquals("Coca-Cola", vm.estado.value.maestros!!.edicion!!.texto)
+        vm.cambiarNombreMaestro("Coca Cola SL")
+        vm.guardarMaestro()
+        assertEquals("Coca Cola SL", vm.estado.value.proveedores.first().nombre)
+        vm.cerrarMaestros()
+        assertNull(vm.estado.value.maestros)
+    }
+
+    @Test
+    fun `un nombre repetido se dice dentro del diálogo y no lo cierra`() {
+        val vm = abierto()
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.nuevoMaestro()
+        vm.cambiarNombreMaestro("cervezas")
+        vm.guardarMaestro()
+        val m = vm.estado.value.maestros!!
+        assertEquals("Ya existe una familia con ese nombre", m.edicion!!.error)
+        assertFalse(m.edicion!!.guardando)
+        assertEquals(15, vm.estado.value.familias.size)
+    }
+
+    @Test
+    fun `dar de baja un maestro en uso lo rechaza dentro de la lista y recuperar lo deja activo`() {
+        clasificado("Barril", "fam-stock-01")
+        val vm = abierto()
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.bajaMaestro("fam-stock-01")
+        assertEquals("La usa 1 producto de inventario activo: Barril", vm.estado.value.maestros!!.error)
+        assertTrue(vm.estado.value.familias.first { it.id == "fam-stock-01" }.activo)
+
+        vm.bajaMaestro("fam-stock-02")
+        assertNull(vm.estado.value.maestros!!.error)
+        assertFalse(vm.estado.value.familias.first { it.id == "fam-stock-02" }.activo)
+        vm.recuperarMaestro("fam-stock-02")
+        assertTrue(vm.estado.value.familias.first { it.id == "fam-stock-02" }.activo)
+    }
+
+    @Test
+    fun `sin la sesión del encargado un maestro no se cambia y lo dice`() {
+        val vm = abierto()
+        vm.verMaestros(TipoMaestroStock.UBICACION)
+        vm.nuevoMaestro()
+        vm.cambiarNombreMaestro("Terraza")
+        e.sesion.cerrar()
+        vm.guardarMaestro()
+        assertEquals("No tienes permiso para gestionar el stock", vm.estado.value.maestros!!.edicion!!.error)
+    }
+
+    @Test
+    fun `con ocultar los de baja no hay chip de una familia ni de Sin familia cuyos productos están todos de baja, salvo el marcado`() {
+        clasificado("Barril", "fam-stock-01")
+        baja(clasificado("Rioja", "fam-stock-03"))
+        baja(sinFamilia("Suelto"))
+        val vm = abierto()
+        assertEquals(listOf("fam-stock-01", "fam-stock-03"), vm.estado.value.familiasConProductos.map { it.id })
+        assertTrue(vm.estado.value.haySinFamilia)
+        vm.cambiarOcultarBaja(true)
+        assertEquals(listOf("fam-stock-01"), vm.estado.value.familiasConProductos.map { it.id })
+        assertFalse(vm.estado.value.haySinFamilia)
+        vm.filtrarFamilia("fam-stock-03")
+        assertEquals(listOf("fam-stock-01", "fam-stock-03"), vm.estado.value.familiasConProductos.map { it.id })
+        vm.filtrarFamilia(SIN_FAMILIA_ID)
+        assertTrue(vm.estado.value.haySinFamilia)
+    }
+
+    @Test
+    fun `el chip marcado sigue saliendo aunque ya no tenga productos`() {
+        val id = sinFamilia("Suelto")
+        val vm = abierto()
+        vm.filtrarFamilia(SIN_FAMILIA_ID)
+        runBlocking { e.comoEncargado { casos.cambiarProductoStock(id, "Suelto", Cents(120), null, "fam-stock-03", TipoArticulo.MATERIA_PRIMA, null, null) } }
+        assertTrue(vm.estado.value.haySinFamilia)
+        vm.filtrarFamilia("fam-stock-05")
+        assertEquals(listOf("fam-stock-03", "fam-stock-05"), vm.estado.value.familiasConProductos.map { it.id })
+        vm.filtrarFamilia(null)
+        assertEquals(listOf("fam-stock-03"), vm.estado.value.familiasConProductos.map { it.id })
+        assertFalse(vm.estado.value.haySinFamilia)
+    }
+
+    /** Un puerto de maestros cuyos cambios esperan a [puerta] y, con [fallar], fallan de forma inesperada. */
+    private class MaestrosQueEspera(private val base: MaestrosStockRepository) : MaestrosStockRepository by base {
+        val puerta = CompletableDeferred<Unit>()
+        var fallar = false
+
+        override suspend fun actualizar(m: MaestroStock) {
+            puerta.await()
+            if (fallar) throw IllegalStateException("fallo de prueba")
+            base.actualizar(m)
+        }
+    }
+
+    private fun VistaStock.idsFamilias() = familias.map { it.id }
+
+    @Test
+    fun `dos toques en subir mueven un solo puesto y al terminar el siguiente funciona`() {
+        val espera = MaestrosQueEspera(e.maestrosStock)
+        val vm = abierto(casosGestion(e, maestros = espera))
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.moverMaestro("fam-stock-03", subir = true)
+        vm.moverMaestro("fam-stock-03", subir = true)
+        espera.puerta.complete(Unit)
+        assertEquals(listOf("fam-stock-01", "fam-stock-03", "fam-stock-02"), vm.estado.value.idsFamilias().take(3))
+
+        vm.moverMaestro("fam-stock-03", subir = true)
+        assertEquals(listOf("fam-stock-03", "fam-stock-01", "fam-stock-02"), vm.estado.value.idsFamilias().take(3))
+    }
+
+    @Test
+    fun `dos bajas seguidas no dan un error falso`() {
+        val espera = MaestrosQueEspera(e.maestrosStock)
+        val vm = abierto(casosGestion(e, maestros = espera))
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.bajaMaestro("fam-stock-02")
+        vm.bajaMaestro("fam-stock-02")
+        espera.puerta.complete(Unit)
+        assertNull(vm.estado.value.maestros!!.error)
+        assertFalse(vm.estado.value.familias.first { it.id == "fam-stock-02" }.activo)
+    }
+
+    @Test
+    fun `tras una acción que falla la siguiente funciona`() {
+        val espera = MaestrosQueEspera(e.maestrosStock)
+        espera.puerta.complete(Unit)
+        espera.fallar = true
+        val vm = abierto(casosGestion(e, maestros = espera))
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.moverMaestro("fam-stock-03", subir = true)
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.estado.value.maestros!!.error)
+
+        espera.fallar = false
+        vm.moverMaestro("fam-stock-03", subir = true)
+        assertNull(vm.estado.value.maestros!!.error)
+        assertEquals("fam-stock-03", vm.estado.value.familias[1].id)
+    }
+
+    @Test
+    fun `al cerrar y reabrir la pestaña con una acción a medias la siguiente funciona`() {
+        val espera = MaestrosQueEspera(e.maestrosStock)
+        val vm = abierto(casosGestion(e, maestros = espera))
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.moverMaestro("fam-stock-03", subir = true)
+        vm.cerrar()
+        vm.abrir()
+        espera.puerta.complete(Unit)
+        vm.verMaestros(TipoMaestroStock.FAMILIA)
+        vm.moverMaestro("fam-stock-03", subir = true)
+        assertEquals("fam-stock-03", vm.estado.value.familias[1].id)
+    }
+}

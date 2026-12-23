@@ -1,5 +1,7 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -36,7 +38,8 @@ import es.laterraza.tpv.ui.core.cobro.leerImporte
 
 /**
  * El diálogo común de saldar un fiado (spec §4), en la Sala («Cobrar fiado») y en Gestión › Clientes. En la Sala
- * primero se elige el cliente de la lista, sin saldos, y después se ve el suyo. Importe (con «Todo»), Efectivo o
+ * primero se elige el cliente de la lista (el encargado ve lo que debe cada uno) y después se ve su saldo y de qué es:
+ * fecha, ticket y productos de cada deuda. Importe (con «Todo»), Efectivo o
  * Tarjeta (manual) y, con efectivo, lo entregado y el cambio. Sin la caja abierta ofrece abrirla con [caja].
  */
 @Composable
@@ -120,7 +123,7 @@ fun DialogoSaldar(vm: SaldarViewModel, caja: CajaViewModel) {
     )
 }
 
-/** Los clientes por su nombre (y apodo), sin saldos: el saldo se ve al elegir uno. */
+/** Los clientes por su nombre (y apodo) y, si han llegado, lo que deben. */
 @Composable
 private fun ListaClientes(clientes: List<OpcionCliente>, alElegir: (String) -> Unit) {
     if (clientes.isEmpty()) {
@@ -130,8 +133,47 @@ private fun ListaClientes(clientes: List<OpcionCliente>, alElegir: (String) -> U
     Text("¿Quién paga?", style = MaterialTheme.typography.labelLarge)
     clientes.forEach { c ->
         OutlinedButton(onClick = { alElegir(c.id) }, modifier = Modifier.fillMaxWidth()) {
-            Text(c.apodo?.let { "${c.nombre} · «$it»" } ?: c.nombre)
+            Text(
+                buildString {
+                    append(c.nombre)
+                    c.apodo?.let { append(" · «$it»") }
+                    c.saldo?.let { append(" · ${textoDeuda(it)}") }
+                },
+            )
         }
+    }
+}
+
+/** Cuántas deudas se enseñan sin pedir más, para no alejar el importe. */
+private const val DEUDAS_A_LA_VISTA = 3
+
+/** De qué es lo que debe: cada deuda sin pagar con su fecha, su ticket y sus productos; y, si se pide, todo el historial. */
+@Composable
+private fun DetalleDeuda(detalle: List<FilaFiado>?) {
+    if (detalle == null) {
+        Text("No se ha podido leer el detalle", style = MaterialTheme.typography.bodyMedium)
+        return
+    }
+    var todo by rememberSaveable { mutableStateOf(false) }
+    val visibles = if (todo) detalle else detalle.filter { it.pendiente }.take(DEUDAS_A_LA_VISTA)
+    visibles.forEach { f ->
+        Column(Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(f.titulo, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(f.importe, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Text(f.contexto, style = MaterialTheme.typography.bodySmall)
+            f.productos.forEach { (producto, importe) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(producto, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(importe, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            f.nota?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+    if (todo || visibles.size < detalle.size) {
+        TextButton(onClick = { todo = !todo }) { Text(if (todo) "Ver solo lo pendiente" else "Ver todo el historial (${detalle.size})") }
     }
 }
 
@@ -147,8 +189,12 @@ private fun Campos(v: VistaSaldar, vm: SaldarViewModel) {
             Text("Saldo pendiente: ${saldo.saldo.format()}", style = MaterialTheme.typography.bodyLarge)
             if (!saldo.saldo.isPositive()) {
                 Text("No tiene nada pendiente.", style = MaterialTheme.typography.bodyMedium)
+                DetalleDeuda(v.detalle)
                 return
             }
+            DetalleDeuda(v.detalle)
+            OutlinedButton(onClick = vm::imprimirDetalle, enabled = !v.imprimiendo) { Text("Imprimir detalle") }
+            if (v.detalleEnviado) Text("Detalle enviado a la impresora", style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(
                 v.importe, vm::cambiarImporte,
                 label = { Text("Importe a saldar (€)") },
@@ -182,4 +228,10 @@ private fun Campos(v: VistaSaldar, vm: SaldarViewModel) {
             }
         }
     }
+}
+
+/** «debe 4,20 €», «sin deuda» o «saldo por revisar», para el encargado. */
+internal fun textoDeuda(saldo: EstadoSaldo): String = when (saldo) {
+    EstadoSaldo.PorRevisar -> "saldo por revisar"
+    is EstadoSaldo.Correcto -> if (saldo.saldo.isPositive()) "debe ${saldo.saldo.format()}" else "sin deuda"
 }

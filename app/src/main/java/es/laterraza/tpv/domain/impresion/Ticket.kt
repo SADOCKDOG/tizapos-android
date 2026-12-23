@@ -19,11 +19,11 @@ const val COLUMNAS_PANTALLA = 48
 const val AVISO_LIMITE_PANTALLA = "Más de 3.000 €: conviene hacer factura completa."
 const val AVISO_LIMITE_PAPEL = "Más de 3.000 €: conviene factura completa."
 
-private const val NO_ES_FACTURA = "*** NO ES FACTURA ***"
+internal const val NO_ES_FACTURA = "*** NO ES FACTURA ***"
 private const val PAGADO_CON_TARJETA = "Pagado con tarjeta"
 private val FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 private val GRANDE = Estilo(negrita = true, dobleAlto = true, dobleAncho = true, centrado = true)
-private val CENTRADO = Estilo(centrado = true)
+internal val CENTRADO = Estilo(centrado = true)
 
 /** Cómo se llama la cuenta en la precuenta y en las listas: «Mesa I1», el nombre de la barra o «Barra». */
 fun tituloCuenta(cuenta: Cuenta): String =
@@ -131,7 +131,7 @@ private fun pie(b: MutableList<Bloque>, total: Cents, desglose: List<DesgloseIva
     desglose.forEach { d -> b += Bloque.Texto(tresColumnas("${d.iva.percent} %", d.base.format(), d.cuota.format(), columnas)) }
 }
 
-private fun filaProducto(cantidad: Int, nombre: String, formato: String, invitacion: Boolean, importe: Cents, columnas: Int): Bloque {
+internal fun filaProducto(cantidad: Int, nombre: String, formato: String, invitacion: Boolean, importe: Cents, columnas: Int): Bloque {
     val texto = buildString {
         append("$cantidad x $nombre")
         if (formato != nombre) append(" ($formato)")

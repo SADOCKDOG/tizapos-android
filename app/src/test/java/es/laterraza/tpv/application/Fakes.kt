@@ -1,5 +1,8 @@
 package es.laterraza.tpv.application
 
+import es.laterraza.tpv.application.cuenta.AltaClienteAlFiar
+import es.laterraza.tpv.application.cuenta.ImprimirDetalleFiado
+import es.laterraza.tpv.application.cuenta.ConsultarDetalleFiado
 import es.laterraza.tpv.application.apagado.AlmacenSenal
 import es.laterraza.tpv.application.apagado.DatosDeArranque
 import es.laterraza.tpv.application.apagado.VigiaApagado
@@ -39,6 +42,7 @@ import es.laterraza.tpv.domain.caja.jornadaDe
 import es.laterraza.tpv.domain.fiscal.RegistroAlta
 import es.laterraza.tpv.domain.fiscal.RegistroEncadenado
 import es.laterraza.tpv.domain.fiscal.huella
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.domain.caja.Cierre
@@ -79,18 +83,24 @@ import es.laterraza.tpv.application.cuenta.NumerosOperacionRepository
 import es.laterraza.tpv.application.inventario.CatalogoConCostes
 import es.laterraza.tpv.application.inventario.DescontarVenta
 import es.laterraza.tpv.application.inventario.EscandallosRepository
+import es.laterraza.tpv.application.inventario.MaestrosStockRepository
 import es.laterraza.tpv.application.inventario.MermaDeAnulacion
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.RecuentosRepository
 import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.domain.inventario.EstadoCoste
 import es.laterraza.tpv.domain.inventario.EstadoRecuento
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.LineaRecuento
+import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.Recuento
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
+import es.laterraza.tpv.domain.inventario.costeActual
+import es.laterraza.tpv.domain.inventario.estadoCoste
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.RecuperarCliente
 import es.laterraza.tpv.application.cuenta.SaldarCliente
@@ -194,6 +204,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 // Fakes en memoria. Los que participan en el fiado, el cobro y el inventario (ventas,
 // cuentas, libro de clientes, trabajos de impresión, stock y escandallos) se deshacen como en Room
@@ -646,10 +657,13 @@ class FakeStock : StockRepository, Deshacible {
         productos.value = productos.value + p
     }
 
-    /** Como Room: nombre, coste, mínimo y activo; la unidad y el alta se quedan. */
+    /** Como Room: nombre, coste, mínimo, activo y clasificación; la unidad y el alta se quedan. */
     override suspend fun actualizar(p: ProductoStock) {
         productos.value = productos.value.map {
-            if (it.id == p.id) it.copy(nombre = p.nombre, coste = p.coste, minimo = p.minimo, activo = p.activo) else it
+            if (it.id == p.id) it.copy(
+                nombre = p.nombre, coste = p.coste, minimo = p.minimo, activo = p.activo,
+                familiaId = p.familiaId, tipo = p.tipo, proveedorId = p.proveedorId, ubicacionId = p.ubicacionId,
+            ) else it
         }
     }
 
@@ -675,21 +689,95 @@ class FakeStock : StockRepository, Deshacible {
 
     override suspend fun existencias(productoId: String) = sumaDe(libro.value, productoId)
 
+    override suspend fun costeActual(productoId: String) = producto(productoId)?.let { costeDe(libro.value, it) }
+
+    override suspend fun estadoCoste(productoId: String) = estadoDe(libro.value, productoId)
+
     /** Como Room: tipo `MERMA` y jornada entre las dos fechas, de más antiguo a más reciente por (`ts`, `id`). */
     override suspend fun mermas(desde: LocalDate, hasta: LocalDate) =
         libro.value.filter { it.tipo == TipoMovimientoStock.MERMA && it.jornada >= desde && it.jornada <= hasta }
             .sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id })
 
-    /** Como Room: solo los productos con algún movimiento. */
+    /** Como Room: solo los productos con algún movimiento, sin contar los `COSTE`. */
     override suspend fun ultimoMovimientoTs(productoIds: Collection<String>) =
-        libro.value.filter { it.productoId in productoIds }.groupBy { it.productoId }.mapValues { (_, ms) -> ms.maxOf { it.ts } }
+        libro.value.filter { it.productoId in productoIds && it.tipo != TipoMovimientoStock.COSTE }.groupBy { it.productoId }.mapValues { (_, ms) -> ms.maxOf { it.ts } }
 
     override fun observar() = combine(productos, libro) { ps, ms ->
-        ps.sortedBy { it.nombre }.map { ProductoConExistencias(it, sumaDe(ms, it.id)) }
+        ps.sortedBy { it.nombre }.map { p ->
+            val estado = estadoDe(ms, p.id)
+            ProductoConExistencias(p, estado.existencias, costeActual(estado, p.coste), estado.medio?.takeIf { estado.existencias.value > 0 })
+        }
     }
+
+    /** Recorre todo el libro del producto, sin buscar desde dónde como hace Room: el resultado tiene que ser el mismo. */
+    private fun estadoDe(ms: List<MovimientoStock>, productoId: String): EstadoCoste =
+        estadoCoste(EstadoCoste.VACIO, ms.filter { it.productoId == productoId }.sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id }))
+
+    private fun costeDe(ms: List<MovimientoStock>, p: ProductoStock): Cents = costeActual(estadoDe(ms, p.id), p.coste)
 
     private fun sumaDe(ms: List<MovimientoStock>, productoId: String) =
         Milesimas(ms.filter { it.productoId == productoId }.sumOf { it.cantidad.value })
+}
+
+/** Un producto en ud con 10 compradas a 1,00 € y 10 a 2,00 €: 20 ud, media de 1,50 € y última compra a 2,00 €. */
+suspend fun FakeStock.conDosCompras(id: String, nombre: String = "Refresco") {
+    insertar(ProductoStock(id, nombre, UnidadStock.UD, Cents.of(2), null, activo = true, creadoTs = Ejemplos.T0 - 2_000))
+    listOf(1L, 2L).forEach { euros ->
+        insertarMovimiento(
+            MovimientoStock(
+                "compra-$euros-$id", id, Ejemplos.T0 - 3_000 + euros * 1_000, LocalDate.of(2026, 1, 1), TipoMovimientoStock.ENTRADA,
+                Milesimas(10_000), Cents.of(euros), motivo = null, nota = null, porId = "emp-encargado",
+            ),
+        )
+    }
+}
+
+/**
+ * Familias, proveedores y ubicaciones del stock en memoria, sembrados como la migración 17 → 18 (15 familias y
+ * 4 ubicaciones, sin proveedores); el mismo contrato que Room (ver `RoomMaestrosStockTest`).
+ */
+class FakeMaestrosStock : MaestrosStockRepository, Deshacible {
+    private val filas = MutableStateFlow(
+        FAMILIAS_SEMBRADAS.mapIndexed { i, n -> MaestroStock("fam-stock-%02d".format(Locale.ROOT, i + 1), TipoMaestroStock.FAMILIA, n, i + 1, true) } +
+            UBICACIONES_SEMBRADAS.mapIndexed { i, (id, n) -> MaestroStock(id, TipoMaestroStock.UBICACION, n, i + 1, true) },
+    )
+
+    override fun instantanea(): () -> Unit {
+        val f = filas.value
+        return { filas.value = f }
+    }
+
+    private fun delTipo(ms: List<MaestroStock>, tipo: TipoMaestroStock) =
+        ms.filter { it.tipo == tipo }.sortedWith(compareBy<MaestroStock> { it.orden }.thenBy { it.nombre }.thenBy { it.id })
+
+    override suspend fun todos(tipo: TipoMaestroStock) = delTipo(filas.value, tipo)
+
+    override fun observar(tipo: TipoMaestroStock) = filas.map { delTipo(it, tipo) }
+
+    override suspend fun insertar(m: MaestroStock) {
+        check(filas.value.none { it.tipo == m.tipo && it.id == m.id }) { "Maestro repetido: ${m.id}" }
+        filas.value = filas.value + m
+    }
+
+    /** Como Room: nombre, orden y activo; el id y el tipo se quedan. */
+    override suspend fun actualizar(m: MaestroStock) {
+        filas.value = filas.value.map {
+            if (it.tipo == m.tipo && it.id == m.id) it.copy(nombre = m.nombre, orden = m.orden, activo = m.activo) else it
+        }
+    }
+
+    override suspend fun maestro(tipo: TipoMaestroStock, id: String) = filas.value.firstOrNull { it.tipo == tipo && it.id == id }
+
+    private companion object {
+        val FAMILIAS_SEMBRADAS = listOf(
+            "Cervezas", "Bebidas sin alcohol", "Vinos", "Licores y destilados", "Cafetería", "Aperitivos y snacks",
+            "Carnicería y casquería", "Charcutería", "Pescadería y marisco", "Huerta", "Huevos y lácteos", "Panadería",
+            "Despensa y salsas", "Congelados y elaborados", "Consumibles y limpieza",
+        )
+        val UBICACIONES_SEMBRADAS = listOf(
+            "loc-almacen" to "Almacén", "loc-camara" to "Cámara", "loc-congelador" to "Congelador", "loc-barra" to "Barra",
+        )
+    }
 }
 
 /** Recuentos y sus líneas en memoria, el mismo contrato que Room (ver `RoomRecuentosTest`). */
@@ -1347,6 +1435,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val jornada = JornadaDeNegocio(ajustes, reloj, zona)
     val trabajos = FakeTrabajos()
     val stock = FakeStock()
+    val maestrosStock = FakeMaestrosStock()
     val escandallos = FakeEscandallos()
     val recuentos = FakeRecuentos()
     val cadenaFiscal = FakeCadenaFiscal()
@@ -1367,7 +1456,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     init {
         // Como en Room: si falla la transacción, ventas, cuentas, libro de clientes, trabajos, stock, escandallos,
         // recuentos, números de operación e intentos de cobro con tarjeta vuelven atrás.
-        tx.participan(ventas, cuentas, clientes, trabajos, stock, escandallos, recuentos, numerosOperacion, intentos)
+        tx.participan(ventas, cuentas, clientes, trabajos, stock, maestrosStock, escandallos, recuentos, numerosOperacion, intentos)
     }
 
     val editor = EditorCuenta(tx, cuentas, trabajos, FakeIds("pj"), sinCobroTarjeta)
@@ -1434,8 +1523,11 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val impresion = FakePrinterPort()
     val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
     val altaCliente = AltaCliente(tx, clientes, sesion, auditoria, reloj, ids)
+    val altaClienteAlFiar = AltaClienteAlFiar(tx, clientes, quien, exigirPermiso, auditoria, reloj, ids)
     val consultarClientes = ConsultarClientes(clientes)
-    val saldarCliente = SaldarCliente(tx, clientes, trabajos, impresoras, ajustes, emisores, empleados, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, numerosOperacion)
+    val detalleFiado = ConsultarDetalleFiado(clientes, ventas, cuentas, empleados)
+    val imprimirDetalleFiado = ImprimirDetalleFiado(detalleFiado, clientes, trabajos, impresoras, ajustes, emisores, reloj, ids, quien)
+    val saldarCliente = SaldarCliente(tx, clientes, trabajos, impresoras, ajustes, emisores, empleados, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria, numerosOperacion, ventas)
     val cobrosConTarjeta = CobrosConTarjeta(turnos, ventas, clientes, numerosOperacion, intentos)
     /** Los cobros que esperan al datáfono: uno para todos los [cobrosTarjeta] del escenario, como el de Hilt. */
     val esperasDatafono = EsperasDatafono()

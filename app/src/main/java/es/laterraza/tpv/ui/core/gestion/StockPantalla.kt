@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,15 +38,23 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 
 /** La etiqueta de prueba de unas existencias negativas, que se pintan en rojo. */
 internal const val ETIQUETA_NEGATIVAS = "existencias-negativas"
 
+/** La etiqueta de prueba de la cabecera de cada grupo de la lista. */
+internal const val ETIQUETA_CABECERA_FAMILIA = "cabecera-familia"
+
+/** La etiqueta de prueba del chip de una familia, [SIN_FAMILIA_ID] o, con null, «Todas». */
+internal fun etiquetaChipFamilia(id: String?) = "chip-familia-${id ?: "todas"}"
+
 /**
- * Gestión › Stock: la lista de productos (nombre, existencias, coste, valor y «Bajo mínimos»), con un buscador,
- * «Ocultar los de baja» y el valor del almacén al pie. Tocar un producto abre su ficha con el libro; desde ella se
+ * Gestión › Stock: la lista de productos (nombre, existencias, coste, valor y «Bajo mínimos») agrupada por familia
+ * (con «Sin familia» al final), con un buscador, un chip por familia, «Ocultar los de baja» y el valor del almacén al
+ * pie. En «Más», «Familias», «Proveedores» y «Ubicaciones» abren la lista de cada maestro con la que se clasifica el stock. Tocar un producto abre su ficha con el libro; desde ella se
  * apuntan entradas, correcciones y mermas, se cambian los datos y se da de baja o se recupera ([StockDialogos]).
- * «Importar géneros» da de alta a cero los géneros del `generos.json` de la tablet, tras una vista previa.
+ * «Importar géneros», también en «Más», da de alta a cero los géneros del `generos.json` de la tablet, tras una vista previa.
  *
  * «Recuento», «Recuentos» y «Mermas» abren su pantalla en lugar de la lista, dentro de la misma pestaña (Gestión no
  * navega entre pantallas): es un estado de [StockViewModel] ([VistaStock.subpantalla]), y «Volver» deja la lista.
@@ -92,13 +103,22 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
                             Text("Ocultar los de baja", modifier = Modifier.padding(start = 8.dp))
                         }
                     }
-                    // Con «Importar géneros» son cinco: si no caben en una fila, pasan a la siguiente.
+                    FiltroFamilias(v, vm)
+                    // Lo del día a día a la vista y lo demás en «Más»: con ocho botones la lista empezaba al pie de la pantalla.
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = vm::nuevo, modifier = Modifier.height(56.dp)) { Text("Añadir producto") }
                         OutlinedButton(onClick = vm::verRecuento, modifier = Modifier.height(56.dp)) { Text("Recuento") }
                         OutlinedButton(onClick = vm::verRecuentos, modifier = Modifier.height(56.dp)) { Text("Recuentos") }
                         OutlinedButton(onClick = vm::verMermas, modifier = Modifier.height(56.dp)) { Text("Mermas") }
-                        OutlinedButton(onClick = vm::importarGeneros, modifier = Modifier.height(56.dp)) { Text("Importar géneros") }
+                        MenuMas(
+                            listOf(
+                                OpcionMas("Importar géneros", accion = vm::importarGeneros),
+                                OpcionMas("Familias") { vm.verMaestros(TipoMaestroStock.FAMILIA) },
+                                OpcionMas("Proveedores") { vm.verMaestros(TipoMaestroStock.PROVEEDOR) },
+                                OpcionMas("Ubicaciones") { vm.verMaestros(TipoMaestroStock.UBICACION) },
+                            ),
+                            Modifier.height(56.dp),
+                        )
                     }
                 }
             }
@@ -106,7 +126,7 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
             if (v.productos.isEmpty()) {
                 item { Text("No hay productos dados de alta", style = MaterialTheme.typography.bodyMedium) }
             } else if (v.visibles.isEmpty()) {
-                if (v.busqueda.isBlank()) {
+                if (v.busqueda.isBlank() && v.familiaFiltro == null) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text("Todos los productos están dados de baja", style = MaterialTheme.typography.bodyMedium)
@@ -114,12 +134,30 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
                         }
                     }
                 } else {
-                    item { Text("Ningún producto coincide con la búsqueda", style = MaterialTheme.typography.bodyMedium) }
+                    val texto = when {
+                        v.busqueda.isNotBlank() -> "Ningún producto coincide con la búsqueda"
+                        v.familiaFiltro == SIN_FAMILIA_ID -> "No hay productos sin familia"
+                        else -> "No hay productos en esta familia"
+                    }
+                    item { Text(texto, style = MaterialTheme.typography.bodyMedium) }
                 }
             }
-            items(v.visibles, key = { it.producto.id }) { fila ->
-                FilaProducto(fila, alTocar = { vm.verFicha(fila.producto.id) })
-                HorizontalDivider()
+            // La clave es la posición: el nombre de una familia puede repetir el de «Sin familia».
+            v.grupos.forEachIndexed { posicion, (familia, filas) ->
+                item(key = "grupo-$posicion") {
+                    Text(
+                        familia,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).testTag(ETIQUETA_CABECERA_FAMILIA),
+                    )
+                    HorizontalDivider()
+                }
+                items(filas, key = { it.producto.id }) { fila ->
+                    FilaProducto(fila, alTocar = { vm.verFicha(fila.producto.id) })
+                    HorizontalDivider()
+                }
             }
         }
         HorizontalDivider()
@@ -132,6 +170,29 @@ private fun Lista(v: VistaStock, vm: StockViewModel) {
     }
 
     StockDialogos(v, vm)
+}
+
+/** «Todas», un chip por familia con productos y, si los hay sin familia, «Sin familia»: filtran la lista. Van en una fila que se desliza. */
+@Composable
+private fun FiltroFamilias(v: VistaStock, vm: StockViewModel) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            v.familiaFiltro == null, onClick = { vm.filtrarFamilia(null) }, label = { Text("Todas") },
+            modifier = Modifier.testTag(etiquetaChipFamilia(null)),
+        )
+        v.familiasConProductos.forEach { f ->
+            FilterChip(
+                v.familiaFiltro == f.id, onClick = { vm.filtrarFamilia(f.id) }, label = { Text(f.nombre) },
+                modifier = Modifier.testTag(etiquetaChipFamilia(f.id)),
+            )
+        }
+        if (v.haySinFamilia) {
+            FilterChip(
+                v.familiaFiltro == SIN_FAMILIA_ID, onClick = { vm.filtrarFamilia(SIN_FAMILIA_ID) }, label = { Text(SIN_FAMILIA) },
+                modifier = Modifier.testTag(etiquetaChipFamilia(SIN_FAMILIA_ID)),
+            )
+        }
+    }
 }
 
 /** Columnas: producto, existencias, coste, valor y la marca. */

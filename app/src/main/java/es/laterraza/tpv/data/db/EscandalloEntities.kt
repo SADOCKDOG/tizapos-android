@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.Flow
  * Una línea del escandallo de un formato de la carta (versión 14): una unidad del formato lleva [qtyMilli]
  * milésimas del producto de stock. Un producto no se repite en el mismo formato (clave primaria).
  *
+ * [rendimientoMilli] (versión 18) es el rendimiento de la línea en milésimas: 1000 = sin merma.
+ *
  * Es configuración, no un libro: guardar el escandallo de un formato borra sus filas y escribe las nuevas.
  */
 @Entity(
@@ -43,6 +45,7 @@ data class RecipeLineEntity(
     @ColumnInfo(name = "format_id") val formatId: String,
     @ColumnInfo(name = "stock_product_id") val stockProductId: String,
     @ColumnInfo(name = "qty_milli") val qtyMilli: Long,
+    @ColumnInfo(name = "rendimiento_milli", defaultValue = "1000") val rendimientoMilli: Long = 1000,
 )
 
 /**

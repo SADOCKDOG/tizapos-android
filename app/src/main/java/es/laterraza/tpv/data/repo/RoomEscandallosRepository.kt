@@ -9,7 +9,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private fun RecipeLineEntity.aDominio() = LineaEscandallo(stockProductId, Milesimas(qtyMilli))
+private fun RecipeLineEntity.aDominio() = LineaEscandallo(stockProductId, Milesimas(qtyMilli), rendimientoMilli.toInt())
 
 /** Las filas, ya ordenadas por formato y por orden de guardado, agrupadas por formato. */
 private fun List<RecipeLineEntity>.porFormato(): Map<String, List<LineaEscandallo>> =
@@ -27,7 +27,7 @@ class RoomEscandallosRepository @Inject constructor(db: PosDatabase) : Escandall
     override suspend fun todos(): Map<String, List<LineaEscandallo>> = dao.all().porFormato()
 
     override suspend fun guardar(formatoId: String, lineas: List<LineaEscandallo>) =
-        dao.replace(formatoId, lineas.map { RecipeLineEntity(formatoId, it.productoStockId, it.cantidad.value) })
+        dao.replace(formatoId, lineas.map { RecipeLineEntity(formatoId, it.productoStockId, it.cantidad.value, it.rendimientoMilli.toLong()) })
 
     override suspend fun formatosQueUsan(productoStockId: String): List<String> = dao.formatsUsing(productoStockId)
 

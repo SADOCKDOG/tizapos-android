@@ -100,7 +100,7 @@ class SaldarClienteTest {
         assertEquals(
             DatosJustificante(
                 numero = 1, ts = pago.ts, cliente = "Paco", importe = Cents.of(2), forma = MetodoPago.EFECTIVO,
-                entregado = Cents.of(5), saldoPendiente = Cents.of(1), cobradoPor = "Encargado", emisorId = e.emisores.vigente()?.id,
+                entregado = Cents.of(5), saldoPendiente = Cents.of(1), cobradoPor = "Encargado", emisorId = e.emisores.vigente()?.id, cubre = listOf(es.laterraza.tpv.domain.impresion.DeudaCubierta("T-000001", Cents.of(2)))
             ),
             DatosJustificante.leer(justificante.textoExtra),
         )
@@ -176,7 +176,7 @@ class SaldarClienteTest {
         }
         val caso = SaldarCliente(
             e.tx, e.clientes, e.trabajos, e.impresoras, e.ajustes, e.emisores, e.empleados, e.exigirTurno,
-            e.reloj, e.ids, e.quien, e.exigirPermiso, falla, e.numerosOperacion,
+            e.reloj, e.ids, e.quien, e.exigirPermiso, falla, e.numerosOperacion, e.ventas,
         )
         val trabajosAntes = e.trabajos.flujo.value
         assertTrue(runCatching { caso(cliente.id, Cents.of(1), MetodoPago.EFECTIVO, Cents.of(1)) }.isFailure)
@@ -377,7 +377,7 @@ class SaldarClienteTest {
         }
         val caso = SaldarCliente(
             e.tx, e.clientes, e.trabajos, e.impresoras, e.ajustes, e.emisores, e.empleados, e.exigirTurno,
-            e.reloj, e.ids, e.quien, e.exigirPermiso, falla, e.numerosOperacion,
+            e.reloj, e.ids, e.quien, e.exigirPermiso, falla, e.numerosOperacion, e.ventas,
         )
         assertTrue(runCatching { caso(cliente.id, Cents.of(1), MetodoPago.TARJETA_MANUAL, null, "482913") }.isFailure)
         assertTrue(e.numerosOperacion.guardadas.isEmpty())

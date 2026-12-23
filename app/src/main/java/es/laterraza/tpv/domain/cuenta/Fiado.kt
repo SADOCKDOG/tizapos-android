@@ -1,5 +1,7 @@
 package es.laterraza.tpv.domain.cuenta
 
+import es.laterraza.tpv.domain.caja.CentsSerializer
+import kotlinx.serialization.Serializable
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
 
@@ -106,3 +108,65 @@ fun estadoSaldo(movimientos: List<MovimientoFiado>): EstadoSaldo {
 /** Saldo pendiente de un cliente, calculado de sus movimientos. Nunca lanza. */
 fun saldoDe(clienteId: String, movimientos: List<MovimientoFiado>): EstadoSaldo =
     estadoSaldo(movimientosDe(clienteId, movimientos))
+
+/**
+ * Lo que queda por pagar de cada deuda, por el id de su movimiento. Un pago no dice qué deuda salda, así que se
+ * descuenta de la más antigua a la más reciente, en el orden del libro. La suma es el saldo.
+ */
+fun pendientePorDeuda(movimientos: List<MovimientoFiado>): Map<String, Cents> {
+    var pagado = movimientos.filter { it.tipo == TipoMovimientoFiado.PAGO }.sumOf { it.importe.value }
+    return movimientos.filter { it.tipo == TipoMovimientoFiado.ALTA }.associate { deuda ->
+        val cubierto = minOf(pagado, deuda.importe.value)
+        pagado -= cubierto
+        deuda.id to Cents(deuda.importe.value - cubierto)
+    }
+}
+
+/** Lo que un pago de [importe] descontaría de cada deuda del libro: solo las que toca, de la más antigua a la más reciente. */
+fun repartoDelPago(movimientos: List<MovimientoFiado>, importe: Cents): Map<String, Cents> {
+    var queda = importe.value
+    return pendientePorDeuda(movimientos).mapValues { (_, pendiente) ->
+        minOf(queda, pendiente.value).also { queda -= it }.let(::Cents)
+    }.filterValues { it.isPositive() }
+}
+
+/**
+ * El cliente de fiado al que corresponde una cuenta de barra: el activo que se llama igual. Los nombres de cliente no se
+ * repiten, pero los de barra se recortan: si dos quedan iguales no se elige ninguno. Null también en las mesas.
+ */
+fun clienteDeBarra(nombreCuenta: String?, clientes: List<CuentaCliente>): CuentaCliente? {
+    val nombre = nombreCuenta?.let(Cuenta::nombreEnBarra)?.takeIf { it.isNotEmpty() } ?: return null
+    return clientes.filter { it.activa && Cuenta.nombreEnBarra(it.nombre).equals(nombre, ignoreCase = true) }.singleOrNull()
+}
+
+/** Lo que deben todos los clientes juntos: el total, a cuántos y cuántos tienen el saldo por revisar (esos no suman). */
+@Serializable
+data class TotalFiado(
+    @Serializable(with = CentsSerializer::class) val pendiente: Cents,
+    val clientesConDeuda: Int,
+    val porRevisar: Int = 0,
+)
+
+/** El total pendiente de todo el [libro], incluidos los clientes dados de baja: la baja solo impide fiarles más. */
+fun totalFiado(libro: List<MovimientoFiado>): TotalFiado {
+    var pendiente = Cents.ZERO
+    var conDeuda = 0
+    var porRevisar = 0
+    libro.groupBy { it.clienteId }.values.forEach { movimientos ->
+        when (val estado = estadoSaldo(movimientos)) {
+            is EstadoSaldo.Correcto -> if (estado.saldo.isPositive()) {
+                pendiente += estado.saldo
+                conDeuda++
+            }
+            EstadoSaldo.PorRevisar -> porRevisar++
+        }
+    }
+    return TotalFiado(pendiente, conDeuda, porRevisar)
+}
+
+/** «Ningún cliente con deuda», «1 cliente con deuda» o «N clientes con deuda». */
+fun TotalFiado.textoClientes(): String = when (clientesConDeuda) {
+    0 -> "Ningún cliente con deuda"
+    1 -> "1 cliente con deuda"
+    else -> "$clientesConDeuda clientes con deuda"
+}

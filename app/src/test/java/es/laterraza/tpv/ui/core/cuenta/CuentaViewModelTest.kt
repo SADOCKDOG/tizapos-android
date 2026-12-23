@@ -1,5 +1,8 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.performTextInput
+import es.laterraza.tpv.application.cuenta.AltaClienteAlFiar
 import es.laterraza.tpv.application.comoEncargado
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
@@ -662,8 +665,7 @@ class CobroACuentaPantallaTest {
         val vm = CobroViewModel(e.cuentas, e.cobrar, e.cobrarConTarjetaManual)
         val aCuenta = CobroACuentaViewModel(
             ConsultarClientes(fichas),
-            CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria, e.descontarVenta, e.sinCobroTarjeta),
-        )
+            CobrarACuenta(e.tx, e.cuentas, fichas, e.ventas, e.emisores, e.trabajos, e.exigirTurno, e.reloj, e.ids, quien, e.exigirPermiso, e.auditoria, e.descontarVenta, e.sinCobroTarjeta), AltaClienteAlFiar(e.tx, fichas, quien, e.exigirPermiso, e.auditoria, e.reloj, e.ids))
         var cobrada: String? = null
 
         /** Una mesa con una caña enviada, lista para cobrar (I1, con la caja como diga [conCaja]). */
@@ -682,17 +684,26 @@ class CobroACuentaPantallaTest {
     }
 
     @Test
-    fun `sin clientes activos avisa que hay que dar de alta y no cobra`() {
+    fun `sin clientes activos ofrece crearlo ahí y no cobra hasta elegirlo`() {
         val m = Mundo()
         m.pantalla()
         compose.onNodeWithText("A cuenta").performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithText("Primero hay que dar de alta un cliente en Gestión").assertIsDisplayed()
+        compose.onNodeWithText("Aún no hay clientes de fiado: créalo aquí.").assertIsDisplayed()
         compose.onNodeWithText("Cobrar a cuenta").assertIsNotEnabled()
         assertNull(m.cobrada)
         assertTrue(m.e.ventas.ventas.isEmpty())
         assertTrue(m.fichas.guardados.isEmpty())
+
+        // Lo crea el encargado (quien opera en este mundo) y queda elegido: ya se puede cobrar.
+        compose.onNodeWithText("Crear cliente").performClick()
+        compose.onNodeWithText("Nombre del cliente nuevo").performTextInput("Luis")
+        compose.onNodeWithText("Crear y elegir").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Luis"), runBlocking { m.fichas.todos() }.map { it.nombre })
+        compose.onNodeWithText("Cobrar a cuenta").assertIsEnabled()
+        assertTrue(m.e.ventas.ventas.isEmpty())
     }
 
     @Test

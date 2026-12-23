@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.cuenta
 
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,8 +50,19 @@ fun DialogoCobroACuenta(
     val errorClientes by vm.errorClientes.collectAsStateWithLifecycle()
     val pidePin by vm.pidePin.collectAsStateWithLifecycle()
     val errorPin by vm.errorPin.collectAsStateWithLifecycle()
+    val nombreNuevo by vm.nombreNuevo.collectAsStateWithLifecycle()
+    val creandoCliente by vm.creando.collectAsStateWithLifecycle()
+    val errorAlta by vm.errorAlta.collectAsStateWithLifecycle()
+    val pidePinAlta by vm.pidePinAlta.collectAsStateWithLifecycle()
+    val errorPinAlta by vm.errorPinAlta.collectAsStateWithLifecycle()
     // El PIN no se guarda en el estado de la actividad.
     var pin by remember { mutableStateOf("") }
+    var pinAlta by remember { mutableStateOf("") }
+    var abrirAlta by remember { mutableStateOf(false) }
+    var nombre by remember(nombreNuevo) { mutableStateOf(nombreNuevo) }
+    LaunchedEffect(errorPinAlta) { if (errorPinAlta != null) pinAlta = "" }
+    // Creado y elegido: el formulario se cierra.
+    LaunchedEffect(elegido) { if (elegido != null) { abrirAlta = false; pinAlta = "" } }
     LaunchedEffect(errorPin) { if (errorPin != null) pin = "" }
 
     AlertDialog(
@@ -67,10 +79,7 @@ fun DialogoCobroACuenta(
                             // La lista no se ha podido leer: no es lo mismo que no haber clientes.
                             Text(sinLeer, color = MaterialTheme.colorScheme.error)
                         } else if (lista.isEmpty()) {
-                            Text(
-                                "Primero hay que dar de alta un cliente en Gestión",
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                            Text("Aún no hay clientes de fiado: créalo aquí.")
                         } else {
                             lista.forEach { c ->
                                 val texto = buildString {
@@ -93,6 +102,26 @@ fun DialogoCobroACuenta(
                                 }
                             }
                         }
+                    }
+                }
+                if (errorClientes == null && clientes != null) {
+                    if (!abrirAlta) {
+                        OutlinedButton(onClick = { abrirAlta = true }) { Text("Crear cliente") }
+                    } else {
+                        OutlinedTextField(
+                            value = nombre,
+                            onValueChange = { nombre = it },
+                            label = { Text("Nombre del cliente nuevo") },
+                            singleLine = true,
+                            isError = errorAlta != null,
+                            supportingText = errorAlta?.let { { Text(it) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (pidePinAlta) CampoPinEncargado(pinAlta, errorPinAlta) { pinAlta = it }
+                        Button(
+                            onClick = { vm.crearCliente(nombre, pinAlta.takeIf { pidePinAlta }) },
+                            enabled = nombre.isNotBlank() && !creandoCliente && (!pidePinAlta || pinAlta.length >= ReglasPin.MINIMO),
+                        ) { Text("Crear y elegir") }
                     }
                 }
                 if (pidePin) CampoPinEncargado(pin, errorPin) { pin = it }

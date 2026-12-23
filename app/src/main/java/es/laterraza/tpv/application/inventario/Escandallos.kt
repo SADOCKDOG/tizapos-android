@@ -1,32 +1,25 @@
 package es.laterraza.tpv.application.inventario
 
-import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.CatalogRepository
-import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
-import es.laterraza.tpv.application.Transaccion
-import es.laterraza.tpv.application.gestion.SesionEncargado
-import es.laterraza.tpv.application.gestion.exigirEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
-import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.Cuenta
-import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.MotivoAnulacion
-import es.laterraza.tpv.domain.inventario.ErrorEscandallo
 import es.laterraza.tpv.domain.inventario.LineaAnulada
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.LineaVendida
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.RENDIMIENTO_TOTAL
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.consumoDeAnulacion
 import es.laterraza.tpv.domain.inventario.consumoDeVenta
-import es.laterraza.tpv.domain.inventario.erroresEscandallo
 import es.laterraza.tpv.domain.venta.Venta
 import java.time.LocalDate
 import javax.inject.Inject
@@ -56,23 +49,34 @@ interface EscandallosRepository {
     fun observar(): Flow<Map<String, List<LineaEscandallo>>>
 }
 
-/** Lo que dice el aviso de permiso: «No tienes permiso para cambiar los escandallos». */
-private const val QUE_ESCANDALLOS = "cambiar los escandallos"
-
 /**
  * Un escandallo como lo guarda el Registro: `id=milésimas` separados por comas, en el orden del escandallo; vacío si
- * no tiene. Se guarda el id del producto de stock y no su nombre: la línea del Registro enseña el nombre de ahora.
+ * no tiene. Un rendimiento que no es el 100 % va detrás, en milésimas: `id=250@800`. Se guarda el id del producto de
+ * stock y no su nombre: la línea del Registro enseña el nombre de ahora.
  */
 fun datosEscandallo(lineas: List<LineaEscandallo>): String =
-    lineas.joinToString(",") { "${it.productoStockId}=${it.cantidad.value}" }
+    lineas.joinToString(",") {
+        "${it.productoStockId}=${it.cantidad.value}" + if (it.rendimientoMilli == RENDIMIENTO_TOTAL) "" else "@${it.rendimientoMilli}"
+    }
 
-/** Lo contrario de [datosEscandallo]; lo que no se entiende se salta. */
+/** Lo contrario de [datosEscandallo]: sin `@`, el 100 %; lo que no se entiende se salta. */
 fun leerDatosEscandallo(texto: String?): List<LineaEscandallo> =
     texto.orEmpty().split(",").mapNotNull { trozo ->
         val id = trozo.substringBeforeLast("=", missingDelimiterValue = "")
-        val milesimas = trozo.substringAfterLast("=").toLongOrNull()
-        if (id.isEmpty() || milesimas == null) null else LineaEscandallo(id, Milesimas(milesimas))
+        val valor = trozo.substringAfterLast("=")
+        val milesimas = valor.substringBefore("@").toLongOrNull()
+        val rendimiento = if ("@" in valor) valor.substringAfter("@").toIntOrNull() else RENDIMIENTO_TOTAL
+        if (id.isEmpty() || milesimas == null || rendimiento == null) null else LineaEscandallo(id, Milesimas(milesimas), rendimiento)
     }
+
+/** La línea del Registro de un escandallo que cambia; la escribe `GuardarPlato`. */
+internal fun eventoEscandalloCambiado(
+    ids: IdGenerator, ts: Long, actor: Actor, formatoId: String, productoId: String,
+    antes: List<LineaEscandallo>, despues: List<LineaEscandallo>,
+) = nuevoEvento(
+    ids, ts, actor, TipoEvento.ESCANDALLO_CAMBIADO, TipoEntidad.FORMATO, formatoId,
+    mapOf("productoId" to productoId, "antes" to datosEscandallo(antes), "despues" to datosEscandallo(despues)),
+)
 
 /**
  * Los platos activos de la carta de Gestión, cada uno con sus formatos activos. La carta de Gestión también trae los
@@ -97,52 +101,8 @@ internal suspend fun nombresDeFormatos(formatoIds: Collection<String>, carta: Ge
 /** Las líneas de la cuenta tal como cuentan para descontar: todas, con su anulación (una invitación no lo está). */
 fun Cuenta.lineasVendidas(): List<LineaVendida> = lineas.map { LineaVendida(it.formatoId, it.cantidad, anulada = !it.viva) }
 
-/**
- * Guarda el escandallo entero de un formato de la carta (Gestión › Carta): solo el encargado, con las reglas de
- * [erroresEscandallo] y, si cambia, con el antes y el después en el Registro. Una lista vacía quita el escandallo
- * (vuelve el coste manual). Sin cambios no escribe nada.
- *
- * Los errores van en `ErrorCuenta.DatosNoValidos`, cada uno con el id del producto de stock como campo; un formato
- * que no existe, o que está de baja él o su plato, es `ErrorCuenta.NoEncontrado`.
- */
-class GuardarEscandallo @Inject constructor(
-    private val tx: Transaccion,
-    private val escandallos: EscandallosRepository,
-    private val stock: StockRepository,
-    private val carta: GestionCartaRepository,
-    private val sesion: SesionEncargado,
-    private val auditoria: AuditLog,
-    private val reloj: Clock,
-    private val ids: IdGenerator,
-) {
-    suspend operator fun invoke(formatoId: String, lineas: List<LineaEscandallo>): Unit = tx.ejecutar {
-        exigirEncargado(sesion, QUE_ESCANDALLOS)
-        val formato = platosVigentes(carta).flatMap { it.formatos }.firstOrNull { it.id == formatoId }
-            ?: throw ErrorCuenta.NoEncontrado("ese formato")
-        val errores = erroresEscandallo(lineas, stock.todos().associateBy { it.id })
-        if (errores.isNotEmpty()) throw ErrorCuenta.DatosNoValidos(errores.map { ErrorCampo(productoDe(it), it.mensaje) })
-        val antes = escandallos.escandallo(formatoId)
-        if (antes == lineas) return@ejecutar
-        escandallos.guardar(formatoId, lineas)
-        auditoria.registrar(
-            nuevoEvento(
-                ids, reloj.ahora(), sesion.actor(), TipoEvento.ESCANDALLO_CAMBIADO, TipoEntidad.FORMATO, formatoId,
-                mapOf("productoId" to formato.productoId, "antes" to datosEscandallo(antes), "despues" to datosEscandallo(lineas)),
-            ),
-        )
-    }
-
-    private fun productoDe(error: ErrorEscandallo): String = when (error) {
-        is ErrorEscandallo.CantidadNoValida -> error.productoStockId
-        is ErrorEscandallo.ProductoRepetido -> error.productoStockId
-        is ErrorEscandallo.ProductoDeBaja -> error.productoStockId
-    }
-}
-
 /** Los escandallos, para la carta de Gestión. Solo lee. */
 class ConsultarEscandallos @Inject constructor(private val escandallos: EscandallosRepository) {
-    suspend fun de(formatoId: String): List<LineaEscandallo> = escandallos.escandallo(formatoId)
-
     fun observar(): Flow<Map<String, List<LineaEscandallo>>> = escandallos.observar()
 }
 
@@ -151,9 +111,9 @@ class ConsultarEscandallos @Inject constructor(private val escandallos: Escandal
  * forma de cobro: si el cobro falla, no queda ningún movimiento.
  *
  * Lee el escandallo vigente de cada formato vendido y apunta un movimiento `VENTA` por producto de stock, en negativo,
- * con la suma de todas las líneas no anuladas (también las invitaciones) y el id de la venta. Nunca lanza por el
- * stock: las existencias pueden quedar en negativo y un producto de stock de baja se apunta igual. Un formato sin
- * escandallo no descuenta.
+ * con la suma de todas las líneas no anuladas (también las invitaciones), el coste actual del producto y el id de la
+ * venta. Nunca lanza por el stock: las existencias pueden quedar en negativo y un producto de stock de baja se apunta
+ * igual. Un formato sin escandallo no descuenta.
  */
 class DescontarVenta @Inject constructor(
     private val stock: StockRepository,
@@ -166,7 +126,7 @@ class DescontarVenta @Inject constructor(
             stock.insertarMovimiento(
                 MovimientoStock(
                     ids.nuevo(), productoId, ts, jornada, TipoMovimientoStock.VENTA, Milesimas(-consumo.value),
-                    costeUnitario = null, motivo = null, nota = null, porId = porId, ventaId = venta.id,
+                    stock.costeParaApuntar(productoId), motivo = null, nota = null, porId = porId, ventaId = venta.id,
                 ),
             )
         }
@@ -178,7 +138,7 @@ class DescontarVenta @Inject constructor(
  * de antes de anular: si la anulación falla, no queda ningún movimiento.
  *
  * Lee el escandallo vigente de cada formato gastado y apunta un movimiento `MERMA` por producto de stock, en negativo,
- * con la suma de las líneas que se gastaron, el coste del producto del momento, el motivo de anulación y la cuenta.
+ * con la suma de las líneas que se gastaron, el coste actual del producto, el motivo de anulación y la cuenta.
  * La nota dice el texto del motivo y la mesa, o «Barra»: nunca el nombre del cliente de barra. Nunca lanza por el
  * stock y un producto de stock de baja se apunta igual. Sin escandallo, o si nada se gastó, no apunta nada.
  */
@@ -199,7 +159,7 @@ class MermaDeAnulacion @Inject constructor(
             stock.insertarMovimiento(
                 MovimientoStock(
                     ids.nuevo(), productoId, ts, jornada, TipoMovimientoStock.MERMA, Milesimas(-cantidad.value),
-                    costeUnitario = stock.producto(productoId)?.coste, motivo = null, nota = nota, porId = porId,
+                    stock.costeParaApuntar(productoId), motivo = null, nota = nota, porId = porId,
                     motivoMerma = MotivoMermaStock.ANULACION, motivoAnulacionId = motivo.id, cuentaId = cuenta.id,
                 ),
             )

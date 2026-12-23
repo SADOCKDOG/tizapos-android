@@ -32,6 +32,7 @@ import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.application.gestion.CrearPin
 import es.laterraza.tpv.application.gestion.DarDeBajaFamilia
 import es.laterraza.tpv.application.gestion.DarDeBajaPlato
+import es.laterraza.tpv.application.gestion.ExportarCarta
 import es.laterraza.tpv.application.gestion.GuardarEmisor
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarFranja
@@ -97,15 +98,20 @@ import es.laterraza.tpv.application.inventario.DiferenciasRecuento
 import es.laterraza.tpv.application.inventario.InformeDeMermas
 import es.laterraza.tpv.application.inventario.MermaDeStock
 import es.laterraza.tpv.application.inventario.BajaProductoStock
+import es.laterraza.tpv.application.inventario.AltaMaestroStock
+import es.laterraza.tpv.application.inventario.BajaMaestroStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
 import es.laterraza.tpv.application.inventario.ConsultarEscandallos
 import es.laterraza.tpv.application.inventario.ConsultarStock
 import es.laterraza.tpv.application.inventario.CorregirStock
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
-import es.laterraza.tpv.application.inventario.GuardarEscandallo
 import es.laterraza.tpv.application.inventario.ImportarGeneros
+import es.laterraza.tpv.application.inventario.MaestrosStockRepository
+import es.laterraza.tpv.application.inventario.OrdenarMaestroStock
 import es.laterraza.tpv.application.inventario.PrevisualizarGeneros
+import es.laterraza.tpv.application.inventario.RecuperarMaestroStock
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
+import es.laterraza.tpv.application.inventario.RenombrarMaestroStock
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -188,6 +194,7 @@ class CasosGestion @Inject constructor(
     val anularTramo: AnularTramo,
     val anadirTramo: AnadirTramo,
     val exportarFichajes: ExportarFichajes,
+    val exportarCarta: ExportarCarta,
     val altaCliente: AltaCliente,
     val consultarClientes: ConsultarClientes,
     val saldarCliente: SaldarCliente,
@@ -198,6 +205,12 @@ class CasosGestion @Inject constructor(
     val reimprimirJustificante: ReimprimirJustificante,
     val cuentasCliente: CuentasClienteRepository,
     val stock: StockRepository,
+    val maestrosStock: MaestrosStockRepository,
+    val altaMaestroStock: AltaMaestroStock,
+    val renombrarMaestroStock: RenombrarMaestroStock,
+    val bajaMaestroStock: BajaMaestroStock,
+    val recuperarMaestroStock: RecuperarMaestroStock,
+    val ordenarMaestroStock: OrdenarMaestroStock,
     val altaProductoStock: AltaProductoStock,
     val cambiarProductoStock: CambiarProductoStock,
     val bajaProductoStock: BajaProductoStock,
@@ -205,7 +218,6 @@ class CasosGestion @Inject constructor(
     val entradaDeMercancia: EntradaDeMercancia,
     val corregirStock: CorregirStock,
     val consultarStock: ConsultarStock,
-    val guardarEscandallo: GuardarEscandallo,
     val consultarEscandallos: ConsultarEscandallos,
     val mermaDeStock: MermaDeStock,
     val abrirRecuento: AbrirRecuento,

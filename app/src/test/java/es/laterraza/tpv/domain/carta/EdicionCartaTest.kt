@@ -42,6 +42,16 @@ class EdicionCartaTest {
     }
 
     @Test
+    fun `un precio en blanco dice que falta y uno mal escrito dice cuál`() {
+        val r = borrador(BorradorFormato(null, "fn-plato", ""), BorradorFormato(null, "fn-racion", "  "), BorradorFormato(null, "fn-tapa", "x"))
+            .aProducto(ids, 1, familias, puestos, pases, maestros)
+        assertEquals(
+            listOf("falta el precio", "falta el precio", "precio no válido «x»"),
+            (r as ResultadoBorrador.NoValido).errores.map { it.texto },
+        )
+    }
+
+    @Test
     fun `con los precios legibles se aplican las reglas de la carta`() {
         val r = borrador(BorradorFormato(null, "fn-plato", "0"), nombre = " ").copy(familiaId = "fam-x", iva = 7)
             .aProducto(ids, 1, familias, puestos, pases, maestros)
@@ -94,7 +104,7 @@ class EdicionCartaTest {
             .aProducto(ids, 1, familias, puestos, pases, maestros)
         val e = (r as ResultadoBorrador.NoValido).errores.single()
         assertEquals("formato.1.nombre", e.campo)
-        assertEquals("este formato ya está en el plato", e.texto)
+        assertEquals("este formato ya está en el producto", e.texto)
     }
 
     @Test

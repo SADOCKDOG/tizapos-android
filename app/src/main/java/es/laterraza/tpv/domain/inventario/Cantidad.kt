@@ -36,8 +36,10 @@ enum class UnidadStock(val texto: String, val admiteDecimales: Boolean) {
 private const val DECIMALES = 3
 
 /**
- * Cifras enteras máximas al leer: hasta 9.999.999 unidades. Así ×1000 y × un coste de hasta 999.999,99 € nunca desbordan un `Long`
- * (9,99 × 10^9 milésimas × 10^8 céntimos ≈ 10^18, por debajo de 9,2 × 10^18).
+ * Cifras enteras máximas al leer: hasta 9.999.999 unidades. Así ×1000 y × un coste de hasta 999.999,99 € nunca
+ * desbordan un `Long` (9,99 × 10^9 milésimas × 10^8 céntimos ≈ 10^18, por debajo de 9,2 × 10^18). El rendimiento de una
+ * referencia ([LineaEscandallo.bruta]) puede multiplicar la cantidad por 100 y pasar de ahí: ese extremo no se cubre,
+ * porque pide cifras imposibles en un bar y no impide cobrar.
  */
 private const val ENTEROS_MAXIMOS = 7
 
@@ -65,15 +67,15 @@ fun leerCantidad(texto: String, unidad: UnidadStock): Milesimas? {
     return Milesimas(parteEntera * 1000 + parteDecimal)
 }
 
-/**
- * «1,25 kg», «3 ud», «0,33 L», «-0,5 L»: coma decimal, sin ceros de más a la derecha y sin
- * separador de millares.
- */
-fun textoCantidad(cantidad: Milesimas, unidad: UnidadStock): String {
+/** «1,25 kg», «3 ud», «0,33 L», «-0,5 L»: [textoNumero] con su unidad. */
+fun textoCantidad(cantidad: Milesimas, unidad: UnidadStock): String = "${textoNumero(cantidad)} ${unidad.texto}"
+
+/** «1,25», «3» o «-0,5»: coma decimal, sin ceros de más a la derecha y sin separador de millares. */
+fun textoNumero(cantidad: Milesimas): String {
     val signo = if (cantidad.value < 0) "-" else ""
     val absoluto = if (cantidad.value < 0) -cantidad.value else cantidad.value
     val enteros = absoluto / 1000
     val decimales = (absoluto % 1000).toString().padStart(DECIMALES, '0').trimEnd('0')
     val numero = if (decimales.isEmpty()) "$enteros" else "$enteros,$decimales"
-    return "$signo$numero ${unidad.texto}"
+    return "$signo$numero"
 }

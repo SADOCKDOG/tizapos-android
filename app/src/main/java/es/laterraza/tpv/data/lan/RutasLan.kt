@@ -247,6 +247,29 @@ fun Application.moduloLan(casos: CasosLan, latidoMs: Long = LATIDO_MS) {
                 val c = casos.comanda
                 call.respond(c.catalogo.observarSala().first().aDto(c.cuentas.abiertas(), c.catalogo.pases(), c.catalogo.motivosAnulacion()))
             }
+            // Los tickets de hoy, de todos los camareros, solo para consultar (spec 2026-12-18).
+            get("/tickets") {
+                call.actor(casos)
+                val hoy = casos.comanda.tickets.hoy()
+                call.respond(
+                    TicketsHoyDto(
+                        hoy.tickets.map { TicketResumenDto(it.ventaId, it.ticket, it.ts, it.donde, it.metodo.name, it.total.value) },
+                        hoy.total.value,
+                    ),
+                )
+            }
+            get("/tickets/{id}") {
+                call.actor(casos)
+                val d = casos.comanda.tickets.detalle(call.parameters["id"].orEmpty())
+                val v = d.venta
+                call.respond(
+                    TicketDetalleDto(
+                        v.id, v.ticket, v.ts, d.donde, v.pago.metodo.name, v.total.value, d.cobradoPor,
+                        v.lineas.map { LineaTicketDto(it.cantidad, it.nombre, it.nombreFormato, it.importe.value, it.esInvitacion) },
+                        v.clienteNombre,
+                    ),
+                )
+            }
             get("/carta") {
                 call.actor(casos)
                 val dto = casos.comanda.carta.ahora().aDtoEstable()

@@ -14,6 +14,7 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.cuenta.TotalFiado
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.MetodoPago
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
@@ -49,10 +50,32 @@ class ClientesPantallaTest {
     private fun pantalla() {
         e.sesion.abrir()
         val vm = ClientesViewModel(casosGestion(e))
-        val saldar = SaldarViewModel(e.clientes, e.saldarCliente)
+        val saldar = SaldarViewModel(e.clientes, e.saldarCliente, e.detalleFiado, e.imprimirDetalleFiado, e.zona)
         val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion))
         compose.setContent { ClientesPantalla(vm, saldar, caja) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun `arriba de la lista sale lo que deben los clientes en total`() {
+        runBlocking {
+            val paco = e.nuevoCliente("Paco")
+            val ana = e.nuevoCliente("Ana")
+            e.nuevoCliente("Luis")
+            e.clientes.insertarMovimiento(MovimientoFiado("a1", paco.id, TipoMovimientoFiado.ALTA, Cents.of(3), null, Ejemplos.T0, "emp-encargado"))
+            e.clientes.insertarMovimiento(MovimientoFiado("a2", ana.id, TipoMovimientoFiado.ALTA, Cents.of(1, 50), null, Ejemplos.T0, "emp-encargado"))
+        }
+        pantalla()
+        compose.onNodeWithText("Total pendiente: 4,50 €").assertExists()
+        compose.onNodeWithText("2 clientes con deuda").assertExists()
+    }
+
+    @Test
+    fun `sin deudas lo dice`() {
+        runBlocking { e.nuevoCliente("Paco") }
+        pantalla()
+        compose.onNodeWithText("Total pendiente: 0,00 €").assertExists()
+        compose.onNodeWithText("Ningún cliente con deuda").assertExists()
     }
 
     @Test

@@ -317,7 +317,10 @@ Paso a paso en el [runbook](runbook.md#fichaje-entrar-salir-y-corregir).
 ## Inventario
 
 Fase 5. Se hace por entregas: la 1 son los productos de stock y el libro de movimientos, la 2 los
-escandallos, la 3 las mermas y los recuentos, la 4 añade avisos y agotado, y la 5 carga los géneros de una vez. Cómo se usa:
+escandallos, la 3 las mermas y los recuentos, la 4 añade avisos y agotado, y la 5 carga los géneros de una vez. Después, la fase 1a de la revisión de carta e
+inventario (versión 0.4.0) clasifica el stock (ver [más abajo](#clasificación-del-stock-versión-040)) y la fase 1b (versión
+0.5.0) exige la referencia en la carta (ver [Carta íntegra](#carta-íntegra-versión-050)). La fase 2
+(versión 0.6.0) calcula el coste real (ver [Coste real](#coste-real-versión-060)). Cómo se usa:
 [runbook](runbook.md#inventario-productos-de-stock-y-sus-movimientos).
 
 **Entrega 1, productos de stock (hecha)**
@@ -329,7 +332,8 @@ escandallos, la 3 las mermas y los recuentos, la 4 añade avisos y agotado, y la
 - **Las existencias son la suma de un libro** que solo admite inserciones: existencia inicial,
   entrada de mercancía y corrección (con motivo «Error al apuntar» u «Otro» con nota).
   **Toda corrección deja rastro** con empleado y hora, y todo va al Registro.
-- El coste del producto es el de la última entrada; una entrada con coste 0 avisa antes de guardar.
+- El coste del producto es el medio de lo que hay (desde la 0.6.0; antes, el de la última entrada: ver
+  [Coste real](#coste-real-versión-060)); una entrada con coste 0 avisa antes de guardar.
 - Mínimo opcional: marca «Bajo mínimos». Las existencias negativas salen en rojo y no bloquean.
 - Dar de baja no borra el producto; un producto de baja no admite movimientos ni cambios, y se
   puede recuperar.
@@ -337,15 +341,14 @@ escandallos, la 3 las mermas y los recuentos, la 4 añade avisos y agotado, y la
 **Entrega 2, escandallos (hecha)**
 
 Especificación: [escandallos](superpowers/specs/2026-11-15-fase5-inventario-2-escandallos-design.md).
-Paso a paso en el [runbook](runbook.md#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta).
+Paso a paso en el [runbook](runbook.md#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta).
 
-- **Escandallo por formato** de la carta (solo el encargado): en Gestión › Carta, en la ficha de un
-  formato ya guardado y activo de un plato activo, **Escandallo › Añadir ingrediente**, con la cantidad
+- **Escandallo por formato** de la carta (solo el encargado): en Gestión › Carta, en la ficha del
+  producto, **Referencia a inventario › Añadir producto de inventario**, con la cantidad
   en la unidad del producto de stock (hasta tres decimales; en ud, enteras), sin repetir producto y solo
   con productos activos. Cada cambio va al Registro con el antes y el después.
 - **Coste calculado**: con escandallo, el coste del formato sale de los costes actuales del stock («Coste:
-  0,24 € (calculado)») y el coste manual no se usa, aunque se conserva y vuelve si se vacía el
-  escandallo. Lo ya pedido conserva su coste.
+  0,24 € (calculado)») y el coste manual no se usa. Lo ya pedido conserva su coste.
 - **Margen** sobre el precio sin IVA («Margen: 1,26 € · 84 %»), también con el coste manual si no hay
   escandallo.
 - **Las ventas descuentan existencias al cobrar**, con efectivo, tarjeta manual y a cuenta: un
@@ -353,7 +356,7 @@ Paso a paso en el [runbook](runbook.md#escandallos-qué-gasta-cada-formato-y-cu�
   invitaciones descuentan; lo anulado no (si se gastó, es una merma), y saldar un fiado tampoco.
 - **La venta nunca se bloquea por el stock**: las existencias pueden quedar negativas.
 - **Gestión › Stock**: la ficha enseña **Se usa en** («Plato · Formato»), el libro con **Ver más** de 50 en
-  50 y las ventas como «Venta · T-000123 · -0,4 L».
+  50 y las ventas como «Venta · T-000123 · -0,4 L · 2,50 €/L» (el coste, desde la 0.6.0).
 - **No se da de baja un producto de stock que está en uso** («Quítalo antes de: Plato · Formato»); los
   platos y formatos de baja no cuentan.
 - Las comanderas no cambian.
@@ -407,7 +410,7 @@ Paso a paso en el [runbook](runbook.md#avisos-de-stock).
 Especificación: [carga de géneros](superpowers/specs/2026-11-25-fase5-inventario-5-carga-generos-design.md).
 Paso a paso en el [runbook](runbook.md#importar-géneros-de-una-vez).
 
-- **Gestión › Stock › Importar géneros** (solo el encargado): lee `generos.json` de la carpeta de la app en la
+- **Gestión › Stock › Más › Importar géneros** (solo el encargado): lee `generos.json` de la carpeta de la app en la
   tablet y da de alta de una vez los géneros que no existen. Cada uno entra con **coste 0, existencias 0 y
   sin mínimo**, por el mismo camino que el alta a mano (Registro y movimiento «Existencia inicial»).
 - **Vista previa antes de tocar nada**: cuántos se darán de alta, cuáles ya existen y se saltan (activos y de
@@ -418,7 +421,69 @@ Paso a paso en el [runbook](runbook.md#importar-géneros-de-una-vez).
   revisión del titular. Los datos del bar no van a git.
 - No importa escandallos, costes, mínimos ni existencias: el orden es importar, recuento y escandallos plato
   a plato.
-- Sin cambios de esquema (sigue en `version = 17`).
+- Sin cambios de esquema en esa entrega (la base estaba en `version = 17`). Desde la 0.4.0 el fichero es de la
+  versión 2 y clasifica: ver [Clasificación del stock](#clasificación-del-stock-versión-040).
+
+### Clasificación del stock (versión 0.4.0)
+
+Fase 1a de la revisión de carta e inventario. Especificación:
+[clasificación, elaboraciones y trazabilidad](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
+Paso a paso en el [runbook](runbook.md#familias-tipo-proveedor-y-ubicación). En la tablet real desde el 2026-12-18, con los 98 géneros clasificados.
+
+- **Clasificación** de cada producto de stock: **familia** (15 de serie), **tipo** (Materia prima, Elaboración
+  propia, Mercancía), **proveedor** y **ubicación** (Almacén, Cámara, Congelador, Barra). La familia es obligatoria al
+  dar de alta; el resto, opcional. Los productos antiguos quedan «Sin familia» y se pueden editar sin elegirla.
+- **Gestión › Stock** agrupada por familia, con buscador, chips «Todas» / familia / «Sin familia» y «Ocultar los de baja».
+- **Familias, Proveedores y Ubicaciones** (en «Más», desde la 0.4.1): alta, cambiar nombre, orden, baja y recuperar; solo el encargado, todo al
+  Registro. No se da de baja el que usa un producto de stock activo.
+- **Importar géneros, versión 2 del fichero**: clasifica los nuevos y reclasifica los existentes activos y de la misma
+  unidad (familia y tipo del fichero; la ubicación solo si no tenían). No toca nombre, unidad, coste, existencias,
+  mínimo ni proveedor. Una familia o ubicación desconocida o de baja bloquea toda la importación. La versión 1 se
+  sigue leyendo. El script `generar_generos.py` traduce las categorías a las 15 familias y admite `familias` y `tipos`
+  en la revisión.
+- **«Elegir producto de inventario»** (Referencia a inventario): lista con buscador, agrupada por familia.
+- Esquema 18: ver [modelo de datos](modelo-datos.md#inventario-clasificación-del-stock-versión-18-de-la-base).
+- **Todavía no**: las elaboraciones propias (fase 3) y el cuadre entre ventas y
+  existencias (fase 4). El proveedor y la ubicación solo se guardan y se ven; el tipo decide además qué ofrece «+ Desde
+  inventario» (ver abajo).
+
+### Carta íntegra (versión 0.5.0)
+
+Fase 1b de la revisión de carta e inventario: hecha y en la tablet real desde el 2026-12-22. Especificación: §6 de
+[clasificación, elaboraciones y trazabilidad](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
+Paso a paso en el [runbook](runbook.md#dar-de-alta-un-producto-en-la-carta). Sin cambio de esquema (sigue en el 18).
+
+- **La referencia a inventario se guarda con el producto**, en la misma operación: o entra todo o no entra nada. Un
+  producto nuevo no se guarda con algún formato sin referencia, y un formato nuevo en un producto existente también la
+  exige. Una referencia puesta se cambia, pero no se vacía.
+- **Lo que ya estaba sin referencia sigue vendiéndose** y se puede editar o recuperar sin completarla. Sale marcado «Sin
+  referencia» y en la lista **«Sin referencia (n)»**, por familia, que se calcula de la carta y no se guarda.
+- **«+ Crear producto de inventario»** desde la propia referencia: se guarda en el momento, con existencias 0.
+- **«+ Desde inventario»**: producto nuevo desde una mercancía en unidades, con su nombre y el formato «Unidad» (0.5.1) con
+  su referencia de 1 ud; falta el precio. Avisa si ya está en la carta, sin impedirlo.
+- **Coste que falta**: con algún producto de la referencia a 0 €, la ficha dice cuál en lugar del coste y del margen.
+- **Exportar carta**: CSV en Descargas (`carta_2026-12-18.csv`, `;`, UTF-8 con BOM) con lo que está a la venta y sus
+  referencias. Queda en el Registro.
+- **«Más»** en la columna de familias reúne Formatos, Pases y Exportar carta (y, desde la 0.6.0, Márgenes).
+- Todo, solo del encargado y en el Registro.
+
+### Coste real (versión 0.6.0)
+
+Fase 2 de la revisión de carta e inventario: hecha, pendiente de instalar en la tablet real. Especificación: §5.4 y §5.5 de
+[clasificación, elaboraciones y trazabilidad](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
+Paso a paso en el [runbook](runbook.md#el-coste-medio-cuánto-cuesta-lo-que-hay). Sin cambio de esquema (sigue en el 18).
+
+- **Coste medio de compra** de cada producto de inventario, calculado desde su libro. Sin existencias vale el de la **última
+  compra**; a 0 € sale «Sin coste». Con él se valoran el almacén, las mermas, los recuentos y la carta.
+- **Cada venta, merma, corrección y recuento guarda el coste del momento.** Lo anterior a la 0.6.0 no se rellena.
+- **Entrada de mercancía**: dice cómo quedará el coste antes de guardar. A 0 € es un regalo: baja la media y no cambia la
+  última compra.
+- **Cambiar el coste a mano** fija el de todo lo que hay y queda en el libro como «Coste cambiado».
+- **Rendimiento** en la referencia, en % y solo en kg y L: lo que se descuenta y lo que cuesta cuentan lo que se pierde al
+  limpiar o pelar («Patata 0,25 kg (80 %)» gasta 0,313 kg). También sale en el CSV de la carta.
+- **Más › Márgenes**: todos los formatos a la venta con precio, coste y margen, de menor a mayor porcentaje; lo negativo, en
+  rojo, y detrás lo que aún no tiene margen, con lo que le falta. Un coste a mano de 0 € cuenta como que no se sabe.
+- Nada de esto impide cobrar ni anular. Todo cambio, solo del encargado y en el Registro.
 
 ## Caja
 
@@ -476,8 +541,8 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
 - **Clientes**: los clientes «a cuenta», con su saldo y sus movimientos; alta, baja
   lógica, recuperar, renombrar, anonimizar y saldar el saldo (ver
   [Cobrar «a cuenta»](#cobrar-a-cuenta-fiado)).
-- **Stock**: productos de stock con sus existencias, entradas y correcciones (ver
-  [Inventario](#inventario)).
+- **Stock**: productos de stock con sus existencias, entradas y correcciones, agrupados por familia, y los botones
+  Familias, Proveedores y Ubicaciones (ver [Inventario](#inventario)).
 - Las pestañas de Gestión se desplazan hacia los lados cuando no caben en la pantalla.
 - Proveedor de cobro con tarjeta (Comercia, SumUp de pruebas o solo manual). Hoy no hay pantalla: el
   datáfono de pruebas se activa con las claves de `local.properties` solo en la app de pruebas.
@@ -531,7 +596,7 @@ guarda el encargado con «Guardar como» en una carpeta del propietario (Drive, 
   caja sin ventas.». Se elige el `.ltcopia`, se escribe la «Contraseña de la copia» y se comprueba (que sea una
   copia, que no sea de una versión más nueva, que la contraseña la abra, que no esté dañada). El resumen enseña
   «Datos hasta», «Último ticket», «Último Z» y «Último justificante» (o «ninguno»). Se escriben los últimos
-  números impresos, que no pueden ser menores que los de la copia. Al confirmar, la app se reinicia y el
+  números emitidos (aunque no se imprimieran), que no pueden ser menores que los de la copia. Al confirmar, la app se reinicia y el
   cambio de base se hace al arrancar; cancelar antes descarta la copia leída.
 - **Tras importar:** el siguiente ticket, Z y justificante siguen de lo escrito; el Registro lleva «Copia
   importada» y «Tickets perdidos con la tablet anterior» (rangos, o «Sin números perdidos»); las comanderas

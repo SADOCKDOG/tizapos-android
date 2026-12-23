@@ -3,6 +3,21 @@ package es.laterraza.tpv.data
 import android.app.Application
 import es.laterraza.tpv.application.FakeReloj
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.gestion.GuardarPlato
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.inventario.EscandallosRepository
+import es.laterraza.tpv.application.FakeIds
+import es.laterraza.tpv.data.repo.RoomEscandallosRepository
+import es.laterraza.tpv.data.repo.RoomStockRepository
+import es.laterraza.tpv.data.repo.RoomTransaccion
+import es.laterraza.tpv.domain.carta.BorradorFormato
+import es.laterraza.tpv.domain.carta.BorradorPlato
+import es.laterraza.tpv.domain.carta.NombreFormato
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.data.repo.RoomAgotadosRepository
 import es.laterraza.tpv.data.repo.RoomAjustesRepository
 import es.laterraza.tpv.data.repo.RoomAuditLog
@@ -33,6 +48,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -217,5 +233,92 @@ class RepositoriosGestionTest {
         val tickets = ConsultarTickets(ventas, cuentas, RoomCatalogRepository(db), reloj).delDia().tickets
         assertEquals(listOf("Mesa T4"), tickets.map { it.donde })
         assertEquals("T10", RoomCatalogRepository(db).mesa("m-t4")!!.nombre)
+    }
+
+    @Test
+    fun `si falla la referencia no queda el producto`() = runBlocking<Unit> {
+        val reloj = FakeReloj(Ejemplos.T0)
+        val sesion = SesionEncargado(reloj, Ejemplos.ACTOR).also { it.abrir() }
+        val stock = RoomStockRepository(db)
+        stock.insertar(ProductoStock("st-cerveza", "Cerveza", UnidadStock.UD, Cents(100), null, activo = true, creadoTs = Ejemplos.T0))
+        val gestion = RoomGestionCartaRepository(db)
+        val escandallos = object : EscandallosRepository by RoomEscandallosRepository(db) {
+            override suspend fun guardar(formatoId: String, lineas: List<LineaEscandallo>) = error("no se puede guardar")
+        }
+        val guardar = GuardarPlato(
+            RoomTransaccion(db), gestion, sesion, RoomAuditLog(db), reloj, FakeIds("g"), RoomOrderRepository(db, reloj),
+            RoomCatalogRepository(db), escandallos, stock,
+        )
+        val antes = gestion.carta().platos.map { it.producto.id }
+        val viejo = gestion.carta().platos.first().producto
+        val (uno, dos) = gestion.carta().nombresFormato.filter { it.activo }
+        val nuevo = BorradorPlato(
+            null, "Presa", viejo.familiaId, viejo.puestoId, viejo.paseId, 10,
+            listOf(
+                BorradorFormato(null, uno.id, "9", referencia = listOf(LineaEscandallo("st-cerveza", Milesimas(1_000)))),
+                BorradorFormato(null, dos.id, "15", referencia = listOf(LineaEscandallo("st-cerveza", Milesimas(2_000)))),
+            ),
+            emptySet(),
+        )
+
+        try {
+            guardar(nuevo)
+            fail("tenía que fallar")
+        } catch (_: IllegalStateException) {
+        }
+
+        assertEquals(antes, gestion.carta().platos.map { it.producto.id })
+        val formatos = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM product_formats").use { it.moveToFirst(); it.getInt(0) }
+        assertEquals(gestion.carta().platos.sumOf { it.producto.formatos.size }, formatos)
+        assertTrue(RoomAuditLog(db).recientes(5).none { it.tipo == TipoEvento.PRODUCTO_CREADO })
+    }
+
+    @Test
+    fun `quitar un formato y volver a añadirlo igual en un solo guardado guarda el formato nuevo con su referencia`() = runBlocking<Unit> {
+        val reloj = FakeReloj(Ejemplos.T0)
+        val sesion = SesionEncargado(reloj, Ejemplos.ACTOR).also { it.abrir() }
+        val stock = RoomStockRepository(db)
+        stock.insertar(ProductoStock("st-cerveza", "Cerveza", UnidadStock.UD, Cents(100), null, activo = true, creadoTs = Ejemplos.T0))
+        val gestion = RoomGestionCartaRepository(db)
+        val escandallos = RoomEscandallosRepository(db)
+        val guardar = GuardarPlato(
+            RoomTransaccion(db), gestion, sesion, RoomAuditLog(db), reloj, FakeIds("g"), RoomOrderRepository(db, reloj),
+            RoomCatalogRepository(db), escandallos, stock,
+        )
+        // La base de pruebas trae formatos con nombres que el maestro de referencia no tiene.
+        val plato = gestion.carta().platos.first().producto
+        plato.formatos.filter { f -> gestion.nombresFormato().none { it.id == f.nombreId } }
+            .forEach { gestion.guardarNombreFormato(NombreFormato(it.nombreId, it.nombre, 90 + it.orden)) }
+        val viejo = plato.formatos.first()
+        val referencia = listOf(LineaEscandallo("st-cerveza", Milesimas(1_000)))
+        val b = BorradorPlato.desde(plato)
+
+        // Mismo nombre y mismo precio, pero es otro formato: sin id.
+        val p = guardar(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(id = null, referencia = referencia) else f }))
+
+        val nuevo = p.formatos.first()
+        assertTrue(nuevo.id != viejo.id)
+        assertEquals(referencia, escandallos.escandallo(nuevo.id))
+        assertEquals(
+            p.formatos.map { it.id },
+            gestion.carta().platos.first { it.producto.id == plato.id }.producto.formatos.map { it.id },
+        )
+    }
+
+    @Test
+    fun `el rendimiento de la referencia se guarda y se relee, y lo de antes se lee al 100`() = runBlocking<Unit> {
+        val stock = RoomStockRepository(db)
+        listOf("st-patata" to "Patata", "st-aceite" to "Aceite").forEach { (id, nombre) ->
+            stock.insertar(ProductoStock(id, nombre, UnidadStock.KG, Cents(100), null, activo = true, creadoTs = Ejemplos.T0))
+        }
+        val escandallos = RoomEscandallosRepository(db)
+        val lineas = listOf(LineaEscandallo("st-patata", Milesimas(250), 800), LineaEscandallo("st-aceite", Milesimas(15)))
+        escandallos.guardar("fmt-ensalada", lineas)
+        assertEquals(lineas, escandallos.escandallo("fmt-ensalada"))
+        assertEquals(mapOf("fmt-ensalada" to lineas), escandallos.todos())
+
+        // Como las escribía la versión anterior: sin decir el rendimiento.
+        db.openHelper.writableDatabase.execSQL("INSERT INTO recipe_lines (format_id, stock_product_id, qty_milli) VALUES ('fmt-cana', 'st-patata', 200)")
+        assertEquals(listOf(LineaEscandallo("st-patata", Milesimas(200), 1_000)), escandallos.escandallo("fmt-cana"))
     }
 }

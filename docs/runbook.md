@@ -181,12 +181,13 @@ Al pulsar **Actualizar**:
    esta fuente** y volver a la app; sigue sola.
 3. Se descarga (barra de progreso; la pantalla no se apaga). Se comprueba que el archivo es
    el bueno, y si no lo es, se borra y se avisa.
-4. **MIUI muestra un aviso de «Peligro»** con una casilla que hay que marcar y un botón **OK** que
-   se activa tras unos segundos. Marcar y pulsar **OK**. Después sale la confirmación de Android
+4. **MIUI puede pedir una comprobación de seguridad**: un aviso de «Peligro» con una casilla y un botón **OK**
+   que se activa tras unos segundos, o la huella o el PIN del propio móvil. Hacerla. Después sale la confirmación de Android
    («¿Quieres actualizar esta aplicación?») y Google Play Protect, igual que en la primera
    instalación: **Más detalles** y **Instalar sin analizar** (no «Analizar app»).
-5. **Al instalar, la app se cierra** y hay que volver a abrirla: Android no la abre sola. Se abre
-   sin pedir el PIN y lo que no estaba enviado sigue ahí.
+5. **Al instalar, la app se cierra** y hay que volver a abrirla: Android no la abre sola. Sigue
+   emparejada y lo que no estaba enviado sigue ahí, pero **pide otra vez el PIN del camarero**: la sesión no se
+   guarda en el móvil.
 
 Se conservan el emparejamiento, el borrador y la caja guardada.
 
@@ -231,8 +232,41 @@ Quien prepara la release (con el ordenador, no en el bar):
    en la tablet: tras actualizar no se pone en marcha sola.
 4. Los móviles la ven **al reconectar con la caja** (al reiniciarse esta). Cada camarero decide
    cuándo actualizar, salvo que el protocolo haya cambiado.
+5. **Escribir sus notas** en [versiones](versiones.md), para el bar.
+6. **Guardar el instalable validado** en `PRIVATE/versiones/` con su número y commit
+   (`laterraza-<versionName>-<commit>.apk`), fuera de git. Es el que se vuelve a instalar si hace falta.
+
+| Versión | `versionCode` | Commit de `main` | Qué trae |
+|---|---|---|---|
+| 0.2.0 | 2 | hasta `9d86025` | Fases 1 a 7, fase 8 en ensayo, fiado con detalle e impresión y crear cliente al fiar |
+| 0.3.0 | 3 | `edb0c8d` | Lo mismo que 0.2.0 en `9d86025`; primera con número propio |
+| 0.3.1 | 4 | `89e9e7a` | Tiempo abierta en «d» y «h», formato único a la vista, la comandera vuelve a la sala sin preguntar si no queda nada sin enviar |
+| 0.3.2 | 5 | `f5e7742` | La versión se ve en Gestión y en la sala del móvil; notas en [versiones](versiones.md) |
+| 0.3.3 | 6 | `1dc0505` | Tickets de hoy en el móvil, solo para consultar |
+| 0.3.4 | 7 | `d51250c` | «Producto» en la carta y «Referencia a inventario» en lugar de escandallo |
+| 0.3.5 | 8 | `7c92fba` | Importar copia: se piden los últimos números emitidos, no los impresos |
+| 0.3.6 | 9 | `8d2301e` | El botón «Actualizar» de los tickets del móvil se ve |
+| 0.4.0 | 10 | `a802909` | Inventario clasificado (fase 1a): familias, tipo, proveedor y ubicación; importación v2; selector con buscador. La base pasa al esquema 18 |
+| 0.4.1 | 11 | `aaec6ea` | Gestión › Stock: familias en una fila deslizable, menú «Más» y nombres legibles en las listas. Sin cambio de esquema |
+| 0.5.0 | 12 | `17ac91c` | Carta íntegra (fase 1b): la referencia a inventario se guarda con el producto y es obligatoria en lo nuevo, «+ Desde inventario», «Sin referencia (n)», exportar la carta y menú «Más» en la carta; el aviso de una impresora se quita solo. Sin cambio de esquema |
+| 0.5.1 | 13 | `36a5607` | «+ Desde inventario» propone el formato «Unidad». Sin cambio de esquema |
+| 0.6.0 | 14 | el de esta versión | Coste real (fase 2): coste medio de compra, coste guardado en cada salida, rendimiento en la referencia y «Más › Márgenes». Sin cambio de esquema |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
+
+> **La 0.4.0 cambia la base al esquema 18 y no tiene vuelta atrás.** Android no deja instalar una versión con
+> `versionCode` menor encima, y una 0.3.x no sabe abrir una base del esquema 18. Para volver a la 0.3.x hay que
+> desinstalar, instalar la 0.3.x e [importar una copia](#restaurar-una-copia-en-una-tablet-nueva) hecha **antes** de
+> actualizar: una copia hecha con la 0.4.0 tampoco la abre («La copia es de una versión más nueva de la app»).
+> Al importar esa copia se pierde todo lo hecho después de ella.
+> **Haz una copia de seguridad antes de instalar la 0.4.0.** Ver
+> [Al instalar encima: esquema 17 → 18](#al-instalar-encima-esquema-17--18).
+
+> **Una copia hecha con la 0.6.0 no se debe importar en una versión anterior.** El esquema es el mismo (18), así que una
+> 0.4.x o una 0.5.x **la acepta sin avisar**, pero no conoce los apuntes «Coste cambiado» y no puede leer el libro de esos
+> productos. Tampoco cuenta el rendimiento de las referencias. Instala antes la 0.6.0 o una posterior. Al revés no hay
+> problema: una copia de la 0.5.1 se importa en la 0.6.0. Después, mira
+> [lo que se ve nada más actualizar](#nada-más-actualizar-a-la-060).
 
 > **Antes de subir `PROTOCOLO_LAN` por primera vez** (hoy vale 1) hay que resolver dos cosas:
 >
@@ -432,13 +466,16 @@ Hay que revocar y **volver a emparejar todas las comanderas**.
 ## La impresora de cocina no imprime
 
 1. Mirar el chip de la impresora en Sala o Cuenta: si pone «Sin respuesta», la
-   impresora está caída. Tocarlo enseña su estado, su IP y el último error.
-2. No hay que desviar nada a mano: el Core manda solo las comandas al respaldo
+   impresora no contesta. Tocarlo enseña su estado, su IP y el último error.
+2. No hay que desviar nada a mano: cuando una comanda agota sus intentos, la impresora
+   queda caída y el Core manda solo las comandas al respaldo
    configurado del puesto (la de barra, para cocina) y lo dice en la banda
    «X no responde: las comandas salen por Y».
 3. Arreglar la impresora (papel, tapa, cable, red) y tocar **Reintentar ahora**
    en el chip. Si no se toca, el Core la vuelve a mirar cada 30 s y la recupera
-   solo cuando responde.
+   solo cuando responde. Desde la 0.5.0 mira así todas las que no están listas, aunque no
+   estén caídas: «Sin respuesta» (por ejemplo, apagada al abrir la app), «Sin papel»,
+   «Tapa abierta» y «Con error» **se quitan solos** en unos 30 s, sin imprimir nada.
 4. Lo que no llegó a salir está en Tickets › «Sin imprimir», con **Reimprimir**
    (el cajón no se reimprime: se abre con la llave).
 5. Después, seguir el diagnóstico de la sección siguiente.
@@ -483,7 +520,9 @@ cerrar la caja. Ver [ADR 0003](adr/0003-cobro-con-tarjeta.md).
 3 intentos: 0 s, 2 s, 5 s. Después la impresora queda caída: las comandas salen
 por el respaldo del puesto si lo tiene y, si no, el papel queda en Tickets ›
 «Sin imprimir» para reimprimirlo a mano. La venta se conserva siempre. El sondeo
-cada 30 s recupera la impresora sola cuando vuelve a responder.
+cada 30 s recupera la impresora sola cuando vuelve a responder. El mismo sondeo pone al
+día el chip de las que no están listas sin haber caído; eso no cambia por dónde salen
+las comandas. A la que tiene algo por imprimir no le pregunta: su estado se mira en cada intento.
 
 ---
 
@@ -955,6 +994,11 @@ Si el Z anterior aún se está imprimiendo, espera a que termine.
   compara con el cierre del terminal de Comercia (ver
   [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)). Si queda algún cobro sin número de
   operación, añade la línea «Sin nº de operación: N».
+- **Fiado pendiente:** el bloque **«Fiado pendiente»** da lo que deben **todos los clientes en ese momento**
+  (**Total pendiente** y **Clientes con deuda**), no solo lo fiado en el turno: las deudas de días anteriores
+  cuentan, y también las de un cliente dado de baja. Un cliente con **«Saldo por revisar»** no suma y se
+  dice aparte. Los Z guardados antes de esta versión no lo llevan. El mismo total sale arriba de
+  **Gestión › Clientes**.
 - **Cobros de fiado:** el bloque **«Cobros de fiado»** da el número y el importe por forma de pago
   de los justificantes del turno. Solo sale si hubo cobros; sin ellos, el papel es el de siempre. Su
   **efectivo suma al esperado** del cajón; la tarjeta manual, no. No suman en «Ventas» ni en el IVA.
@@ -1145,7 +1189,7 @@ compran y se gastan (harina, aceite, cajas de refrescos…) y sus existencias. E
 La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 
 > Las existencias cambian cuando alguien apunta algo aquí, **cuando se cobra una venta de un formato con
-> escandallo** (ver [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)), cuando
+> escandallo** (ver [Escandallos](#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)), cuando
 > se anula algo que se gastó, y cuando se confirma un recuento (ver
 > [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
 
@@ -1153,9 +1197,49 @@ La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 
 1. **Gestión › Stock › Añadir producto.** Escribe el **nombre** (no se puede repetir entre los
    productos activos, sin distinguir mayúsculas), elige la **unidad**, el **coste por unidad (€)**,
-   la **existencia inicial** y, si quieres, el **mínimo**.
-2. El alta deja el primer apunte del libro, «Existencia inicial», aunque sea 0. El alta queda en
-   el Registro («Producto de stock dado de alta»).
+   la **existencia inicial** y, si quieres, el **mínimo**. Si no sabes el coste, pon 0: sale «Sin coste» hasta que se
+   ponga (ver [El coste medio](#el-coste-medio-cuánto-cuesta-lo-que-hay)).
+2. Clasifícalo (ver [Familias, tipo, proveedor y ubicación](#familias-tipo-proveedor-y-ubicación)): la
+   **familia** es obligatoria («Elige la familia» si falta); el **tipo** viene como «Materia prima»; el
+   **proveedor** y la **ubicación** son opcionales.
+3. El alta deja el primer apunte del libro, «Existencia inicial», aunque sea 0. El alta queda en
+   el Registro («Producto de stock dado de alta») con su familia, tipo, proveedor y ubicación.
+
+### Familias, tipo, proveedor y ubicación
+
+Desde la versión 0.4.0 (fase 1a de la revisión de carta e inventario; especificación:
+[clasificación del stock](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md))
+cada producto de stock lleva cuatro datos de clasificación, que son **solo del encargado** y quedan en el Registro:
+
+- **Familia** (Cervezas, Vinos, Huerta…). Son 15 de serie, en este orden: Cervezas, Bebidas sin alcohol, Vinos,
+  Licores y destilados, Cafetería, Aperitivos y snacks, Carnicería y casquería, Charcutería, Pescadería y marisco,
+  Huerta, Huevos y lácteos, Panadería, Despensa y salsas, Congelados y elaborados, Consumibles y limpieza. No son
+  las familias de la carta. Un producto antiguo puede seguir sin familia; se ve en el grupo **«Sin familia»**.
+- **Tipo**: «Materia prima» (el que viene), «Elaboración propia» o «Mercancía» (se compra y se vende tal cual).
+- **Proveedor**: opcional. No viene ninguno de serie: se dan de alta en **Más › Proveedores**.
+- **Ubicación**: opcional. Vienen Almacén, Cámara, Congelador y Barra.
+
+**La lista de Gestión › Stock.** Sale **agrupada por familia**, en el orden de las familias, con **«Sin familia»**
+al final. Encima: el buscador «Buscar por nombre» (sin distinguir mayúsculas ni tildes), «Ocultar los de baja» y una
+fila de chips, que se desliza con el dedo: **«Todas»**, una por cada familia que tiene algún producto a la vista (con «Ocultar los de baja» marcado, no sale la familia cuyos productos están todos de baja) y **«Sin familia»** si los hay. El buscador, el chip y
+«Ocultar los de baja» se combinan. La ficha enseña «Familia: … · Tipo: …» y «Proveedor: … · Ubicación: …».
+
+**«Familias», «Proveedores» y «Ubicaciones»**, en el botón **Más** (hasta la 0.4.0, a la vista), abren la lista de cada uno, con **«+ Nueva familia»**
+(«+ Nuevo proveedor», «+ Nueva ubicación») y, en cada fila, **↑ ↓** (cambiar el orden), **Cambiar nombre** y
+**Dar de baja** (o **Recuperar**). El nombre no se puede repetir en su lista (ni de baja, sin distinguir mayúsculas
+ni tildes). **No se da de baja** una familia, un proveedor o una ubicación que usa algún producto de stock activo: la
+tablet dice cuál («La usa 1 producto de inventario activo: …», «La usan 2 productos de inventario activos: …», o «Lo usa» / «Lo usan» si es un proveedor); cámbialos de familia antes. Nada se borra.
+
+**Cambiar datos** de un producto (en su ficha) también cambia la clasificación. La familia no se puede quitar si ya
+la tenía; el proveedor y la ubicación sí. Un producto antiguo sin familia se puede seguir editando (por ejemplo, solo
+el coste) sin elegirla. Si lo que tiene un producto está de baja se conserva y sale «(de baja)», pero no se ofrece
+a otros.
+
+> **Todavía no está hecho** (llega en fases posteriores de la revisión): las elaboraciones
+> propias con su preparación y el cuadre entre ventas y existencias. El **tipo** «Mercancía» decide, desde la 0.5.0, qué
+> ofrece [«+ Desde inventario»](#lo-que-se-vende-tal-como-se-compra--desde-inventario) en la carta; por lo demás, el tipo,
+> el proveedor y la ubicación se guardan y se ven, pero **de momento no cambian nada más** (ni el cálculo del coste ni los
+> avisos).
 
 ### Las unidades
 
@@ -1171,32 +1255,88 @@ La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 - **No se editan a mano**: son la **suma del libro** del producto. Toca una fila para abrir su
   ficha y ver el libro, del más reciente al más antiguo, con fecha, tipo, cantidad con signo,
   coste, motivo o nota y quién lo apuntó.
-- Los movimientos son seis:
+- Los movimientos son siete:
   - **Existencia inicial:** lo que había al dar de alta el producto.
   - **Entrada de mercancía:** suma lo que has recibido.
   - **Corrección:** suma o resta para corregir un error al apuntar.
-  - **Venta:** lo que gastó una venta al cobrarse (ver [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)).
+  - **Venta:** lo que gastó una venta al cobrarse (ver [Escandallos](#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)).
   - **Merma:** lo que se perdió sin venderse (ver [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
   - **Recuento:** el ajuste de un recuento confirmado.
-- **Valor del almacén** (al pie de la lista): existencias × coste de cada producto activo. Las
-  existencias negativas cuentan como 0.
+  - **Coste cambiado:** se cambió el coste a mano con existencias. No lleva cantidad: «Coste cambiado · 0,45 €/ud».
+- **Desde la 0.6.0, cada salida guarda el coste que tenía el producto en ese momento.** Las ventas y las correcciones lo
+  enseñan por unidad («Venta · T-000123 · -2 ud · 0,45 €/ud»); si no se sabía, no sale. Las mermas y los recuentos enseñan
+  su valor. Lo apuntado antes de la 0.6.0 no se rellena: esas ventas y correcciones siguen sin coste.
+- **Valor del almacén** (al pie de la lista): existencias × coste actual de cada producto activo (ver
+  [El coste medio](#el-coste-medio-cuánto-cuesta-lo-que-hay)). Las existencias negativas cuentan como 0.
+
+### El coste medio: cuánto cuesta lo que hay
+
+Desde la 0.6.0, el coste de un producto es la **media de lo que costó lo que hay en el almacén**, no el de la última
+compra. Un ejemplo con refrescos:
+
+| Qué pasa | Existencias | Coste medio | Última compra |
+|---|---|---|---|
+| Hay 24 ud compradas a 0,40 € | 24 ud | 0,40 € | 0,40 € |
+| Entran 24 ud a 0,50 € | 48 ud | **0,45 €** (21,60 € entre 48) | 0,50 € |
+| Se venden 12 ud | 36 ud | 0,45 €: vender no lo cambia | 0,50 € |
+| Llegan 12 ud de regalo, a 0 € | 48 ud | **0,34 €** (16,20 € entre 48) | 0,50 €: un regalo no es una compra |
+
+- La **lista** enseña el coste actual. La **ficha**, los dos si son distintos («Coste medio: 0,45 €/ud · Última compra:
+  0,50 €/ud»), o uno solo («Coste: 0,40 €/ud»).
+- **Sin existencias, o en negativo, vale el de la última compra.** La entrada siguiente empieza la media de nuevo.
+- **«Sin coste»** es un producto a 0 €: no se sabe lo que cuesta. Ese 0 **no entra en la media**. Si cuentas 50 ud sin coste
+  y después entran 24 a 0,45 €, las 74 pasan a costar 0,45 €.
+- Solo cambian la media una **entrada** y **cambiar el coste a mano**. Ventas, mermas, correcciones y recuentos, no.
+- Con el coste actual se calculan el valor del almacén, el de las mermas y los recuentos, y el coste y el margen de la
+  [carta](#el-coste-calculado-y-el-margen).
+- Se redondea al céntimo por unidad.
+
+**Orden recomendado la primera vez:** primero el [recuento](#hacer-un-recuento), después los costes (con **Cambiar datos**
+en cada ficha) y por último las [referencias a inventario](#hacer-una-referencia-a-inventario) de la carta.
+
+#### Nada más actualizar a la 0.6.0
+
+- **Es normal** que los productos que estaban a 0,00 € salgan como **«Sin coste»**, y que en
+  [«Márgenes»](#los-márgenes-de-toda-la-carta) casi toda la carta esté bajo **«Sin margen todavía»**. No se ha perdido nada:
+  faltan los costes y las referencias, y cada producto sube a la lista en cuanto los tiene.
+- **Revisa en la ficha los costes que cambiaste a mano antes de la 0.6.0** en productos que ya tuvieran entradas o existencias
+  iniciales a otro precio. Aquellas versiones no apuntaban el cambio en el libro, y ahora la media sale del libro. Ejemplo:
+  24 ud a 0,40 €, otras 24 apuntadas a 5,00 € por error y el coste corregido a 0,45 €. Al actualizar sale «Coste medio:
+  2,70 €/ud · Última compra: 0,45 €/ud». Se arregla con **Cambiar datos**, poniendo otra vez 0,45.
+- Si lo que había estaba a 0 € y le pusiste el coste a mano, no hay que hacer nada: la primera entrada lo cuenta. Con 50 ud
+  a 0,45 € y 24 que entran a 0,60 €, el coste queda en 0,50 €. En el libro sale antes de la entrada un «Coste cambiado ·
+  0,45 €/ud» que apunta la tablet sola; en el Registro solo está la entrada.
 
 ### Entrada de mercancía
 
 1. En la ficha, **Entrada de mercancía**: escribe la **cantidad** (mayor que 0), el **coste por
-   unidad** (viene relleno con el actual) y, si quieres, una nota.
-2. Al guardar, las existencias suben y **el coste del producto pasa a ser el de esta entrada**: el
-   coste de un producto es siempre el de su última entrada.
-3. Con **coste 0**, la tablet pregunta antes de guardar («¿Entrada sin coste? El coste del
-   producto pasará a 0,00 €»). Confirma solo si es lo que quieres.
+   unidad** (viene relleno con el de la última compra) y, si quieres, una nota.
+2. Mientras escribes, debajo del coste sale **cómo quedará**: «El coste medio pasará de 0,40 € a 0,45 €/ud». Si no había
+   existencias, o la media aún no se sabía, dice «El coste pasará de…»; si el producto no tenía coste, «El coste será 0,45 €/ud». Si no cambia, no
+   sale nada. **Si la cifra es rara, revisa el precio antes de guardar.**
+3. Al guardar, las existencias suben, el coste medio se recalcula y el de esta entrada queda como **última compra**.
+4. **Un regalo se apunta con coste 0.** La tablet pregunta antes de guardar y dice cómo queda: «¿Entrada sin coste? El coste
+   medio pasará de 0,45 € a 0,34 €/ud». La última compra no cambia. Si no es un regalo, toca **Cancelar** y escribe el
+   precio.
+5. **Un regalo que llega sin existencias** no tiene con qué promediar: vale lo de la **última compra** y la entrada siguiente
+   promedia con ese coste. Con la última compra a 1,20 €, entran 10 ud de regalo y cuestan 1,20 €; si después entran 10 a
+   2,00 €, las 20 quedan a 1,60 €. Si quieres que el regalo cuente como gratis, pon el coste con **Cambiar datos** después
+   de la segunda entrada (aquí, 1,00 €). Si tampoco había última compra, sigue «Sin coste».
+
+**Una entrada con el precio mal escrito.** Hay 24 ud a 0,40 € y entran 24 a 0,50 €, pero se escribe 5,00: el coste medio
+sale a 2,70 € en vez de a 0,45 €. Se arregla en la ficha, con **Cambiar datos**: escribe en **Coste por unidad (€)** lo que de
+verdad cuesta de media lo que hay (0,45) y **Guardar**. Todas las existencias pasan a ese coste, y en el libro queda «Coste
+cambiado · 0,45 €/ud». La entrada equivocada no se borra. Lo ya vendido conserva el coste con el que salió.
 
 ### Corregir un apunte
 
 1. En la ficha, **Corrección**. **Elige «Sumar» o «Restar»**: no viene ninguno marcado, y sin
    elegir la tablet dice «Elige si se suma o se resta». Después, la cantidad y el motivo.
 2. Los motivos son **«Error al apuntar»** (el que viene marcado) y **«Otro»**, que exige una nota.
-3. La corrección **no cambia el coste**.
-4. **Para deshacer una entrada mal apuntada**, resta la misma cantidad con una corrección. El
+3. La corrección **no cambia el coste**: guarda el que tiene el producto en ese momento.
+4. **Para deshacer una entrada mal apuntada**, resta la misma cantidad con una corrección. **Mira después el coste en la
+   ficha**: la entrada ya entró en la media y restar la cantidad no la devuelve a la de antes. Si no es el que toca, ponlo
+   con **Cambiar datos** (ver [Entrada de mercancía](#entrada-de-mercancía)). El
    apunte equivocado no se borra ni se edita: el libro solo admite apuntes nuevos, y todos quedan
    en el Registro con quién y cuándo.
 5. **La corrección no es para roturas ni desperdicios**: eso se apunta como **Merma** (ver
@@ -1217,8 +1357,14 @@ Si el producto tiene **mínimo** y las existencias están por debajo del mínimo
 
 ### Cambiar datos, dar de baja y recuperar
 
-- **Cambiar datos** (en la ficha): nombre, coste y mínimo. La unidad se enseña pero no se cambia.
-  Queda en el Registro con lo de antes y lo de después.
+- **Cambiar datos** (en la ficha): nombre, coste, mínimo y la clasificación (familia, tipo, proveedor y
+  ubicación). La unidad se enseña pero no se cambia. Queda en el Registro con lo de antes y lo de después.
+- **Cambiar el coste**: viene relleno con el coste actual (el medio, si hay existencias). Si no lo tocas, no cambia nada del
+  coste. Si pones otro, pasa a ser el de **todo lo que hay** y también el de la última compra, y el libro lo apunta como «Coste
+  cambiado»; la entrada siguiente promedia desde ahí. Sin existencias solo cambia la última compra, sin apunte en el libro. Con 0
+  queda «Sin coste».
+- Si el coste medio es el bueno y lo que está mal es solo la **última compra**, guardar el mismo importe no la cambia: pon
+  otro, guarda, y vuelve a poner el bueno.
 - **Dar de baja** pregunta antes («¿Dar de baja “X”?»; Cancelar lo deja como estaba). No borra nada: el producto pasa al final de la lista con la marca «De baja»
   (se pueden ocultar con **Ocultar los de baja**) y su libro se conserva. **Un producto que está
   en algún escandallo no se da de baja**: ver [más abajo](#no-se-puede-dar-de-baja-un-producto-en-uso).
@@ -1233,50 +1379,205 @@ Al actualizar la app encima de una caja con datos, la base pasa del esquema 12 a
 añaden las dos tablas de stock (productos y libro de movimientos); no cambia nada de lo anterior:
 ventas, cobros, caja, fiado, fichajes y Registro siguen igual.
 
-## Escandallos: qué gasta cada formato y cuándo se descuenta
+## Referencias a inventario (escandallos): qué gasta cada formato y cuándo se descuenta
 
 Desde la fase 5, entrega 2, cada formato de la carta puede decir **qué productos de stock gasta una
 unidad vendida** («una caña gasta 0,2 L de cerveza de barril»). Con eso, las ventas descuentan
 existencias solas al cobrar y el coste de cada formato sale calculado. Especificación:
 [escandallos](superpowers/specs/2026-11-15-fase5-inventario-2-escandallos-design.md). Todo es **solo del
 encargado** (identificado en la tablet o con su PIN): quien no lo es ve el aviso «No tienes permiso para
-cambiar los escandallos».
+cambiar la carta». En la pantalla se llama **«Referencia a inventario»**; aquí también
+se dice escandallo, que es lo mismo.
 
-### Hacer un escandallo
+### Dar de alta un producto en la carta
 
-1. **Gestión › Carta**, abre la ficha del plato y, en la fila de un **formato ya guardado**, toca
-   **Escandallo**. El botón solo sale en los formatos **activos de un plato activo** y que ya existen:
-   en un plato o un formato nuevos, **guarda primero la ficha** y vuelve a abrirla.
-2. En la ventana «Escandallo · Plato · Formato», toca **Añadir ingrediente** y elige un producto de
-   stock **activo** (solo ofrece los que aún no están en este escandallo).
+Desde la 0.5.0 **nada nuevo entra en la carta sin su referencia a inventario**, y se pone en la misma ficha, sin guardar
+antes:
+
+1. **Gestión › Carta**, elige la familia y toca **+ Nuevo producto**. Escribe el nombre y revisa familia, puesto, pase e
+   IVA: el puesto y el pase vienen como los de otro producto de la familia.
+2. En **Formatos**, elige el formato y pon el **precio**. **Añadir formato** añade otro.
+3. En **cada formato**, toca **Referencia a inventario** y di qué gasta (ver
+   [Hacer una referencia a inventario](#hacer-una-referencia-a-inventario)). Debajo queda el resumen: «Pan 0,1 kg · Jamón
+   0,05 kg», o «Sin referencia a inventario» si aún no la tiene.
+4. **Guardar** guarda el producto y todas sus referencias **a la vez**. Si falta la de algún formato, sale «Falta la
+   referencia a inventario» debajo de él y no se guarda nada; la ficha sigue abierta con lo escrito. Con cualquier error,
+   encima de los botones dice «No se ha guardado: revisa lo marcado en rojo»: puede que haya que desplazar la ficha para
+   verlo.
+
+**En un producto que ya existe**:
+
+- Se puede cambiar el precio, el nombre o el puesto **sin completar** las referencias que le falten: sigue vendiéndose.
+- Un **formato nuevo** sí la exige. Quitar un formato y volver a añadirlo con el mismo nombre también es un formato nuevo;
+  si se hace en el mismo guardado, el Registro lo dice («Quitado y vuelto a añadir: Ración»).
+- Recuperar un producto dado de baja no la exige: vuelve como estaba.
+
+### Lo que se vende tal como se compra: «+ Desde inventario»
+
+Para refrescos, cervezas de botella, aguas y todo lo que se vende sin preparar:
+
+1. **Gestión › Carta**, elige la familia de la carta y toca **+ Desde inventario** (junto a «+ Nuevo producto»).
+2. Busca el producto y tócalo. Solo salen los de tipo **«Mercancía»**, en **ud** y activos. Si no hay ninguno, dice «No
+   hay mercancía en unidades en el inventario. Se marca en Gestión › Stock, en el tipo del producto»: se cambia allí, con
+   **Cambiar datos**. Si ya está en la carta, lo avisa («Ya en la carta: Refresco»), pero se puede elegir igual.
+3. Se abre «Nuevo producto» con ese nombre y el formato **Unidad** (hasta la 0.5.0, Plato) con su referencia de
+   **1 ud**. Cambia el formato si no es el que quieres, pon el **precio** y **Guardar**.
+
+**Mejor con las existencias ya puestas.** Un producto a 0 en inventario sale como **«Sin existencias»** en los
+[avisos de la sala](#avisos-de-stock), que proponen marcar agotado el de la carta, en cuanto está en la referencia de algo
+que se vende. No impide venderlo, pero alguien puede marcarlo agotado: haz antes el [recuento](#hacer-un-recuento).
+
+### Hacer una referencia a inventario
+
+1. En la ficha del producto (**Gestión › Carta**), debajo del formato, toca **Referencia a inventario**. Sale en todos los
+   formatos, también en los que aún no se han guardado.
+2. En la ventana «Referencia a inventario · Producto · Formato», toca **Añadir producto de inventario**. Se abre
+   **«Elegir producto de inventario»**: una lista de productos de stock **activos** (solo los que aún no están en
+   este escandallo), **agrupada por familia** (los que no tienen, en «Sin familia») y con un campo **«Buscar»** (sin
+   distinguir mayúsculas ni tildes). Toca el producto y se añade; **Cancelar** cierra sin añadir. Si no está, se puede
+   [crear ahí mismo](#crear-un-producto-de-inventario-sin-salir-de-la-ficha).
 3. Escribe la **cantidad por unidad vendida, en la unidad del producto de stock**: 0,2 L, 0,15 kg, 1 ud.
    Las mismas reglas que en Stock: hasta **tres decimales**, **mayor que 0** y, en **ud**, sin decimales.
-   Una cantidad mal escrita da «Cantidad no válida» en su fila.
-4. Repite con cada ingrediente. **Quitar** saca una fila. Mientras escribes, la ventana enseña el
-   **coste calculado** y el **margen** que saldrían, antes de guardar.
-5. **Guardar**. Queda «Escandallo guardado». Guardar sustituye el escandallo entero: si dejas **todas
-   las filas fuera** y guardas, el formato **deja de tener escandallo** y vuelve a su coste manual.
+   Una cantidad mal escrita da «Cantidad no válida» en su fila. Si el producto pierde al limpiarlo o pelarlo, pon
+   también su [rendimiento](#el-rendimiento-lo-que-se-pierde-al-limpiar-o-pelar).
+4. Repite con cada producto. **Quitar** saca una fila. Mientras escribes, la ventana enseña el **coste calculado** y el
+   **margen** que saldrían, o el coste que falta.
+5. **Aceptar** la deja en la ficha, **todavía sin guardar**; **Cancelar** cierra la ventana sin cambiar nada. Se guarda con
+   el **Guardar** de la ficha. Si cancelas la ficha, la referencia tampoco se guarda.
+
+**Una referencia ya guardada se cambia, pero no se vacía**: al aceptar sin ninguna fila sale «No se puede dejar sin
+referencia a inventario».
 
 Un producto no se puede repetir dentro del mismo escandallo, y no se admiten productos de baja. Cada
-cambio queda en el Registro («Escandallo cambiado») con **lo de antes y lo de después**; si guardas sin
+cambio queda en el Registro («Referencia a inventario cambiada») con **lo de antes y lo de después**; si guardas sin
 cambiar nada, no se escribe nada.
+
+### El rendimiento: lo que se pierde al limpiar o pelar
+
+Desde la 0.6.0, en la ventana de la referencia los productos en **kg** y en **L** llevan debajo de la cantidad el campo
+**«Rendimiento %»**: qué parte queda después de limpiar o pelar. Viene con **100** (no se pierde nada). En **ud** no sale.
+
+Un ejemplo con patatas: una ración lleva **0,25 kg ya peladas**, y de cada kilo que se compra quedan 0,8 kg al pelarlo.
+
+1. En **Cantidad** escribe **0,25**: la cantidad **ya limpia**.
+2. En **Rendimiento %** escribe **80**. Debajo sale «Gasta 0,313 kg» (0,25 entre 0,8, redondeado a la milésima).
+3. **Aceptar**. En la ficha se lee «Patata 0,25 kg (80 %)».
+
+Cada ración descuenta **0,313 kg** de patata y dos, 0,626 kg. El coste sale de esa misma cantidad: con la patata a
+1,20 €/kg son 0,38 €, y no los 0,30 € de los 0,25 kg limpios. Una merma por anulación gasta lo mismo.
+
+- **Para saber el rendimiento**, pesa antes y después: si de 1 kg quedan 0,8 kg, es 80.
+- **Si la cantidad que escribiste ya es la de sin limpiar, deja 100**: si no, la pérdida se contaría dos veces.
+- Tiene que ser un número entero de 1 a 100; si no, al aceptar sale «El rendimiento de «Patata» tiene que ser un número
+  entero entre 1 y 100 %.» En blanco cuenta como 100.
+- Las referencias que ya estaban siguen al 100 %. El cambio de rendimiento queda en el Registro, como el de cantidad.
+
+### Crear un producto de inventario sin salir de la ficha
+
+1. En «Elegir producto de inventario», toca **+ Crear producto de inventario**. Lo que hubieras escrito en «Buscar» pasa a
+   ser el nombre.
+2. En «Nuevo producto de inventario», rellena el nombre, la **familia** (obligatoria), el tipo, la unidad y el **coste por
+   unidad**. El coste se puede dejar en blanco: queda a 0 y la ficha avisa de que falta. Revisa la **unidad**, que después
+   no se cambia.
+3. **Guardar**. Sale «Producto de inventario «…» creado» y queda añadido a la referencia: falta la cantidad.
+
+**Se guarda en el momento, con existencias 0**: aunque después canceles la ficha de la carta, el producto se queda en
+Gestión › Stock. Allí se le ponen el mínimo, el proveedor, la ubicación y las existencias.
+
+**Ponle las existencias cuanto antes**, con un [recuento](#hacer-un-recuento) o una
+[entrada de mercancía](#entrada-de-mercancía): mientras esté a 0, desde que se guarda la ficha de la carta sale como **«Sin
+existencias»** en los [avisos de la sala](#avisos-de-stock).
+
+### Los que faltan: «Sin referencia (n)»
+
+Los productos que ya estaban en la carta sin referencia **se siguen vendiendo**, pero no descuentan existencias. Para
+completarlos poco a poco:
+
+- En la lista de la carta llevan «Sin referencia» debajo del nombre.
+- En la columna de familias, el botón **Sin referencia (n)** abre «Productos sin referencia a inventario»: todos, por
+  familia de la carta, con los formatos que les faltan («Falta en: Ración»). Toca uno para abrir su ficha; al guardar o
+  cancelar se vuelve a la lista. Un producto sale de ella cuando todos sus formatos tienen referencia.
+- Cuando no falta ninguno, el botón no sale. Los productos dados de baja no cuentan.
+
+### Separar por marcas
+
+Un «Refresco» genérico no dice qué se ha vendido ni cuánto queda de cada uno. Para llevar cada marca por su cuenta hace
+falta **un producto de inventario por cada artículo que se compra y se cuenta aparte** (marca y sabor o tamaño) y **un
+formato de la carta por cada uno, con 1 ud**. Sirve para refrescos, cervezas de botella, aguas y zumos. Mejor **con las
+cuentas cobradas**, por ejemplo antes de abrir.
+
+1. **Un producto de inventario por marca.** En **Gestión › Stock › Añadir producto**: nombre («Refresco de cola»,
+   «Refresco de naranja»…), unidad **ud**, su familia, tipo **Mercancía**, coste y existencia inicial. Los que ya estén no
+   se repiten.
+2. **Un nombre de formato por marca.** En **Gestión › Carta › Más › Formatos › + Nuevo formato**: «Cola», «Naranja»… (30
+   letras como mucho).
+3. **Los formatos en el producto.** Abre la ficha de «Refresco» y, por cada marca: **Añadir formato**, elige su nombre, pon
+   el **precio** y, en **Referencia a inventario**, añade su producto con cantidad **1** y **Aceptar**. Debajo tiene que
+   leerse «Refresco de cola 1 ud».
+4. **Dar de baja el formato genérico.** En la misma ficha, **Quitar** en el formato antiguo y **Guardar**. No se borra nada:
+   las ventas hechas lo conservan. Si está en una cuenta abierta, sale «No se puede guardar «Refresco»» y dice en cuál:
+   cóbrala y repítelo.
+5. **El producto de inventario genérico**, si lo había. Pon sus existencias a 0 y las de cada marca a lo que haya de verdad
+   (con un [recuento](#hacer-un-recuento)), y después **Dar de baja** en su ficha de Gestión › Stock. Si aún lo usa otro
+   formato, dice cuál («Quítalo antes de: …»).
+6. **Comprobar.** Al pedir «Refresco» sale una opción por marca, y al cobrar una baja 1 ud de la suya en Gestión › Stock.
+
+- **El agotado es del producto entero, no de un formato**: marcar agotado «Refresco» los quita todos de la venta. Si falta
+  una sola marca, no lo marques.
+- **Los combinados**, igual: un formato por destilado («Ginebra nacional», «Ron especial»…), cada uno con la cantidad de su
+  destilado y su refresco.
+
+### Exportar la carta
+
+**Gestión › Carta › Más › Exportar carta** guarda la carta en la carpeta **Descargas** de la tablet, para revisarla en el
+ordenador. Avisa «Guardado en Descargas: carta_2026-12-18.csv» (la fecha es la de la jornada). Solo el encargado; queda en
+el Registro como «Carta exportada», con el nombre del fichero.
+
+- Lleva **lo que está a la venta** (nada de baja): familia, producto, formato, precio, IVA, puesto, pase, estado («Con
+  referencia» o «Sin referencia») y, por cada producto de inventario, su nombre, cantidad, unidad, coste por unidad (el
+  actual: el medio, si hay existencias) y, en la última columna, el rendimiento en %. La cantidad es la ya limpia. Un
+  formato con tres productos de inventario ocupa tres filas.
+- Es solo para mirarla: **no se puede volver a importar**. Los cambios se hacen en la tablet.
+- Si falla, dice «No se pudo guardar el CSV: …» con el motivo. Para sacarlo de la tablet y abrirlo en Excel, igual que
+  [el de fichajes](#exportar-y-sacar-el-csv-de-la-tablet).
 
 ### El coste calculado y el margen
 
-- **Con escandallo**, el coste del formato es la suma de **cantidad × coste actual de cada producto de
-  stock**, redondeada al céntimo una sola vez al final. La ficha del formato enseña «Coste: 0,24 € (calculado)»
-  en lugar del campo de coste manual.
-- **El coste manual no se usa mientras haya escandallo, pero se conserva**: si vacías el escandallo,
-  vuelve a valer.
-- **Sin escandallo**, el coste es el manual (si lo hay) y la venta **no descuenta nada**.
+- **Con escandallo**, el coste del formato es la suma de **cantidad × [coste actual](#el-coste-medio-cuánto-cuesta-lo-que-hay)
+  de cada producto de stock**, contando lo que se pierde según su
+  [rendimiento](#el-rendimiento-lo-que-se-pierde-al-limpiar-o-pelar) y redondeada al céntimo una sola vez al final. La ficha enseña «Coste: 0,24 € (calculado)» debajo de la
+  referencia, junto al margen, y el campo de coste manual no sale.
+- **Si algún producto del escandallo está a 0 €**, en lugar del coste y del margen sale «Coste sin completar: falta el
+  de Pan» (varios, separados por comas): con un coste a medias, el margen sería falso. No impide guardar. Se arregla poniendo
+  el coste en Gestión › Stock, con una [entrada de mercancía](#entrada-de-mercancía) o con **Cambiar datos**.
+- **Sin escandallo**, el coste es el manual (si lo hay) y la venta **no descuenta nada**. El campo del coste manual solo
+  sale en los formatos ya guardados que siguen sin escandallo; al ponerles uno deja de usarse. En blanco o a 0 € cuenta
+  como que no se sabe.
 - **El margen** es el **precio sin IVA menos el coste**, y el porcentaje es ese margen entre el precio
   sin IVA («Margen: 1,26 € · 84 %»). Sale **con el coste calculado o, si no hay escandallo, con el coste
   manual**. Si no hay ningún coste, no se muestra margen.
-- **El coste de un producto de stock es el de su última entrada** (ver
-  [Entrada de mercancía](#entrada-de-mercancía)). Cuando entra mercancía a otro precio, el coste calculado
+- **El coste de un producto de stock es el medio de lo que hay** y, sin existencias, el de la última compra. Cuando entra
+  mercancía a otro precio o se cambia el coste a mano, el coste calculado
   de los formatos que lo usan cambia **para lo que se pida a partir de entonces**. **Lo ya pedido
   conserva su coste**: la línea guarda el del momento de pedir, así que no cambia el coste de las mesas
   abiertas ni de lo ya vendido.
+- El libro de Stock guarda el coste del momento de **cobrar**. Si entra mercancía entre pedir y cobrar, puede diferir en
+  céntimos del que guardó la cuenta: es normal.
+
+### Los márgenes de toda la carta
+
+**Gestión › Carta › Más › Márgenes** abre «Márgenes de la carta»: una fila por cada formato a la venta, con **Precio** (con
+IVA), **Coste** y **Margen** sobre el precio sin IVA («1,55 € · 78 %»). Son las mismas cifras que la ficha, con lo
+**guardado**.
+
+- **Lo que menos deja va primero**, por porcentaje. Si se pierde dinero, el margen sale en negativo y **en rojo**.
+- **«coste a mano»**, junto al formato: no tiene referencia y el margen sale del coste manual.
+- Al final, bajo **«Sin margen todavía»**, los que no lo tienen: «Falta el coste de Pan» (se pone en Gestión › Stock) o «Sin
+  referencia» (ni referencia ni coste a mano; un coste a mano de 0 € no cuenta).
+- **Buscar** filtra por el nombre del producto, sin distinguir mayúsculas ni tildes.
+- **Toca una fila** para abrir su ficha; al guardar o cancelar se vuelve a la lista, con las cifras nuevas.
+
+Con un refresco a 2,20 € al 10 % de IVA son 2,00 € sin IVA: con un coste de 0,45 € deja 1,55 €, el 78 %.
 
 ### Qué descuenta y cuándo
 
@@ -1284,7 +1585,7 @@ cambiar nada, no se escribe nada.
   efectivo, tarjeta manual y «a cuenta». Si el cobro falla, no se descuenta nada.
 - Se apunta **un movimiento «Venta» por producto de stock y por venta**, en negativo, con la **suma** de
   todas las líneas de la venta que lo llevan (dos cañas y una jarra que usan la misma cerveza dan un solo
-  movimiento).
+  movimiento). Guarda el coste del producto en ese momento. **Que falte el coste tampoco impide cobrar.**
 - **Las invitaciones descuentan**: se sirvieron, aunque no se cobren.
 - **Lo anulado no descuenta al cobrar.** Si lo anulado se tiró, es una merma y se apunta sola al anular
   (ver [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
@@ -1307,14 +1608,16 @@ En **Gestión › Stock**, al tocar un producto:
   ninguno. Un plato o un formato de baja no cuenta.
 - **El libro** enseña los **50 movimientos más recientes**; **Ver más** carga los 50 siguientes, y así
   hasta que no queden. Las existencias siguen siendo la suma de todos, se vean o no.
-- Un movimiento de venta se lee **«Venta · T-000123 · -0,4 L»**: el número de ticket de la venta y lo que
-  gastó. Si no se encuentra la venta, solo pone «Venta».
+- Un movimiento de venta se lee **«Venta · T-000123 · -0,4 L · 2,50 €/L»**: el número de ticket de la venta, lo que
+  gastó y el coste por unidad que tenía el producto. Las ventas anteriores a la 0.6.0, y las de un producto sin coste, no
+  llevan coste. Si no se encuentra la venta, pone «Venta» sin el número.
 
 ### No se puede dar de baja un producto en uso
 
 Si un producto de stock está en el escandallo de algún formato, **Dar de baja** no lo da de baja y dice
 dónde está: «Quítalo antes de: Caña · Jarra, Tapa · Ración». Es **«Plato · Formato»**. Quita el
-producto de esos escandallos (Gestión › Carta) y vuelve a darlo de baja. Se hace así para que ninguna venta
+producto de esos escandallos (Gestión › Carta) y vuelve a darlo de baja. Si es el único de un escandallo,
+no se puede dejar vacío: cámbialo por otro, o quita ese formato de la ficha. Se hace así para que ninguna venta
 siga gastando un producto que ya no existe. **Los platos y los formatos de baja no cuentan**: su escandallo
 se conserva, pero no impide la baja.
 
@@ -1346,7 +1649,8 @@ edita ni se borra: todo son apuntes nuevos en el libro.
    el Registro («Merma»). Un producto de baja no admite mermas.
 
 En el libro se lee **«Merma · Rotura · -0,2 L · 0,60 €»**: el motivo, la cantidad y lo que valía lo perdido,
-con el coste que tenía el producto **en ese momento** (no cambia si luego cambia el coste). Con coste 0
+con el coste actual que tenía el producto **en ese momento** (el medio, si había existencias; no cambia si luego cambia el
+coste). Con coste 0
 vale 0,00 €.
 
 ### La merma que se apunta sola al anular
@@ -1392,10 +1696,11 @@ almacén.
 4. **Un campo vacío es «no contado» y no se ajusta.** Para decir que no queda nada, **escribe 0**. Si
    borras lo escrito, el producto vuelve a «no contado».
 5. **Ver diferencias**. Enseña, por producto contado, **Contado**, **Teórico** (lo que dice el TPV **en ese
-   momento**), **Diferencia** (en rojo si falta) y **Valor** (la diferencia por el coste actual), y debajo el
+   momento**), **Diferencia** (en rojo si falta) y **Valor** (la diferencia por el coste actual, el medio si hay existencias), y debajo el
    **Total** en euros. Los productos sin contar salen aparte, en «No contados: N».
 6. **Aviso.** Si un producto tuvo **movimientos después de que escribieras su cantidad** (una venta, una
-   entrada…), sale debajo de su fila **«Ha cambiado mientras contabas: cuéntalo otra vez o confirma»**.
+   entrada…), sale debajo de su fila **«Ha cambiado mientras contabas: cuéntalo otra vez o confirma»**. Cambiarle el coste
+   no cuenta como movimiento.
    **Volver a contar** te lleva a la lista, con lo escrito y a ciegas otra vez, para que lo repases.
    **Cuentas abiertas.** Si hay cuentas abiertas con algo ya enviado (no anulado), arriba sale en rojo
    **«Hay N cuentas abiertas con lo servido sin cobrar. Cóbralas o anúlalas antes de confirmar: si no, el
@@ -1454,42 +1759,81 @@ fichero, en lugar de uno a uno con «Añadir producto». Especificación:
 de pruebas.
 
 **Lo que importa y lo que no.** Cada género nuevo entra con **coste 0, existencias 0 y sin mínimo**. Los
-escandallos no se importan: se apuntan a mano, plato a plato, en Gestión › Carta. Cada alta deja lo mismo que
+escandallos no se importan: se apuntan a mano, plato a plato, en Gestión › Carta (la lista
+[«Sin referencia (n)»](#los-que-faltan-sin-referencia-n) dice cuáles quedan). Cada alta deja lo mismo que
 una hecha a mano: «Producto de stock dado de alta» en el Registro y el apunte «Existencia inicial» en el libro.
+
+**Desde la 0.4.0 el fichero es de la versión 2** (la 1 se sigue leyendo): cada género lleva **familia**, **tipo** y,
+si se quiere, **ubicación**. Con ella la importación **clasifica los géneros nuevos** y **reclasifica los que ya
+están** en la tablet (ver [Reclasificar los que ya existen](#reclasificar-los-que-ya-existen)). Un fichero de la
+versión 1 da de alta los nuevos **sin familia** y no reclasifica nada.
 
 ### Procedimiento
 
 1. **En el PC**, generar el fichero desde la base preparada y la revisión del titular (ambas fuera de git):
-   `python -I tools/inventario/generar_generos.py <base> <revision.json> <salida.json>`. La revisión puede
-   llevar `excluir` (géneros que no se cargan), `unir` (varios géneros que pasan a ser uno) y `unidad`
-   (cambio de unidad). El script dice cuántos géneros salen, cuántos se excluyen y cuántos se unen, y falla
-   con un mensaje claro si la revisión nombra un género que no existe o si queda un nombre repetido.
+   `python -I tools/inventario/generar_generos.py <base> <revision.json> <salida.json>`. **Hay que volver a
+   generarlo con el script de la 0.4.0**: el de antes escribe la versión 1, sin familia ni tipo. La revisión puede
+   llevar `excluir` (géneros que no se cargan), `unir` (varios géneros que pasan a ser uno), `unidad`
+   (cambio de unidad) y, nuevas, **`familias`** (fuerza la familia de un género: `{"id": "Vinos"}`) y **`tipos`**
+   (fuerza su tipo: `MATERIA_PRIMA`, `ELABORACION_PROPIA` o `MERCANCIA`). El script traduce la categoría de la base a
+   una de las 15 familias de la tablet (por ejemplo, «Aperitivos» pasa a «Aperitivos y snacks» y «Barra» a «Consumibles y
+   limpieza»; «Postres» se reparte por el nombre del género), pone el tipo (**«Mercancía»** si el género, con los que
+   se le unen, se gasta solo como «Una unidad por venta»; si no, «Materia prima») y la ubicación por defecto de su
+   familia. Si una categoría no tiene traducción o un postre no se puede repartir, falla con un mensaje que lo
+   nombra: se arregla con `familias` en la revisión. Dice cuántos géneros salen, cuántos se excluyen y cuántos se
+   unen, y falla con un mensaje claro si la revisión nombra un género que no existe o si queda un nombre repetido.
 2. **Copiar el fichero** a la tablet por USB, con el nombre **`generos.json`**, a la carpeta de la app:
    `/sdcard/Android/data/es.laterraza.tpv/files/` en la tablet real y
    `/sdcard/Android/data/es.laterraza.tpv.debug/files/` en la de pruebas. Es la misma carpeta que usa
    `carta-sala.json`; no pide permisos.
-3. En la tablet: **Gestión › Stock › Importar géneros**. Si no hay fichero, dice «No hay fichero de géneros en
+3. En la tablet: **Gestión › Stock › Más › Importar géneros** (en la 0.4.0, sin «Más»). Si no hay fichero, dice «No hay fichero de géneros en
    la tablet». Si el fichero está vacío (`"generos": []`), sale como error, bajo «El fichero tiene errores;
    arréglalo y vuelve a importar:», con «No hay géneros que importar». Si todos los géneros del fichero ya
-   existen, «No hay géneros que importar» sale sin errores y **Importar** queda desactivado.
+   existen y ninguno cambiaría de familia, tipo o ubicación, «No hay géneros que importar» sale sin errores y
+   **Importar** queda desactivado. Si alguno sí cambiaría, sale «Se reclasificarán N géneros» y **Importar** está activo.
 4. **Revisar la vista previa**, que no escribe nada:
    - **«Se darán de alta N géneros»** (con 1, «Se dará de alta 1 género»).
-   - **«M ya existen y se saltan»** (con 1, «1 ya existe y se salta»), con su lista. Cuentan los géneros
+   - **«Se reclasificarán N géneros»** (con 1, «Se reclasificará 1 género»), si el fichero es de la versión 2 y
+     hay géneros que ya existen y cambiarían de familia, tipo o ubicación. Cada uno sale con lo que cambia, por
+     ejemplo «Harina · Familia: Cervezas → Despensa y salsas · Tipo: Materia prima → Mercancía · Ubicación: sin
+     ubicación → Almacén». Un género nuevo sale con su clasificación: «Cerveza · ud · Cervezas · Mercancía · Barra».
+   - **«M ya existen y se saltan»** (con 1, «1 ya existe y se salta»), con su lista, con el nombre que ya tiene en la tablet: los que ya existen y **no**
+     cambiarían. Cuentan los géneros
      **activos y los de baja**, con la regla del alta (sin distinguir mayúsculas ni espacios de los
-     extremos). Uno de baja sale marcado **«de baja»** y no se vuelve a crear: si lo quieres, recupéralo a
+     extremos). Uno de baja sale marcado **«de baja»** y no se vuelve a crear ni se reclasifica: si lo quieres, recupéralo a
      mano en Gestión › Stock.
    - Si uno que ya existe tiene **otra unidad** que la del fichero, sale marcado, por ejemplo «en la tablet
      kg, en el fichero L». Es un aviso: no bloquea y el género se salta igual. Como la unidad no se cambia,
      si quieres la del fichero hay que darlo de baja y crearlo de nuevo a mano.
-   - **Errores**, si los hay, con su lista (nombre vacío o de más de 60 caracteres, unidad desconocida,
-     nombre repetido dentro del fichero, versión desconocida). **Con errores no se puede importar**: se
-     arregla el fichero, se vuelve a copiar y se abre de nuevo.
+   - **Errores**, si los hay, con su lista (nombre vacío o de más de 60 caracteres, unidad desconocida, tipo
+     desconocido, nombre repetido dentro del fichero, versión desconocida: la app lee la 1 y la 2). **Con errores
+     no se puede importar**: se arregla el fichero, se vuelve a copiar y se abre de nuevo.
+   - **Familias o ubicaciones desconocidas**: si el fichero nombra una familia o una ubicación que no existe en la
+     tablet o está de baja, sale «No se importará nada hasta corregir el fichero o crear o recuperar en Gestión lo que falta:»
+     con «Familia que no existe o está de baja: Barra» (o «Ubicación…») y **Importar queda desactivado**: no
+     entra ni un género. Se corrige el fichero, o se crea o se recupera lo que falta en Gestión › Stock
+     (**Familias** o **Ubicaciones**), y se abre de nuevo.
 5. **Importar** (o **Cancelar**, que no hace nada). Al terminar sale **«Importados N géneros»** (con 1,
-   «Importado 1 género»). Si una alta falla en ese momento, por ejemplo porque alguien creó un género con ese
-   nombre entre la vista previa y la confirmación, las demás siguen y sale **«Importados N géneros; no se
-   pudieron dar de alta K»**, con su lista y el motivo.
-6. **Repetir la importación no duplica nada**: los que ya están salen como «ya existen» y no se da de alta
-   ninguno. Si se corta a mitad, volver a importar termina el trabajo.
+   «Importado 1 género»), y si se reclasificaron, **«Importados N géneros; reclasificados M»** o, si no entró ninguno,
+   **«Reclasificados M géneros»**. Si una alta o una reclasificación falla en ese momento, por ejemplo porque alguien
+   creó un género con ese nombre entre la vista previa y la confirmación, las demás siguen y sale **«…; no se pudieron
+   importar K»**, con su lista y el motivo. Si entre la vista previa y la confirmación alguien dio de baja una
+   familia o una ubicación del fichero, no se escribe nada: sale «No se ha importado nada. Familia que no existe o
+   está de baja: …».
+6. **Repetir la importación no duplica nada**: los que ya están, y ya con esa clasificación, salen como «ya
+   existen» y no se da de alta ni se cambia ninguno. Si se corta a mitad, volver a importar termina el trabajo.
+
+### Reclasificar los que ya existen
+
+Con un fichero de la versión 2, la importación también corrige la clasificación de lo que ya está cargado (por
+ejemplo, los géneros importados con la versión 1, que están en «Sin familia»):
+
+- **Qué cambia**: la **familia** y el **tipo** de cada género activo y de la misma unidad pasan a ser los del
+  fichero. La **ubicación** del fichero solo se pone si el género **no tiene ninguna**: la que ya tiene no se toca.
+- **Qué no toca nunca**: nombre, unidad, coste, existencias, mínimo y proveedor, ni el libro de movimientos. Tampoco
+  los géneros **de baja** ni los que tienen **otra unidad** en la tablet (se saltan como «ya existen»).
+- Cada reclasificación queda en el Registro («Producto de stock cambiado») con lo de antes y lo de después, igual
+  que un «Cambiar datos» a mano, y es **solo del encargado**.
 
 Nota: si la app de pruebas está en la misma tablet que la real, ciérrala antes de abrir la real: tiene
 ocupado el puerto de las comanderas.
@@ -1498,11 +1842,12 @@ ocupado el puerto de las comanderas.
 
 1. **Recuento completo** (ver [Hacer un recuento](#hacer-un-recuento)): fija las existencias reales. Antes
    de él, todos los géneros están a 0.
-2. **Escandallos, plato a plato**, a medida que se miden (ver
-   [Escandallos](#escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)). Desde que un formato tiene
+2. **Costes**: los géneros entran «Sin coste». Pon el de cada uno con **Cambiar datos** en su ficha; vale para todo lo
+   contado. A los que no lo tengan se lo pondrá su primera
+   [entrada de mercancía](#entrada-de-mercancía) con precio. Los **mínimos** se ponen a mano, en la misma ventana.
+3. **Escandallos, plato a plato**, a medida que se miden (ver
+   [Escandallos](#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)). Desde que un formato tiene
    escandallo, sus ventas descuentan.
-3. Costes y mínimos: el coste llega con las entradas de mercancía o editando el género, y los mínimos se
-   ponen a mano.
 
 Hacerlo en este orden evita la avalancha de avisos de «Sin existencias»: un género a 0, **sin mínimo y sin
 escandallo, no da aviso** (ver [Avisos de stock](#avisos-de-stock)). Con los escandallos puestos antes del
@@ -1512,10 +1857,33 @@ recuento, cada género a 0 que algún plato gaste avisaría.
 
 - **Los datos del bar no van a git.** El fichero `generos.json` y la revisión se guardan fuera del
   repositorio; en git solo están el script y sus pruebas, con datos inventados.
-- **Formato del fichero** (versión 1), por si hay que escribirlo a mano:
-  `{ "version": 1, "generos": [ { "nombre": "Aceite de ejemplo", "unidad": "L" } ] }`. La unidad es `UD`, `KG`
-  o `L`. No lleva coste, mínimo ni existencias.
-- **Sin cambios de esquema:** la base sigue en la versión 17; instalar encima no cambia nada de lo anterior.
+- **Formato del fichero** (versión 2), por si hay que escribirlo a mano:
+  `{ "version": 2, "generos": [ { "nombre": "Aceite de ejemplo", "unidad": "L", "familia": "Despensa y salsas", "tipo": "MATERIA_PRIMA", "ubicacion": "Almacén" } ] }`.
+  La unidad es `UD`, `KG` o `L`; la familia y la ubicación son el **nombre** de una existente en la tablet; el tipo,
+  `MATERIA_PRIMA`, `ELABORACION_PROPIA` o `MERCANCIA`. `familia` y `tipo` son obligatorios en la versión 2;
+  `ubicacion` es opcional (en blanco, sin ubicación). La versión 1 (`{ "version": 1, "generos": [ { "nombre": "…", "unidad": "L" } ] }`)
+  se sigue leyendo y no lleva clasificación. Ninguna versión lleva coste, mínimo ni existencias.
+- **La importación no cambia el esquema:** la base está en la versión 18 desde la 0.4.0 (ver
+  [Al instalar encima: esquema 17 → 18](#al-instalar-encima-esquema-17--18)).
+
+### Al instalar encima: esquema 17 → 18
+
+La versión 0.4.0 pasa la base del esquema 17 al 18. **Antes de instalar, haz una copia de seguridad** (ver
+[Copias de seguridad](#copias-de-seguridad)) y guárdala: **no hay vuelta atrás** a la 0.3.x con los mismos datos,
+salvo desinstalar, instalar la 0.3.x e importar esa copia; al importarla se pierde todo lo hecho después de ella.
+
+- **Solo se añade, no se borra ni se recrea nada:** las tablas `stock_families` (15 familias de serie), `suppliers`
+  (vacía), `locations` (Almacén, Cámara, Congelador y Barra) y `stock_movement_details`; cuatro columnas en los
+  productos de stock (familia, tipo con «Materia prima» por defecto, proveedor y ubicación); y una columna
+  `rendimiento_milli` en las líneas de escandallo (por defecto 1000). Ventas, cobros, caja, carta, existencias y
+  Registro siguen igual. **Los productos ya cargados quedan «Sin familia»** hasta que se clasifiquen.
+- **`stock_movement_details` existe pero todavía no se usa**: es para una fase posterior (trazabilidad del consumo).
+  `rendimiento_milli` se usa desde la 0.6.0 (ver
+  [El rendimiento](#el-rendimiento-lo-que-se-pierde-al-limpiar-o-pelar)).
+- **Una protección nueva** (el disparador `tr_stock_movements_venta_unica`) impide descontar dos veces el stock de la
+  misma venta y el mismo producto. Si la base **ya tuviera** dos movimientos «Venta» iguales, se conservan tal cual: la
+  protección solo actúa sobre los nuevos.
+- Una copia hecha con la versión 17 se importa en la 0.4.0 sin problema y conserva libro, ventas y escandallos.
 
 ## Avisos de stock
 
@@ -1598,15 +1966,23 @@ consumo queda apuntado como deuda y se cobra más tarde. Especificación:
    (identificado en la tablet o con su PIN) y quedan en el Registro («Cliente dado de baja», «Cliente
    recuperado», «Cliente renombrado», «Cliente anonimizado»).
 
+### Abrir una cuenta de barra para un cliente de fiado
+
+En **Barra › Nueva cuenta**, escribe un nombre como siempre o toca un **cliente de fiado** de la lista, que se filtra
+al escribir. La cuenta pone «Cliente de fiado» y, al cobrarla **A cuenta**, ese cliente ya sale elegido: compruébalo y
+confirma, o cámbialo. También lo reconoce si el nombre se escribió a mano igual que en su ficha.
+
 ### Cobrar «a cuenta»
 
 1. En el cobro de la cuenta (mesa o barra), elige **A cuenta** junto a efectivo,
    **Tarjeta (manual)**, y **elige el cliente** de la lista de clientes activos. La lista
    enseña solo el nombre y el apodo: **el camarero no ve ningún saldo**. Un cliente con
    «Saldo por revisar» sale desactivado y no se le puede fiar.
-2. Si no hay ningún cliente dado de alta, la tablet avisa que hay que darlo de
-   alta en **Gestión › Clientes** y no cobra. Un cliente dado de baja tampoco
-   puede recibir cobros «a cuenta» nuevos.
+2. Si el cliente no existe, toca **Crear cliente**: en una cuenta de barra el nombre viene escrito; cámbialo si
+   hace falta y toca **Crear y elegir**. El encargado lo crea sin más; un camarero necesita el **PIN del
+   encargado** (permiso `ALTA_CLIENTE`). Mismas reglas que en Gestión: nombre obligatorio y sin repetir. El apodo
+   se pone después en **Gestión › Clientes**. En el Registro queda «Cliente dado de alta» y quién lo autorizó.
+   Un cliente dado de baja no puede recibir cobros «a cuenta» nuevos.
 3. Al confirmar se cierra la cuenta como al cobrar, sale el ticket con la línea
    **«A cuenta: NOMBRE»**, y **el cajón no se abre**. Necesita
    turno abierto y el permiso **COBRAR** (con el PIN del encargado si el camarero
@@ -1623,11 +1999,16 @@ facturó al fiar) y **no entra en la serie T**. Cada pago lleva un número de ju
 
 - **Desde la Sala:** botón **Cobrar fiado**, para quien pueda cobrar (el camarero con el interruptor
   «Los camareros pueden cobrar» encendido; si está apagado, con el PIN del encargado). La lista
-  enseña solo nombres y apodos; al elegir un cliente se ve **su** saldo y nada más. Salen los clientes
-  activos y los dados de baja que aún deben algo.
+  enseña solo nombres y apodos (el encargado ve además lo que debe cada uno); al elegir un cliente se ve **su**
+  saldo y de qué es. Salen los clientes activos y los dados de baja que aún deben algo.
 - **Desde Gestión › Clientes** (encargado): **Ver ficha** y **Saldar**.
 
-En los dos, el mismo diálogo:
+En los dos, el mismo diálogo. Arriba, **de qué es la deuda**: cada ticket sin pagar con fecha y hora, mesa o barra,
+quién atendió y los productos. Salen hasta tres; el resto y los pagos, en **Ver todo el historial**. Los pagos se
+descuentan de la deuda más antigua a la más reciente.
+
+**Imprimir detalle** saca ese desglose por la impresora de caja, con «NO ES FACTURA», para que el cliente lo revise
+antes de pagar. No cobra ni abre el cajón.
 
 1. Escribe el **importe**, o toca **Todo** para el saldo entero; los parciales dejan el resto pendiente.
    Un importe **mayor que el saldo se rechaza** y la tablet dice cuál es el saldo. Un cliente dado de
@@ -1639,7 +2020,8 @@ En los dos, el mismo diálogo:
 3. Necesita la **caja abierta de hoy**: sin ella, la tablet ofrece abrirla y repite el cobro. Si hay una
    caja sin cerrar de otro día, no se salda hasta cerrarla.
 4. Al confirmar sale el **justificante** en la impresora de caja («Justificante de pago (no es factura)»,
-   con número, fecha, cliente, importe, forma de pago, saldo pendiente y quién cobró) y la tablet avisa
+   con número, fecha, cliente, importe, forma de pago, qué tickets paga y cuánto de cada uno, saldo pendiente y
+   quién cobró) y la tablet avisa
    «Justificante P-000001 enviado a la impresora» (con efectivo, también el cambio: « · cambio 3,00 €»).
    Que lo envíe no quiere decir que haya salido: si la impresora está caída, reimprímelo desde la ficha.
    En el Registro queda «Pago del fiado».
@@ -1801,7 +2183,8 @@ importar en una caja sin ventas.»
 Necesitas el fichero `.ltcopia` y la **contraseña de las copias**. **Sin la contraseña no se puede abrir la
 copia**: no hay forma de saltársela ni de recuperarla.
 
-1. Instala la app en la tablet nueva.
+1. Instala la app en la tablet nueva: la misma versión con la que se hizo la copia o una posterior (con las hechas desde la
+   0.6.0, la app no siempre avisa: ver [Publicar una versión nueva](#publicar-una-versión-nueva)).
 2. Elige **«Caja (Core)»**.
 3. Fija el **PIN del encargado**.
 4. Ve a **Gestión › Copias › «Importar copia»** y elige el fichero `.ltcopia`. Escribe la **«Contraseña de la
@@ -1812,11 +2195,9 @@ copia**: no hay forma de saltársela ni de recuperarla.
    - «La copia está dañada.»
 5. Revisa el resumen: **«Datos hasta: …»** (no sale si la copia no tiene eventos) y **«Último ticket»**, **«Último
    Z»** y **«Último justificante»** de la copia, o «ninguno».
-6. Escribe los **últimos números emitidos**. Los campos se llaman «Último ticket impreso», «Último Z impreso» y
-   «Último justificante impreso», pero lo que cuenta es el último **emitido**: la caja asigna el número antes de
-   imprimir, así que **el último papel no siempre es el último emitido**. Vienen rellenados con los de la copia. Si
-   después de la copia se emitió más, sube el número al más alto que puedas acreditar con el historial
-   (**Tickets**, los cierres, los justificantes). Si no puedes acreditarlo, no lo adivines: consulta antes de
+6. Comprueba los **últimos números emitidos**: «Último ticket emitido», «Último Z emitido» y «Último justificante
+   emitido». Cuentan aunque el papel no llegara a salir. Vienen rellenados con los de la copia; si después de
+   la copia se emitieron más, sube el número. **Si no puedes confirmarlo, no lo adivines**: consulta antes de
    importar. Uno menor que el de la copia sale como «No puede ser menor que el de la copia.»
 7. Confirma con **«Importar»**: «Se sustituye todo lo de esta tablet por la copia. No se puede deshacer.»
    **«Cancelar»**, o salir de la pantalla, descarta la copia leída y no cambia nada.

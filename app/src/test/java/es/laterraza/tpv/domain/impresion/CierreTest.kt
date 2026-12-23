@@ -10,6 +10,7 @@ import es.laterraza.tpv.domain.caja.Movimiento
 import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.caja.ResumenCaja
 import es.laterraza.tpv.domain.emisor.Emisor
+import es.laterraza.tpv.domain.cuenta.TotalFiado
 import es.laterraza.tpv.domain.money.Cents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -108,6 +109,22 @@ class CierreTest {
     fun `el informe X dice hasta qué hora llega`() {
         val t = lineas(resumen(), null)
         assertTrue(t.contains(fila("Hasta", "09/10 14:53", 48)))
+    }
+
+    @Test
+    fun `el cierre dice cuánto deben los clientes, y los Z de antes no llevan el bloque`() {
+        val t = lineas(resumen().copy(fiado = TotalFiado(Cents.of(123), clientesConDeuda = 4)), cierre())
+        assertTrue(t.any { it.trim() == "Fiado pendiente" })
+        assertTrue(t.contains(fila("Total pendiente", "123,00 €", 48)))
+        assertTrue(t.contains(fila("Clientes con deuda", "4", 48)))
+        assertFalse(t.any { it.contains("por revisar") })
+        assertFalse(lineas(resumen(), cierre()).any { it.contains("Fiado pendiente") })
+    }
+
+    @Test
+    fun `los saldos por revisar se dicen aparte`() {
+        val t = lineas(resumen().copy(fiado = TotalFiado(Cents.of(5), clientesConDeuda = 1, porRevisar = 2)), cierre())
+        assertTrue(t.contains(fila("Saldo por revisar", "2", 48)))
     }
 
     @Test

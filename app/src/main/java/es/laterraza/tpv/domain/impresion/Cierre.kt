@@ -77,6 +77,15 @@ fun maquetaResumen(
         lineasPorGrupo("Cobros de fiado", r.cobrosFiado, ::seccion, ::par, ::linea)
     }
 
+    // Lo que deben todos los clientes en este momento, no solo lo fiado en el turno. Los Z guardados antes no lo traen y se
+    // reimprimen igual que entonces.
+    r.fiado?.let { f ->
+        seccion("Fiado pendiente")
+        par("Total pendiente", f.pendiente.format())
+        par("Clientes con deuda", f.clientesConDeuda.toString())
+        if (f.porRevisar > 0) par("Saldo por revisar", f.porRevisar.toString())
+    }
+
     seccion("Invitaciones")
     par(unidades(r.invitaciones.first), r.invitaciones.second.format())
     seccion("Anulaciones")

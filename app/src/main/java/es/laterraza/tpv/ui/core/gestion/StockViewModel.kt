@@ -7,16 +7,24 @@ import es.laterraza.tpv.application.inventario.ResumenImportacion
 import es.laterraza.tpv.application.inventario.textoCosteStock
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.inventario.EstadoCoste
 import es.laterraza.tpv.domain.inventario.GeneroFichero
+import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.VistaPreviaGeneros
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.textoCantidad
+import es.laterraza.tpv.domain.inventario.textoNumero
+import es.laterraza.tpv.domain.inventario.trasEntrada
+import es.laterraza.tpv.domain.inventario.ultimaCompraTras
 import es.laterraza.tpv.domain.inventario.valorMovimiento
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
@@ -32,11 +40,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import es.laterraza.tpv.domain.inventario.bajoMinimos as estaBajoMinimos
+import es.laterraza.tpv.domain.inventario.costeActual as costeActualDe
 import es.laterraza.tpv.domain.inventario.valor as valorDe
 
 /** Lo que se dice de una cantidad que no se puede leer: más de tres decimales, decimales en ud o no es un número. */
@@ -55,20 +65,60 @@ internal const val MENSAJE_MOTIVO = "Elige un motivo"
 internal fun textoConSigno(cantidad: Milesimas, unidad: UnidadStock): String =
     (if (cantidad.value > 0) "+" else "") + textoCantidad(cantidad, unidad)
 
+/** Un coste a 0 es que no se sabe. */
+internal const val SIN_COSTE = "Sin coste"
+
+private fun textoCosteOSinCoste(coste: Cents, unidad: UnidadStock): String =
+    if (coste.isPositive()) textoCosteStock(coste, unidad) else SIN_COSTE
+
 /** Una cantidad tal como se teclearía, sin la unidad: «1,25» o «12». */
-internal fun textoEditable(cantidad: Milesimas, unidad: UnidadStock): String =
-    textoCantidad(cantidad, unidad).removeSuffix(" ${unidad.texto}")
+internal fun textoEditable(cantidad: Milesimas): String = textoNumero(cantidad)
 
 /** Una fila de Gestión › Stock: el producto con sus existencias y lo que se enseña de él. */
-data class FilaStock(val producto: ProductoStock, val existencias: Milesimas) {
+data class FilaStock(
+    val producto: ProductoStock,
+    val existencias: Milesimas,
+    val costeActual: Cents,
+    /** Ver [ProductoConExistencias.costeMedio]. */
+    val costeMedio: Cents? = null,
+) {
     /** «1,25 kg». */
     val textoExistencias: String get() = textoCantidad(existencias, producto.unidad)
 
-    /** «0,80 €/kg». */
-    val textoCoste: String get() = textoCosteStock(producto.coste, producto.unidad)
+    /** El coste actual: «0,80 €/kg» o «Sin coste». */
+    val textoCoste: String get() = textoCosteOSinCoste(costeActual, producto.unidad)
 
-    /** Existencias × coste, al céntimo; 0 con existencias negativas. */
-    val valor: Cents get() = valorDe(existencias, producto.coste)
+    /** «Coste medio: 1,50 €/ud · Última compra: 2,00 €/ud», «Coste: 2,00 €/ud» si coinciden o «Sin coste». */
+    val textoCosteFicha: String
+        get() = when {
+            !costeActual.isPositive() -> SIN_COSTE
+            costeActual == producto.coste -> "Coste: $textoCoste"
+            else -> "Coste medio: $textoCoste · Última compra: ${textoCosteStock(producto.coste, producto.unidad)}"
+        }
+
+    /** Cómo quedaría el coste tras una entrada de [cantidad] a [coste]; null si no cambia. */
+    fun avisoEntrada(cantidad: Milesimas, coste: Cents): String? {
+        val estado = EstadoCoste(existencias, costeMedio).trasEntrada(cantidad, coste, producto.coste)
+        val despues = costeActualDe(estado, ultimaCompraTras(coste, anterior = producto.coste))
+        return when {
+            despues == costeActual -> null
+            !costeActual.isPositive() -> "El coste será ${textoCosteStock(despues, producto.unidad)}"
+            else -> "${nombreCoste()} pasará de ${costeActual.format()} a ${textoCosteStock(despues, producto.unidad)}"
+        }
+    }
+
+    /** Lo mismo para una entrada a 0 €, diciendo también si el coste no cambia. */
+    fun avisoRegalo(cantidad: Milesimas): String = avisoEntrada(cantidad, Cents.ZERO) ?: when {
+        !costeActual.isPositive() -> "El producto seguirá sin coste"
+        costeMedio != null -> "${nombreCoste()} seguirá en $textoCoste"
+        else -> "${nombreCoste()} seguirá en $textoCoste, el de la última compra"
+    }
+
+    /** Sin media, el coste actual es el de la última compra. */
+    private fun nombreCoste() = if (costeMedio != null) "El coste medio" else "El coste"
+
+    /** Existencias × coste actual, al céntimo; 0 con existencias negativas. */
+    val valor: Cents get() = valorDe(existencias, costeActual)
 
     /** Solo en los activos: uno de baja no se repone. */
     val bajoMinimos: Boolean get() = producto.activo && estaBajoMinimos(existencias, producto.minimo)
@@ -82,14 +132,16 @@ data class LineaLibro(
     val fecha: String,
     /**
      * «Existencia inicial», «Entrada», «Corrección», «Venta · T-000123» («Venta» si no se encuentra la venta),
-     * «Merma · Rotura», «Merma · Anulación · Rotura o caída · I1» (con la nota de la merma automática) o «Recuento».
+     * «Merma · Rotura», «Merma · Anulación · Rotura o caída · I1» (con la nota de la merma automática), «Recuento» o
+     * «Coste cambiado».
      */
     val tipo: String,
-    /** Con signo y unidad: «+5 kg», «-0,5 kg». */
-    val cantidad: String,
+    /** Con signo y unidad: «+5 kg», «-0,5 kg»; null en un cambio de coste, que no mueve existencias. */
+    val cantidad: String?,
     /**
-     * «1,30 €/kg» en la existencia inicial y las entradas; en las mermas y los recuentos, su valor («0,60 €»); null si
-     * no lleva coste (las correcciones y las ventas).
+     * «1,30 €/kg» en la existencia inicial, las entradas, las ventas, las correcciones y los cambios de coste (a 0, en la
+     * inicial y los cambios, «Sin coste»); en las mermas y los recuentos, su valor («0,60 €»); null en las ventas y
+     * correcciones que no lo saben.
      */
     val coste: String?,
     /** El motivo y la nota, o null si no lleva ninguno (la nota de una merma automática ya va en [tipo]). */
@@ -120,13 +172,18 @@ data class AltaStockDialogo(
     val coste: String = "",
     val inicial: String = "",
     val minimo: String = "",
+    /** La clasificación: la familia es obligatoria (null = sin elegir); el proveedor y la ubicación son opcionales. */
+    val familiaId: String? = null,
+    val tipo: TipoArticulo = TipoArticulo.MATERIA_PRIMA,
+    val proveedorId: String? = null,
+    val ubicacionId: String? = null,
     val errores: List<ErrorCampo> = emptyList(),
     val guardando: Boolean = false,
 )
 
 data class EntradaStockDialogo(
     val cantidad: String = "",
-    /** Rellenado con el coste actual del producto. */
+    /** Rellenado con lo último que se pagó, no con la media: es lo que se suele volver a pagar. */
     val coste: String = "",
     val nota: String = "",
     val errores: List<ErrorCampo> = emptyList(),
@@ -168,24 +225,61 @@ data class ImportacionDialogo(
     val resumen: ResumenImportacion? = null,
     val fallo: String? = null,
 ) {
-    /** Los géneros que se darían de alta, si el fichero es válido. */
-    val nuevos: List<GeneroFichero> get() = (vistaPrevia as? ResultadoVistaPrevia.Lista)?.vista?.nuevos.orEmpty()
+    private val vista: VistaPreviaGeneros? get() = (vistaPrevia as? ResultadoVistaPrevia.Lista)?.vista
 
-    /** Hay géneros nuevos, no ha fallado nada y aún no se han importado. */
-    val sePuedeImportar: Boolean get() = nuevos.isNotEmpty() && resumen == null && fallo == null && !importando
+    /** Los géneros que se darían de alta, si el fichero es válido. */
+    val nuevos: List<GeneroFichero> get() = vista?.nuevos.orEmpty()
+
+    /** Las entradas del fichero que reclasificarían un producto de la tablet. */
+    val aReclasificar: List<GeneroFichero> get() = vista?.aReclasificar?.mapNotNull { it.fichero }.orEmpty()
+
+    /**
+     * Hay algo que dar de alta o reclasificar, no ha fallado nada, aún no se ha importado y el fichero no nombra
+     * familias ni ubicaciones que no existan: con alguna desconocida no se importa nada.
+     */
+    val sePuedeImportar: Boolean
+        get() = (nuevos.isNotEmpty() || aReclasificar.isNotEmpty()) && vista?.hayDesconocidas != true &&
+            resumen == null && fallo == null && !importando
 }
 
 /** Lo que enseña Gestión › Stock: la lista (con su ficha y diálogos) o una de las pantallas que salen de ella. */
 enum class SubpantallaStock { LISTA, RECUENTO, RECUENTOS, MERMAS }
 
-/** Nombre, coste y mínimo: la unidad no se cambia. */
+/** Nombre, coste, mínimo y clasificación (con la de ahora de partida): la unidad no se cambia. */
 data class CambiarStockDialogo(
     val nombre: String,
     val coste: String,
     val minimo: String,
+    val familiaId: String? = null,
+    val tipo: TipoArticulo = TipoArticulo.MATERIA_PRIMA,
+    val proveedorId: String? = null,
+    val ubicacionId: String? = null,
     val errores: List<ErrorCampo> = emptyList(),
     val guardando: Boolean = false,
+    /** El texto que se puso en [coste] al abrir: si sigue igual, el coste no se toca. */
+    val costeAlAbrir: String = coste,
 )
+
+/** Dar de alta o cambiar el nombre de un maestro: [id] es null en uno nuevo. [error] es lo que dijo el caso de uso. */
+data class EdicionMaestro(
+    val id: String?,
+    val texto: String,
+    val error: String? = null,
+    val guardando: Boolean = false,
+)
+
+/**
+ * La lista de familias, proveedores o ubicaciones. [edicion] es el diálogo del nombre, encima de la lista; [error] es
+ * lo que rechazó una baja, una recuperación o un cambio de orden (la lista sigue abierta).
+ */
+data class MaestrosDialogo(
+    val tipo: TipoMaestroStock,
+    val edicion: EdicionMaestro? = null,
+    val error: String? = null,
+)
+
+/** El chip «Sin familia» del filtro: no es el id de ninguna familia. */
+internal const val SIN_FAMILIA_ID = "sin-familia"
 
 data class VistaStock(
     /** Todos: los activos por nombre y, al final, los de baja. */
@@ -209,16 +303,71 @@ data class VistaStock(
     val subpantalla: SubpantallaStock = SubpantallaStock.LISTA,
     /** «Importar géneros»: la vista previa del fichero y, tras importar, el resumen. */
     val importacion: ImportacionDialogo? = null,
+    /** Todos los maestros, también los de baja y por su orden. */
+    val familias: List<MaestroStock> = emptyList(),
+    val proveedores: List<MaestroStock> = emptyList(),
+    val ubicaciones: List<MaestroStock> = emptyList(),
+    /** El chip marcado: null = «Todas», [SIN_FAMILIA_ID] o el id de una familia. */
+    val familiaFiltro: String? = null,
+    /** La lista de familias, proveedores o ubicaciones, si está abierta. */
+    val maestros: MaestrosDialogo? = null,
 ) {
+    /** Los de ese tipo, por su orden. */
+    fun listaDe(tipo: TipoMaestroStock): List<MaestroStock> = when (tipo) {
+        TipoMaestroStock.FAMILIA -> familias
+        TipoMaestroStock.PROVEEDOR -> proveedores
+        TipoMaestroStock.UBICACION -> ubicaciones
+    }
+
+    /** Cómo quedará el coste con la entrada que se está escribiendo; null si falta algo por leer o no cambia. */
+    val avisoEntrada: String?
+        get() {
+            val fila = ficha?.fila ?: return null
+            // Mientras se guarda, la ficha puede llevar ya la entrada y se contaría dos veces.
+            val d = entrada?.takeUnless { it.guardando } ?: return null
+            val cantidad = leerCantidad(d.cantidad.trim(), fila.producto.unidad)?.takeIf { it.value > 0 } ?: return null
+            return leerImporte(d.coste)?.let { fila.avisoEntrada(cantidad, it) }
+        }
+
+    /** Lo que se pregunta antes de guardar una entrada a 0 €. */
+    val preguntaRegalo: String
+        get() {
+            val fila = ficha?.fila
+            val cantidad = fila?.let { leerCantidad(entrada?.cantidad.orEmpty().trim(), it.producto.unidad) }
+            return listOfNotNull("¿Entrada sin coste?", cantidad?.let { fila.avisoRegalo(it) }).joinToString(" ")
+        }
+
+    private fun sinFamilia(familiaId: String?) = familiaId == null || familias.none { it.id == familiaId }
+
+    /** Los productos que se enseñarían sin el buscador ni el chip: sin los de baja si se ocultan. */
+    private val sinOcultos: List<FilaStock> get() = if (ocultarBaja) productos.filter { it.producto.activo } else productos
+
+    /** Las familias que tienen algún producto de los que se enseñan y la marcada: son los chips del filtro. */
+    val familiasConProductos: List<MaestroStock>
+        get() = familias.filter { f -> f.id == familiaFiltro || sinOcultos.any { it.producto.familiaId == f.id } }
+
+    /** Hay productos sin familia (o con una que no se conoce) de los que se enseñan, o está marcado: sale «Sin familia». */
+    val haySinFamilia: Boolean
+        get() = familiaFiltro == SIN_FAMILIA_ID || sinOcultos.any { sinFamilia(it.producto.familiaId) }
+
     /** Hay un diálogo de guardar abierto (alta, entrada, corrección, merma o cambiar datos). */
     val hayDialogo: Boolean get() = alta != null || entrada != null || correccion != null || merma != null || cambiar != null
 
-    /** Los que se enseñan: los que casan con el buscador y, si se ocultan, sin los de baja. */
+    /** Los que se enseñan: los que casan con el buscador y el chip de la familia y, si se ocultan, sin los de baja. */
     val visibles: List<FilaStock>
-        get() {
-            val buscado = sinTildes(busqueda.trim())
-            return productos.filter { (!ocultarBaja || it.producto.activo) && sinTildes(it.producto.nombre).contains(buscado) }
+        get() = productos.filter {
+            (!ocultarBaja || it.producto.activo) && coincideConTexto(it.producto.nombre, busqueda) && enElFiltro(it.producto.familiaId)
         }
+
+    private fun enElFiltro(familiaId: String?) = when (familiaFiltro) {
+        null -> true
+        SIN_FAMILIA_ID -> sinFamilia(familiaId)
+        else -> familiaId == familiaFiltro
+    }
+
+    /** [visibles] por familia, con su cabecera. */
+    val grupos: List<Pair<String, List<FilaStock>>>
+        get() = agruparPorFamilia(visibles, { it.producto.familiaId }, familias)
 
     /** La suma del valor de los activos, con el buscador o sin él. */
     val valorAlmacen: Cents
@@ -228,7 +377,7 @@ data class VistaStock(
 private val ESPANOL: Locale = Locale.forLanguageTag("es-ES")
 
 /** En minúsculas y sin tildes ni diéresis, para buscar. */
-private fun sinTildes(texto: String): String =
+internal fun sinTildes(texto: String): String =
     Normalizer.normalize(texto, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase(ESPANOL)
 
 /** Por nombre, sin distinguir mayúsculas ni tildes; los de baja al final. */
@@ -257,6 +406,10 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     private var carga: Job? = null
     private var cargaFicha: Job? = null
     private var cargaImportacion: Job? = null
+    private var cargaMaestros: Job? = null
+
+    /** La acción de la lista de maestros que está en marcha: mientras dure, otro toque no hace nada. */
+    private var accionMaestroEnCurso: Job? = null
 
     /** Al abrir la pestaña: empieza a mirar los productos. */
     fun abrir() {
@@ -264,6 +417,15 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         carga = lanzar {
             casos.consultarStock.observar().collect { lista ->
                 _estado.update { it.copy(productos = ordenados(lista.map(::fila))) }
+            }
+        }
+        cargaMaestros = lanzar {
+            combine(
+                casos.maestrosStock.observar(TipoMaestroStock.FAMILIA),
+                casos.maestrosStock.observar(TipoMaestroStock.PROVEEDOR),
+                casos.maestrosStock.observar(TipoMaestroStock.UBICACION),
+            ) { familias, proveedores, ubicaciones -> Triple(familias, proveedores, ubicaciones) }.collect { (f, p, u) ->
+                _estado.update { it.copy(familias = f, proveedores = p, ubicaciones = u) }
             }
         }
     }
@@ -276,12 +438,16 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         cargaFicha = null
         cargaImportacion?.cancel()
         cargaImportacion = null
+        cargaMaestros?.cancel()
+        cargaMaestros = null
+        accionMaestroEnCurso?.cancel()
+        accionMaestroEnCurso = null
         idFicha = null
         movimientosFicha = emptyList()
         _estado.update {
             it.copy(
                 ficha = null, alta = null, entrada = null, correccion = null, merma = null, cambiar = null, confirmarBaja = false,
-                errorFicha = null, subpantalla = SubpantallaStock.LISTA, importacion = null,
+                errorFicha = null, subpantalla = SubpantallaStock.LISTA, importacion = null, maestros = null,
             )
         }
     }
@@ -299,11 +465,14 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
 
     fun volverALista() = _estado.update { it.copy(subpantalla = SubpantallaStock.LISTA) }
 
-    private fun fila(p: ProductoConExistencias) = FilaStock(p.producto, p.existencias)
+    private fun fila(p: ProductoConExistencias) = FilaStock(p.producto, p.existencias, p.costeActual, p.costeMedio)
 
     fun buscar(texto: String) = _estado.update { it.copy(busqueda = texto) }
 
     fun cambiarOcultarBaja(ocultar: Boolean) = _estado.update { it.copy(ocultarBaja = ocultar) }
+
+    /** Un chip del filtro: una familia, [SIN_FAMILIA_ID] o null para «Todas». */
+    fun filtrarFamilia(id: String?) = _estado.update { it.copy(familiaFiltro = id) }
 
     /**
      * Guarda con el diálogo marcado como ocupado: [marcar] lo pone `guardando` (o devuelve false si no hay diálogo o
@@ -384,7 +553,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             marcar = { marcarAlta() },
             error = { e -> _estado.update { it.copy(alta = it.alta?.copy(errores = e, guardando = false)) } },
         ) {
-            casos.altaProductoStock(d.nombre, d.unidad, coste!!, inicial!!, minimo)
+            casos.altaProductoStock(d.nombre, d.unidad, coste!!, inicial!!, minimo, d.familiaId, d.tipo, d.proveedorId, d.ubicacionId)
             avisar("Producto dado de alta")
             cerrarAlta()
         }
@@ -413,18 +582,25 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     }
 
     /**
-     * «Importar»: da de alta los nuevos de la vista previa y deja el resumen en el diálogo. Se marca `importando` al
+     * «Importar»: da de alta los nuevos de la vista previa, reclasifica los que lo piden y deja el resumen en el diálogo. Se marca `importando` al
      * primer toque, así que dos toques importan una sola vez. La lista se refresca sola con las altas.
      */
     fun confirmarImportacion() {
         var nuevos: List<GeneroFichero> = emptyList()
+        var aReclasificar: List<GeneroFichero> = emptyList()
+        var marcado = false
         _estado.update { v ->
             val d = v.importacion
-            if (d == null || !d.sePuedeImportar) v else v.copy(importacion = d.copy(importando = true)).also { nuevos = d.nuevos }
+            if (d == null || !d.sePuedeImportar) v
+            else v.copy(importacion = d.copy(importando = true)).also {
+                nuevos = d.nuevos
+                aReclasificar = d.aReclasificar
+                marcado = true
+            }
         }
-        if (nuevos.isEmpty()) return
+        if (!marcado) return
         lanzarEnImportacion(MENSAJE_FALLO_INESPERADO) {
-            val resumen = casos.importarGeneros(nuevos)
+            val resumen = casos.importarGeneros(nuevos, aReclasificar)
             _estado.update { v -> v.copy(importacion = v.importacion?.copy(importando = false, resumen = resumen)) }
         }
     }
@@ -549,10 +725,16 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 TipoMovimientoStock.MERMA ->
                     listOfNotNull("Merma", m.motivoMerma?.texto, m.nota.takeIf { anulacion }).joinToString(" · ")
                 TipoMovimientoStock.RECUENTO -> "Recuento"
+                TipoMovimientoStock.COSTE -> "Coste cambiado"
             },
-            cantidad = textoConSigno(m.cantidad, unidad),
+            cantidad = if (m.tipo == TipoMovimientoStock.COSTE) null else textoConSigno(m.cantidad, unidad),
             coste = when (m.tipo) {
                 TipoMovimientoStock.MERMA, TipoMovimientoStock.RECUENTO -> valorMovimiento(m.cantidad, m.costeUnitario).format()
+                // Guardan 0 si no se sabía.
+                TipoMovimientoStock.VENTA, TipoMovimientoStock.CORRECCION ->
+                    m.costeUnitario?.takeIf { it.isPositive() }?.let { textoCosteStock(it, unidad) }
+                TipoMovimientoStock.INICIAL -> m.costeUnitario?.let { textoCosteOSinCoste(it, unidad) }
+                TipoMovimientoStock.COSTE -> textoCosteOSinCoste(m.costeUnitario ?: Cents.ZERO, unidad)
                 else -> m.costeUnitario?.let { textoCosteStock(it, unidad) }
             },
             detalle = listOfNotNull(m.motivo?.texto, m.nota.takeUnless { anulacion }).joinToString(" · ").ifEmpty { null },
@@ -746,14 +928,17 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         val p = activa() ?: return
         _estado.update {
             it.copy(
-                cambiar = CambiarStockDialogo(p.nombre, textoEuros(p.coste), p.minimo?.let { m -> textoEditable(m, p.unidad) }.orEmpty()),
+                cambiar = CambiarStockDialogo(
+                    p.nombre, textoEuros(it.ficha?.fila?.costeActual ?: p.coste), p.minimo?.let { m -> textoEditable(m) }.orEmpty(),
+                    p.familiaId, p.tipo, p.proveedorId, p.ubicacionId,
+                ),
                 errorFicha = null,
             )
         }
     }
 
     fun cambiarDatos(d: CambiarStockDialogo) = _estado.update { v ->
-        v.copy(cambiar = v.cambiar?.let { d.copy(errores = emptyList(), guardando = it.guardando) })
+        v.copy(cambiar = v.cambiar?.let { d.copy(errores = emptyList(), guardando = it.guardando, costeAlAbrir = it.costeAlAbrir) })
     }
 
     fun cerrarCambiar() = _estado.update { it.copy(cambiar = null) }
@@ -762,10 +947,12 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         val p = activa() ?: return
         val d = _estado.value.cambiar ?: return
         if (d.guardando) return
-        val coste = leerImporte(d.coste)
+        // Se compara lo escrito, no el importe: el coste puede haber cambiado con el diálogo abierto.
+        val tocado = d.coste.trim() != d.costeAlAbrir
+        val coste = if (tocado) leerImporte(d.coste) else null
         val minimo = if (d.minimo.isBlank()) null else leerCantidad(d.minimo.trim(), p.unidad)
         val errores = buildList {
-            if (coste == null) add(ErrorCampo("coste", MENSAJE_COSTE))
+            if (tocado && coste == null) add(ErrorCampo("coste", MENSAJE_COSTE))
             if (d.minimo.isNotBlank() && minimo == null) add(ErrorCampo("minimo", MENSAJE_CANTIDAD))
         }
         if (errores.isNotEmpty()) {
@@ -776,7 +963,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             marcar = { marcarCambiar() },
             error = { e -> _estado.update { it.copy(cambiar = it.cambiar?.copy(errores = e, guardando = false)) } },
         ) {
-            casos.cambiarProductoStock(p.id, d.nombre, coste!!, minimo)
+            casos.cambiarProductoStock(p.id, d.nombre, coste, minimo, d.familiaId, d.tipo, d.proveedorId, d.ubicacionId)
             avisar("Datos guardados")
             cerrarCambiar()
         }
@@ -790,4 +977,91 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         }
         return marcado
     }
+
+    // --- Familias, proveedores y ubicaciones ---
+
+    /** «Familias», «Proveedores» o «Ubicaciones»: abre la lista del tipo. */
+    fun verMaestros(tipo: TipoMaestroStock) = _estado.update { it.copy(maestros = MaestrosDialogo(tipo)) }
+
+    fun cerrarMaestros() = _estado.update { it.copy(maestros = null) }
+
+    /** «+ Nueva …»: el diálogo del nombre, vacío. */
+    fun nuevoMaestro() = editarMaestro(null)
+
+    /** «Cambiar nombre»: el diálogo del nombre, con el de ahora. */
+    fun renombrarMaestro(id: String) = editarMaestro(id)
+
+    private fun editarMaestro(id: String?) = _estado.update { v ->
+        val d = v.maestros ?: return@update v
+        val texto = id?.let { i -> v.listaDe(d.tipo).firstOrNull { it.id == i }?.nombre }.orEmpty()
+        v.copy(maestros = d.copy(edicion = EdicionMaestro(id, texto), error = null))
+    }
+
+    fun cambiarNombreMaestro(texto: String) = _estado.update { v ->
+        val d = v.maestros ?: return@update v
+        val e = d.edicion ?: return@update v
+        if (e.guardando) v else v.copy(maestros = d.copy(edicion = e.copy(texto = texto, error = null)))
+    }
+
+    fun cancelarEdicionMaestro() = _estado.update { v -> v.copy(maestros = v.maestros?.copy(edicion = null)) }
+
+    /** «Guardar» del nombre: alta o cambio de nombre. Lo que rechaza el caso de uso se dice dentro del diálogo del nombre. */
+    fun guardarMaestro() {
+        var tipo: TipoMaestroStock? = null
+        var edicion: EdicionMaestro? = null
+        _estado.update { v ->
+            val d = v.maestros
+            val e = d?.edicion
+            if (d == null || e == null || e.guardando) v
+            else v.copy(maestros = d.copy(edicion = e.copy(guardando = true))).also { tipo = d.tipo; edicion = e }
+        }
+        val t = tipo ?: return
+        val e = edicion ?: return
+        lanzar {
+            try {
+                if (e.id == null) casos.altaMaestroStock(t, e.texto) else casos.renombrarMaestroStock(t, e.id, e.texto)
+                _estado.update { v -> v.copy(maestros = v.maestros?.copy(edicion = null)) }
+            } catch (x: ErrorCuenta) {
+                val texto = (x as? ErrorCuenta.DatosNoValidos)?.errores?.firstOrNull()?.texto ?: x.message ?: MENSAJE_FALLO_INESPERADO
+                fallarEdicionMaestro(texto)
+            } catch (x: CancellationException) {
+                throw x
+            } catch (x: Exception) {
+                Log.e("StockViewModel", "Fallo inesperado al guardar un maestro", x)
+                fallarEdicionMaestro(MENSAJE_FALLO_INESPERADO)
+            }
+        }
+    }
+
+    private fun fallarEdicionMaestro(texto: String) = _estado.update { v ->
+        v.copy(maestros = v.maestros?.let { d -> d.copy(edicion = d.edicion?.copy(error = texto, guardando = false)) })
+    }
+
+    fun bajaMaestro(id: String) = accionMaestro { tipo -> casos.bajaMaestroStock(tipo, id) }
+
+    fun recuperarMaestro(id: String) = accionMaestro { tipo -> casos.recuperarMaestroStock(tipo, id) }
+
+    /** «↑» y «↓»: un puesto en la lista del tipo. */
+    fun moverMaestro(id: String, subir: Boolean) = accionMaestro { tipo -> casos.ordenarMaestroStock(tipo, id, subir) }
+
+    /** Una acción de la lista, de una en una (otro toque mientras corre se ignora; se libera al terminar, fallar, cancelarse o cerrar la pestaña); lo que rechaza (por ejemplo, una baja de un maestro en uso) se dice dentro de la lista. */
+    private fun accionMaestro(bloque: suspend (TipoMaestroStock) -> Unit) {
+        if (accionMaestroEnCurso?.isActive == true) return
+        val tipo = _estado.value.maestros?.tipo ?: return
+        _estado.update { v -> v.copy(maestros = v.maestros?.copy(error = null)) }
+        accionMaestroEnCurso = lanzar {
+            try {
+                bloque(tipo)
+            } catch (x: ErrorCuenta) {
+                fallarListaMaestros(x.message ?: MENSAJE_FALLO_INESPERADO)
+            } catch (x: CancellationException) {
+                throw x
+            } catch (x: Exception) {
+                Log.e("StockViewModel", "Fallo inesperado en la lista de maestros", x)
+                fallarListaMaestros(MENSAJE_FALLO_INESPERADO)
+            }
+        }
+    }
+
+    private fun fallarListaMaestros(texto: String) = _estado.update { v -> v.copy(maestros = v.maestros?.copy(error = texto)) }
 }

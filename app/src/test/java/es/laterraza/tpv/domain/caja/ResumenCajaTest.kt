@@ -2,6 +2,7 @@ package es.laterraza.tpv.domain.caja
 
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
+import es.laterraza.tpv.domain.cuenta.TotalFiado
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.domain.venta.LineaVenta
@@ -48,6 +49,18 @@ class ResumenCajaTest {
 
     private fun resumen(ventas: List<Venta>, movs: List<Movimiento>, cajon: List<Pair<Long, String>> = emptyList()) =
         resumir(turno, ventas, movs, cajon, familia, zona, camarero, hastaTs = 9000, anulaciones = anuladas, precioDeCarta = { carta })
+
+    @Test fun `el resumen lleva lo que deben los clientes si se le da, y si no, nada`() {
+        val total = TotalFiado(Cents(12300), clientesConDeuda = 4, porRevisar = 1)
+        val con = resumir(
+            turno, listOf(v1), emptyList(), emptyList(), familia, zona, camarero, hastaTs = 9000, anulaciones = anuladas,
+            precioDeCarta = { carta }, fiado = total,
+        )
+        assertEquals(total, con.fiado)
+        assertNull(resumen(listOf(v1), emptyList()).fiado)
+        // Se guarda y se lee tal cual: el Z reimpreso lleva el mismo total.
+        assertEquals(total, Json.decodeFromString(ResumenCaja.serializer(), Json.encodeToString(ResumenCaja.serializer(), con)).fiado)
+    }
 
     @Test fun `dos ventas, una invitación, una entrada y una salida`() {
         val r = resumen(listOf(v2, v1), listOf(entrada, salida), listOf(3000L to "Cambio para el vecino"))

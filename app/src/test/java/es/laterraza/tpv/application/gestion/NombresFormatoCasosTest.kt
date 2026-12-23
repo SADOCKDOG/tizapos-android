@@ -66,7 +66,7 @@ class NombresFormatoCasosTest {
     @Test
     fun `un maestro usado por un plato activo no se da de baja`() = runTest {
         val err = esperaError<ErrorCuenta.EnUso> { baja("fn-plato") }
-        assertEquals(listOf("lo usa 1 plato activo: Secreto ibérico"), err.vinculos)
+        assertEquals(listOf("lo usa 1 producto activo: Secreto ibérico"), err.vinculos)
         assertTrue(e.gestionCarta.nombresFormato().first { it.id == "fn-plato" }.activo)
     }
 

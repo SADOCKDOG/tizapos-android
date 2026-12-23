@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
@@ -13,6 +14,7 @@ import es.laterraza.tpv.domain.inventario.LineaRecuento
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
@@ -175,6 +177,23 @@ class RecuentosCasosTest {
     }
 
     @Test
+    fun `cambiar el coste después de anotar no cuenta como movimiento`() = runTest {
+        val r = abrir()
+        e.reloj.ts += 1_000
+        anotar(r.id, HARINA, 9_000)
+        e.reloj.ts += 1_000
+        e.comoEncargado {
+            CambiarProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+                HARINA, "Harina", Cents(200), null, null, TipoArticulo.MATERIA_PRIMA, null, null,
+            )
+        }
+        assertEquals(TipoMovimientoStock.COSTE, e.stock.guardados.last().tipo)
+        val d = e.comoEncargado { c.diferencias(r.id) }.diferencias.single()
+        assertFalse(d.cambioDuranteRecuento)
+        assertEquals(Cents(-200), d.valor)
+    }
+
+    @Test
     fun `anotar guarda la hora de la anotación`() = runTest {
         val r = abrir()
         e.reloj.ts += 7_000
@@ -259,6 +278,22 @@ class RecuentosCasosTest {
         assertEquals("3", ev.datos["contados"])
         assertEquals("2", ev.datos["ajustados"])
         assertEquals("-192", ev.datos["valor"])
+    }
+
+    @Test
+    fun `el recuento valora y guarda el coste medio de antes de ajustar, aunque deje el producto a 0`() = runTest {
+        e.stock.conDosCompras(REFRESCO)
+        val r = abrir()
+        e.reloj.ts += 1_000
+        anotar(r.id, REFRESCO, 0)
+        assertEquals(Cents.of(-30), e.comoEncargado { c.diferencias(r.id) }.total)
+
+        assertEquals(Cents.of(-30), e.comoEncargado { c.confirmar(r.id) }.total)
+        val m = recuentosEnLibro().single()
+        assertEquals(Milesimas(-20_000), m.cantidad)
+        assertEquals(Cents.of(1, 50), m.costeUnitario)
+        assertEquals(Cents.of(1, 50), e.recuentos.lineas(r.id).single().costeUnitario)
+        assertEquals("-3000", eventos(TipoEvento.STOCK_RECUENTO).single().datos["valor"])
     }
 
     @Test
@@ -456,5 +491,6 @@ class RecuentosCasosTest {
         const val BARRIL = "st-barril"
         const val HARINA = "st-harina"
         const val SAL = "st-sal"
+        const val REFRESCO = "stk-refresco"
     }
 }

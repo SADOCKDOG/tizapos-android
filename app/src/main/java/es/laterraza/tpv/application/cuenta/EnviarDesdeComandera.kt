@@ -67,7 +67,7 @@ class EnviarDesdeComandera @Inject constructor(
             val nota = l.nota?.trim()?.takeIf { it.isNotEmpty() }
             if (nota != null && nota.length > 140) throw ErrorCuenta.TransicionInvalida("La nota es demasiado larga")
             val producto = catalogo.producto(l.productoId)
-                ?: throw ErrorCuenta.LineaNoDisponible(l.id, "Un plato del pedido ya no está en la carta")
+                ?: throw ErrorCuenta.LineaNoDisponible(l.id, "Un producto del pedido ya no está en la carta")
             try {
                 disponibles.comprobar(producto)
             } catch (e: ErrorCuenta.NoDisponible) {

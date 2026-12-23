@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.EventoAuditoria
@@ -28,17 +29,20 @@ import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
+import es.laterraza.tpv.application.inventario.AltaMaestroStock
 import es.laterraza.tpv.application.inventario.AltaProductoStock
 import es.laterraza.tpv.application.inventario.BajaProductoStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
 import es.laterraza.tpv.application.inventario.CorregirStock
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
-import es.laterraza.tpv.application.inventario.GuardarEscandallo
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
+import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.domain.personal.Dispositivo
 import es.laterraza.tpv.domain.personal.Empleado
@@ -417,7 +421,7 @@ class RegistroViewModelTest {
         assertEquals("Pase recuperado", queEs(TipoEvento.PASE_RECUPERADO))
     }
 
-    private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo)
+    private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock)
 
     /** En el fake la familia se llama como su id; aquí le damos un nombre de verdad. */
     private fun nombrarCarnes() {
@@ -433,7 +437,7 @@ class RegistroViewModelTest {
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         val l = vm.lineas.value.single()
-        assertEquals("Plato cambiado", l.que)
+        assertEquals("Producto cambiado", l.que)
         assertEquals("Secreto ibérico", l.sobre)
         assertEquals("Puesto: Cocina · Precio Plato: 9,00 €", l.antes)
         assertEquals("Puesto: Barra · Precio Plato: 9,50 €", l.despues)
@@ -444,11 +448,12 @@ class RegistroViewModelTest {
         nombrarCarnes()
         e.sesion.abrir()
         val b = BorradorPlato.desde(Ejemplos.SECRETO)
-        guardarPlato()(b.copy(id = null, nombre = "Presa", formatos = b.formatos.take(1).map { it.copy(id = null, coste = "4") }))
+        e.stock.insertar(ProductoStock("st-cerveza", "Cerveza", UnidadStock.UD, Cents(100), null, activo = true, creadoTs = Ejemplos.T0))
+        val referencia = listOf(LineaEscandallo("st-cerveza", Milesimas(1_000)))
+        guardarPlato()(b.copy(id = null, nombre = "Presa", formatos = b.formatos.take(1).map { it.copy(id = null, coste = "4", referencia = referencia) }))
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
-        val l = vm.lineas.value.single()
-        assertEquals("Plato nuevo", l.que)
+        val l = vm.lineas.value.single { it.que == "Producto nuevo" }
         assertEquals("Presa", l.sobre)
         assertEquals(null, l.antes)
         assertEquals(
@@ -474,6 +479,24 @@ class RegistroViewModelTest {
         assertEquals("Sin cambios", viejo.despues)
         assertEquals("Formatos: de baja", reactivados.antes)
         assertEquals("Formatos: activos", reactivados.despues)
+    }
+
+    @Test
+    fun `un formato quitado y vuelto a añadir se dice, cambie o no algo más`() = runTest {
+        val r = Ejemplos.SECRETO.resumen()
+        fun evento(id: String, ts: Long, despues: String) = EventoAuditoria(
+            id, ts, "emp-encargado", "d", TipoEvento.PRODUCTO_CAMBIADO, TipoEntidad.PRODUCTO, Ejemplos.SECRETO.id, null,
+            mapOf("antes" to r, "despues" to despues, "formatosNuevos" to "Ración"),
+        )
+        e.auditoria.registrar(evento("a", e.reloj.ts, r))
+        e.auditoria.registrar(evento("b", e.reloj.ts + 1, Ejemplos.SECRETO.copy(nombre = "Presa").resumen()))
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val (conCambio, igual) = vm.lineas.value
+        assertEquals(null, igual.antes)
+        assertEquals("Quitado y vuelto a añadir: Ración", igual.despues)
+        assertEquals("Nombre: ${Ejemplos.SECRETO.nombre}", conCambio.antes)
+        assertEquals("Nombre: Presa · Quitado y vuelto a añadir: Ración", conCambio.despues)
     }
 
     @Test
@@ -693,6 +716,20 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `la carta exportada enseña el fichero`() = runTest {
+        e.auditoria.registrar(
+            EventoAuditoria("ev-1", e.reloj.ts, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.CARTA_EXPORTADA,
+                TipoEntidad.PRODUCTO, "*", null, mapOf("fichero" to "carta_2026-12-18.csv")),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.single()
+        assertEquals("Carta exportada", l.que)
+        assertNull(l.sobre)
+        assertEquals("carta_2026-12-18.csv", l.despues)
+    }
+
+    @Test
     fun `fichajes exportados enseña el formato, las fechas y el fichero`() = runTest {
         e.auditoria.registrar(
             EventoAuditoria("ev-1", e.reloj.ts, "emp-paco", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.FICHAJES_EXPORTADOS,
@@ -728,16 +765,18 @@ class RegistroViewModelTest {
     @Test
     fun `el stock enseña el nombre de ahora y la cantidad con signo y unidad`() = runTest {
         e.sesion.abrir()
-        val alta = AltaProductoStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
-        val latas = alta("Latas", UnidadStock.UD, Cents(90), Milesimas(12_000), null)
+        val alta = AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
+        val latas = alta("Latas", UnidadStock.UD, Cents(90), Milesimas(12_000), null, "fam-stock-01")
         e.reloj.ts += 1_000
-        val queso = alta("Queso", UnidadStock.KG, Cents(1_250), Milesimas.CERO, null)
+        val queso = alta("Queso", UnidadStock.KG, Cents(1_250), Milesimas.CERO, null, "fam-stock-01")
         e.reloj.ts += 1_000
         EntradaDeMercancia(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(latas, Milesimas(12_000), Cents(85), "Albarán 7")
         e.reloj.ts += 1_000
         CorregirStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(queso, Milesimas(-500), MotivoCorreccionStock.OTRO, "Se cayó")
         e.reloj.ts += 1_000
-        CambiarProductoStock(e.tx, e.stock, e.sesion, e.auditoria, e.reloj, e.ids)(latas, "Latas de atún", Cents(85), null)
+        CambiarProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+            latas, "Latas de atún", null, null, "fam-stock-01", TipoArticulo.MATERIA_PRIMA, null, null,
+        )
         e.reloj.ts += 1_000
         BajaProductoStock(e.tx, e.stock, e.escandallos, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)(queso)
         e.reloj.ts += 1_000
@@ -760,12 +799,84 @@ class RegistroViewModelTest {
         )
         assertEquals("Nombre: Latas", l[2].antes)
         assertEquals("Nombre: Latas de atún", l[2].despues)
-        assertEquals("-0,5 kg", l[3].despues)
+        assertEquals("-0,5 kg · 12,50 €/kg", l[3].despues)
         assertEquals("+12 ud · 0,85 €/ud", l[4].despues)
-        assertEquals("0 kg · 12,50 €/kg", l[5].despues)
-        assertEquals("+12 ud · 0,90 €/ud", l[6].despues)
+        // El alta apunta también la clasificación con la que se dio.
+        assertEquals("0 kg · 12,50 €/kg · Familia: Cervezas · Tipo: Materia prima", l[5].despues)
+        assertEquals("+12 ud · 0,90 €/ud · Familia: Cervezas · Tipo: Materia prima", l[6].despues)
         assertNull(l[0].despues)
         assertNull(l[1].despues)
+    }
+
+    @Test
+    fun `cambiar el coste deja un solo apunte con el antes y el después`() = runTest {
+        e.stock.conDosCompras("stk-refresco")
+        e.sesion.abrir()
+        CambiarProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+            "stk-refresco", "Refresco", Cents(45), null, null, TipoArticulo.MATERIA_PRIMA, null, null,
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.single()
+        assertEquals("Producto de stock cambiado", l.que)
+        assertEquals("Refresco", l.sobre)
+        assertEquals("Coste: 1,50 €/ud", l.antes)
+        assertEquals("Coste: 0,45 €/ud", l.despues)
+    }
+
+    @Test
+    fun `una corrección de algo sin coste no enseña 0 euros, y una entrada de regalo sí`() = runTest {
+        e.sesion.abrir()
+        val sal = AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+            "Sal", UnidadStock.UD, Cents.ZERO, Milesimas(5_000), null, "fam-stock-01",
+        )
+        e.reloj.ts += 1_000
+        CorregirStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(sal, Milesimas(-1_000), MotivoCorreccionStock.ERROR, null)
+        e.reloj.ts += 1_000
+        EntradaDeMercancia(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(sal, Milesimas(2_000), Cents.ZERO, null)
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals(listOf("+2 ud · 0,00 €/ud", "-1 ud"), vm.lineas.value.take(2).map { it.despues })
+    }
+
+    @Test
+    fun `una corrección antigua, sin coste, se lee como antes`() = runTest {
+        e.stock.conDosCompras("stk-refresco")
+        e.auditoria.registrar(
+            EventoAuditoria(
+                "ev-antiguo", e.reloj.ts, "caja", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.STOCK_CORRECCION, TipoEntidad.PRODUCTO_STOCK,
+                "stk-refresco", null, mapOf("movimientoId" to "m-1", "cantidad" to "-1000", "unidad" to "UD", "motivo" to "ERROR"),
+            ),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals("-1 ud", vm.lineas.value.single().despues)
+    }
+
+    @Test
+    fun `el alta de stock enseña la familia, el tipo, el proveedor y la ubicación, y las antiguas se leen como antes`() = runTest {
+        e.sesion.abrir()
+        val proveedor = AltaMaestroStock(e.tx, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids)(TipoMaestroStock.PROVEEDOR, "Makro")
+        e.reloj.ts += 1_000
+        val alta = AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
+        alta("Rioja", UnidadStock.UD, Cents(300), Milesimas(6_000), null, "fam-stock-03", TipoArticulo.MERCANCIA, proveedor, "loc-barra")
+        e.reloj.ts += 1_000
+        alta("Sal", UnidadStock.KG, Cents(50), Milesimas.CERO, null, null, exigirFamilia = false)
+        // Un apunte de antes de la clasificación: sin familia, tipo, proveedor ni ubicación.
+        e.reloj.ts += 1_000
+        e.auditoria.registrar(
+            EventoAuditoria(
+                "ev-antiguo", e.reloj.ts, "caja", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.STOCK_ALTA, TipoEntidad.PRODUCTO_STOCK, "p-antiguo", null,
+                mapOf("movimientoId" to "m-1", "cantidad" to "12000", "unidad" to "UD", "coste" to "90"),
+            ),
+        )
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals("+12 ud · 0,90 €/ud", l[0].despues)
+        assertEquals("0 kg · 0,50 €/kg · Tipo: Materia prima", l[1].despues)
+        assertEquals("+6 ud · 3,00 €/ud · Familia: Vinos · Tipo: Mercancía · Proveedor: Makro · Ubicación: Barra", l[2].despues)
     }
 
     private suspend fun apagado(id: String, datos: Map<String, String>) {
@@ -820,23 +931,29 @@ class RegistroViewModelTest {
     @Test
     fun `un escandallo cambiado enseña el plato, el formato y los ingredientes legibles`() = runTest {
         e.sesion.abrir()
-        val alta = AltaProductoStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
-        val barril = alta("Cerveza barril", UnidadStock.L, Cents(250), Milesimas.CERO, null)
-        val limon = alta("Limón", UnidadStock.UD, Cents(10), Milesimas.CERO, null)
-        val guardar = GuardarEscandallo(e.tx, e.escandallos, e.stock, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
+        val alta = AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
+        val barril = alta("Cerveza barril", UnidadStock.L, Cents(250), Milesimas.CERO, null, "fam-stock-01")
+        val limon = alta("Limón", UnidadStock.UD, Cents(10), Milesimas.CERO, null, "fam-stock-01")
+        val b = BorradorPlato.desde(Ejemplos.SECRETO)
+        suspend fun guardar(vararg lineas: LineaEscandallo) =
+            guardarPlato()(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(referencia = lineas.toList()) else f }))
         e.reloj.ts += 1_000
-        guardar("fmt-secreto-plato", listOf(LineaEscandallo(barril, Milesimas(200))))
+        guardar(LineaEscandallo(barril, Milesimas(200)))
         e.reloj.ts += 1_000
-        guardar("fmt-secreto-plato", listOf(LineaEscandallo(barril, Milesimas(250)), LineaEscandallo(limon, Milesimas(1_000))))
+        guardar(LineaEscandallo(barril, Milesimas(250), 800), LineaEscandallo(limon, Milesimas(1_000)))
         e.reloj.ts += 1_000
-        guardar("fmt-secreto-plato", emptyList())
+        // Hoy no se puede vaciar, pero el Registro conserva los apuntes de cuando sí.
+        e.auditoria.registrar(
+            EventoAuditoria("vaciado", e.reloj.ts, "emp-encargado", "d", TipoEvento.ESCANDALLO_CAMBIADO, TipoEntidad.FORMATO, "fmt-secreto-plato", null,
+                mapOf("productoId" to Ejemplos.SECRETO.id, "antes" to "$barril=250@800,$limon=1000", "despues" to "")),
+        )
 
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
-        val l = vm.lineas.value.filter { it.que == "Escandallo cambiado" }
+        val l = vm.lineas.value.filter { it.que == "Referencia a inventario cambiada" }
         assertEquals(List(3) { "Secreto ibérico · Plato" }, l.map { it.sobre })
-        assertEquals(listOf("0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril", "Sin escandallo"), l.map { it.antes })
-        assertEquals(listOf("Sin escandallo", "0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril"), l.map { it.despues })
-        assertEquals("Escandallo cambiado", queEs(TipoEvento.ESCANDALLO_CAMBIADO))
+        assertEquals(listOf("Cerveza barril 0,25 L (80 %), Limón 1 ud", "Cerveza barril 0,2 L", "Sin referencia a inventario"), l.map { it.antes })
+        assertEquals(listOf("Sin referencia a inventario", "Cerveza barril 0,25 L (80 %), Limón 1 ud", "Cerveza barril 0,2 L"), l.map { it.despues })
+        assertEquals("Referencia a inventario cambiada", queEs(TipoEvento.ESCANDALLO_CAMBIADO))
     }
 }
