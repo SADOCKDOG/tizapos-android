@@ -13,7 +13,7 @@ criterios.
 |---|---|---|
 | **Sala** | Mapa de mesas por zona, con su estado | Media. Es la pantalla de inicio |
 | **Cuenta** | Las líneas de una mesa o de un pedido de barra, añadir, marchar, precuenta | Máxima |
-| **Cobro** | Efectivo, tarjeta, mixto, dividir la cuenta | Baja, botones grandes |
+| **Cobro** | Efectivo, tarjeta o a cuenta (dividir la cuenta y el pago mixto, sin hacer) | Baja, botones grandes |
 | **Caja** | Turno, arqueo, descuadre | Baja. Se usa dos veces al día |
 | **Inventario** | Existencias, mermas, recuentos | Media |
 | **Gestión** | Carta, mesas, pases, puestos, impresoras, empleados, dispositivos, pagos | Baja. Solo el gerente |
