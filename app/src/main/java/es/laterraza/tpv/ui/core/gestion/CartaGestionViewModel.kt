@@ -20,6 +20,7 @@ import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.carta.precioEnEuros
 import es.laterraza.tpv.domain.inventario.ErrorEscandallo
+import es.laterraza.tpv.domain.inventario.FilaMargen
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Margen
@@ -31,7 +32,9 @@ import es.laterraza.tpv.domain.inventario.SinReferencia
 import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.costeDeFormato
 import es.laterraza.tpv.domain.inventario.costeEscandallo
+import es.laterraza.tpv.domain.inventario.filasDeMargen
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.margen
 import es.laterraza.tpv.domain.inventario.productosSinReferencia
@@ -87,6 +90,8 @@ data class VistaCartaGestion(
     val verPases: Boolean = false,
     /** La lista de [sinReferencia], debajo de la ficha que se abra desde ella. */
     val verSinReferencia: Boolean = false,
+    /** La lista de [filasDeMargen], debajo de la ficha que se abra desde ella. */
+    val verMargenes: Boolean = false,
     val edicionAviso: EdicionAviso? = null,
     /** Los escandallos guardados, por formato. */
     val escandallos: Map<String, List<LineaEscandallo>> = emptyMap(),
@@ -118,16 +123,14 @@ data class VistaCartaGestion(
     private fun costeStock(id: String): Cents? = costesStock[id]
 
     /** Coste calculado con la referencia de la ficha y el coste actual del stock; null sin referencia o si falta algún coste. */
-    fun costeCalculado(f: BorradorFormato): Cents? = costeCompleto(f.referencia.orEmpty())
+    fun costeCalculado(f: BorradorFormato): Cents? = costeDeFormato(f.referencia.orEmpty(), null, ::costeStock).coste
 
     /** Nombres de los productos de la referencia del formato que no tienen coste. */
     fun sinCosteDe(f: BorradorFormato): List<String> = nombresSinCoste(f.referencia.orEmpty())
 
-    private fun costeCompleto(lineas: List<LineaEscandallo>): Cents? =
-        if (sinCoste(lineas, ::costeStock).isEmpty()) costeEscandallo(lineas, ::costeStock) else null
+    private fun nombresSinCoste(lineas: List<LineaEscandallo>): List<String> = sinCoste(lineas, ::costeStock).map(::nombreStock)
 
-    private fun nombresSinCoste(lineas: List<LineaEscandallo>): List<String> =
-        sinCoste(lineas, ::costeStock).map { id -> stock.firstOrNull { it.id == id }?.nombre ?: id }
+    private fun nombreStock(id: String): String = stock.firstOrNull { it.id == id }?.nombre ?: id
 
     /** «Pan 0,1 kg · Patata 0,25 kg (80 %)», o que no tiene. Un producto que ya no está se enseña por su id. */
     fun resumenReferencia(f: BorradorFormato): String =
@@ -140,8 +143,8 @@ data class VistaCartaGestion(
      * se sabe el coste entero o el precio no se lee.
      */
     fun margenDe(f: BorradorFormato): Margen? {
-        val coste = if (f.tieneReferencia) costeCalculado(f) else f.coste.trim().takeIf { it.isNotEmpty() }?.let(::precioEnEuros)
-        return margenCon(f.precio, coste)
+        val manual = f.coste.trim().takeIf { it.isNotEmpty() }?.let(::precioEnEuros)
+        return margenCon(f.precio, costeDeFormato(f.referencia.orEmpty(), manual, ::costeStock).coste)
     }
 
     private fun margenCon(precio: String, coste: Cents?): Margen? {
@@ -196,6 +199,10 @@ data class VistaCartaGestion(
                 porFamilia[f.familia.id]?.let { suyos -> f to suyos.sortedBy { it.producto.orden } }
             }
         }
+
+    /** Los márgenes de lo que se vende, con lo guardado: lo que haya en la ficha no cuenta. */
+    val filasDeMargen: List<FilaMargen>
+        get() = filasDeMargen(productosVigentes, escandallos, ::costeStock, ::nombreStock)
 
     /** Lo que se está editando, con las filas cuya cantidad y cuyo rendimiento se leen. */
     private val lineasEdicion: List<LineaEscandallo>
@@ -307,7 +314,10 @@ internal val BorradorFormato.tieneReferencia: Boolean get() = !referencia.isNull
 internal val BorradorFormato.conCosteManual: Boolean get() = id != null && !tieneReferencia
 
 /** «Margen: 1,26 € · 84 %». */
-fun textoMargen(m: Margen): String = "Margen: ${m.importe.format()} · ${m.porcentaje} %"
+fun textoMargen(m: Margen): String = "Margen: ${textoImporteYPorcentaje(m)}"
+
+/** «1,26 € · 84 %». */
+internal fun textoImporteYPorcentaje(m: Margen): String = "${m.importe.format()} · ${m.porcentaje} %"
 
 const val TEXTO_FORMATO_RECHAZADO = "Este formato no se puede guardar: quítalo y añádelo de nuevo"
 
@@ -769,9 +779,13 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     fun abrirPases() = fijar { it.copy(verPases = true) }
     fun cerrarPases() = fijar { it.copy(verPases = false) }
     fun abrirSinReferencia() {
-        if (estado.value.sinReferencia.isNotEmpty()) fijar { it.copy(verSinReferencia = true) }
+        if (estado.value.sinReferencia.isNotEmpty()) fijar { it.copy(verSinReferencia = true, verMargenes = false) }
     }
     fun cerrarSinReferencia() = fijar { it.copy(verSinReferencia = false) }
+
+    /** Una sola lista a la vez: con las dos no se sabría a cuál se vuelve al cerrar la ficha. */
+    fun abrirMargenes() = fijar { it.copy(verMargenes = true, verSinReferencia = false) }
+    fun cerrarMargenes() = fijar { it.copy(verMargenes = false) }
 
     fun editarNombre(tipo: TipoBaja, id: String?) {
         val actual = id?.let { nombreDe(tipo, it) }.orEmpty()

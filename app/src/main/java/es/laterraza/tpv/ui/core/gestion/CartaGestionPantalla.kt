@@ -116,6 +116,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                 listOf(
                     OpcionMas("Formatos", accion = vm::abrirFormatos),
                     OpcionMas("Pases", accion = vm::abrirPases),
+                    OpcionMas("Márgenes", accion = vm::abrirMargenes),
                     OpcionMas("Exportar carta", habilitada = !v.exportando, accion = vm::exportarCarta),
                 ),
                 Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -209,6 +210,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
 
     // Antes que la ficha: la que se abre desde la lista queda encima, y al cerrarla se vuelve a ella.
     if (v.verSinReferencia) SinReferenciaDialogo(v, vm)
+    if (v.verMargenes) MargenesDialogo(v, vm)
     v.borrador?.let { b -> FichaPlato(b, v, carta, vm) }
     v.edicionEscandallo?.let { EscandalloDialogo(it, v, vm) }
     v.altaInventario?.let { AltaInventarioDialogo(it, v.familiasStock, vm) }
@@ -221,13 +223,17 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
 
 /** El nombre de una familia sobre sus filas, en las ventanas que agrupan por familia. */
 @Composable
-private fun CabeceraFamilia(texto: String) {
+private fun CabeceraFamilia(texto: String) = CabeceraGrupo(texto, Modifier.testTag(ETIQUETA_CABECERA_FAMILIA))
+
+/** El título de un grupo de filas dentro de una lista. */
+@Composable
+internal fun CabeceraGrupo(texto: String, modifier: Modifier = Modifier) {
     Text(
         texto,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).testTag(ETIQUETA_CABECERA_FAMILIA),
+        modifier = modifier.padding(top = 12.dp, bottom = 4.dp),
     )
     HorizontalDivider()
 }
@@ -510,7 +516,7 @@ private fun DesdeInventario(v: VistaCartaGestion, vm: CartaGestionViewModel) {
 
 private const val AVISO_SIN_GUARDAR = "No se ha guardado: revisa lo marcado en rojo"
 
-private const val NADA_COINCIDE = "Ningún producto coincide con la búsqueda"
+internal const val NADA_COINCIDE = "Ningún producto coincide con la búsqueda"
 
 /**
  * «Elegir producto de inventario»: un buscador y la lista de [opciones] agrupada por familia; tocar uno llama a

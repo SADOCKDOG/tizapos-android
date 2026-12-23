@@ -777,6 +777,74 @@ class CartaGestionViewModelTest {
         assertFalse(vm.estado.value.verSinReferencia)
     }
 
+    // --- Márgenes de toda la carta ---
+
+    private fun margenes() = vm.estado.value.filasDeMargen
+
+    @Test
+    fun `los márgenes salen de los formatos activos de los productos activos, con las cifras de la ficha`() {
+        enInventario("stk-refresco", "Refresco de cola")
+        runBlocking {
+            e.stock.conDosCompras("stk-medio")
+            e.stock.insertar(ProductoStock("stk-pan", "Pan", UnidadStock.KG, Cents.ZERO, null, activo = true, creadoTs = Ejemplos.T0))
+            e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo("stk-refresco", Milesimas(1_000))))
+            e.escandallos.guardar("fmt-secreto-plato", listOf(LineaEscandallo("stk-medio", Milesimas(2_000))))
+            e.escandallos.guardar("fmt-secreto-racion", listOf(LineaEscandallo("stk-pan", Milesimas(100))))
+        }
+        assertEquals(setOf("Caña", "Unidad", "Plato", "Ración"), margenes().map { it.formato }.toSet())
+        val fichas = Ejemplos.SECRETO.formatos + Ejemplos.ENSALADA.formatos + Ejemplos.CANA.formatos
+        for (f in fichas) {
+            vm.editar(f.productoId)
+            val deLaFicha = vm.estado.value.borrador!!.formatos.single { it.id == f.id }
+            val fila = margenes().single { it.productoId == f.productoId && it.formato == f.nombre }
+            assertEquals(f.nombre, vm.estado.value.margenDe(deLaFicha), fila.margen)
+            assertEquals(f.nombre, vm.estado.value.sinCosteDe(deLaFicha), fila.falta)
+            vm.cerrarFicha()
+        }
+        // El coste es el medio (1,50 €), no el de la última compra (2,00 €).
+        assertEquals(Cents(300), margenes().single { it.formato == "Plato" }.coste)
+
+        val c = e.gestionCarta.flujo.value
+        e.gestionCarta.flujo.value = c.copy(
+            platos = c.platos.map {
+                when (it.producto.id) {
+                    Ejemplos.CANA.id -> it.copy(activo = false)
+                    Ejemplos.ENSALADA.id -> it.copy(formatosDeBaja = true)
+                    else -> it
+                }
+            },
+        )
+        assertEquals(setOf("Plato", "Ración"), margenes().map { it.formato }.toSet())
+    }
+
+    @Test
+    fun `los márgenes no cambian con lo escrito en la ficha hasta que se guarda`() {
+        vm.abrirMargenes()
+        val familia = vm.estado.value.familiaId
+        val antes = margenes()
+        vm.editar(Ejemplos.ENSALADA.id)
+        val b = vm.estado.value.borrador!!
+        vm.cambiarBorrador(b.copy(formatos = b.formatos.map { it.copy(precio = "2,20") }))
+        assertEquals(antes, margenes())
+        vm.guardar()
+        assertNull(vm.estado.value.borrador)
+        assertTrue(vm.estado.value.verMargenes)
+        assertEquals(familia, vm.estado.value.familiaId)
+        assertEquals(Margen(Cents(-40), -20), margenes().first().margen)   // 2,00 € sin IVA y 2,40 € de coste a mano
+    }
+
+    @Test
+    fun `la lista de márgenes y la de sin referencia no se abren a la vez`() {
+        vm.abrirSinReferencia()
+        vm.abrirMargenes()
+        assertEquals(true to false, vm.estado.value.let { it.verMargenes to it.verSinReferencia })
+        vm.abrirSinReferencia()
+        assertEquals(false to true, vm.estado.value.let { it.verMargenes to it.verSinReferencia })
+        vm.abrirMargenes()
+        vm.cerrarMargenes()
+        assertEquals(false to false, vm.estado.value.let { it.verMargenes to it.verSinReferencia })
+    }
+
     private companion object {
         const val PANADERIA = "fam-stock-12"
     }
