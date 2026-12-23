@@ -206,7 +206,7 @@ Pedida por el titular el 2026-12-22, al revisar este plan.
 **Interfaces:**
 - Consumes: `margen()`, `costeEscandallo()`, `sinCoste()` y el coste actual (Tasks 3 y 5); los productos vigentes de la 1b.
 - Produces: `data class FilaMargen(val productoId: String, val producto: String, val formato: String, val precio: Cents, val coste: Cents?, val margen: Margen?, val costeAMano: Boolean, val falta: List<String>)`
-  y `fun filasDeMargen(...)`: primero las que tienen margen, de menor a mayor porcentaje (a igualdad, por nombre); después las
+  y `fun filasDeMargen(...)`: primero las que tienen margen, de menor a mayor porcentaje (a igualdad, de menor a mayor importe y luego por nombre); después las
   que no, por nombre. Sale de lo **guardado**, no de la ficha abierta.
 
 - [ ] **Step 1: Pruebas que fallan:**

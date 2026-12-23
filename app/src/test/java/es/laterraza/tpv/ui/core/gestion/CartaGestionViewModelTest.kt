@@ -834,6 +834,23 @@ class CartaGestionViewModelTest {
     }
 
     @Test
+    fun `con el coste a mano a 0 o en blanco no hay margen, ni en la ficha ni en la lista, y se guarda lo escrito`() {
+        fun fila() = margenes().single { it.productoId == Ejemplos.ENSALADA.id }
+        fun guardado() = e.gestionCarta.flujo.value.platos.single { it.producto.id == Ejemplos.ENSALADA.id }.producto.formatos.single().coste
+        for ((escrito, enLaBase) in listOf("0" to Cents.ZERO, "" to null)) {
+            vm.editar(Ejemplos.ENSALADA.id)
+            val b = vm.estado.value.borrador!!
+            vm.cambiarBorrador(b.copy(formatos = b.formatos.map { it.copy(coste = escrito) }))
+            assertNull("«$escrito»", vm.estado.value.margenDe(vm.estado.value.borrador!!.formatos.single()))
+            vm.guardar()
+            assertNull(vm.estado.value.borrador)
+            assertEquals(enLaBase, guardado())
+            assertNull("«$escrito»", fila().margen)
+            assertEquals(false, fila().costeAMano)
+        }
+    }
+
+    @Test
     fun `la lista de márgenes y la de sin referencia no se abren a la vez`() {
         vm.abrirSinReferencia()
         vm.abrirMargenes()

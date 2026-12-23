@@ -11,9 +11,12 @@ import java.util.Locale
  */
 data class CosteFormato(val coste: Cents?, val aMano: Boolean, val falta: List<String>)
 
-/** Con referencia cuenta solo la suya, y entera o nada; sin ella, el coste [manual], si lo hay. */
+/** Con referencia cuenta solo la suya, y entera o nada; sin ella, el coste [manual], si se sabe: 0 es que no. */
 fun costeDeFormato(referencia: List<LineaEscandallo>, manual: Cents?, costeDe: (String) -> Cents?): CosteFormato {
-    if (referencia.isEmpty()) return CosteFormato(manual, aMano = manual != null, falta = emptyList())
+    if (referencia.isEmpty()) {
+        val conocido = manual?.takeIf { it.value > 0 }
+        return CosteFormato(conocido, aMano = conocido != null, falta = emptyList())
+    }
     val falta = sinCoste(referencia, costeDe)
     return CosteFormato(if (falta.isEmpty()) costeEscandallo(referencia, costeDe) else null, aMano = false, falta)
 }
@@ -33,7 +36,8 @@ data class FilaMargen(
 
 /**
  * Una fila por formato de [productos]: primero las que tienen margen, de menor a mayor porcentaje, y después las que no.
- * A igualdad, por nombre del producto y por el orden de sus formatos. Solo hay que pasarle productos activos con sus
+ * A igual porcentaje, de menor a mayor importe: una pérdida que se redondea a 0 % queda delante de lo que no pierde.
+ * Después, por nombre del producto y por el orden de sus formatos. Solo hay que pasarle productos activos con sus
  * formatos activos. [referencias] va por id de formato; [costeDe] y [nombreDe], por id de producto de inventario.
  */
 fun filasDeMargen(
@@ -52,6 +56,7 @@ fun filasDeMargen(
         }
         .sortedWith(
             compareBy<FilaMargen, Int?>(nullsLast()) { it.margen?.porcentaje }
+                .thenBy(nullsLast<Cents>()) { it.margen?.importe }
                 .thenComparator { a, b -> porNombre.compare(a.producto, b.producto) },
         )
 }

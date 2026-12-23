@@ -16,8 +16,8 @@ class MargenesTest {
     private fun formato(id: String, precio: Long, costeManual: Long? = null, orden: Int = 1) =
         Formato(id, "", "Formato $id", Cents(precio), costeManual?.let(::Cents), orden)
 
-    private fun producto(nombre: String, vararg formatos: Formato) =
-        Producto("p-$nombre", "fam", nombre, VatRate.REDUCED, "puesto", "pase", formatos.toList())
+    private fun producto(nombre: String, vararg formatos: Formato, iva: VatRate = VatRate.REDUCED) =
+        Producto("p-$nombre", "fam", nombre, iva, "puesto", "pase", formatos.toList())
 
     private fun linea(id: String, milesimas: Long = 1_000, rendimiento: Int = 1_000) = LineaEscandallo(id, Milesimas(milesimas), rendimiento)
 
@@ -52,6 +52,24 @@ class MargenesTest {
     }
 
     @Test
+    fun `a igual porcentaje va delante el margen de menos importe, así que una pérdida que se redondea a 0 no queda detrás`() {
+        val filas = filas(
+            listOf(
+                producto("Agua", formato("a", 2_200, costeManual = 2_000)), producto("Barato", formato("b", 440, costeManual = 90)),
+                producto("Refresco", formato("r", 220, costeManual = 45)), producto("Pierde", formato("p", 2_200, costeManual = 2_005)),
+            ),
+        )
+        assertEquals(listOf("Pierde", "Agua", "Refresco", "Barato"), filas.map { it.producto })
+        assertEquals(listOf(Margen(Cents(-5), 0), Margen(Cents(0), 0), Margen(Cents(155), 78), Margen(Cents(310), 78)), filas.map { it.margen })
+    }
+
+    @Test
+    fun `el margen se calcula con el IVA de cada producto`() {
+        val filas = filas(listOf(producto("Copa", formato("c", 220), iva = VatRate(21))), "c" to listOf(linea("refresco")))
+        assertEquals(Margen(Cents(137), 75), filas.single().margen)   // 1,82 € sin IVA
+    }
+
+    @Test
     fun `sin saber el coste entero no hay margen y va detrás, por nombre, con lo que falta`() {
         val filas = filas(
             listOf(
@@ -75,6 +93,20 @@ class MargenesTest {
         val filas = filas(listOf(p), "con" to listOf(linea("refresco")))
         assertEquals(listOf("Formato sin" to true, "Formato con" to false), filas.map { it.formato to it.costeAMano })
         assertEquals(listOf(Margen(Cents(155), 78), Margen(Cents(155), 78)), filas.map { it.margen })
+    }
+
+    @Test
+    fun `un coste a mano de 0 no es un coste, es que no se sabe, y va detrás como lo que no tiene referencia`() {
+        val nada = CosteFormato(null, aMano = false, falta = emptyList())
+        assertEquals(nada, costeDeFormato(emptyList(), Cents.ZERO, costes::get))
+        assertEquals(nada, costeDeFormato(emptyList(), null, costes::get))
+        assertEquals(CosteFormato(Cents(1), aMano = true, falta = emptyList()), costeDeFormato(emptyList(), Cents(1), costes::get))
+        val filas = filas(
+            listOf(producto("Agua", formato("a", 150, costeManual = 0)), producto("Refresco", formato("r", 220))),
+            "r" to listOf(linea("refresco")),
+        )
+        assertEquals(listOf("Refresco", "Agua"), filas.map { it.producto })
+        assertEquals(FilaMargen("p-Agua", "Agua", "Formato a", Cents(150), null, null, costeAMano = false, falta = emptyList()), filas.last())
     }
 
     @Test
