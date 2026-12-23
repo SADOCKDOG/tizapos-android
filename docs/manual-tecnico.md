@@ -3,8 +3,10 @@
 Cómo montar, configurar, actualizar y mantener el TPV de Bar La Terraza. Es para quien
 administra el sistema: se supone que sabes de ordenadores, no que conozcas el proyecto.
 
-> **Revisión:** 2026-12-17. Cubre el código de la versión de `main` en `5116528` (la de la caja real).
-> **Los comandos y los procedimientos no se han ejecutado todavía paso a paso en un dispositivo.**
+> **Revisión:** 2026-12-23. Describe la **versión 0.6.0** (`versionCode` 14, base en el esquema 18). A esa fecha la caja
+> real tiene la 0.5.1 y la 0.6.0 está pendiente de instalar. Qué trae cada versión: [Versiones](versiones.md).
+> Está contrastado con el código, pero **los comandos no se han ejecutado paso a paso, tal como están aquí, en un
+> dispositivo**.
 
 Qué hay en cada documento:
 
@@ -13,10 +15,11 @@ Qué hay en cada documento:
 | Usar la app en el día a día | [Manual de usuario](manual-usuario.md) |
 | Montarla, configurarla o actualizarla | Este manual |
 | Algo ha fallado en el bar | [Runbook](runbook.md) |
+| Saber qué trae cada versión | [Versiones](versiones.md) |
 | Tocar el código | [Desarrollo](desarrollo.md) y [Arquitectura](arquitectura.md) |
 | Detalle de impresoras, cajón y equipos | [Hardware](hardware.md) |
 
-Describe lo que hay en la rama `main`. Si un documento y el código no coinciden, manda el código.
+Si un documento y el código no coinciden, manda el código.
 Los comandos son para PowerShell 7 en Windows 11, desde la raíz del repositorio. Lo que va
 entre `<...>` es un marcador que sustituyes tú.
 
@@ -44,6 +47,7 @@ entre `<...>` es un marcador que sustituyes tú.
 20. [Diagnóstico](#20-diagnóstico)
 21. [Seguridad](#21-seguridad)
 22. [VERI*FACTU (en desarrollo)](#22-verifactu-en-desarrollo)
+23. [Ficheros CSV: la carta y los fichajes](#23-ficheros-csv-la-carta-y-los-fichajes)
 
 ## 1. Antes de tocar nada
 
@@ -159,7 +163,7 @@ Versiones fijadas en [`gradle/libs.versions.toml`](../gradle/libs.versions.toml)
 | Android Gradle Plugin | 8.13.0 (**no** 9.x) |
 | Kotlin / KSP | 2.2.20 / 2.2.20-2.0.4 |
 | Android SDK | Plataforma API 36, más `platform-tools` (adb) y `build-tools` (apksigner) |
-| Python | 3.12, solo para las herramientas de `tools/` |
+| Python | Solo para las herramientas de `tools/`. CI usa 3.12 |
 
 Pasos:
 
@@ -196,6 +200,25 @@ Pasos:
    ```powershell
    .\gradlew.bat :app:testDebugUnitTest
    ```
+
+### Ramas y worktrees
+
+Para trabajar en una rama sin mover la carpeta principal se usa un *worktree* de git. Van **dentro del repositorio**, en
+`.claude/worktrees/<nombre>`, y no en carpetas al lado:
+
+```powershell
+git fetch origin
+git worktree add .claude/worktrees/<nombre> -b <rama> origin/main
+git worktree list
+git worktree remove .claude/worktrees/<nombre>     # al terminar; se niega si quedan cambios sin guardar
+```
+
+- La carpeta se ignora en `.git/info/exclude`, que **no viaja con el repositorio**. En un clon nuevo, añade allí la línea
+  `.claude/worktrees/`.
+- Un worktree nuevo **no trae los ficheros ignorados**: ni `local.properties` ni `keystore.properties`. Sin el primero, el SDK
+  sale de `ANDROID_HOME` y no hay claves de SumUp. Sin el segundo, la release sale **sin firmar**.
+- `storeFile` se resuelve desde la raíz del worktree: si es una ruta relativa, ahí no encontrará el `.jks`.
+- No lances dos Gradle a la vez.
 
 ## 6. Las dos apps: release y debug
 
@@ -244,8 +267,9 @@ Del mismo código salen dos apps que **pueden convivir en la misma tablet**, cad
 # Sin firma:          app\build\outputs\apk\release\app-release-unsigned.apk  (no se puede instalar)
 ```
 
-La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 2`,
-`versionName = "0.2.0"`. Cuándo subirla: [sección 17](#17-actualizar-las-comanderas-y-protocolo-lan).
+La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 14`,
+`versionName = "0.6.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
+En la app se ve en la barra de **Gestión** y, en el móvil, en la sala, bajo el nombre del camarero.
 
 ## 8. Firma de release y custodia de la clave
 
@@ -335,12 +359,17 @@ En la tablet, por este orden:
 5. **Gestión › Impresoras.** Ver [sección 11](#11-impresoras-escpos-y-cajón).
 6. **Gestión › Sala.** Zonas, mesas (de una en una o con **Nueva serie**) y, en **Puestos**, la
    impresora principal y la de respaldo de cada puesto. La zona de barra, sin mesas, se crea sola.
-7. **Gestión › Carta.** Familias, productos con su IVA, puesto, pase y formatos con precio. Revisa
-   también **Gestión › Calendario** (franjas de Comidas y Cenas, que deciden qué se ofrece con y sin cocina).
-8. **Gestión › Personal.** Da de alta a cada empleado con su PIN.
-9. **Gestión › Permisos.** Revisa qué puede hacer cada rol. Ver
-   [Interruptores de Permisos](runbook.md#interruptores-de-gestión--permisos).
-10. **Gestión › Stock** (si se va a usar). Ver [Importar géneros de una vez](runbook.md#importar-géneros-de-una-vez).
+7. **Gestión › Stock**, antes que la carta: desde la 0.5.0 un producto nuevo de la carta **no se guarda sin su referencia
+   a inventario**. Da de alta los productos de inventario o cárgalos con **Más › Importar géneros**
+   ([cómo](runbook.md#importar-géneros-de-una-vez)); después, el [recuento](runbook.md#hacer-un-recuento) y los
+   [costes](runbook.md#el-coste-medio-cuánto-cuesta-lo-que-hay), en ese orden.
+8. **Gestión › Carta.** Familias, productos con su IVA, puesto, pase, formatos con precio y referencia a inventario
+   ([cómo](runbook.md#dar-de-alta-un-producto-en-la-carta)). Lo que entra con `carta-sala.json` llega sin referencia: se
+   vende igual y sale en «Sin referencia (n)». Revisa también **Gestión › Calendario** (franjas de Comidas y Cenas, que
+   deciden qué se ofrece con y sin cocina).
+9. **Gestión › Personal.** Da de alta a cada empleado con su PIN.
+10. **Gestión › Permisos.** Revisa qué puede hacer cada rol. Ver
+    [Interruptores de Permisos](runbook.md#interruptores-de-gestión--permisos).
 11. **Gestión › Dispositivos.** Emparejar los móviles: [sección 12](#12-comanderas).
 12. **Gestión › Copias.** Fija la contraseña de las copias, apúntala fuera de la tablet y exporta
     la primera copia: [sección 15](#15-copias-de-seguridad-y-recuperación).
@@ -378,7 +407,16 @@ Notas:
 
 - La codificación es PC858 (`ESC t 19`) y el pulso del cajón `ESC p 0 25 250`; están en el código,
   no se configuran. Detalle y ajuste del rollo de 58 mm en [Hardware](hardware.md).
-- Cada trabajo se intenta 3 veces (0 s, 2 s, 5 s). Lo que no sale queda en **Tickets › Sin imprimir**.
+- Cada trabajo se intenta 3 veces (0 s, 2 s, 5 s). Si falla, la impresora queda **caída**: las comandas salen por la de
+  respaldo del puesto, si la hay, y lo que no sale queda en **Tickets › Sin imprimir**.
+- **Sondeo.** El estado se consulta al arrancar la app y, después, cada 30 s, pero solo el de las impresoras que lo
+  necesitan. No imprime nada:
+  - Las **caídas**: si responden que están listas, dejan de estarlo y vuelven a recibir trabajos.
+  - Las que **no estaban listas** sin haber caído (apagada al abrir la app, sin papel, tapa abierta): solo se pone al día su
+    aviso, no cambia por dónde sale nada. A la que tiene algo por imprimir no se le pregunta, para no chocar con el envío.
+
+  A una impresora que está lista no se la sondea: si se apaga, se sabrá al imprimir. El código está en
+  `application/impresion/ColaImpresion.kt`.
 - Averías: [La impresora no imprime](runbook.md#la-impresora-no-imprime) y
   [El cajón no abre](runbook.md#el-cajón-no-abre).
 
@@ -448,14 +486,47 @@ Ver [El Core está apagado o colgado](runbook.md#el-core-está-apagado-o-colgado
 - Consecuencia: **copiar `terraza.db` a otro aparato no sirve de nada**. La única copia útil es la
   que exporta la app (`.ltcopia`).
 - `android:allowBackup="false"`: la copia de Google no incluye la app.
-- **Esquema actual en `main`: versión 17** (`data/db/PosDatabase.kt`), con migraciones de la 1 a la
-  17 en `data/db/Migraciones.kt` y los esquemas exportados en `app/schemas/`.
+- **Esquema actual: versión 18** (`data/db/PosDatabase.kt`), con 17 migraciones encadenadas, de 1 → 2 a 17 → 18, en
+  `data/db/Migraciones.kt` y los esquemas exportados en `app/schemas/`.
 - Las migraciones se aplican solas al abrir la app actualizada. No hay
   `fallbackToDestructiveMigration()`: si falta una migración, la app no abre antes que borrar datos.
 - **No hay vuelta a un esquema anterior.** Antes de instalar una release que sube el esquema, copia
   exportada y fuera de la tablet.
 - Regla al desarrollar: subir `version` exige su migración, su esquema exportado y su caso en
   `MigracionTest` (se ejecuta en `testDebugUnitTest`). Ver [Modelo de datos](modelo-datos.md).
+
+| Esquema | Qué añadió |
+|---|---|
+| 1 | Carta, sala, cuentas y ventas |
+| 2 y 3 | Gestión de la carta (franjas, agotados, ajustes) y nombres de formato maestros |
+| 4, 5 y 6 | Nombre de la mesa en la cuenta, datos del bar y emisor de cada venta, y baja de pases |
+| 7 | Impresoras y cola de impresión |
+| 8 | Comanderas emparejadas |
+| 9 | Turno de caja, arqueo y cierre Z |
+| 10 | Fichaje y vigencia de los empleados |
+| 11 y 12 | Fiado, y su pago con justificante |
+| 13, 14 y 15 | Productos de stock y su libro, referencias a inventario (escandallos), mermas y recuentos |
+| 16 y 17 | Número de operación de la tarjeta manual e intentos de cobro integrado |
+| 18 (desde la 0.4.0) | Familias, proveedores y ubicaciones del stock, rendimiento, detalle del consumo (aún sin uso) y el disparador de venta única |
+
+Las versiones 0.4.1 a 0.6.0 **no cambian el esquema**.
+
+### El disparador de venta única, y por qué no es un índice
+
+`tr_stock_movements_venta_unica` (constante `SQL_VENTA_UNICA`) rechaza un segundo apunte `VENTA` de la misma venta y el mismo
+producto de stock, para que una venta no se descuente dos veces. Solo mira los apuntes nuevos.
+
+Lo natural sería un índice único parcial (`... WHERE kind = 'VENTA'`), pero **impediría abrir la base**. Al acabar de migrar,
+Room compara las tablas, las columnas y los índices reales con los declarados en `@Entity`; si sobra o falta un índice, da la
+migración por mala y la app no abre. `@Entity` no sabe declarar índices parciales, así que no hay forma de que coincidan. Los
+disparadores no los compara.
+
+Reglas para quien toque el esquema:
+
+- **Ningún índice creado a mano que no esté en `@Entity`**, tampoco «solo para ir más rápido».
+- Copia los `CREATE` del `createSql` del esquema exportado.
+- Lo que Room no conoce (el disparador y las filas de serie de familias y ubicaciones) hay que ponerlo en **dos sitios**: la
+  migración, para las bases que ya existen, y `PosDatabase.ESTADO_INICIAL`, para las nuevas.
 
 ## 15. Copias de seguridad y recuperación
 
@@ -475,10 +546,14 @@ Frecuencia: como mínimo semanal (la app avisa en el cierre Z si han pasado más
 El `.ltcopia` contiene la base entera, cifrada con esa contraseña, con una cabecera en claro que
 indica formato y versión de esquema.
 
+> **La cabecera no lleva la versión de la app, solo el esquema.** Una copia hecha con la 0.6.0 (esquema 18) la acepta sin
+> avisar una 0.4.x o una 0.5.x, pero esas versiones no entienden los apuntes «Coste cambiado» y no pueden leer el libro de
+> esos productos. Impórtala siempre con la 0.6.0 o una posterior.
+
 **Recuperación si se pierde o se rompe la tablet:**
 
 1. Tablet nueva: [primera instalación](#9-primera-instalación) con la misma release o una posterior
-   (una copia de un esquema más nuevo que la app se rechaza). No copies `carta-sala.json`.
+   (una copia de un esquema más nuevo que la app se rechaza; el resto no se avisa). No copies `carta-sala.json`.
 2. Abrir, **Caja (Core)**, crear el PIN del encargado. **No hagas ninguna venta**: solo se puede
    importar en una caja sin ventas, sin cierres Z, sin fiado y sin registros fiscales.
 3. **Gestión › Copias › Importar copia**, fichero y contraseña.
@@ -501,18 +576,45 @@ Lo posterior a la última copia se pierde. El procedimiento completo, con los me
 
 ## 16. Release a la tablet de producción
 
-Fuera del horario de servicio. La caja no se actualiza sola: se instala por USB, **encima**.
+La caja no se actualiza sola: se instala por USB, **encima**, y fuera del horario de servicio.
+
+### Preparar la versión
+
+En la rama del cambio, antes de fusionar:
+
+1. Sube `versionCode` (siempre, de uno en uno) y `versionName` en `app/build.gradle.kts`.
+2. Escribe la nota de la versión en [Versiones](versiones.md), en lenguaje del bar, y di si cambia la base.
+3. Añade su fila a la tabla de [Publicar una versión nueva](runbook.md#publicar-una-versión-nueva): versión, `versionCode`,
+   commit de `main` y qué trae. El commit se conoce al fusionar: complétalo después.
+4. Abre la PR contra `main` y espera la [CI](#19-pruebas-ci-y-enlaces) en verde. GitHub no bloquea la fusión: no fusiones en
+   rojo.
+5. Ya en `main`, compila la release firmada en el PC ([sección 7](#7-compilar)) y comprueba la firma
+   ([sección 8](#8-firma-de-release-y-custodia-de-la-clave)). CI no la fabrica.
+6. Si la versión sube el esquema, [ensáyala en el emulador](#ensayo-en-el-emulador).
+7. Guarda el instalable validado en `PRIVATE/versiones/` como `laterraza-<versionName>-<commit>.apk`. Esa carpeta está fuera
+   de git: es el APK que se vuelve a instalar si hace falta y el punto de partida del siguiente ensayo.
+
+### Ensayo en el emulador
+
+**Obligatorio si cambia el esquema.** Las pruebas de la JVM y la app de pruebas no bastan: hay que instalar el **APK release
+candidato, firmado, encima de la versión que tiene la caja**, con la base cifrada y datos ficticios.
+
+```powershell
+adb devices                                                     # el emulador sale como emulator-5554 o parecido
+adb -s <emulador> install PRIVATE\versiones\<apk-de-la-versión-instalada-en-la-caja>
+# Abrir, elegir Caja, crear el PIN y meter datos inventados: carta, stock, una venta cobrada y un cierre
+adb -s <emulador> install -r app\build\outputs\apk\release\app-release.apk
+# Abrir otra vez y comprobar que arranca y que está todo
+```
+
+Usa siempre `-s <emulador>`, y mejor con la tablet desconectada. No metas ahí una copia del bar.
 
 ### Antes
 
 - [ ] El cambio está fusionado en `main` y la CI está en verde.
 - [ ] Estás en `main`, al día y sin cambios locales en el código (`git status`).
-- [ ] `versionCode` subido en `app/build.gradle.kts` si los móviles deben recibir esta versión
-      (ver [sección 17](#17-actualizar-las-comanderas-y-protocolo-lan)).
-- [ ] Sabes si la versión sube el esquema de la base. **Probar una migración en la app de pruebas
-      (debug) no valida la actualización de la release**, que tiene la base cifrada. Si hay cambio de
-      esquema, ensáyalo en un Android aislado (el emulador), con datos ficticios, instalando el **APK
-      release candidato, firmado, encima de la versión de origen**.
+- [ ] `versionCode` es mayor que el instalado, y la nota y la fila del runbook están escritas.
+- [ ] Sabes si la versión sube el esquema de la base y, si lo sube, el ensayo en el emulador ha salido bien.
 - [ ] Tienes identificado el APK exacto que vas a instalar: paquete, versión, certificado y huella (hash).
 - [ ] Pruebas en verde en local:
 
@@ -548,18 +650,36 @@ desinstalar.
 ### Después
 
 - [ ] **Abrir la app a mano** (tras actualizar no arranca sola) e identificarse.
-- [ ] `lastUpdateTime` ha cambiado (mismo comando `dumpsys` de arriba).
+- [ ] `versionName`, `versionCode` y `lastUpdateTime` son los nuevos (mismo comando `dumpsys` de arriba).
 - [ ] Están la carta, las mesas, el personal y el historial: el último ticket y el último Z son los anotados.
 - [ ] **Gestión › Fiscal › Comprobar la cadena** dice que está bien.
 - [ ] **Gestión › Impresoras**: estado correcto. Prueba de impresión, avisando antes.
 - [ ] Un móvil conecta, pide PIN y ve la sala.
 - [ ] Reinicio de la tablet: la notificación sale sola tras desbloquear.
 - [ ] Copia nueva exportada con la versión nueva.
+- [ ] Al pasar a la 0.6.0: [lo que se ve nada más actualizar](runbook.md#nada-más-actualizar-a-la-060) (productos «Sin
+      coste» y costes puestos a mano que hay que revisar).
+
+**No hay vuelta atrás instalando la versión anterior**: Android rechaza un `versionCode` menor. Lo normal es corregir y
+publicar otra versión. La salida extrema, desinstalar e importar una copia anterior, pierde todo lo hecho después de ella:
+[Publicar una versión nueva](runbook.md#publicar-una-versión-nueva).
 
 ## 17. Actualizar las comanderas y protocolo LAN
 
-Los móviles se actualizan **desde la caja**: comparan su `versionCode` con el de la app instalada
-en la tablet y descargan ese mismo APK por el servidor 8443.
+Los móviles se actualizan **desde la caja**, sin internet ni tienda: comparan su `versionCode` con el de la app instalada
+en la tablet y descargan ese mismo APK por el servidor 8443. Cómo funciona:
+
+1. El móvil pregunta la versión (`GET /lan/v1/version`) al abrir la app, al llegar al PIN y cada vez que vuelve a conectar
+   con la caja.
+2. Si el camarero toca **Actualizar**, descarga el APK (`GET /lan/v1/app.apk`). Solo se sirve a móviles emparejados, dos a la
+   vez como mucho; un tercero ve «La caja está ocupada: inténtalo en un momento».
+3. Comprueba el tamaño y la huella SHA-256 contra lo que dijo la caja. Si no coinciden, borra el fichero y avisa.
+4. Android pide confirmar la instalación. La primera vez hay que autorizar «instalar aplicaciones desconocidas».
+5. Al instalar, la app se cierra. Hay que **abrirla a mano y volver a poner el PIN**; se conservan el emparejamiento y lo que
+   no se había enviado.
+
+Los avisos de cada pantalla y qué hacer si falla: [Actualizar un móvil](runbook.md#actualizar-un-móvil). Los móviles con
+`versionCode` 1 no tienen el actualizador: pasan por USB una última vez.
 
 | Situación | Qué ve el móvil |
 |---|---|
@@ -570,8 +690,7 @@ en la tablet y descargan ese mismo APK por el servidor 8443.
 
 Reglas:
 
-- **Sube `versionCode` en cada release que deba llegar a los móviles.** Si no lo subes, la caja se
-  actualiza y los móviles se quedan con la versión vieja sin avisar.
+- **Sube `versionCode` en cada release.** Si no lo subes, los móviles se quedan con la versión vieja sin avisar.
 - **`PROTOCOLO_LAN`** (`app/src/main/java/es/laterraza/tpv/domain/lan/Versiones.kt`, hoy `1`) se sube
   solo si un cambio rompe la compatibilidad móvil-caja. Añadir rutas no la rompe.
 - Antes de subir `PROTOCOLO_LAN` por primera vez hay dos avisos pendientes, descritos en
@@ -603,7 +722,7 @@ Procedimiento y script de consola: [Desarrollo](desarrollo.md#probar-el-cobro-co
 
 ## 19. Pruebas, CI y enlaces
 
-Todas las pruebas corren en la JVM (JUnit y Robolectric). **No necesitan tablet ni emulador.**
+Hay **más de 3.000 pruebas** y todas corren en la JVM (JUnit y Robolectric). **No necesitan tablet ni emulador.**
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest       # incluye migraciones y aceptación
@@ -613,6 +732,15 @@ python -I tools/inventario/test_generar_generos.py -v
 ```
 
 Informe de fallos: `app\build\reports\tests\`.
+
+**SQLite nativo.** `app/src/test/resources/robolectric.properties` fija `sqliteMode=NATIVE`: las pruebas usan el SQLite de
+verdad, también en Windows. **No lo quites.** Con el antiguo de Robolectric, Room se saltaba la comparación de índices tras
+migrar, y una migración mala pasaba las pruebas y no habría abierto en la tablet
+([por qué](#el-disparador-de-venta-única-y-por-qué-no-es-un-índice)). Aun así, las pruebas van **sin SQLCipher**: la base
+cifrada solo se prueba en un Android, y de ahí el [ensayo en el emulador](#ensayo-en-el-emulador).
+
+`check_enlaces.py` comprueba que existen los ficheros enlazados, **no las anclas** (`#seccion`): esas hay que mirarlas a
+mano. Lánzalo desde la raíz del worktree en el que trabajas.
 
 GitHub Actions, en cada PR a `main` y también a mano desde **Actions**:
 
@@ -652,6 +780,9 @@ adb logcat -d --pid=$appPid
 
 # Solo las etiquetas más útiles
 adb logcat -d -s LaTerrazaApp ServidorLan ColaImpresion NsdCaja Copias CadenaFiscal VigiaApagado ArranqueReceiver ServicioCore AndroidRuntime
+
+# En un móvil: la actualización y la conexión con la caja
+adb logcat -d -s Actualizacion CanalEventos NsdCaja AndroidRuntime
 ```
 
 `-d` vuelca y sale. No uses `logcat -c`: borra las pistas. Un volcado puede contener datos del bar;
@@ -666,6 +797,8 @@ no lo publiques.
 | No imprime | `Test-NetConnection <ip-impresora> -Port 9100`, IP, papel | [La impresora no imprime](runbook.md#la-impresora-no-imprime) |
 | No deja cobrar | ¿Hay caja abierta? ¿Quién está identificado? | [Abrir la caja](runbook.md#abrir-la-caja) |
 | No arranca sola al encender | ¿Desbloqueada? ¿Recién actualizada o con la detención forzada? | [El Core está apagado o colgado](runbook.md#el-core-está-apagado-o-colgado) |
+| Un aviso de impresora no se quita | Espera medio minuto: el [sondeo](#11-impresoras-escpos-y-cajón) es cada 30 s | [La impresora no imprime](runbook.md#la-impresora-no-imprime) |
+| Un producto sale «Sin coste» o sin margen | Está a 0 € en Stock o le falta la referencia | [El coste medio](runbook.md#el-coste-medio-cuánto-cuesta-lo-que-hay) |
 | Los móviles no ven la versión nueva | ¿Se subió `versionCode`? | [Sección 17](#17-actualizar-las-comanderas-y-protocolo-lan) |
 | La app no abre la base de datos | **No reinstalar ni borrar datos.** Guarda el logcat | [Error «la base de datos no se puede abrir»](runbook.md#error-la-base-de-datos-no-se-puede-abrir) |
 | PIN del encargado olvidado | Procedimiento por USB | [Olvido del PIN](runbook.md#olvido-del-pin-del-encargado) |
@@ -687,7 +820,7 @@ no lo publiques.
 ## 22. VERI*FACTU (en desarrollo)
 
 **La app instalada en la caja no envía nada a la AEAT, no imprime QR y no emite facturas
-VERI\*FACTU.** En `main` solo existe una *cadena fiscal de ensayo*: cada ticket guarda un registro
+VERI\*FACTU.** Solo existe una *cadena fiscal de ensayo*: cada ticket guarda un registro
 con la huella encadenada, que se revisa en **Gestión › Fiscal**. Ver
 [La cadena fiscal de ensayo](runbook.md#la-cadena-fiscal-de-ensayo).
 
@@ -699,8 +832,32 @@ sección «Facturas y envíos a la AEAT (solo en la app de pruebas)».
 
 Para quien mantiene el sistema:
 
-- **No instales esa rama sobre `es.laterraza.tpv`.** Su base es de esquema 19 y `main` está en el 17:
-  no se podría volver a la app de `main`, y sus copias serían rechazadas por ella.
+- **No instales esa rama sobre `es.laterraza.tpv`.** Salió de `main` cuando la base estaba en el 17 y usa los esquemas 18 y
+  19 para sus propias tablas: **su 18 no es el 18 de la caja**. Antes de seguir con ella hay que unirle `main` y renumerar
+  sus dos migraciones a **19 y 20**, con sus esquemas exportados y sus pruebas. También se quedó en el `versionCode` 2.
+- Las copias y las bases de la app de pruebas hechas con esa rama antes de renumerar no sirven después.
 - Activarlo en la caja real no será un ajuste: hará falta otra release, con certificado, declaración
   responsable, prueba correcta en el entorno de la AEAT y autorización del titular.
 - Contexto legal y plazos: [Documentación legal](legal.md).
+
+## 23. Ficheros CSV: la carta y los fichajes
+
+La app saca dos CSV, los dos solo para el encargado y con su apunte en el Registro:
+
+| Fichero | De dónde sale | Qué lleva |
+|---|---|---|
+| `carta_AAAA-MM-DD.csv` | **Gestión › Carta › Más › Exportar carta** | Lo que está a la venta: una fila por cada producto de inventario de cada formato, o una sola si no tiene referencia |
+| `fichajes_….csv` | **Gestión › Fichajes › Exportar › Guardar CSV** | Los tramos de trabajo del periodo |
+
+Las columnas de la carta son, por orden: Familia, Producto, Formato, Precio, IVA, Puesto, Pase, Estado, Producto de
+inventario, Cantidad, Unidad, Coste por unidad y Rendimiento (esta última, desde la 0.6.0). El coste es el actual: el medio
+si hay existencias y, si no, el de la última compra.
+
+- **Formato:** UTF-8 con BOM, separador `;` y fin de línea CRLF, para que Excel en español lo abra bien.
+- **Dónde queda:** en la carpeta **Descargas** de la tablet. Si ya hay uno con ese nombre, Android le añade « (1)». Necesita
+  **Android 10 o posterior**, aunque el resto de la app funcione desde el 8.
+- **Es solo de salida.** El CSV de la carta no se puede importar. Lo que sí se importa es `generos.json`, y solo para el
+  stock ([cómo](runbook.md#importar-géneros-de-una-vez)).
+- **Lleva datos del bar** (precios, costes, jornadas): no lo subas a git ni lo adjuntes a una PR.
+
+Cómo pasarlo al ordenador: [Exportar y sacar el CSV de la tablet](runbook.md#exportar-y-sacar-el-csv-de-la-tablet).

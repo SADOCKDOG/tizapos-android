@@ -5,7 +5,10 @@
 Cada fase deja el sistema **en un estado usable**. Nada de esperar al final para
 tener algo que probar en el bar.
 
-## Estado actual (2026-12-16)
+## Estado actual (2026-12-23)
+
+La tablet real tiene la **0.5.1** (esquema 18) desde el 2026-12-22. La **0.6.0**, sin cambio de esquema, está terminada y
+**pendiente de instalar**. Qué trae cada una: [Versiones](versiones.md).
 
 | Fase | Estado | Qué hay en la caja real | Qué queda |
 |---|---|---|---|
@@ -14,10 +17,11 @@ tener algo que probar en el bar.
 | 2. Impresión | ✅ Hecha | Todo; impresora de la barra con cajón | Impresora de cocina: comprarla e instalarla |
 | 3. Comanderas | ✅ Hecha | Todo | — |
 | 4. Caja y empleados | ✅ Hecha | Todo | — |
-| 5. Inventario | ✅ Hecha | Todo, con 98 géneros dados de alta | Uso: primer recuento y escandallos plato a plato |
+| 5. Inventario | ✅ Hecha | Todo, con 98 géneros clasificados y a 0 € | Uso: recuento, costes y referencias |
+| Revisión de carta e inventario | 🟡 En curso | Fases 1a y 1b (clasificación y carta íntegra) | Instalar la fase 2 (0.6.0) y hacer la 3 y la 4 ([detalle](#estado-de-la-fase-5)) |
 | 6. Pago con tarjeta | 🟡 En curso | Tarjeta (manual) con nº de operación | Entrega 3, Comercia: **bloqueada por Comercia** |
 | 7. Copias y avisos locales | ✅ Hecha | Todo | Comprobaciones sueltas, abajo |
-| 8. Fiscal (VERI\*FACTU) | 🟡 En curso | Solo la cadena de ensayo, sin QR ni envíos | Entrega 2 programada en la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54): **falta el certificado y el asesor** |
+| 8. Fiscal (VERI\*FACTU) | 🟡 En curso | Solo la cadena de ensayo, sin QR ni envíos | Entrega 2 programada en la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54), en borrador: **faltan el certificado y el asesor** |
 | Opcional: QR y cámara | ⚪ Sin empezar | — | Sin fecha |
 | Compras y proveedores | ⚪ Idea | — | Proveedores, pedidos según stock y albaranes. Después de las fases actuales |
 
@@ -25,15 +29,20 @@ tener algo que probar en el bar.
 
 | Tarea | Quién | Bloqueada por | Fecha límite |
 |---|---|---|---|
-| Sacar un certificado nuevo de la FNMT (el actual está revocado) | Titular | — | Antes de probar el envío a la AEAT |
+| Instalar la 0.6.0 en la tablet real, con copia de seguridad antes | Titular, con Claude | — | Sin fecha |
+| Recuento del almacén y, después, los costes: los 98 géneros están a 0 € | Titular | Los costes, mejor con la 0.6.0 | Sin fecha |
+| Poner la referencia a inventario a los 71 productos de la carta que no la tienen | Titular | Mejor después del recuento | Sin fecha |
+| Elaboraciones propias (fase 3 de la revisión de carta e inventario) | Claude | — | Sin fecha |
+| Detalle del consumo y cuadre entre ventas y existencias (fase 4 de la revisión) | Claude | — | Sin fecha |
+| Sacar un certificado nuevo de la FNMT (el actual sigue revocado) | Titular | — | Antes de probar el envío a la AEAT |
+| Poner al día la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) con `main`: sus versiones de base pasan a ser la 19 y la 20 | Claude | — | Al retomarla |
 | Enviar tres facturas de prueba al entorno de pruebas de la AEAT | Claude, con autorización del titular | El certificado | Antes de fusionar la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) |
 | Resolver la [consulta al asesor](fiscal/consulta-asesor.md) | Titular → asesor | El asesor | Con margen antes del 1 de julio de 2027 |
 | Declaración responsable e identidad del productor del programa | Titular, con el asesor | El asesor | Antes del 1 de julio de 2027 |
-| Fusionar la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) y preparar la versión de producción con VERI\*FACTU | Titular decide, Claude prepara | Las cuatro anteriores | **1 de julio de 2027** |
+| Fusionar la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) y preparar la versión de producción con VERI\*FACTU | Titular decide, Claude prepara | Las cinco anteriores | **1 de julio de 2027** |
 | Cobro integrado con Comercia | Claude | Respuesta de Comercia sobre el APOS A8 Pro | Sin fecha |
 | Comprar e instalar la impresora de cocina (TM-U220IIB) | Titular | — | Sin fecha |
 | SAI para router y tablet | Titular | — | Sin fecha |
-| Primer recuento del almacén y escandallos plato a plato | Titular | — | Sin fecha |
 | Guardar una copia de seguridad fuera de la tablet (Drive o pendrive) con regularidad | Titular | — | Cada semana |
 | Probar una comandera contra la caja después de un arranque automático | Titular, con Claude | — | Sin fecha |
 | Revisar textos y campos que se descuadran en pantallas de móvil | Claude | Acordar el alcance con el titular | Sin fecha |
@@ -229,7 +238,7 @@ con el esquema 12, y las pruebas en el bar de las correcciones se superaron.
       permisos del encargado; fichaje con totales en horas y minutos y Registro de
       las exportaciones. Pruebas en el bar superadas.
 
-**Qué hay instalado.** La tablet real tiene la **fase 4 completa** (esquema 12).
+**Qué hay instalado.** La fase 4 completa, desde el 2026-11-12.
 
 ## Estado de la fase 5
 
@@ -382,9 +391,8 @@ Comercia cuando conteste. Se hace en **tres entregas**:
       el Registro.
 - [ ] **Entrega 3, adaptador de Comercia** (bloqueada: a la espera de Comercia).
 
-**Qué hay instalado.** La tablet real tiene la **entrega 2 de la fase 6** (esquema 17), instalada el
-2026-11-25 encima de la entrega 1 (esquema 16), y después la entrega 5 de la fase 5. La release arranca y
-migra; no lleva el cobro integrado.
+**Qué hay instalado.** La entrega 2 se instaló en la tablet real el 2026-11-25, encima de la entrega 1. La release no
+lleva el cobro integrado.
 
 ## Estado de la fase 7
 
@@ -465,7 +473,9 @@ envío directo** desde la app para desarrollar y probar; emitir de verdad sigue 
       Cada ticket genera su registro de alta con la huella oficial de la AEAT encadenada a la anterior
       (estado `rehearsal`). No se imprime QR, no se envía nada y no se firma; nunca bloquea un cobro. En
       Gestión hay una pestaña **Fiscal** con «Comprobar la cadena», solo para el encargado.
-- [ ] **Entrega 2, integración directa VERI\*FACTU** (en la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54), en borrador, sin fusionar; base `version = 19`).
+- [ ] **Entrega 2, integración directa VERI\*FACTU** (en la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54), en borrador, sin fusionar).
+      En su rama la base está en `version = 19`, contada desde la 17. Como `main` ya usa la 18 para el inventario, al
+      retomarla sus dos versiones pasan a ser la **19 y la 20**.
       El plan, la especificación y el detalle de commits y pruebas están en esa rama. Todo lo que factura o envía
       está solo en la app de pruebas: la release no lo lleva.
 
@@ -507,8 +517,8 @@ demás:
 |---|---|---|---|---|
 | 1 | **apiKey de Comercia** para la InStore Payment API, y si el terminal (APOS A8 Pro) admite integraciones: la consulta a su departamento de partners se reenvió el 2026-11-21 | Titular → Comercia | 6, entrega 3 (Comercia) | Cuando Comercia conteste |
 | 2 | El resto de la [consulta al asesor](fiscal/consulta-asesor.md). La modalidad para desarrollar es VERI\*FACTU desde el 2026-12-11 | Asesor | 8, emitir de verdad | Antes del 2027-07-01 |
-| 10 | **Comprar la TM-U220IIB (142)** para cocina | Titular | 2 (cocina) | Antes de la 2 |
-| 13 | **SAI** para router y Core | Titular | — | Antes de abrir con el sistema |
+| 10 | **Comprar la TM-U220IIB (142)** para cocina | Titular | Imprimir en cocina: hoy sale todo por la barra | Sin fecha |
+| 13 | **SAI** para router y Core | Titular | — | Sin fecha |
 
 ### Decisiones cerradas
 

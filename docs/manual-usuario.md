@@ -2,7 +2,9 @@
 
 Este manual es para el dueño, el encargado y los camareros. No hace falta saber de informática.
 
-> **Revisión:** 2026-12-17. Cubre el código de la versión de `main` en `5116528` (la de la caja real). **Sacado del código y de la documentación: todavía no se ha seguido paso a paso en la tablet ni en los móviles.** Si algún paso no coincide con lo que ves, díselo a quien lleva el programa.
+**Este manual describe la versión 0.6.0.** Para saber cuál tienes, mira la barra de arriba de **Gestión** en la tablet; en el móvil sale debajo de tu nombre. Lo que ha traído cada versión está en [versiones](versiones.md).
+
+> **Revisión:** 2026-12-23. **Sacado del código y de la documentación: todavía no se ha seguido paso a paso en la tablet ni en los móviles.** Si algún paso no coincide con lo que ves, díselo a quien lleva el programa.
 
 Los botones y las pantallas van en **negrita**, escritos igual que en la app. Cuando veas algo como **Gestión › Carta**, significa: entra en **Gestión** y después toca la pestaña **Carta**.
 
@@ -26,7 +28,7 @@ Los botones y las pantallas van en **negrita**, escritos igual que en la app. Cu
 14. [Dinero de la caja: movimientos, cajón, informe X y cierre Z](#14-dinero-de-la-caja-movimientos-cajón-informe-x-y-cierre-z)
 15. [Las comanderas: el móvil del camarero](#15-las-comanderas-el-móvil-del-camarero)
 16. [Gestión, pestaña por pestaña](#16-gestión-pestaña-por-pestaña)
-17. [Stock: géneros, escandallos, mermas, recuentos y avisos](#17-stock-géneros-escandallos-mermas-recuentos-y-avisos)
+17. [Stock: recuento, costes, referencias y día a día](#17-stock-recuento-costes-referencias-y-día-a-día)
 18. [Copias de seguridad y restaurar](#18-copias-de-seguridad-y-restaurar)
 19. [Batería, apagones e impresoras: los avisos](#19-batería-apagones-e-impresoras-los-avisos)
 20. [Qué hacer si algo falla](#20-qué-hacer-si-algo-falla)
@@ -46,6 +48,7 @@ El TPV tiene dos partes. Las dos son la misma app, **La Terraza TPV**.
 | Abrir mesas y pedir | Sí | Sí |
 | Precuenta | Sí | Sí |
 | Cobrar | Sí | **No** |
+| Ver los tickets | Sí | Solo los de hoy, para consultar |
 | Abrir y cerrar la caja | Sí | No |
 | Gestión (carta, personal, stock...) | Sí, el encargado | No |
 | Qué necesita | Estar encendida y enchufada | El Wi-Fi del bar y que la caja esté encendida |
@@ -56,7 +59,7 @@ El TPV tiene dos partes. Las dos son la misma app, **La Terraza TPV**.
 
 Se llama **Sala**. Arriba tienes:
 
-- Un aviso de color por cada **impresora** (verde si va bien). Tócalo para ver su estado.
+- Un aviso de color por cada **impresora** (verde si va bien). Tócalo para ver su estado. Si algo falla y lo arreglas, se pone bien solo.
 - **Caja**: abrir la caja, apuntar dinero, informe X y cerrar.
 - **Abrir cajón**: abrir el cajón sin cobrar nada.
 - **Cobrar fiado**: cobrar lo que debe un cliente.
@@ -89,7 +92,7 @@ Imprime esta página y pégala junto a la caja.
 10. Para cobrar: **Cobrar**.
     - Efectivo: escribe lo que te dan, mira el **Cambio** y toca **Cobrar**.
     - Tarjeta: cobra primero en el datáfono y después toca **Tarjeta (manual)**.
-    - Fiado: **A cuenta**, elige el cliente y **Cobrar a cuenta**.
+    - Fiado: **A cuenta**, elige el cliente (o **Crear cliente**) y **Cobrar a cuenta**.
 
 **Si sacas o metes dinero en el cajón**
 
@@ -104,7 +107,7 @@ Imprime esta página y pégala junto a la caja.
 16. Cada uno ficha su salida: **Fichar › Fichar salida**.
 17. **Deja la tablet enchufada.**
 
-**Si la app no va:** comandas en libreta (mesa, platos, notas) y se cobra en efectivo o en el datáfono. **Al volver, el encargado comprueba qué consta ya y registra solo lo que falta. No se vuelve a cobrar ni a preparar lo que ya está hecho.** Cómo hacerlo, en [Después de un apagón](#después-de-un-apagón).
+**Si la app no va:** comandas en libreta (mesa, qué piden, notas) y se cobra en efectivo o en el datáfono. **Al volver, el encargado comprueba qué consta ya y registra solo lo que falta. No se vuelve a cobrar ni a preparar lo que ya está hecho.** Cómo hacerlo, en [Después de un apagón](#después-de-un-apagón).
 
 ## 3. Entrar con tu PIN, roles y permisos
 
@@ -142,6 +145,7 @@ Hay **un solo encargado**. Todos los demás son camareros.
 | Anular algo ya enviado | Con el PIN del encargado | Sí |
 | Invitar | Con el PIN del encargado | Sí |
 | Cobrar | Sí (se puede cambiar) | Sí |
+| Crear un cliente de fiado al cobrar | Con el PIN del encargado | Sí |
 | Abrir la caja y apuntar entradas de dinero | Sí | Sí |
 | Apuntar salidas de dinero | Con el PIN del encargado | Sí |
 | Abrir el cajón sin cobrar | Sí, diciendo el motivo (se puede cambiar) | Sí, diciendo el motivo |
@@ -196,9 +200,9 @@ Arriba hay una pestaña por zona (por ejemplo, Interior, Terraza, Barra). Toca l
 | Gris | Mesa libre |
 | Azul | Mesa con cuenta abierta |
 | Naranja | Se le ha sacado la precuenta |
-| Rojo | Hay platos esperando demasiado tiempo a que los marches |
+| Rojo | Hay algo esperando demasiado tiempo a que lo marches |
 
-En una mesa ocupada ves el total, las personas y los minutos que lleva abierta.
+En una mesa ocupada ves el total, las personas y cuánto lleva abierta: en minutos (**45 min**), en horas (**2 h 05**) o, si pasa de un día, en días (**3 d**).
 
 ### Abrir una mesa
 
@@ -216,6 +220,8 @@ La zona de barra no tiene mesas: las cuentas van por nombre.
 2. Toca **+ Nueva cuenta**.
 3. Escribe un **Nombre o apodo** (por ejemplo, «Gorra azul») y toca **Abrir**.
 
+**Si es un cliente de fiado**, no hace falta que lo escribas entero: debajo sale la lista de **Clientes de fiado**, que se va filtrando. Toca el suyo y se abre la cuenta. En la barra saldrá marcada como **Cliente de fiado** (el encargado ve además lo que debe) y, si la cobras a cuenta, ya sale elegido.
+
 ### Volver a la Sala
 
 Toca la flecha de arriba y después **Volver**. Lo que no hayas enviado se queda guardado en la cuenta.
@@ -230,7 +236,7 @@ La pantalla de una cuenta tiene dos mitades: a la **izquierda**, la carta por fa
 
 1. Toca la familia (Cervezas, Raciones...).
 2. Toca el producto.
-3. Si tiene varios **formatos** (caña, jarra; media, ración...), toca el que quieren. Cada uno enseña su precio.
+3. Si tiene varios **formatos** (caña, jarra; media, ración...), toca el que quieren. Cada uno enseña su precio. Si solo tiene uno, ya lo pone en la carta: **0,5 L · 2,80 €**.
 4. Pon la cantidad con **−** y **+**.
 5. Toca **Añadir**.
 
@@ -238,7 +244,7 @@ El producto aparece a la derecha como **Sin enviar**. En la carta, un círculo c
 
 Un triángulo rojo junto a un producto significa que **tiene alérgenos**. Toca la línea en la cuenta y verás cuáles.
 
-> **Si no aparece el triángulo, no des por hecho que el plato es apto.** Solo sale cuando los alérgenos están anotados en la carta, y puede que ese plato no los tenga anotados. Confirma con cocina antes de contestar a un cliente con alergia.
+> **Si no aparece el triángulo, no des por hecho que el producto es apto.** Solo sale cuando los alérgenos están anotados en la carta, y puede que ese producto no los tenga anotados. Confirma con cocina antes de contestar a un cliente con alergia.
 
 ### Cambiar la cantidad antes de enviar
 
@@ -261,13 +267,13 @@ Las notas salen en la comanda de cocina o de barra. **Se ponen antes de enviar.*
 Un producto agotado sale tachado, con la palabra **Agotado**, y no se deja añadir.
 
 - Para marcarlo: **mantén pulsado** el producto en la carta y toca **Marcar agotado**.
-- Para quitarlo: mantén pulsado y toca **Ya hay otra vez**.
+- Para quitarlo: mantén pulsado y toca **Ya hay otra vez**. Si nadie lo quita, se quita solo a las 6 de la mañana.
 
 Los camareros pueden hacerlo solo si el encargado lo tiene permitido en [Gestión › Permisos](#permisos).
 
 ### No encuentro un producto
 
-Arriba de la carta se ve la franja horaria en curso. Puede que ese plato no esté disponible a esta hora. Se cambia en [Gestión › Calendario](#calendario).
+Arriba de la carta se ve la franja horaria en curso. Puede que ese producto no esté disponible a esta hora. Se cambia en [Gestión › Calendario](#calendario).
 
 ## 8. Enviar, pases y marchar
 
@@ -400,15 +406,20 @@ La pantalla de cobro no tiene esa opción: cada cuenta se cobra entera con una s
 
 ## 12. Fiado: cobrar a cuenta y saldar
 
-### Antes: dar de alta al cliente
+### Dar de alta al cliente
 
-Solo se puede fiar a clientes dados de alta. Lo hace el encargado en **Gestión › Clientes › Añadir cliente**.
+Solo se puede fiar a clientes dados de alta. Hay dos formas:
+
+- El encargado, en **Gestión › Clientes › Añadir cliente**.
+- Al cobrar, con **Crear cliente** (lo tienes aquí abajo).
 
 ### Cobrar una mesa a cuenta
 
 1. Abre la mesa › **Cobrar** › **A cuenta**.
-2. Sale **¿Cobrar a cuenta?** Toca el nombre del cliente.
+2. Sale **¿Cobrar a cuenta?** Toca el nombre del cliente. Si abriste la cuenta de barra con su nombre, ya sale elegido: compruébalo.
 3. Toca **Cobrar a cuenta**.
+
+**Si el cliente no está en la lista:** toca **Crear cliente**, escribe el **Nombre del cliente nuevo** y toca **Crear y elegir**. Si eres camarero, el encargado escribe su PIN y se toca otra vez. Después, **Cobrar a cuenta**.
 
 La mesa se cierra, sale el ticket y la deuda queda apuntada al cliente por el total. No se abre el cajón.
 
@@ -417,7 +428,7 @@ Si un cliente sale en gris con **Saldo por revisar**, no se le puede fiar hasta 
 ### Cobrar lo que debe un cliente (saldar)
 
 1. En la Sala, toca **Cobrar fiado**.
-2. En **¿Quién paga?**, toca su nombre. Verás su **Saldo pendiente**.
+2. En **¿Quién paga?**, toca su nombre. Verás su **Saldo pendiente** y de qué es. (En la lista, lo que debe cada uno solo lo ve el encargado).
 3. Escribe el **Importe a saldar (€)**, o toca **Todo** si lo paga entero. Puede pagar solo una parte.
 4. En **¿Cómo paga?**, elige:
    - **Efectivo**: escribe lo que te da en **Entrega (€)** y mira el **Cambio**.
@@ -428,9 +439,18 @@ También se puede desde **Gestión › Clientes › Ver ficha › Saldar**.
 
 Para saldar también tiene que estar la caja abierta.
 
+### De qué es la deuda: detalle e historial
+
+Al elegir el cliente en **Cobrar fiado** ves cada ticket sin pagar: fecha, número, mesa o barra, quién atendió y lo que se tomó. Salen hasta tres.
+
+- **Ver todo el historial (N)**: todas sus deudas y sus pagos, también lo ya pagado. **Ver solo lo pendiente** vuelve atrás.
+- **Imprimir detalle**: saca en papel lo que debe, para que lo revise antes de pagar. No cobra ni abre el cajón.
+
+Si paga solo una parte, se descuenta de lo más antiguo. El ticket que quede a medias pone **Quedan ...**.
+
 ## 13. Tickets y reimprimir
 
-Toca **Tickets** en la Sala. Arriba hay tres botones.
+Toca **Tickets** en la Sala de la tablet. (En el móvil también hay un botón **Tickets**, pero solo para mirar: [Los tickets de hoy en el móvil](#los-tickets-de-hoy-en-el-móvil)). Arriba hay tres botones.
 
 ### Tickets del día
 
@@ -518,14 +538,15 @@ Si no lo encuentras, cierra igual con el motivo y una nota. El descuadre queda a
 
 ### Qué trae el Z
 
-Ventas, IVA, lo cobrado por cada forma de pago, por familia, por zona y por camarero, cobros de fiado, invitaciones, anulaciones, aperturas del cajón sin cobro, entradas y salidas, y el arqueo (fondo, esperado, contado y descuadre).
+Ventas, IVA, lo cobrado por cada forma de pago, por familia, por zona y por camarero, cobros de fiado, fiado pendiente, invitaciones, anulaciones, aperturas del cajón sin cobro, entradas y salidas, y el arqueo (fondo, esperado, contado y descuadre).
 
-Tres bloques se confunden a menudo. Son cosas distintas:
+Cuatro bloques se confunden a menudo. Son cosas distintas:
 
 | En el ticket | Qué es | ¿Lleva dinero? |
 |---|---|---|
 | **A cuenta** (dentro de «Por forma de pago») | Lo que se ha **dejado a deber** ese día. Cuenta como venta. | No entra nada en el cajón. |
 | **Cobros de fiado** | Lo que los clientes **han pagado ese día** de deudas anteriores. No es una venta: no suma en «Ventas» ni en el IVA. | Si se paga en efectivo, suma al dinero **esperado** del cajón. |
+| **Fiado pendiente** | Lo que deben **todos los clientes en ese momento**, sea de hoy o de antes: **Total pendiente** y **Clientes con deuda**. | No lleva dinero: es lo que falta por cobrar. |
 | **Cajón sin cobro** | Las veces que se **abrió el cajón sin cobrar nada**: hora y motivo («Dar cambio», «Error en un cobro»…). Si no hubo, pone «Ninguna». | No lleva importes. |
 
 Dos precisiones más sobre lo que enseña el Z:
@@ -533,12 +554,12 @@ Dos precisiones más sobre lo que enseña el Z:
 - **«Cobros de fiado» solo sale si hubo cobros** de deudas en ese turno. Sin ellos, el bloque no aparece.
 - **«Cajón sin cobro» apunta las veces que se pidió abrir el cajón**, no que se haya abierto físicamente: si el cajón se atasca o la llave está echada, el apunte sale igual.
 
-#### Lo que el Z no dice: cuánto te deben
+#### Cuánto te deben ahora mismo
 
-**El ticket del cierre no enseña el total que deben los clientes ahora mismo.** Solo cuenta lo que se dejó a deber y lo que se cobró *ese día*. Para saber lo que sigue pendiente:
+El **Fiado pendiente** del Z es el de la hora del cierre. Para saberlo en cualquier momento:
 
 - **Un cliente**: toca **Cobrar fiado** y su nombre en **¿Quién paga?**. Sale su **Saldo pendiente**.
-- **Todos**: **Gestión › Clientes** enseña el **Saldo** de cada uno. Hoy la app no suma el total de todos; si lo quieres, hay que sumarlos a mano.
+- **Todos**: arriba de **Gestión › Clientes** sale el **Total pendiente** y cuántos clientes deben.
 
 ## 15. Las comanderas: el móvil del camarero
 
@@ -579,6 +600,8 @@ El QR caduca. Si pone **Ha caducado: genera otro**, repite desde el paso 1.
 5. Toca **Enviar**. Verás **Enviando...** y después **Enviada ✓**.
 6. Si sale **No se ha podido enviar**, lee el motivo, toca **Aceptar** y vuelve a probar. **El pedido sigue guardado en el móvil: no lo teclees otra vez.**
 
+Para volver a la Sala, toca la flecha de arriba. Si te queda algo sin enviar, el móvil te lo dice antes; no se pierde.
+
 Al terminar, **Cerrar sesión** (arriba en la Sala).
 
 Cosas a saber:
@@ -586,7 +609,14 @@ Cosas a saber:
 - **Desde el móvil no se cobra.** Se cobra en la tablet.
 - Lo que alguien dejó sin enviar en la tablet sale en el móvil como **Sin enviar (en la caja)**: se envía desde la tablet.
 - Marcar o quitar un agotado desde el móvil es solo para el encargado (mantener pulsado el producto).
+- En la barra, el móvil no enseña la lista de clientes de fiado. Escribe el nombre igual que en su ficha y la tablet lo reconocerá al cobrar.
 - Si dos personas tocan la misma mesa a la vez, una orden puede no hacerse. Mira cómo ha quedado la cuenta y repítela si hace falta.
+
+### Los tickets de hoy en el móvil
+
+Toca **Tickets** (arriba en la Sala). Salen los de hoy, de todos los camareros. Toca uno para ver lo que llevaba, cómo se pagó y quién cobró. **Actualizar** trae los últimos.
+
+Es solo para consultar: se reimprime en la tablet.
 
 ### Sin conexión
 
@@ -598,15 +628,28 @@ Cosas a saber:
 Sin conexión:
 
 - **Sí puedes** añadir productos a una mesa que ya estaba abierta. Se guardan en el móvil.
-- **No puedes** abrir mesas ni cuentas de barra, enviar, marchar, servir, sacar precuenta, anular ni invitar.
+- **No puedes** abrir mesas ni cuentas de barra, enviar, marchar, servir, sacar precuenta, anular, invitar ni ver los tickets.
 - **Nada se envía solo.** Cuando vuelva la conexión, entra en cada mesa y toca **Enviar**.
 - Si la gente está esperando, **no esperes tú: comanda en papel.**
 
 ### Actualizar el móvil
 
-- **Hay una versión nueva: toca para actualizar**: tócala cuando tengas un momento y sigue los pasos. Al acabar, vuelve a abrir la app. Lo que no habías enviado se conserva.
-- **Hay que actualizar**: no puedes seguir hasta tocar **Actualizar**.
-- **Hay que actualizar la caja**: no es cosa del móvil. Avisa al encargado.
+La versión del móvil sale en la Sala, debajo de tu nombre. Cuando la tablet tiene una más nueva, el móvil te lo dice:
+
+| Qué ves | Qué haces |
+|---|---|
+| **Hay una versión nueva: toca para actualizar** | Puedes seguir trabajando. Tócalo cuando tengas un momento |
+| **Hay que actualizar** | No puedes seguir hasta tocar **Actualizar** |
+| **Hay que actualizar la caja** | No es cosa del móvil. Avisa al encargado y, mientras, comanda en papel |
+
+Cómo se hace, siempre en el Wi-Fi del bar:
+
+1. Toca el aviso. Se descarga desde la tablet.
+2. La primera vez, Android pide permiso para instalar desde esta app. Actívalo y vuelve.
+3. Sigue los pasos de Android. La app se cierra sola.
+4. **Vuelve a abrirla** y mete tu PIN. Lo que no habías enviado sigue guardado y no hay que emparejar nada.
+
+Si sale **No se ha podido descargar** o **La caja está ocupada: inténtalo en un momento**, toca **Reintentar**. Con **No se ha podido instalar: avisa al encargado**, que llame al técnico.
 
 ### Se ha perdido un móvil
 
@@ -614,7 +657,7 @@ El encargado, en la tablet: **Gestión › Dispositivos**, busca ese móvil y to
 
 ## 16. Gestión, pestaña por pestaña
 
-**Gestión** solo la ve el encargado. Toca **Gestión** en la Sala. Si te pide PIN, es el del encargado. Se cierra sola tras unos minutos sin uso.
+**Gestión** solo la ve el encargado. Toca **Gestión** en la Sala. Si te pide PIN, es el del encargado. Se cierra sola tras unos minutos sin uso. Arriba, en la barra, pone la versión de la app.
 
 Las pestañas están arriba. Son más de las que caben: desliza hacia los lados.
 
@@ -622,25 +665,39 @@ Norma general: en Gestión casi nada se borra. Se **da de baja** (deja de salir)
 
 ### Carta
 
-Familias a la izquierda, platos de la familia elegida a la derecha.
+Familias a la izquierda, productos de la familia elegida a la derecha.
 
-**Crear un plato o una bebida**
+**Crear un producto**
 
 1. Toca la familia. Si no existe, **+ Nueva familia**.
-2. Toca **+ Nuevo plato**.
+2. Toca **+ Nuevo producto**.
 3. Rellena: **Nombre**, **Familia**, **Puesto** (quién lo prepara y, por tanto, por qué impresora sale), **Pase** e **IVA**.
-4. En **Formatos**, elige el formato y escribe su **Precio**. Con **Añadir formato** pones más (caña, jarra...). El **Coste** es opcional y sirve para ver el margen.
-5. Marca sus **Alérgenos**.
-6. Toca **Guardar**.
+4. En **Formatos**, elige el formato y escribe su **Precio**. Con **Añadir formato** pones más (caña, jarra...).
+5. En **cada formato**, toca **Referencia a inventario** y di qué gasta del almacén. **Es obligatoria.** Cómo se hace: [Referencias a inventario](#referencias-a-inventario).
+6. Marca sus **Alérgenos**.
+7. Toca **Guardar**.
+
+Si sale **Falta la referencia a inventario** o **No se ha guardado: revisa lo marcado en rojo**, no se ha guardado nada, pero lo escrito sigue ahí. Desliza la ficha hasta encontrar lo que está en rojo.
+
+**Más rápido, si se vende tal como se compra** (un refresco, una cerveza de botella)
+
+1. Toca la familia y después **+ Desde inventario**.
+2. Busca el producto y tócalo. Solo salen los que en Stock son de tipo **Mercancía** y van en **ud**.
+3. La ficha sale con el nombre, el formato **Unidad** y su referencia de 1 ud ya puestos. Escribe el **Precio** y **Guardar**.
 
 **Otras cosas que se hacen aquí**
 
-- **Cambiar un precio:** toca el plato, cambia el **Precio**, **Guardar**.
-- **Quitar un plato de la carta:** **Dar de baja**. Para que vuelva, **Recuperar**.
-- **Agotado / Ya hay otra vez:** **Marcar agotado** o **Ya hay otra vez**, en la fila del plato.
-- **Formatos:** la lista de nombres de formato (caña, tercio, media ración...). **+ Nuevo formato** y **Cambiar nombre**. Si cambias un nombre, cambia en todos los platos que lo usan.
+- **Cambiar un precio:** toca el producto, cambia el **Precio**, **Guardar**. En los productos de antes no hace falta completar la referencia para esto.
+- **Quitar un producto de la carta:** **Dar de baja**. Para que vuelva, **Recuperar**.
+- **Agotado / Ya hay otra vez:** **Marcar agotado** o **Ya hay otra vez**, en la fila del producto.
+- **Sin referencia (n):** los productos a los que aún les falta la referencia. Mira [Referencias a inventario](#referencias-a-inventario).
+
+**El botón Más**, debajo de las familias:
+
+- **Formatos:** la lista de nombres de formato (caña, tercio, media ración...). **+ Nuevo formato** y **Cambiar nombre**. Si cambias un nombre, cambia en todos los productos que lo usan.
 - **Pases:** la lista de pases. Con el interruptor **Sale al enviar** decides si ese pase sale directamente o se queda en espera. En los que esperan puedes poner un **Aviso** en minutos: pasado ese tiempo, la mesa se pone roja. **↑ Subir** y **↓ Bajar** los ordenan.
-- **Escandallo:** qué género gasta cada formato. Mira [Escandallos](#escandallos).
+- **Márgenes:** lo que deja cada producto. Mira [Márgenes](#márgenes).
+- **Exportar carta:** guarda en **Descargas** un fichero para Excel con lo que está a la venta, sus precios y sus referencias. Es para mirarlo: los cambios se hacen en la tablet.
 
 ### Sala
 
@@ -660,7 +717,7 @@ Sirve para que la carta cambie según el día y la hora. Cada tramo es una **fra
 2. Pon el **Nombre**, marca los días (L M X J V S D) y escribe **Desde** y **Hasta**, con este formato: 13:00.
 3. Marca o desmarca **Con cocina**.
 4. **Guardar**.
-5. En **No disponibles en esta franja**, marca los platos o familias que no quieres que se ofrezcan a esas horas. **Copiar de...** copia lo de otra franja.
+5. En **No disponibles en esta franja**, marca los productos o familias que no quieres que se ofrezcan a esas horas. **Copiar de...** copia lo de otra franja.
 
 ### Permisos
 
@@ -730,14 +787,14 @@ Las horas de cada persona, por jornadas.
 Los clientes a los que se fía.
 
 - **Añadir cliente**: **Nombre** y, si quieres, **Apodo (opcional)**. **Guardar**.
-- En la lista ves el **Saldo** de cada uno (lo que debe).
+- Arriba ves el **Total pendiente**: lo que deben todos juntos. En la lista, el **Saldo** de cada uno.
 - **Ver ficha**: todos sus movimientos, **Reimprimir** un justificante, **Saldar** y **Cambiar nombre**.
 - **Dar de baja** y **Recuperar**.
 - **Anonimizar**: borra su nombre y su apodo para siempre (por ejemplo, si te pide que elimines sus datos). Solo se puede con el saldo a 0. **No se puede deshacer.**
 
 ### Stock
 
-Tiene su propio capítulo: [Stock](#17-stock-géneros-escandallos-mermas-recuentos-y-avisos).
+Tiene su propio capítulo: [Stock](#17-stock-recuento-costes-referencias-y-día-a-día).
 
 ### Dispositivos
 
@@ -753,67 +810,164 @@ Lo único que puedes hacer es tocar **Comprobar la cadena**. Debe decir **La cad
 
 Las copias de seguridad. Tienen su capítulo: [Copias de seguridad](#18-copias-de-seguridad-y-restaurar).
 
-## 17. Stock: géneros, escandallos, mermas, recuentos y avisos
+## 17. Stock: recuento, costes, referencias y día a día
 
-Todo está en **Gestión › Stock**, salvo los escandallos, que están en la ficha de cada plato en **Gestión › Carta**.
+Todo está en **Gestión › Stock**, salvo las referencias, que se ponen en cada producto de la carta, en **Gestión › Carta**.
 
-La idea en cuatro líneas:
+La primera vez, hazlo **en este orden**:
 
-1. Das de alta lo que compras: **géneros** (barril de cerveza, café, pan...).
-2. Cuentas cuánto tienes: **recuento**.
-3. Le dices a cada plato qué gasta: **escandallo**.
-4. A partir de ahí, **cada cobro descuenta solo**, y la app te avisa cuando algo se acaba.
+1. [Recuento](#recuento): cuentas lo que hay.
+2. [Costes](#costes): pones lo que cuesta cada cosa.
+3. [Referencias a inventario](#referencias-a-inventario): dices qué gasta cada producto de la carta.
+4. Y después, el día a día: [entradas](#entradas-de-mercancía), [mermas](#mermas) y [márgenes](#márgenes).
+
+A partir de ahí, **cada cobro descuenta solo**, y la app te avisa cuando algo se acaba. ¿Por qué este orden? Si pones las referencias antes de contar, todo está a 0 y la Sala se llena de avisos de **Sin existencias**.
 
 **El stock nunca impide vender.** Si las existencias dicen 0, se vende igual y el número se queda en negativo, en rojo.
 
-### Géneros
+### La lista de productos de inventario
 
-La lista enseña **Producto**, **Existencias**, **Coste** y **Valor**, y abajo el **Valor del almacén**. Usa **Buscar por nombre** para encontrar uno.
+Los productos salen agrupados por **familia** (Cervezas, Vinos, Huerta...; no son las familias de la carta). De cada uno ves **Existencias**, **Coste** y **Valor**, y abajo del todo, el **Valor del almacén**.
+
+- Para encontrar uno: **Buscar por nombre**, o toca una familia en la fila de arriba, que se desliza con el dedo. **Todas** los vuelve a enseñar.
+- **Sin familia** son los que están por clasificar. Se arregla en su ficha, con **Cambiar datos**.
 
 **Dar de alta uno**
 
 1. **Añadir producto**.
 2. **Nombre**.
-3. **Unidad**: **ud** (unidades), **kg** o **L**. **No se puede cambiar después.** Medio kilo se escribe 0,500 kg.
-4. **Coste por unidad (€)**, **Existencia inicial** y, si quieres que te avise, **Mínimo (opcional)**.
-5. **Guardar**.
+3. **Unidad**: **ud** (unidades), **kg** o **L**. **No se puede cambiar después.** 250 gramos se escriben 0,25 kg; 33 cl, 0,33 L.
+4. **Coste por unidad (€)** (si no lo sabes, 0), **Existencia inicial** y, si quieres que te avise, **Mínimo (opcional)**.
+5. **Familia**. Es obligatoria.
+6. **Tipo**: **Materia prima**, **Elaboración propia** o **Mercancía**. Pon **Mercancía** en lo que vendes tal como lo compras, como un refresco.
+7. Si quieres, **Proveedor** y **Ubicación** (almacén, cámara...).
+8. **Guardar**.
 
-**Con un género ya creado**, tócalo en la lista y tienes:
+**Con un producto ya creado**, tócalo en la lista y tienes su ficha:
 
 | Botón | Para qué |
 |---|---|
-| **Entrada de mercancía** | Ha llegado género. Cantidad, coste por unidad y, si quieres, una nota |
-| **Corrección** | Te equivocaste al apuntar. **Sumar** o **Restar**, cantidad y motivo (**Error al apuntar** u **Otro**) |
+| **Entrada de mercancía** | Ha llegado género |
+| **Corrección** | Te equivocaste al apuntar. **Sumar** o **Restar**, cantidad y motivo (**Error al apuntar** u **Otro**, con nota) |
 | **Merma** | Se ha perdido género |
-| **Cambiar datos** | Nombre, coste o mínimo |
-| **Dar de baja** | Ya no lo usas. Si algún escandallo lo usa, la app no te deja hasta que lo quites de ahí |
+| **Cambiar datos** | Nombre, coste, mínimo, familia, tipo, proveedor y ubicación |
+| **Dar de baja** | Ya no lo usas. Si está en alguna referencia, la app te dice en cuál y no te deja hasta que lo quites de ahí |
 
-En la misma ficha ves en qué platos **Se usa** y su **Libro de movimientos**: cada entrada, venta, merma y recuento, con fecha.
+Debajo ves en qué productos de la carta **Se usa** y su **Libro de movimientos**: cada entrada, venta, merma, recuento y cambio de coste, con su fecha.
 
-**Importar géneros** da de alta muchos de golpe desde un fichero que antes tiene que dejar un técnico en la tablet. Enseña lo que va a hacer antes de hacerlo y no duplica los que ya existen. Si no hay fichero, dice **No hay fichero de géneros en la tablet**.
+**El botón Más** guarda lo que se usa poco:
 
-### Escandallos
+- **Familias**, **Proveedores** y **Ubicaciones**: las listas entre las que eliges al dar de alta. Puedes añadir, **Cambiar nombre**, ordenar con **↑** y **↓** y **Dar de baja**. Una que todavía se usa no se deja dar de baja.
+- **Importar géneros**: da de alta o clasifica muchos de golpe, desde un fichero que antes tiene que dejar un técnico en la tablet. Enseña lo que va a hacer antes de hacerlo y no duplica los que ya existen. Si no hay fichero, dice **No hay fichero de géneros en la tablet**.
 
-Un escandallo es la receta a efectos de stock. Por ejemplo: una caña gasta 0,200 L de cerveza de barril.
+### Recuento
 
-1. **Gestión › Carta** › toca el plato.
-2. En el formato (por ejemplo, caña), toca **Escandallo**.
-3. **Añadir ingrediente** y elige el género.
+Es contar lo que hay de verdad y corregir el stock. **Hazlo con todas las mesas cobradas o anuladas**, por ejemplo después de cerrar. Si hay mesas servidas sin cobrar, ese género se restaría dos veces; la app te lo avisa en rojo.
+
+1. **Gestión › Stock › Recuento**.
+2. Ve por el almacén y escribe en **Contado** lo que ves de cada producto. La app no te enseña lo que debería haber, a propósito.
+   - **Vacío = no lo he contado.** No se toca.
+   - **Si no queda nada, escribe 0.**
+   - Puedes salir y seguir luego: lo escrito se guarda.
+3. **Ver diferencias**. Verás **Contado**, **Teórico** (lo que creía la app), **Diferencia** y **Valor**.
+4. Si algo te extraña, **Volver a contar**. Si pone **Ha cambiado mientras contabas: cuéntalo otra vez o confirma**, es que se vendió o entró algo de ese producto después de contarlo.
+5. **Confirmar** y otra vez **Confirmar**. El stock queda como lo has contado.
+
+Ejemplo: la app creía que había 48 refrescos y cuentas 45. Si cada uno cuesta 0,45 €, la diferencia es -3 ud y -1,35 €. La primera vez, sin costes puestos, el valor sale a 0,00 €: es normal.
+
+**Descartar recuento** tira lo escrito sin cambiar nada. Un recuento confirmado ya no se puede cambiar: si contaste mal, haz otro. Los anteriores están en **Recuentos**.
+
+### Costes
+
+**Poner el coste la primera vez**
+
+1. Toca el producto › **Cambiar datos**.
+2. Escribe el **Coste por unidad (€)**: lo que cuesta **una** unidad, un kilo o un litro. Si una caja de 24 refrescos cuesta 9,60 €, son 0,40.
+3. **Guardar**. Vale para todo lo que hay.
+
+Mientras no lo pongas, el producto sale como **Sin coste**: la app no sabe lo que cuesta y no puede calcular el margen de lo que lo lleva.
+
+**El coste medio**
+
+Cuando compras a distinto precio, la app hace la media de lo que tienes en el almacén:
+
+| Qué pasa | Quedan | Coste medio | Última compra |
+|---|---|---|---|
+| Tienes 24 refrescos a 0,40 € | 24 | 0,40 € | 0,40 € |
+| Entran 24 a 0,50 € | 48 | **0,45 €** | 0,50 € |
+| Vendes 12 | 36 | 0,45 € | 0,50 € |
+| Te regalan 12 | 48 | **0,34 €** | 0,50 € |
+
+- En la ficha ves los dos, **Coste medio** y **Última compra**, o solo **Coste** si son iguales.
+- Solo lo cambian las entradas y cambiarlo a mano. Vender, las mermas, las correcciones y los recuentos no lo tocan.
+- Si no quedan existencias, vale el de la última compra.
+- Con este coste salen el valor del almacén, las mermas, los recuentos y los márgenes.
+
+**Cambiar el coste a mano**
+
+Se hace igual, en **Cambiar datos**. El coste que pongas pasa a ser el de **todo lo que hay** y también el de la última compra. Si había existencias, en el libro queda **Coste cambiado**. Lo que ya se vendió no cambia.
+
+> **Al pasar a la 0.6.0**, es normal ver muchos **Sin coste**: faltan por poner, no se ha perdido nada. Y si antes habías cambiado algún coste a mano, míralo en su ficha: ahora sale de las entradas apuntadas y puede ser otro. Se corrige en **Cambiar datos**.
+
+### Referencias a inventario
+
+La referencia dice **qué gasta del almacén** cada cosa que vendes. Por ejemplo: una caña gasta 0,2 L del barril de cerveza.
+
+1. **Gestión › Carta** › toca el producto.
+2. Debajo del formato (por ejemplo, caña), toca **Referencia a inventario**.
+3. **Añadir producto de inventario**. Búscalo y tócalo.
 4. Escribe la **Cantidad** que gasta **una unidad** de ese formato.
-5. Repite con cada ingrediente. Verás el coste calculado y el margen.
-6. **Guardar**.
+5. Repite con cada producto de inventario que lleve. Vas viendo el coste y el margen.
+6. **Aceptar**. Vuelves a la ficha, **todavía sin guardar**.
+7. **Guardar**.
 
-Cosas a saber:
+Ejemplo: la caña se vende a 1,80 € (1,64 € sin IVA) y el litro de barril cuesta 2,50 €. Con 0,2 L verás **Coste: 0,50 € (calculado)** y **Margen: 1,14 € · 70 %**.
 
-- Cada formato tiene su escandallo. La jarra no hereda el de la caña.
+**Si el producto no está en el inventario**, en la misma lista toca **+ Crear producto de inventario**, rellena los datos y **Guardar**. Queda creado en Stock aunque luego canceles la ficha, y **con existencias a 0**: cuéntalo o apunta su entrada cuanto antes.
+
+**Lo que se limpia o se pela: el rendimiento**
+
+En lo que va en kg o en L sale también **Rendimiento %**: cuánto queda después de limpiar. Viene a 100, que es que no se pierde nada.
+
+Ejemplo: una ración lleva 0,25 kg de patata **ya pelada**, y de cada kilo que compras quedan 0,8 kg. Escribe 0,25 en **Cantidad** y 80 en **Rendimiento %**. La app dice **Gasta 0,313 kg**, y eso es lo que descuenta. Con la patata a 1,20 €/kg, cuesta 0,38 €.
+
+Si la cantidad que pones ya es la de sin pelar, deja el 100: si no, contarías la pérdida dos veces.
+
+**Los que faltan**
+
+En **Gestión › Carta**, bajo las familias, el botón **Sin referencia (n)** abre la lista de los productos a los que aún les falta. Toca uno, complétalo y al guardar vuelves a la lista. Mientras tanto se siguen vendiendo, pero no descuentan nada. Cuando no falta ninguno, el botón desaparece.
+
+**Cosas a saber**
+
+- Cada formato tiene su referencia. La jarra no hereda la de la caña.
 - Se descuenta **al cobrar**, no al servir. Vale cualquier forma de cobro, también a cuenta. Las invitaciones también descuentan.
-- Un formato sin escandallo no descuenta nada.
+- Una referencia guardada se puede cambiar, pero no dejar vacía.
+- Si pone **Coste sin completar: falta el de ...**, a ese producto de inventario le falta el coste. Ponlo en Stock.
+
+### Entradas de mercancía
+
+Cada vez que llega género:
+
+1. Toca el producto › **Entrada de mercancía**.
+2. Escribe la **Cantidad** y el **Coste por unidad (€)**. Viene puesto el de la última compra: cámbialo si ha variado.
+3. Lee el aviso de debajo, por ejemplo **El coste medio pasará de 0,40 € a 0,45 €/ud**. **Si la cifra es rara, revisa el precio.** Si el coste no cambia, no sale nada.
+4. Si quieres, pon una nota (proveedor, albarán...). **Guardar**.
+
+**Un regalo** se apunta igual, con coste 0. La app te pregunta **¿Entrada sin coste?** y te dice cómo queda. Baja el coste medio, pero no cambia la última compra. Si no era un regalo, toca **Cancelar** y pon el precio.
+
+Si el regalo llega cuando no quedaba nada, la app le pone el coste de la última compra.
+
+**Si guardaste un precio mal**: tenías 24 refrescos a 0,40 €, entraron 24 a 0,50 € y escribiste 5,00. El coste medio sale a 2,70 €. Ve a **Cambiar datos**, escribe el bueno (0,45) y **Guardar**.
+
+**Si te equivocaste en la cantidad**, usa **Corrección** y mira después el coste en la ficha: la corrección no lo arregla.
 
 ### Mermas
 
-**A mano:** toca el género › **Merma** › cantidad › elige el motivo (**Rotura**, **Caducado o en mal estado**, **Consumo del personal** u **Otro**, con nota) › **Apuntar**.
+**A mano:** toca el producto › **Merma** › cantidad › elige el motivo (**Rotura**, **Caducado o en mal estado**, **Consumo del personal** u **Otro**, con nota) › **Apuntar**.
 
-**Solas, al anular:** si anulas algo que tiene escandallo, la app decide por el motivo de la anulación:
+Ejemplo: se rompen 2 refrescos que cuestan 0,45 €. La merma es de 0,90 €.
+
+**Solas, al anular:** si anulas algo que tiene referencia a inventario, la app decide por el motivo de la anulación:
 
 | Motivo de la anulación | ¿Apunta merma? |
 |---|---|
@@ -823,32 +977,32 @@ Cosas a saber:
 
 Para ver cuánto se pierde: **Gestión › Stock › Mermas**. Elige **Desde** y **Hasta** y verás el total, por motivo y por producto.
 
-### Recuentos
+### Márgenes
 
-Contar lo que hay de verdad y corregir el stock. **Hazlo con todas las mesas cobradas o anuladas**, por ejemplo después de cerrar. Si hay mesas servidas sin cobrar, ese género se restaría dos veces.
+El margen es lo que te queda de cada venta: el precio **sin IVA** menos lo que cuesta.
 
-1. **Gestión › Stock › Recuento**.
-2. Ve por el almacén y escribe en **Contado** lo que ves de cada género. La app no te enseña lo que debería haber, a propósito.
-   - **Vacío = no lo he contado.** No se toca.
-   - **Si no queda nada, escribe 0.**
-   - Puedes salir y seguir luego: lo escrito se guarda.
-3. **Ver diferencias**. Verás lo contado, lo teórico y la diferencia en cantidad y en euros.
-4. Si algo te extraña, **Volver a contar**.
-5. **Confirmar** y otra vez **Confirmar**. El stock queda como lo has contado.
+**Gestión › Carta › Más › Márgenes** enseña el **Precio**, el **Coste** y el **Margen** de toda la carta.
 
-**Descartar recuento** tira lo escrito sin cambiar nada. Un recuento confirmado ya no se puede cambiar. Los anteriores están en **Recuentos**.
+- **Primero sale lo que menos deja.** Si algo pierde dinero, el margen sale en negativo y en rojo.
+- **coste a mano** quiere decir que no tiene referencia y se usa el coste que escribiste en la ficha.
+- Al final, en **Sin margen todavía**, los que no se pueden calcular y por qué: **Sin referencia** o **Falta el coste de ...**.
+- Toca uno para abrir su ficha y cambiar el precio o la referencia. Al guardar, vuelves a la lista.
+
+Ejemplo: un refresco a 2,20 € son 2,00 € sin IVA. Si cuesta 0,45 €, deja **1,55 € · 78 %**.
 
 ### Avisos de stock
 
-Cuando hay algo que mirar, en la Sala sale el botón **Avisos (N)**. Tócalo:
+Cuando hay algo que mirar, en la Sala de la tablet sale el botón **Avisos (N)**, en rojo si algo se ha acabado. Tócalo:
 
 | Aviso | Qué significa | Qué puedes hacer |
 |---|---|---|
-| **Sin existencias** | Está a 0 o menos | Comprar. Si no se puede servir, **Marcar agotado: ...** el plato |
+| **Sin existencias** | Está a 0 o menos | Comprar. Si no se puede servir, **Marcar agotado: ...** |
 | **Bajo mínimo** | Ha bajado del mínimo que le pusiste | Comprar |
-| **Hay otra vez** | Vuelve a haber género y el plato sigue agotado | **Quitar el agotado: ...** |
+| **Hay otra vez** | Vuelve a haber género y lo de la carta sigue agotado | **Quitar el agotado: ...** |
 
-**La app nunca marca un plato como agotado por su cuenta.** Te lo propone y decides tú.
+Un producto a 0 solo avisa si tiene mínimo o si lo gasta algo de la carta. Si dice que no hay y sí hay, falta apuntar una entrada: apúntala o haz un recuento.
+
+**La app nunca marca nada como agotado por su cuenta.** Te lo propone y decides tú.
 
 ## 18. Copias de seguridad y restaurar
 
@@ -893,11 +1047,11 @@ Es para poner los datos en **una tablet nueva o recién instalada**. Solo se pue
 
 Ten a mano: el archivo `.ltcopia`, **la contraseña** y **los últimos números emitidos** de ticket, Z y justificante (el paso 5 explica cómo sacarlos).
 
-1. Instala la app en la tablet nueva y elige **Caja (Core)**.
+1. Instala la app en la tablet nueva y elige **Caja (Core)**. Tiene que ser **la misma versión con la que se hizo la copia o una más nueva**, nunca una anterior.
 2. Crea el PIN del encargado.
 3. **Gestión › Copias › Importar copia** y elige el archivo.
 4. Escribe la **Contraseña de la copia** y toca **Continuar**.
-5. Verás hasta qué día llegan los datos y los últimos números. Revisa **Último ticket impreso**, **Último Z impreso** y **Último justificante impreso**. Así se llaman los campos en la app, pero **lo que hay que escribir es el último número *emitido***. Vienen con los de la copia. **Si después de esa copia se emitió más, escribe el número más alto que puedas demostrar** con el historial (**Tickets**, los cierres, los justificantes). **El último papel impreso no siempre es el último emitido**: la caja asigna el número antes de imprimir, y puede haber un cobro cuyo papel no salió. **Si no lo puedes acreditar, no lo adivines: consulta antes de importar.** Detalle en [Copias de seguridad y recuperación](manual-tecnico.md#15-copias-de-seguridad-y-recuperación).
+5. Verás hasta qué día llegan los datos y los últimos números. Revisa **Último ticket emitido**, **Último Z emitido** y **Último justificante emitido**. Vienen con los de la copia. **Si después de esa copia se emitió más, escribe el número más alto que puedas demostrar** con el historial (**Tickets**, los cierres, los justificantes). **Emitido no es lo mismo que impreso**: la caja asigna el número antes de imprimir, y puede haber un cobro cuyo papel no salió. **Si no lo puedes acreditar, no lo adivines: consulta antes de importar.** Detalle en [Copias de seguridad y recuperación](manual-tecnico.md#15-copias-de-seguridad-y-recuperación).
 6. **Importar**. Lee el aviso (**Se sustituye todo lo de esta tablet por la copia. No se puede deshacer.**) y **Importar** otra vez.
 7. La app se reinicia.
 8. Después:
@@ -941,11 +1095,11 @@ Justo después de actualizar la app, la caja no arranca sola: ábrela a mano.
 
 ### Impresoras
 
-Cada impresora tiene su etiqueta de color arriba, en la Sala. Si algo va mal, lo pone ahí (**Sin respuesta**, por ejemplo) y puede salir una banda como **Cocina no responde: las comandas salen por Barra**.
+Cada impresora tiene su etiqueta de color arriba, en la Sala. Si algo va mal, lo pone ahí (**Sin papel**, **Tapa abierta**, **Sin respuesta**...) y puede salir una banda como **Cocina no responde: las comandas salen por Barra**.
 
 1. Mira papel, tapa, cable y que esté encendida.
-2. Toca la etiqueta de la impresora › **Reintentar ahora**.
-3. Lo que no salió está en **Tickets › Sin imprimir**, con **Reimprimir**.
+2. **Espera medio minuto: cuando la impresora vuelve a estar bien, el aviso se quita solo.** Si no quieres esperar, o no se quita, toca la etiqueta › **Reintentar ahora**.
+3. Si la etiqueta pone **1 sin imprimir** (o más), hay papeles que no salieron. Están en **Tickets › Sin imprimir**, con **Reimprimir**.
 
 En los móviles también se ve el aviso, pero **se reimprime en la tablet**.
 
@@ -960,10 +1114,13 @@ En los móviles también se ve el aviso, pero **se reimprime en la tablet**.
 | **He puesto efectivo y era tarjeta (o al revés)** | Un cobro hecho no se cambia. Díselo al encargado: descuadrará el efectivo y se explica al cerrar |
 | **No sale la comanda** | ¿Tocaste **Enviar**? ¿Está **En espera** y hay que **Marchar**? ¿Tiene papel la impresora? Mira **Tickets › Sin imprimir** |
 | **No sale el ticket** | Papel, tapa, encendida. Después **Tickets › Sin imprimir › Reimprimir**. La venta está guardada: **no cobres otra vez** |
-| **La impresora pone «Sin respuesta»** | Apágala y enciéndela, mira el cable. Toca su etiqueta › **Reintentar ahora** |
+| **La impresora pone «Sin respuesta»** | Apágala y enciéndela, mira el cable. En medio minuto se quita solo; si no, toca su etiqueta › **Reintentar ahora** |
 | **Sale el ticket pero no se abre el cajón** | Ábrelo con la llave. Mira que el cable del cajón esté enchufado a la impresora y que no haya una moneda atascándolo |
 | **Un producto no sale en la carta** | Puede estar fuera de su franja horaria (**Gestión › Calendario**) o dado de baja (**Gestión › Carta**) |
 | **Un producto no se deja añadir** | Está **Agotado**. Mantén pulsado › **Ya hay otra vez** |
+| **No me deja guardar un producto: «Falta la referencia a inventario»** | Toca **Referencia a inventario** en ese formato y di qué gasta. Mira [Referencias a inventario](#referencias-a-inventario) |
+| **No sale el margen de un producto** | Le falta la referencia, o el coste de algo que lleva. Lo dice en **Gestión › Carta › Más › Márgenes**, al final |
+| **El coste de un producto de inventario es raro** | Seguramente una entrada con el precio mal escrito. Ponlo bien en su ficha, con **Cambiar datos** |
 | **Un móvil dice «Sin conexión con la caja»** | ¿Está en el Wi-Fi del bar y no con datos? ¿Está encendida la tablet? Mientras, papel |
 | **Ningún móvil conecta** | Mira la tablet: enciéndela y abre la app. Si está bien, apaga y enciende el router. Mientras, papel |
 | **La Sala dice «Las comanderas no pueden conectarse»** | Cierra la app de pruebas si está abierta en la tablet. Reinicia la tablet. Si sigue, técnico |
@@ -1007,21 +1164,25 @@ Las facturas con QR, con serie propia y con envío a la AEAT se están preparand
 | **Caja** | Dos cosas: la tablet de la barra, y el turno de dinero que se abre y se cierra |
 | **Comanda** | El papel que sale en cocina o en barra con lo que hay que preparar |
 | **Comandera** | El móvil con el que un camarero toma nota |
+| **Coste medio** | Lo que cuesta de media cada unidad de lo que hay en el almacén |
 | **Descuadre** | Lo que sobra o falta en el cajón al cerrar |
 | **Emparejar** | Presentarle un móvil a la caja para que lo acepte. Se hace una vez |
-| **Escandallo** | Cuánto género gasta un plato o una bebida |
+| **Escandallo** | Así se llama en hostelería a la referencia a inventario |
 | **Fiado / A cuenta** | Venta que el cliente pagará otro día |
 | **Fondo** | El cambio con el que empieza el cajón |
 | **Formato** | El tamaño o la forma de servir: caña, jarra, media ración... |
 | **Franja** | Un tramo de días y horas con su propia carta |
-| **Género** | Cada cosa del almacén: barril, café, pan... |
 | **Jornada** | El día de trabajo. Termina de madrugada, no a medianoche |
 | **Marchar** | Dar la orden de que salga lo que estaba esperando |
+| **Margen** | Lo que queda de una venta: el precio sin IVA menos el coste |
 | **Merma** | Género que se pierde sin venderse |
 | **Pase** | El momento en que sale cada cosa: primeros, segundos, postres... |
 | **Precuenta** | El papel con lo que lleva la mesa, antes de cobrar |
+| **Producto de inventario** | Cada cosa del almacén: barril, café, pan... |
 | **Puesto** | Quién prepara cada cosa (cocina, barra) y por qué impresora sale |
 | **Recuento** | Contar el almacén y corregir el stock |
+| **Referencia a inventario** | Qué gasta del almacén cada cosa que se vende |
+| **Rendimiento** | Qué parte queda de un producto después de limpiarlo o pelarlo |
 | **Saldar** | Cobrarle a un cliente lo que debía |
 | **X** | Informe de cómo va el turno, sin cerrar |
 | **Z** | El cierre de caja, con su informe |
