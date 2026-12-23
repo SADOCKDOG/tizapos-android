@@ -202,15 +202,18 @@ Para que el valor histórico sea estable, **todo movimiento que resta guarda `un
 `stock_products.cost_cents` se conserva como "coste de referencia" para mostrar y para la regla anterior.
 
 > **Nota (23/12/2026), cómo quedó en la 0.6.0.** El [plan de la fase 2](../plans/2026-12-22-inventario-2-coste-real.md)
-> precisa tres cosas que aquí no se decían:
+> precisa cuatro cosas que aquí no se decían:
 >
-> 1. **Un coste 0 es «no se sabe», salvo en una entrada.** Lo contado a 0 € no entra en la media: toma el coste de la primera
->    compra con precio. Si entrara, 50 ud contadas a 0 € y 24 compradas a 0,45 € darían 0,15 €.
+> 1. **Un coste 0 es «no se sabe», salvo en una entrada.** Lo contado a 0 € no entra en la media: sin última compra, toma el
+>    coste de la primera entrada con precio. Si entrara, 50 ud contadas a 0 € y 24 compradas a 0,45 € darían 0,15 €.
 > 2. **Cambiar el coste a mano fija el de todo lo que hay.** Se apunta en el libro como «Coste cambiado», un movimiento `COSTE`
 >    de cantidad 0. Es la forma de poner los costes y de corregir una entrada con el precio mal escrito. Tampoco cambia el
 >    esquema.
 > 3. **Una entrada a 0 € es un regalo**: con existencias y media, la baja, pero no cambia la última compra
 >    (`stock_products.cost_cents`), porque no es una compra.
+> 4. **Una entrada fija antes el coste de lo que hay si la media no se sabe pero la última compra sí.** Lo apunta un `COSTE` con
+>    la última compra, justo antes de la entrada y en la misma transacción. Así cuentan los costes puestos a mano antes de la
+>    0.6.0, que no están en el libro (50 ud a 0,45 € y 24 a 0,60 € dan 0,50 €), y los regalos que llegaron sin existencias.
 
 ### 5.5 Rendimiento de receta
 

@@ -294,6 +294,12 @@ existencias (fase 4). En el bar queda, con la 0.5.1 instalada: hacer el recuento
 completar los que salen sin referencia y [separar por marcas](runbook.md#separar-por-marcas). Al instalar la 0.6.0: poner los
 costes después del recuento, y las comprobaciones que lista su plan.
 
+**Para cuando se hagan márgenes por ventas o por periodo** (sin fase asignada): la línea de la cuenta guarda un coste **a
+medias** si falta el de algún producto de la referencia. Un bocadillo con jamón a 1,00 € y pan a 0 € guarda 1,00 €, mientras que
+la ficha y «Márgenes» dicen «Falta el coste de Pan»; si no se sabe ninguno, guarda 0 €. Hoy ese dato no se enseña en ninguna
+pantalla. Antes de usarlo habrá que distinguir «no se sabe» de un coste de verdad y decidir qué hacer con lo vendido hasta
+entonces, que no lleva ninguna marca.
+
 **Base de inventario preparada aparte (2026-11-25).** El titular dejó en `C:\BARLATERRAZA`, fuera del
 repositorio, una base SQLite independiente (`inventario-la-terraza.sqlite`) hecha a partir de la carta actual,
 con el TPV solo como referencia: 111 referencias de género, 54 platos de la carta con 88 formatos y 421

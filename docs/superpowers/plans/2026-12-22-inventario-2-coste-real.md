@@ -30,7 +30,7 @@ la última compra). **Sin cambio de esquema**: la base sigue en la 18.
 
 1. **Un coste 0 es «no se sabe», salvo en una entrada.** Los géneros se cargaron a 0 € y se van a contar antes de poner
    costes. Si ese 0 entrara en la media, 50 ud contadas a 0 € y 24 compradas a 0,45 € darían 0,15 €. Mientras no se sepa el
-   coste, lo que hay toma el de la primera compra con precio. Una **entrada** a 0 € sí cuenta: es un regalo y baja la media.
+   coste, ni haya última compra (decisión 8), lo que hay toma el de la primera compra con precio. Una **entrada** a 0 € sí cuenta: es un regalo y baja la media.
 2. **Cambiar el coste a mano fija el coste de lo que hay.** Hoy es la forma de poner costes y la de arreglar una entrada mal
    escrita (4,50 por 0,45), que si no estropearía la media hasta agotar el producto. Se apunta en el libro como **«Coste
    cambiado»**: un movimiento de cantidad 0. *Es un añadido a la especificación*, que no decía cómo se corrige la media.
@@ -42,6 +42,14 @@ la última compra). **Sin cambio de esquema**: la base sigue en la 18.
 6. **Dos costes, cada uno para lo suyo.** La línea de la cuenta guarda el coste del momento de **pedir** (margen); el libro, el
    del momento de **cobrar** (valor del almacén). Pueden diferir en céntimos si entra mercancía entre medias. No se tocan.
 7. **Una entrada a 0 € no cambia la última compra**: un regalo no es una compra. Con existencias y media, la baja; si no, el producto se queda con su última compra.
+8. **Antes de una entrada se fija el coste de lo que hay, si la media no se sabe y la última compra sí** (añadida tras la
+   revisión final). Con existencias (> 0), `EntradaDeMercancia` apunta un `COSTE` con la última compra y después la entrada, en
+   la misma transacción, con el mismo autor y jornada y un solo apunte en el Registro, el de la entrada. Hasta la 0.5.1 un coste
+   puesto a mano no quedaba en el libro: sin esto, 50 ud contadas a 0 € con 0,45 € a mano y 24 que entran a 0,60 € darían
+   0,60 € y no 0,50 €. Vale también para un regalo, y para lo que llegó de regalo sin existencias. El libro ordena por hora e
+   id, y los ids son al azar: el `COSTE` va una milésima antes que la entrada y siempre después del último movimiento; si este
+   es de esa misma milésima o posterior, la entrada se retrasa lo justo. El aviso y la pregunta usan la misma regla
+   (`trasEntrada`).
 
 ## Review Focus
 

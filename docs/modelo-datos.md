@@ -897,7 +897,9 @@ migración ni columnas nuevas.
   `id`, en céntimos por unidad y con la mitad hacia arriba. Como cada salida guarda su coste, se lee solo desde el último
   `COSTE` o la última salida con coste, no el libro entero.
 - **`kind` admite además `COSTE`** («Coste cambiado»): `qty_milli = 0` y `unit_cost_cents` con el coste nuevo de todo lo que
-  hay. Se inserta al cambiar el coste a mano con existencias, en la misma transacción que `cost_cents` y el Registro. No cuenta
+  hay. Se inserta al cambiar el coste a mano con existencias, en la misma transacción que `cost_cents` y el Registro. También lo
+  inserta una `ENTRADA`, justo antes de ella y con `cost_cents`, si hay existencias, la media no se sabe y `cost_cents` es mayor
+  que 0; en ese caso el Registro solo guarda la entrada. No cuenta
   como movimiento posterior a un conteo. Las versiones anteriores no conocen este valor y fallan al leer ese libro: una copia de
   la 0.6.0 no se importa en ellas.
 - **Todos los movimientos nuevos llevan `unit_cost_cents`.** `VENTA`, `MERMA`, `RECUENTO` y `CORRECCION` guardan el coste

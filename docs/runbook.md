@@ -265,7 +265,8 @@ Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una �
 > **Una copia hecha con la 0.6.0 no se debe importar en una versión anterior.** El esquema es el mismo (18), así que una
 > 0.4.x o una 0.5.x **la acepta sin avisar**, pero no conoce los apuntes «Coste cambiado» y no puede leer el libro de esos
 > productos. Tampoco cuenta el rendimiento de las referencias. Instala antes la 0.6.0 o una posterior. Al revés no hay
-> problema: una copia de la 0.5.1 se importa en la 0.6.0.
+> problema: una copia de la 0.5.1 se importa en la 0.6.0. Después, mira
+> [lo que se ve nada más actualizar](#nada-más-actualizar-a-la-060).
 
 > **Antes de subir `PROTOCOLO_LAN` por primera vez** (hoy vale 1) hay que resolver dos cosas:
 >
@@ -1293,17 +1294,34 @@ compra. Un ejemplo con refrescos:
 **Orden recomendado la primera vez:** primero el [recuento](#hacer-un-recuento), después los costes (con **Cambiar datos**
 en cada ficha) y por último las [referencias a inventario](#hacer-una-referencia-a-inventario) de la carta.
 
+#### Nada más actualizar a la 0.6.0
+
+- **Es normal** que los productos que estaban a 0,00 € salgan como **«Sin coste»**, y que en
+  [«Márgenes»](#los-márgenes-de-toda-la-carta) casi toda la carta esté bajo **«Sin margen todavía»**. No se ha perdido nada:
+  faltan los costes y las referencias, y cada producto sube a la lista en cuanto los tiene.
+- **Revisa en la ficha los costes que cambiaste a mano antes de la 0.6.0** en productos que ya tuvieran entradas o existencias
+  iniciales a otro precio. Aquellas versiones no apuntaban el cambio en el libro, y ahora la media sale del libro. Ejemplo:
+  24 ud a 0,40 €, otras 24 apuntadas a 5,00 € por error y el coste corregido a 0,45 €. Al actualizar sale «Coste medio:
+  2,70 €/ud · Última compra: 0,45 €/ud». Se arregla con **Cambiar datos**, poniendo otra vez 0,45.
+- Si lo que había estaba a 0 € y le pusiste el coste a mano, no hay que hacer nada: la primera entrada lo cuenta. Con 50 ud
+  a 0,45 € y 24 que entran a 0,60 €, el coste queda en 0,50 €. En el libro sale antes de la entrada un «Coste cambiado ·
+  0,45 €/ud» que apunta la tablet sola; en el Registro solo está la entrada.
+
 ### Entrada de mercancía
 
 1. En la ficha, **Entrada de mercancía**: escribe la **cantidad** (mayor que 0), el **coste por
    unidad** (viene relleno con el de la última compra) y, si quieres, una nota.
 2. Mientras escribes, debajo del coste sale **cómo quedará**: «El coste medio pasará de 0,40 € a 0,45 €/ud». Si no había
-   existencias dice «El coste pasará de…»; si el producto no tenía coste, «El coste será 0,45 €/ud». Si no cambia, no
+   existencias, o la media aún no se sabía, dice «El coste pasará de…»; si el producto no tenía coste, «El coste será 0,45 €/ud». Si no cambia, no
    sale nada. **Si la cifra es rara, revisa el precio antes de guardar.**
 3. Al guardar, las existencias suben, el coste medio se recalcula y el de esta entrada queda como **última compra**.
 4. **Un regalo se apunta con coste 0.** La tablet pregunta antes de guardar y dice cómo queda: «¿Entrada sin coste? El coste
    medio pasará de 0,45 € a 0,34 €/ud». La última compra no cambia. Si no es un regalo, toca **Cancelar** y escribe el
    precio.
+5. **Un regalo que llega sin existencias** no tiene con qué promediar: vale lo de la **última compra** y la entrada siguiente
+   promedia con ese coste. Con la última compra a 1,20 €, entran 10 ud de regalo y cuestan 1,20 €; si después entran 10 a
+   2,00 €, las 20 quedan a 1,60 €. Si quieres que el regalo cuente como gratis, pon el coste con **Cambiar datos** después
+   de la segunda entrada (aquí, 1,00 €). Si tampoco había última compra, sigue «Sin coste».
 
 **Una entrada con el precio mal escrito.** Hay 24 ud a 0,40 € y entran 24 a 0,50 €, pero se escribe 5,00: el coste medio
 sale a 2,70 € en vez de a 0,45 €. Se arregla en la ficha, con **Cambiar datos**: escribe en **Coste por unidad (€)** lo que de

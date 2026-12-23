@@ -29,6 +29,9 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 - **Exportar carta** añade al final la columna «Rendimiento».
 - Esta versión **no cambia la base de datos**: existencias, ventas y costes apuntados se quedan como están. Eso sí, una
   copia de seguridad hecha con ella no se debe importar en una versión anterior.
+- **Si cambiaste costes a mano antes de esta versión**, revisa en la ficha los de los productos que ya tuvieran entradas o
+  existencias iniciales a otro precio: ahora el coste sale de esos apuntes, y puede no ser el que pusiste. Se corrige con
+  **Cambiar datos**.
 
 ## 0.5.1 — 22/12/2026
 
