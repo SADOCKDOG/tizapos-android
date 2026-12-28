@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.lan.cliente
 
+import es.laterraza.tpv.data.lan.puertoLibre
 import es.laterraza.tpv.data.lan.AlmacenClaveCertificado
 import es.laterraza.tpv.data.lan.CertificadoLan
 import es.laterraza.tpv.data.lan.ErrorDto
@@ -16,7 +17,6 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import java.io.File
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -44,7 +44,7 @@ class ClienteOrdenesTest {
 
     private class Peticion(val metodo: String, val url: String, val cuerpo: String)
 
-    private val puerto = ServerSocket(0).use { it.localPort }
+    private val puerto = puertoLibre()
     private val peticiones = CopyOnWriteArrayList<Peticion>()
     private lateinit var servidor: ServidorLan
     private lateinit var huella: String

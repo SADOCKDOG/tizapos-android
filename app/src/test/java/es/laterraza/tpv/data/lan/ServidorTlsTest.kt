@@ -6,7 +6,6 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.personal.Dispositivo
 import java.io.BufferedReader
 import java.io.File
-import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
@@ -35,7 +34,7 @@ class ServidorTlsTest {
     private lateinit var claves: ClavesEnMemoria
     private lateinit var certificados: CertificadoLan
     private lateinit var servidor: ServidorLan
-    private val puerto = ServerSocket(0).use { it.localPort }
+    private val puerto = puertoLibre()
 
     @Before
     fun preparar() {
@@ -78,7 +77,7 @@ class ServidorTlsTest {
             casos.abrirSesion(casos.autenticar("token-1"), paco, "1234").token
         }
         val conCanal = ServidorLan(certificados)
-        val puertoCanal = ServerSocket(0).use { it.localPort }
+        val puertoCanal = puertoLibre()
         conCanal.arrancar(puertoCanal) { moduloLan(casos, latidoMs = 200) }
         fun abrirCanal(): HttpsURLConnection {
             val c = URL("https://127.0.0.1:$puertoCanal/lan/v1/eventos").openConnection() as HttpsURLConnection
@@ -127,7 +126,7 @@ class ServidorTlsTest {
             casos.abrirSesion(casos.autenticar("token-1"), paco, "1234").token
         }
         val conCanal = ServidorLan(certificados)
-        val puertoCanal = ServerSocket(0).use { it.localPort }
+        val puertoCanal = puertoLibre()
         conCanal.arrancar(puertoCanal) { moduloLan(casos, latidoMs = 200) }
         fun pedirCon(ruta: String): HttpsURLConnection {
             val c = URL("https://127.0.0.1:$puertoCanal/lan/v1/$ruta").openConnection() as HttpsURLConnection
@@ -202,7 +201,7 @@ class ServidorTlsTest {
             ocupado.detener()
         }
         val otro = ServidorLan(certificados)
-        val otroPuerto = ServerSocket(0).use { it.localPort }
+        val otroPuerto = puertoLibre()
         otro.arrancar(otroPuerto) { moduloLan(casosVacios()) }
         otro.detener()
     }

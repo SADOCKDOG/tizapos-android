@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.lan.cliente
 
+import es.laterraza.tpv.data.lan.puertoLibre
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.lan.sha256
@@ -14,7 +15,6 @@ import es.laterraza.tpv.domain.carta.Agotado
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.personal.Dispositivo
 import java.io.File
-import java.net.ServerSocket
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,7 +32,7 @@ class ClienteComandaTest {
     val carpeta = TemporaryFolder()
 
     private val e = Escenario().also { it.sesion.abrir() }
-    private val puerto = ServerSocket(0).use { it.localPort }
+    private val puerto = puertoLibre()
     private lateinit var servidor: ServidorLan
     private lateinit var huella: String
     private lateinit var paco: String

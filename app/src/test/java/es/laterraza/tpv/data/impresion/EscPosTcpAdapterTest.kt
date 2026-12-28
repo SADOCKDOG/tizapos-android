@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.impresion
 
+import es.laterraza.tpv.data.lan.puertoLibre
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
 import es.laterraza.tpv.domain.impresion.Impresora
 import es.laterraza.tpv.domain.impresion.ResultadoEnvio
@@ -12,7 +13,6 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.net.ServerSocket
 
 class EscPosTcpAdapterTest {
 
@@ -62,7 +62,7 @@ class EscPosTcpAdapterTest {
 
     @Test
     fun `sin nadie escuchando no conecta`() = runBlocking<Unit> {
-        val libre = ServerSocket(0).use { it.localPort }
+        val libre = puertoLibre()
         val i = Impresora("imp-x", "Nadie", "127.0.0.1", libre, 48, tieneCajon = false, creadaTs = 0L)
         assertEquals(ResultadoEnvio.NO_CONECTA, rapido.enviar(i, byteArrayOf(1)))
         assertEquals(EstadoImpresora.SIN_RESPUESTA, rapido.estado(i))

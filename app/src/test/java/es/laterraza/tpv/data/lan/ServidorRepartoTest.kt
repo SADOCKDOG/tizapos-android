@@ -19,8 +19,6 @@ class ServidorRepartoTest {
     @After
     fun cerrar() = abiertos.forEach { it.cerrar() }
 
-    private fun puertoLibre(): Int = ServerSocket(0).use { it.localPort }
-
     private fun servidor(apk: FuenteApk, puerto: Int) = ServidorReparto(apk, puerto).also { abiertos += it }
 
     private fun pedir(puerto: Int, ruta: String, metodo: String = "GET"): HttpURLConnection =
