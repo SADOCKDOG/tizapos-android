@@ -219,6 +219,42 @@ class GestionViewModelTest {
     }
 
     @Test
+    fun `con Gestión abierta y sin tocar nada la sesión del encargado se cierra a los 10 minutos`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.sesionTablet.entrar(SesionEncargado.ENCARGADO_ID, "1234")
+        assertEquals(PasoPin.DENTRO, vmTablet.paso.value)
+        // Como en la tablet: cada 10 segundos miran las dos, Gestión y la raíz.
+        repeat(59) {
+            e.reloj.ts += 10_000
+            vmTablet.comprobarSesion()
+            e.sesionTablet.comprobar()
+        }
+        assertEquals(PasoPin.DENTRO, vmTablet.paso.value)
+        e.reloj.ts += 10_000
+        vmTablet.comprobarSesion()
+        e.sesionTablet.comprobar()
+        assertNull(e.sesionTablet.operador.value)
+        assertFalse(e.sesion.activa())
+        assertEquals(PasoPin.PEDIR, vmTablet.paso.value)
+    }
+
+    @Test
+    fun `tocando Gestión de vez en cuando la sesión del encargado sigue`() = runTest {
+        e.almacenPin.pin = "1234"
+        e.sesionTablet.entrar(SesionEncargado.ENCARGADO_ID, "1234")
+        assertEquals(PasoPin.DENTRO, vmTablet.paso.value)
+        repeat(4) {
+            e.reloj.ts += 9 * 60_000
+            vmTablet.comprobarSesion()
+            e.sesionTablet.comprobar()
+            e.sesionTablet.tocar() // la raíz ve cada toque, también los de Gestión
+            vmTablet.tocar()
+        }
+        assertEquals(PasoPin.DENTRO, vmTablet.paso.value)
+        assertEquals(SesionEncargado.ENCARGADO_ID, e.sesionTablet.operador.value?.empleadoId)
+    }
+
+    @Test
     fun `con un camarero identificado Gestión pide el PIN`() = runTest {
         e.almacenPin.pin = "1234"
         e.sesion.abrir()

@@ -27,6 +27,11 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
   tocar uno se abre su ficha.
 - **Un coste a mano de 0 € en la carta** ya no da un margen del 100 %: cuenta como que no se sabe.
 - **Exportar carta** añade al final la columna «Rendimiento».
+- **Con Gestión abierta, la sesión del encargado ya se cierra sola.** Antes no se cerraba nunca: quien cogiera la tablet
+  podía seguir como encargado. Ahora, tras el tiempo sin tocarla (10 minutos si no lo has cambiado), vuelve a «¿Quién
+  eres?», como en el resto de la tablet. Se cambia en **Gestión › Permisos**. Un recuento a medias no se pierde.
+- **En el móvil, las mesas también se ponen en rojo** y dicen qué pase lleva demasiado tiempo esperando, como en la tablet.
+  Hay que actualizar también los móviles.
 - Esta versión **no cambia la base de datos**: existencias, ventas y costes apuntados se quedan como están. Eso sí, una
   copia de seguridad hecha con ella no se debe importar en una versión anterior.
 - **Si cambiaste costes a mano antes de esta versión**, revisa en la ficha los de los productos que ya tuvieran entradas o

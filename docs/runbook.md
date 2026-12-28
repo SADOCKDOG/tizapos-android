@@ -615,7 +615,9 @@ Pasa por cuatro motivos:
   toque (o la última tecla del teclado en pantalla). Con un **cobro o un diálogo abierto** la
   sesión **no caduca mientras se usa**; si se deja abandonado el tiempo entero, el **siguiente
   toque** cierra la sesión y sale «¿Quién eres?»: nadie puede seguir a nombre de otro con un
-  cobro olvidado. Lo ya guardado (mesas, líneas sin enviar) no se pierde. Si pasa en mitad de
+  cobro olvidado. Con **Gestión** abierta cuenta igual, y ahí un diálogo abandonado se cierra solo, sin esperar al
+  siguiente toque. Hasta la 0.5.1 la sesión del encargado no se cerraba nunca con Gestión abierta. Lo ya guardado (mesas,
+  líneas sin enviar) no se pierde. Si pasa en mitad de
   un recuento largo, basta identificarse otra vez. En el Registro queda «Salida de la
   tablet» con el motivo «Cierre por inactividad».
 - **Se dio de baja al empleado** que estaba dentro («Salida de la tablet» con el motivo

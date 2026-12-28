@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.pantalla.EstadoConexion
+import es.laterraza.tpv.domain.cuenta.avisoEspera
 import es.laterraza.tpv.ui.core.Cargando
 import es.laterraza.tpv.ui.core.sala.DialogoComensales
 import es.laterraza.tpv.ui.core.sala.DialogoNombre
@@ -85,7 +86,7 @@ fun SalaMovil(
                 if (actual.zona.tieneMesas) {
                     LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f)) {
                         items(actual.mesas, key = { it.mesa.id }) { m ->
-                            TarjetaMesa(m, aviso = null, ahora = ahora) {
+                            TarjetaMesa(m, m.cuenta?.avisoEspera(estado.pases, ahora), ahora) {
                                 val c = m.cuenta
                                 // Una cuenta abierta se sigue viendo sin red: el borrador depende de ella. Abrir mesa es una orden a la caja.
                                 when {

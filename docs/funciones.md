@@ -262,7 +262,8 @@ Paso a paso en el [runbook](runbook.md#quién-usa-la-tablet-identificarse-permis
   puede **Cambiar de persona**. Los fallos de PIN usan el mismo bloqueo que el móvil.
 - **Cierre por inactividad:** 2, 5, 10, 15 o 30 minutos (por defecto 10), desde el último
   toque. Un cobro o un diálogo abierto no caduca mientras se usa; si se abandona todo el
-  tiempo, el siguiente toque cierra la sesión y vuelve a pedir «¿Quién eres?».
+  tiempo, el siguiente toque cierra la sesión y vuelve a pedir «¿Quién eres?». Con Gestión
+  abierta también se cierra (desde la 0.6.0).
 - **Cada acción se firma con quien la hace:** abrir mesas y cuentas de barra, pedir, enviar,
   marchar, servir, anular, invitar, cobrar, la caja, el cajón y los informes. Queda en la
   venta, la cuenta, las líneas y el Registro, y con PIN del encargado, también quién autorizó.
