@@ -278,6 +278,20 @@ class SesionTabletTest {
     }
 
     @Test
+    fun `reabrir Gestión sin tocar la tablet no alarga la sesión`() = runTest {
+        e.almacenPin.pin = "4321"
+        tablet.entrar("emp-encargado", "4321")
+        e.reloj.ts += 6 * minuto
+        assertTrue(tablet.abrirGestion())
+        // Diez minutos desde el último toque, no desde que Gestión se reabrió sola.
+        e.reloj.ts += 4 * minuto
+        assertFalse(tablet.abrirGestion())
+        tablet.comprobar()
+        assertNull(tablet.operador.value)
+        assertFalse(e.sesion.activa())
+    }
+
+    @Test
     fun `un camarero no abre Gestión sin PIN`() = runTest {
         val id = paco()
         tablet.entrar(id, "1234")

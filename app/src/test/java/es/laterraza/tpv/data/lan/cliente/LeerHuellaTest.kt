@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.lan.cliente
 
+import es.laterraza.tpv.data.lan.puertoLibre
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.data.lan.AlmacenClaveCertificado
 import es.laterraza.tpv.data.lan.casosLanDe
@@ -7,7 +8,6 @@ import es.laterraza.tpv.data.lan.CertificadoLan
 import es.laterraza.tpv.data.lan.ServidorLan
 import es.laterraza.tpv.data.lan.moduloLan
 import java.io.File
-import java.net.ServerSocket
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,7 +22,7 @@ class LeerHuellaTest {
     val carpeta = TemporaryFolder()
 
     private val e = Escenario().also { it.sesion.abrir() }
-    private val puerto = ServerSocket(0).use { it.localPort }
+    private val puerto = puertoLibre()
     private lateinit var servidor: ServidorLan
     private lateinit var huella: String
 
@@ -50,7 +50,7 @@ class LeerHuellaTest {
 
     @Test
     fun `sin nadie escuchando es SIN_CONEXION`() = runBlocking {
-        val libre = ServerSocket(0).use { it.localPort }
+        val libre = puertoLibre()
         val err = runCatching { leerHuella("127.0.0.1", libre) }.exceptionOrNull() as ErrorComandera
         assertEquals(TipoErrorComandera.SIN_CONEXION, err.tipo)
     }

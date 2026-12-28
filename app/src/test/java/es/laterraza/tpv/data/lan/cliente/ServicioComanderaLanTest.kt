@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.lan.cliente
 
+import es.laterraza.tpv.data.lan.puertoLibre
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -181,8 +182,6 @@ class ServicioComanderaLanTest {
             carpeta.deleteRecursively()
         }
     }
-
-    private fun puertoLibre() = ServerSocket(0).use { it.localPort }
 
     @Test
     fun `probarDireccion acepta la caja con la huella fijada`() {

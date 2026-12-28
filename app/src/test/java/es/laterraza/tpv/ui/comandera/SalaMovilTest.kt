@@ -38,11 +38,11 @@ class SalaMovilTest {
     @get:Rule(order = 2)
     val compose = createComposeRule()
 
-    private class PuertoFalso(private val plano: PlanoSala, private val abiertas: List<Cuenta>) : PuertoSala {
+    private class PuertoFalso(private val plano: PlanoSala, private val abiertas: List<Cuenta>, private val pases: Map<String, Pase> = Ejemplos.PASES) : PuertoSala {
         val barrasAbiertas = mutableListOf<String>()
         override fun observarSala(): Flow<PlanoSala> = flowOf(plano)
         override fun observarAbiertas(): Flow<List<Cuenta>> = flowOf(abiertas)
-        override fun observarPases(): Flow<Map<String, Pase>> = flowOf(Ejemplos.PASES)
+        override fun observarPases(): Flow<Map<String, Pase>> = flowOf(pases)
         override suspend fun abrirMesa(mesaId: String, comensales: Int?): Cuenta = error("no se usa")
         override suspend fun abrirBarra(nombre: String): Cuenta {
             barrasAbiertas += nombre
@@ -134,6 +134,17 @@ class SalaMovilTest {
         compose.onNodeWithText(Ejemplos.I1.nombre).performClick()
         compose.waitForIdle()
         assertEquals(cuenta.id, abierta)
+    }
+
+    @Test
+    fun `una mesa con un pase esperando de más lo dice, como en la tablet`() {
+        // Enviada en T0, hace mucho; Segundos avisa a los 20 minutos.
+        val pases = Ejemplos.PASES + (Ejemplos.SEGUNDOS.id to Ejemplos.SEGUNDOS.copy(avisoMinutos = 20))
+        val enviada = Ejemplos.mesaI1().anadirLinea(Ejemplos.linea(Ejemplos.SECRETO))
+            .enviar(pases, Ejemplos.PUESTOS, Ejemplos.T0, Ejemplos.ACTOR, Ejemplos.ids()).cuenta
+        val sala = SalaViewModel(PuertoFalso(PlanoSala(listOf(Ejemplos.INTERIOR), listOf(Ejemplos.I1)), listOf(enviada), pases), extras = null)
+        compose.setContent { SalaMovil(sala, "Paco", MutableStateFlow(EstadoConexion.CONECTADO), bandas = {}, alAbrirCuenta = {}, alCerrarSesion = {}) }
+        compose.onNodeWithText("Segundos en espera desde hace", substring = true).assertExists()
     }
 
     @Test
