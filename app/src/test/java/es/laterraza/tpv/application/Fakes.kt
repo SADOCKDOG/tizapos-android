@@ -42,6 +42,7 @@ import es.laterraza.tpv.domain.caja.jornadaDe
 import es.laterraza.tpv.domain.fiscal.RegistroAlta
 import es.laterraza.tpv.domain.fiscal.RegistroEncadenado
 import es.laterraza.tpv.domain.fiscal.huella
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.caja.leerHora
 import es.laterraza.tpv.domain.caja.Cierre
@@ -87,6 +88,7 @@ import es.laterraza.tpv.application.inventario.MermaDeAnulacion
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.RecuentosRepository
 import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.domain.inventario.EstadoCoste
 import es.laterraza.tpv.domain.inventario.EstadoRecuento
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.LineaRecuento
@@ -97,6 +99,8 @@ import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.Recuento
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
+import es.laterraza.tpv.domain.inventario.costeActual
+import es.laterraza.tpv.domain.inventario.estadoCoste
 import es.laterraza.tpv.application.cuenta.MarcarServida
 import es.laterraza.tpv.application.cuenta.RecuperarCliente
 import es.laterraza.tpv.application.cuenta.SaldarCliente
@@ -685,21 +689,47 @@ class FakeStock : StockRepository, Deshacible {
 
     override suspend fun existencias(productoId: String) = sumaDe(libro.value, productoId)
 
+    override suspend fun costeActual(productoId: String) = producto(productoId)?.let { costeDe(libro.value, it) }
+
+    override suspend fun estadoCoste(productoId: String) = estadoDe(libro.value, productoId)
+
     /** Como Room: tipo `MERMA` y jornada entre las dos fechas, de más antiguo a más reciente por (`ts`, `id`). */
     override suspend fun mermas(desde: LocalDate, hasta: LocalDate) =
         libro.value.filter { it.tipo == TipoMovimientoStock.MERMA && it.jornada >= desde && it.jornada <= hasta }
             .sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id })
 
-    /** Como Room: solo los productos con algún movimiento. */
+    /** Como Room: solo los productos con algún movimiento, sin contar los `COSTE`. */
     override suspend fun ultimoMovimientoTs(productoIds: Collection<String>) =
-        libro.value.filter { it.productoId in productoIds }.groupBy { it.productoId }.mapValues { (_, ms) -> ms.maxOf { it.ts } }
+        libro.value.filter { it.productoId in productoIds && it.tipo != TipoMovimientoStock.COSTE }.groupBy { it.productoId }.mapValues { (_, ms) -> ms.maxOf { it.ts } }
 
     override fun observar() = combine(productos, libro) { ps, ms ->
-        ps.sortedBy { it.nombre }.map { ProductoConExistencias(it, sumaDe(ms, it.id)) }
+        ps.sortedBy { it.nombre }.map { p ->
+            val estado = estadoDe(ms, p.id)
+            ProductoConExistencias(p, estado.existencias, costeActual(estado, p.coste), estado.medio?.takeIf { estado.existencias.value > 0 })
+        }
     }
+
+    /** Recorre todo el libro del producto, sin buscar desde dónde como hace Room: el resultado tiene que ser el mismo. */
+    private fun estadoDe(ms: List<MovimientoStock>, productoId: String): EstadoCoste =
+        estadoCoste(EstadoCoste.VACIO, ms.filter { it.productoId == productoId }.sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id }))
+
+    private fun costeDe(ms: List<MovimientoStock>, p: ProductoStock): Cents = costeActual(estadoDe(ms, p.id), p.coste)
 
     private fun sumaDe(ms: List<MovimientoStock>, productoId: String) =
         Milesimas(ms.filter { it.productoId == productoId }.sumOf { it.cantidad.value })
+}
+
+/** Un producto en ud con 10 compradas a 1,00 € y 10 a 2,00 €: 20 ud, media de 1,50 € y última compra a 2,00 €. */
+suspend fun FakeStock.conDosCompras(id: String, nombre: String = "Refresco") {
+    insertar(ProductoStock(id, nombre, UnidadStock.UD, Cents.of(2), null, activo = true, creadoTs = Ejemplos.T0 - 2_000))
+    listOf(1L, 2L).forEach { euros ->
+        insertarMovimiento(
+            MovimientoStock(
+                "compra-$euros-$id", id, Ejemplos.T0 - 3_000 + euros * 1_000, LocalDate.of(2026, 1, 1), TipoMovimientoStock.ENTRADA,
+                Milesimas(10_000), Cents.of(euros), motivo = null, nota = null, porId = "emp-encargado",
+            ),
+        )
+    }
 }
 
 /**

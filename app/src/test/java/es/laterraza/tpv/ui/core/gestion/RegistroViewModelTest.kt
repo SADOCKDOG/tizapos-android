@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.EventoAuditoria
@@ -773,8 +774,8 @@ class RegistroViewModelTest {
         e.reloj.ts += 1_000
         CorregirStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(queso, Milesimas(-500), MotivoCorreccionStock.OTRO, "Se cayó")
         e.reloj.ts += 1_000
-        CambiarProductoStock(e.tx, e.stock, e.maestrosStock, e.sesion, e.auditoria, e.reloj, e.ids)(
-            latas, "Latas de atún", Cents(85), null, "fam-stock-01", TipoArticulo.MATERIA_PRIMA, null, null,
+        CambiarProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+            latas, "Latas de atún", null, null, "fam-stock-01", TipoArticulo.MATERIA_PRIMA, null, null,
         )
         e.reloj.ts += 1_000
         BajaProductoStock(e.tx, e.stock, e.escandallos, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)(queso)
@@ -798,13 +799,58 @@ class RegistroViewModelTest {
         )
         assertEquals("Nombre: Latas", l[2].antes)
         assertEquals("Nombre: Latas de atún", l[2].despues)
-        assertEquals("-0,5 kg", l[3].despues)
+        assertEquals("-0,5 kg · 12,50 €/kg", l[3].despues)
         assertEquals("+12 ud · 0,85 €/ud", l[4].despues)
         // El alta apunta también la clasificación con la que se dio.
         assertEquals("0 kg · 12,50 €/kg · Familia: Cervezas · Tipo: Materia prima", l[5].despues)
         assertEquals("+12 ud · 0,90 €/ud · Familia: Cervezas · Tipo: Materia prima", l[6].despues)
         assertNull(l[0].despues)
         assertNull(l[1].despues)
+    }
+
+    @Test
+    fun `cambiar el coste deja un solo apunte con el antes y el después`() = runTest {
+        e.stock.conDosCompras("stk-refresco")
+        e.sesion.abrir()
+        CambiarProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+            "stk-refresco", "Refresco", Cents(45), null, null, TipoArticulo.MATERIA_PRIMA, null, null,
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.single()
+        assertEquals("Producto de stock cambiado", l.que)
+        assertEquals("Refresco", l.sobre)
+        assertEquals("Coste: 1,50 €/ud", l.antes)
+        assertEquals("Coste: 0,45 €/ud", l.despues)
+    }
+
+    @Test
+    fun `una corrección de algo sin coste no enseña 0 euros, y una entrada de regalo sí`() = runTest {
+        e.sesion.abrir()
+        val sal = AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+            "Sal", UnidadStock.UD, Cents.ZERO, Milesimas(5_000), null, "fam-stock-01",
+        )
+        e.reloj.ts += 1_000
+        CorregirStock(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(sal, Milesimas(-1_000), MotivoCorreccionStock.ERROR, null)
+        e.reloj.ts += 1_000
+        EntradaDeMercancia(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(sal, Milesimas(2_000), Cents.ZERO, null)
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals(listOf("+2 ud · 0,00 €/ud", "-1 ud"), vm.lineas.value.take(2).map { it.despues })
+    }
+
+    @Test
+    fun `una corrección antigua, sin coste, se lee como antes`() = runTest {
+        e.stock.conDosCompras("stk-refresco")
+        e.auditoria.registrar(
+            EventoAuditoria(
+                "ev-antiguo", e.reloj.ts, "caja", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.STOCK_CORRECCION, TipoEntidad.PRODUCTO_STOCK,
+                "stk-refresco", null, mapOf("movimientoId" to "m-1", "cantidad" to "-1000", "unidad" to "UD", "motivo" to "ERROR"),
+            ),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals("-1 ud", vm.lineas.value.single().despues)
     }
 
     @Test
@@ -894,20 +940,20 @@ class RegistroViewModelTest {
         e.reloj.ts += 1_000
         guardar(LineaEscandallo(barril, Milesimas(200)))
         e.reloj.ts += 1_000
-        guardar(LineaEscandallo(barril, Milesimas(250)), LineaEscandallo(limon, Milesimas(1_000)))
+        guardar(LineaEscandallo(barril, Milesimas(250), 800), LineaEscandallo(limon, Milesimas(1_000)))
         e.reloj.ts += 1_000
         // Hoy no se puede vaciar, pero el Registro conserva los apuntes de cuando sí.
         e.auditoria.registrar(
             EventoAuditoria("vaciado", e.reloj.ts, "emp-encargado", "d", TipoEvento.ESCANDALLO_CAMBIADO, TipoEntidad.FORMATO, "fmt-secreto-plato", null,
-                mapOf("productoId" to Ejemplos.SECRETO.id, "antes" to "$barril=250,$limon=1000", "despues" to "")),
+                mapOf("productoId" to Ejemplos.SECRETO.id, "antes" to "$barril=250@800,$limon=1000", "despues" to "")),
         )
 
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         val l = vm.lineas.value.filter { it.que == "Referencia a inventario cambiada" }
         assertEquals(List(3) { "Secreto ibérico · Plato" }, l.map { it.sobre })
-        assertEquals(listOf("0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril", "Sin referencia a inventario"), l.map { it.antes })
-        assertEquals(listOf("Sin referencia a inventario", "0,25 L Cerveza barril, 1 ud Limón", "0,2 L Cerveza barril"), l.map { it.despues })
+        assertEquals(listOf("Cerveza barril 0,25 L (80 %), Limón 1 ud", "Cerveza barril 0,2 L", "Sin referencia a inventario"), l.map { it.antes })
+        assertEquals(listOf("Sin referencia a inventario", "Cerveza barril 0,25 L (80 %), Limón 1 ud", "Cerveza barril 0,2 L"), l.map { it.despues })
         assertEquals("Referencia a inventario cambiada", queEs(TipoEvento.ESCANDALLO_CAMBIADO))
     }
 }

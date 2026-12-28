@@ -39,6 +39,14 @@ class MermasTest {
     }
 
     @Test
+    fun `lo anulado que se gastó gasta la misma cantidad bruta que la venta`() {
+        val bravas = listOf(LineaEscandallo("patata", Milesimas(250), 800))
+        val anulado = consumoDeAnulacion(listOf(LineaAnulada("bravas", 2, seGasto = true))) { bravas }
+        assertEquals(mapOf("patata" to Milesimas(626)), anulado)
+        assertEquals(consumoDeVenta(listOf(LineaVendida("bravas", 2, anulada = false))) { bravas }, anulado)
+    }
+
+    @Test
     fun `consumo de venta no cambia`() {
         val r = consumoDeVenta(
             listOf(LineaVendida("cana", 2, anulada = false), LineaVendida("cana", 5, anulada = true)),

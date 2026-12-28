@@ -280,12 +280,25 @@ real el 2026-12-22, con 71 productos de la carta aún sin referencia. Plan:
 la misma (§6). La referencia a inventario se guarda con el producto y es obligatoria en productos y formatos nuevos; lo que
 ya estaba sin ella se sigue vendiendo y sale en «Sin referencia (n)». Trae también «+ Desde inventario», crear un producto de
 inventario sin salir de la ficha, el aviso del coste que falta, exportar la carta y el menú «Más» de la carta. Aparte, el
-aviso de una impresora que no está lista se quita solo. La **0.5.1** propone el formato «Unidad» en «+ Desde inventario».
+aviso de una impresora que no está lista se quita solo. La **0.5.1** propone el formato «Unidad» en «+ Desde inventario»;
+en la tablet real desde el 2026-12-22.
 
-**Siguen pendientes de la revisión**: el rendimiento, el precio medio ponderado y el coste congelado (fase 2), las
-elaboraciones propias (fase 3), y el detalle del consumo y el cuadre entre ventas y existencias (fase 4). En el bar queda,
-con la 0.5.0 ya instalada: hacer el recuento, probar «+ Desde inventario» con un refresco, completar los que salen sin referencia y
-[separar por marcas](runbook.md#separar-por-marcas).
+**Revisión de carta e inventario, fase 2: coste real (versión 0.6.0, sin cambio de esquema).** Hecha el 2026-12-23 y
+**pendiente de instalar** en la tablet real. Plan:
+[2026-12-22-inventario-2-coste-real](superpowers/plans/2026-12-22-inventario-2-coste-real.md); la especificación es la misma
+(§5.4 y §5.5). Coste medio de compra calculado desde el libro, coste guardado en cada salida, cambiar el coste a mano como
+corrección («Coste cambiado»), rendimiento en la referencia y «Más › Márgenes», pedida por el titular el 2026-12-22.
+
+**Siguen pendientes de la revisión**: las elaboraciones propias (fase 3), y el detalle del consumo y el cuadre entre ventas y
+existencias (fase 4). En el bar queda, con la 0.5.1 instalada: hacer el recuento, probar «+ Desde inventario» con un refresco,
+completar los que salen sin referencia y [separar por marcas](runbook.md#separar-por-marcas). Al instalar la 0.6.0: poner los
+costes después del recuento, y las comprobaciones que lista su plan.
+
+**Para cuando se hagan márgenes por ventas o por periodo** (sin fase asignada): la línea de la cuenta guarda un coste **a
+medias** si falta el de algún producto de la referencia. Un bocadillo con jamón a 1,00 € y pan a 0 € guarda 1,00 €, mientras que
+la ficha y «Márgenes» dicen «Falta el coste de Pan»; si no se sabe ninguno, guarda 0 €. Hoy ese dato no se enseña en ninguna
+pantalla. Antes de usarlo habrá que distinguir «no se sabe» de un coste de verdad y decidir qué hacer con lo vendido hasta
+entonces, que no lleva ninguna marca.
 
 **Base de inventario preparada aparte (2026-11-25).** El titular dejó en `C:\BARLATERRAZA`, fuera del
 repositorio, una base SQLite independiente (`inventario-la-terraza.sqlite`) hecha a partir de la carta actual,

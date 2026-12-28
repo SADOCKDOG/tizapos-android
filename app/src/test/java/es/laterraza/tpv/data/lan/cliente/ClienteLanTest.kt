@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.lan.cliente
 
+import es.laterraza.tpv.data.lan.puertoLibre
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.lan.CrearInvitacion
 import es.laterraza.tpv.application.lan.sha256
@@ -55,7 +56,7 @@ class ClienteLanTest {
     val carpeta = TemporaryFolder()
 
     private val e = Escenario().also { it.sesion.abrir() }
-    private val puerto = ServerSocket(0).use { it.localPort }
+    private val puerto = puertoLibre()
     private lateinit var servidor: ServidorLan
     private lateinit var huella: String
     private lateinit var certificados: CertificadoLan
@@ -162,7 +163,7 @@ class ClienteLanTest {
 
     @Test
     fun `una respuesta que no encaja llega como ErrorComandera`() = runTest {
-        val otro = ServerSocket(0).use { it.localPort }
+        val otro = puertoLibre()
         val raro = ServidorLan(certificados)
         raro.arrancar(otro) {
             routing { get("/lan/v1/employees") { call.respondText("{}", ContentType.Application.Json) } }
@@ -177,7 +178,7 @@ class ClienteLanTest {
 
     /** Una caja cuyo canal hace lo que diga [canal]. */
     private fun cajaConCanal(canal: suspend (suspend (String) -> Unit) -> Unit): Pair<ServidorLan, Int> {
-        val otro = ServerSocket(0).use { it.localPort }
+        val otro = puertoLibre()
         val caja = ServidorLan(certificados)
         caja.arrancar(otro) {
             routing {
@@ -247,7 +248,7 @@ class ClienteLanTest {
 
     /** Una caja con las rutas que diga [rutas]. */
     private fun cajaCon(rutas: io.ktor.server.routing.Routing.() -> Unit): Pair<ServidorLan, Int> {
-        val otro = ServerSocket(0).use { it.localPort }
+        val otro = puertoLibre()
         val caja = ServidorLan(certificados)
         caja.arrancar(otro) { routing(rutas) }
         return caja to otro
@@ -256,7 +257,7 @@ class ClienteLanTest {
     /** Una caja real con [apk] y el móvil `token-1` emparejado. */
     private fun cajaConApk(apk: FuenteApkDePrueba): Pair<ServidorLan, Int> {
         runBlocking { e.dispositivos.insertar(Dispositivo("dev-1", "Móvil", "emp-encargado", Ejemplos.T0), sha256("token-1")) }
-        val otro = ServerSocket(0).use { it.localPort }
+        val otro = puertoLibre()
         val caja = ServidorLan(certificados)
         val casos = casosLanDe(e, apk)
         caja.arrancar(otro) { moduloLan(casos) }

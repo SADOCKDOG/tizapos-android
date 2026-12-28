@@ -3,8 +3,11 @@ package es.laterraza.tpv.data.repo
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.db.StockCostStep
+import es.laterraza.tpv.data.db.StockDao
 import es.laterraza.tpv.data.db.StockMovementEntity
 import es.laterraza.tpv.data.db.StockProductEntity
+import es.laterraza.tpv.domain.inventario.EstadoCoste
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
@@ -13,10 +16,13 @@ import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.costeActual
+import es.laterraza.tpv.domain.inventario.tras
 import es.laterraza.tpv.domain.money.Cents
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 
 private fun StockProductEntity.aDominio() = ProductoStock(
@@ -95,6 +101,9 @@ class RoomStockRepository @Inject constructor(db: PosDatabase) : StockRepository
     private val productos = db.stock()
     private val libro = db.stockMovements()
 
+    /** Se emite al empezar y cuando cambia un producto o el libro, que [observar] lee en dos consultas. */
+    private val cambios = db.invalidationTracker.createFlow("stock_products", "stock_movements").conflate()
+
     override suspend fun insertar(p: ProductoStock) = productos.insertProduct(p.aEntidad())
 
     override suspend fun actualizar(p: ProductoStock) =
@@ -114,10 +123,37 @@ class RoomStockRepository @Inject constructor(db: PosDatabase) : StockRepository
 
     override suspend fun existencias(productoId: String): Milesimas = Milesimas(libro.stockOf(productoId))
 
+    override suspend fun costeActual(productoId: String): Cents? =
+        productos.product(productoId)?.let { costeActual(estadoCoste(productoId), Cents(it.costCents)) }
+
+    override suspend fun estadoCoste(productoId: String): EstadoCoste = estadoDe(productos.costStepsOf(productoId))
+
     override fun observar(): Flow<List<ProductoConExistencias>> =
-        productos.observeProductsWithStock().map { l ->
-            l.map { ProductoConExistencias(it.product.aDominio(), Milesimas(it.stockMilli)) }
+        cambios.map {
+            // Sin transacción, para no hacer esperar a un cobro: las existencias y la media salen de una sola consulta,
+            // y si se guarda algo entre las dos, `cambios` vuelve a emitir.
+            val filas = productos.products()
+            val pasos = productos.costSteps().groupBy { it.productId }
+            filas.map { f ->
+                val p = f.aDominio()
+                val estado = estadoDe(pasos[p.id].orEmpty())
+                ProductoConExistencias(p, estado.existencias, costeActual(estado, p.coste), estado.medio?.takeIf { estado.existencias.value > 0 })
+            }
         }
+
+    /**
+     * El estado de un producto a partir de lo que leen [StockDao.costSteps] y [StockDao.costStepsOf]. Con un tipo de
+     * movimiento desconocido (una copia de una versión posterior) la media no se sabe: si lanzara, no habría carta.
+     */
+    private fun estadoDe(pasos: List<StockCostStep>): EstadoCoste {
+        val ultimo = pasos.lastOrNull() ?: return EstadoCoste.VACIO
+        val existencias = Milesimas(ultimo.stockMilli)
+        val medio = pasos.fold(EstadoCoste.VACIO.medio) { medio, p ->
+            val tipo = TipoMovimientoStock.entries.firstOrNull { it.name == p.kind } ?: return EstadoCoste(existencias, null)
+            EstadoCoste(Milesimas(p.beforeMilli), medio).tras(tipo, Milesimas(p.qtyMilli), p.unitCostCents?.let(::Cents)).medio
+        }
+        return EstadoCoste(existencias, medio)
+    }
 
     override suspend fun mermas(desde: LocalDate, hasta: LocalDate): List<MovimientoStock> =
         libro.wasteBetween(desde.toString(), hasta.toString()).map { it.aDominio() }

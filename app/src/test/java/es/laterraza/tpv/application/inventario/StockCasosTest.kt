@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
@@ -40,7 +41,7 @@ class StockCasosTest {
     /** Los casos con el puerto y el Registro que se les pase (por defecto, los del escenario). */
     private inner class Casos(repo: StockRepository = stock, auditoria: AuditLog = e.auditoria) {
         val alta = AltaProductoStock(e.tx, repo, e.maestrosStock, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
-        val cambiar = CambiarProductoStock(e.tx, repo, e.maestrosStock, e.sesion, auditoria, e.reloj, e.ids)
+        val cambiar = CambiarProductoStock(e.tx, repo, e.maestrosStock, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
         val baja = BajaProductoStock(e.tx, repo, e.escandallos, e.gestionCarta, e.sesion, auditoria, e.reloj, e.ids)
         val recuperar = RecuperarProductoStock(e.tx, repo, e.sesion, auditoria, e.reloj, e.ids)
         val entrada = EntradaDeMercancia(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)
@@ -52,7 +53,7 @@ class StockCasosTest {
     private val c = Casos()
 
     /** Cambia los datos de siempre dejando la clasificación del producto como está. */
-    private suspend fun cambiarDatos(id: String, nombre: String, coste: Cents, minimo: Milesimas?) {
+    private suspend fun cambiarDatos(id: String, nombre: String, coste: Cents?, minimo: Milesimas?) {
         val p = stock.producto(id)
         c.cambiar(id, nombre, coste, minimo, p?.familiaId, p?.tipo ?: TipoArticulo.MATERIA_PRIMA, p?.proveedorId, p?.ubicacionId)
     }
@@ -211,10 +212,105 @@ class StockCasosTest {
     fun `la entrada sin nota no la guarda y admite coste 0`() = runTest {
         val id = harina()
         e.comoEncargado { c.entrada(id, Milesimas(1_000), Cents.ZERO, "   ") }
-        assertEquals(Cents.ZERO, stock.producto(id)!!.coste)
         assertNull(stock.guardadosDe(id).first().nota)
         assertNull(eventos(TipoEvento.STOCK_ENTRADA).single().datos["nota"])
         assertEquals("0", eventos(TipoEvento.STOCK_ENTRADA).single().datos["coste"])
+    }
+
+    @Test
+    fun `un regalo baja la media pero no cambia la última compra`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        e.comoEncargado { c.entrada("stk-refresco", Milesimas(10_000), Cents.ZERO, null) }
+        assertEquals(Cents.ZERO, stock.guardados.last().costeUnitario)
+        assertEquals(Cents.of(1), stock.costeActual("stk-refresco"))
+        assertEquals(Cents.of(2), stock.producto("stk-refresco")!!.coste)
+        // Al agotarse vale lo último que se pagó.
+        e.reloj.ts += 1_000
+        e.comoEncargado { c.corregir("stk-refresco", Milesimas(-30_000), MotivoCorreccionStock.ERROR, null) }
+        assertEquals(Cents.of(2), stock.costeActual("stk-refresco"))
+    }
+
+    @Test
+    fun `un regalo sin existencias deja el producto con el coste de su última compra`() = runTest {
+        val id = harina(inicial = 0)
+        e.reloj.ts += 1_000
+        e.comoEncargado { c.entrada(id, Milesimas(1_000), Cents.ZERO, null) }
+        assertEquals(Cents(120), stock.costeActual(id))
+        assertEquals(Cents(120), stock.producto(id)!!.coste)
+    }
+
+    /** 50 kg contados a 0 € y el coste puesto a mano en una versión que no lo apuntaba en el libro. */
+    private suspend fun contadoConCosteAMano(coste: Long): String {
+        val id = harina(inicial = 50_000, coste = 0)
+        stock.actualizar(stock.producto(id)!!.copy(coste = Cents(coste)))
+        e.reloj.ts += 60_000
+        return id
+    }
+
+    @Test
+    fun `una entrada promedia con el coste puesto a mano antes de que se apuntara, y solo ella va al Registro`() = runTest {
+        val id = contadoConCosteAMano(45)
+        val eventosAntes = e.auditoria.eventos.size
+        val movId = e.comoEncargado { c.entrada(id, Milesimas(24_000), Cents(60), "Albarán 7") }
+        assertEquals(Cents(50), stock.costeActual(id))
+        assertEquals(Cents(60), stock.producto(id)!!.coste)
+        assertEquals(Milesimas(74_000), stock.existencias(id))
+
+        val (entrada, fijado) = stock.movimientos(id, 2, antesDe = null)
+        assertEquals(movId, entrada.id)
+        assertEquals(e.reloj.ts, entrada.ts)
+        assertEquals(
+            MovimientoStock(
+                fijado.id, id, e.reloj.ts - 1, entrada.jornada, TipoMovimientoStock.COSTE, Milesimas.CERO, Cents(45),
+                motivo = null, nota = null, porId = entrada.porId,
+            ),
+            fijado,
+        )
+        assertEquals(eventosAntes + 1, e.auditoria.eventos.size)
+        assertEquals(movId, eventos(TipoEvento.STOCK_ENTRADA).single().datos["movimientoId"])
+    }
+
+    @Test
+    fun `un regalo baja también el coste puesto a mano antes de que se apuntara`() = runTest {
+        val id = contadoConCosteAMano(45)
+        e.comoEncargado { c.entrada(id, Milesimas(50_000), Cents.ZERO, null) }
+        assertEquals(Cents(23), stock.costeActual(id))
+        assertEquals(Cents(45), stock.producto(id)!!.coste)
+    }
+
+    @Test
+    fun `con la última compra a 0 lo que hay toma el coste de la entrada, sin otro apunte`() = runTest {
+        val id = contadoConCosteAMano(0)
+        e.comoEncargado { c.entrada(id, Milesimas(24_000), Cents(60), null) }
+        assertEquals(Cents(60), stock.costeActual(id))
+        assertEquals(2, stock.guardadosDe(id).size)
+    }
+
+    @Test
+    fun `lo que llegó de regalo sin existencias promedia a la última compra con la entrada siguiente`() = runTest {
+        val id = harina(inicial = 0)
+        e.reloj.ts += 1_000
+        e.comoEncargado { c.entrada(id, Milesimas(10_000), Cents.ZERO, null) }
+        e.reloj.ts += 1_000
+        e.comoEncargado { c.entrada(id, Milesimas(10_000), Cents(200), null) }
+        assertEquals(Cents(160), stock.costeActual(id))
+    }
+
+    @Test
+    fun `si falla el Registro de la entrada tampoco queda el coste fijado antes`() = runTest {
+        val id = contadoConCosteAMano(45)
+        var alFallar = 0
+        val sinRegistro = object : AuditLog by e.auditoria {
+            override suspend fun registrar(evento: EventoAuditoria) {
+                alFallar = stock.guardadosDe(id).size
+                throw IllegalStateException("disco lleno")
+            }
+        }
+        val casos = Casos(auditoria = sinRegistro)
+        esperaError<IllegalStateException> { e.comoEncargado { casos.entrada(id, Milesimas(24_000), Cents(60), null) } }
+        assertEquals(3, alFallar)
+        assertEquals(1, stock.guardadosDe(id).size)
+        assertEquals(Cents(45), stock.producto(id)!!.coste)
     }
 
     @Test
@@ -278,7 +374,7 @@ class StockCasosTest {
         assertEquals(movId, m.id)
         assertEquals(TipoMovimientoStock.CORRECCION, m.tipo)
         assertEquals(Milesimas(-1_500), m.cantidad)
-        assertNull(m.costeUnitario)
+        assertEquals(Cents(120), m.costeUnitario)
         assertEquals(MotivoCorreccionStock.ERROR, m.motivo)
 
         val ev = eventos(TipoEvento.STOCK_CORRECCION).single()
@@ -288,8 +384,20 @@ class StockCasosTest {
         assertEquals("-1500", ev.datos["cantidad"])
         assertEquals("KG", ev.datos["unidad"])
         assertEquals("ERROR", ev.datos["motivo"])
-        assertNull(ev.datos["coste"])
+        assertEquals("120", ev.datos["coste"])
         assertNull(ev.datos["nota"])
+    }
+
+    @Test
+    fun `la corrección guarda el coste medio de antes, sume o reste`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        e.comoEncargado { c.corregir("stk-refresco", Milesimas(1_000), MotivoCorreccionStock.ERROR, null) }
+        assertEquals(Cents.of(1, 50), stock.guardados.last().costeUnitario)
+        e.comoEncargado { c.corregir("stk-refresco", Milesimas(-21_000), MotivoCorreccionStock.ERROR, null) }
+        assertEquals(Cents.of(1, 50), stock.guardados.last().costeUnitario)
+        // Ya sin existencias, el de la última compra.
+        e.comoEncargado { c.corregir("stk-refresco", Milesimas(-1_000), MotivoCorreccionStock.ERROR, null) }
+        assertEquals(Cents.of(2), stock.guardados.last().costeUnitario)
     }
 
     @Test
@@ -322,6 +430,16 @@ class StockCasosTest {
     }
 
     // --- Merma a mano ---
+
+    @Test
+    fun `la merma a mano guarda el coste medio de antes y su valor sale de él`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        e.comoEncargado { c.merma("stk-refresco", Milesimas(20_000), MotivoMermaStock.CADUCADO, null) }
+        assertEquals(Cents.of(1, 50), stock.guardados.last().costeUnitario)
+        val datos = eventos(TipoEvento.STOCK_MERMA).single().datos
+        assertEquals("150", datos["coste"])
+        assertEquals("3000", datos["valor"])
+    }
 
     @Test
     fun `la merma resta con el coste del momento, no cambia el coste y deja su evento`() = runTest {
@@ -427,8 +545,98 @@ class StockCasosTest {
         assertEquals(id, ev.entidadId)
         assertEquals("Nombre: Harina · Coste: 1,20 €/kg · Mínimo: 2 kg", ev.datos["antes"])
         assertEquals("Nombre: Harina de trigo · Coste: 1,50 €/kg · Mínimo: 2,5 kg", ev.datos["despues"])
-        // Cambiar no apunta movimientos.
+    }
+
+    @Test
+    fun `cambiar el coste con existencias fija el de lo que hay, lo apunta en el libro y es la última compra`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        e.comoEncargado { cambiarDatos("stk-refresco", "Refresco", Cents(45), null) }
+        assertEquals(Cents(45), stock.producto("stk-refresco")!!.coste)
+        assertEquals(Cents(45), stock.costeActual("stk-refresco"))
+        assertEquals(Milesimas(20_000), stock.existencias("stk-refresco"))
+        assertEquals(3, stock.guardados.size)
+        val m = stock.guardados.last()
+        assertEquals(TipoMovimientoStock.COSTE, m.tipo)
+        assertEquals(Milesimas.CERO, m.cantidad)
+        assertEquals(Cents(45), m.costeUnitario)
+        assertEquals(e.reloj.ts, m.ts)
+        assertEquals(e.jornada.de(e.reloj.ts), m.jornada)
+        assertEquals(ENCARGADO_ID, m.porId)
+        val ev = eventos(TipoEvento.STOCK_CAMBIADO).single()
+        assertEquals("Coste: 1,50 €/ud", ev.datos["antes"])
+        assertEquals("Coste: 0,45 €/ud", ev.datos["despues"])
+        assertEquals(1, e.auditoria.eventos.size)
+    }
+
+    @Test
+    fun `poner como coste el de la última compra también cambia la media`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        e.comoEncargado { cambiarDatos("stk-refresco", "Refresco", Cents.of(2), null) }
+        assertEquals(Cents.of(2), stock.costeActual("stk-refresco"))
+        assertEquals(TipoMovimientoStock.COSTE, stock.guardados.last().tipo)
+        assertEquals("Coste: 1,50 €/ud", eventos(TipoEvento.STOCK_CAMBIADO).single().datos["antes"])
+    }
+
+    @Test
+    fun `sin coste que cambiar, cambiar el nombre no toca la media, la última compra ni el libro`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        e.comoEncargado { cambiarDatos("stk-refresco", "Refresco de limón", null, null) }
+        assertEquals("Refresco de limón", stock.producto("stk-refresco")!!.nombre)
+        assertEquals(Cents.of(2), stock.producto("stk-refresco")!!.coste)
+        assertEquals(Cents.of(1, 50), stock.costeActual("stk-refresco"))
+        assertEquals(2, stock.guardados.size)
+        assertEquals("Nombre: Refresco", eventos(TipoEvento.STOCK_CAMBIADO).single().datos["antes"])
+    }
+
+    @Test
+    fun `con el mismo coste que el actual no cambia nada, aunque la última compra sea otra`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        e.comoEncargado { cambiarDatos("stk-refresco", "Refresco", Cents.of(1, 50), null) }
+        assertEquals(Cents.of(2), stock.producto("stk-refresco")!!.coste)
+        assertEquals(2, stock.guardados.size)
+        assertTrue(eventos(TipoEvento.STOCK_CAMBIADO).isEmpty())
+    }
+
+    @Test
+    fun `sin existencias o en negativo, cambiar el coste solo cambia la última compra`() = runTest {
+        val vacio = harina(inicial = 0)
+        e.comoEncargado { cambiarDatos(vacio, "Harina", Cents(150), Milesimas(2_000)) }
+        assertEquals(Cents(150), stock.producto(vacio)!!.coste)
         assertEquals(1, stock.guardados.size)
+        assertEquals("Coste: 1,20 €/kg", eventos(TipoEvento.STOCK_CAMBIADO).single().datos["antes"])
+
+        e.comoEncargado { c.corregir(vacio, Milesimas(-1_000), MotivoCorreccionStock.ERROR, null) }
+        e.comoEncargado { cambiarDatos(vacio, "Harina", Cents(160), Milesimas(2_000)) }
+        assertEquals(Cents(160), stock.costeActual(vacio))
+        assertTrue(stock.guardados.none { it.tipo == TipoMovimientoStock.COSTE })
+    }
+
+    @Test
+    fun `poner el coste a 0 lo deja sin saber, y la entrada siguiente pone el suyo`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        e.comoEncargado { cambiarDatos("stk-refresco", "Refresco", Cents.ZERO, null) }
+        assertEquals(Cents.ZERO, stock.costeActual("stk-refresco"))
+        assertEquals(Cents.ZERO, stock.guardados.last().costeUnitario)
+        e.reloj.ts += 1_000
+        e.comoEncargado { c.entrada("stk-refresco", Milesimas(5_000), Cents(45), null) }
+        assertEquals(Cents(45), stock.costeActual("stk-refresco"))
+    }
+
+    @Test
+    fun `si falla el Registro al cambiar el coste no queda el movimiento ni la última compra`() = runTest {
+        stock.conDosCompras("stk-refresco")
+        val sinRegistro = object : AuditLog by e.auditoria {
+            override suspend fun registrar(evento: EventoAuditoria) = throw IllegalStateException("disco lleno")
+        }
+        esperaError<IllegalStateException> {
+            e.comoEncargado {
+                Casos(auditoria = sinRegistro).cambiar(
+                    "stk-refresco", "Refresco", Cents(45), null, null, TipoArticulo.MATERIA_PRIMA, null, null,
+                )
+            }
+        }
+        assertEquals(Cents.of(2), stock.producto("stk-refresco")!!.coste)
+        assertEquals(2, stock.guardados.size)
     }
 
     @Test

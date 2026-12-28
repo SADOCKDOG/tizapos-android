@@ -1,11 +1,18 @@
 package es.laterraza.tpv.data
 
 import android.app.Application
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.FakeStock
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.inventario.EntradaDeMercancia
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
+import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.StockMovementDao
 import es.laterraza.tpv.data.repo.RoomStockRepository
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.inventario.EstadoCoste
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
@@ -13,9 +20,12 @@ import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.costeActual
+import es.laterraza.tpv.domain.inventario.estadoCoste
 import es.laterraza.tpv.domain.money.Cents
 import java.io.File
 import java.time.LocalDate
+import kotlin.random.Random
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -117,13 +127,13 @@ class RoomStockRepositoryTest {
         repo.insertarMovimiento(mov("m-3", "st-cola", 12_000, Ejemplos.T0 + 2))
 
         val lista = repo.observar().first().associate { it.producto.id to it }
-        assertEquals(ProductoConExistencias(harina, Milesimas(9_500)), lista["st-harina"])
-        assertEquals(ProductoConExistencias(cocacola, Milesimas(12_000)), lista["st-cola"])
-        assertEquals(ProductoConExistencias(aceite, Milesimas(0)), lista["st-aceite"])
+        assertEquals(ProductoConExistencias(harina, Milesimas(9_500), Cents(95), Cents(95)), lista["st-harina"])
+        assertEquals(ProductoConExistencias(cocacola, Milesimas(12_000), Cents(95), Cents(95)), lista["st-cola"])
+        assertEquals(ProductoConExistencias(aceite, Milesimas(0), Cents(450)), lista["st-aceite"])
     }
 
     /** Escucha `observar`, hace [cambio] tras la primera emisión y devuelve las dos primeras. */
-    private suspend fun dosEmisiones(cambio: suspend () -> Unit): List<List<ProductoConExistencias>> = coroutineScope {
+    private suspend fun dosEmisiones(repo: StockRepository = this.repo, cambio: suspend () -> Unit): List<List<ProductoConExistencias>> = coroutineScope {
         val recibidas = MutableStateFlow<List<List<ProductoConExistencias>>>(emptyList())
         val escucha = launch { repo.observar().collect { l -> recibidas.value = recibidas.value + listOf(l) } }
         withTimeout(5_000) { recibidas.first { it.isNotEmpty() } }
@@ -276,10 +286,250 @@ class RoomStockRepositoryTest {
     }
 
     @Test
+    fun `ultimoMovimientoTs no cuenta los cambios de coste`() = enLosDos { r ->
+        r.insertarMovimiento(mov("m-1", "st-harina", 1_000, 100))
+        r.insertarMovimiento(coste("m-2", "st-harina", 200, Cents(120)))
+        r.insertarMovimiento(coste("m-3", "st-cola", 300, Cents(80)))
+        assertEquals(mapOf("st-harina" to 100L), r.ultimoMovimientoTs(listOf("st-harina", "st-cola")))
+    }
+
+    @Test
+    fun `observar trae la media solo con existencias y si se sabe`() = enLosDos { r ->
+        r.insertarMovimiento(mov("m-1", "st-harina", 10_000, 1, coste = Cents(100)))
+        r.insertarMovimiento(mov("m-2", "st-cola", 10_000, 1, TipoMovimientoStock.RECUENTO, coste = Cents(0)))
+        r.insertarMovimiento(mov("m-3", "st-aceite", -1_000, 1, TipoMovimientoStock.CORRECCION, coste = Cents(450)))
+        val medias = r.observar().first().associate { it.producto.id to it.costeMedio }
+        assertEquals(mapOf("st-harina" to Cents(100), "st-cola" to null, "st-aceite" to null), medias)
+    }
+
+    @Test
     fun `ultimoMovimientoTs aguanta miles de productos`() = runBlocking<Unit> {
         repo.insertarMovimiento(mov("m-1", "st-harina", 1_000, 100))
         val muchos = (1..3_000).map { "no-$it" } + "st-harina"
         assertEquals(mapOf("st-harina" to 100L), repo.ultimoMovimientoTs(muchos))
+    }
+
+    /** Las mismas pruebas para el repositorio de Room y para el falso, con los tres productos dados de alta. */
+    private fun enLosDos(prueba: suspend (StockRepository) -> Unit) = runBlocking<Unit> {
+        val falso = FakeStock()
+        listOf(harina, cocacola, aceite).forEach { falso.insertar(it) }
+        prueba(repo)
+        prueba(falso)
+    }
+
+    private fun mediaVisible(estado: EstadoCoste) = estado.medio?.takeIf { estado.existencias.value > 0 }
+
+    private fun venta(id: String, producto: String, cantidad: Long, ts: Long, coste: Cents? = null) =
+        mov(id, producto, -cantidad, ts, TipoMovimientoStock.VENTA, coste)
+
+    private fun coste(id: String, producto: String, ts: Long, coste: Cents) =
+        mov(id, producto, 0, ts, TipoMovimientoStock.COSTE, coste)
+
+    @Test
+    fun `el coste actual es la media de compra y, sin existencias, la última compra`() = enLosDos { r ->
+        assertNull(r.costeActual("no-existe"))
+        assertEquals(Cents(95), r.costeActual("st-harina"))
+        r.insertarMovimiento(mov("m-1", "st-harina", 10_000, 1, coste = Cents(100)))
+        r.insertarMovimiento(mov("m-2", "st-harina", 10_000, 2, coste = Cents(200)))
+        r.insertarMovimiento(venta("m-3", "st-harina", 5_000, 3))
+        assertEquals(Cents(150), r.costeActual("st-harina"))
+        r.insertarMovimiento(venta("m-4", "st-harina", 1_000, 4, Cents(150)))
+        r.insertarMovimiento(mov("m-5", "st-harina", 14_000, 5, coste = Cents(250)))
+        assertEquals(Cents(200), r.costeActual("st-harina"))
+        r.insertarMovimiento(venta("m-6", "st-harina", 28_000, 6, Cents(200)))
+        assertEquals(Cents(95), r.costeActual("st-harina"))
+        assertEquals(Cents(60), r.costeActual("st-cola"))
+    }
+
+    @Test
+    fun `el coste fijado antes de una entrada queda entre el último movimiento y ella, sea cual sea su id`() = enLosDos { r ->
+        // Lo que falta desde el último movimiento hasta la hora de la entrada; en el último, el reloj ha retrocedido.
+        for (desfase in listOf(60_000L, 1L, 0L, -5_000L)) {
+            val e = Escenario()
+            val id = "st-fijado-$desfase"
+            r.insertar(cocacola.copy(id = id, nombre = "Refresco $desfase", coste = Cents(45)))
+            // Contado sin nada antes: si el coste se colara delante del recuento, se perdería.
+            val ultimo = e.reloj.ts - desfase
+            r.insertarMovimiento(mov("zz-$desfase", id, 50_000, ultimo, TipoMovimientoStock.RECUENTO, Cents(0)))
+            // Cada id va delante del anterior: el orden solo lo puede dar la hora.
+            var siguiente = 9
+            val ids = object : IdGenerator {
+                override fun nuevo() = "a${siguiente--}$desfase"
+            }
+            val entrada = EntradaDeMercancia(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, ids)
+            e.comoEncargado { entrada(id, Milesimas(24_000), Cents(60), null) }
+
+            assertEquals("a $desfase ms", Cents(50), r.costeActual(id))
+            val libro = r.movimientos(id, 50, antesDe = null)
+            assertEquals(
+                "a $desfase ms",
+                listOf(TipoMovimientoStock.ENTRADA, TipoMovimientoStock.COSTE, TipoMovimientoStock.RECUENTO),
+                libro.map { it.tipo },
+            )
+            assertTrue("a $desfase ms", libro[0].ts > libro[1].ts && libro[1].ts > ultimo)
+            assertEquals("a $desfase ms", maxOf(e.reloj.ts, ultimo + 2), libro[0].ts)
+        }
+    }
+
+    @Test
+    fun `una salida a 0 conserva la media y un coste cambiado a 0 deja que no se sabe`() = enLosDos { r ->
+        r.insertarMovimiento(mov("m-1", "st-harina", 10_000, 1, coste = Cents(100)))
+        r.insertarMovimiento(venta("m-2", "st-harina", 1_000, 2, Cents(0)))
+        assertEquals(Cents(100), r.costeActual("st-harina"))
+        r.insertarMovimiento(coste("m-3", "st-harina", 3, Cents(0)))
+        assertEquals(Cents(95), r.costeActual("st-harina"))
+        r.insertarMovimiento(coste("m-4", "st-harina", 4, Cents(120)))
+        assertEquals(Cents(120), r.costeActual("st-harina"))
+    }
+
+    @Test
+    fun `con la misma hora el coste se recorre por id`() = enLosDos { r ->
+        r.insertarMovimiento(mov("m-1", "st-harina", 10_000, 1, coste = Cents(100)))
+        r.insertarMovimiento(mov("m-3", "st-harina", 5_000, 2, coste = Cents(200)))
+        r.insertarMovimiento(venta("m-2", "st-harina", 5_000, 2, Cents(100)))
+        assertEquals(Cents(150), r.costeActual("st-harina"))   // al revés daría 1,00 €
+
+        r.insertarMovimiento(venta("m-5", "st-harina", 1_000, 3, Cents(130)))
+        r.insertarMovimiento(venta("m-4", "st-harina", 1_000, 3, Cents(110)))
+        assertEquals(Cents(130), r.costeActual("st-harina"))
+    }
+
+    @Test
+    fun `el coste actual coincide con recorrer el libro entero, y observar da el mismo`() = enLosDos { r ->
+        val azar = Random(20261222)
+        val productos = listOf(harina, cocacola, aceite)
+        val libro = mutableListOf<MovimientoStock>()
+        var conMedia = 0
+        repeat(300) { n ->
+            val p = productos[azar.nextInt(3)].id
+            val cantidad = azar.nextLong(1, 20_000)
+            // Horas repetidas y desordenadas, e ids que no siguen el orden en que se guardan.
+            val id = "m-%03d".format(n * 37 % 300)
+            val ts = n / 4 - azar.nextLong(0, 3)
+            val precio = Cents(azar.nextLong(0, 500))
+            val m = when (azar.nextInt(10)) {
+                0, 1, 2 -> mov(id, p, cantidad * 3, ts, coste = precio)
+                3 -> mov(id, p, cantidad, ts, TipoMovimientoStock.RECUENTO, precio)
+                4 -> mov(id, p, -cantidad, ts, TipoMovimientoStock.CORRECCION, null, MotivoCorreccionStock.ERROR)
+                5 -> mov(id, p, -cantidad, ts, TipoMovimientoStock.MERMA, precio)
+                6 -> if (azar.nextInt(4) == 0) coste(id, p, ts, precio) else venta(id, p, cantidad, ts, Cents(0))
+                else -> venta(id, p, cantidad, ts, if (n < 150) null else precio)
+            }
+            r.insertarMovimiento(m)
+            libro += m
+            if (n % 10 != 9) return@repeat
+            val vistos = r.observar().first().associateBy { it.producto.id }
+            for (q in productos) {
+                val suyo = libro.filter { it.productoId == q.id }.sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id })
+                val estado = estadoCoste(EstadoCoste.VACIO, suyo)
+                val esperado = costeActual(estado, q.coste)
+                if (esperado != q.coste) conMedia++
+                assertEquals("${q.id} tras $n", esperado, r.costeActual(q.id))
+                assertEquals("${q.id} tras $n", ProductoConExistencias(q, estado.existencias, esperado, mediaVisible(estado)), vistos[q.id])
+            }
+        }
+        assertTrue("solo $conMedia con media", conMedia > 30)
+    }
+
+    @Test
+    fun `los libros que empiezan a coste 0 dan el mismo coste que recorrerlos enteros`() = enLosDos { r ->
+        val azar = Random(20261223)
+        val esperados = mutableMapOf<String, ProductoConExistencias>()
+        var sinPrecio = 0
+        var conMedia = 0
+        repeat(150) { n ->
+            val p = harina.copy(id = "st-$n", nombre = "Género $n", coste = Cents(1_000))
+            r.insertar(p)
+            // Regalos, ventas a 0 y costes cambiados a 0, con pocas horas para que haya empates; algunos, con precio al final.
+            val desdePrecio = azar.nextInt(0, 16)
+            val libro = List(azar.nextInt(1, 12)) { i ->
+                val precio = Cents(if (i >= desdePrecio && azar.nextInt(3) > 0) azar.nextLong(1, 500) else 0)
+                val cantidad = azar.nextLong(1, 10_000)
+                val id = "m-$n-%02d".format(azar.nextInt(100) / 10 * 10 + i % 10) + "-$i"
+                val ts = i / 3L
+                when (azar.nextInt(8)) {
+                    0, 1, 2 -> mov(id, p.id, cantidad, ts, coste = precio)
+                    3 -> mov(id, p.id, cantidad, ts, TipoMovimientoStock.INICIAL, precio)
+                    4 -> mov(id, p.id, cantidad, ts, TipoMovimientoStock.CORRECCION, null, MotivoCorreccionStock.ERROR)
+                    5 -> coste(id, p.id, ts, if (azar.nextInt(3) == 0) precio else Cents(0))
+                    else -> venta(id, p.id, cantidad, ts, if (azar.nextInt(4) == 0) precio else Cents(0))
+                }
+            }
+            libro.forEach { r.insertarMovimiento(it) }
+            val estado = estadoCoste(EstadoCoste.VACIO, libro.sortedWith(compareBy<MovimientoStock> { it.ts }.thenBy { it.id }))
+            val esperado = costeActual(estado, p.coste)
+            if (libro.none { (it.costeUnitario?.value ?: 0) > 0 }) sinPrecio++
+            if (esperado != p.coste) conMedia++
+            assertEquals("libro $n", esperado, r.costeActual(p.id))
+            esperados[p.id] = ProductoConExistencias(p, estado.existencias, esperado, mediaVisible(estado))
+        }
+        assertEquals(esperados, r.observar().first().filter { it.producto.id in esperados }.associateBy { it.producto.id })
+        assertTrue("$sinPrecio sin precio y $conMedia con media", sinPrecio > 20 && conMedia > 20)
+    }
+
+    @Test
+    fun `sin salida con coste se lee desde el primer precio y, sin ninguno, solo la última hora`() = runBlocking<Unit> {
+        suspend fun leidos(): List<Pair<Long, Long>> {
+            val pasos = db.stock().costStepsOf("st-cola")
+            assertEquals(pasos, db.stock().costSteps())
+            return pasos.map { it.beforeMilli to it.qtyMilli }
+        }
+        repo.insertarMovimiento(mov("m-1", "st-cola", 5_000, 1, TipoMovimientoStock.INICIAL, Cents(0)))
+        repo.insertarMovimiento(mov("m-2", "st-cola", 1_000, 2, coste = Cents(0)))
+        repo.insertarMovimiento(venta("m-3", "st-cola", 500, 3, Cents(0)))
+        assertEquals(listOf(6_000L to -500L), leidos())
+        repo.insertarMovimiento(mov("m-4", "st-cola", 2_000, 4, coste = Cents(70)))
+        repo.insertarMovimiento(mov("m-5", "st-cola", 2_500, 5, coste = Cents(0)))
+        repo.insertarMovimiento(venta("m-6", "st-cola", 100, 6, Cents(0)))
+        assertEquals(listOf(5_500L to 2_000L, 7_500L to 2_500L, 10_000L to -100L), leidos())
+    }
+
+    @Test
+    fun `un tipo de movimiento desconocido deja a su producto con la última compra, sin afectar a los demás`() = runBlocking<Unit> {
+        repo.insertarMovimiento(mov("m-1", "st-harina", 10_000, 1, coste = Cents(100)))
+        repo.insertarMovimiento(mov("m-2", "st-cola", 10_000, 1, coste = Cents(70)))
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO stock_movements (id, product_id, ts, business_date, kind, qty_milli, unit_cost_cents, by_id) VALUES " +
+                "('x-1', 'st-cola', 2, '2026-11-12', 'TIPO_NUEVO', 3000, 80, 'emp-encargado')",
+        )
+        repo.insertarMovimiento(mov("m-3", "st-cola", 1_000, 3, coste = Cents(90)))
+        assertEquals(Cents(60), repo.costeActual("st-cola"))
+        val vistos = repo.observar().first().associateBy { it.producto.id }
+        assertEquals(ProductoConExistencias(cocacola, Milesimas(14_000), Cents(60)), vistos["st-cola"])
+        assertEquals(ProductoConExistencias(harina, Milesimas(10_000), Cents(100), Cents(100)), vistos["st-harina"])
+    }
+
+    @Test
+    fun `observar reemite el coste al entrar mercancía`() = enLosDos { r ->
+        r.insertarMovimiento(mov("m-1", "st-aceite", 10_000, 1, coste = Cents(400)))
+        val (antes, despues) = dosEmisiones(r) { r.insertarMovimiento(mov("m-2", "st-aceite", 10_000, 2, coste = Cents(500))) }
+        assertEquals(Cents(400), antes.first { it.producto.id == "st-aceite" }.costeActual)
+        assertEquals(Cents(450), despues.first { it.producto.id == "st-aceite" }.costeActual)
+    }
+
+    @Test
+    fun `el coste se lee solo desde la última salida con coste o el último coste cambiado`() = runBlocking<Unit> {
+        /** Los movimientos leídos de un producto, cada uno como «existencias antes, cantidad». */
+        suspend fun leidos(producto: String): List<Pair<Long, Long>> {
+            val pasos = db.stock().costStepsOf(producto)
+            assertEquals(pasos, db.stock().costSteps().filter { it.productId == producto })
+            assertTrue(pasos.all { it.stockMilli == repo.existencias(producto).value })
+            return pasos.map { it.beforeMilli to it.qtyMilli }
+        }
+        repo.insertarMovimiento(mov("m-1", "st-harina", 10_000, 1))
+        repo.insertarMovimiento(venta("m-2", "st-harina", 1_000, 2))
+        repo.insertarMovimiento(venta("m-3", "st-harina", 2_000, 3))
+        // Sin ancla, desde el principio; de las salidas sin coste, solo la última.
+        assertEquals(listOf(0L to 10_000L, 9_000L to -2_000L), leidos("st-harina"))
+        repo.insertarMovimiento(venta("m-4", "st-harina", 3_000, 4, Cents(95)))
+        repo.insertarMovimiento(venta("m-5", "st-harina", 500, 5, Cents(0)))
+        repo.insertarMovimiento(mov("m-6", "st-harina", 1_000, 6))
+        assertEquals(listOf(7_000L to -3_000L, 3_500L to 1_000L), leidos("st-harina"))
+        repo.insertarMovimiento(coste("m-7", "st-harina", 7, Cents(0)))
+        repo.insertarMovimiento(mov("m-8", "st-cola", 1_500, 8))
+        assertEquals(listOf(4_500L to 0L), leidos("st-harina"))
+        assertEquals(listOf(0L to 1_500L), leidos("st-cola"))
+        assertEquals(emptyList<Pair<Long, Long>>(), leidos("st-aceite"))
     }
 
     @Test

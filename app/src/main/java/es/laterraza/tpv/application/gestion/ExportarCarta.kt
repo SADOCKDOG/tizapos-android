@@ -16,13 +16,14 @@ import es.laterraza.tpv.application.personal.GuardarDescarga
 import es.laterraza.tpv.application.personal.JornadaDeNegocio
 import es.laterraza.tpv.domain.carta.euros
 import es.laterraza.tpv.domain.inventario.textoNumero
+import es.laterraza.tpv.domain.inventario.textoRendimiento
 import javax.inject.Inject
 
 private const val CABECERA_CARTA =
-    "Familia;Producto;Formato;Precio;IVA;Puesto;Pase;Estado;Producto de inventario;Cantidad;Unidad;Coste por unidad"
+    "Familia;Producto;Formato;Precio;IVA;Puesto;Pase;Estado;Producto de inventario;Cantidad;Unidad;Coste por unidad;Rendimiento"
 
 /** Lo que llevan en las columnas del inventario los formatos sin referencia. */
-private val SIN_INVENTARIO = List(4) { "" }
+private val SIN_INVENTARIO = List(5) { "" }
 
 /**
  * Exportar la carta a CSV: lo que está a la venta, con una fila por cada producto de inventario de cada formato, o una
@@ -64,6 +65,7 @@ class ExportarCarta @Inject constructor(
         val referencias = escandallos.todos()
         // También los de baja: uno que siga en una referencia sale con su nombre.
         val inventario = stock.todos().associateBy { it.id }
+        val costes = referencias.values.flatten().map { it.productoStockId }.distinct().associateWith { stock.costeActual(it) }
         val puestos = carta.puestos.associate { it.id to it.nombre }
         val pases = carta.pases.associate { it.id to it.nombre }
         // Con [PlatoGestion.formatosDeBaja] los formatos que trae el producto son los de baja.
@@ -84,7 +86,8 @@ class ExportarCarta @Inject constructor(
                             venta + "Con referencia" + listOf(
                                 s?.nombre ?: l.productoStockId, textoNumero(l.cantidad), s?.unidad?.texto.orEmpty(),
                                 // A 0 también se escribe: dice que falta el coste.
-                                s?.let { euros(it.coste) }.orEmpty(),
+                                costes[l.productoStockId]?.let(::euros).orEmpty(),
+                                textoRendimiento(l.rendimientoMilli),
                             )
                         }
                     }

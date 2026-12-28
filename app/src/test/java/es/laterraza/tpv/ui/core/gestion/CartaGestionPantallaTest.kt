@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -31,6 +34,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.inventario.EscandallosRepository
@@ -50,13 +54,17 @@ import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.time.LocalDateTime
 
@@ -794,6 +802,210 @@ class CartaGestionPantallaTest {
         assertEquals("fam-19", vm.estado.value.familiaId)
     }
 
+    // --- Márgenes ---
+
+    /** «Más › Márgenes» con la caña perdiendo, el plato de secreto en positivo, la ración sin coste y la ensalada a mano. */
+    private fun margenesAbiertos(): CartaGestionViewModel {
+        runBlocking {
+            e.stock.insertar(ProductoStock("stk-pan", "Pan", UnidadStock.KG, Cents.ZERO, null, activo = true, creadoTs = Ejemplos.T0))
+            e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo(BARRIL, Milesimas(1_000))))
+            e.escandallos.guardar("fmt-secreto-plato", listOf(LineaEscandallo(BARRIL, Milesimas(1_000))))
+            e.escandallos.guardar("fmt-secreto-racion", listOf(LineaEscandallo("stk-pan", Milesimas(100))))
+        }
+        return abrirMargenes()
+    }
+
+    private fun abrirMargenes(): CartaGestionViewModel {
+        val vm = cartaAbierta()
+        abrirMas()
+        compose.onNodeWithText("Márgenes").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(TITULO_MARGENES).assertExists()
+        return vm
+    }
+
+    private val enDialogo = hasAnyAncestor(isDialog())
+
+    /** La fila de un formato en la lista de márgenes: es lo único que se toca entero. */
+    private fun filaMargen(producto: String, detalle: String) =
+        compose.onNode(enDialogo and hasClickAction() and hasText(producto) and hasText(detalle))
+
+    private fun enLista(texto: String) = compose.onNode(enDialogo and hasText(texto), useUnmergedTree = true)
+
+    private fun colorDe(texto: String): Color {
+        val textos = mutableListOf<TextLayoutResult>()
+        enLista(texto).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(textos)
+        return textos.single().layoutInput.style.color
+    }
+
+    @Test
+    fun `Márgenes enseña precio, coste y margen de menor a mayor, y detrás lo que no tiene margen con lo que falta`() {
+        margenesAbiertos()
+        listOf("Producto y formato", "Precio", "Coste", "Margen", "Margen sobre el precio sin IVA").forEach { enLista(it).assertIsDisplayed() }
+        filaMargen("Caña", "1,50 €").assertTextEquals("Caña", "Caña", "1,50 €", "2,50 €", "-1,14 € · -84 %")
+        filaMargen("Ensalada mixta", "8,00 €").assertTextEquals("Ensalada mixta", "Unidad · coste a mano", "8,00 €", "2,40 €", "4,87 € · 67 %")
+        filaMargen("Secreto ibérico", "Plato").assertTextEquals("Secreto ibérico", "Plato", "9,00 €", "2,50 €", "5,68 € · 69 %")
+        filaMargen("Secreto ibérico", "Ración").assertTextEquals("Secreto ibérico", "Ración", "Falta el coste de Pan", "18,00 €", "—", "—")
+        val alturas = listOf("-1,14 € · -84 %", "4,87 € · 67 %", "5,68 € · 69 %", "Sin margen todavía", "Falta el coste de Pan")
+            .map { enLista(it).getUnclippedBoundsInRoot().top }
+        assertEquals(alturas.sorted(), alturas)
+        assertEquals(alturas.size, alturas.toSet().size)
+    }
+
+    @Test
+    fun `solo el margen negativo va en rojo, y lo que no tiene referencia ni coste a mano lo dice`() {
+        // 1,36 € sin IVA y 1,36 € de coste: 0, que no es perder.
+        runBlocking {
+            e.stock.insertar(ProductoStock("stk-justo", "Justo", UnidadStock.UD, Cents(136), null, activo = true, creadoTs = Ejemplos.T0))
+            e.escandallos.guardar("fmt-cana", listOf(LineaEscandallo("stk-justo", Milesimas(1_000))))
+            e.escandallos.guardar("fmt-secreto-plato", listOf(LineaEscandallo("stk-justo", Milesimas(10_000))))
+        }
+        abrirMargenes()
+        val rojo = colorDe("-5,42 € · -66 %")
+        val cero = colorDe("0,00 € · 0 %")
+        assertEquals(cero, colorDe("4,87 € · 67 %"))
+        assertNotEquals(cero, rojo)
+        assertTrue("$rojo", rojo.red > rojo.green && rojo.red > rojo.blue)
+        filaMargen("Secreto ibérico", "Ración").assertTextEquals("Secreto ibérico", "Ración", "Sin referencia", "18,00 €", "—", "—")
+    }
+
+    @Test
+    fun `el buscador filtra por producto sin mirar tildes ni mayúsculas, sin perder el orden, y avisa si no hay ninguno`() {
+        margenesAbiertos()
+        compose.onNodeWithText("Buscar").performTextInput("IBERICO")
+        compose.waitForIdle()
+        filaMargen("Secreto ibérico", "Plato").assertExists()
+        filaMargen("Secreto ibérico", "Ración").assertExists()
+        enLista("Sin margen todavía").assertExists()
+        enLista("Ensalada mixta").assertDoesNotExist()
+
+        compose.onNodeWithText("IBERICO").performTextReplacement("ensalada")
+        compose.waitForIdle()
+        filaMargen("Ensalada mixta", "8,00 €").assertExists()
+        enLista("Sin margen todavía").assertDoesNotExist()
+
+        // Se busca el producto, no el formato.
+        compose.onNodeWithText("ensalada").performTextReplacement("racion")
+        compose.waitForIdle()
+        enLista("Ningún producto coincide con la búsqueda").assertExists()
+        enLista("No hay productos en la carta").assertDoesNotExist()
+    }
+
+    @Test
+    fun `tocar una fila abre su ficha encima, y al cancelar o guardar se vuelve a la lista con las cifras nuevas`() {
+        val vm = margenesAbiertos()
+        val familia = vm.estado.value.familiaId
+        compose.onNodeWithText("Buscar").performTextInput("ensalada")
+        compose.waitForIdle()
+        val fila = filaMargen("Ensalada mixta", "8,00 €")
+        assertTrue(fila.getUnclippedBoundsInRoot().let { it.bottom - it.top } >= 48.dp)
+        fila.performTouchInput { click(Offset(right - 2f, centerY)) }
+        compose.waitForIdle()
+        assertEquals(Ejemplos.ENSALADA.id, vm.estado.value.borrador?.id)
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.waitForIdle()
+        assertNull(vm.estado.value.borrador)
+        compose.onNodeWithText(TITULO_MARGENES).assertExists()
+
+        fila.performClick()
+        compose.waitForIdle()
+        val b = vm.estado.value.borrador!!
+        vm.cambiarBorrador(b.copy(formatos = b.formatos.map { it.copy(precio = "2,20") }))
+        compose.waitForIdle()
+        compose.onNodeWithText("Guardar").performClick()
+        compose.waitForIdle()
+        // Con lo buscado, que no se ha perdido.
+        compose.onNodeWithText("ensalada").assertExists()
+        filaMargen("Ensalada mixta", "2,20 €").assertTextEquals("Ensalada mixta", "Unidad · coste a mano", "2,20 €", "2,40 €", "-0,40 € · -20 %")
+        assertEquals(familia, vm.estado.value.familiaId)
+
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(TITULO_MARGENES).assertDoesNotExist()
+    }
+
+    @Test
+    fun `si la carta se queda sin productos, la lista de márgenes sigue abierta y lo dice`() {
+        margenesAbiertos()
+        val c = e.gestionCarta.flujo.value
+        e.gestionCarta.flujo.value = c.copy(platos = c.platos.map { it.copy(activo = false) })
+        compose.waitForIdle()
+        compose.onNodeWithText(TITULO_MARGENES).assertExists()
+        enLista("No hay productos en la carta").assertIsDisplayed()
+        enLista("Sin margen todavía").assertDoesNotExist()
+    }
+
+    @Test
+    fun `con muchos productos la cabecera y el pie no se mueven, y al buscar se vuelve arriba`() {
+        runBlocking {
+            repeat(60) { i ->
+                val id = "prod-varios-$i"
+                e.gestionCarta.guardarPlato(
+                    Ejemplos.CANA.copy(
+                        id = id, nombre = "Refresco ${i + 10}",
+                        formatos = Ejemplos.CANA.formatos.map { it.copy(id = "fmt-$i", productoId = id, precio = Cents(200L + i), coste = Cents(50)) },
+                    ),
+                )
+            }
+        }
+        abrirMargenes()
+        val fijos = listOf("Producto y formato", "Precio", "Margen sobre el precio sin IVA")
+        val antes = fijos.map { enLista(it).getUnclippedBoundsInRoot().top }
+        val lista = compose.onNode(hasScrollToNodeAction() and enDialogo)
+        lista.performScrollToNode(hasText("Refresco 69"))
+        compose.waitForIdle()
+        fijos.forEach { enLista(it).assertIsDisplayed() }
+        assertEquals(antes, fijos.map { enLista(it).getUnclippedBoundsInRoot().top })
+
+        compose.onNodeWithText("Buscar").performTextInput("refresco")
+        compose.waitForIdle()
+        enLista("Refresco 10").assertIsDisplayed()
+    }
+
+    /** Los importes de la ensalada, en una línea cada uno, sin pisarse, bajo su cabecera y al lado del nombre o [debajo]. */
+    private fun comprobarImportesEnteros(debajo: Boolean) {
+        margenesAbiertos()
+        val nombre = enLista("Ensalada mixta").getUnclippedBoundsInRoot()
+        val importes = listOf("8,00 €", "2,40 €", "4,87 € · 67 %")
+        val cajas = importes.map { enLista(it).getUnclippedBoundsInRoot() }
+        for ((texto, caja) in importes.zip(cajas)) {
+            val textos = mutableListOf<TextLayoutResult>()
+            enLista(texto).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(textos)
+            assertEquals(texto, 1, textos.single().lineCount)
+            assertFalse(texto, textos.single().hasVisualOverflow)
+            assertTrue("$texto $caja", caja.right <= 1280.dp && caja.left >= 0.dp)
+        }
+        // Uno al lado de otro, sin pisarse.
+        assertTrue(cajas.zipWithNext().all { (a, b) -> a.right <= b.left })
+        if (debajo) assertTrue(cajas.all { it.top >= nombre.bottom }) else assertTrue(cajas.all { it.top < nombre.bottom && it.left >= nombre.right })
+        // Cada cabecera acaba donde sus importes.
+        assertEquals(cajas.map { it.right }, listOf("Precio", "Coste", "Margen").map { enLista(it).getUnclippedBoundsInRoot().right })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `la ventana de márgenes es más ancha que un diálogo normal y cabe en la pantalla`() {
+        comprobarImportesEnteros(debajo = false)
+        val izquierda = enLista("Producto y formato").getUnclippedBoundsInRoot().left
+        val derecha = enLista("Margen").getUnclippedBoundsInRoot().right
+        assertTrue("${derecha - izquierda}", derecha - izquierda > 560.dp)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `con letra grande los importes siguen enteros al lado del nombre`() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        comprobarImportesEnteros(debajo = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `con letra grande y poco ancho los importes van debajo del nombre, enteros`() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        comprobarImportesEnteros(debajo = true)
+    }
+
     private fun altura(texto: String) = compose.onNodeWithText(texto).getUnclippedBoundsInRoot().top
 
     private fun abajo(texto: String) = compose.onNodeWithText(texto).getUnclippedBoundsInRoot().bottom
@@ -850,12 +1062,59 @@ class CartaGestionPantallaTest {
         compose.onAllNodesWithText("Margen:", substring = true).assertCountEquals(0)
     }
 
+    private fun abrirReferenciaConPatata() {
+        runBlocking {
+            e.stock.insertar(ProductoStock("stk-patata", "Patata", UnidadStock.KG, Cents(200), null, activo = true, creadoTs = Ejemplos.T0))
+            e.escandallos.guardar(ENSALADA, listOf(LineaEscandallo("stk-patata", Milesimas(250))))
+        }
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Referencia a inventario").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `en kg sale Rendimiento con 100 bajo la cantidad, dice lo que gasta y la ficha lo resume`() {
+        abrirReferenciaConPatata()
+        compose.onNodeWithText("Rendimiento %").assertExists()
+        assertTrue(altura("Rendimiento %") >= abajo("Cantidad"))
+        compose.onAllNodesWithText("Gasta", substring = true).assertCountEquals(0)
+
+        compose.onNodeWithText("100").performTextReplacement("80")
+        compose.waitForIdle()
+        compose.onNodeWithText("Gasta 0,313 kg", substring = true).assertExists()
+        compose.onAllNodesWithText("Coste: 0,63 € (calculado)").onLast().assertExists()
+        compose.onNodeWithText("Aceptar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Patata 0,25 kg (80 %)").assertExists()
+    }
+
+    @Test
+    fun `un rendimiento de más de 100 dice el error en su fila y no cierra`() {
+        abrirReferenciaConPatata()
+        compose.onNodeWithText("100").performTextReplacement("120")
+        compose.onNodeWithText("Aceptar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("El rendimiento de «Patata» tiene que ser un número entero entre 1 y 100 %.", substring = true).assertExists()
+        compose.onNodeWithText("Referencia a inventario · Ensalada mixta · Unidad").assertExists()
+    }
+
+    @Test
+    fun `en unidades no se pide el rendimiento`() {
+        runBlocking { e.escandallos.guardar(ENSALADA, listOf(LineaEscandallo(LIMON, Milesimas(1_000)))) }
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Referencia a inventario").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cantidad").assertExists()
+        compose.onNodeWithText("Rendimiento %").assertDoesNotExist()
+    }
+
     private companion object {
         const val ENSALADA = "fmt-ensalada"
         const val BARRIL = "stk-barril"
         const val LIMON = "stk-limon"
         const val VIEJO = "stk-viejo"
         const val TITULO_PENDIENTES = "Productos sin referencia a inventario"
+        const val TITULO_MARGENES = "Márgenes de la carta"
     }
 
     @Test

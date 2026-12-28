@@ -249,7 +249,8 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.4.0 | 10 | `a802909` | Inventario clasificado (fase 1a): familias, tipo, proveedor y ubicación; importación v2; selector con buscador. La base pasa al esquema 18 |
 | 0.4.1 | 11 | `aaec6ea` | Gestión › Stock: familias en una fila deslizable, menú «Más» y nombres legibles en las listas. Sin cambio de esquema |
 | 0.5.0 | 12 | `17ac91c` | Carta íntegra (fase 1b): la referencia a inventario se guarda con el producto y es obligatoria en lo nuevo, «+ Desde inventario», «Sin referencia (n)», exportar la carta y menú «Más» en la carta; el aviso de una impresora se quita solo. Sin cambio de esquema |
-| 0.5.1 | 13 | el de esta versión | «+ Desde inventario» propone el formato «Unidad». Sin cambio de esquema |
+| 0.5.1 | 13 | `36a5607` | «+ Desde inventario» propone el formato «Unidad». Sin cambio de esquema |
+| 0.6.0 | 14 | el de esta versión | Coste real (fase 2): coste medio de compra, coste guardado en cada salida, rendimiento en la referencia y «Más › Márgenes». Sin cambio de esquema |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
@@ -260,6 +261,12 @@ Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una �
 > Al importar esa copia se pierde todo lo hecho después de ella.
 > **Haz una copia de seguridad antes de instalar la 0.4.0.** Ver
 > [Al instalar encima: esquema 17 → 18](#al-instalar-encima-esquema-17--18).
+
+> **Una copia hecha con la 0.6.0 no se debe importar en una versión anterior.** El esquema es el mismo (18), así que una
+> 0.4.x o una 0.5.x **la acepta sin avisar**, pero no conoce los apuntes «Coste cambiado» y no puede leer el libro de esos
+> productos. Tampoco cuenta el rendimiento de las referencias. Instala antes la 0.6.0 o una posterior. Al revés no hay
+> problema: una copia de la 0.5.1 se importa en la 0.6.0. Después, mira
+> [lo que se ve nada más actualizar](#nada-más-actualizar-a-la-060).
 
 > **Antes de subir `PROTOCOLO_LAN` por primera vez** (hoy vale 1) hay que resolver dos cosas:
 >
@@ -608,7 +615,9 @@ Pasa por cuatro motivos:
   toque (o la última tecla del teclado en pantalla). Con un **cobro o un diálogo abierto** la
   sesión **no caduca mientras se usa**; si se deja abandonado el tiempo entero, el **siguiente
   toque** cierra la sesión y sale «¿Quién eres?»: nadie puede seguir a nombre de otro con un
-  cobro olvidado. Lo ya guardado (mesas, líneas sin enviar) no se pierde. Si pasa en mitad de
+  cobro olvidado. Con **Gestión** abierta cuenta igual, y ahí un diálogo abandonado se cierra solo, sin esperar al
+  siguiente toque. Hasta la 0.5.1 la sesión del encargado no se cerraba nunca con Gestión abierta. Lo ya guardado (mesas,
+  líneas sin enviar) no se pierde. Si pasa en mitad de
   un recuento largo, basta identificarse otra vez. En el Registro queda «Salida de la
   tablet» con el motivo «Cierre por inactividad».
 - **Se dio de baja al empleado** que estaba dentro («Salida de la tablet» con el motivo
@@ -1190,7 +1199,8 @@ La pestaña es **solo del encargado** (identificado en la tablet o con su PIN).
 
 1. **Gestión › Stock › Añadir producto.** Escribe el **nombre** (no se puede repetir entre los
    productos activos, sin distinguir mayúsculas), elige la **unidad**, el **coste por unidad (€)**,
-   la **existencia inicial** y, si quieres, el **mínimo**.
+   la **existencia inicial** y, si quieres, el **mínimo**. Si no sabes el coste, pon 0: sale «Sin coste» hasta que se
+   ponga (ver [El coste medio](#el-coste-medio-cuánto-cuesta-lo-que-hay)).
 2. Clasifícalo (ver [Familias, tipo, proveedor y ubicación](#familias-tipo-proveedor-y-ubicación)): la
    **familia** es obligatoria («Elige la familia» si falta); el **tipo** viene como «Materia prima»; el
    **proveedor** y la **ubicación** son opcionales.
@@ -1227,7 +1237,7 @@ la tenía; el proveedor y la ubicación sí. Un producto antiguo sin familia se 
 el coste) sin elegirla. Si lo que tiene un producto está de baja se conserva y sale «(de baja)», pero no se ofrece
 a otros.
 
-> **Todavía no está hecho** (llega en fases posteriores de la revisión): el coste medio ponderado, las elaboraciones
+> **Todavía no está hecho** (llega en fases posteriores de la revisión): las elaboraciones
 > propias con su preparación y el cuadre entre ventas y existencias. El **tipo** «Mercancía» decide, desde la 0.5.0, qué
 > ofrece [«+ Desde inventario»](#lo-que-se-vende-tal-como-se-compra--desde-inventario) en la carta; por lo demás, el tipo,
 > el proveedor y la ubicación se guardan y se ven, pero **de momento no cambian nada más** (ni el cálculo del coste ni los
@@ -1247,32 +1257,88 @@ a otros.
 - **No se editan a mano**: son la **suma del libro** del producto. Toca una fila para abrir su
   ficha y ver el libro, del más reciente al más antiguo, con fecha, tipo, cantidad con signo,
   coste, motivo o nota y quién lo apuntó.
-- Los movimientos son seis:
+- Los movimientos son siete:
   - **Existencia inicial:** lo que había al dar de alta el producto.
   - **Entrada de mercancía:** suma lo que has recibido.
   - **Corrección:** suma o resta para corregir un error al apuntar.
   - **Venta:** lo que gastó una venta al cobrarse (ver [Escandallos](#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)).
   - **Merma:** lo que se perdió sin venderse (ver [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
   - **Recuento:** el ajuste de un recuento confirmado.
-- **Valor del almacén** (al pie de la lista): existencias × coste de cada producto activo. Las
-  existencias negativas cuentan como 0.
+  - **Coste cambiado:** se cambió el coste a mano con existencias. No lleva cantidad: «Coste cambiado · 0,45 €/ud».
+- **Desde la 0.6.0, cada salida guarda el coste que tenía el producto en ese momento.** Las ventas y las correcciones lo
+  enseñan por unidad («Venta · T-000123 · -2 ud · 0,45 €/ud»); si no se sabía, no sale. Las mermas y los recuentos enseñan
+  su valor. Lo apuntado antes de la 0.6.0 no se rellena: esas ventas y correcciones siguen sin coste.
+- **Valor del almacén** (al pie de la lista): existencias × coste actual de cada producto activo (ver
+  [El coste medio](#el-coste-medio-cuánto-cuesta-lo-que-hay)). Las existencias negativas cuentan como 0.
+
+### El coste medio: cuánto cuesta lo que hay
+
+Desde la 0.6.0, el coste de un producto es la **media de lo que costó lo que hay en el almacén**, no el de la última
+compra. Un ejemplo con refrescos:
+
+| Qué pasa | Existencias | Coste medio | Última compra |
+|---|---|---|---|
+| Hay 24 ud compradas a 0,40 € | 24 ud | 0,40 € | 0,40 € |
+| Entran 24 ud a 0,50 € | 48 ud | **0,45 €** (21,60 € entre 48) | 0,50 € |
+| Se venden 12 ud | 36 ud | 0,45 €: vender no lo cambia | 0,50 € |
+| Llegan 12 ud de regalo, a 0 € | 48 ud | **0,34 €** (16,20 € entre 48) | 0,50 €: un regalo no es una compra |
+
+- La **lista** enseña el coste actual. La **ficha**, los dos si son distintos («Coste medio: 0,45 €/ud · Última compra:
+  0,50 €/ud»), o uno solo («Coste: 0,40 €/ud»).
+- **Sin existencias, o en negativo, vale el de la última compra.** La entrada siguiente empieza la media de nuevo.
+- **«Sin coste»** es un producto a 0 €: no se sabe lo que cuesta. Ese 0 **no entra en la media**. Si cuentas 50 ud sin coste
+  y después entran 24 a 0,45 €, las 74 pasan a costar 0,45 €.
+- Solo cambian la media una **entrada** y **cambiar el coste a mano**. Ventas, mermas, correcciones y recuentos, no.
+- Con el coste actual se calculan el valor del almacén, el de las mermas y los recuentos, y el coste y el margen de la
+  [carta](#el-coste-calculado-y-el-margen).
+- Se redondea al céntimo por unidad.
+
+**Orden recomendado la primera vez:** primero el [recuento](#hacer-un-recuento), después los costes (con **Cambiar datos**
+en cada ficha) y por último las [referencias a inventario](#hacer-una-referencia-a-inventario) de la carta.
+
+#### Nada más actualizar a la 0.6.0
+
+- **Es normal** que los productos que estaban a 0,00 € salgan como **«Sin coste»**, y que en
+  [«Márgenes»](#los-márgenes-de-toda-la-carta) casi toda la carta esté bajo **«Sin margen todavía»**. No se ha perdido nada:
+  faltan los costes y las referencias, y cada producto sube a la lista en cuanto los tiene.
+- **Revisa en la ficha los costes que cambiaste a mano antes de la 0.6.0** en productos que ya tuvieran entradas o existencias
+  iniciales a otro precio. Aquellas versiones no apuntaban el cambio en el libro, y ahora la media sale del libro. Ejemplo:
+  24 ud a 0,40 €, otras 24 apuntadas a 5,00 € por error y el coste corregido a 0,45 €. Al actualizar sale «Coste medio:
+  2,70 €/ud · Última compra: 0,45 €/ud». Se arregla con **Cambiar datos**, poniendo otra vez 0,45.
+- Si lo que había estaba a 0 € y le pusiste el coste a mano, no hay que hacer nada: la primera entrada lo cuenta. Con 50 ud
+  a 0,45 € y 24 que entran a 0,60 €, el coste queda en 0,50 €. En el libro sale antes de la entrada un «Coste cambiado ·
+  0,45 €/ud» que apunta la tablet sola; en el Registro solo está la entrada.
 
 ### Entrada de mercancía
 
 1. En la ficha, **Entrada de mercancía**: escribe la **cantidad** (mayor que 0), el **coste por
-   unidad** (viene relleno con el actual) y, si quieres, una nota.
-2. Al guardar, las existencias suben y **el coste del producto pasa a ser el de esta entrada**: el
-   coste de un producto es siempre el de su última entrada.
-3. Con **coste 0**, la tablet pregunta antes de guardar («¿Entrada sin coste? El coste del
-   producto pasará a 0,00 €»). Confirma solo si es lo que quieres.
+   unidad** (viene relleno con el de la última compra) y, si quieres, una nota.
+2. Mientras escribes, debajo del coste sale **cómo quedará**: «El coste medio pasará de 0,40 € a 0,45 €/ud». Si no había
+   existencias, o la media aún no se sabía, dice «El coste pasará de…»; si el producto no tenía coste, «El coste será 0,45 €/ud». Si no cambia, no
+   sale nada. **Si la cifra es rara, revisa el precio antes de guardar.**
+3. Al guardar, las existencias suben, el coste medio se recalcula y el de esta entrada queda como **última compra**.
+4. **Un regalo se apunta con coste 0.** La tablet pregunta antes de guardar y dice cómo queda: «¿Entrada sin coste? El coste
+   medio pasará de 0,45 € a 0,34 €/ud». La última compra no cambia. Si no es un regalo, toca **Cancelar** y escribe el
+   precio.
+5. **Un regalo que llega sin existencias** no tiene con qué promediar: vale lo de la **última compra** y la entrada siguiente
+   promedia con ese coste. Con la última compra a 1,20 €, entran 10 ud de regalo y cuestan 1,20 €; si después entran 10 a
+   2,00 €, las 20 quedan a 1,60 €. Si quieres que el regalo cuente como gratis, pon el coste con **Cambiar datos** después
+   de la segunda entrada (aquí, 1,00 €). Si tampoco había última compra, sigue «Sin coste».
+
+**Una entrada con el precio mal escrito.** Hay 24 ud a 0,40 € y entran 24 a 0,50 €, pero se escribe 5,00: el coste medio
+sale a 2,70 € en vez de a 0,45 €. Se arregla en la ficha, con **Cambiar datos**: escribe en **Coste por unidad (€)** lo que de
+verdad cuesta de media lo que hay (0,45) y **Guardar**. Todas las existencias pasan a ese coste, y en el libro queda «Coste
+cambiado · 0,45 €/ud». La entrada equivocada no se borra. Lo ya vendido conserva el coste con el que salió.
 
 ### Corregir un apunte
 
 1. En la ficha, **Corrección**. **Elige «Sumar» o «Restar»**: no viene ninguno marcado, y sin
    elegir la tablet dice «Elige si se suma o se resta». Después, la cantidad y el motivo.
 2. Los motivos son **«Error al apuntar»** (el que viene marcado) y **«Otro»**, que exige una nota.
-3. La corrección **no cambia el coste**.
-4. **Para deshacer una entrada mal apuntada**, resta la misma cantidad con una corrección. El
+3. La corrección **no cambia el coste**: guarda el que tiene el producto en ese momento.
+4. **Para deshacer una entrada mal apuntada**, resta la misma cantidad con una corrección. **Mira después el coste en la
+   ficha**: la entrada ya entró en la media y restar la cantidad no la devuelve a la de antes. Si no es el que toca, ponlo
+   con **Cambiar datos** (ver [Entrada de mercancía](#entrada-de-mercancía)). El
    apunte equivocado no se borra ni se edita: el libro solo admite apuntes nuevos, y todos quedan
    en el Registro con quién y cuándo.
 5. **La corrección no es para roturas ni desperdicios**: eso se apunta como **Merma** (ver
@@ -1295,6 +1361,12 @@ Si el producto tiene **mínimo** y las existencias están por debajo del mínimo
 
 - **Cambiar datos** (en la ficha): nombre, coste, mínimo y la clasificación (familia, tipo, proveedor y
   ubicación). La unidad se enseña pero no se cambia. Queda en el Registro con lo de antes y lo de después.
+- **Cambiar el coste**: viene relleno con el coste actual (el medio, si hay existencias). Si no lo tocas, no cambia nada del
+  coste. Si pones otro, pasa a ser el de **todo lo que hay** y también el de la última compra, y el libro lo apunta como «Coste
+  cambiado»; la entrada siguiente promedia desde ahí. Sin existencias solo cambia la última compra, sin apunte en el libro. Con 0
+  queda «Sin coste».
+- Si el coste medio es el bueno y lo que está mal es solo la **última compra**, guardar el mismo importe no la cambia: pon
+  otro, guarda, y vuelve a poner el bueno.
 - **Dar de baja** pregunta antes («¿Dar de baja “X”?»; Cancelar lo deja como estaba). No borra nada: el producto pasa al final de la lista con la marca «De baja»
   (se pueden ocultar con **Ocultar los de baja**) y su libro se conserva. **Un producto que está
   en algún escandallo no se da de baja**: ver [más abajo](#no-se-puede-dar-de-baja-un-producto-en-uso).
@@ -1368,7 +1440,8 @@ que se vende. No impide venderlo, pero alguien puede marcarlo agotado: haz antes
    [crear ahí mismo](#crear-un-producto-de-inventario-sin-salir-de-la-ficha).
 3. Escribe la **cantidad por unidad vendida, en la unidad del producto de stock**: 0,2 L, 0,15 kg, 1 ud.
    Las mismas reglas que en Stock: hasta **tres decimales**, **mayor que 0** y, en **ud**, sin decimales.
-   Una cantidad mal escrita da «Cantidad no válida» en su fila.
+   Una cantidad mal escrita da «Cantidad no válida» en su fila. Si el producto pierde al limpiarlo o pelarlo, pon
+   también su [rendimiento](#el-rendimiento-lo-que-se-pierde-al-limpiar-o-pelar).
 4. Repite con cada producto. **Quitar** saca una fila. Mientras escribes, la ventana enseña el **coste calculado** y el
    **margen** que saldrían, o el coste que falta.
 5. **Aceptar** la deja en la ficha, **todavía sin guardar**; **Cancelar** cierra la ventana sin cambiar nada. Se guarda con
@@ -1380,6 +1453,26 @@ referencia a inventario».
 Un producto no se puede repetir dentro del mismo escandallo, y no se admiten productos de baja. Cada
 cambio queda en el Registro («Referencia a inventario cambiada») con **lo de antes y lo de después**; si guardas sin
 cambiar nada, no se escribe nada.
+
+### El rendimiento: lo que se pierde al limpiar o pelar
+
+Desde la 0.6.0, en la ventana de la referencia los productos en **kg** y en **L** llevan debajo de la cantidad el campo
+**«Rendimiento %»**: qué parte queda después de limpiar o pelar. Viene con **100** (no se pierde nada). En **ud** no sale.
+
+Un ejemplo con patatas: una ración lleva **0,25 kg ya peladas**, y de cada kilo que se compra quedan 0,8 kg al pelarlo.
+
+1. En **Cantidad** escribe **0,25**: la cantidad **ya limpia**.
+2. En **Rendimiento %** escribe **80**. Debajo sale «Gasta 0,313 kg» (0,25 entre 0,8, redondeado a la milésima).
+3. **Aceptar**. En la ficha se lee «Patata 0,25 kg (80 %)».
+
+Cada ración descuenta **0,313 kg** de patata y dos, 0,626 kg. El coste sale de esa misma cantidad: con la patata a
+1,20 €/kg son 0,38 €, y no los 0,30 € de los 0,25 kg limpios. Una merma por anulación gasta lo mismo.
+
+- **Para saber el rendimiento**, pesa antes y después: si de 1 kg quedan 0,8 kg, es 80.
+- **Si la cantidad que escribiste ya es la de sin limpiar, deja 100**: si no, la pérdida se contaría dos veces.
+- Tiene que ser un número entero de 1 a 100; si no, al aceptar sale «El rendimiento de «Patata» tiene que ser un número
+  entero entre 1 y 100 %.» En blanco cuenta como 100.
+- Las referencias que ya estaban siguen al 100 %. El cambio de rendimiento queda en el Registro, como el de cantidad.
 
 ### Crear un producto de inventario sin salir de la ficha
 
@@ -1443,7 +1536,8 @@ ordenador. Avisa «Guardado en Descargas: carta_2026-12-18.csv» (la fecha es la
 el Registro como «Carta exportada», con el nombre del fichero.
 
 - Lleva **lo que está a la venta** (nada de baja): familia, producto, formato, precio, IVA, puesto, pase, estado («Con
-  referencia» o «Sin referencia») y, por cada producto de inventario, su nombre, cantidad, unidad y coste por unidad. Un
+  referencia» o «Sin referencia») y, por cada producto de inventario, su nombre, cantidad, unidad, coste por unidad (el
+  actual: el medio, si hay existencias) y, en la última columna, el rendimiento en %. La cantidad es la ya limpia. Un
   formato con tres productos de inventario ocupa tres filas.
 - Es solo para mirarla: **no se puede volver a importar**. Los cambios se hacen en la tablet.
 - Si falla, dice «No se pudo guardar el CSV: …» con el motivo. Para sacarlo de la tablet y abrirlo en Excel, igual que
@@ -1451,22 +1545,41 @@ el Registro como «Carta exportada», con el nombre del fichero.
 
 ### El coste calculado y el margen
 
-- **Con escandallo**, el coste del formato es la suma de **cantidad × coste actual de cada producto de
-  stock**, redondeada al céntimo una sola vez al final. La ficha enseña «Coste: 0,24 € (calculado)» debajo de la
+- **Con escandallo**, el coste del formato es la suma de **cantidad × [coste actual](#el-coste-medio-cuánto-cuesta-lo-que-hay)
+  de cada producto de stock**, contando lo que se pierde según su
+  [rendimiento](#el-rendimiento-lo-que-se-pierde-al-limpiar-o-pelar) y redondeada al céntimo una sola vez al final. La ficha enseña «Coste: 0,24 € (calculado)» debajo de la
   referencia, junto al margen, y el campo de coste manual no sale.
 - **Si algún producto del escandallo está a 0 €**, en lugar del coste y del margen sale «Coste sin completar: falta el
   de Pan» (varios, separados por comas): con un coste a medias, el margen sería falso. No impide guardar. Se arregla poniendo
   el coste en Gestión › Stock, con una [entrada de mercancía](#entrada-de-mercancía) o con **Cambiar datos**.
 - **Sin escandallo**, el coste es el manual (si lo hay) y la venta **no descuenta nada**. El campo del coste manual solo
-  sale en los formatos ya guardados que siguen sin escandallo; al ponerles uno deja de usarse.
+  sale en los formatos ya guardados que siguen sin escandallo; al ponerles uno deja de usarse. En blanco o a 0 € cuenta
+  como que no se sabe.
 - **El margen** es el **precio sin IVA menos el coste**, y el porcentaje es ese margen entre el precio
   sin IVA («Margen: 1,26 € · 84 %»). Sale **con el coste calculado o, si no hay escandallo, con el coste
   manual**. Si no hay ningún coste, no se muestra margen.
-- **El coste de un producto de stock es el de su última entrada** (ver
-  [Entrada de mercancía](#entrada-de-mercancía)). Cuando entra mercancía a otro precio, el coste calculado
+- **El coste de un producto de stock es el medio de lo que hay** y, sin existencias, el de la última compra. Cuando entra
+  mercancía a otro precio o se cambia el coste a mano, el coste calculado
   de los formatos que lo usan cambia **para lo que se pida a partir de entonces**. **Lo ya pedido
   conserva su coste**: la línea guarda el del momento de pedir, así que no cambia el coste de las mesas
   abiertas ni de lo ya vendido.
+- El libro de Stock guarda el coste del momento de **cobrar**. Si entra mercancía entre pedir y cobrar, puede diferir en
+  céntimos del que guardó la cuenta: es normal.
+
+### Los márgenes de toda la carta
+
+**Gestión › Carta › Más › Márgenes** abre «Márgenes de la carta»: una fila por cada formato a la venta, con **Precio** (con
+IVA), **Coste** y **Margen** sobre el precio sin IVA («1,55 € · 78 %»). Son las mismas cifras que la ficha, con lo
+**guardado**.
+
+- **Lo que menos deja va primero**, por porcentaje. Si se pierde dinero, el margen sale en negativo y **en rojo**.
+- **«coste a mano»**, junto al formato: no tiene referencia y el margen sale del coste manual.
+- Al final, bajo **«Sin margen todavía»**, los que no lo tienen: «Falta el coste de Pan» (se pone en Gestión › Stock) o «Sin
+  referencia» (ni referencia ni coste a mano; un coste a mano de 0 € no cuenta).
+- **Buscar** filtra por el nombre del producto, sin distinguir mayúsculas ni tildes.
+- **Toca una fila** para abrir su ficha; al guardar o cancelar se vuelve a la lista, con las cifras nuevas.
+
+Con un refresco a 2,20 € al 10 % de IVA son 2,00 € sin IVA: con un coste de 0,45 € deja 1,55 €, el 78 %.
 
 ### Qué descuenta y cuándo
 
@@ -1474,7 +1587,7 @@ el Registro como «Carta exportada», con el nombre del fichero.
   efectivo, tarjeta manual y «a cuenta». Si el cobro falla, no se descuenta nada.
 - Se apunta **un movimiento «Venta» por producto de stock y por venta**, en negativo, con la **suma** de
   todas las líneas de la venta que lo llevan (dos cañas y una jarra que usan la misma cerveza dan un solo
-  movimiento).
+  movimiento). Guarda el coste del producto en ese momento. **Que falte el coste tampoco impide cobrar.**
 - **Las invitaciones descuentan**: se sirvieron, aunque no se cobren.
 - **Lo anulado no descuenta al cobrar.** Si lo anulado se tiró, es una merma y se apunta sola al anular
   (ver [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
@@ -1497,8 +1610,9 @@ En **Gestión › Stock**, al tocar un producto:
   ninguno. Un plato o un formato de baja no cuenta.
 - **El libro** enseña los **50 movimientos más recientes**; **Ver más** carga los 50 siguientes, y así
   hasta que no queden. Las existencias siguen siendo la suma de todos, se vean o no.
-- Un movimiento de venta se lee **«Venta · T-000123 · -0,4 L»**: el número de ticket de la venta y lo que
-  gastó. Si no se encuentra la venta, solo pone «Venta».
+- Un movimiento de venta se lee **«Venta · T-000123 · -0,4 L · 2,50 €/L»**: el número de ticket de la venta, lo que
+  gastó y el coste por unidad que tenía el producto. Las ventas anteriores a la 0.6.0, y las de un producto sin coste, no
+  llevan coste. Si no se encuentra la venta, pone «Venta» sin el número.
 
 ### No se puede dar de baja un producto en uso
 
@@ -1537,7 +1651,8 @@ edita ni se borra: todo son apuntes nuevos en el libro.
    el Registro («Merma»). Un producto de baja no admite mermas.
 
 En el libro se lee **«Merma · Rotura · -0,2 L · 0,60 €»**: el motivo, la cantidad y lo que valía lo perdido,
-con el coste que tenía el producto **en ese momento** (no cambia si luego cambia el coste). Con coste 0
+con el coste actual que tenía el producto **en ese momento** (el medio, si había existencias; no cambia si luego cambia el
+coste). Con coste 0
 vale 0,00 €.
 
 ### La merma que se apunta sola al anular
@@ -1583,10 +1698,11 @@ almacén.
 4. **Un campo vacío es «no contado» y no se ajusta.** Para decir que no queda nada, **escribe 0**. Si
    borras lo escrito, el producto vuelve a «no contado».
 5. **Ver diferencias**. Enseña, por producto contado, **Contado**, **Teórico** (lo que dice el TPV **en ese
-   momento**), **Diferencia** (en rojo si falta) y **Valor** (la diferencia por el coste actual), y debajo el
+   momento**), **Diferencia** (en rojo si falta) y **Valor** (la diferencia por el coste actual, el medio si hay existencias), y debajo el
    **Total** en euros. Los productos sin contar salen aparte, en «No contados: N».
 6. **Aviso.** Si un producto tuvo **movimientos después de que escribieras su cantidad** (una venta, una
-   entrada…), sale debajo de su fila **«Ha cambiado mientras contabas: cuéntalo otra vez o confirma»**.
+   entrada…), sale debajo de su fila **«Ha cambiado mientras contabas: cuéntalo otra vez o confirma»**. Cambiarle el coste
+   no cuenta como movimiento.
    **Volver a contar** te lleva a la lista, con lo escrito y a ciegas otra vez, para que lo repases.
    **Cuentas abiertas.** Si hay cuentas abiertas con algo ya enviado (no anulado), arriba sale en rojo
    **«Hay N cuentas abiertas con lo servido sin cobrar. Cóbralas o anúlalas antes de confirmar: si no, el
@@ -1728,11 +1844,12 @@ ocupado el puerto de las comanderas.
 
 1. **Recuento completo** (ver [Hacer un recuento](#hacer-un-recuento)): fija las existencias reales. Antes
    de él, todos los géneros están a 0.
-2. **Escandallos, plato a plato**, a medida que se miden (ver
+2. **Costes**: los géneros entran «Sin coste». Pon el de cada uno con **Cambiar datos** en su ficha; vale para todo lo
+   contado. A los que no lo tengan se lo pondrá su primera
+   [entrada de mercancía](#entrada-de-mercancía) con precio. Los **mínimos** se ponen a mano, en la misma ventana.
+3. **Escandallos, plato a plato**, a medida que se miden (ver
    [Escandallos](#referencias-a-inventario-escandallos-qué-gasta-cada-formato-y-cuándo-se-descuenta)). Desde que un formato tiene
    escandallo, sus ventas descuentan.
-3. Costes y mínimos: el coste llega con las entradas de mercancía o editando el género, y los mínimos se
-   ponen a mano.
 
 Hacerlo en este orden evita la avalancha de avisos de «Sin existencias»: un género a 0, **sin mínimo y sin
 escandallo, no da aviso** (ver [Avisos de stock](#avisos-de-stock)). Con los escandallos puestos antes del
@@ -1762,8 +1879,9 @@ salvo desinstalar, instalar la 0.3.x e importar esa copia; al importarla se pier
   productos de stock (familia, tipo con «Materia prima» por defecto, proveedor y ubicación); y una columna
   `rendimiento_milli` en las líneas de escandallo (por defecto 1000). Ventas, cobros, caja, carta, existencias y
   Registro siguen igual. **Los productos ya cargados quedan «Sin familia»** hasta que se clasifiquen.
-- **`stock_movement_details` y `rendimiento_milli` existen pero todavía no se usan**: son para fases posteriores
-  (trazabilidad del consumo y rendimiento). Nada los lee ni los escribe hoy.
+- **`stock_movement_details` existe pero todavía no se usa**: es para una fase posterior (trazabilidad del consumo).
+  `rendimiento_milli` se usa desde la 0.6.0 (ver
+  [El rendimiento](#el-rendimiento-lo-que-se-pierde-al-limpiar-o-pelar)).
 - **Una protección nueva** (el disparador `tr_stock_movements_venta_unica`) impide descontar dos veces el stock de la
   misma venta y el mismo producto. Si la base **ya tuviera** dos movimientos «Venta» iguales, se conservan tal cual: la
   protección solo actúa sobre los nuevos.
@@ -2067,7 +2185,8 @@ importar en una caja sin ventas.»
 Necesitas el fichero `.ltcopia` y la **contraseña de las copias**. **Sin la contraseña no se puede abrir la
 copia**: no hay forma de saltársela ni de recuperarla.
 
-1. Instala la app en la tablet nueva.
+1. Instala la app en la tablet nueva: la misma versión con la que se hizo la copia o una posterior (con las hechas desde la
+   0.6.0, la app no siempre avisa: ver [Publicar una versión nueva](#publicar-una-versión-nueva)).
 2. Elige **«Caja (Core)»**.
 3. Fija el **PIN del encargado**.
 4. Ve a **Gestión › Copias › «Importar copia»** y elige el fichero `.ltcopia`. Escribe la **«Contraseña de la

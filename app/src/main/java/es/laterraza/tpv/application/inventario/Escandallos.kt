@@ -16,6 +16,7 @@ import es.laterraza.tpv.domain.inventario.LineaVendida
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.RENDIMIENTO_TOTAL
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.consumoDeAnulacion
 import es.laterraza.tpv.domain.inventario.consumoDeVenta
@@ -50,17 +51,22 @@ interface EscandallosRepository {
 
 /**
  * Un escandallo como lo guarda el Registro: `id=milésimas` separados por comas, en el orden del escandallo; vacío si
- * no tiene. Se guarda el id del producto de stock y no su nombre: la línea del Registro enseña el nombre de ahora.
+ * no tiene. Un rendimiento que no es el 100 % va detrás, en milésimas: `id=250@800`. Se guarda el id del producto de
+ * stock y no su nombre: la línea del Registro enseña el nombre de ahora.
  */
 fun datosEscandallo(lineas: List<LineaEscandallo>): String =
-    lineas.joinToString(",") { "${it.productoStockId}=${it.cantidad.value}" }
+    lineas.joinToString(",") {
+        "${it.productoStockId}=${it.cantidad.value}" + if (it.rendimientoMilli == RENDIMIENTO_TOTAL) "" else "@${it.rendimientoMilli}"
+    }
 
-/** Lo contrario de [datosEscandallo]; lo que no se entiende se salta. */
+/** Lo contrario de [datosEscandallo]: sin `@`, el 100 %; lo que no se entiende se salta. */
 fun leerDatosEscandallo(texto: String?): List<LineaEscandallo> =
     texto.orEmpty().split(",").mapNotNull { trozo ->
         val id = trozo.substringBeforeLast("=", missingDelimiterValue = "")
-        val milesimas = trozo.substringAfterLast("=").toLongOrNull()
-        if (id.isEmpty() || milesimas == null) null else LineaEscandallo(id, Milesimas(milesimas))
+        val valor = trozo.substringAfterLast("=")
+        val milesimas = valor.substringBefore("@").toLongOrNull()
+        val rendimiento = if ("@" in valor) valor.substringAfter("@").toIntOrNull() else RENDIMIENTO_TOTAL
+        if (id.isEmpty() || milesimas == null || rendimiento == null) null else LineaEscandallo(id, Milesimas(milesimas), rendimiento)
     }
 
 /** La línea del Registro de un escandallo que cambia; la escribe `GuardarPlato`. */
@@ -105,9 +111,9 @@ class ConsultarEscandallos @Inject constructor(private val escandallos: Escandal
  * forma de cobro: si el cobro falla, no queda ningún movimiento.
  *
  * Lee el escandallo vigente de cada formato vendido y apunta un movimiento `VENTA` por producto de stock, en negativo,
- * con la suma de todas las líneas no anuladas (también las invitaciones) y el id de la venta. Nunca lanza por el
- * stock: las existencias pueden quedar en negativo y un producto de stock de baja se apunta igual. Un formato sin
- * escandallo no descuenta.
+ * con la suma de todas las líneas no anuladas (también las invitaciones), el coste actual del producto y el id de la
+ * venta. Nunca lanza por el stock: las existencias pueden quedar en negativo y un producto de stock de baja se apunta
+ * igual. Un formato sin escandallo no descuenta.
  */
 class DescontarVenta @Inject constructor(
     private val stock: StockRepository,
@@ -120,7 +126,7 @@ class DescontarVenta @Inject constructor(
             stock.insertarMovimiento(
                 MovimientoStock(
                     ids.nuevo(), productoId, ts, jornada, TipoMovimientoStock.VENTA, Milesimas(-consumo.value),
-                    costeUnitario = null, motivo = null, nota = null, porId = porId, ventaId = venta.id,
+                    stock.costeParaApuntar(productoId), motivo = null, nota = null, porId = porId, ventaId = venta.id,
                 ),
             )
         }
@@ -132,7 +138,7 @@ class DescontarVenta @Inject constructor(
  * de antes de anular: si la anulación falla, no queda ningún movimiento.
  *
  * Lee el escandallo vigente de cada formato gastado y apunta un movimiento `MERMA` por producto de stock, en negativo,
- * con la suma de las líneas que se gastaron, el coste del producto del momento, el motivo de anulación y la cuenta.
+ * con la suma de las líneas que se gastaron, el coste actual del producto, el motivo de anulación y la cuenta.
  * La nota dice el texto del motivo y la mesa, o «Barra»: nunca el nombre del cliente de barra. Nunca lanza por el
  * stock y un producto de stock de baja se apunta igual. Sin escandallo, o si nada se gastó, no apunta nada.
  */
@@ -153,7 +159,7 @@ class MermaDeAnulacion @Inject constructor(
             stock.insertarMovimiento(
                 MovimientoStock(
                     ids.nuevo(), productoId, ts, jornada, TipoMovimientoStock.MERMA, Milesimas(-cantidad.value),
-                    costeUnitario = stock.producto(productoId)?.coste, motivo = null, nota = nota, porId = porId,
+                    stock.costeParaApuntar(productoId), motivo = null, nota = nota, porId = porId,
                     motivoMerma = MotivoMermaStock.ANULACION, motivoAnulacionId = motivo.id, cuentaId = cuenta.id,
                 ),
             )

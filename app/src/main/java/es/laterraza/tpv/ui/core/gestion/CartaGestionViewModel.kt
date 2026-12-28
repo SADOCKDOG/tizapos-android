@@ -19,21 +19,28 @@ import es.laterraza.tpv.domain.carta.erroresNombreFormato
 import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.carta.precioEnEuros
+import es.laterraza.tpv.domain.inventario.ErrorEscandallo
+import es.laterraza.tpv.domain.inventario.FilaMargen
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Margen
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.RENDIMIENTOS
+import es.laterraza.tpv.domain.inventario.RENDIMIENTO_TOTAL
 import es.laterraza.tpv.domain.inventario.SinReferencia
 import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.costeDeFormato
 import es.laterraza.tpv.domain.inventario.costeEscandallo
+import es.laterraza.tpv.domain.inventario.filasDeMargen
 import es.laterraza.tpv.domain.inventario.leerCantidad
 import es.laterraza.tpv.domain.inventario.margen
 import es.laterraza.tpv.domain.inventario.productosSinReferencia
 import es.laterraza.tpv.domain.inventario.sinCoste
 import es.laterraza.tpv.domain.inventario.textoCantidad
+import es.laterraza.tpv.domain.inventario.textoRendimiento
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
 import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
@@ -83,11 +90,15 @@ data class VistaCartaGestion(
     val verPases: Boolean = false,
     /** La lista de [sinReferencia], debajo de la ficha que se abra desde ella. */
     val verSinReferencia: Boolean = false,
+    /** La lista de [filasDeMargen], debajo de la ficha que se abra desde ella. */
+    val verMargenes: Boolean = false,
     val edicionAviso: EdicionAviso? = null,
     /** Los escandallos guardados, por formato. */
     val escandallos: Map<String, List<LineaEscandallo>> = emptyMap(),
-    /** Los productos de stock, activos y de baja: dan el nombre, la unidad y el coste de cada ingrediente. */
+    /** Los productos de stock, activos y de baja: dan el nombre y la unidad de cada ingrediente. */
     val stock: List<ProductoStock> = emptyList(),
+    /** El coste actual de cada producto de [stock], por id. */
+    val costesStock: Map<String, Cents> = emptyMap(),
     /** Las familias de stock, también las de baja y por su orden: agrupan el selector de la referencia. */
     val familiasStock: List<MaestroStock> = emptyList(),
     /** El escandallo que se está editando, encima de la ficha del plato. */
@@ -109,24 +120,22 @@ data class VistaCartaGestion(
     val reactivaFormatos: Boolean
         get() = borrador?.id?.let { id -> carta?.platos?.firstOrNull { it.producto.id == id }?.formatosDeBaja } == true
 
-    private fun costeStock(id: String): Cents? = stock.firstOrNull { it.id == id }?.coste
+    private fun costeStock(id: String): Cents? = costesStock[id]
 
     /** Coste calculado con la referencia de la ficha y el coste actual del stock; null sin referencia o si falta algún coste. */
-    fun costeCalculado(f: BorradorFormato): Cents? = costeCompleto(f.referencia.orEmpty())
+    fun costeCalculado(f: BorradorFormato): Cents? = costeDeFormato(f.referencia.orEmpty(), null, ::costeStock).coste
 
     /** Nombres de los productos de la referencia del formato que no tienen coste. */
     fun sinCosteDe(f: BorradorFormato): List<String> = nombresSinCoste(f.referencia.orEmpty())
 
-    private fun costeCompleto(lineas: List<LineaEscandallo>): Cents? =
-        if (sinCoste(lineas, ::costeStock).isEmpty()) costeEscandallo(lineas, ::costeStock) else null
+    private fun nombresSinCoste(lineas: List<LineaEscandallo>): List<String> = sinCoste(lineas, ::costeStock).map(::nombreStock)
 
-    private fun nombresSinCoste(lineas: List<LineaEscandallo>): List<String> =
-        sinCoste(lineas, ::costeStock).map { id -> stock.firstOrNull { it.id == id }?.nombre ?: id }
+    private fun nombreStock(id: String): String = stock.firstOrNull { it.id == id }?.nombre ?: id
 
-    /** «Pan 0,1 kg · Jamón 0,05 kg», o que no tiene. Un producto que ya no está se enseña por su id. */
+    /** «Pan 0,1 kg · Patata 0,25 kg (80 %)», o que no tiene. Un producto que ya no está se enseña por su id. */
     fun resumenReferencia(f: BorradorFormato): String =
         f.referencia.orEmpty().joinToString(" · ") { l ->
-            stock.firstOrNull { it.id == l.productoStockId }?.let { "${it.nombre} ${textoCantidad(l.cantidad, it.unidad)}" } ?: l.productoStockId
+            stock.firstOrNull { it.id == l.productoStockId }?.let { textoLineaReferencia(l, it) } ?: l.productoStockId
         }.ifEmpty { "Sin referencia a inventario" }
 
     /**
@@ -134,8 +143,8 @@ data class VistaCartaGestion(
      * se sabe el coste entero o el precio no se lee.
      */
     fun margenDe(f: BorradorFormato): Margen? {
-        val coste = if (f.tieneReferencia) costeCalculado(f) else f.coste.trim().takeIf { it.isNotEmpty() }?.let(::precioEnEuros)
-        return margenCon(f.precio, coste)
+        val manual = f.coste.trim().takeIf { it.isNotEmpty() }?.let(::precioEnEuros)
+        return margenCon(f.precio, costeDeFormato(f.referencia.orEmpty(), manual, ::costeStock).coste)
     }
 
     private fun margenCon(precio: String, coste: Cents?): Margen? {
@@ -191,15 +200,22 @@ data class VistaCartaGestion(
             }
         }
 
-    /** Lo que se está editando, con las filas cuya cantidad se lee. */
+    /** Los márgenes de lo que se vende, con lo guardado: lo que haya en la ficha no cuenta. */
+    val filasDeMargen: List<FilaMargen>
+        get() = filasDeMargen(productosVigentes, escandallos, ::costeStock, ::nombreStock)
+
+    /** Lo que se está editando, con las filas cuya cantidad y cuyo rendimiento se leen. */
     private val lineasEdicion: List<LineaEscandallo>
-        get() = edicionEscandallo?.filas.orEmpty().mapNotNull { fila ->
-            val unidad = stock.firstOrNull { it.id == fila.productoStockId }?.unidad ?: return@mapNotNull null
-            leerCantidad(fila.cantidad.trim(), unidad)?.let { LineaEscandallo(fila.productoStockId, it) }
-        }
+        get() = edicionEscandallo?.filas.orEmpty().mapNotNull(::leerFila)
+
+    private fun leerFila(fila: FilaEscandallo): LineaEscandallo? {
+        val unidad = stock.firstOrNull { it.id == fila.productoStockId }?.unidad ?: return null
+        val cantidad = leerCantidad(fila.cantidad.trim(), unidad) ?: return null
+        return fila.leerRendimiento(unidad)?.let { LineaEscandallo(fila.productoStockId, cantidad, it) }
+    }
 
     /**
-     * Coste calculado de lo que se está editando; las cantidades que no se leen no cuentan. Null si falta el coste de
+     * Coste calculado de lo que se está editando; las filas que no se leen no cuentan. Null si falta el coste de
      * alguno de sus productos.
      */
     val costeEdicion: Cents? get() = if (sinCosteEdicion.isEmpty()) costeEscandallo(lineasEdicion, ::costeStock) else null
@@ -207,6 +223,13 @@ data class VistaCartaGestion(
     /** Nombres de los productos de lo que se está editando que no tienen coste, aunque su cantidad aún no se lea. */
     val sinCosteEdicion: List<String>
         get() = nombresSinCoste(edicionEscandallo?.filas.orEmpty().map { LineaEscandallo(it.productoStockId, Milesimas.CERO) })
+
+    /** «Gasta 0,313 kg», lo que sale del almacén por unidad; null si no se pierde nada o la fila aún no se lee. */
+    fun gastoDe(fila: FilaEscandallo): String? {
+        val linea = leerFila(fila)?.takeIf { it.cantidad.signo > 0 && it.rendimientoMilli < RENDIMIENTO_TOTAL } ?: return null
+        val unidad = stock.first { it.id == fila.productoStockId }.unidad
+        return "Gasta ${textoCantidad(linea.bruta, unidad)}"
+    }
 
     /** Margen del formato con el escandallo en edición y el precio que tiene la ficha. */
     val margenEdicion: Margen?
@@ -217,10 +240,31 @@ data class VistaCartaGestion(
         }
 }
 
-/** Una fila del escandallo en edición: el producto de stock y la cantidad tal como se escribe, sin la unidad. */
-data class FilaEscandallo(val productoStockId: String, val cantidad: String)
+/**
+ * Una fila del escandallo en edición: el producto de stock y, tal como se escriben, la cantidad, sin la unidad, y el
+ * rendimiento, en tanto por ciento.
+ */
+data class FilaEscandallo(
+    val productoStockId: String,
+    val cantidad: String,
+    val rendimiento: String = textoRendimiento(RENDIMIENTO_TOTAL),
+    /** El rendimiento con el que se abrió, en milésimas: si no es un tanto por ciento entero, se conserva sin tocarlo. */
+    val rendimientoAbierto: Int = RENDIMIENTO_TOTAL,
+) {
+    /** En milésimas; en blanco es el 100 % y en «ud», siempre. Null si no es un entero entre 1 y 100. */
+    fun leerRendimiento(unidad: UnidadStock): Int? {
+        val texto = rendimiento.trim()
+        if (!unidad.admiteDecimales || texto.isEmpty()) return RENDIMIENTO_TOTAL
+        val milli = if (texto == textoRendimiento(rendimientoAbierto)) rendimientoAbierto
+        else texto.takeIf { t -> t.length <= 3 && t.all { it in '0'..'9' } }?.let { it.toInt() * 10 }
+        return milli?.takeIf { it in RENDIMIENTOS }
+    }
+}
 
-/** El escandallo de un formato mientras se edita. Los errores van con el id del producto de stock como campo. */
+/** El campo de los errores del rendimiento de una fila; los de la cantidad van con el id del producto. */
+fun campoRendimiento(productoStockId: String): String = "$productoStockId.rendimiento"
+
+/** El escandallo de un formato mientras se edita. Los errores van con el id del producto de stock como campo ([campoRendimiento]). */
 data class EdicionEscandallo(
     /** La posición del formato en el borrador: uno nuevo no tiene id. */
     val indice: Int,
@@ -246,6 +290,11 @@ data class AltaInventario(
 /** La referencia de la mercancía: se vende una unidad de lo que se compra. */
 private val UNA_UNIDAD = Milesimas(1_000)
 
+/** «Patata 0,25 kg (80 %)»; al 100 %, «Patata 0,25 kg». */
+internal fun textoLineaReferencia(l: LineaEscandallo, p: ProductoStock): String =
+    "${p.nombre} ${textoCantidad(l.cantidad, p.unidad)}" +
+        if (l.rendimientoMilli == RENDIMIENTO_TOTAL) "" else " (${textoRendimiento(l.rendimientoMilli)} %)"
+
 /** «Coste: 0,24 € (calculado)». */
 fun textoCosteCalculado(coste: Cents): String = "Coste: ${coste.format()} (calculado)"
 
@@ -265,7 +314,10 @@ internal val BorradorFormato.tieneReferencia: Boolean get() = !referencia.isNull
 internal val BorradorFormato.conCosteManual: Boolean get() = id != null && !tieneReferencia
 
 /** «Margen: 1,26 € · 84 %». */
-fun textoMargen(m: Margen): String = "Margen: ${m.importe.format()} · ${m.porcentaje} %"
+fun textoMargen(m: Margen): String = "Margen: ${textoImporteYPorcentaje(m)}"
+
+/** «1,26 € · 84 %». */
+internal fun textoImporteYPorcentaje(m: Margen): String = "${m.importe.format()} · ${m.porcentaje} %"
 
 const val TEXTO_FORMATO_RECHAZADO = "Este formato no se puede guardar: quítalo y añádelo de nuevo"
 
@@ -296,23 +348,25 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     /** Los agotados vigentes desde que se abre la pantalla; los que caducan a las 6:00 se filtran por hora. */
     private val agotados = casos.agotados.observarVigentes(casos.reloj.ahora())
 
-    /** Los productos de stock sin sus existencias: así una venta, que solo apunta movimientos, no reemite. */
-    private val stock = casos.consultarStock.observar().map { l -> l.map { it.producto } }.distinctUntilChanged()
+    /** Los productos de stock y su coste actual, sin sus existencias: así no se reemite con cada venta. */
+    private val stock = casos.consultarStock.observar()
+        .map { l -> l.map { it.producto } to l.associate { it.producto.id to it.costeActual } }.distinctUntilChanged()
 
     /** Las familias de stock con los productos: el selector de la referencia los agrupa; sin ellas, todo es «Sin familia». */
-    private val stockYFamilias = combine(stock, casos.maestrosStock.observar(TipoMaestroStock.FAMILIA)) { productos, familias ->
-        productos to familias
+    private val stockYFamilias = combine(stock, casos.maestrosStock.observar(TipoMaestroStock.FAMILIA)) { (productos, costes), familias ->
+        Triple(productos, costes, familias)
     }
 
     val estado: StateFlow<VistaCartaGestion> = combine(
         casos.gestionCarta.observar(), local, agotados, casos.consultarEscandallos.observar(), stockYFamilias,
-    ) { carta, l, ag, escandallos, (productosStock, familias) ->
+    ) { carta, l, ag, escandallos, (productosStock, costes, familias) ->
         l.copy(
             carta = carta,
             agotados = ag.filter { it.vigente(casos.reloj.ahora()) }.map { it.productoId }.toSet(),
             familiaId = l.familiaId ?: carta.familias.minByOrNull { it.familia.orden }?.familia?.id,
             escandallos = escandallos,
             stock = productosStock,
+            costesStock = costes,
             familiasStock = familias,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VistaCartaGestion())
@@ -513,7 +567,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         val nombreFormato = v.carta?.nombresFormato?.firstOrNull { it.id == f.nombreId }?.nombre.orEmpty()
         val titulo = listOf(b.nombre.trim().ifEmpty { "Nuevo producto" }, nombreFormato).filter { it.isNotEmpty() }.joinToString(" · ")
         val filas = f.referencia.orEmpty().map { l ->
-            FilaEscandallo(l.productoStockId, textoEditable(l.cantidad))
+            FilaEscandallo(l.productoStockId, textoEditable(l.cantidad), textoRendimiento(l.rendimientoMilli), l.rendimientoMilli)
         }
         // Un alta a medias era de la referencia anterior: si siguiera, su producto caería en esta.
         fijar { it.copy(edicionEscandallo = EdicionEscandallo(indice, titulo, filas), altaInventario = null) }
@@ -540,22 +594,32 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         filas.map { if (it.productoStockId == productoStockId) it.copy(cantidad = texto) else it }
     }
 
+    fun cambiarRendimientoIngrediente(productoStockId: String, texto: String) = cambiarFilas { filas ->
+        filas.map { if (it.productoStockId == productoStockId) it.copy(rendimiento = texto) else it }
+    }
+
     /**
      * Deja la referencia en la ficha, sin escribir en la base: la guarda [guardar] con el producto. Las cantidades se
-     * leen aquí con [leerCantidad] («Cantidad no válida» en su fila), así que el borrador solo lleva cantidades leídas.
-     * Sin filas, el formato vuelve a quedar sin referencia, salvo que ya tuviera una guardada: esa no se puede quitar.
+     * leen aquí con [leerCantidad] («Cantidad no válida» en su fila), y el rendimiento igual, así que el borrador solo
+     * lleva lo leído. Sin filas, el formato vuelve a quedar sin referencia, salvo que ya tuviera una guardada: esa no se
+     * puede quitar.
      */
     fun aceptarEscandallo() {
         val v = local.value
         val d = v.edicionEscandallo ?: return
         val b = v.borrador ?: return
         val f = b.formatos.getOrNull(d.indice) ?: return
-        val unidades = estado.value.stock.associate { it.id to it.unidad }
+        val productos = estado.value.stock.associateBy { it.id }
         val errores = mutableListOf<ErrorCampo>()
         val lineas = d.filas.mapNotNull { fila ->
-            val cantidad = unidades[fila.productoStockId]?.let { leerCantidad(fila.cantidad.trim(), it) }?.takeIf { it.signo > 0 }
+            val p = productos[fila.productoStockId]
+            val cantidad = p?.let { leerCantidad(fila.cantidad.trim(), it.unidad) }?.takeIf { it.signo > 0 }
             if (cantidad == null) errores += ErrorCampo(fila.productoStockId, MENSAJE_CANTIDAD)
-            cantidad?.let { LineaEscandallo(fila.productoStockId, it) }
+            val rendimiento = p?.let { fila.leerRendimiento(it.unidad) }
+            if (p != null && rendimiento == null) {
+                errores += ErrorCampo(campoRendimiento(p.id), ErrorEscandallo.RendimientoNoValido(p.id, p.nombre).mensaje)
+            }
+            if (cantidad == null || rendimiento == null) null else LineaEscandallo(fila.productoStockId, cantidad, rendimiento)
         }
         val teniaGuardada = v.original?.formatos?.any { it.id != null && it.id == f.id && it.tieneReferencia } == true
         if (d.filas.isEmpty() && teniaGuardada) errores += ErrorCampo(CAMPO_GENERAL, REFERENCIA_NO_SE_QUITA)
@@ -715,9 +779,13 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     fun abrirPases() = fijar { it.copy(verPases = true) }
     fun cerrarPases() = fijar { it.copy(verPases = false) }
     fun abrirSinReferencia() {
-        if (estado.value.sinReferencia.isNotEmpty()) fijar { it.copy(verSinReferencia = true) }
+        if (estado.value.sinReferencia.isNotEmpty()) fijar { it.copy(verSinReferencia = true, verMargenes = false) }
     }
     fun cerrarSinReferencia() = fijar { it.copy(verSinReferencia = false) }
+
+    /** Una sola lista a la vez: con las dos no se sabría a cuál se vuelve al cerrar la ficha. */
+    fun abrirMargenes() = fijar { it.copy(verMargenes = true, verSinReferencia = false) }
+    fun cerrarMargenes() = fijar { it.copy(verMargenes = false) }
 
     fun editarNombre(tipo: TipoBaja, id: String?) {
         val actual = id?.let { nombreDe(tipo, it) }.orEmpty()

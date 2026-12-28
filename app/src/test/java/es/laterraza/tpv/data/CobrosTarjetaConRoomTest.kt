@@ -36,9 +36,16 @@ import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.Milesimas
+import es.laterraza.tpv.domain.inventario.MovimientoStock
+import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
+import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.tarjeta.EstadoIntento
 import es.laterraza.tpv.domain.venta.MetodoPago
+import java.time.LocalDate
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -125,6 +132,33 @@ class CobrosTarjetaConRoomTest {
         assertEquals(EstadoCuenta.COBRADA, m.cuentas.cuenta(c.id)!!.estado)
         assertEquals(listOf(TipoTrabajo.TICKET), RoomPrintJobRepository(db).pendientes().filter { it.origenId == venta.id }.map { it.tipo })
         assertEquals(mapOf(venta.id to intento), m.intentos.deVentas(listOf(venta.id)))
+    }
+
+    @Test
+    fun `la venta de algo con referencia a inventario apunta la media de compra, no la última`() = runBlocking<Unit> {
+        val m = Mundo()
+        val c = m.preparar()
+        val stock = RoomStockRepository(db)
+        stock.insertar(ProductoStock("st-cana", "Caña", UnidadStock.UD, Cents(200), null, true, Ejemplos.T0))
+        listOf(100L, 200L).forEachIndexed { i, coste ->
+            stock.insertarMovimiento(
+                MovimientoStock(
+                    "compra-$i", "st-cana", Ejemplos.T0 - 10 + i, LocalDate.of(2026, 11, 12), TipoMovimientoStock.ENTRADA,
+                    Milesimas(1_000), Cents(coste), motivo = null, nota = null, porId = m.actor.empleadoId,
+                ),
+            )
+        }
+        RoomEscandallosRepository(db).guardar("fmt-cana", listOf(LineaEscandallo("st-cana", Milesimas(1_000))))
+        m.datafono.cobrarAprobado(codigo = "TX123")
+
+        val ventaId = m.intentos.intento(m.cobrar(c))!!.ventaId!!
+
+        // Se venden las dos: leído después de apuntar la salida, el coste ya sería el de la última compra.
+        val apuntado = db.openHelper.readableDatabase
+            .query("SELECT qty_milli, unit_cost_cents, sale_id FROM stock_movements WHERE kind = 'VENTA'")
+            .use { f -> List(f.count) { f.moveToPosition(it); Triple(f.getLong(0), f.getLong(1), f.getString(2)) } }
+        assertEquals(listOf(Triple(-2_000L, 150L, ventaId)), apuntado)
+        assertEquals(Milesimas(0), stock.existencias("st-cana"))
     }
 
     @Test

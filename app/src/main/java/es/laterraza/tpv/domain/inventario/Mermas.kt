@@ -6,7 +6,7 @@ import es.laterraza.tpv.domain.money.Cents
 data class LineaAnulada(val formatoId: String, val cantidad: Int, val seGasto: Boolean)
 
 /**
- * Consumo total por producto de stock de una anulación: cantidad × cantidad del ingrediente, sumado por
+ * Consumo total por producto de stock de una anulación: cantidad × cantidad bruta del ingrediente, sumado por
  * producto y solo de las líneas que se gastaron. Las cantidades salen en positivo; quien apunta la merma
  * las niega.
  */

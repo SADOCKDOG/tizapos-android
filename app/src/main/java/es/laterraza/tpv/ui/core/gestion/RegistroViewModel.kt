@@ -23,7 +23,6 @@ import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
-import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.ENCARGADO_ID
 import es.laterraza.tpv.domain.personal.MotivoCorreccion
@@ -208,13 +207,13 @@ private fun siNo(valor: String?): String? = when (valor) {
 
 /**
  * Un movimiento de stock: la cantidad con signo y unidad («+12 ud», «-0,5 kg») y, si lo lleva, el coste por unidad
- * («+12 ud · 0,85 €/ud»). Sin unidad legible, vacío.
+ * («+12 ud · 0,85 €/ud»). Con [callarCero], un coste a 0 no se dice: es que no se sabía. Sin unidad legible, vacío.
  */
-private fun textoMovimientoStock(d: Map<String, String>): String? {
+private fun textoMovimientoStock(d: Map<String, String>, callarCero: Boolean): String? {
     val unidad = d["unidad"]?.let { u -> UnidadStock.entries.firstOrNull { it.name == u } } ?: return null
     val cantidad = d["cantidad"]?.toLongOrNull()?.let(::Milesimas) ?: return null
     val texto = textoConSigno(cantidad, unidad)
-    val coste = d["coste"]?.toLongOrNull()?.let { textoCosteStock(Cents(it), unidad) }
+    val coste = d["coste"]?.toLongOrNull()?.takeUnless { callarCero && it == 0L }?.let { textoCosteStock(Cents(it), unidad) }
     return listOfNotNull(texto, coste).joinToString(" · ")
 }
 
@@ -228,14 +227,14 @@ private fun textoClasificacionAlta(d: Map<String, String>): String? = listOfNotN
 
 /**
  * Un escandallo guardado en el Registro ([es.laterraza.tpv.application.inventario.datosEscandallo]), legible con los
- * productos de stock de ahora: «0,2 L Cerveza barril, 1 ud Limón»; vacío, «Sin escandallo». Un producto que ya no
- * está se enseña por su id.
+ * productos de stock de ahora: «Cerveza barril 0,2 L, Limón 1 ud»; vacío, «Sin referencia a inventario». Un producto
+ * que ya no está se enseña por su id.
  */
 private fun textoEscandallo(datos: String?, productos: Map<String, ProductoStock>): String {
     val lineas = leerDatosEscandallo(datos)
     if (lineas.isEmpty()) return "Sin referencia a inventario"
     return lineas.joinToString(", ") { l ->
-        productos[l.productoStockId]?.let { "${textoCantidad(l.cantidad, it.unidad)} ${it.nombre}" } ?: l.productoStockId
+        productos[l.productoStockId]?.let { textoLineaReferencia(l, it) } ?: l.productoStockId
     }
 }
 
@@ -450,7 +449,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 val motivo = d["motivo"]?.let { m -> MotivoCorreccionStock.entries.firstOrNull { it.name == m }?.texto ?: m }
                     ?: d["motivoMerma"]?.let { m -> MotivoMermaStock.entries.firstOrNull { it.name == m }?.texto ?: m }
                 sobre = listOfNotNull(nombresStock[ev.entidadId] ?: ev.entidadId, motivo, d["nota"]).joinToString(" · ")
-                despues = textoMovimientoStock(d)
+                despues = textoMovimientoStock(d, callarCero = ev.tipo == TipoEvento.STOCK_CORRECCION)
                 // El alta apunta también la clasificación con la que se dio (las de antes no la traen).
                 if (ev.tipo == TipoEvento.STOCK_ALTA) {
                     despues = listOfNotNull(despues, textoClasificacionAlta(d)).joinToString(" · ").ifEmpty { null }

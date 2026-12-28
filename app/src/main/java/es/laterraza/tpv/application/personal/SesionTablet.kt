@@ -182,11 +182,11 @@ class SesionTablet @Inject constructor(
 
     /**
      * Con el encargado identificado y la sesión vigente, abre (o reabre) Gestión sin pedir el PIN (spec §3) y
-     * devuelve true; si no, false y Gestión queda como estaba.
+     * devuelve true; si no, false y Gestión queda como estaba. No cuenta como un toque: Gestión lo llama sola cada
+     * vez que vence, y si contara, la sesión del encargado no caducaría nunca con Gestión abierta.
      */
     fun abrirGestion(): Boolean = synchronized(cerrojo) {
         _operador.value?.takeIf { enTiempo() && esEncargado(it.empleadoId) } ?: return false
-        ultimoToque = reloj.ahora()
         sesionGestion.abrir()
         true
     }

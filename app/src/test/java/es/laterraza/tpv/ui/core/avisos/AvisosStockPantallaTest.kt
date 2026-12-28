@@ -123,7 +123,7 @@ class AvisosStockPantallaTest {
     private fun vigente(agotados: Set<String> = emptySet(), puedeMarcar: Boolean = true) =
         CartaVigente(cartaPrueba, cartaPrueba, agotados, "", puedeMarcar)
 
-    private fun con(p: ProductoStock, milesimas: Long) = ProductoConExistencias(p, Milesimas(milesimas))
+    private fun con(p: ProductoStock, milesimas: Long) = ProductoConExistencias(p, Milesimas(milesimas), p.coste)
 
     private fun pantalla(vararg productos: ProductoConExistencias) {
         stock.value = productos.toList()

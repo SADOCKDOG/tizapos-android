@@ -46,7 +46,7 @@ class AvisosStockTest {
         "fmt-p-vino-Copa" to listOf(LineaEscandallo(vino.id, Milesimas(150))),
     )
 
-    private fun con(p: ProductoStock, milesimas: Long) = ProductoConExistencias(p, Milesimas(milesimas))
+    private fun con(p: ProductoStock, milesimas: Long) = ProductoConExistencias(p, Milesimas(milesimas), p.coste)
 
     private fun avisos(
         vararg productos: ProductoConExistencias,

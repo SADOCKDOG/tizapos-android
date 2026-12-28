@@ -304,4 +304,21 @@ class RepositoriosGestionTest {
             gestion.carta().platos.first { it.producto.id == plato.id }.producto.formatos.map { it.id },
         )
     }
+
+    @Test
+    fun `el rendimiento de la referencia se guarda y se relee, y lo de antes se lee al 100`() = runBlocking<Unit> {
+        val stock = RoomStockRepository(db)
+        listOf("st-patata" to "Patata", "st-aceite" to "Aceite").forEach { (id, nombre) ->
+            stock.insertar(ProductoStock(id, nombre, UnidadStock.KG, Cents(100), null, activo = true, creadoTs = Ejemplos.T0))
+        }
+        val escandallos = RoomEscandallosRepository(db)
+        val lineas = listOf(LineaEscandallo("st-patata", Milesimas(250), 800), LineaEscandallo("st-aceite", Milesimas(15)))
+        escandallos.guardar("fmt-ensalada", lineas)
+        assertEquals(lineas, escandallos.escandallo("fmt-ensalada"))
+        assertEquals(mapOf("fmt-ensalada" to lineas), escandallos.todos())
+
+        // Como las escribía la versión anterior: sin decir el rendimiento.
+        db.openHelper.writableDatabase.execSQL("INSERT INTO recipe_lines (format_id, stock_product_id, qty_milli) VALUES ('fmt-cana', 'st-patata', 200)")
+        assertEquals(listOf(LineaEscandallo("st-patata", Milesimas(200), 1_000)), escandallos.escandallo("fmt-cana"))
+    }
 }

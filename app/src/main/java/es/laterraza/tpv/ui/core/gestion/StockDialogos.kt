@@ -55,7 +55,7 @@ internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
     v.importacion?.let { ImportarGenerosDialogo(it, vm) }
     v.ficha?.let { FichaDialogo(it, v, vm) }
     v.ficha?.fila?.producto?.let { p ->
-        v.entrada?.let { EntradaDialogo(it, p.unidad, vm) }
+        v.entrada?.let { EntradaDialogo(it, p.unidad, v.avisoEntrada, vm) }
         v.correccion?.let { CorreccionDialogo(it, p.unidad, vm) }
         v.merma?.let { MermaDialogo(it, p.unidad, vm) }
         v.cambiar?.let { CambiarDialogo(it, p.unidad, v, vm) }
@@ -64,7 +64,7 @@ internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
         ListaMaestrosDialogo(d, v.listaDe(d.tipo), vm)
         d.edicion?.let { NombreMaestroDialogo(d.tipo, it, vm) }
     }
-    if (v.entrada?.confirmarSinCoste == true) ConfirmarSinCoste(vm)
+    if (v.entrada?.confirmarSinCoste == true) ConfirmarSinCoste(v.preguntaRegalo, vm)
     if (v.confirmarBaja) v.ficha?.fila?.producto?.let { ConfirmarBaja(it.nombre, vm) }
 }
 
@@ -447,7 +447,7 @@ private fun FichaDialogo(f: FichaStock, v: VistaStock, vm: StockViewModel) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!p.activo) Text("Dado de baja: su libro se conserva, pero no admite movimientos", color = MaterialTheme.colorScheme.error)
-                Text("Unidad: ${p.unidad.texto} · Coste: ${fila.textoCoste} · ${p.minimo?.let { "Mínimo: ${textoCantidad(it, p.unidad)}" } ?: "Sin mínimo"}")
+                Text("Unidad: ${p.unidad.texto} · ${fila.textoCosteFicha} · ${p.minimo?.let { "Mínimo: ${textoCantidad(it, p.unidad)}" } ?: "Sin mínimo"}")
                 Text("Familia: ${nombre(TipoMaestroStock.FAMILIA, p.familiaId, "Sin familia")} · Tipo: ${p.tipo.texto}")
                 Text(
                     "Proveedor: ${nombre(TipoMaestroStock.PROVEEDOR, p.proveedorId, "Sin proveedor")} · " +
@@ -496,7 +496,7 @@ private fun FichaDialogo(f: FichaStock, v: VistaStock, vm: StockViewModel) {
 }
 
 @Composable
-private fun EntradaDialogo(d: EntradaStockDialogo, unidad: UnidadStock, vm: StockViewModel) {
+private fun EntradaDialogo(d: EntradaStockDialogo, unidad: UnidadStock, aviso: String?, vm: StockViewModel) {
     AlertDialog(
         onDismissRequest = vm::cerrarEntrada,
         title = { Text("Entrada de mercancía") },
@@ -504,6 +504,7 @@ private fun EntradaDialogo(d: EntradaStockDialogo, unidad: UnidadStock, vm: Stoc
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Campo(d.cantidad, { vm.cambiarEntrada(d.copy(cantidad = it)) }, "Cantidad", d.errores.de("cantidad"), numerico = true, sufijo = unidad.texto)
                 Campo(d.coste, { vm.cambiarEntrada(d.copy(coste = it)) }, "Coste por unidad (€)", d.errores.de("coste"), numerico = true, sufijo = "€/${unidad.texto}")
+                aviso?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 Campo(d.nota, { vm.cambiarEntrada(d.copy(nota = it)) }, "Nota (opcional: proveedor, albarán…)", d.errores.de("nota"))
                 d.errores.de(CAMPO_GENERAL)?.let { TextoError(it) }
             }
@@ -514,15 +515,15 @@ private fun EntradaDialogo(d: EntradaStockDialogo, unidad: UnidadStock, vm: Stoc
     )
 }
 
-/** Una entrada con coste 0 (regalo o muestra) deja el coste del producto a 0: se pregunta antes. */
+/** Una entrada con coste 0 puede ser un regalo o un descuido: se pregunta antes, diciendo cómo queda el coste. */
 @Composable
-private fun ConfirmarSinCoste(vm: StockViewModel) {
+private fun ConfirmarSinCoste(pregunta: String, vm: StockViewModel) {
     AlertDialog(
         onDismissRequest = vm::cancelarSinCoste,
         title = { Text("Entrada sin coste") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("¿Entrada sin coste? El coste del producto pasará a 0,00 €")
+                Text(pregunta)
             }
         },
         confirmButton = { Button(onClick = vm::confirmarSinCoste) { Text("Guardar") } },
