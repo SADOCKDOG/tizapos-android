@@ -5,10 +5,10 @@
 Cada fase deja el sistema **en un estado usable**. Nada de esperar al final para
 tener algo que probar en el bar.
 
-## Estado actual (2026-12-23)
+## Estado actual (2026-12-29)
 
-La tablet real tiene la **0.5.1** (esquema 18) desde el 2026-12-22. La **0.6.0**, sin cambio de esquema, está terminada y
-**pendiente de instalar**. Qué trae cada una: [Versiones](versiones.md).
+La tablet real tiene la **0.6.0** (esquema 18) desde el 2026-12-29. Todavía no se cobra con ella en el bar. Qué trae cada
+versión: [Versiones](versiones.md).
 
 | Fase | Estado | Qué hay en la caja real | Qué queda |
 |---|---|---|---|
@@ -325,8 +325,8 @@ inventario sin salir de la ficha, el aviso del coste que falta, exportar la cart
 aviso de una impresora que no está lista se quita solo. La **0.5.1** propone el formato «Unidad» en «+ Desde inventario»;
 en la tablet real desde el 2026-12-22.
 
-**Revisión de carta e inventario, fase 2: coste real (versión 0.6.0, sin cambio de esquema).** Hecha el 2026-12-23 y
-**pendiente de instalar** en la tablet real. Plan:
+**Revisión de carta e inventario, fase 2: coste real (versión 0.6.0, sin cambio de esquema).** Fusionada con
+squash en PR #72 (e7ecd2f) y en la tablet real desde el 2026-12-29. Plan:
 [2026-12-22-inventario-2-coste-real](superpowers/plans/2026-12-22-inventario-2-coste-real.md); la especificación es la misma
 (§5.4 y §5.5). Coste medio de compra calculado desde el libro, coste guardado en cada salida, cambiar el coste a mano como
 corrección («Coste cambiado»), rendimiento en la referencia y «Más › Márgenes», pedida por el titular el 2026-12-22.

@@ -469,7 +469,7 @@ Paso a paso en el [runbook](runbook.md#dar-de-alta-un-producto-en-la-carta). Sin
 
 ### Coste real (versión 0.6.0)
 
-Fase 2 de la revisión de carta e inventario: hecha, pendiente de instalar en la tablet real. Especificación: §5.4 y §5.5 de
+Fase 2 de la revisión de carta e inventario: en la tablet real desde el 2026-12-29. Especificación: §5.4 y §5.5 de
 [clasificación, elaboraciones y trazabilidad](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
 Paso a paso en el [runbook](runbook.md#el-coste-medio-cuánto-cuesta-lo-que-hay). Sin cambio de esquema (sigue en el 18).
 
