@@ -676,7 +676,7 @@ El encargado, en la tablet: **Gestión › Dispositivos**, busca ese móvil y to
 
 ## 16. Gestión, pestaña por pestaña
 
-**Gestión** solo la ve el encargado. Toca **Gestión** en la Sala. Si ya estás dentro como encargado, no te pide el PIN otra vez. **Al acabar, sal con la flecha y usa Cambiar de persona**: con Gestión abierta, la tablet puede no volver sola a **¿Quién eres?**. Arriba, en la barra, pone la versión de la app.
+**Gestión** solo la ve el encargado. Toca **Gestión** en la Sala. Si ya estás dentro como encargado, no te pide el PIN otra vez. **Al acabar, sal con la flecha y usa Cambiar de persona**: si no, hasta que se cierre sola (10 minutos sin tocarla, de serie), quien coja la tablet sigue como encargado. Arriba, en la barra, pone la versión de la app.
 
 Las pestañas están arriba. Son más de las que caben: desliza hacia los lados.
 
@@ -745,7 +745,7 @@ Dos franjas no se pueden pisar. Las horas que no cubre ninguna son **Fuera de se
 | Ajuste | Qué hace |
 |---|---|
 | **Los camareros pueden marcar agotado** | Si pueden marcar y quitar agotados en la tablet |
-| **Cerrar Gestión tras** | Minutos sin uso antes de cerrar Gestión. Mientras el encargado siga dentro de la tablet, no se le vuelve a pedir el PIN |
+| **Cerrar Gestión tras** | Minutos sin uso antes de cerrar Gestión. Si el encargado sigue dentro de la tablet, no se le vuelve a pedir el PIN hasta que se cierre también la sesión de la tablet |
 | **Los camareros pueden cobrar** | Si lo apagas, cada cobro de un camarero pide tu PIN |
 | **Los camareros pueden abrir el cajón sin cobrar** | Si lo apagas, **Abrir cajón** pide tu PIN |
 | **Cerrar la sesión de la tablet tras** | Minutos sin tocar la tablet antes de volver a **¿Quién eres?** |
