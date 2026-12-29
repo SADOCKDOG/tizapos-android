@@ -483,6 +483,7 @@ Hazlo justo después del primer lote:
 3. **Añadir producto de inventario**, elige el alioli y escribe lo que lleva **una unidad**. Por ejemplo, 0,05 kg.
 4. **Aceptar** y **Guardar**.
 5. Repite con cada formato y cada producto que lleve alioli. Para no dejarte ninguno, toca el ajo en Stock: en **Se usa en** ves dónde está.
+6. Pon un **Mínimo** al aceite, al ajo y a los huevos, en **Cambiar datos**. Lo que solo se gasta al elaborar no avisa cuando se acaba si no lo tiene.
 
 **Los lotes siguientes**
 
@@ -507,7 +508,7 @@ Si has gastado lo mismo y solo ha salido un poco más o menos, no toques **Ajust
 **Si te equivocaste: Deshacer el último lote**
 
 1. Toca la salsa › **Deshacer el último lote** › **Deshacer**. Se quita lo que salió, vuelve lo gastado y el coste medio queda como estaba.
-2. Toca **Elaborar**. Sale lo que habías escrito: corrige solo lo que estaba mal y **Guardar**.
+2. Toca **Elaborar**. Sale lo que habías escrito: corrige solo lo que estaba mal y **Guardar**. Si solo estaba mal **lo que ha salido** (4 kg en lugar de 0,4), no toques **Ajustar cantidades**: cambiaría también lo gastado, que estaba bien.
 3. Si entre medias has hecho un recuento de algo que lleva, revisa sus existencias.
 
 Solo se puede con el último lote, y si la salsa no se ha tocado después: ni venta, ni merma, ni recuento con diferencia, ni cambio de coste. Si no sale el botón, ya no se puede. Entonces usa **Corrección** en la salsa y en lo que gastaste, y mira después el coste.

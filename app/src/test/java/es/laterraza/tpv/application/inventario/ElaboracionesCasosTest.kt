@@ -559,6 +559,18 @@ class ElaboracionesCasosTest {
     }
 
     @Test
+    fun `un coste que se había quitado a mano no vuelve al deshacer`() = runTest {
+        mover(alioli, TipoMovimientoStock.ENTRADA, 1_000, 300)
+        mover(alioli, TipoMovimientoStock.COSTE, 0, 0)
+        mover(alioli, TipoMovimientoStock.VENTA, -1_000, 0)
+        val antes = foto()
+        elaborar(alioli, Milesimas(1_000), conAceite, null)
+        deshacer()
+        assertEquals(antes, foto())
+        assertEquals(Cents.ZERO, e.stock.producto(alioli)!!.coste)
+    }
+
+    @Test
     fun `si el lote tampoco tenía coste, al deshacerlo no hay ninguno que quitar`() = runTest {
         val mostaza = alta("Mostaza", UnidadStock.KG, inicial = 1_000)
         mover(alioli, TipoMovimientoStock.RECUENTO, 2_000, 0)

@@ -128,7 +128,7 @@ private suspend fun StockRepository.loteQueSePuedeDeshacer(productoId: String): 
 
 /**
  * El coste que dejó como último lo que hay en [anteriores], un libro del más reciente al más antiguo: el de la última
- * compra, lote o coste puesto; null si no hay ninguno. No cuentan los lotes deshechos ni lo que volvió al deshacer otro.
+ * compra, lote o coste puesto (0 si se quitó a mano); null si no hay ninguno. No cuentan los lotes deshechos ni lo que volvió al deshacer otro.
  */
 private suspend fun StockRepository.ultimoCosteEn(anteriores: List<MovimientoStock>): Cents? {
     val conDetalles = detalles(anteriores.filter { it.tipo == TipoMovimientoStock.PRODUCCION }.map { it.id }).keys
@@ -145,7 +145,8 @@ private suspend fun StockRepository.ultimoCosteEn(anteriores: List<MovimientoSto
             }
             else -> false
         }
-        if (loFija) m.costeUnitario?.takeIf { it.isPositive() }?.let { return it }
+        // Un coste puesto a 0 a mano dice que no se sabe: no se sigue buscando uno más antiguo.
+        if (loFija && (m.tipo == TipoMovimientoStock.COSTE || m.costeUnitario?.isPositive() == true)) return m.costeUnitario
     }
     return null
 }
