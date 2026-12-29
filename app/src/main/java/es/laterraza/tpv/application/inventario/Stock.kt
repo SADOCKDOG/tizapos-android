@@ -48,6 +48,18 @@ data class ProductoConExistencias(
 )
 
 /**
+ * Una parte de lo que hay detrás de un movimiento: en un lote elaborado, un producto gastado, con la cantidad en negativo
+ * y el coste con que salió. Cuelga del movimiento de lo elaborado ([movimientoId]) y, como el libro, solo se inserta.
+ */
+data class DetalleMovimiento(
+    val id: String,
+    val movimientoId: String,
+    val productoId: String,
+    val cantidad: Milesimas,
+    val costeUnitario: Cents?,
+)
+
+/**
  * Puerto de los productos de stock y su libro de movimientos. Lo implementa `data/repo`, en memoria en las
  * pruebas: así `application/` no sabe nada de Room.
  *
@@ -95,6 +107,15 @@ interface StockRepository {
      * cuenta: no mueve existencias, y un recuento diría que el producto se movió después de contarlo.
      */
     suspend fun ultimoMovimientoTs(productoIds: Collection<String>): Map<String, Long>
+
+    /** Guarda los detalles de un movimiento que ya está en el libro. */
+    suspend fun insertarDetalles(detalles: List<DetalleMovimiento>)
+
+    /** Los detalles de cada movimiento de [movimientoIds], en el orden en que se guardaron; sin los que no tienen. */
+    suspend fun detalles(movimientoIds: Collection<String>): Map<String, List<DetalleMovimiento>>
+
+    /** El último `PRODUCCION` del producto que suma y tiene detalles, por `ts` y, con la misma hora, por `id`; null si no hay. */
+    suspend fun ultimoLote(productoId: String): MovimientoStock?
 }
 
 /**
@@ -102,6 +123,26 @@ interface StockRepository {
  * puede dejar el producto sin existencias y cambiarlo. Si no se sabe es 0: nunca impide cobrar ni anular.
  */
 internal suspend fun StockRepository.costeParaApuntar(productoId: String): Cents = costeActual(productoId) ?: Cents.ZERO
+
+/**
+ * Antes de una entrada o de un lote de [p], a las [ts]: si no se sabe la media de lo que hay pero sí la última compra,
+ * apunta un `COSTE` con ella (ver [costePorFijar]). Devuelve la hora que tiene que llevar el movimiento que va detrás.
+ */
+internal suspend fun StockRepository.fijarCosteDeLoQueHay(
+    p: ProductoStock, ts: Long, dia: LocalDate, porId: String, ids: IdGenerator,
+): Long {
+    val coste = estadoCoste(p.id).costePorFijar(p.coste) ?: return ts
+    // El libro ordena por hora y, a igual hora, por un id al azar: el coste va una milésima antes que lo que entra y
+    // después del último movimiento, aunque para eso lo que entra tenga que ir algo más tarde.
+    val tsCoste = maxOf(ts - 1, (ultimoMovimientoTs(listOf(p.id))[p.id] ?: 0L) + 1)
+    insertarMovimiento(
+        MovimientoStock(
+            ids.nuevo(), p.id, tsCoste, dia, TipoMovimientoStock.COSTE, Milesimas.CERO, coste,
+            motivo = null, nota = null, porId = porId,
+        ),
+    )
+    return tsCoste + 1
+}
 
 /*
  * Casos de uso del stock (Gestión › Stock). Todos los que escriben exigen al encargado y hacen, en una sola
@@ -189,10 +230,10 @@ private suspend fun erroresDeClasificacion(
     comprobar(TipoMaestroStock.UBICACION, "ubicacion", ubicacionId, actual?.ubicacionId, "Esa ubicación no existe o está de baja")
 }
 
-private fun notaLimpia(nota: String?): String? = nota?.trim()?.takeIf { it.isNotEmpty() }
+internal fun notaLimpia(nota: String?): String? = nota?.trim()?.takeIf { it.isNotEmpty() }
 
 /** Con el encargado en Gestión, el producto; si no existe, [ErrorCuenta.NoEncontrado]. */
-private suspend fun StockRepository.paraGestion(sesion: SesionEncargado, id: String): ProductoStock {
+internal suspend fun StockRepository.paraGestion(sesion: SesionEncargado, id: String): ProductoStock {
     exigirEncargado(sesion, QUE_STOCK)
     return producto(id) ?: throw ErrorCuenta.NoEncontrado("ese producto de stock")
 }
@@ -203,7 +244,7 @@ internal fun ProductoStock.exigirActivo(que: String = "movimientos") {
 }
 
 /** Los datos de un movimiento para el Registro. */
-private fun datosDe(m: MovimientoStock, unidad: UnidadStock): Map<String, String> = buildMap {
+internal fun datosDe(m: MovimientoStock, unidad: UnidadStock): Map<String, String> = buildMap {
     put("movimientoId", m.id)
     put("cantidad", m.cantidad.value.toString())
     put("unidad", unidad.name)
@@ -429,7 +470,7 @@ class RecuperarProductoStock @Inject constructor(
  * Entrada de mercancía: suma [cantidad] (> 0) a las existencias, promedia [costeUnitario] con lo que hay y lo deja como
  * el de la última compra. A 0 (regalo o muestra; pregunta la pantalla) baja la media, pero la última compra no cambia.
  *
- * Si no se sabe la media de lo que hay pero sí la última compra, antes apunta un `COSTE` con ella (ver [costePorFijar]);
+ * Si no se sabe la media de lo que hay pero sí la última compra, antes la apunta (ver [fijarCosteDeLoQueHay]);
  * el Registro solo guarda la entrada. Devuelve el id del movimiento de la entrada.
  */
 class EntradaDeMercancia @Inject constructor(
@@ -456,19 +497,7 @@ class EntradaDeMercancia @Inject constructor(
         val actor = sesion.actor()
         val ts = reloj.ahora()
         val dia = jornada.de(ts)
-        var tsEntrada = ts
-        stock.estadoCoste(p.id).costePorFijar(p.coste)?.let { coste ->
-            // El libro ordena por hora y, a igual hora, por un id al azar: el coste va una milésima antes que la entrada y
-            // después del último movimiento, aunque para eso la entrada tenga que ir algo más tarde.
-            val tsCoste = maxOf(ts - 1, (stock.ultimoMovimientoTs(listOf(p.id))[p.id] ?: 0L) + 1)
-            tsEntrada = tsCoste + 1
-            stock.insertarMovimiento(
-                MovimientoStock(
-                    ids.nuevo(), p.id, tsCoste, dia, TipoMovimientoStock.COSTE, Milesimas.CERO, coste,
-                    motivo = null, nota = null, porId = actor.empleadoId,
-                ),
-            )
-        }
+        val tsEntrada = stock.fijarCosteDeLoQueHay(p, ts, dia, actor.empleadoId, ids)
         val m = MovimientoStock(
             ids.nuevo(), p.id, tsEntrada, dia, TipoMovimientoStock.ENTRADA, cantidad, costeUnitario,
             motivo = null, nota = notaLimpia(nota), porId = actor.empleadoId,

@@ -75,6 +75,23 @@ class SinBorradosTest {
         assertTrue("Los maestros se dan de baja con is_active", "is_active" in texto)
     }
 
+    @Test
+    fun `ninguna consulta edita ni borra el libro de stock ni sus detalles`() {
+        val escribe = Regex(
+            """\b(UPDATE(\s+OR\s+\w+)?|DELETE\s+FROM|REPLACE\s+INTO|INSERT\s+OR\s+REPLACE\s+INTO|DROP\s+TABLE(\s+IF\s+EXISTS)?)\s+[`\[]?stock_movement(s|_details)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        listOf(
+            "DELETE FROM stock_movement_details WHERE movement_id = :id", "UPDATE stock_movement_details SET qty_milli = 0",
+            "delete from `stock_movements`", "INSERT OR REPLACE INTO stock_movement_details VALUES (1)",
+        ).forEach { assertTrue("Debería rechazar: $it", escribe.containsMatchIn(it)) }
+
+        // Todo `data/`, no solo los DAO: también lo que escribe SQL a mano, como las migraciones.
+        val fuentes = File("src/main/java/es/laterraza/tpv/data").walkTopDown().filter { it.extension == "kt" }.toList()
+        assertTrue("Falta el DAO de los detalles", fuentes.any { "interface StockMovementDetailDao" in it.readText() })
+        assertEquals(emptyList<String>(), fuentes.flatMap { f -> escribe.findAll(f.readText()).map { "${f.name}: ${it.value}" } })
+    }
+
     /** Lo vetado que queda en un fichero tras quitar el único `DELETE FROM recipe_lines` permitido. */
     private fun infraccionesEscandallo(texto: String): List<String> {
         val permitido = Regex("""@Query\(\s*"\s*DELETE\s+FROM\s+recipe_lines\s+WHERE\s+format_id\s*=\s*:formatId\s*"\s*\)""", RegexOption.IGNORE_CASE)

@@ -82,6 +82,7 @@ import es.laterraza.tpv.application.cuenta.CobrosConTarjeta
 import es.laterraza.tpv.application.cuenta.NumerosOperacionRepository
 import es.laterraza.tpv.application.inventario.CatalogoConCostes
 import es.laterraza.tpv.application.inventario.DescontarVenta
+import es.laterraza.tpv.application.inventario.DetalleMovimiento
 import es.laterraza.tpv.application.inventario.EscandallosRepository
 import es.laterraza.tpv.application.inventario.MaestrosStockRepository
 import es.laterraza.tpv.application.inventario.MermaDeAnulacion
@@ -640,12 +641,18 @@ class FakeStock : StockRepository, Deshacible {
     private val productos = MutableStateFlow<List<ProductoStock>>(emptyList())
     private val libro = MutableStateFlow<List<MovimientoStock>>(emptyList())
 
+    /** Los detalles guardados, en el orden en que se insertaron. */
+    var detallesGuardados: List<DetalleMovimiento> = emptyList()
+        private set
+
     override fun instantanea(): () -> Unit {
         val p = productos.value
         val l = libro.value
+        val d = detallesGuardados
         return {
             productos.value = p
             libro.value = l
+            detallesGuardados = d
         }
     }
 
@@ -701,6 +708,26 @@ class FakeStock : StockRepository, Deshacible {
     /** Como Room: solo los productos con algún movimiento, sin contar los `COSTE`. */
     override suspend fun ultimoMovimientoTs(productoIds: Collection<String>) =
         libro.value.filter { it.productoId in productoIds && it.tipo != TipoMovimientoStock.COSTE }.groupBy { it.productoId }.mapValues { (_, ms) -> ms.maxOf { it.ts } }
+
+    /** Como Room: el movimiento y el producto tienen que existir y los ids no se repiten; si uno falla, ninguno se guarda. */
+    override suspend fun insertarDetalles(detalles: List<DetalleMovimiento>) {
+        val todos = detallesGuardados + detalles
+        check(todos.distinctBy { it.id }.size == todos.size) { "Detalle repetido" }
+        detalles.forEach { d ->
+            check(libro.value.any { it.id == d.movimientoId }) { "Movimiento inexistente: ${d.movimientoId}" }
+            check(productos.value.any { it.id == d.productoId }) { "Producto inexistente: ${d.productoId}" }
+        }
+        detallesGuardados = todos
+    }
+
+    override suspend fun detalles(movimientoIds: Collection<String>) =
+        detallesGuardados.filter { it.movimientoId in movimientoIds }.groupBy { it.movimientoId }
+
+    override suspend fun ultimoLote(productoId: String): MovimientoStock? {
+        val conDetalles = detallesGuardados.map { it.movimientoId }.toSet()
+        return libro.value.filter { it.productoId == productoId && it.tipo == TipoMovimientoStock.PRODUCCION && it.cantidad.value > 0 && it.id in conDetalles }
+            .maxWithOrNull(compareBy<MovimientoStock> { it.ts }.thenBy { it.id })
+    }
 
     override fun observar() = combine(productos, libro) { ps, ms ->
         ps.sortedBy { it.nombre }.map { p ->

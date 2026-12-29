@@ -300,6 +300,12 @@ object TipoEvento {
      */
     const val STOCK_MERMA = "STOCK_MERMA"
 
+    /**
+     * Un lote de una elaboración propia. Sobre lo elaborado: el movimiento, la cantidad que salió, su coste, la nota y lo
+     * gastado en `gastos` (`id=milésimas,…`, como en [ESCANDALLO_CAMBIADO]).
+     */
+    const val STOCK_ELABORACION = "STOCK_ELABORACION"
+
     /** Se empieza un recuento del almacén (solo al crearlo: abrir el que ya había no apunta nada). */
     const val STOCK_RECUENTO_ABIERTO = "STOCK_RECUENTO_ABIERTO"
 

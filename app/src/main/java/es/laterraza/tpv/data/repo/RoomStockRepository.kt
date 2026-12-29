@@ -1,10 +1,12 @@
 package es.laterraza.tpv.data.repo
 
+import es.laterraza.tpv.application.inventario.DetalleMovimiento
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.StockCostStep
 import es.laterraza.tpv.data.db.StockDao
+import es.laterraza.tpv.data.db.StockMovementDetailEntity
 import es.laterraza.tpv.data.db.StockMovementEntity
 import es.laterraza.tpv.data.db.StockProductEntity
 import es.laterraza.tpv.domain.inventario.EstadoCoste
@@ -92,6 +94,21 @@ private fun MovimientoStock.aEntidad() = StockMovementEntity(
     orderId = cuentaId,
 )
 
+private fun StockMovementDetailEntity.aDominio() =
+    DetalleMovimiento(id, movementId, stockProductId, Milesimas(qtyMilli), unitCostCents?.let(::Cents))
+
+/** La venta, la línea de pedido y el formato quedan vacíos: un lote elaborado no sale de ninguno. */
+private fun DetalleMovimiento.aEntidad() = StockMovementDetailEntity(
+    id = id,
+    movementId = movimientoId,
+    saleLineId = null,
+    orderLineId = null,
+    formatId = null,
+    stockProductId = productoId,
+    qtyMilli = cantidad.value,
+    unitCostCents = costeUnitario?.value,
+)
+
 /**
  * Repositorio Room de los productos de stock y su libro (versión 13; la venta de cada movimiento, de la 14; mermas y recuentos, de la 15). Los enumerados se guardan por nombre.
  * Cambiar un producto no toca su unidad ni su alta; el libro solo recibe inserciones. Las existencias se suman
@@ -100,6 +117,7 @@ private fun MovimientoStock.aEntidad() = StockMovementEntity(
 class RoomStockRepository @Inject constructor(db: PosDatabase) : StockRepository {
     private val productos = db.stock()
     private val libro = db.stockMovements()
+    private val detalles = db.stockMovementDetails()
 
     /** Se emite al empezar y cuando cambia un producto o el libro, que [observar] lee en dos consultas. */
     private val cambios = db.invalidationTracker.createFlow("stock_products", "stock_movements").conflate()
@@ -161,6 +179,14 @@ class RoomStockRepository @Inject constructor(db: PosDatabase) : StockRepository
     /** En tandas, para no pasar del límite de variables de SQLite con un almacén grande. */
     override suspend fun ultimoMovimientoTs(productoIds: Collection<String>): Map<String, Long> =
         productoIds.distinct().chunked(TANDA).flatMap { libro.lastTsOf(it) }.associate { it.productId to it.lastTs }
+
+    override suspend fun insertarDetalles(detalles: List<DetalleMovimiento>) = this.detalles.insertDetails(detalles.map { it.aEntidad() })
+
+    /** En tandas, como [ultimoMovimientoTs]; los de un movimiento van siempre en la misma, y así no pierden su orden. */
+    override suspend fun detalles(movimientoIds: Collection<String>): Map<String, List<DetalleMovimiento>> =
+        movimientoIds.distinct().chunked(TANDA).flatMap { detalles.detailsOf(it) }.map { it.aDominio() }.groupBy { it.movimientoId }
+
+    override suspend fun ultimoLote(productoId: String): MovimientoStock? = detalles.lastBatch(productoId)?.aDominio()
 
     private companion object {
         const val TANDA = 500
