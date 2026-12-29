@@ -1513,6 +1513,55 @@ class StockViewModelTest {
     }
 
     @Test
+    fun `tras ajustar, volver a la cantidad del lote anterior deja recuperar las suyas`() {
+        val a = Alioli()
+        a.lote()
+        val vm = a.elaborando()
+        val suyas = vm.cantidades()
+        vm.cambiarSalen("2,4")
+        assertTrue(vm.estado.value.sePuedeAjustar)
+        vm.ajustarGastos()
+        assertFalse(vm.estado.value.sePuedeAjustar)
+        vm.cambiarSalen("1,2")
+        assertTrue(vm.estado.value.sePuedeAjustar)
+        vm.ajustarGastos()
+        assertEquals(suyas, vm.cantidades())
+        assertFalse(vm.estado.value.sePuedeAjustar)
+
+        // Lo tocado a mano cuenta, aunque no se lea; lo mismo escrito de otra forma, no.
+        for ((texto, sale) in listOf("0,3" to true, "" to true, "0,10" to false)) {
+            vm.cambiarGasto(a.ajo, texto)
+            assertEquals(texto, sale, vm.estado.value.sePuedeAjustar)
+        }
+        vm.cambiarGasto(a.ajo, "0,3")
+        vm.ajustarGastos()
+        assertEquals(suyas, vm.cantidades())
+    }
+
+    @Test
+    fun `con muchos en negativo se nombran tres y se dice cuántos más`() {
+        val a = Alioli()
+        val vm = a.elaborando()
+        fun gastaDeMas(nombre: String) = producto(nombre, inicial = 0).let { vm.anadirGasto(it); vm.cambiarGasto(it, "1") }
+        listOf("Sal", "Limón", "Perejil").forEach(::gastaDeMas)
+        assertEquals("Quedará en negativo: Sal (-1 kg), Limón (-1 kg), Perejil (-1 kg)", vm.estado.value.textoEnNegativo)
+        listOf("Vinagre", "Pimienta").forEach(::gastaDeMas)
+        assertEquals("Quedará en negativo: Sal (-1 kg), Limón (-1 kg), Perejil (-1 kg) y 2 más", vm.estado.value.textoEnNegativo)
+    }
+
+    @Test
+    fun `tras deshacer el primer lote la ficha dice Sin coste`() {
+        val a = Alioli()
+        a.lote()
+        val vm = abierto()
+        vm.verFicha(a.id)
+        assertEquals("Coste: 4,75 €/kg", vm.estado.value.ficha!!.fila.textoCosteFicha)
+        vm.pedirDeshacerLote()
+        vm.deshacerLote()
+        assertEquals("Sin coste", vm.estado.value.ficha!!.fila.textoCosteFicha)
+    }
+
+    @Test
     fun `el coste del lote se recalcula al escribir, y mientras falte algo por leer no sale`() {
         val a = Alioli()
         a.lote()
@@ -1587,9 +1636,11 @@ class StockViewModelTest {
         fun errores() = vm.elaborar().errores.associate { it.campo to it.texto }
         vm.guardarElaborar()
         assertEquals(mapOf("salen" to "Escribe cuánto ha salido.", "gastos" to "Añade lo que lleva."), errores())
+        // Cada uno se quita al cambiar lo suyo.
         vm.cambiarSalen("1,2345")
-        assertTrue(errores().isEmpty())
+        assertEquals(setOf("gastos"), errores().keys)
         vm.anadirGasto(a.huevo)
+        assertTrue(errores().isEmpty())
         vm.cambiarGasto(a.huevo, "1,5")
         vm.guardarElaborar()
         assertEquals(mapOf("salen" to "Cantidad no válida", "gasto-${a.huevo}" to "Cantidad no válida"), errores())
@@ -1622,15 +1673,82 @@ class StockViewModelTest {
     }
 
     @Test
-    fun `un fallo inesperado con la ventana de elaborar ya cerrada sale en la ficha`() {
+    fun `abrir y cerrar el selector no borra los errores, y corregir un campo solo quita el suyo`() {
+        val a = Alioli()
+        a.lote()
+        val vm = a.elaborando()
+        fun campos() = vm.elaborar().errores.map { it.campo }.toSet()
+        vm.cambiarSalen("x")
+        vm.cambiarGasto(a.ajo, "x")
+        vm.cambiarGasto(a.huevo, "x")
+        vm.guardarElaborar()
+        val todos = setOf("salen", "gasto-${a.ajo}", "gasto-${a.huevo}")
+        assertEquals(todos, campos())
+        vm.elegirGasto()
+        vm.cerrarSelectorGasto()
+        vm.cambiarNotaLote("Para el sábado")
+        vm.cambiarGasto(a.aceite, "2")
+        assertEquals(todos, campos())
+        vm.quitarGasto(a.ajo)
+        assertEquals(setOf("salen", "gasto-${a.huevo}"), campos())
+        vm.cambiarSalen("2,4")
+        assertEquals(setOf("gasto-${a.huevo}"), campos())
+        // Ajustar escribe la cantidad: deja de estar mal.
+        vm.ajustarGastos()
+        assertTrue(campos().isEmpty())
+    }
+
+    @Test
+    fun `mientras se guarda el lote la ventana no se cierra, y un fallo sale en ella`() {
         val a = Alioli()
         a.lote()
         val falla = StockQueFalla(e.stock)
         val vm = a.elaborando(casosGestion(e, stock = falla))
         vm.guardarElaborar()
         vm.cerrarElaborar()
+        assertTrue(vm.elaborar().guardando)
         falla.puerta.complete(Unit)
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.elaborar().errores.single { it.campo == CAMPO_GENERAL }.texto)
+        assertNull(vm.estado.value.errorFicha)
+        // Lo que no es de ningún campo se quita con el cambio siguiente.
+        vm.cambiarNotaLote("Otra vez")
+        assertTrue(vm.elaborar().errores.isEmpty())
+        vm.cerrarElaborar()
         assertNull(vm.estado.value.elaborar)
+    }
+
+    /** Guarda un lote, sale de la pestaña antes de que acabe y abre otra ventana en la que escribe. */
+    private fun otraVentanaMientrasGuarda(a: Alioli, c: CasosGestion): StockViewModel {
+        val vm = a.elaborando(c)
+        vm.guardarElaborar()
+        vm.cerrar()
+        vm.abrir()
+        vm.verFicha(a.id)
+        vm.pedirElaborar()
+        vm.cambiarSalen("3")
+        return vm
+    }
+
+    @Test
+    fun `un guardado no cierra una ventana que no es la suya`() {
+        val a = Alioli()
+        a.lote()
+        val antes = e.stock.guardados.size
+        val espera = StockQueEspera(e.stock)
+        val vm = otraVentanaMientrasGuarda(a, casosGestion(e, stock = espera))
+        espera.puerta.complete(Unit)
+        assertEquals(antes + 4, e.stock.guardados.size)
+        assertEquals("3", vm.elaborar().salen)
+    }
+
+    @Test
+    fun `el fallo de un guardado no sale en una ventana que no es la suya, sino en la ficha`() {
+        val a = Alioli()
+        a.lote()
+        val falla = StockQueFalla(e.stock)
+        val vm = otraVentanaMientrasGuarda(a, casosGestion(e, stock = falla))
+        falla.puerta.complete(Unit)
+        assertTrue(vm.elaborar().errores.isEmpty())
         assertEquals(MENSAJE_FALLO_INESPERADO, vm.estado.value.errorFicha)
     }
 

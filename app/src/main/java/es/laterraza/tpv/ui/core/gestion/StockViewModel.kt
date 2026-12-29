@@ -426,6 +426,12 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     /** La lectura del último lote que abre la ventana «Elaborar». */
     private var cargaElaborar: Job? = null
 
+    /**
+     * Cuenta las ventanas «Elaborar» abiertas. Al salir de la pestaña se cierran aunque estén guardando: con él, ese
+     * guardado no cierra ni pone sus errores en otra que se haya abierto después.
+     */
+    private var ventanaElaborar = 0
+
     /** La acción de la lista de maestros que está en marcha: mientras dure, otro toque no hace nada. */
     private var accionMaestroEnCurso: Job? = null
 
@@ -827,6 +833,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         if (cargaElaborar?.isActive == true) return
         cargaElaborar = lanzarEnFicha {
             val anterior = casos.consultarElaboracion.ultimo(p.id)
+            ventanaElaborar++
             val lineas = anterior?.gastos.orEmpty().mapNotNull { g ->
                 productosPorId[g.productoId]?.let { LineaElaborar(it.id, it.nombre, it.unidad, textoEditable(g.cantidad), delLoteAnterior = true) }
             }
@@ -838,30 +845,32 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         }
     }
 
-    /** Un cambio en la ventana: como en los demás diálogos, borra los errores. */
-    private fun cambiarElaborar(cambio: (ElaborarStockDialogo) -> ElaborarStockDialogo) = _estado.update { v ->
-        v.copy(elaborar = v.elaborar?.let { cambio(it).copy(errores = emptyList()) })
+    /** Un cambio en la ventana. Quita los errores que cumplen [corrige] y el que no es de ningún campo; los demás siguen. */
+    private fun cambiarElaborar(corrige: (String) -> Boolean, cambio: (ElaborarStockDialogo) -> ElaborarStockDialogo) = _estado.update { v ->
+        v.copy(elaborar = v.elaborar?.let { d -> cambio(d).copy(errores = d.errores.filterNot { it.campo == CAMPO_GENERAL || corrige(it.campo) }) })
     }
 
-    fun cambiarSalen(texto: String) = cambiarElaborar { it.copy(salen = texto) }
+    fun cambiarSalen(texto: String) = cambiarElaborar({ it == "salen" }) { it.copy(salen = texto) }
 
-    fun cambiarNotaLote(texto: String) = cambiarElaborar { it.copy(nota = texto) }
+    fun cambiarNotaLote(texto: String) = cambiarElaborar({ it == "nota" }) { it.copy(nota = texto) }
 
-    fun cambiarGasto(productoId: String, cantidad: String) = cambiarElaborar { d ->
+    fun cambiarGasto(productoId: String, cantidad: String) = cambiarElaborar({ it == etiquetaGasto(productoId) }) { d ->
         d.copy(lineas = d.lineas.map { if (it.productoId == productoId) it.copy(cantidad = cantidad) else it })
     }
 
-    fun quitarGasto(productoId: String) = cambiarElaborar { d -> d.copy(lineas = d.lineas.filter { it.productoId != productoId }) }
+    fun quitarGasto(productoId: String) = cambiarElaborar({ it == etiquetaGasto(productoId) }) { d ->
+        d.copy(lineas = d.lineas.filter { it.productoId != productoId })
+    }
 
-    /** «Añadir producto de inventario»: abre el selector. */
-    fun elegirGasto() = cambiarElaborar { it.copy(eligiendo = true) }
+    /** «Añadir producto de inventario»: abre el selector. Ni abrirlo ni cerrarlo corrige nada: los errores siguen. */
+    fun elegirGasto() = _estado.update { v -> v.copy(elaborar = v.elaborar?.copy(eligiendo = true)) }
 
-    fun cerrarSelectorGasto() = cambiarElaborar { it.copy(eligiendo = false) }
+    fun cerrarSelectorGasto() = _estado.update { v -> v.copy(elaborar = v.elaborar?.copy(eligiendo = false)) }
 
     /** El elegido en el selector, sin cantidad; el propio producto o uno ya puesto no se añaden. */
     fun anadirGasto(productoId: String) {
         val p = productosPorId[productoId] ?: return
-        cambiarElaborar { d ->
+        cambiarElaborar({ it == "gastos" }) { d ->
             val sobra = productoId == idFicha || d.lineas.any { it.productoId == productoId }
             d.copy(lineas = if (sobra) d.lineas else d.lineas + LineaElaborar(p.id, p.nombre, p.unidad, ""), eligiendo = false)
         }
@@ -870,10 +879,13 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     /** «Ajustar cantidades»: lo del lote anterior, en proporción a lo que ha salido ahora. */
     fun ajustarGastos() {
         val p = activa() ?: return
-        cambiarElaborar { d -> d.copy(lineas = d.ajustadas(p.unidad) ?: d.lineas) }
+        val ajustadas = _estado.value.elaborar?.ajustadas(p.unidad) ?: return
+        val corregidas = ajustadas.filter { it.delLoteAnterior }.map { etiquetaGasto(it.productoId) }
+        cambiarElaborar({ it in corregidas }) { it.copy(lineas = ajustadas) }
     }
 
-    fun cerrarElaborar() = _estado.update { it.copy(elaborar = null) }
+    /** «Cancelar»: mientras se guarda no se cierra, porque el lote se apuntaría igual. */
+    fun cerrarElaborar() = _estado.update { v -> if (v.elaborar?.guardando == true) v else v.copy(elaborar = null) }
 
     fun guardarElaborar() {
         val p = activa() ?: return
@@ -891,13 +903,18 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             _estado.update { it.copy(elaborar = d.copy(errores = errores)) }
             return
         }
+        val ventana = ventanaElaborar
+        fun esLaMia() = ventana == ventanaElaborar && _estado.value.elaborar != null
         guardar(
             marcar = { marcarElaborar() },
-            error = { e -> _estado.update { it.copy(elaborar = it.elaborar?.copy(errores = e, guardando = false)) } },
+            error = { e ->
+                if (esLaMia()) _estado.update { it.copy(elaborar = it.elaborar?.copy(errores = e, guardando = false)) }
+                else fallarEnFicha(e.first().texto)
+            },
         ) {
             casos.elaborar(p.id, salen!!, gastos.filterNotNull(), d.nota)
             avisar("Lote apuntado")
-            cerrarElaborar()
+            if (esLaMia()) _estado.update { it.copy(elaborar = null) }
         }
     }
 

@@ -1,10 +1,12 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
@@ -30,6 +32,8 @@ import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
+import es.laterraza.tpv.ui.core.acceso.LocalUsoDeSesion
+import es.laterraza.tpv.ui.core.acceso.UsoDeSesion
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -40,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 /** «Elaborar» en la ficha de una elaboración propia: la ventana del lote, deshacerlo y cómo se lee en el libro. */
 @RunWith(RobolectricTestRunner::class)
@@ -76,10 +81,14 @@ class ElaborarPantallaTest {
         e.comoEncargado { casos.elaborar(alioli, Milesimas(1_200), gastos, null) }
     }
 
-    private fun ficha(nombre: String = "Alioli", c: CasosGestion = casos): StockViewModel {
+    private fun ficha(nombre: String = "Alioli", c: CasosGestion = casos, uso: UsoDeSesion? = null): StockViewModel {
         e.sesion.abrir()
         val vm = StockViewModel(c)
-        compose.setContent { StockPantalla(vm, RecuentoViewModel(c), MermasViewModel(c)) }
+        compose.setContent {
+            CompositionLocalProvider(LocalUsoDeSesion provides (uso ?: LocalUsoDeSesion.current)) {
+                StockPantalla(vm, RecuentoViewModel(c), MermasViewModel(c))
+            }
+        }
         compose.waitForIdle()
         toca(nombre)
         return vm
@@ -245,6 +254,10 @@ class ElaborarPantallaTest {
         toca("Elaborar")
         toca("Guardar")
         compose.onNodeWithText("Guardar").assertIsNotEnabled()
+        compose.onNodeWithText("Cancelar").assertIsNotEnabled()
+        compose.runOnUiThread { ShadowDialog.getLatestDialog().onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Elaborar Alioli").assertExists()
         espera.puerta.complete(Unit)
         compose.waitForIdle()
         assertEquals(antes + 4, e.stock.guardados.size)
@@ -268,6 +281,65 @@ class ElaborarPantallaTest {
         compose.onNodeWithText("Deshacer el último lote").assertDoesNotExist()
         compose.onNodeWithText("Elaboración deshecha · -1,2 kg").assertExists()
         compose.onNodeWithText("Vuelve al inventario: Aceite 1 L, Ajo 0,1 kg, Huevo 6 ud").assertExists()
+    }
+
+    /** Cuenta los diálogos que retienen la sesión y los toques que le llegan. */
+    private class UsoContado : UsoDeSesion {
+        var retenida = 0
+        var toques = 0
+
+        override fun retener() { retenida++ }
+        override fun soltar() { retenida-- }
+        override fun tocar(): Boolean { toques++; return true }
+    }
+
+    @Test
+    fun `la ventana, el selector y la pregunta retienen la sesión de la tablet y cuentan sus toques`() {
+        lote()
+        val uso = UsoContado()
+        ficha(uso = uso)
+        assertEquals("la ficha", 1, uso.retenida)
+        fun toqueContado(texto: String) {
+            val antes = uso.toques
+            toca(texto)
+            assertTrue(texto, uso.toques > antes)
+        }
+        bajaYToca("Deshacer el último lote")
+        assertEquals("la pregunta", 2, uso.retenida)
+        toqueContado("Cancelar")
+        assertEquals(1, uso.retenida)
+        toca("Elaborar")
+        assertEquals("la ventana", 2, uso.retenida)
+        toqueContado("Añadir producto de inventario")
+        assertEquals("el selector", 3, uso.retenida)
+        toqueContado("Cancelar")
+        assertEquals(2, uso.retenida)
+        toca("Cancelar")
+        assertEquals(1, uso.retenida)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h690dp-hdpi")
+    fun `con cinco líneas y letra grande el coste, los avisos y el error están siempre a la vista y queda sitio para una línea`() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        val mas = listOf("Vinagre de Jerez reserva", "Perejil fresco picado").map { Gasto(alta(it, UnidadStock.KG, coste = 300), Milesimas(1_000)) }
+        lote(receta + mas)
+        ficha()
+        toca("Elaborar")
+        fun fijos() {
+            compose.onNodeWithText("Coste del lote", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Quedará en negativo", substring = true).assertIsDisplayed()
+        }
+        fijos()
+        escribe(etiquetaGasto(ajo), "0")
+        toca("Guardar")
+        compose.onNodeWithText("No se ha guardado: revisa lo marcado en rojo").assertIsDisplayed()
+        compose.onNodeWithText("Quedará en negativo", substring = true).assertIsDisplayed()
+        escribe(etiquetaGasto(ajo), "0,1")
+        fijos()
+        // Se ve entera: el nodo recortado mide lo mismo que sin recortar.
+        val linea = compose.onNodeWithTag(etiquetaGasto(ajo)).performScrollTo()
+        assertEquals(linea.getUnclippedBoundsInRoot().run { bottom - top }.value, linea.getBoundsInRoot().run { bottom - top }.value, 1f)
     }
 
     @Test

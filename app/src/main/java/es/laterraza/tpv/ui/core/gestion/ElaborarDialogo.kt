@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -8,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -66,16 +68,20 @@ data class ElaborarStockDialogo(
     val errores: List<ErrorCampo> = emptyList(),
     val guardando: Boolean = false,
 ) {
-    /** Las líneas ajustadas a lo que ha salido, siempre desde el lote anterior; null si no hay nada que ajustar. */
+    /**
+     * Las líneas ajustadas a lo que ha salido, siempre desde el lote anterior; null si no hay nada que ajustar: todas las
+     * que vienen de él tienen ya lo que les toca.
+     */
     fun ajustadas(unidad: UnidadStock): List<LineaElaborar>? {
         val lote = anterior ?: return null
-        val ahora = leerCantidad(salen.trim(), unidad)?.takeIf { it.value > 0 && it != lote.salen } ?: return null
+        val ahora = leerCantidad(salen.trim(), unidad)?.takeIf { it.value > 0 } ?: return null
         val suyas = lineas.filter { it.delLoteAnterior }.associateBy { it.productoId }
-        if (suyas.isEmpty()) return null
         val gastos = ajustar(lote.gastos.filter { it.productoId in suyas }, lote.salen, ahora) { suyas.getValue(it).unidad }
-            .associate { it.productoId to it.cantidad }
+            .associateBy { it.productoId }
+        // Se compara lo que dice cada una, no cómo está escrito: «0,10» ya es 0,1.
+        if (suyas.values.all { it.leer() == gastos[it.productoId] }) return null
         return lineas.map { l ->
-            if (l.delLoteAnterior) l.copy(cantidad = gastos[l.productoId]?.let(::textoEditable) ?: l.cantidad) else l
+            if (l.delLoteAnterior) l.copy(cantidad = gastos[l.productoId]?.let { textoEditable(it.cantidad) } ?: l.cantidad) else l
         }
     }
 }
@@ -87,7 +93,7 @@ private fun enLista(nombres: List<String>): String =
 /** La ventana si no se está guardando: entonces las existencias pueden llevar ya el lote y se contaría dos veces. */
 private val VistaStock.elaborarEditable: ElaborarStockDialogo? get() = elaborar?.takeUnless { it.guardando }
 
-/** Sale «Ajustar cantidades»: hay lote anterior y ha salido otra cantidad. */
+/** Sale «Ajustar cantidades»: algo del lote anterior no va en proporción a lo que ha salido. */
 internal val VistaStock.sePuedeAjustar: Boolean
     get() = ficha?.fila?.producto?.let { elaborar?.ajustadas(it.unidad) } != null
 
@@ -109,7 +115,10 @@ internal val VistaStock.textoCosteLote: String?
         return "Coste del lote: ${total.format()} · ${textoCosteStock(costeLote(gastos, ::costeDe, salen), unidad)}"
     }
 
-/** «Quedará en negativo: Aceite (-0,4 L)»: lo que tras el lote está por debajo de 0; null si nada. No impide guardar. */
+/** Los productos que nombra «Quedará en negativo»: con más, el aviso se comería la ventana. */
+private const val NEGATIVOS_A_LA_VISTA = 3
+
+/** «Quedará en negativo: Aceite (-0,4 L)», con «y 2 más» si son muchos: lo que tras el lote está por debajo de 0; null si nada. No impide guardar. */
 internal val VistaStock.textoEnNegativo: String?
     get() {
         val existencias = productos.associate { it.producto.id to it.existencias }
@@ -117,7 +126,10 @@ internal val VistaStock.textoEnNegativo: String?
             val gasto = l.leer()?.cantidad?.takeIf { it.value > 0 } ?: return@mapNotNull null
             val queda = (existencias[l.productoId] ?: Milesimas.CERO) - gasto
             if (queda.value < 0) "${l.nombre} (${textoCantidad(queda, l.unidad)})" else null
-        }.takeIf { it.isNotEmpty() }?.let { "Quedará en negativo: ${it.joinToString(", ")}" }
+        }.takeIf { it.isNotEmpty() }?.let { todos ->
+            val resto = todos.size - NEGATIVOS_A_LA_VISTA
+            "Quedará en negativo: ${todos.take(NEGATIVOS_A_LA_VISTA).joinToString(", ")}" + if (resto > 0) " y $resto más" else ""
+        }
     }
 
 /** Lo que ofrece el selector: los activos que coinciden con [busqueda], menos el propio y los ya puestos, por familia. */
@@ -130,6 +142,9 @@ internal fun VistaStock.opcionesParaElaborar(busqueda: String): List<Pair<String
 @Composable
 private fun TextoError(texto: String) = Text(texto, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
 
+/** Lo más que ocupan los avisos de la ventana: con el teclado abierto, o con muchos nombres, tiene que caber lo que se escribe. */
+private const val PARTE_DE_AVISOS = 0.45f
+
 /** Apuntar un lote de [producto]: lo que ha salido y lo que se ha gastado, con su coste y los avisos mientras se escribe. */
 @Composable
 internal fun ElaborarDialogo(d: ElaborarStockDialogo, producto: ProductoStock, v: VistaStock, vm: StockViewModel) {
@@ -139,37 +154,19 @@ internal fun ElaborarDialogo(d: ElaborarStockDialogo, producto: ProductoStock, v
         properties = SIN_TOQUE_FUERA,
         title = { Text("Elaborar ${producto.nombre}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(
-                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Campo(
-                        d.salen, vm::cambiarSalen, "Cantidad que ha salido", d.errores.de("salen"),
-                        numerico = true, sufijo = producto.unidad.texto, modifier = Modifier.testTag(ETIQUETA_SALEN),
-                    )
-                    if (v.sePuedeAjustar) {
-                        OutlinedButton(onClick = vm::ajustarGastos, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ajustar cantidades") }
-                    }
-                    Text("Lo que lleva", style = MaterialTheme.typography.titleSmall)
-                    d.anterior?.deBaja?.takeIf { it.isNotEmpty() }?.let {
-                        Text("Ya no está en el inventario: ${it.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    val sinGastos = d.errores.de("gastos")
-                    if (sinGastos != null) TextoError(sinGastos)
-                    else if (d.lineas.isEmpty()) Text("Añade lo que lleva", style = MaterialTheme.typography.bodyMedium)
-                    d.lineas.forEach { LineaGasto(it, d.errores.de(etiquetaGasto(it.productoId)), vm) }
-                    OutlinedButton(onClick = vm::elegirGasto, modifier = Modifier.heightIn(min = 48.dp)) { Text("Añadir producto de inventario") }
-                    v.textoCosteLote?.let { Text(it, fontWeight = FontWeight.SemiBold) }
-                    v.textoEnNegativo?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    Campo(d.nota, vm::cambiarNotaLote, "Nota (opcional)", d.errores.de("nota"))
+            BoxWithConstraints {
+                val altoAvisos = maxHeight * PARTE_DE_AVISOS
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) { CamposElaborar(d, producto, v, vm) }
+                    AvisosElaborar(d, v, Modifier.heightIn(max = altoAvisos))
                 }
-                // Fuera de lo que se desplaza: el campo con el error puede quedar bajo el borde.
-                if (d.errores.isNotEmpty()) TextoError(d.errores.de(CAMPO_GENERAL) ?: AVISO_SIN_GUARDAR)
             }
         },
         confirmButton = { Button(onClick = vm::guardarElaborar, enabled = !d.guardando) { Text("Guardar") } },
-        dismissButton = { TextButton(onClick = vm::cerrarElaborar) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = vm::cerrarElaborar, enabled = !d.guardando) { Text("Cancelar") } },
         modifier = Modifier.dialogoDeTablet(),
     )
     if (d.eligiendo) {
@@ -179,6 +176,43 @@ internal fun ElaborarDialogo(d: ElaborarStockDialogo, producto: ProductoStock, v
             alElegir = vm::anadirGasto,
             alCerrar = vm::cerrarSelectorGasto,
         )
+    }
+}
+
+/** Lo que se escribe del lote: es lo que se desplaza. */
+@Composable
+private fun CamposElaborar(d: ElaborarStockDialogo, producto: ProductoStock, v: VistaStock, vm: StockViewModel) {
+    Campo(
+        d.salen, vm::cambiarSalen, "Cantidad que ha salido", d.errores.de("salen"),
+        numerico = true, sufijo = producto.unidad.texto, modifier = Modifier.testTag(ETIQUETA_SALEN),
+    )
+    if (v.sePuedeAjustar) {
+        OutlinedButton(onClick = vm::ajustarGastos, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ajustar cantidades") }
+    }
+    Text("Lo que lleva", style = MaterialTheme.typography.titleSmall)
+    d.anterior?.deBaja?.takeIf { it.isNotEmpty() }?.let {
+        Text("Ya no está en el inventario: ${it.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
+    }
+    val sinGastos = d.errores.de("gastos")
+    if (sinGastos != null) TextoError(sinGastos)
+    else if (d.lineas.isEmpty()) Text("Añade lo que lleva", style = MaterialTheme.typography.bodyMedium)
+    d.lineas.forEach { LineaGasto(it, d.errores.de(etiquetaGasto(it.productoId)), vm) }
+    OutlinedButton(onClick = vm::elegirGasto, modifier = Modifier.heightIn(min = 48.dp)) { Text("Añadir producto de inventario") }
+    Campo(d.nota, vm::cambiarNotaLote, "Nota (opcional)", d.errores.de("nota"))
+}
+
+/** Lo que tiene que estar siempre a la vista: si no se ha guardado, el coste y lo que queda en negativo. */
+@Composable
+private fun AvisosElaborar(d: ElaborarStockDialogo, v: VistaStock, modifier: Modifier) {
+    val error = if (d.errores.isEmpty()) null else d.errores.de(CAMPO_GENERAL) ?: AVISO_SIN_GUARDAR
+    val coste = v.textoCosteLote
+    val negativo = v.textoEnNegativo
+    if (error == null && coste == null && negativo == null) return
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HorizontalDivider()
+        error?.let { TextoError(it) }
+        coste?.let { Text(it, fontWeight = FontWeight.SemiBold) }
+        negativo?.let { TextoError(it) }
     }
 }
 
