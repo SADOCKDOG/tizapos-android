@@ -320,7 +320,8 @@ Fase 5. Se hace por entregas: la 1 son los productos de stock y el libro de movi
 escandallos, la 3 las mermas y los recuentos, la 4 añade avisos y agotado, y la 5 carga los géneros de una vez. Después, la fase 1a de la revisión de carta e
 inventario (versión 0.4.0) clasifica el stock (ver [más abajo](#clasificación-del-stock-versión-040)) y la fase 1b (versión
 0.5.0) exige la referencia en la carta (ver [Carta íntegra](#carta-íntegra-versión-050)). La fase 2
-(versión 0.6.0) calcula el coste real (ver [Coste real](#coste-real-versión-060)). Cómo se usa:
+(versión 0.6.0) calcula el coste real (ver [Coste real](#coste-real-versión-060)) y la fase 3 (versión 0.7.0) añade las
+[elaboraciones propias](#elaboraciones-propias-versión-070). Cómo se usa:
 [runbook](runbook.md#inventario-productos-de-stock-y-sus-movimientos).
 
 **Entrega 1, productos de stock (hecha)**
@@ -443,9 +444,9 @@ Paso a paso en el [runbook](runbook.md#familias-tipo-proveedor-y-ubicación). En
   en la revisión.
 - **«Elegir producto de inventario»** (Referencia a inventario): lista con buscador, agrupada por familia.
 - Esquema 18: ver [modelo de datos](modelo-datos.md#inventario-clasificación-del-stock-versión-18-de-la-base).
-- **Todavía no**: las elaboraciones propias (fase 3) y el cuadre entre ventas y
-  existencias (fase 4). El proveedor y la ubicación solo se guardan y se ven; el tipo decide además qué ofrece «+ Desde
-  inventario» (ver abajo).
+- **Todavía no**: el cuadre entre ventas y existencias (fase 4). El proveedor y la ubicación solo se guardan y se ven; el
+  tipo decide además qué ofrece «+ Desde inventario» y qué se puede [elaborar](#elaboraciones-propias-versión-070) (ver
+  abajo).
 
 ### Carta íntegra (versión 0.5.0)
 
@@ -484,6 +485,24 @@ Paso a paso en el [runbook](runbook.md#el-coste-medio-cuánto-cuesta-lo-que-hay)
 - **Más › Márgenes**: todos los formatos a la venta con precio, coste y margen, de menor a mayor porcentaje; lo negativo, en
   rojo, y detrás lo que aún no tiene margen, con lo que le falta. Un coste a mano de 0 € cuenta como que no se sabe.
 - Nada de esto impide cobrar ni anular. Todo cambio, solo del encargado y en el Registro.
+
+### Elaboraciones propias (versión 0.7.0)
+
+Fase 3 de la revisión de carta e inventario: hecha, **pendiente de instalar en la tablet real**. Especificación: §5.3 de
+[clasificación, elaboraciones y trazabilidad](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
+Paso a paso en el [runbook](runbook.md#elaborar-salsas-fondos-y-guisos-hechos-en-casa). Sin cambio de esquema (sigue en el 18).
+
+- **«Elaborar»**, en la ficha de los productos de tipo «Elaboración propia»: cuánto ha salido y qué se ha gastado. En una sola
+  operación baja lo gastado y sube lo elaborado.
+- **El coste del lote** es lo gastado entre lo que ha salido, y hace media como una compra. Si a algo le falta el coste, el lote
+  queda «Sin coste» y no cambia la media.
+- **La receta es la del último lote**: la ventana sale con ella, y «Ajustar cantidades» la pone en proporción a lo que ha
+  salido. No hay una ficha aparte.
+- Avisa del coste y de lo que quedará en negativo, **sin impedir guardar**. Una elaboración puede llevar otra, pero no a sí misma.
+- **Deshacer el último lote**, si lo elaborado no se ha movido ni ha cambiado de coste después. El libro no se borra: se
+  apuntan los movimientos contrarios.
+- **Avisos de stock**: «Hay que elaborarlo» bajo una elaboración propia sin existencias o bajo mínimo.
+- Todo, solo del encargado y en el Registro.
 
 ## Caja
 

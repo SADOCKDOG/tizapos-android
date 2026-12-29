@@ -876,7 +876,9 @@ stock_movement_details   Desglose de lo que consumió un movimiento (solo inserc
 - **Sin claves foráneas** en las columnas nuevas de `stock_products` (como `sale_id` de los movimientos): la
   clasificación se guarda por id y el nombre se resuelve en la lectura. Las tablas nuevas sí pueden llevarlas
   (`stock_movement_details`).
-- **`stock_movement_details` existe pero nada la usa todavía**: es de una fase posterior (trazabilidad del consumo).
+- **`stock_movement_details`** se usa desde la 0.7.0 para lo gastado en cada lote (ver
+  [Elaboraciones propias](#inventario-elaboraciones-propias-versión-070-sin-cambio-de-esquema)); el detalle de las ventas es de
+  una fase posterior (trazabilidad del consumo).
   `recipe_lines.rendimiento_milli` se usa desde la 0.6.0 (ver
   [Coste real](#inventario-coste-real-versión-060-sin-cambio-de-esquema)).
 - **Nada se borra**: familias, proveedores y ubicaciones solo se dan de baja (`is_active = 0`), y no se puede
@@ -910,6 +912,34 @@ migración ni columnas nuevas.
   después multiplicada. 250 al 80 % son 313, y dos raciones, 626.
 - **Dos costes, cada uno para lo suyo**: la línea de la cuenta guarda el del momento de pedir; el movimiento `VENTA`, el del
   momento de cobrar.
+
+## Inventario: elaboraciones propias (versión 0.7.0, sin cambio de esquema)
+
+Fase 3 de la revisión de carta e inventario ([especificación](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md),
+§5.3; [plan](superpowers/plans/2026-12-29-inventario-3-elaboraciones.md)). La base sigue en `version = 18`: ni migración, ni
+columnas, ni índices nuevos.
+
+- **`kind` admite además `PRODUCCION`** («Elaboración»). Un lote son, en una transacción, un movimiento negativo por cada producto
+  gastado, con su coste actual y el nombre de lo elaborado en `note`, y uno positivo en lo elaborado, con el coste del lote y la
+  nota escrita.
+- **`stock_movement_details`** guarda lo gastado: una fila por producto, colgada del movimiento de lo elaborado (`movement_id`),
+  con `qty_milli` negativa y su `unit_cost_cents`; `sale_line_id`, `order_line_id` y `format_id` van nulos. Solo se inserta. Se lee
+  por `rowid`, el orden en que se escribió.
+- **La receta no se guarda aparte**: es la del último `PRODUCCION` positivo con detalles, por `ts` e `id`.
+- **Coste del lote**: Σ(cantidad × coste) / cantidad que sale, en céntimos por unidad, redondeado una vez con la mitad hacia
+  arriba. Si a algo le falta el coste, es 0 («no se sabe»). Si redondea a 0, se guarda 1.
+- **Coste medio**: un `PRODUCCION` positivo con coste promedia como una `ENTRADA` y pone su coste en `cost_cents`. Con coste 0 no
+  cambia ni la media ni `cost_cents`: aquí 0 nunca es un regalo. Igual que una entrada, puede llevar delante un `COSTE` que fija
+  el de lo que había.
+- **Deshacer** inserta los contrarios, también `PRODUCCION`: lo gastado vuelve en positivo, **sin detalles**, con el coste con el
+  que salió; lo elaborado sale en negativo, **con detalles** en positivo y con la media de antes del lote. Así se distinguen
+  de un lote. Solo se puede si el lote es el último movimiento del producto, contando los `COSTE`.
+- **`cost_cents` al deshacer**: si seguía siendo el del lote, vuelve al último coste que conste en el libro; si no consta, a 0. Si
+  había existencias sin coste conocido, se añade un `COSTE` a 0 para que no se queden con el del lote.
+- **Registro**: `STOCK_ELABORACION` y `STOCK_ELABORACION_DESHECHA`, sobre lo elaborado, con el movimiento, la cantidad, la
+  unidad, el coste, la nota y `gastos` (`id=milésimas,…`).
+- **Copias**: las versiones anteriores no conocen `PRODUCCION` y fallan al leer el libro de esos productos. Una copia de la 0.7.0
+  no se importa en ellas.
 
 ## Decisiones estructurales
 

@@ -1,7 +1,7 @@
 ---
 título: Manual de instalación
 para: Para montar el sistema en un bar o llevarlo a una red nueva: red, impresoras Epson, app, primeros pasos y móviles.
-versión: 0.6.0
+versión: 0.7.0
 ---
 ## 1. Antes de empezar
 
@@ -14,7 +14,7 @@ versión: 0.6.0
 - La **impresora de cocina**, Epson TM-U220IIB, y un cable de red hasta el router.
 - Los **móviles** de los camareros.
 - Un **ordenador con Windows** y un cable USB, para instalar la app en la tablet.
-- El fichero de la app, `laterraza-0.6.0-….apk`. Te lo da quien lleva el programa.
+- El fichero de la app, `laterraza-0.7.0-….apk`. Te lo da quien lleva el programa.
 
 ### Cómo se conecta todo
 
@@ -166,7 +166,7 @@ Solo para una tablet **que no tiene la app**. Si ya la tiene, ve a [Actualizar l
 4. Instala, con el nombre de tu fichero. Debe decir `Success`:
 
 ```
-.\adb install laterraza-0.6.0-xxxxxxx.apk
+.\adb install laterraza-0.7.0-xxxxxxx.apk
 ```
 
 > **Si la tablet ya se ha usado como caja, no desinstales la app nunca.** Se perderían las ventas. Se actualiza encima.

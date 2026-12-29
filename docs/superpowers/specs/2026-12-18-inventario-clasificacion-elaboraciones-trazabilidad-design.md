@@ -181,6 +181,19 @@ que pide `control_de_elaborados`. `PRODUCCION` es un valor nuevo del enumerado `
 `INICIAL, ENTRADA, CORRECCION, VENTA, MERMA, RECUENTO`); `stock_movements.kind` es `TEXT`, así que **no cambia el
 esquema**.
 
+> **Nota (29/12/2026), cómo quedó en la 0.7.0.** El [plan de la fase 3](../plans/2026-12-29-inventario-3-elaboraciones.md)
+> precisa este apartado:
+>
+> 1. **La receta es la del último lote.** No hay ficha de producción ni tabla nueva: lo gastado se guarda en
+>    `stock_movement_details` y sale ya puesto en el lote siguiente, con «Ajustar cantidades» para ponerlo en proporción.
+> 2. **Se escribe lo que sale del almacén**, sin rendimiento.
+> 3. **Si a algo le falta el coste, el del lote no se sabe**: se guarda 0, que ni baja la media ni cambia el último coste. Un
+>    coste que redondea a 0 se guarda como 1 céntimo.
+> 4. **Un lote con coste hace media como una compra** y pasa a ser el último («Último lote» en la ficha).
+> 5. **Se puede deshacer el último lote**, que aquí no estaba, si lo elaborado no se ha movido ni ha cambiado de coste
+>    después. Se insertan los movimientos contrarios. El último coste vuelve al que conste en el libro; si no consta, a 0.
+> 6. En pantalla se dice «elaboración», «elaborar» y «lote». La falta de existencias no impide elaborar.
+
 ### 5.4 Coste: precio medio ponderado (PMP)
 
 El coste deja de ser un número fijo y pasa a calcularse desde el libro:
@@ -307,6 +320,10 @@ generado, sin leer la base de la app desde fuera.
   hoy). Las tablas **nuevas** (`stock_movement_details`) sí llevan sus FKs (se crean de cero).
 - Un `MERCANCIA` en uso, un producto de stock en una receta o en un `ELABORACION_PROPIA`, no se dan de baja sin
   quitarlos antes (regla ya existente, extendida a elaboraciones).
+
+> **Nota (29/12/2026), cómo quedó en la 0.7.0.** Haber estado en un lote **no impide** la baja: la receta es la del último lote,
+> no una configuración viva. Al repetirlo, lo que esté de baja no se carga y la ventana lo dice («Ya no está en el
+> inventario: …»). Lo que está en la referencia de un formato activo, también una elaboración propia, sigue sin poder darse de baja.
 
 ### 7.2 Cuadre de ventas con salidas
 
@@ -492,6 +509,10 @@ El titular delegó estas decisiones en el estándar de inventario de hostelería
    producción** (fase 3); hasta entonces es materia prima y funciona como hoy. Candidatas señaladas: alioli,
    salmorejo, guacamole, cebolla caramelizada, salsa especial de hamburguesa y caldo para salsas y guisos (si se
    compran hechas, siguen como materia prima).
+
+   > **Nota (29/12/2026), cómo quedó en la 0.7.0.** No hay ficha de producción: algo es elaboración propia cuando el encargado
+   > le pone ese **tipo** en «Cambiar datos» o al darlo de alta, y su receta es la del último lote (§5.3).
+
 2. **Ubicaciones:** cuatro, editables: Almacén, Cámara, Congelador y Barra, con ubicación por defecto por familia
    (§5.1).
 3. **Reparto de `Barra` y `Postres`:** hielo → Consumibles y limpieza; cobertura de chocolate → Despensa y salsas;
