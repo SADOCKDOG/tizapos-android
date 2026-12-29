@@ -27,6 +27,7 @@ import es.laterraza.tpv.domain.caja.MotivoDescuadre
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.Recuento
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
+import es.laterraza.tpv.domain.inventario.Gasto
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.venta.OrigenCobroTarjeta
 import es.laterraza.tpv.application.inventario.AltaMaestroStock
@@ -34,6 +35,8 @@ import es.laterraza.tpv.application.inventario.AltaProductoStock
 import es.laterraza.tpv.application.inventario.BajaProductoStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
 import es.laterraza.tpv.application.inventario.CorregirStock
+import es.laterraza.tpv.application.inventario.DeshacerLote
+import es.laterraza.tpv.application.inventario.Elaborar
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
@@ -955,5 +958,78 @@ class RegistroViewModelTest {
         assertEquals(listOf("Cerveza barril 0,25 L (80 %), Limón 1 ud", "Cerveza barril 0,2 L", "Sin referencia a inventario"), l.map { it.antes })
         assertEquals(listOf("Sin referencia a inventario", "Cerveza barril 0,25 L (80 %), Limón 1 ud", "Cerveza barril 0,2 L"), l.map { it.despues })
         assertEquals("Referencia a inventario cambiada", queEs(TipoEvento.ESCANDALLO_CAMBIADO))
+    }
+
+    /** Alta de un producto de inventario de la familia de siempre, con [coste] por unidad. */
+    private suspend fun altaStock(nombre: String, unidad: UnidadStock, coste: Long, tipo: TipoArticulo = TipoArticulo.MATERIA_PRIMA): String {
+        e.reloj.ts += 1_000
+        return AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+            nombre, unidad, Cents(coste), Milesimas(10_000), null, "fam-stock-01", tipo,
+        )
+    }
+
+    private suspend fun elaborar(id: String, salen: Long, nota: String?, vararg gastos: Pair<String, Long>) {
+        e.reloj.ts += 1_000
+        Elaborar(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+            id, Milesimas(salen), gastos.map { Gasto(it.first, Milesimas(it.second)) }, nota,
+        )
+    }
+
+    private suspend fun renombrar(id: String, nombre: String, tipo: TipoArticulo) {
+        e.reloj.ts += 1_000
+        CambiarProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+            id, nombre, null, null, "fam-stock-01", tipo, null, null,
+        )
+    }
+
+    @Test
+    fun `una elaboración y su deshecho enseñan lo que salió, lo gastado y la nota con los nombres de ahora`() = runTest {
+        e.sesion.abrir()
+        val aceite = altaStock("Aceite", UnidadStock.L, 400)
+        val ajo = altaStock("Ajo", UnidadStock.KG, 500)
+        val huevos = altaStock("Huevos", UnidadStock.UD, 20)
+        val alioli = altaStock("Salsa", UnidadStock.KG, 0, TipoArticulo.ELABORACION_PROPIA)
+        elaborar(alioli, 1_200, "Para el fin de semana", aceite to 1_000, ajo to 100, huevos to 6_000)
+        e.reloj.ts += 1_000
+        DeshacerLote(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(alioli)
+        renombrar(alioli, "Alioli", TipoArticulo.ELABORACION_PROPIA)
+        renombrar(ajo, "Ajo morado", TipoArticulo.MATERIA_PRIMA)
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.filter { it.que.startsWith("Elaboración") }
+        assertEquals(listOf("Elaboración deshecha", "Elaboración"), l.map { it.que })
+        assertEquals(listOf("Alioli", "Alioli"), l.map { it.sobre })
+        assertEquals(listOf(null, null), l.map { it.antes })
+        assertEquals("1,2 kg · Vuelve al inventario: Aceite 1 L, Ajo morado 0,1 kg, Huevos 6 ud · Para el fin de semana", l[0].despues)
+        assertEquals("1,2 kg · 4,75 €/kg · Con: Aceite 1 L, Ajo morado 0,1 kg, Huevos 6 ud · Para el fin de semana", l[1].despues)
+    }
+
+    @Test
+    fun `una elaboración con algo sin coste dice Sin coste`() = runTest {
+        e.sesion.abrir()
+        val ajo = altaStock("Ajo", UnidadStock.KG, 0)
+        val alioli = altaStock("Alioli", UnidadStock.KG, 0, TipoArticulo.ELABORACION_PROPIA)
+        elaborar(alioli, 1_000, null, ajo to 100)
+
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        assertEquals("1 kg · Sin coste · Con: Ajo 0,1 kg", vm.lineas.value.single { it.que == "Elaboración" }.despues)
+    }
+
+    @Test
+    fun `una elaboración con productos que ya no se encuentran los enseña por su id`() = runTest {
+        e.auditoria.registrar(
+            EventoAuditoria(
+                "ev-suelto", e.reloj.ts, "caja", DatosDeReferencia.DISPOSITIVO_CORE, TipoEvento.STOCK_ELABORACION,
+                TipoEntidad.PRODUCTO_STOCK, "p-perdido", null,
+                mapOf("movimientoId" to "m-1", "cantidad" to "1000", "unidad" to "KG", "coste" to "100", "gastos" to "g-perdido=500"),
+            ),
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value.single()
+        assertEquals("p-perdido", l.sobre)
+        assertEquals("1 kg · 1,00 €/kg · Con: g-perdido", l.despues)
     }
 }

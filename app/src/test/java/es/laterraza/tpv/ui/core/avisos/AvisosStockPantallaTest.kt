@@ -26,6 +26,7 @@ import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.money.VatRate
@@ -200,6 +201,34 @@ class AvisosStockPantallaTest {
         compose.onNodeWithText("Bajo mínimo").assertExists()
         compose.onNodeWithText("Aceite de oliva · 0,33 L (mínimo 1 L)").assertExists()
         compose.onNodeWithTag(ETIQUETA_NEGATIVAS, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    private fun elaboracion(p: ProductoStock) = p.copy(tipo = TipoArticulo.ELABORACION_PROPIA)
+
+    @Test
+    fun `una elaboración propia sin existencias dice que hay que elaborarlo`() {
+        pantalla(con(elaboracion(barril), 0))
+        abrir(1)
+        compose.onNodeWithText("Cerveza barril · 0 L").assertExists()
+        compose.onNodeWithText("Hay que elaborarlo").assertExists()
+    }
+
+    @Test
+    fun `una elaboración propia bajo mínimo dice que hay que elaborarlo y lo demás no`() {
+        pantalla(con(barril, 0), con(elaboracion(aceite), 330))
+        abrir(2)
+        compose.onNodeWithText("Aceite de oliva · 0,33 L (mínimo 1 L)").assertExists()
+        // Solo el de la elaboración: el barril, sin existencias, es materia comprada.
+        compose.onAllNodesWithText("Hay que elaborarlo").assertCountEquals(1)
+    }
+
+    @Test
+    fun `hay otra vez no dice que haya que elaborarlo`() {
+        carta.value = vigente(agotados = setOf(cana.id))
+        pantalla(con(elaboracion(barril), 30_000))
+        abrir(1)
+        compose.onNodeWithText("Hay otra vez").assertExists()
+        compose.onNodeWithText("Hay que elaborarlo").assertDoesNotExist()
     }
 
     @Test
