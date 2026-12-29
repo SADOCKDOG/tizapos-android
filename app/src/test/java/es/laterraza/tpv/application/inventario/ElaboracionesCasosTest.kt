@@ -226,8 +226,8 @@ class ElaboracionesCasosTest {
     }
 
     @Test
-    fun `lo que había con un coste puesto a mano hace media con el lote, y todo el lote va a la misma hora`() = runTest {
-        // Contado en la misma milésima en que se elabora: el lote tiene que irse algo más tarde.
+    fun `lo que había con un coste puesto a mano hace media con el lote, y solo lo elaborado va más tarde`() = runTest {
+        // Contado en la misma milésima en que se elabora: lo elaborado tiene que irse algo más tarde.
         val ahora = e.reloj.ts + 60_000
         contadoConCosteAMano(ahora)
         elaborar(alioli, Milesimas(1_200), receta, null)
@@ -237,8 +237,24 @@ class ElaboracionesCasosTest {
         assertEquals(Cents(475), e.stock.producto(alioli)!!.coste)
         val fijado = e.stock.guardados.single { it.tipo == TipoMovimientoStock.COSTE }
         assertEquals(Triple(alioli, Cents(300), ahora + 1), Triple(fijado.productoId, fijado.costeUnitario, fijado.ts))
-        assertEquals(List(4) { ahora + 2 }, lotes().map { it.ts })
+        assertEquals(List(3) { ahora } + (ahora + 2), lotes().map { it.ts })
         assertEquals(ahora, eventos().single().ts)
+    }
+
+    @Test
+    fun `una hora adelantada en lo elaborado no pasa a lo gastado, ni al elaborar ni al deshacer`() = runTest {
+        val manana = e.reloj.ts + 86_400_000
+        contadoConCosteAMano(manana)
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        assertEquals(List(3) { e.reloj.ts } + (manana + 2), lotes().map { it.ts })
+        // Lo que se compra después cuenta en la media: (4 × 4,00 + 5 × 6,00) / 9.
+        mover(aceite, TipoMovimientoStock.ENTRADA, 5_000, 600)
+        assertEquals(Cents(511), e.stock.costeActual(aceite))
+
+        deshacer()
+        assertEquals(List(3) { e.reloj.ts } + (manana + 3), lotes().takeLast(4).map { it.ts })
+        assertEquals(Triple(800L, 300L, 300L), foto().last())
+        assertEquals(Cents(500), e.stock.costeActual(aceite))   // (9 × 5,11 + 1 × 4,00) / 10
     }
 
     @Test
@@ -275,6 +291,7 @@ class ElaboracionesCasosTest {
     fun `cada error va a su campo`() = runTest {
         val antes = e.stock.guardados
         val sinCantidad = ErrorElaboracion.CANTIDAD.mensaje
+        val repetido = ErrorElaboracion.REPETIDO.mensaje
         val noValida = ErrorStock.CantidadNoValida.mensaje
         val cero = ErrorStock.CantidadCero.mensaje
         assertEquals(listOf("salen" to sinCantidad, "gastos" to ErrorElaboracion.SIN_GASTOS.mensaje), camposDe(0, emptyList()))
@@ -290,6 +307,15 @@ class ElaboracionesCasosTest {
         assertEquals(
             listOf("gasto-$aceite" to ErrorElaboracion.REPETIDO.mensaje),
             camposDe(1_000, receta + Gasto(aceite, Milesimas(100))),
+        )
+        // Repetido y las dos veces a cero: cada error, una vez.
+        assertEquals(
+            listOf("gasto-$aceite" to cero, "gasto-$aceite" to repetido),
+            camposDe(1_000, List(2) { Gasto(aceite, Milesimas(0)) }),
+        )
+        assertEquals(
+            listOf("gasto-$huevo" to repetido, "gasto-$huevo" to noValida),
+            camposDe(1_000, listOf(Gasto(huevo, Milesimas(500)), Gasto(huevo, Milesimas(1_500)))),
         )
         assertEquals(antes, e.stock.guardados)
         assertTrue(eventos().isEmpty())
@@ -505,6 +531,35 @@ class ElaboracionesCasosTest {
     }
 
     @Test
+    fun `si no se sabía el coste de lo que había, al deshacer vuelve a no saberse`() = runTest {
+        mover(alioli, TipoMovimientoStock.RECUENTO, 2_000, 0)
+        val antes = foto()
+        elaborar(alioli, Milesimas(1_000), conAceite, null)
+        assertEquals(Triple(3_000L, 900L, 900L), foto().last())
+        deshacer()
+        assertEquals(antes, foto())
+        assertNull(e.stock.estadoCoste(alioli).medio)
+        val (contrario, sinSaber) = e.stock.guardados.takeLast(2)
+        assertEquals(-1_000L, contrario.cantidad.value)
+        assertEquals(
+            listOf(alioli, TipoMovimientoStock.COSTE, Milesimas.CERO, Cents.ZERO, contrario.ts + 1),
+            listOf(sinSaber.productoId, sinSaber.tipo, sinSaber.cantidad, sinSaber.costeUnitario, sinSaber.ts),
+        )
+        noSeDeshace()
+    }
+
+    @Test
+    fun `si el lote tampoco tenía coste, al deshacerlo no hay ninguno que quitar`() = runTest {
+        val mostaza = alta("Mostaza", UnidadStock.KG, inicial = 1_000)
+        mover(alioli, TipoMovimientoStock.RECUENTO, 2_000, 0)
+        elaborar(alioli, Milesimas(1_000), listOf(Gasto(mostaza, Milesimas(50))), null)
+        deshacer()
+        assertTrue(e.stock.guardados.none { it.tipo == TipoMovimientoStock.COSTE })
+        assertEquals(Triple(2_000L, 0L, 0L), foto().last())
+        assertNull(e.stock.estadoCoste(alioli).medio)
+    }
+
+    @Test
     fun `deshacer un lote sin coste no toca el último coste`() = runTest {
         elaborar(alioli, Milesimas(1_200), receta, null)
         val mostaza = alta("Mostaza", UnidadStock.KG, inicial = 1_000)
@@ -536,12 +591,13 @@ class ElaboracionesCasosTest {
     fun `el coste que se fijó antes del lote se queda, y lo contrario va detrás aunque el reloj no avance`() = runTest {
         contadoConCosteAMano(e.reloj.ts + 60_000)
         elaborar(alioli, Milesimas(1_200), receta, null)
-        val tsLote = lotes().first().ts
+        val tsLote = lotes().last().ts
         assertTrue(consultar.sePuedeDeshacer(alioli))
         e.reloj.ts -= 60_000   // `deshacer` lo adelanta un minuto: queda como al elaborar
         deshacer()
         assertTrue(e.reloj.ts < tsLote)
-        assertEquals(List(4) { tsLote + 1 }, lotes().takeLast(4).map { it.ts })
+        // Cada uno, detrás del suyo.
+        assertEquals(List(3) { e.reloj.ts + 1 } + (tsLote + 1), lotes().takeLast(4).map { it.ts })
         assertEquals(1, e.stock.guardados.count { it.tipo == TipoMovimientoStock.COSTE })
         assertEquals(Triple(800L, 300L, 300L), foto().last())
         assertEquals(e.reloj.ts, e.auditoria.eventos.last().ts)

@@ -335,6 +335,12 @@ class RoomStockRepositoryTest {
     private fun coste(id: String, producto: String, ts: Long, coste: Cents) =
         mov(id, producto, 0, ts, TipoMovimientoStock.COSTE, coste)
 
+    /** Un `PRODUCCION` al azar: elaborado, gastado o devuelto, con [precio], a 0 o sin él. */
+    private fun produccion(id: String, producto: String, cantidad: Long, ts: Long, precio: Cents, azar: Random) = mov(
+        id, producto, if (azar.nextBoolean()) cantidad else -cantidad, ts, TipoMovimientoStock.PRODUCCION,
+        when (azar.nextInt(4)) { 0 -> Cents(0); 1 -> null; else -> precio },
+    )
+
     @Test
     fun `el coste actual es la media de compra y, sin existencias, la última compra`() = enLosDos { r ->
         assertNull(r.costeActual("no-existe"))
@@ -410,19 +416,21 @@ class RoomStockRepositoryTest {
         val productos = listOf(harina, cocacola, aceite)
         val libro = mutableListOf<MovimientoStock>()
         var conMedia = 0
-        repeat(300) { n ->
+        var enNegativo = 0
+        repeat(400) { n ->
             val p = productos[azar.nextInt(3)].id
             val cantidad = azar.nextLong(1, 20_000)
             // Horas repetidas y desordenadas, e ids que no siguen el orden en que se guardan.
-            val id = "m-%03d".format(n * 37 % 300)
+            val id = "m-%03d".format(n * 37 % 400)
             val ts = n / 4 - azar.nextLong(0, 3)
             val precio = Cents(azar.nextLong(0, 500))
-            val m = when (azar.nextInt(10)) {
+            val m = when (azar.nextInt(14)) {
                 0, 1, 2 -> mov(id, p, cantidad * 3, ts, coste = precio)
                 3 -> mov(id, p, cantidad, ts, TipoMovimientoStock.RECUENTO, precio)
                 4 -> mov(id, p, -cantidad, ts, TipoMovimientoStock.CORRECCION, null, MotivoCorreccionStock.ERROR)
                 5 -> mov(id, p, -cantidad, ts, TipoMovimientoStock.MERMA, precio)
                 6 -> if (azar.nextInt(4) == 0) coste(id, p, ts, precio) else venta(id, p, cantidad, ts, Cents(0))
+                7, 8, 9, 10 -> produccion(id, p, cantidad * 2, ts, precio, azar)
                 else -> venta(id, p, cantidad, ts, if (n < 150) null else precio)
             }
             r.insertarMovimiento(m)
@@ -434,11 +442,15 @@ class RoomStockRepositoryTest {
                 val estado = estadoCoste(EstadoCoste.VACIO, suyo)
                 val esperado = costeActual(estado, q.coste)
                 if (esperado != q.coste) conMedia++
+                if (estado.existencias.value < 0) enNegativo++
                 assertEquals("${q.id} tras $n", esperado, r.costeActual(q.id))
                 assertEquals("${q.id} tras $n", ProductoConExistencias(q, estado.existencias, esperado, mediaVisible(estado)), vistos[q.id])
             }
         }
-        assertTrue("solo $conMedia con media", conMedia > 30)
+        assertTrue("$conMedia con media y $enNegativo en negativo", conMedia > 30 && enNegativo > 10)
+        val conProduccion = libro.groupBy { it.productoId to it.ts }.values
+            .count { ms -> ms.size > 1 && ms.any { it.tipo == TipoMovimientoStock.PRODUCCION } }
+        assertTrue("solo $conProduccion empates con lotes", conProduccion > 30)
     }
 
     @Test
@@ -457,11 +469,12 @@ class RoomStockRepositoryTest {
                 val cantidad = azar.nextLong(1, 10_000)
                 val id = "m-$n-%02d".format(azar.nextInt(100) / 10 * 10 + i % 10) + "-$i"
                 val ts = i / 3L
-                when (azar.nextInt(8)) {
+                when (azar.nextInt(11)) {
                     0, 1, 2 -> mov(id, p.id, cantidad, ts, coste = precio)
                     3 -> mov(id, p.id, cantidad, ts, TipoMovimientoStock.INICIAL, precio)
                     4 -> mov(id, p.id, cantidad, ts, TipoMovimientoStock.CORRECCION, null, MotivoCorreccionStock.ERROR)
                     5 -> coste(id, p.id, ts, if (azar.nextInt(3) == 0) precio else Cents(0))
+                    6, 7, 8 -> produccion(id, p.id, cantidad, ts, precio, azar)
                     else -> venta(id, p.id, cantidad, ts, if (azar.nextInt(4) == 0) precio else Cents(0))
                 }
             }
@@ -687,6 +700,38 @@ class RoomStockRepositoryTest {
             r.insertarMovimiento(mov("e-$vuelta", "st-masa", 500, e.reloj.ts + 10, coste = Cents(300)))
             r.insertarMovimiento(venta("v-$vuelta", "st-masa", 500, e.reloj.ts + 20, Cents(300)))
         }
+    }
+
+    @Test
+    fun `deshacer sobre existencias sin coste las deja sin él, y la siguiente entrada pone el suyo a todo`() = enLosDos { r ->
+        val e = Escenario()
+        r.insertar(ProductoStock("st-masa", "Masa", UnidadStock.KG, Cents(0), null, true, Ejemplos.T0, tipo = TipoArticulo.ELABORACION_PROPIA))
+        r.insertarMovimiento(mov("m-1", "st-harina", 10_000, e.reloj.ts, coste = Cents(100)))
+        r.insertarMovimiento(mov("m-2", "st-masa", 2_000, e.reloj.ts, TipoMovimientoStock.RECUENTO, Cents(0)))
+        suspend fun comprobar(existencias: Long, medio: Cents?, ultimo: Long) {
+            val estado = EstadoCoste(Milesimas(existencias), medio)
+            assertEquals(estado, r.estadoCoste("st-masa"))
+            assertEquals(estado, estadoCoste(EstadoCoste.VACIO, r.movimientos("st-masa", 100, antesDe = null).asReversed()))
+            assertEquals(Cents(ultimo), r.producto("st-masa")!!.coste)
+            assertEquals(medio ?: Cents(ultimo), r.costeActual("st-masa"))
+        }
+        // Dos veces: el `COSTE` a 0 de la primera no estorba a la segunda.
+        repeat(2) {
+            e.reloj.ts += 1_000
+            e.comoEncargado {
+                Elaborar(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+                    "st-masa", Milesimas(1_000), listOf(Gasto("st-harina", Milesimas(2_000))), null,
+                )
+            }
+            comprobar(3_000, Cents(200), 200)
+            e.comoEncargado { DeshacerLote(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)("st-masa") }
+            comprobar(2_000, null, 0)
+        }
+        e.reloj.ts += 1_000
+        e.comoEncargado {
+            EntradaDeMercancia(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)("st-masa", Milesimas(1_000), Cents(350), null)
+        }
+        comprobar(3_000, Cents(350), 350)
     }
 
     @Test

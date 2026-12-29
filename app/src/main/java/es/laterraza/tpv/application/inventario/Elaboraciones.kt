@@ -53,7 +53,7 @@ private fun erroresDeLote(
         if (g.cantidad.value > 0 && conDecimalesEnUd(g.cantidad, gastado.unidad)) anadir(ErrorStock.CantidadNoValida, campoGasto(g.productoId))
     }
     productos.values.filter { !it.activo }.forEach { add(ErrorCampo(campoGasto(it.id), "«${it.nombre}» está dado de baja.")) }
-}
+}.distinct()   // Un producto repetido daría dos veces el mismo.
 
 /**
  * Apunta un lote de una elaboración propia: un `PRODUCCION` en negativo por cada producto gastado, con su coste de ahora
@@ -88,16 +88,17 @@ class Elaborar @Inject constructor(
         val actor = sesion.actor()
         val ahora = reloj.ahora()
         val dia = jornada.de(ahora)
-        val ts = if (coste.isPositive()) stock.fijarCosteDeLoQueHay(p, ahora, dia, actor.empleadoId, ids) else ahora
+        // Solo de lo elaborado: su libro puede ir por delante del reloj y lo gastado, que tiene el suyo, no.
+        val tsLote = if (coste.isPositive()) stock.fijarCosteDeLoQueHay(p, ahora, dia, actor.empleadoId, ids) else ahora
 
-        fun movimiento(producto: String, cantidad: Milesimas, costeUnitario: Cents, texto: String?) = MovimientoStock(
+        fun movimiento(producto: String, ts: Long, cantidad: Milesimas, costeUnitario: Cents, texto: String?) = MovimientoStock(
             ids.nuevo(), producto, ts, dia, TipoMovimientoStock.PRODUCCION, cantidad, costeUnitario,
             motivo = null, nota = texto, porId = actor.empleadoId,
         )
         for (g in gastos) {
-            stock.insertarMovimiento(movimiento(g.productoId, Milesimas(-g.cantidad.value), costes.getValue(g.productoId), p.nombre))
+            stock.insertarMovimiento(movimiento(g.productoId, ahora, Milesimas(-g.cantidad.value), costes.getValue(g.productoId), p.nombre))
         }
-        val lote = movimiento(p.id, salen, coste, notaLimpia(nota))
+        val lote = movimiento(p.id, tsLote, salen, coste, notaLimpia(nota))
         stock.insertarMovimiento(lote)
         stock.insertarDetalles(
             gastos.map { DetalleMovimiento(ids.nuevo(), lote.id, it.productoId, Milesimas(-it.cantidad.value), costes.getValue(it.productoId)) },
@@ -156,6 +157,9 @@ private suspend fun StockRepository.ultimoCosteEn(anteriores: List<MovimientoSto
  * Lo elaborado sale con la media que había antes del lote, porque una salida deja como media el coste que guarda; si no
  * se sabía, con 0. De este movimiento cuelga lo que vuelve, en positivo; de los demás, nada, para que no pasen por lotes.
  * El último coste vuelve al de antes según el libro; si no lo dice, se queda.
+ *
+ * Si había existencias sin coste conocido y el lote les puso el suyo, un `COSTE` a 0 lo quita, y el último coste vuelve a 0:
+ * de haberse sabido, se habría fijado antes del lote (ver [fijarCosteDeLoQueHay]).
  */
 class DeshacerLote @Inject constructor(
     private val tx: Transaccion,
@@ -175,28 +179,37 @@ class DeshacerLote @Inject constructor(
         )
         val gastado = stock.detalles(listOf(lote.id)).getValue(lote.id)
         val anteriores = stock.movimientos(p.id, limite = Int.MAX_VALUE, antesDe = lote)
-        val medioAntes = estadoCoste(EstadoCoste.VACIO, anteriores.asReversed()).medio ?: Cents.ZERO
+        val estadoAntes = estadoCoste(EstadoCoste.VACIO, anteriores.asReversed())
+        val conCoste = lote.costeUnitario?.isPositive() == true
+        val noSeSabia = conCoste && estadoAntes.existencias.value > 0 && estadoAntes.medio == null
 
         val actor = sesion.actor()
         val ahora = reloj.ahora()
-        // Detrás del lote en el libro, aunque el reloj no haya avanzado.
-        val ts = maxOf(ahora, lote.ts + 1)
         val dia = jornada.de(ahora)
+        // Cada contrario, detrás de lo último de su producto, aunque el reloj no haya avanzado desde el lote.
+        val ultimos = stock.ultimoMovimientoTs(gastado.map { it.productoId } + p.id)
         fun movimiento(producto: String, cantidad: Milesimas, costeUnitario: Cents?, texto: String?) = MovimientoStock(
-            ids.nuevo(), producto, ts, dia, TipoMovimientoStock.PRODUCCION, cantidad, costeUnitario,
-            motivo = null, nota = texto, porId = actor.empleadoId,
+            ids.nuevo(), producto, maxOf(ahora, ultimos.getValue(producto) + 1), dia, TipoMovimientoStock.PRODUCCION, cantidad,
+            costeUnitario, motivo = null, nota = texto, porId = actor.empleadoId,
         )
         for (d in gastado) {
             stock.insertarMovimiento(movimiento(d.productoId, Milesimas(-d.cantidad.value), d.costeUnitario, p.nombre))
         }
-        val contrario = movimiento(p.id, Milesimas(-lote.cantidad.value), medioAntes, null)
+        val contrario = movimiento(p.id, Milesimas(-lote.cantidad.value), estadoAntes.medio ?: Cents.ZERO, null)
         stock.insertarMovimiento(contrario)
         stock.insertarDetalles(
             gastado.map { it.copy(id = ids.nuevo(), movimientoId = contrario.id, cantidad = Milesimas(-it.cantidad.value)) },
         )
+        if (noSeSabia) {
+            stock.insertarMovimiento(
+                contrario.copy(
+                    id = ids.nuevo(), ts = contrario.ts + 1, tipo = TipoMovimientoStock.COSTE, cantidad = Milesimas.CERO, costeUnitario = Cents.ZERO,
+                ),
+            )
+        }
         // Si el último coste no es el del lote, o el lote no lo tenía, lo puso alguien a mano: no se toca.
-        if (lote.costeUnitario?.isPositive() == true && p.coste == lote.costeUnitario) {
-            val costeAntes = stock.ultimoCosteEn(anteriores)
+        if (conCoste && p.coste == lote.costeUnitario) {
+            val costeAntes = if (noSeSabia) Cents.ZERO else stock.ultimoCosteEn(anteriores)
             if (costeAntes != null && costeAntes != p.coste) stock.actualizar(p.copy(coste = costeAntes))
         }
         val gastos = gastado.map { LineaEscandallo(it.productoId, Milesimas(-it.cantidad.value)) }
