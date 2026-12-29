@@ -641,9 +641,12 @@ class FakeStock : StockRepository, Deshacible {
     private val productos = MutableStateFlow<List<ProductoStock>>(emptyList())
     private val libro = MutableStateFlow<List<MovimientoStock>>(emptyList())
 
+    private val detallesLibro = MutableStateFlow<List<DetalleMovimiento>>(emptyList())
+
     /** Los detalles guardados, en el orden en que se insertaron. */
-    var detallesGuardados: List<DetalleMovimiento> = emptyList()
-        private set
+    var detallesGuardados: List<DetalleMovimiento>
+        get() = detallesLibro.value
+        private set(valor) { detallesLibro.value = valor }
 
     override fun instantanea(): () -> Unit {
         val p = productos.value
@@ -729,7 +732,8 @@ class FakeStock : StockRepository, Deshacible {
             .maxWithOrNull(compareBy<MovimientoStock> { it.ts }.thenBy { it.id })
     }
 
-    override fun observar() = combine(productos, libro) { ps, ms ->
+    /** Room avisa al cerrar la transacción, con los detalles ya puestos; aquí, que no la hay, avisan también ellos. */
+    override fun observar() = combine(productos, libro, detallesLibro) { ps, ms, _ ->
         ps.sortedBy { it.nombre }.map { p ->
             val estado = estadoDe(ms, p.id)
             ProductoConExistencias(p, estado.existencias, costeActual(estado, p.coste), estado.medio?.takeIf { estado.existencias.value > 0 })

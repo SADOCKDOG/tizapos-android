@@ -65,7 +65,10 @@ import es.laterraza.tpv.application.inventario.BajaProductoStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
 import es.laterraza.tpv.application.inventario.ConsultarStock
 import es.laterraza.tpv.application.inventario.ConsultarEscandallos
+import es.laterraza.tpv.application.inventario.ConsultarElaboracion
 import es.laterraza.tpv.application.inventario.CorregirStock
+import es.laterraza.tpv.application.inventario.DeshacerLote
+import es.laterraza.tpv.application.inventario.Elaborar
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
 import es.laterraza.tpv.application.inventario.EscandallosRepository
 import es.laterraza.tpv.application.inventario.RecuperarProductoStock
@@ -182,6 +185,9 @@ fun casosGestion(
     recuperarProductoStock = RecuperarProductoStock(e.tx, stock, e.sesion, e.auditoria, e.reloj, e.ids),
     entradaDeMercancia = EntradaDeMercancia(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
     corregirStock = CorregirStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    elaborar = Elaborar(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    deshacerLote = DeshacerLote(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
+    consultarElaboracion = ConsultarElaboracion(stock),
     consultarStock = ConsultarStock(stock, escandallos, e.gestionCarta),
     consultarEscandallos = ConsultarEscandallos(escandallos),
     mermaDeStock = MermaDeStock(e.tx, stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
