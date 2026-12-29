@@ -4,7 +4,7 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
-## 0.6.0 — 23/12/2026
+## 0.6.0 — 29/12/2026
 
 - **El coste de cada producto de inventario es ahora el medio de lo que hay**, no el de la última compra. Con 24 refrescos
   comprados a 0,40 € y otros 24 a 0,50 €, cada uno cuesta 0,45 €. Con ese coste salen el margen de la carta, el valor del

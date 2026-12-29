@@ -6,14 +6,15 @@ Sistema de punto de venta para **Bar La Terraza**, en Arroyomolinos de León
 Aplicación Android para **hostelería con servicio en mesa**: los camareros toman
 comandas en sus móviles (comanderas), que se imprimen en cocina y en barra, y la
 caja cobra en la tablet de barra (TPV Core). Todo funciona en la red local del
-bar: **el servicio nunca depende de internet**, y la nube se sincroniza en segundo
-plano.
+bar: **el servicio nunca depende de internet**. No hay nada en la nube: los datos se quedan en
+la tablet y se guardan con copias de seguridad que hace el encargado.
 
-> **Estado: en construcción.** Las fases 0 (cimientos) y 1 (carta, mesas y
-> cuentas) están completas y probadas en la JVM. La versión de release todavía no
-> sirve para el bar: falta el emisor real del ticket y cargar la carta y las mesas
-> reales. Las demás fases están documentadas y planificadas, no implementadas.
-> Ver [Planificación](docs/planificacion.md).
+> **Estado a 2026-12-29: instalada en la tablet de la caja, aún no se cobra con ella.** Tiene la versión **0.6.0**, con las fases 0 a 5 (carta,
+> mesas, impresión, comanderas, caja y empleados, inventario), el coste medio y los márgenes, el cobro con tarjeta manual y las copias de seguridad con
+> avisos locales. Siguen en curso la revisión
+> de carta e inventario, el cobro integrado con el datáfono (a la espera de Comercia) y la facturación VERI\*FACTU, que
+> **no está en la caja real**. Qué trae cada versión: [Versiones](docs/versiones.md). Las tareas pendientes:
+> [Planificación](docs/planificacion.md).
 
 ## El negocio en números
 
@@ -29,7 +30,7 @@ plano.
 | Impresora de barra | Epson TM-m30III, **por Wi-Fi**, ESC/POS sobre TCP 9100 |
 | Impresora de cocina | Epson TM-U220IIB (142), de impacto, **por comprar** |
 | Cajón | APG ECD330B, pulso de 24 V desde la impresora de barra |
-| Datáfono | Ingenico DX4000 de CaixaBank (Comercia), integración pendiente de la apiKey |
+| Datáfono | De CaixaBank (Comercia). El modelo actual (APOS A8 Pro) no admite integraciones: consulta abierta con el banco. Mientras, se cobra con «Tarjeta (manual)» |
 
 Antes del 1 de julio de 2027 se está en *periodo de pruebas*, y no hay ninguna
 obligación activa. Ver [Documentación legal](docs/legal.md).
@@ -38,20 +39,36 @@ obligación activa. Ver [Documentación legal](docs/legal.md).
 
 ## Qué hace
 
+### En uso en el bar
+
 - **Mesas y cuentas** por zona, con número de comensales
-- **Comandas desde el móvil** del camarero, con **pases** configurables que se
-  marchan a cocina cuando toca
-- **Comandas impresas por puesto**: comida en cocina, bebida en barra
-- **Cobro en barra** de mesas y pedidos de barra, en efectivo o con tarjeta
-  (datáfono integrado), con división de cuenta
-- **Empleados y dispositivos** dados de alta por el gerente, con PIN
-- **Inventario** de cocina y de barra, con escandallos y mermas
-- **Impresión de tickets y precuentas** en la Epson TM-m30III de barra
-- **Apertura de cajón** de monedas
-- **Lectura de códigos** con la cámara (opcional, sin fecha)
-- **Turnos de caja** con arqueo y descuadre visible
-- **Sincronización en la nube** que nunca bloquea el cobro
-- **Facturación** con sistema propio adaptado al RRSIF (Veri*Factu)
+- **Comandas desde el móvil** del camarero, con **pases** configurables que se marchan a cocina cuando toca
+- **Comandas impresas por puesto**. Hoy sale todo por la impresora de barra; la de cocina está por comprar
+- **Cobro en barra** de mesas y pedidos de barra: efectivo, **tarjeta manual** (se cobra en el datáfono y se
+  apunta, con el número de operación) y **a cuenta** (fiado), con el saldo de cada cliente
+- **Tickets de hoy en el móvil**, para consultarlos, y **actualización de los móviles desde la caja**
+- **Empleados y dispositivos** dados de alta por el encargado, con PIN, y **fichaje**
+- **Inventario** de cocina y de barra, por familias: cada producto de la carta con su referencia a inventario, que se
+  descuenta al cobrar; mermas, recuentos y avisos de stock
+- **Exportar la carta** a un fichero para Excel, con precios, costes y referencias
+- **Tickets y precuentas** en la Epson TM-m30III de barra, y **apertura del cajón**
+- **Turnos de caja** con arqueo, descuadre visible, informe X y cierre Z
+- **Copias de seguridad** cifradas, con avisos y restauración en una tablet nueva
+- **Avisos locales** de batería baja y de caja apagada, y arranque al encender la tablet
+- **Cadena fiscal de ensayo**: registra y encadena, pero no envía nada ni imprime QR
+
+### En desarrollo o aparcado
+
+| Qué | Estado |
+|---|---|
+| **Coste medio, rendimiento y márgenes de la carta** | Hecho (0.6.0) |
+| **Elaboraciones propias y cuadre entre ventas y existencias** | Siguientes fases de la revisión de carta e inventario |
+| **Facturación VERI\*FACTU** (QR, envío a la AEAT) | En desarrollo, [PR 54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) en borrador. **No está en la caja real.** Faltan un certificado nuevo, probar el envío y las dudas del asesor |
+| **Cobro integrado con el datáfono** | A la espera de Comercia: el terminal actual no admite integraciones |
+| **Sincronización en la nube** | Aparcada por decisión del titular (2026-11-25): nada sale del bar |
+| **Dividir una cuenta, moverla de mesa o juntar mesas** | Sin hacer |
+| **Lectura de códigos con la cámara** | Opcional, sin fecha |
+| **Compras y proveedores** | Idea, después de las fases actuales |
 
 ## Qué NO hace, y por qué
 
@@ -82,6 +99,11 @@ nube no existía. Todo eso está documentado y reescrito en el diseño técnico.
 | [Documentación legal](docs/legal.md) | Veri*Factu, RRSIF y obligaciones |
 | [Planificación](docs/planificacion.md) | Fases, entregables y riesgos |
 | [Desarrollo](docs/desarrollo.md) | Montar el entorno y trabajar en el código |
+| Manual del camarero ([texto](docs/manuales/camareros.md), [PDF](docs/manuales/pdf/camareros.pdf)) | Atender, pedir, enviar y cobrar, en la tablet y en el móvil |
+| Manual del encargado ([texto](docs/manuales/encargado.md), [PDF](docs/manuales/pdf/encargado.pdf)) | Caja, carta, stock, personal, móviles y copias |
+| Manual de instalación ([texto](docs/manuales/instalacion.md), [PDF](docs/manuales/pdf/instalacion.pdf)) | Red, impresoras Epson, app, primeros pasos y cambio de red |
+| [Manual técnico](docs/manual-tecnico.md) | Montar, configurar y actualizar el sistema |
+| [Versiones](docs/versiones.md) | Qué trae cada versión de la app, para el bar |
 | [Runbook](docs/runbook.md) | Qué hacer cuando algo falla en el bar |
 | [ADRs](docs/adr/) | Decisiones técnicas y su porqué |
 | [Auditoría](docs/auditoria.md) | Qué falta para operar en el bar |
@@ -95,52 +117,30 @@ detallados y diagramas, está en:
 
 ---
 
-## Estado del código
+## Estructura del código
 
 ```
 app/src/main/java/es/laterraza/tpv/
-├── domain/          Kotlin puro, sin Android. Testeable en la JVM.
-│   ├── money/       Cents, VatRate
-│   ├── cart/        Cart, CartLine
-│   ├── carta/       Familias, productos, formatos y alérgenos
-│   ├── sala/        Zonas, mesas, pases y puestos
-│   ├── cuenta/      Cuenta, líneas, estados y errores
-│   └── venta/       Venta, pagos y desglose de IVA
-├── application/     Puertos y casos de uso: abrir, pedir, anular, cobrar
-├── data/
-│   ├── db/          Room + SQLCipher: entidades y DAOs
-│   ├── repo/        Repositorios Room que implementan los puertos
-│   ├── seed/        Datos de referencia que necesita cualquier instalación
-│   └── sistema/     Reloj del sistema
+├── domain/          Kotlin puro, sin Android. Testeable en la JVM: dinero, carta, sala, cuenta, venta,
+│                    caja, personal, inventario, copias, fiscal, impresión...
+├── application/     Puertos y casos de uso, sin Android
+├── data/            Room + SQLCipher, repositorios, servidor LAN, copias, descargas, impresión
 ├── di/              Módulos Hilt
-└── ui/core/         Compose: Sala, Cuenta, Cobro y Ticket (tablet de barra)
+└── ui/
+    ├── core/        Compose de la tablet de la caja (Sala, Cuenta, Cobro, Caja, Gestión...)
+    ├── comandera/   Compose de los móviles de camarero
+    └── rol/         La pregunta de «¿cómo se va a usar este dispositivo?»
 ```
 
-**Fase 1 completada** (carta, mesas y cuentas):
+Lo que hay hecho, fase a fase, y lo que falta: [Planificación](docs/planificacion.md). Cómo está
+construido: [Arquitectura](docs/arquitectura.md). Dos decisiones que conviene conocer:
 
-- Se abre una mesa o una cuenta de barra, se pide, se envía, se marchan los pases,
-  se anula o se invita con motivo, se pide la precuenta y se cobra en efectivo.
-  El ticket y la precuenta se ven en pantalla con la maqueta de impresión; la
-  impresora llega en la fase 2
-- Esquema de hostelería en Room v1: 23 tablas y 31 índices, sin migración porque
-  no hay ninguna instalación en producción. Ver [modelo de datos](docs/modelo-datos.md)
-- Las anulaciones, las invitaciones y los cambios sobre una precuenta ya entregada
-  quedan en `audit_events`, con quién, cuándo y el motivo cuando lo hay
-- 172 pruebas en verde en debug (165 en release), con una prueba de aceptación que
-  recorre la fase entera. Room se prueba en la JVM con Robolectric
-- La carta y las mesas de debug son de ejemplo (`SemillaDebug`). Release arranca
-  sin carta ni mesas: las reales se cargarán desde datos privados, fuera de git
+- **La base de datos va cifrada con SQLCipher.** La clave son 32 bytes al azar, guardados cifrados con una
+  clave del Android Keystore que no se puede exportar: quien tenga el APK no puede leer la base.
+- **Sin `fallbackToDestructiveMigration()`.** La app falla al abrir la base antes que borrar el histórico.
+  Todos los cambios de esquema llevan su migración y su prueba.
 
-**Fase 0 completada** (cimientos):
-
-- **Base de datos cifrada con SQLCipher**: la clave es de 32 bytes generados al
-  azar y se guarda cifrada con una clave AES del Android Keystore, que no se puede
-  exportar. Quien tenga el APK no puede leer la base
-- **`shift_id` en las ventas**, con clave foránea a `cash_shifts`: es lo que
-  permite el arqueo de caja de la fase 4
-- Sin `fallbackToDestructiveMigration()`: la app **falla al abrir la base** antes
-  que borrar el histórico fiscal
-- Compilando con Gradle 9.5.0 + AGP 8.13.0 + Kotlin 2.2.20 + Hilt 2.56.2
+Se compila con Gradle 9.5.0, AGP 8.13.0 y Kotlin 2.2.20.
 
 ---
 

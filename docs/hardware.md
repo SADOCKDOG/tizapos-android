@@ -157,7 +157,7 @@ por un fallo de papel es peor que emitir un ticket de más.
 
 ## Diagnóstico
 
-Configuración → **Imprimir de prueba**, para cada impresora. Emite un ticket corto
+Gestión › Impresoras → **Imprimir de prueba**, para cada impresora. Emite un ticket corto
 con la IP, el estado de conexión y el puesto. Es la herramienta número uno de
 soporte.
 

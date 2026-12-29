@@ -44,7 +44,7 @@ comercia.apiKey=...        # cuando Comercia la entregue
 ```
 
 > ⚠️ **Nunca** en `build.gradle.kts`, en el código ni en un fichero versionado.
-> Este repositorio es público. Los valores de arriba son marcadores: cada uno pone los
+> Este repositorio es privado, pero lo que entra en git se queda en su historial. Los valores de arriba son marcadores: cada uno pone los
 > suyos, solo en su `local.properties`. En el Core de producción las claves se
 > introducirán en Gestión y se guardarán cifradas con el Android Keystore (entrega 3,
 > con Comercia). Ver [ADR 0003](adr/0003-cobro-con-tarjeta.md).
@@ -135,16 +135,17 @@ solo existe en debug. El cobro con tarjeta se prueba de verdad contra el
 
 ## Probar en el dispositivo
 
-La app no se puede depurar sin `local.properties` y sin firma. Para una
-terminal real:
+Hace falta el SDK (`local.properties` o `ANDROID_HOME`); la app de pruebas se firma sola con la
+clave de depuración del PC. En una tablet o un móvil de verdad:
 
 1. Activar **Opciones de desarrollador** en la tablet.
 2. **Depuración por USB** activada.
 3. Conectar y aceptar la huella RSA.
 4. `./gradlew :app:installDebug`
 
-En una tablet sin acceso a Google Play Services, ML Kit **bundled** funciona;
-la variante que usa Play Services no. Ver [Hardware](hardware.md).
+El QR de emparejar lo lee el escáner de Google Play Services
+(`play-services-code-scanner`). En un móvil sin esos servicios se empareja con
+código ([runbook](runbook.md#emparejar-con-código-sin-cámara)).
 
 ## Firmar release
 
@@ -262,16 +263,12 @@ Un cambio por fase. Un `main` con la fase 3 a medias y la 2 sin cerrar es un
 
 ## Lo que todavía no hay
 
-Estos directorios están **declarados pero vacíos**, y es deliberado:
+Estas partes **no existen en el código**, y es deliberado:
 
 | Falta | Cuándo |
 |---|---|
-| `data/impresion/` | Fase 2 |
-| `data/lan/`, `ui/comandera/` | Fase 3 |
-| `domain/turno/` | Fase 4 |
-| `domain/inventario/` | Fase 5 |
-| `data/pago/` | Fase 6 |
-| `data/remoto/` (sincronización) | Fase 7 |
+| Adaptador de Comercia para el datáfono (el de SumUp está en `app/src/debug/`, en `data/tarjeta/`) | Fase 6, entrega 3 |
+| `data/remoto/` (sincronización) | Aparcada: nada sale del bar |
 | `res/` (icono y cadenas traducibles) | Cuando haga falta un icono propio |
 
 No se crean vacíos para «dejar la estructura lista». Una carpeta vacía sugiere

@@ -1,0 +1,405 @@
+---
+título: Manual de instalación
+para: Para montar el sistema en un bar o llevarlo a una red nueva: red, impresoras Epson, app, primeros pasos y móviles.
+versión: 0.6.0
+---
+## 1. Antes de empezar
+
+### Qué hace falta
+
+- La **tablet** de la caja, con su cargador. Se queda siempre enchufada.
+- El **router** del bar y poder entrar en su configuración.
+- La **impresora de barra**, Epson TM-m30III, con su papel.
+- El **cajón**, con su cable a la impresora.
+- La **impresora de cocina**, Epson TM-U220IIB, y un cable de red hasta el router.
+- Los **móviles** de los camareros.
+- Un **ordenador con Windows** y un cable USB, para instalar la app en la tablet.
+- El fichero de la app, `laterraza-0.6.0-….apk`. Te lo da quien lleva el programa.
+
+### Cómo se conecta todo
+
+| De | A | Cómo |
+|---|---|---|
+| Tablet | Router | Wi-Fi |
+| Móviles | Router | Wi-Fi, la misma red que la tablet |
+| Impresora de barra | Router | Wi-Fi o cable de red |
+| Impresora de cocina | Router | Cable de red |
+| Cajón | Impresora de barra | Cable propio, al conector **DK** |
+
+La app funciona dentro del bar. **No necesita internet** para vender.
+
+### El orden
+
+1. Red.
+2. Impresoras.
+3. App en la tablet y primeros pasos.
+4. Vincular las impresoras con la caja.
+5. Móviles.
+6. Prueba final.
+
+Ten a mano la [hoja de datos](#12-hoja-de-datos-de-la-instalación) y rellénala según avanzas.
+
+## 2. La red
+
+1. La tablet, los móviles y las impresoras tienen que estar en **la misma red**.
+2. **No uses la red de invitados.** En el router, desactiva el «aislamiento de clientes» (a veces, *AP isolation*): con él, los aparatos no se ven entre sí.
+3. Reserva una dirección fija en el router para **la tablet** y para **cada impresora**. Suele llamarse «reserva DHCP» o «reserva de dirección».
+4. **No abras ningún puerto a internet.**
+
+> **¿Por qué reservar la dirección?** La caja busca cada impresora por su dirección. Si el router se la cambia, deja de imprimir.
+
+La app solo admite direcciones privadas, las que empiezan por `192.168.`, por `10.` o de `172.16.` a `172.31.`. Para las impresoras, evita `172.16.`: la TM-m30III la usa para su configuración.
+
+## 3. Impresora de barra: Epson TM-m30III
+
+Pasos según la guía técnica de Epson de este modelo.
+
+### Prepararla
+
+1. Pon el papel y cierra la tapa.
+2. Enchufa el cable del cajón al conector **DK** de la impresora. **Nunca al de red**, aunque se parezcan.
+3. Enciéndela.
+
+### Saber qué dirección tiene: la hoja de estado
+
+1. Con la impresora encendida, abre la tapa del papel.
+2. Mantén pulsado el botón **Feed** al menos un segundo.
+3. Cierra la tapa. Sale un papel que empieza por **Next Action**, con una lista numerada.
+4. Pulsa **Feed** tantas veces como diga el número de la hoja que quieres (Wi-Fi o Ethernet). Después, mantenlo pulsado al menos un segundo.
+
+En esa hoja está la dirección IP.
+
+### La contraseña
+
+Para cambiar la configuración pide una contraseña. De fábrica es la de la **etiqueta de contraseña** de la impresora. Si no lleva etiqueta, es el **número de serie**: 10 letras y números, respetando las mayúsculas.
+
+Cámbiala después en la página de la impresora: **Advanced Settings › Product Security › Administrator Password**.
+
+### Conectarla al Wi-Fi
+
+**Quita antes el cable de red**: si está puesto, el Wi-Fi no funciona.
+
+**Con el móvil y la app de Epson** (lo más fácil)
+
+1. Instala **Epson TM Utility** desde la tienda del móvil.
+2. Ábrela y elige **Wi-Fi Setup Wizard**.
+3. Sigue los pasos: elige el Wi-Fi del bar y escribe su contraseña.
+
+**Sin la app, desde el navegador**
+
+1. Enciende la impresora. Si nunca ha tenido Wi-Fi, saca sola un papel que pone **SimpleAP Start**. Si no sale:
+   - Abre la tapa, mantén **Feed** hasta que parpadee la luz del papel, suelta y cierra.
+   - Pulsa **Feed** cinco veces, cortas, y después mantenlo pulsado más de un segundo.
+2. Con el móvil, lee el QR de ese papel para conectarte a la impresora. Si no puedes, busca el Wi-Fi que pone en el papel. Empieza por `DIRECT-TM-m30III-`.
+3. Se abre la página de la impresora. Si no se abre, escribe en el navegador la dirección del papel. De fábrica es `172.16.10.1`.
+4. Entra en **Wi-Fi** y pon la contraseña.
+5. Elige el Wi-Fi del bar, escribe su contraseña y **OK**.
+6. Cuando se queda encendida la luz de Wi-Fi, ya está.
+
+El navegador puede avisar de que la página no es segura. Es normal: la página es de la propia impresora.
+
+### Conectarla por cable
+
+Enchufa el cable de red de la impresora al router. De fábrica pide la dirección sola y la imprime. Si no encuentra router, se queda con `192.168.192.168`.
+
+### Fijar la dirección
+
+1. Saca otra vez la hoja de estado y apunta la dirección.
+2. En el router, reserva esa dirección para la impresora.
+3. Apágala, enciéndela y comprueba en la hoja que sigue igual.
+
+### Empezar de cero
+
+Si viene de otro bar o no recuerdas cómo estaba:
+
+1. Apágala y cierra la tapa del papel.
+2. Quita la tapa de abajo si la lleva.
+3. Mantén pulsado el botón de la **hoja de estado** mientras la enciendes.
+
+Sale un papel que lo confirma. Se borra solo la configuración de conexión.
+
+## 4. Impresora de cocina: Epson TM-U220IIB
+
+> **Capítulo sin probar con el aparato.** Sale de la guía técnica de Epson. La configuración detallada de la red está en otra guía, la de su tarjeta de red.
+
+1. Pon el papel, de **76 mm**, y la cinta.
+2. Conecta el cable de red al router. **No uses un cable de cajón ni de teléfono** en ese conector.
+3. Enciéndela.
+4. Busca su dirección en la lista de aparatos conectados del router.
+5. Reserva esa dirección en el router.
+6. Si hay que cambiar la configuración, escribe su dirección en el navegador del ordenador.
+
+Esta impresora no tiene Wi-Fi propio.
+
+## 5. Instalar la app en la tablet
+
+Solo para una tablet **que no tiene la app**. Si ya la tiene, ve a [Actualizar la app](#10-actualizar-la-app).
+
+### Preparar la tablet
+
+1. Conéctala al Wi-Fi del bar.
+2. Comprueba la fecha, la hora y la zona: Madrid.
+3. En **Ajustes › Acerca de la tablet › Información de software**, toca siete veces **Número de compilación**.
+4. En **Ajustes › Opciones de desarrollador**, activa **Depuración por USB**.
+
+### Preparar el ordenador
+
+1. Descarga **SDK Platform-Tools** para Windows de la página oficial de Android: `developer.android.com/tools/releases/platform-tools`.
+2. Descomprímelo en una carpeta y copia ahí el fichero de la app.
+3. Abre esa carpeta, haz clic derecho en un hueco y elige **Abrir en Terminal**.
+
+### Instalar
+
+1. Une la tablet al ordenador con el cable. En la tablet, acepta **¿Permitir depuración por USB?**
+2. Comprueba que se ven. Debe salir una línea que acaba en `device`:
+
+```
+.\adb devices
+```
+
+3. Comprueba que la app no está ya. No debe salir nada:
+
+```
+.\adb shell pm list packages es.laterraza.tpv
+```
+
+4. Instala, con el nombre de tu fichero. Debe decir `Success`:
+
+```
+.\adb install laterraza-0.6.0-xxxxxxx.apk
+```
+
+> **Si la tablet ya se ha usado como caja, no desinstales la app nunca.** Se perderían las ventas. Se actualiza encima.
+
+### Ajustes de Android
+
+- Batería de la app: **Sin restricciones**.
+- Tablet siempre enchufada.
+- Actualizaciones del sistema, fuera del horario del bar.
+
+Cuando termines la instalación, desactiva la **Depuración por USB**.
+
+## 6. Primeros pasos
+
+### Elegir «Caja»
+
+1. Abre **La Terraza TPV**.
+2. Toca **Caja (Core)** y después **Usar como caja**.
+
+![Primera pantalla: la tablet de la barra es la «Caja (Core)»](img/instalar-rol.png)
+
+![Confirmar que es la caja](img/instalar-rol-confirmar.png)
+
+> En el bar solo hay una caja. Los móviles son siempre **Comandera**.
+
+3. Acepta las notificaciones.
+
+### Crear el PIN del encargado
+
+En **¿Quién eres?**, toca **Encargado**. La primera vez te pide crear su PIN, de 4 a 6 cifras.
+
+![Crear el PIN del encargado](img/instalar-pin.png)
+
+Apúntalo en un sitio seguro. No se puede recuperar desde la app.
+
+### Datos del bar
+
+**Gestión › Datos del bar**. El titular y el NIF son obligatorios: salen en el ticket. A la derecha ves cómo queda.
+
+![Datos del bar, con el ticket de muestra](img/enc-datos-bar.png)
+
+### Zonas y mesas
+
+**Gestión › Sala**. Crea las zonas y después las mesas, una a una o varias a la vez con **Nueva serie**.
+
+![Zonas y mesas](img/enc-sala.png)
+
+### Personal
+
+**Gestión › Personal › Añadir empleado**. Cada camarero, con su PIN.
+
+![Alta de un camarero](img/enc-empleado.png)
+
+### Lo que sigue
+
+La carta, el inventario y los permisos los prepara el encargado. Está en su manual.
+
+## 7. Vincular las impresoras con la caja
+
+### Añadirlas
+
+1. **Gestión › Impresoras › Añadir impresora**.
+2. Rellena los datos y **Guardar**.
+
+![Añadir una impresora: nombre, dirección y columnas](img/instalar-impresora-nueva.png)
+
+| Campo | Qué pones |
+|---|---|
+| **Nombre** | «Barra», «Cocina» |
+| **IP** | La que has reservado en el router |
+| **Puerto** | `9100`. Déjalo como está |
+| **Columnas** | 48 con papel de 80 mm; 33 con papel de 58 mm; 40 en la de cocina |
+| **Tiene cajón** | Solo en la que lleva el cajón enchufado |
+
+### Probarlas
+
+1. Toca **Imprimir de prueba** en cada una.
+2. Mira que se lean bien las tildes, la ñ y el €, que ninguna línea se parta y que corte el papel. Si el ancho no cuadra, cambia **Columnas**.
+3. En la de barra, toca **Usar para caja**: es la que saca los tickets y abre el cajón.
+
+![Impresora dada de alta](img/instalar-impresoras.png)
+
+### Decir qué sale por cada una
+
+En **Gestión › Sala › Puestos**, elige para cada puesto su impresora principal y la de respaldo. Por ejemplo:
+
+| Puesto | Principal | Respaldo |
+|---|---|---|
+| Barra | Barra | Ninguna |
+| Cocina | Cocina | Barra |
+
+![Qué impresora usa cada puesto](img/instalar-puestos.png)
+
+Si falla la principal, los papeles salen por la de respaldo.
+
+### Si no imprime
+
+1. ¿Está encendida, con papel y la tapa cerrada?
+2. Saca la hoja de estado. ¿Es la misma dirección que has puesto en la app?
+3. ¿Están la tablet y la impresora en la misma red?
+4. Desde el ordenador, en el mismo Wi-Fi, abre PowerShell y escribe, con la dirección de tu impresora:
+
+```
+Test-NetConnection 192.168.1.50 -Port 9100
+```
+
+Si pone `TcpTestSucceeded : True`, la impresora responde y hay que mirar los datos en la app. Si pone `False`, el problema es la red.
+
+## 8. Los móviles de los camareros
+
+El móvil tiene que estar en el Wi-Fi del bar, y el camarero, dado de alta en **Personal**.
+
+### Instalar la app en el móvil
+
+1. En la tablet: **Gestión › Dispositivos › Repartir la app**. Sale un QR que dura 5 minutos.
+
+![El QR para instalar la app en un móvil](img/instalar-repartir.png)
+
+2. Léelo con la cámara del móvil, descarga la app e instálala. Android avisa de que no viene de la tienda: permítelo.
+3. Ábrela y elige **Comandera**.
+
+### Vincularlo con la caja
+
+1. En la tablet: **Gestión › Dispositivos › Emparejar comandera**.
+2. Escribe un nombre para el móvil, elige el camarero y toca **Mostrar QR**.
+
+![El QR para vincular un móvil, con el código por si no hay cámara](img/instalar-qr.png)
+
+3. En el móvil, **Escanear el QR de la caja**.
+
+![En el móvil: escanear el QR o usar el código](img/movil-emparejar.png)
+
+4. En la tablet, toca **Aceptar**.
+
+![La tablet pide confirmar el móvil nuevo](img/instalar-aceptar.png)
+
+5. En el móvil sale **¿Quién eres?** Ya está.
+
+**Si la cámara no va:** en el móvil, **Emparejar con código**. Copia la dirección y el código que salen bajo el QR. Después, comprueba que la huella es la misma en los dos.
+
+![Comprobar que la huella coincide con la de la tablet](img/movil-huella.png)
+
+El QR caduca a los 5 minutos. Si se pasa, saca otro.
+
+## 9. Cambio de router o de local
+
+Hazlo con el bar cerrado y **haz antes una copia de seguridad** en **Gestión › Copias**.
+
+1. Apunta la dirección y las columnas de cada impresora, en **Gestión › Impresoras**.
+2. Pon en marcha el router nuevo. Repasa el capítulo [La red](#2-la-red).
+3. Conecta **la tablet** al Wi-Fi nuevo y reserva su dirección.
+4. **Impresora de barra:** conéctala al Wi-Fi nuevo. Si no lo consigues, [empieza de cero](#empezar-de-cero). Saca la hoja de estado y reserva su dirección.
+5. **Impresora de cocina:** cambia el cable al router nuevo y reserva su dirección.
+6. En **Gestión › Impresoras**, toca **Editar** en cada una, pon la dirección nueva y haz una prueba.
+7. Conecta **los móviles** al Wi-Fi nuevo. **No hay que vincularlos otra vez**: buscan la caja solos. Cuando el móvil diga que la ha encontrado, el camarero vuelve a escribir su PIN.
+8. Haz la [prueba final](#11-prueba-final).
+
+> **Truco:** si el router nuevo tiene el mismo nombre de Wi-Fi, la misma contraseña y las mismas direcciones que el viejo, no hay que tocar casi nada.
+
+## 10. Actualizar la app
+
+### La tablet
+
+1. Haz una copia en **Gestión › Copias**. Que no quede ninguna venta a medias.
+2. Une la tablet al ordenador y activa la **Depuración por USB**.
+3. Instala **encima**. La `-r` conserva los datos:
+
+```
+.\adb install -r laterraza-xxxxx.apk
+```
+
+4. Si no dice `Success`, **para y avisa**. No desinstales nada.
+5. Abre la app: después de actualizar no arranca sola.
+
+### Los móviles
+
+Se actualizan solos desde la tablet. Sale un aviso en cada móvil: se toca y se siguen los pasos.
+
+### Cambiar de tablet
+
+La tablet nueva se instala como en el capítulo 5 y se le pasa la copia de seguridad. Está en el manual del encargado, en «Copias de seguridad». Después hay que **vincular otra vez todos los móviles**.
+
+## 11. Prueba final
+
+Avisa antes en el bar: salen papeles y se abre el cajón.
+
+| Prueba | Bien |
+|---|---|
+| Las impresoras salen en verde en la Sala | ☐ |
+| La prueba de cada impresora se lee bien y corta el papel | ☐ |
+| Un móvil abre una mesa y se ve en la tablet | ☐ |
+| Al enviar un plato, sale en cocina | ☐ |
+| Al enviar una bebida, sale en barra | ☐ |
+| **Precuenta** saca el papel | ☐ |
+| **Abrir cajón** abre el cajón | ☐ |
+| Se reinicia la tablet, se desbloquea y, sin abrir la app, sale su aviso | ☐ |
+| Tras el reinicio, el móvil vuelve a conectar | ☐ |
+| Hay una copia de seguridad fuera de la tablet | ☐ |
+
+> **No hagas cobros de prueba.** Cada cobro es una venta de verdad, con su número de ticket. Anula la mesa de la prueba con **Anular cuenta**.
+
+## 12. Hoja de datos de la instalación
+
+Rellénala a mano y guárdala en un sitio seguro. **No la fotografíes ni la mandes por mensaje**: lleva datos privados del bar.
+
+| Dato | Valor |
+|---|---|
+| Fecha y quién la hizo | |
+| Nombre del Wi-Fi | |
+| Marca y modelo del router | |
+| Dirección de la tablet | |
+| Dirección de la impresora de barra | |
+| Columnas de la impresora de barra | |
+| Dirección de la impresora de cocina | |
+| Columnas de la impresora de cocina | |
+| Dónde está guardada la contraseña de las impresoras | |
+| Dónde está guardado el PIN del encargado | |
+| Dónde está guardada la contraseña de las copias | |
+| Versión de la app | |
+| Móviles vinculados | |
+| Teléfono de quien lleva el programa | |
+
+## 13. Averías de la instalación
+
+| Qué pasa | Qué miras |
+|---|---|
+| `adb devices` no enseña nada | Otro cable: algunos solo cargan. ¿Está activada la depuración por USB? |
+| Pone `unauthorized` | Acepta el aviso en la pantalla de la tablet |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | El fichero no es de la misma procedencia que la app instalada. **No desinstales.** Pide el fichero correcto |
+| La impresora ponía **Lista** y ahora **Sin respuesta** | Puede haber cambiado de dirección. Saca la hoja de estado y mira la reserva del router |
+| La impresora no se conecta al Wi-Fi | ¿Tiene el cable de red puesto? Quítalo. ¿Hay buena señal? El microondas de la cocina molesta |
+| El texto sale cortado o partido | Cambia **Columnas** |
+| No se abre el cajón | ¿El cable va al conector **DK**? ¿Está marcado **Tiene cajón** y **Usar para caja**? |
+| El móvil no encuentra la caja | ¿Misma red? ¿Red de invitados o aislamiento de clientes? ¿Está abierta la app en la tablet? |
+| El QR ha caducado | Saca otro: dura 5 minutos |
+| Olvido del PIN del encargado | Llama a quien lleva el programa: hace falta un ordenador |
