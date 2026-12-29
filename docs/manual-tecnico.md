@@ -12,7 +12,9 @@ Qué hay en cada documento:
 
 | Necesitas | Documento |
 |---|---|
-| Usar la app en el día a día | [Manual de usuario](manual-usuario.md) |
+| Usar la app en el día a día | Manuales del [camarero](manuales/camareros.md) y del [encargado](manuales/encargado.md) |
+| Montar la red, las impresoras y la app en un bar | [Manual de instalación](manuales/instalacion.md) |
+| Regenerar los PDF de esos tres manuales | `python tools/manuales/generar_pdf.py` (necesita `pip install markdown` y Edge o Chrome) |
 | Montarla, configurarla o actualizarla | Este manual |
 | Algo ha fallado en el bar | [Runbook](runbook.md) |
 | Saber qué trae cada versión | [Versiones](versiones.md) |

@@ -99,7 +99,9 @@ nube no existía. Todo eso está documentado y reescrito en el diseño técnico.
 | [Documentación legal](docs/legal.md) | Veri*Factu, RRSIF y obligaciones |
 | [Planificación](docs/planificacion.md) | Fases, entregables y riesgos |
 | [Desarrollo](docs/desarrollo.md) | Montar el entorno y trabajar en el código |
-| [Manual de usuario](docs/manual-usuario.md) | Cómo se usa la app en el bar, para el dueño y el personal |
+| Manual del camarero ([texto](docs/manuales/camareros.md), [PDF](docs/manuales/pdf/camareros.pdf)) | Atender, pedir, enviar y cobrar, en la tablet y en el móvil |
+| Manual del encargado ([texto](docs/manuales/encargado.md), [PDF](docs/manuales/pdf/encargado.pdf)) | Caja, carta, stock, personal, móviles y copias |
+| Manual de instalación ([texto](docs/manuales/instalacion.md), [PDF](docs/manuales/pdf/instalacion.pdf)) | Red, impresoras Epson, app, primeros pasos y cambio de red |
 | [Manual técnico](docs/manual-tecnico.md) | Montar, configurar y actualizar el sistema |
 | [Versiones](docs/versiones.md) | Qué trae cada versión de la app, para el bar |
 | [Runbook](docs/runbook.md) | Qué hacer cuando algo falla en el bar |

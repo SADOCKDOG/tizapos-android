@@ -1,6 +1,6 @@
 # Manuales en PDF: camareros, encargado e instalación
 
-Fecha: 2026-12-29. Estado: **propuesta, pendiente del visto bueno del titular**.
+Fecha: 2026-12-29. Estado: índices aprobados por el titular ese día y **los tres manuales redactados**, pendientes de su lectura.
 
 ## Qué se pide
 
@@ -13,7 +13,7 @@ Tres manuales, cada uno también en PDF y con capturas de los pasos que lo neces
 
 ## Auditoría de lo que hay
 
-Se han revisado [manual-usuario.md](../../manual-usuario.md) (1.210 líneas) y
+Se han revisado [manual-usuario.md](../../manuales/encargado.md) (1.210 líneas) y
 [manual-tecnico.md](../../manual-tecnico.md) (866), ya contrastados con el código el 2026-12-23.
 
 | Nº | Hallazgo | Qué se hace |
@@ -116,7 +116,7 @@ Consultado el 2026-12-29:
 
 - La guía oficial de la **TM-U220II** confirma la conexión por cable a la red, que la dirección se cambia desde el navegador y
   que existe un autotest. Para el detalle de red **remite a la guía de la tarjeta de red**, sin consultar todavía.
-- La de la **TM-m30III** ocupa demasiado para leerla en línea: hay que descargarla.
+- La de la **TM-m30III** se descargó con permiso del titular. De ella salen los pasos de red de su capítulo.
 - La referencia de la impresora de barra, `TI-C31CK50191`, **no aparece en las páginas de Epson** encontradas. Hay que mirar en
   el aparato qué conexiones tiene.
 - La TM-U220IIB **consta como «por comprar»** en [Hardware](../../hardware.md). Sin ella, su capítulo sale de la guía oficial y se
@@ -134,7 +134,6 @@ No se escribirá de memoria ninguna dirección, usuario ni contraseña de fábri
 
 ## Qué falta decidir
 
-1. Visto bueno a los tres índices.
-2. Permiso para descargar la guía oficial de la TM-m30III.
-3. Si la impresora de cocina ya está comprada.
-4. Quién hace las fotos de las impresoras y sus conectores.
+1. Si la impresora de cocina ya está comprada: su capítulo está sin probar.
+2. Quién hace las fotos de las impresoras y sus conectores. De momento van sin fotos.
+3. Los pasos de red de la TM-m30III salen de la guía de Epson: falta seguirlos con el aparato delante.
