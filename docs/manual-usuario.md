@@ -626,7 +626,7 @@ Cosas a saber:
 - **Desde el móvil no se cobra.** Se cobra en la tablet.
 - Lo que alguien dejó sin enviar en la tablet sale en el móvil como **Sin enviar (en la caja)**: se envía desde la tablet.
 - **Lo que no has enviado, la caja no lo ve.** Si cobran o anulan esa mesa en la tablet, lo que tenías sin enviar se descarta y el móvil te avisa.
-- En el móvil las mesas no se ponen rojas cuando algo lleva demasiado en espera. Eso se ve en la tablet.
+- Si algo lleva demasiado tiempo esperando a que lo marches, la mesa se pone **roja** y dice qué pase es, igual que en la tablet (con la app del móvil en la 0.6.0 o posterior).
 - Marcar o quitar un agotado desde el móvil es solo para el encargado (mantener pulsado el producto y **Marcar agotado** o **Quitar agotado**).
 - En la barra, el móvil no enseña la lista de clientes de fiado. Escribe el nombre igual que en su ficha y la tablet lo reconocerá al cobrar.
 - Si dos personas tocan la misma mesa a la vez, una orden puede no hacerse. Mira cómo ha quedado la cuenta y repítela si hace falta.
