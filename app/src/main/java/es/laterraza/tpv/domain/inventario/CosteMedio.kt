@@ -34,7 +34,7 @@ fun EstadoCoste.tras(tipo: TipoMovimientoStock, cantidad: Milesimas, costeUnitar
     return EstadoCoste(existencias + cantidad, nuevo)
 }
 
-/** Lo mismo con un movimiento entero. Solo lo usan las pruebas: ver [estadoCoste]. */
+/** Lo mismo con un movimiento entero: ver [estadoCoste]. */
 fun EstadoCoste.tras(m: MovimientoStock): EstadoCoste = tras(m.tipo, m.cantidad, m.costeUnitario)
 
 /** Media de dos cantidades a su coste, al céntimo y con la mitad hacia arriba, con enteros. */
@@ -45,8 +45,8 @@ private fun promedio(q: Milesimas, medio: Cents, n: Milesimas, coste: Cents): Ce
 }
 
 /**
- * Recorre [movimientos], del más antiguo al más reciente, desde [partida]. Solo lo usan las pruebas: es la referencia con
- * la que se compara el repositorio, que no lee el libro entero.
+ * Recorre [movimientos], del más antiguo al más reciente, desde [partida]. Fuera de las pruebas, donde es la referencia
+ * con la que se compara el repositorio, solo se usa para deshacer un lote: para lo demás se lee menos libro.
  */
 fun estadoCoste(partida: EstadoCoste, movimientos: List<MovimientoStock>): EstadoCoste =
     movimientos.fold(partida) { estado, m -> estado.tras(m) }

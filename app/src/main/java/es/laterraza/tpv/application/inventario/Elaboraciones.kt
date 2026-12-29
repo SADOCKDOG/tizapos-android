@@ -13,6 +13,7 @@ import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.inventario.ErrorElaboracion
 import es.laterraza.tpv.domain.inventario.ErrorStock
+import es.laterraza.tpv.domain.inventario.EstadoCoste
 import es.laterraza.tpv.domain.inventario.Gasto
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Milesimas
@@ -22,6 +23,7 @@ import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.costeLote
 import es.laterraza.tpv.domain.inventario.erroresElaboracion
+import es.laterraza.tpv.domain.inventario.estadoCoste
 import es.laterraza.tpv.domain.inventario.ultimaCompraTras
 import es.laterraza.tpv.domain.money.Cents
 import javax.inject.Inject
@@ -114,6 +116,95 @@ class Elaborar @Inject constructor(
  */
 data class LoteAnterior(val salen: Milesimas, val gastos: List<Gasto>, val deBaja: List<String>)
 
+/**
+ * El lote de [productoId] que se puede deshacer: el último, si detrás no hay ningún otro movimiento suyo. Tampoco un
+ * `COSTE`, que cambió la media que dejó el lote; el que se fija antes de él (ver [fijarCosteDeLoQueHay]) no estorba.
+ */
+private suspend fun StockRepository.loteQueSePuedeDeshacer(productoId: String): MovimientoStock? {
+    val ultimo = movimientos(productoId, limite = 1, antesDe = null).firstOrNull() ?: return null
+    return ultimoLote(productoId)?.takeIf { it.id == ultimo.id }
+}
+
+/**
+ * El coste que dejó como último lo que hay en [anteriores], un libro del más reciente al más antiguo: el de la última
+ * compra, lote o coste puesto; null si no hay ninguno. No cuentan los lotes deshechos ni lo que volvió al deshacer otro.
+ */
+private suspend fun StockRepository.ultimoCosteEn(anteriores: List<MovimientoStock>): Cents? {
+    val conDetalles = detalles(anteriores.filter { it.tipo == TipoMovimientoStock.PRODUCCION }.map { it.id }).keys
+    var deshechos = 0
+    for (m in anteriores) {
+        val loFija = when (m.tipo) {
+            TipoMovimientoStock.INICIAL, TipoMovimientoStock.ENTRADA, TipoMovimientoStock.COSTE -> true
+            // Con detalles, en negativo es lo que deshace un lote, y en positivo, un lote; sin ellos, algo gastado o devuelto.
+            TipoMovimientoStock.PRODUCCION -> when {
+                m.id !in conDetalles -> false
+                m.cantidad.value < 0 -> { deshechos++; false }
+                deshechos > 0 -> { deshechos--; false }
+                else -> true
+            }
+            else -> false
+        }
+        if (loFija) m.costeUnitario?.takeIf { it.isPositive() }?.let { return it }
+    }
+    return null
+}
+
+/**
+ * Deshace el último lote de una elaboración propia si no se ha movido después, con los movimientos contrarios: el libro
+ * no se borra. Lo gastado vuelve con el coste con el que salió, aunque esté de baja.
+ *
+ * Lo elaborado sale con la media que había antes del lote, porque una salida deja como media el coste que guarda; si no
+ * se sabía, con 0. De este movimiento cuelga lo que vuelve, en positivo; de los demás, nada, para que no pasen por lotes.
+ * El último coste vuelve al de antes según el libro; si no lo dice, se queda.
+ */
+class DeshacerLote @Inject constructor(
+    private val tx: Transaccion,
+    private val stock: StockRepository,
+    private val jornada: JornadaDeNegocio,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(productoId: String): Unit = tx.ejecutar {
+        val p = stock.paraGestion(sesion, productoId)
+        p.exigirActivo(que = "elaboraciones")
+        val lote = stock.loteQueSePuedeDeshacer(p.id) ?: throw ErrorCuenta.TransicionInvalida(
+            "«${p.nombre}» no tiene un lote que se pueda deshacer: solo se puede con el último y si no ha cambiado nada después. " +
+                "Usa «Corrección» para ajustar las existencias",
+        )
+        val gastado = stock.detalles(listOf(lote.id)).getValue(lote.id)
+        val anteriores = stock.movimientos(p.id, limite = Int.MAX_VALUE, antesDe = lote)
+        val medioAntes = estadoCoste(EstadoCoste.VACIO, anteriores.asReversed()).medio ?: Cents.ZERO
+
+        val actor = sesion.actor()
+        val ahora = reloj.ahora()
+        // Detrás del lote en el libro, aunque el reloj no haya avanzado.
+        val ts = maxOf(ahora, lote.ts + 1)
+        val dia = jornada.de(ahora)
+        fun movimiento(producto: String, cantidad: Milesimas, costeUnitario: Cents?, texto: String?) = MovimientoStock(
+            ids.nuevo(), producto, ts, dia, TipoMovimientoStock.PRODUCCION, cantidad, costeUnitario,
+            motivo = null, nota = texto, porId = actor.empleadoId,
+        )
+        for (d in gastado) {
+            stock.insertarMovimiento(movimiento(d.productoId, Milesimas(-d.cantidad.value), d.costeUnitario, p.nombre))
+        }
+        val contrario = movimiento(p.id, Milesimas(-lote.cantidad.value), medioAntes, null)
+        stock.insertarMovimiento(contrario)
+        stock.insertarDetalles(
+            gastado.map { it.copy(id = ids.nuevo(), movimientoId = contrario.id, cantidad = Milesimas(-it.cantidad.value)) },
+        )
+        // Si el último coste no es el del lote, o el lote no lo tenía, lo puso alguien a mano: no se toca.
+        if (lote.costeUnitario?.isPositive() == true && p.coste == lote.costeUnitario) {
+            val costeAntes = stock.ultimoCosteEn(anteriores)
+            if (costeAntes != null && costeAntes != p.coste) stock.actualizar(p.copy(coste = costeAntes))
+        }
+        val gastos = gastado.map { LineaEscandallo(it.productoId, Milesimas(-it.cantidad.value)) }
+        val datos = datosDe(lote.copy(id = contrario.id), p.unidad) + ("gastos" to datosEscandallo(gastos))
+        auditoria.registrar(nuevoEvento(ids, ahora, actor, TipoEvento.STOCK_ELABORACION_DESHECHA, TipoEntidad.PRODUCTO_STOCK, p.id, datos))
+    }
+}
+
 /** Lo que se sabe de los lotes de una elaboración propia, para la pantalla. Solo lee. */
 class ConsultarElaboracion @Inject constructor(private val stock: StockRepository) {
     /** El último lote de [productoId]; null si aún no se ha apuntado ninguno. */
@@ -127,4 +218,7 @@ class ConsultarElaboracion @Inject constructor(private val stock: StockRepositor
             deBaja.map { (_, producto) -> producto.nombre },
         )
     }
+
+    /** Si [DeshacerLote] puede con el último lote: lo hay y el producto no se ha movido ni ha cambiado de coste después. */
+    suspend fun sePuedeDeshacer(productoId: String): Boolean = stock.loteQueSePuedeDeshacer(productoId) != null
 }

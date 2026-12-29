@@ -163,6 +163,7 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.STOCK_CORRECCION -> "Corrección de existencias"
     TipoEvento.STOCK_MERMA -> "Merma"
     TipoEvento.STOCK_ELABORACION -> "Elaboración"
+    TipoEvento.STOCK_ELABORACION_DESHECHA -> "Elaboración deshecha"
     TipoEvento.STOCK_RECUENTO_ABIERTO -> "Recuento abierto"
     TipoEvento.STOCK_RECUENTO_DESCARTADO -> "Recuento descartado"
     TipoEvento.STOCK_RECUENTO -> "Recuento"

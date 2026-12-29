@@ -7,6 +7,7 @@ import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.FakeStock
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.inventario.DeshacerLote
 import es.laterraza.tpv.application.inventario.DetalleMovimiento
 import es.laterraza.tpv.application.inventario.Elaborar
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
@@ -644,6 +645,48 @@ class RoomStockRepositoryTest {
         comprobar(252)
         assertEquals(Milesimas(7_000), r.existencias("st-harina"))
         assertEquals(Milesimas(3_500), r.existencias("st-masa"))
+    }
+
+    @Test
+    fun `tras un lote y deshacerlo, existencias y coste son los de antes y coinciden con el libro entero`() = enLosDos { r ->
+        val e = Escenario()
+        r.insertar(ProductoStock("st-masa", "Masa", UnidadStock.KG, Cents(300), null, true, Ejemplos.T0, tipo = TipoArticulo.ELABORACION_PROPIA))
+        val inicio = e.reloj.ts
+        r.insertarMovimiento(mov("m-1", "st-harina", 10_000, inicio, coste = Cents(100)))
+        r.insertarMovimiento(mov("m-2", "st-aceite", 5_000, inicio, coste = Cents(400)))
+        // Contada con el coste puesto a mano: el primer lote lo fija, y ahí se queda al deshacerlo.
+        r.insertarMovimiento(mov("m-3", "st-masa", 1_000, inicio, TipoMovimientoStock.RECUENTO, Cents(0)))
+        val productos = listOf("st-masa", "st-harina", "st-aceite")
+        val gastos = listOf(Gasto("st-harina", Milesimas(2_000)), Gasto("st-aceite", Milesimas(500)))
+
+        suspend fun foto() = productos.map { r.existencias(it) to r.costeActual(it) }
+        suspend fun comprobar() {
+            for (id in productos) {
+                val entero = estadoCoste(EstadoCoste.VACIO, r.movimientos(id, 100, antesDe = null).asReversed())
+                assertEquals(id, entero, r.estadoCoste(id))
+                assertEquals(id, costeActual(entero, r.producto(id)!!.coste), r.costeActual(id))
+            }
+        }
+        suspend fun elaborar(salen: Long) = e.comoEncargado {
+            e.reloj.ts += 1_000
+            Elaborar(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)("st-masa", Milesimas(salen), gastos, null)
+        }
+        suspend fun deshacer() = e.comoEncargado { DeshacerLote(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)("st-masa") }
+
+        // La primera vuelta fija el coste; la segunda parte de una venta. El reloj no avanza entre el lote y deshacerlo.
+        for (vuelta in 1..2) {
+            val antes = foto()
+            val lote = elaborar(salen = 2_000)
+            assertEquals(Cents(233), r.costeActual("st-masa"))   // 4,00 € en 2 kg, con 1 kg a 3,00 €
+            comprobar()
+            deshacer()
+            assertEquals("vuelta $vuelta", antes, foto())
+            comprobar()
+            assertEquals(Cents(300), r.producto("st-masa")!!.coste)
+            assertEquals(lote, r.ultimoLote("st-masa")!!.id)
+            r.insertarMovimiento(mov("e-$vuelta", "st-masa", 500, e.reloj.ts + 10, coste = Cents(300)))
+            r.insertarMovimiento(venta("v-$vuelta", "st-masa", 500, e.reloj.ts + 20, Cents(300)))
+        }
     }
 
     @Test

@@ -26,6 +26,7 @@ import es.laterraza.tpv.esperaError
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,6 +65,39 @@ class ElaboracionesCasosTest {
         return e.comoEncargado {
             Elaborar(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)(productoId, salen, gastos, nota)
         }
+    }
+
+    /** Deshace el último lote un minuto después de lo último, con la sesión del encargado abierta. */
+    private suspend fun deshacer(productoId: String = alioli, repo: StockRepository = e.stock, auditoria: AuditLog = e.auditoria) {
+        e.reloj.ts += 60_000
+        e.comoEncargado { DeshacerLote(e.tx, repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)(productoId) }
+    }
+
+    /** Un movimiento suelto, un minuto después de lo último. */
+    private suspend fun mover(productoId: String, tipo: TipoMovimientoStock, cantidad: Long, coste: Long) {
+        e.reloj.ts += 60_000
+        e.stock.insertarMovimiento(
+            MovimientoStock(
+                e.ids.nuevo(), productoId, e.reloj.ts, e.jornada.de(e.reloj.ts), tipo, Milesimas(cantidad), Cents(coste),
+                motivo = null, nota = null, porId = ENCARGADO_ID,
+            ),
+        )
+    }
+
+    /** Existencias, coste actual y último coste de cada producto. */
+    private suspend fun foto() = listOf(aceite, ajo, huevo, alioli).map {
+        Triple(e.stock.existencias(it).value, e.stock.costeActual(it)!!.value, e.stock.producto(it)!!.coste.value)
+    }
+
+    /** No se deja deshacer, lo dice y no cambia nada. */
+    private suspend fun noSeDeshace(productoId: String = alioli): String {
+        val antes = Triple(e.stock.guardados, e.stock.detallesGuardados, e.stock.todos())
+        val apuntes = e.auditoria.eventos.size
+        assertFalse(consultar.sePuedeDeshacer(productoId))
+        val error = esperaError<ErrorCuenta.TransicionInvalida> { deshacer(productoId) }
+        assertEquals(antes, Triple(e.stock.guardados, e.stock.detallesGuardados, e.stock.todos()))
+        assertEquals(apuntes, e.auditoria.eventos.size)
+        return error.message!!
     }
 
     private fun lotes() = e.stock.guardados.filter { it.tipo == TipoMovimientoStock.PRODUCCION }
@@ -333,6 +367,223 @@ class ElaboracionesCasosTest {
 
         baja(aceite)
         assertEquals(LoteAnterior(Milesimas(1_800), listOf(otra[0], otra[2]), listOf("Aceite")), consultar.ultimo(alioli))
+    }
+
+    // --- Deshacer ---
+
+    private val conAceite = listOf(Gasto(aceite, Milesimas(2_250)))   // 9,00 €
+
+    @Test
+    fun `deshacer devuelve lo gastado y deja el coste medio como estaba`() = runTest {
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        mover(alioli, TipoMovimientoStock.VENTA, -200, 475)
+        val antes = foto()
+        assertEquals(Triple(1_000L, 475L, 475L), antes.last())
+        val lote = elaborar(alioli, Milesimas(1_000), conAceite, "Doble")
+        assertEquals(Triple(2_000L, 688L, 900L), foto().last())
+        assertTrue(consultar.sePuedeDeshacer(alioli))
+
+        val yaEstaban = e.stock.guardados
+        deshacer()
+        assertEquals(antes, foto())
+        assertEquals(yaEstaban, e.stock.guardados.dropLast(2))
+        val (vuelve, contrario) = e.stock.guardados.takeLast(2)
+        fun esperado(id: String, producto: String, cantidad: Long, coste: Long, nota: String?) = MovimientoStock(
+            id, producto, e.reloj.ts, yaEstaban.last().jornada, TipoMovimientoStock.PRODUCCION, Milesimas(cantidad), Cents(coste),
+            motivo = null, nota = nota, porId = ENCARGADO_ID,
+        )
+        assertEquals(esperado(vuelve.id, aceite, 2_250, 400, "Alioli"), vuelve)
+        assertEquals(esperado(contrario.id, alioli, -1_000, 475, null), contrario)
+        // El contrario lleva lo que vuelve, en positivo; lo que vuelve no lleva nada colgando.
+        val detalles = e.stock.detalles(listOf(lote, vuelve.id, contrario.id))
+        assertEquals(setOf(lote, contrario.id), detalles.keys)
+        assertEquals(
+            listOf(Triple(aceite, 2_250L, 400L)),
+            detalles.getValue(contrario.id).map { Triple(it.productoId, it.cantidad.value, it.costeUnitario!!.value) },
+        )
+    }
+
+    @Test
+    fun `deshacer el primer lote deja el producto a cero y sin existencias`() = runTest {
+        val antes = foto()
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        deshacer()
+        assertEquals(antes.dropLast(1), foto().dropLast(1))
+        assertEquals(Milesimas.CERO, e.stock.existencias(alioli))
+        // Antes no se sabía el coste: el contrario lleva 0 y el del lote se queda como último.
+        assertEquals(Cents.ZERO, e.stock.guardados.last().costeUnitario)
+        assertEquals(Cents(475), e.stock.producto(alioli)!!.coste)
+    }
+
+    @Test
+    fun `si la salsa ya se ha vendido o contado no se puede deshacer`() = runTest {
+        for (tipo in listOf(TipoMovimientoStock.VENTA, TipoMovimientoStock.RECUENTO)) {
+            elaborar(alioli, Milesimas(1_200), receta, null)
+            assertTrue(consultar.sePuedeDeshacer(alioli))
+            mover(alioli, tipo, -50, 475)
+            val texto = noSeDeshace()
+            assertTrue(texto, "«Alioli»" in texto && "«Corrección»" in texto)
+        }
+    }
+
+    @Test
+    fun `si se ha cambiado el coste a mano después del lote no se puede deshacer`() = runTest {
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        mover(alioli, TipoMovimientoStock.COSTE, 0, 600)
+        noSeDeshace()
+    }
+
+    @Test
+    fun `que se haya movido lo gastado no impide deshacer`() = runTest {
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        mover(aceite, TipoMovimientoStock.VENTA, -500, 400)
+        mover(ajo, TipoMovimientoStock.COSTE, 0, 900)
+        baja(huevo)
+        deshacer()
+        assertEquals(Milesimas(4_500), e.stock.existencias(aceite))
+        assertEquals(Cents(400), e.stock.costeActual(aceite))
+        assertEquals(Milesimas(1_000), e.stock.existencias(ajo))
+        assertEquals(Cents(860), e.stock.costeActual(ajo))   // 0,9 kg a 9,00 € y 0,1 kg que vuelve a 5,00 €
+        assertEquals(Milesimas(30_000), e.stock.existencias(huevo))
+        assertFalse(e.stock.producto(huevo)!!.activo)
+    }
+
+    @Test
+    fun `no se deshace dos veces el mismo lote`() = runTest {
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        deshacer()
+        noSeDeshace()
+    }
+
+    @Test
+    fun `con dos lotes solo se deshace el último`() = runTest {
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        elaborar(alioli, Milesimas(1_000), conAceite, null)
+        deshacer()
+        noSeDeshace()
+        assertEquals(Triple(1_200L, 475L, 475L), foto().last())
+    }
+
+    @Test
+    fun `tras deshacer, el lote deshecho sigue saliendo para repetirlo corregido`() = runTest {
+        elaborar(alioli, Milesimas(12_000), receta, null)
+        deshacer()
+        assertEquals(LoteAnterior(Milesimas(12_000), receta, emptyList()), consultar.ultimo(alioli))
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        assertEquals(Triple(1_200L, 475L, 475L), foto().last())
+        assertTrue(consultar.sePuedeDeshacer(alioli))
+    }
+
+    @Test
+    fun `sin lotes no hay nada que deshacer`() = runTest {
+        noSeDeshace()
+        noSeDeshace(aceite)
+        // Gastado en un lote, pero no elaborado.
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        noSeDeshace(aceite)
+    }
+
+    @Test
+    fun `el último coste vuelve al de antes, sin contar los lotes deshechos ni lo que volvió`() = runTest {
+        mover(alioli, TipoMovimientoStock.ENTRADA, 1_000, 300)
+        e.stock.actualizar(e.stock.producto(alioli)!!.copy(coste = Cents(300)))
+        elaborar(alioli, Milesimas(1_000), conAceite, null)
+        deshacer()
+        assertEquals(Triple(1_000L, 300L, 300L), foto().last())
+
+        // Otra elaboración gasta alioli y se deshace: lo que vuelve no es un lote ni una compra.
+        val bravas = alta("Salsa brava", UnidadStock.KG, tipo = TipoArticulo.ELABORACION_PROPIA)
+        mover(alioli, TipoMovimientoStock.ENTRADA, 1_000, 0)   // un regalo: la media baja a 1,50 € y el último coste no
+        elaborar(bravas, Milesimas(500), listOf(Gasto(alioli, Milesimas(200))), null)
+        deshacer(bravas)
+        val antes = foto()
+        assertEquals(Triple(2_000L, 150L, 300L), antes.last())
+
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        deshacer()
+        assertEquals(antes, foto())
+    }
+
+    @Test
+    fun `deshacer un lote sin coste no toca el último coste`() = runTest {
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        val mostaza = alta("Mostaza", UnidadStock.KG, inicial = 1_000)
+        // Puesto a mano sin existencias: no está en el libro.
+        mover(alioli, TipoMovimientoStock.VENTA, -1_200, 475)
+        for (aMano in listOf(Cents(520), Cents.ZERO)) {
+            e.stock.actualizar(e.stock.producto(alioli)!!.copy(coste = aMano))
+            elaborar(alioli, Milesimas(1_000), listOf(Gasto(mostaza, Milesimas(50))), null)
+            deshacer()
+            assertEquals(aMano, e.stock.producto(alioli)!!.coste)
+        }
+        assertEquals(Milesimas(1_000), e.stock.existencias(mostaza))
+        assertEquals(Cents.ZERO, e.stock.costeActual(mostaza))
+    }
+
+    @Test
+    fun `un último coste cambiado a mano después del lote no se pierde al deshacer`() = runTest {
+        // Con las existencias en negativo el cambio no queda en el libro y no impide deshacer.
+        mover(alioli, TipoMovimientoStock.ENTRADA, 1_000, 300)
+        mover(alioli, TipoMovimientoStock.VENTA, -6_000, 300)
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        e.stock.actualizar(e.stock.producto(alioli)!!.copy(coste = Cents(520)))
+        deshacer()
+        assertEquals(Cents(520), e.stock.producto(alioli)!!.coste)
+        assertEquals(Milesimas(-5_000), e.stock.existencias(alioli))
+    }
+
+    @Test
+    fun `el coste que se fijó antes del lote se queda, y lo contrario va detrás aunque el reloj no avance`() = runTest {
+        contadoConCosteAMano(e.reloj.ts + 60_000)
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        val tsLote = lotes().first().ts
+        assertTrue(consultar.sePuedeDeshacer(alioli))
+        e.reloj.ts -= 60_000   // `deshacer` lo adelanta un minuto: queda como al elaborar
+        deshacer()
+        assertTrue(e.reloj.ts < tsLote)
+        assertEquals(List(4) { tsLote + 1 }, lotes().takeLast(4).map { it.ts })
+        assertEquals(1, e.stock.guardados.count { it.tipo == TipoMovimientoStock.COSTE })
+        assertEquals(Triple(800L, 300L, 300L), foto().last())
+        assertEquals(e.reloj.ts, e.auditoria.eventos.last().ts)
+        noSeDeshace()
+    }
+
+    @Test
+    fun `solo el encargado deshace, y solo en un producto activo`() = runTest {
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        val antes = e.stock.guardados
+        val casos = DeshacerLote(e.tx, e.stock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
+        esperaError<ErrorCuenta.SinPermiso> { casos(alioli) }
+        esperaError<ErrorCuenta.NoEncontrado> { deshacer("no-existe") }
+        baja(alioli)
+        val deBaja = esperaError<ErrorCuenta.TransicionInvalida> { deshacer() }
+        assertTrue(deBaja.message, deBaja.message!!.startsWith("«Alioli» está dado de baja"))
+        assertEquals(antes, e.stock.guardados)
+    }
+
+    @Test
+    fun `si falla el Registro no se deshace nada`() = runTest {
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        elaborar(alioli, Milesimas(1_000), conAceite, null)
+        val antes = Triple(e.stock.guardados, e.stock.detallesGuardados, e.stock.todos())
+        val sinRegistro = object : AuditLog by e.auditoria {
+            override suspend fun registrar(evento: EventoAuditoria) = throw IllegalStateException("disco lleno")
+        }
+        esperaError<IllegalStateException> { deshacer(auditoria = sinRegistro) }
+        assertEquals(antes, Triple(e.stock.guardados, e.stock.detallesGuardados, e.stock.todos()))
+        assertTrue(consultar.sePuedeDeshacer(alioli))
+    }
+
+    @Test
+    fun `el Registro guarda el lote deshecho, con lo que se quita en positivo`() = runTest {
+        elaborar(alioli, Milesimas(1_200), receta, " Para el sábado ")
+        val delLote = eventos().single()
+        deshacer()
+        val ev = e.auditoria.eventos.single { it.tipo == TipoEvento.STOCK_ELABORACION_DESHECHA }
+        assertEquals(TipoEntidad.PRODUCTO_STOCK to alioli, ev.tipoEntidad to ev.entidadId)
+        assertEquals(ENCARGADO_ID, ev.empleadoId)
+        assertEquals(delLote.datos + ("movimientoId" to e.stock.guardados.last().id), ev.datos)
+        assertEquals("1200", ev.datos["cantidad"])
     }
 
     // --- El Registro ---
