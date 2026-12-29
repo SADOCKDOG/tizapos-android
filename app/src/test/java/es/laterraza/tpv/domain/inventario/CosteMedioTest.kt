@@ -5,6 +5,7 @@ import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.COSTE
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.ENTRADA
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.INICIAL
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.MERMA
+import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.PRODUCCION
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.RECUENTO
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock.VENTA
 import es.laterraza.tpv.domain.money.Cents
@@ -182,6 +183,24 @@ class CosteMedioTest {
         assertEquals(estado(3_000, 130), estado(5_000, null).tras(mov(MERMA, -2_000, 130)))
         assertEquals(estado(3_000, 100), estado(5_000, 100).tras(mov(RECUENTO, -2_000, 0)))
     }
+
+    @Test
+    fun `un lote con coste hace media como una entrada`() {
+        assertEquals(estado(2_000, 450), estado(1_000, 400).tras(mov(PRODUCCION, 1_000, 500)))
+        assertEquals(estado(1_000, 500), estado(0, 400).tras(mov(PRODUCCION, 1_000, 500)))
+        assertEquals(estado(2_000, 500), estado(1_000, null).tras(mov(PRODUCCION, 1_000, 500)))
+    }
+
+    @Test
+    fun `un lote sin coste no baja la media`() {
+        assertEquals(estado(2_000, 400), estado(1_000, 400).tras(mov(PRODUCCION, 1_000, 0)))
+        assertEquals(estado(2_000, 400), estado(1_000, 400).tras(mov(PRODUCCION, 1_000)))
+        assertEquals(estado(1_000, null), estado(0, 400).tras(mov(PRODUCCION, 1_000, 0)))
+    }
+
+    @Test
+    fun `lo gastado en un lote deja la media como estaba`() =
+        assertEquals(estado(700, 400), estado(1_000, 400).tras(mov(PRODUCCION, -300, 400)))
 
     @Test
     fun `un millón de kilos a casi diez mil euros no desborda`() {

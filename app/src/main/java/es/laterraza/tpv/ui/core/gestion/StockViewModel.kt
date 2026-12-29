@@ -726,6 +726,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                     listOfNotNull("Merma", m.motivoMerma?.texto, m.nota.takeIf { anulacion }).joinToString(" · ")
                 TipoMovimientoStock.RECUENTO -> "Recuento"
                 TipoMovimientoStock.COSTE -> "Coste cambiado"
+                TipoMovimientoStock.PRODUCCION -> "Elaboración"
             },
             cantidad = if (m.tipo == TipoMovimientoStock.COSTE) null else textoConSigno(m.cantidad, unidad),
             coste = when (m.tipo) {

@@ -11,8 +11,9 @@ data class EstadoCoste(val existencias: Milesimas, val medio: Cents?) {
 }
 
 /**
- * El estado después de un movimiento. Solo una entrada con existencias promedia, y solo ahí un coste 0 cuenta como
- * tal (un regalo baja la media); en lo demás, 0 es «no se sabe»: si no, lo contado antes de poner costes la hundiría.
+ * El estado después de un movimiento. Solo promedian, con existencias, una entrada y un lote elaborado con coste, y solo
+ * en la entrada un coste 0 cuenta como tal (un regalo baja la media); en lo demás, 0 es «no se sabe»: si no, lo contado
+ * antes de poner costes la hundiría.
  *
  * Una salida deja como media el coste que guardó. Las mermas y los recuentos a la baja anteriores al coste medio
  * guardaron el de la última compra, y en ese se queda la media: el libro no se rellena hacia atrás.
@@ -20,12 +21,13 @@ data class EstadoCoste(val existencias: Milesimas, val medio: Cents?) {
 fun EstadoCoste.tras(tipo: TipoMovimientoStock, cantidad: Milesimas, costeUnitario: Cents?): EstadoCoste {
     val coste = costeUnitario?.takeIf { it.isPositive() }
     val hay = existencias.value > 0
+    val compra = tipo == TipoMovimientoStock.ENTRADA || (tipo == TipoMovimientoStock.PRODUCCION && coste != null)
     val nuevo = when {
         tipo == TipoMovimientoStock.COSTE -> coste
         cantidad.value < 0 -> coste ?: medio
-        tipo == TipoMovimientoStock.ENTRADA && hay && medio != null ->
+        compra && hay && medio != null ->
             costeUnitario?.let { promedio(existencias, medio, cantidad, it) } ?: medio
-        tipo == TipoMovimientoStock.ENTRADA -> coste
+        compra -> coste
         hay -> medio
         else -> coste
     }
