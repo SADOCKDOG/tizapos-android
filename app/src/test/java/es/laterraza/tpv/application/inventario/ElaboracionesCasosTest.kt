@@ -430,15 +430,25 @@ class ElaboracionesCasosTest {
     }
 
     @Test
-    fun `deshacer el primer lote deja el producto a cero y sin existencias`() = runTest {
+    fun `deshacer el primer lote deja el producto sin existencias y sin coste, como estaba`() = runTest {
         val antes = foto()
         elaborar(alioli, Milesimas(1_200), receta, null)
         deshacer()
-        assertEquals(antes.dropLast(1), foto().dropLast(1))
-        assertEquals(Milesimas.CERO, e.stock.existencias(alioli))
-        // Antes no se sabía el coste: el contrario lleva 0 y el del lote se queda como último.
+        assertEquals(antes, foto())
+        assertEquals(Triple(0L, 0L, 0L), foto().last())
         assertEquals(Cents.ZERO, e.stock.guardados.last().costeUnitario)
-        assertEquals(Cents(475), e.stock.producto(alioli)!!.coste)
+        // Lo que se cuente después tampoco coge el del lote equivocado.
+        mover(alioli, TipoMovimientoStock.RECUENTO, 2_000, e.stock.costeParaApuntar(alioli).value)
+        assertNull(e.stock.estadoCoste(alioli).medio)
+    }
+
+    @Test
+    fun `si el libro no dice el coste de antes del lote, al deshacer queda sin saberse`() = runTest {
+        // Puesto a mano sin existencias: no está en el libro.
+        e.stock.actualizar(e.stock.producto(alioli)!!.copy(coste = Cents(300)))
+        elaborar(alioli, Milesimas(1_200), receta, null)
+        deshacer()
+        assertEquals(Triple(0L, 0L, 0L), foto().last())
     }
 
     @Test

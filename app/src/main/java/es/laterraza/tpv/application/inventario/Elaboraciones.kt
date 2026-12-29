@@ -156,7 +156,7 @@ private suspend fun StockRepository.ultimoCosteEn(anteriores: List<MovimientoSto
  *
  * Lo elaborado sale con la media que había antes del lote, porque una salida deja como media el coste que guarda; si no
  * se sabía, con 0. De este movimiento cuelga lo que vuelve, en positivo; de los demás, nada, para que no pasen por lotes.
- * El último coste vuelve al de antes según el libro; si no lo dice, se queda.
+ * El último coste vuelve al de antes según el libro; si no lo dice, queda a 0: el del lote deshecho daría un margen falso.
  *
  * Si había existencias sin coste conocido y el lote les puso el suyo, un `COSTE` a 0 lo quita, y el último coste vuelve a 0:
  * de haberse sabido, se habría fijado antes del lote (ver [fijarCosteDeLoQueHay]).
@@ -209,8 +209,8 @@ class DeshacerLote @Inject constructor(
         }
         // Si el último coste no es el del lote, o el lote no lo tenía, lo puso alguien a mano: no se toca.
         if (conCoste && p.coste == lote.costeUnitario) {
-            val costeAntes = if (noSeSabia) Cents.ZERO else stock.ultimoCosteEn(anteriores)
-            if (costeAntes != null && costeAntes != p.coste) stock.actualizar(p.copy(coste = costeAntes))
+            val costeAntes = if (noSeSabia) Cents.ZERO else stock.ultimoCosteEn(anteriores) ?: Cents.ZERO
+            if (costeAntes != p.coste) stock.actualizar(p.copy(coste = costeAntes))
         }
         val gastos = gastado.map { LineaEscandallo(it.productoId, Milesimas(-it.cantidad.value)) }
         val datos = datosDe(lote.copy(id = contrario.id), p.unidad) + ("gastos" to datosEscandallo(gastos))
