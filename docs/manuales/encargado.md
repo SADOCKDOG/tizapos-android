@@ -793,6 +793,8 @@ Aquí se dice con qué se cobra con tarjeta. **Si no tocas nada, se cobra como s
 | **Datáfono conectado (Comercia)** | TizaPOS manda el importe al datáfono y cierra la cuenta sola cuando el banco aprueba |
 | **Cobrar en el móvil con TizaPOS** | **Todavía no cobra.** Solo dice si el aparato serviría |
 
+![Gestión › Tarjeta: las tres formas de cobrar](img/enc-tarjeta.png)
+
 **Conectar el datáfono** lo hace quien instala la app, con la clave que da Comercia. Los pasos están en el manual de instalación.
 
 Con el datáfono conectado, al cobrar sale también **Tarjeta**:
@@ -808,6 +810,8 @@ Con el datáfono conectado, al cobrar sale también **Tarjeta**:
 Las devoluciones se hacen en el datáfono.
 
 **Para practicar:** en el bar de ejemplo, el asistente ofrece **Usar el datáfono simulado**. Hace todo el camino sin dinero.
+
+![El datáfono simulado, en el bar de ejemplo](img/enc-cobro-simulado.png)
 
 ### Registro
 
