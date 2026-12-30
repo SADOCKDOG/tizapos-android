@@ -20,6 +20,7 @@ import es.laterraza.tpv.data.copias.AlmacenCopiasAndroid
 import es.laterraza.tpv.data.copias.CambioDeBase
 import es.laterraza.tpv.data.copias.ResultadoCambio
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.gestion.AlmacenPinAndroid
 import es.laterraza.tpv.data.inicio.borrarDemoAlArrancar
 import es.laterraza.tpv.data.inicio.ordenDeBorrar
 import es.laterraza.tpv.data.lan.AnuncioNsd
@@ -250,11 +251,15 @@ class LaTerrazaApp : Application() {
     private fun borrarDemostracionPendiente() {
         val orden = ordenDeBorrar(this)
         try {
-            if (borrarDemoAlArrancar(getDatabasePath(PosDatabase.NOMBRE_BASE), orden)) Log.i("Inicio", "Demostración borrada")
+            if (borrarDemoAlArrancar(getDatabasePath(PosDatabase.NOMBRE_BASE), orden, ::olvidarPinDelEjemplo)) Log.i("Inicio", "Demostración borrada")
         } catch (e: Exception) {
             Log.e("Inicio", "No se ha podido borrar la demostración", e)
         }
         check(!orden.exists()) { "Hay una demostración a medio borrar. Reinicia la tablet." }
+    }
+
+    private fun olvidarPinDelEjemplo() {
+        check(getSharedPreferences(AlmacenPinAndroid.PREFERENCIAS, MODE_PRIVATE).edit().clear().commit()) { "No se ha podido olvidar el PIN" }
     }
 
     /**

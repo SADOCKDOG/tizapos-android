@@ -38,7 +38,7 @@ class CajaSinDatosRoom @Inject constructor(
     private val db: PosDatabase,
 ) : CajaSinDatos {
     override suspend fun invoke(): Boolean {
-        if (CambioDeBase.pendiente(File(contexto.cacheDir, CambioDeBase.DIRECTORIO))) return false
+        if (CambioDeBase.hayPendientes(File(contexto.cacheDir, CambioDeBase.DIRECTORIO))) return false
         val c = db.catalog()
         if (c.countProducts() != 0 || c.allAreas().any { it.hasTables }) return false
         // En una transacción: reutiliza la de quien llama (otra conexión esperaría a que acabase) y sale del hilo principal.

@@ -110,19 +110,22 @@ class CargarDemo @Inject constructor(
 
     /**
      * El PIN del ejemplo, si le falta: por un corte al cargarlo o al empezar a borrarlo. En cualquier otra base no hace
-     * nada. Un fallo aquí no estropea el ejemplo, que ya está cargado: la tablet pedirá crear uno.
+     * nada. Nunca lanza, tampoco si no puede leer la base: el ejemplo ya está cargado y la tablet pedirá crear uno.
+     * Devuelve si lo ha puesto.
      */
-    suspend fun ponerPin() {
-        if (!ajustes.esDemo()) return
+    suspend fun ponerPin(): Boolean {
         val estaba = sesion.activa()
-        try {
-            if (pin.hayPin()) return
+        return try {
+            if (!ajustes.esDemo() || pin.hayPin()) return false
             crearPin(PIN_DEMO, PIN_DEMO)
-            if (!estaba) sesion.cerrar()
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // Se queda sin PIN: «¿Quién eres?» pide crearlo.
+            false
+        } finally {
+            if (!estaba) sesion.cerrar()
         }
     }
 

@@ -352,6 +352,8 @@ class MainActivity : ComponentActivity() {
         val vistaInicio by inicio.estado.collectAsStateWithLifecycle()
         val esDemo by inicio.esDemo.collectAsStateWithLifecycle()
         val identificado by acceso.operador.collectAsStateWithLifecycle()
+        val pinRepuesto by inicio.pinRepuesto.collectAsStateWithLifecycle()
+        LaunchedEffect(pinRepuesto) { if (pinRepuesto) acceso.cargar() }
         // «Empezar de cero» acaba en los datos del bar, lo primero que hace falta; lo demás, en la Sala.
         val alEntrar = {
             navegacion.aLaSala()

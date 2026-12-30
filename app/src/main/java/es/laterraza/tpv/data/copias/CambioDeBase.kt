@@ -64,6 +64,12 @@ object CambioDeBase {
     /** Si en [dir] hay un cambio listo para aplicar. */
     fun pendiente(dir: File): Boolean = File(dir, LISTO).isFile
 
+    /** Los cambios listos de [dirImportar]: cada importación tiene su carpeta. */
+    private fun pendientesEn(dirImportar: File): List<File> = dirImportar.listFiles().orEmpty().filter { it.isDirectory && pendiente(it) }
+
+    /** Si al próximo arranque entrará una copia importada. */
+    fun hayPendientes(dirImportar: File): Boolean = pendientesEn(dirImportar).isNotEmpty()
+
     /** Dónde se aparta la base vieja: junto a [dirBases], fuera de la caché. */
     fun dirAnterior(dirBases: File): File = File(dirBases.absoluteFile.parentFile, ANTERIOR)
 
@@ -132,8 +138,7 @@ object CambioDeBase {
         val resultado = if (recuperar(dirBases, m)) {
             ResultadoCambio.APLICADO
         } else {
-            val elegido = dirImportar.listFiles()?.filter { it.isDirectory && pendiente(it) }
-                ?.maxByOrNull { File(it, LISTO).lastModified() }
+            val elegido = pendientesEn(dirImportar).maxByOrNull { File(it, LISTO).lastModified() }
             val r = elegido?.let { aplicar(dirBases, it, m) } ?: ResultadoCambio.NADA
             // Si al deshacer algo no volvió, se intenta otra vez ahora.
             if (r == ResultadoCambio.FALLIDO) recuperar(dirBases, m)

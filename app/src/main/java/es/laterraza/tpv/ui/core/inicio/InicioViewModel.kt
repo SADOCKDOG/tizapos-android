@@ -50,13 +50,25 @@ class InicioViewModel(private val casos: CasosInicio) : VistaModeloBase() {
     val esDemo: StateFlow<Boolean> =
         casos.ajustes.observar(Ajuste.DEMO).map { it == "1" }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    private val _pinRepuesto = MutableStateFlow(false)
+
+    /** Al arrancar se le ha puesto al ejemplo el PIN que le faltaba: «¿Quién eres?» tiene que volver a mirar si lo hay. */
+    val pinRepuesto: StateFlow<Boolean> = _pinRepuesto.asStateFlow()
+
+    private val _pinDelEjemplo = MutableStateFlow(false)
+
+    /** El PIN del encargado sigue siendo [PIN_DEMO]: si alguien lo cambia, la banda deja de decirlo. */
+    val pinDelEjemplo: StateFlow<Boolean> = _pinDelEjemplo.asStateFlow()
+
     /** Se eligió «Empezar de cero» y aún no se ha entrado: al entrar toca rellenar los datos del bar. */
     private var desdeCero = false
 
     init {
         lanzar {
-            casos.cargarDemo.ponerPin()
+            _pinRepuesto.value = casos.cargarDemo.ponerPin()
             _estado.value = VistaInicio(preguntar = sinEstrenar())
+            // La banda pudo mirarlo antes de que estuviera.
+            mirarPin()
         }
     }
 
@@ -69,11 +81,6 @@ class InicioViewModel(private val casos: CasosInicio) : VistaModeloBase() {
         Log.e("Inicio", "No se ha podido saber si la caja está sin estrenar", e)
         false
     }
-
-    private val _pinDelEjemplo = MutableStateFlow(false)
-
-    /** El PIN del encargado sigue siendo [PIN_DEMO]: si alguien lo cambia, la banda deja de decirlo. */
-    val pinDelEjemplo: StateFlow<Boolean> = _pinDelEjemplo.asStateFlow()
 
     fun mirarPin() = lanzar { _pinDelEjemplo.value = casos.pin.comprueba(PIN_DEMO) }
 
@@ -101,6 +108,8 @@ class InicioViewModel(private val casos: CasosInicio) : VistaModeloBase() {
                 return@lanzar
             }
             _estado.value = VistaInicio(preguntar = false)
+            // La banda ya estaba a la vista: el PIN se crea lo último.
+            mirarPin()
             alCargar()
         }
     }

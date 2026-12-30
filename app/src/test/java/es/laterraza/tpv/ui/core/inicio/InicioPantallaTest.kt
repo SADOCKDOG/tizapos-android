@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
 import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.FakeCalendario
 import es.laterraza.tpv.application.FakeCodificadorPin
@@ -95,10 +96,10 @@ class InicioPantallaTest {
         }
     }
 
-    private fun casos(fuente: FuenteDemo = Fuente()) = CasosInicio(
+    private fun casos(fuente: FuenteDemo = Fuente(), ajustes: AjustesRepository = e.ajustes) = CasosInicio(
         e.sinEstrenar,
         CargarDemo(
-            e.tx, e.ajustes, e.sinEstrenar, fuente, e.sesion,
+            e.tx, ajustes, e.sinEstrenar, fuente, e.sesion,
             GuardarEmisor(e.tx, e.emisores, e.sesion, e.auditoria, e.reloj, e.ids),
             AltaEmpleado(e.tx, e.empleados, FakeCodificadorPin(), e.jornada, e.sesion, e.auditoria, e.reloj, e.ids), e.altaCliente,
             AltaProductoStock(e.tx, e.stock, e.maestrosStock, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids),
@@ -229,6 +230,27 @@ class InicioPantallaTest {
     fun `si no se puede saber, no pregunta ni se queda cargando`() {
         val rota = casos().let { c -> CasosInicio(SinEstrenar(e.almacenPin, CajaSinDatos { throw IllegalStateException("base ocupada") }), c.cargarDemo, c.borrarDemo, c.ajustes, c.pin) }
         assertEquals(false, InicioViewModel(rota).estado.value.preguntar)
+    }
+
+    @Test
+    fun `si la base no deja leer los ajustes, tampoco se queda cargando`() {
+        val rotos = object : AjustesRepository by e.ajustes {
+            override suspend fun valor(clave: String): String? = throw IllegalStateException("base ocupada")
+        }
+        assertEquals(true, InicioViewModel(casos(ajustes = rotos)).estado.value.preguntar)
+        e.almacenPin.pin = "4321"
+        assertEquals(false, InicioViewModel(casos(ajustes = rotos)).estado.value.preguntar)
+    }
+
+    @Test
+    fun `nada más cargar el ejemplo, la banda ya a la vista enseña el PIN`() {
+        val vm = InicioViewModel(casos())
+        compose.setContent { BandaDemo(vm, esEncargado = false) }
+        compose.onNodeWithText("DEMOSTRACIÓN · nada de esto es real").assertIsDisplayed()
+
+        vm.probarEjemplo {}
+        compose.waitForIdle()
+        compose.onNodeWithText("DEMOSTRACIÓN · nada de esto es real · PIN del encargado: 1234").assertIsDisplayed()
     }
 
     @Test

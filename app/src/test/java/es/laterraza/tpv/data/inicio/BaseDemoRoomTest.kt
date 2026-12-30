@@ -42,6 +42,8 @@ class BaseDemoRoomTest {
     fun cerrar() = db.close()
 
     private val orden get() = ordenDeBorrar(app)
+    private var olvidados = 0
+    private val olvidarPin: () -> Unit = { olvidados++ }
     private fun restos() = fichero.parentFile!!.listFiles().orEmpty().map { it.name }.filter { it.startsWith(PosDatabase.NOMBRE_BASE) && !it.endsWith(".lck") }
 
     @Test
@@ -53,7 +55,7 @@ class BaseDemoRoomTest {
         assertTrue("con la app en marcha no se borra", fichero.exists())
         db.close()
 
-        assertTrue(borrarDemoAlArrancar(fichero, orden))
+        assertTrue(borrarDemoAlArrancar(fichero, orden, olvidarPin))
         assertEquals(emptyList<String>(), restos())
         assertFalse(orden.exists())
         db = abrir()
@@ -82,7 +84,7 @@ class BaseDemoRoomTest {
     @Test
     fun `sin la orden no se toca nada`() {
         val (base, resto) = baseDePapel()
-        assertFalse(borrarDemoAlArrancar(base, File(carpeta.root, "orden")))
+        assertFalse(borrarDemoAlArrancar(base, File(carpeta.root, "orden"), olvidarPin))
         assertTrue((resto + base).all(File::exists))
     }
 
@@ -90,8 +92,21 @@ class BaseDemoRoomTest {
     fun `si no se puede apartar, se queda entera y se olvida la orden`() {
         val (base, resto) = baseDePapel()
         val orden = carpeta.newFile("orden")
-        assertThrows(IOException::class.java) { borrarDemoAlArrancar(base, orden) { _, _ -> false } }
+        assertThrows(IOException::class.java) { borrarDemoAlArrancar(base, orden, olvidarPin) { _, _ -> false } }
         assertTrue((resto + base).all(File::exists))
+        assertFalse(orden.exists())
+        assertEquals(0, olvidados)
+    }
+
+    @Test
+    fun `si no se puede olvidar el PIN, la orden sigue y se repite`() {
+        val (base, _) = baseDePapel()
+        val orden = carpeta.newFile("orden")
+        assertThrows(IllegalStateException::class.java) { borrarDemoAlArrancar(base, orden, { throw IllegalStateException("sin sitio") }) }
+        assertTrue(orden.exists())
+
+        assertTrue(borrarDemoAlArrancar(base, orden, olvidarPin))
+        assertEquals(1, olvidados)
         assertFalse(orden.exists())
     }
 
@@ -101,13 +116,13 @@ class BaseDemoRoomTest {
         val orden = carpeta.newFile("orden")
         assertTrue(base.renameTo(File(base.path + ".borrar")))
 
-        assertTrue(borrarDemoAlArrancar(base, orden))
+        assertTrue(borrarDemoAlArrancar(base, orden, olvidarPin))
         assertEquals(emptyList<File>(), base.parentFile!!.listFiles().orEmpty().toList())
         assertFalse(resto.any(File::exists))
         assertFalse(orden.exists())
         // La base nueva ya no corre peligro.
         base.writeText("nueva")
-        assertFalse(borrarDemoAlArrancar(base, orden))
+        assertFalse(borrarDemoAlArrancar(base, orden, olvidarPin))
         assertEquals("nueva", base.readText())
     }
 }

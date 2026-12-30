@@ -243,8 +243,11 @@ class CargarDemoTest {
         m.auditoria.registrar(nuevoEvento(m.ids, m.reloj.ahora(), Ejemplos.ACTOR, TipoEvento.CAJA_APAGADA, TipoEntidad.TABLET, "caja", emptyMap()))
         assertTrue(m.sinEstrenar())
 
-        val dir = File(app.cacheDir, CambioDeBase.DIRECTORIO).also { it.mkdirs() }
-        File(dir, CambioDeBase.LISTO).createNewFile()
+        // Como la deja `RestauracionSqlcipher.preparar`: en la carpeta de esa copia.
+        val dir = File(app.cacheDir, CambioDeBase.DIRECTORIO)
+        val copia = File(dir, "una-copia").also { it.mkdirs() }
+        assertTrue("sin la marca no está lista", m.sinEstrenar())
+        File(copia, CambioDeBase.LISTO).createNewFile()
         assertFalse(m.sinEstrenar())
         assertThrows(Exception::class.java) { runBlocking { m.cargar() } }
         dir.deleteRecursively()
@@ -253,12 +256,12 @@ class CargarDemoTest {
     @Test
     fun `al ejemplo le repone el PIN si le falta, y a otra caja no le pone ninguno`() = runBlocking<Unit> {
         val m = Mundo()
-        m.cargar.ponerPin()
+        assertFalse(m.cargar.ponerPin())
         assertNull(m.pin.pin)
 
         m.cargar()
         m.pin.pin = null
-        m.cargar.ponerPin()
+        assertTrue(m.cargar.ponerPin())
         assertEquals(PIN_DEMO, m.pin.pin)
         assertFalse(m.sesion.activa())
 
