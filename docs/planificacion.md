@@ -131,7 +131,7 @@ Especificación: [diseño de la fase 1](superpowers/specs/2026-10-10-fase1-carta
       [desarrollo](desarrollo.md#firmar-release)
 - [x] 539 pruebas en verde en debug y 526 en release
 - [x] **Release instalado en la tablet** (`es.laterraza.tpv`) y validado con la
-      primera venta real, T-000001: el encargado rellenó Datos del bar y creó
+      primera venta en la tablet real, de prueba, T-000001: el encargado rellenó Datos del bar y creó
       su PIN, y el recorrido de Sala, Cuenta y Cobro funciona con SQLCipher y
       R8. Desde aquí release **solo se actualiza instalando encima**: nunca se
       desinstala ni se borran sus datos
