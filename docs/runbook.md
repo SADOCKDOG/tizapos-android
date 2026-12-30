@@ -255,7 +255,7 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.5.1 | 13 | `36a5607` | «+ Desde inventario» propone el formato «Unidad». Sin cambio de esquema |
 | 0.6.0 | 14 | `e7ecd2f` | Coste real (fase 2): coste medio de compra, coste guardado en cada salida, rendimiento en la referencia y «Más › Márgenes». Sin cambio de esquema |
 | 0.7.0 | 15 | `337a841` | Elaboraciones propias (fase 3): elaborar un lote, repetirlo y deshacer el último; «Hay que elaborarlo» en los avisos. Sin cambio de esquema. En la tablet real desde el 2026-12-30 |
-| 0.8.0 | 16 | el de esta versión | TizaPOS: nombre e icono nuevos; las copias y la descarga para los móviles se llaman `tizapos-…`. Mismos datos, sin cambio de esquema. **Pendiente de instalar** |
+| 0.8.0 | 16 | `d301256` | TizaPOS: nombre e icono nuevos; las copias y la descarga para los móviles se llaman `tizapos-…`. Mismos datos, sin cambio de esquema. En la tablet real desde el 2026-12-30 |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
