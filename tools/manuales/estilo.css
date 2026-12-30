@@ -1,5 +1,5 @@
 @page { size: A4; margin: 15mm 17mm 16mm 17mm;
-  @bottom-left { content: "La Terraza TPV"; font: 8.5pt "Segoe UI", sans-serif; color: #5b6675; }
+  @bottom-left { content: "TizaPOS"; font: 8.5pt "Segoe UI", sans-serif; color: #5b6675; }
   @bottom-right { content: counter(page); font: 9pt "Segoe UI", sans-serif; color: #5b6675; } }
 @page :first { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
 * { box-sizing: border-box; }

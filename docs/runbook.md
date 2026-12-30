@@ -127,7 +127,7 @@ No hace falta ordenador ni tienda de aplicaciones: la tablet reparte la app. El 
 tablet tienen que estar en el **Wi-Fi del bar**.
 
 1. En la tablet: **Gestión › Dispositivos › Repartir la app**. Sale un QR, el enlace escrito
-   (algo como `http://192.168.1.x:8080/laterraza.apk`) y una cuenta atrás de 5 minutos.
+   (algo como `http://192.168.1.x:8080/tizapos.apk`) y una cuenta atrás de 5 minutos.
 2. En el móvil, leer el QR con la cámara y abrir el enlace. Si no tiene cámara, escribir el
    enlace en el navegador.
 3. El navegador descarga el archivo y avisa de que puede ser dañino. Es normal: el enlace es de
@@ -237,7 +237,7 @@ Quien prepara la release (con el ordenador, no en el bar):
    cuándo actualizar, salvo que el protocolo haya cambiado.
 5. **Escribir sus notas** en [versiones](versiones.md), para el bar.
 6. **Guardar el instalable validado** en `PRIVATE/versiones/` con su número y commit
-   (`laterraza-<versionName>-<commit>.apk`), fuera de git. Es el que se vuelve a instalar si hace falta.
+   (`tizapos-<versionName>-<commit>.apk`; hasta la 0.7.0, `laterraza-…`), fuera de git. Es el que se vuelve a instalar si hace falta.
 
 | Versión | `versionCode` | Commit de `main` | Qué trae |
 |---|---|---|---|
@@ -255,6 +255,7 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.5.1 | 13 | `36a5607` | «+ Desde inventario» propone el formato «Unidad». Sin cambio de esquema |
 | 0.6.0 | 14 | `e7ecd2f` | Coste real (fase 2): coste medio de compra, coste guardado en cada salida, rendimiento en la referencia y «Más › Márgenes». Sin cambio de esquema |
 | 0.7.0 | 15 | `337a841` | Elaboraciones propias (fase 3): elaborar un lote, repetirlo y deshacer el último; «Hay que elaborarlo» en los avisos. Sin cambio de esquema. En la tablet real desde el 2026-12-30 |
+| 0.8.0 | 16 | el de esta versión | TizaPOS: nombre e icono nuevos; las copias y la descarga para los móviles se llaman `tizapos-…`. Mismos datos, sin cambio de esquema. **Pendiente de instalar** |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
@@ -2201,7 +2202,7 @@ instante, nunca una venta a medias).
 
 1. En **Gestión › Copias**, toca **«Exportar copia»**.
 2. Se abre el **«Guardar como»** de Android con el nombre propuesto
-   `laterraza-copia-AAAA-MM-DD-HHMM.ltcopia` (hora de Madrid). Elige dónde guardarla; si lo renombras, se
+   `tizapos-copia-AAAA-MM-DD-HHMM.ltcopia` (hora de Madrid). Elige dónde guardarla; si lo renombras, se
    anota el nombre que elijas.
 3. Mientras dura, el botón dice «Exportando…». Al acabar: **«Copia guardada: <fichero>»**, y arriba
    «Última copia: dd/MM/aaaa HH:mm · <fichero>». Queda «Copia exportada» en el Registro, con el nombre del
@@ -2263,7 +2264,7 @@ copia**: no hay forma de saltársela ni de recuperarla.
 3. Fija el **PIN del encargado**.
 4. Ve a **Gestión › Copias › «Importar copia»** y elige el fichero `.ltcopia`. Escribe la **«Contraseña de la
    copia»**. Si hay un fallo, sale uno de estos:
-   - «Este fichero no es una copia de La Terraza.»
+   - «Este fichero no es una copia de TizaPOS.»
    - «La copia es de una versión más nueva de la app: actualiza la app primero.»
    - «La contraseña no abre la copia.»
    - «La copia está dañada.»

@@ -1,7 +1,7 @@
 ---
 título: Manual del encargado
 para: Para llevar la caja, la carta, el stock, el personal y las copias. Da por sabido el manual del camarero.
-versión: 0.7.0
+versión: 0.8.0
 ---
 ## 1. El día en una página
 
@@ -664,7 +664,7 @@ El móvil tiene que estar en el **Wi-Fi del bar**.
 
 1. En la tablet: **Gestión › Dispositivos › Repartir la app**. Sale un QR con una cuenta atrás.
 2. Lee el QR con la cámara del móvil. Descarga e instala. Android avisará de que la app no viene de la tienda: hay que permitirlo.
-3. Abre **La Terraza TPV** en el móvil. A la pregunta **¿Cómo se va a usar este dispositivo?**, contesta **Comandera**.
+3. Abre **TizaPOS** en el móvil. A la pregunta **¿Cómo se va a usar este dispositivo?**, contesta **Comandera**.
 
 > Ojo: **Caja (Core)** es solo para la tablet de la barra. Si lo eliges por error en un móvil, habría que borrar los datos de la app para cambiarlo.
 
@@ -723,7 +723,7 @@ Se puede hacer en cualquier momento, también con el bar lleno. Lo recomendable:
    - **un pendrive** enchufado a la tablet, que después te llevas fuera del bar.
    - Guardarla solo en la propia tablet **no sirve de nada** si la tablet se rompe.
 3. Espera a que ponga **Copia guardada: ...**.
-4. La primera vez, comprueba que el archivo está de verdad donde lo guardaste. Se llama algo como `laterraza-copia-2026-03-15-0130.ltcopia`. Si es en Drive, comprueba que se ha subido.
+4. La primera vez, comprueba que el archivo está de verdad donde lo guardaste. Se llama algo como `tizapos-copia-2026-03-15-0130.ltcopia` (las antiguas, `laterraza-copia-…`, siguen valiendo). Si es en Drive, comprueba que se ha subido.
 
 Arriba verás la fecha de la **Última copia**. Si pasan más de 7 días, la app te lo recuerda al cerrar la caja.
 

@@ -44,7 +44,8 @@ bloquea a ninguna de las fases anteriores.
   ([FAQ «Sistemas VERI*FACTU»](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/sistemas-verifactu.html)).
 - **Software propio:** también se certifica, con una **declaración responsable** del
   productor que debe constar en el propio sistema. Si lo desarrolla el propio negocio,
-  el productor es el negocio
+  el productor es el negocio. **No es nuestro caso desde la 0.8.0:** TizaPOS es un programa para
+  varios clientes. Quién firma está en la [consulta al asesor](fiscal/consulta-asesor.md), sin resolver
   ([FAQ de la declaración responsable](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/certificacion-sistemas-informaticos-declaracion-responsable.html)).
 - **Precuentas:** se permiten documentos proforma o sin validez fiscal si después se
   sustituyen por la factura o factura simplificada oficial y esta se entrega al

@@ -1,10 +1,10 @@
 # Manual técnico de configuración
 
-Cómo montar, configurar, actualizar y mantener el TPV de Bar La Terraza. Es para quien
+Cómo montar, configurar, actualizar y mantener TizaPOS. Es para quien
 administra el sistema: se supone que sabes de ordenadores, no que conozcas el proyecto.
 
-> **Revisión:** 2026-12-29. Describe la **versión 0.7.0** (`versionCode` 15, base en el esquema 18), instalada en la
-> caja real el 2026-12-30. Qué trae cada versión: [Versiones](versiones.md).
+> **Revisión:** 2026-12-30. Describe la **versión 0.8.0** (`versionCode` 16, base en el esquema 18), **pendiente de
+> instalar**: la caja real tiene la 0.7.0 desde el 2026-12-30. Qué trae cada versión: [Versiones](versiones.md).
 > Está contrastado con el código, pero **los comandos no se han ejecutado paso a paso, tal como están aquí, en un
 > dispositivo**.
 
@@ -131,7 +131,7 @@ Modelos, referencias y decisiones de compra: [Hardware](hardware.md).
 | Puerto | Quién escucha | Quién conecta | Protocolo | Cuándo |
 |---|---|---|---|---|
 | 8443/TCP | Tablet (caja) | Comanderas | HTTPS con certificado autofirmado, fijado por huella en cada móvil | Mientras la app de la caja está en marcha |
-| 8080/TCP | Tablet (caja) | Navegador del móvil | HTTP sin cifrar, ruta `/laterraza.apk` | Solo con **Gestión › Dispositivos › Repartir la app** abierto, 5 minutos como máximo |
+| 8080/TCP | Tablet (caja) | Navegador del móvil | HTTP sin cifrar, ruta `/tizapos.apk` | Solo con **Gestión › Dispositivos › Repartir la app** abierto, 5 minutos como máximo |
 | 9100/TCP | Impresoras | Tablet (caja) | ESC/POS en crudo | Al imprimir y en los sondeos de estado. El puerto es configurable por impresora |
 | mDNS/NSD | Tablet (caja) | Comanderas | Servicio `_laterraza._tcp` | Sirve para que los móviles reencuentren la caja si cambia de IP |
 
@@ -190,8 +190,8 @@ Pasos:
    `\` el build falla.
 
    ```powershell
-   git clone https://github.com/SADOCKDOG/LA_TERRAZA.git
-   cd LA_TERRAZA
+   git clone https://github.com/SADOCKDOG/tizapos-android.git
+   cd tizapos-android
    "sdk.dir=$($env:ANDROID_HOME -replace '\\','/')" | Set-Content local.properties
    ```
 
@@ -231,7 +231,8 @@ Del mismo código salen dos apps que **pueden convivir en la misma tablet**, cad
 | | Release (la del bar) | Debug (la de pruebas) |
 |---|---|---|
 | `applicationId` | `es.laterraza.tpv` | `es.laterraza.tpv.debug` |
-| Nombre visible | **La Terraza TPV** | **La Terraza TPV** (el mismo) |
+| Nombre visible | **TizaPOS** | **TizaPOS pruebas** |
+| Fondo del icono | Azul | Morado |
 | Firma | Clave propia del proyecto | Clave de depuración de cada PC |
 | R8 (minificado) | Sí | No |
 | Base recién creada | Sin carta ni mesas, salvo que exista `carta-sala.json` | Carta y sala de ejemplo, salvo que exista `carta-sala.json` |
@@ -241,8 +242,10 @@ Del mismo código salen dos apps que **pueden convivir en la misma tablet**, cad
 
 ### Cómo distinguirlas
 
-> **Atención.** El icono y el nombre son idénticos, y la app no muestra ningún rótulo de «pruebas».
-> Es fácil cobrar de verdad en la de pruebas o hacer pruebas en la real.
+Desde la 0.8.0, por el nombre y el color del icono.
+
+> **Atención.** Una vez abiertas son iguales: dentro no sale ningún rótulo de «pruebas». Antes de la 0.8.0 también el
+> nombre y el icono eran los mismos.
 
 - Con adb, qué hay instalado y cuál está en pantalla:
 
@@ -258,6 +261,19 @@ Del mismo código salen dos apps que **pueden convivir en la misma tablet**, cad
 - **No tengas las dos abiertas a la vez**: ambas usan el puerto 8443 y la segunda se queda sin
   comanderas. Ver [La caja real y la de pruebas a la vez](runbook.md#la-caja-real-y-la-de-pruebas-a-la-vez).
 
+### Nombres internos que no cambian
+
+La app se llamó «La Terraza TPV» hasta la 0.7.0. Estos nombres siguen siendo los de entonces **a propósito**:
+
+| Nombre | Si se cambiara |
+|---|---|
+| `applicationId` y paquete `es.laterraza.tpv` | Android la vería como otra app: sin datos y sin móviles |
+| `terraza.db`, y las claves y preferencias `terraza_…` | No se abriría la base, o se perderían el PIN y los emparejamientos |
+| Cabecera `LTCOPIA` y extensión `.ltcopia` | No se abrirían las copias ya hechas |
+| Anuncio `_laterraza._tcp`, prefijo `terraza:1` del QR y rutas `/lan/v1/…` | Los móviles con una versión anterior no encontrarían la caja |
+| Alias `la-terraza` y certificado de la firma | Android rechazaría la actualización |
+| Acción `es.laterraza.tpv.BORRAR_PIN` | Fallaría el procedimiento de olvido del PIN |
+
 ## 7. Compilar
 
 ```powershell
@@ -272,7 +288,7 @@ Del mismo código salen dos apps que **pueden convivir en la misma tablet**, cad
 ```
 
 La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 15`,
-`versionName = "0.7.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
+`versionName = "0.8.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
 En la app se ve en la barra de **Gestión** y, en el móvil, en la sala, bajo el nombre del camarero.
 
 ## 8. Firma de release y custodia de la clave
@@ -430,7 +446,7 @@ Notas:
 Requisitos: la caja en marcha, el móvil en el Wi-Fi del bar y el empleado dado de alta con PIN.
 
 1. **Instalar la app en el móvil.** En la tablet, **Gestión › Dispositivos › Repartir la app**; en
-   el móvil, abrir el QR o el enlace `http://<ip-tablet>:8080/laterraza.apk`. Los avisos de Android
+   el móvil, abrir el QR o el enlace `http://<ip-tablet>:8080/tizapos.apk`. Los avisos de Android
    y de Play Protect están paso a paso en
    [Instalar la app en un móvil nuevo](runbook.md#instalar-la-app-en-un-móvil-nuevo).
    La tablet reparte **el APK que tiene instalado**: hazlo desde la app real. **No copies el APK a
@@ -514,7 +530,7 @@ Ver [El Core está apagado o colgado](runbook.md#el-core-está-apagado-o-colgado
 | 16 y 17 | Número de operación de la tarjeta manual e intentos de cobro integrado |
 | 18 (desde la 0.4.0) | Familias, proveedores y ubicaciones del stock, rendimiento, detalle del consumo (en uso desde la 0.7.0, solo para los lotes elaborados) y el disparador de venta única |
 
-Las versiones 0.4.1 a 0.7.0 **no cambian el esquema**.
+Las versiones 0.4.1 a 0.8.0 **no cambian el esquema**.
 
 ### El disparador de venta única, y por qué no es un índice
 
@@ -542,7 +558,7 @@ No hay copia automática. La hace el encargado desde la app.
 1. **Gestión › Copias**. La primera vez, fijar la contraseña (mínimo 8 caracteres) y **apuntarla
    fuera de la tablet**. No se puede recuperar.
 2. **Exportar copia** y elegir destino en el «Guardar como» de Android: Drive o un pendrive. Se
-   propone `laterraza-copia-AAAA-MM-DD-HHMM.ltcopia`.
+   propone `tizapos-copia-AAAA-MM-DD-HHMM.ltcopia`. Las de antes de la 0.8.0 empiezan por `laterraza-copia-` y se importan igual.
 3. Comprobar que el fichero está en el destino. Si es Drive, que ha terminado de subir.
 
 Frecuencia: como mínimo semanal (la app avisa en el cierre Z si han pasado más de 7 días) y
@@ -597,7 +613,7 @@ En la rama del cambio, antes de fusionar:
 5. Ya en `main`, compila la release firmada en el PC ([sección 7](#7-compilar)) y comprueba la firma
    ([sección 8](#8-firma-de-release-y-custodia-de-la-clave)). CI no la fabrica.
 6. Si la versión sube el esquema, [ensáyala en el emulador](#ensayo-en-el-emulador).
-7. Guarda el instalable validado en `PRIVATE/versiones/` como `laterraza-<versionName>-<commit>.apk`. Esa carpeta está fuera
+7. Guarda el instalable validado en `PRIVATE/versiones/` como `tizapos-<versionName>-<commit>.apk`. Esa carpeta está fuera
    de git: es el APK que se vuelve a instalar si hace falta y el punto de partida del siguiente ensayo.
 
 ### Ensayo en el emulador
