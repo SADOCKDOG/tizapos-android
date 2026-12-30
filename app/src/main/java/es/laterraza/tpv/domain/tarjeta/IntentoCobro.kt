@@ -9,7 +9,7 @@ enum class EstadoIntento { IN_PROGRESS, APPROVED, DECLINED, CANCELLED, UNKNOWN, 
 enum class ResolucionIntento { AUTO, MANUAL }
 
 /** Quién cobra. Se guarda por nombre en `card_payment_attempts.provider`. */
-enum class ProveedorTarjeta { SUMUP, FAKE }
+enum class ProveedorTarjeta { SUMUP, FAKE, COMERCIA }
 
 /**
  * Un intento de cobro con tarjeta contra una cuenta. Se guarda antes de llamar al proveedor y su estado solo

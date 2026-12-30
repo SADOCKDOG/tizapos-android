@@ -13,7 +13,8 @@ data class ChargeRequest(val referenciaCliente: String, val importe: Cents, val 
 
 /** Resultado de un cobro. Sin datos de tarjeta (ni los últimos dígitos). */
 sealed interface ChargeResult {
-    data class Approved(val ref: ProviderRef, val codigoTransaccion: String) : ChargeResult
+    /** [importe], si el proveedor lo dice: con otro distinto del pedido no se da por cobrado. */
+    data class Approved(val ref: ProviderRef, val codigoTransaccion: String, val importe: Cents? = null) : ChargeResult
     data class Declined(val ref: ProviderRef?, val motivo: String?) : ChargeResult
     data class Cancelled(val ref: ProviderRef?) : ChargeResult
     data class Unknown(val ref: ProviderRef?) : ChargeResult
