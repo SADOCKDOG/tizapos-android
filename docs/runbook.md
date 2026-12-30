@@ -254,7 +254,7 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.5.0 | 12 | `17ac91c` | Carta íntegra (fase 1b): la referencia a inventario se guarda con el producto y es obligatoria en lo nuevo, «+ Desde inventario», «Sin referencia (n)», exportar la carta y menú «Más» en la carta; el aviso de una impresora se quita solo. Sin cambio de esquema |
 | 0.5.1 | 13 | `36a5607` | «+ Desde inventario» propone el formato «Unidad». Sin cambio de esquema |
 | 0.6.0 | 14 | `e7ecd2f` | Coste real (fase 2): coste medio de compra, coste guardado en cada salida, rendimiento en la referencia y «Más › Márgenes». Sin cambio de esquema |
-| 0.7.0 | 15 | el de esta versión | Elaboraciones propias (fase 3): elaborar un lote, repetirlo y deshacer el último; «Hay que elaborarlo» en los avisos. Sin cambio de esquema. **Pendiente de instalar** |
+| 0.7.0 | 15 | `337a841` | Elaboraciones propias (fase 3): elaborar un lote, repetirlo y deshacer el último; «Hay que elaborarlo» en los avisos. Sin cambio de esquema. En la tablet real desde el 2026-12-30 |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 

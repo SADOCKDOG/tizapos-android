@@ -3,8 +3,8 @@
 Cómo montar, configurar, actualizar y mantener el TPV de Bar La Terraza. Es para quien
 administra el sistema: se supone que sabes de ordenadores, no que conozcas el proyecto.
 
-> **Revisión:** 2026-12-29. Describe la **versión 0.7.0** (`versionCode` 15, base en el esquema 18), **pendiente de
-> instalar**: la caja real tiene la 0.6.0 desde esa fecha. Qué trae cada versión: [Versiones](versiones.md).
+> **Revisión:** 2026-12-29. Describe la **versión 0.7.0** (`versionCode` 15, base en el esquema 18), instalada en la
+> caja real el 2026-12-30. Qué trae cada versión: [Versiones](versiones.md).
 > Está contrastado con el código, pero **los comandos no se han ejecutado paso a paso, tal como están aquí, en un
 > dispositivo**.
 

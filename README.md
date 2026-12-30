@@ -62,7 +62,7 @@ obligación activa. Ver [Documentación legal](docs/legal.md).
 | Qué | Estado |
 |---|---|
 | **Coste medio, rendimiento y márgenes de la carta** | Hecho (0.6.0) |
-| **Elaboraciones propias** (salsas, fondos y guisos con su coste) | Hecho en la 0.7.0, pendiente de instalar en la caja real |
+| **Elaboraciones propias** (salsas, fondos y guisos con su coste) | Hecho, en la caja real desde la 0.7.0 (2026-12-30) |
 | **Cuadre entre ventas y existencias** | Siguiente fase de la revisión de carta e inventario |
 | **Facturación VERI\*FACTU** (QR, envío a la AEAT) | En desarrollo, [PR 54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) en borrador. **No está en la caja real.** Faltan un certificado nuevo, probar el envío y las dudas del asesor |
 | **Cobro integrado con el datáfono** | A la espera de Comercia: el terminal actual no admite integraciones |
