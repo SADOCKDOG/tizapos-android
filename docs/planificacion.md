@@ -7,7 +7,7 @@ tener algo que probar en el bar.
 
 ## Estado actual (2026-12-30)
 
-La tablet real tiene la **0.8.0** (esquema 18) desde el 2026-12-30. Todavía no se cobra con ella en el bar. Qué trae cada
+La tablet real tiene la **0.9.0** (esquema 18) desde el 2026-12-30. Todavía no se cobra con ella en el bar. Qué trae cada
 versión: [Versiones](versiones.md).
 
 | Fase | Estado | Qué hay en la caja real | Qué queda |
@@ -24,7 +24,7 @@ versión: [Versiones](versiones.md).
 | 8. Fiscal (VERI\*FACTU) | 🟡 En curso | Solo la cadena de ensayo, sin QR ni envíos | Entrega 2 programada en la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54), en borrador: **faltan el certificado y el asesor** |
 | Opcional: QR y cámara | ⚪ Sin empezar | — | Sin fecha |
 | TizaPOS, cambio de marca (0.8.0) | ✅ Hecha | Todo; el repositorio es `tizapos-android` | — |
-| Ventana de inicio y bar de ejemplo (0.9.0) | 🟡 En curso | — | Instalar la 0.9.0. Empezar de cero, restaurar una copia o probar con «Bar La Terraza» de ejemplo, sin datos reales del dueño ([plan](superpowers/plans/2026-12-30-tizapos-090-inicio-y-demo.md)) |
+| Ventana de inicio y bar de ejemplo (0.9.0) | ✅ Hecha | Instalada; una caja en uso no la enseña | Probar un móvil vinculado a un bar de ejemplo |
 | Compras y proveedores | ⚪ Idea | — | Proveedores, pedidos según stock y albaranes. Después de las fases actuales |
 
 ### Tareas pendientes
@@ -38,6 +38,7 @@ versión: [Versiones](versiones.md).
 | Sacar un certificado nuevo de la FNMT (el actual sigue revocado) | Titular | — | Antes de probar el envío a la AEAT |
 | Poner al día la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) con `main`: sus versiones de base pasan a ser la 19 y la 20 | Claude | — | Al retomarla |
 | Enviar tres facturas de prueba al entorno de pruebas de la AEAT | Claude, con autorización del titular | El certificado | Antes de fusionar la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) |
+| **Preguntar al asesor qué hacer con los tickets de prueba** de la tablet ([pregunta 11](fiscal/consulta-asesor.md)) | Titular → asesor | El asesor | **Antes del primer cobro de verdad en el bar** |
 | Resolver la [consulta al asesor](fiscal/consulta-asesor.md) | Titular → asesor | El asesor | Con margen antes del 1 de julio de 2027 |
 | Declaración responsable e identidad del productor del programa | Titular, con el asesor | El asesor | Antes del 1 de julio de 2027 |
 | Fusionar la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) y preparar la versión de producción con VERI\*FACTU | Titular decide, Claude prepara | Las cinco anteriores | **1 de julio de 2027** |
@@ -130,7 +131,7 @@ Especificación: [diseño de la fase 1](superpowers/specs/2026-10-10-fase1-carta
       [desarrollo](desarrollo.md#firmar-release)
 - [x] 539 pruebas en verde en debug y 526 en release
 - [x] **Release instalado en la tablet** (`es.laterraza.tpv`) y validado con la
-      primera venta real, T-000001: el encargado rellenó Datos del bar y creó
+      primera venta en la tablet real, de prueba, T-000001: el encargado rellenó Datos del bar y creó
       su PIN, y el recorrido de Sala, Cuenta y Cobro funciona con SQLCipher y
       R8. Desde aquí release **solo se actualiza instalando encima**: nunca se
       desinstala ni se borran sus datos
