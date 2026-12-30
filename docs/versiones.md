@@ -4,6 +4,17 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.10.0 — 30/12/2026
+
+- **Asistente para cobrar con tarjeta**, en **Gestión › Tarjeta**. Explica las tres formas: el datáfono aparte, como hasta
+  ahora; un datáfono de Comercia conectado por la Wi-Fi; y cobrar en el móvil, que todavía **no cobra** porque depende de
+  Comercia.
+- **Datáfono conectado:** TizaPOS le manda el importe y cierra la cuenta sola cuando el banco aprueba. Hace falta que Comercia
+  active el cobro por red y dé una clave. **Está programado según su documentación y aún no se ha probado con un datáfono real.**
+- **Datáfono simulado** en el bar de ejemplo, para practicar sin dinero. En un bar de verdad no se puede usar.
+- **Si no tocas nada, se cobra como hasta ahora**, con **Tarjeta (manual)**.
+- Esta versión no cambia la base de datos.
+
 ## 0.9.0 — 30/12/2026
 
 - **Una caja nueva pregunta cómo empezar**: de cero, con una copia de otra tablet o con un bar de ejemplo. **La tablet que ya

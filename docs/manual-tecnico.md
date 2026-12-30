@@ -121,7 +121,7 @@ El servicio no depende de internet. El detalle está en [Arquitectura](arquitect
 | Impresora de cocina | Opcional, ESC/POS por red. Sin ella, todo sale por la impresora de caja |
 | Cajón | Electromecánico, conectado por RJ-11 **a la impresora de caja**, no a la tablet. En uso: APG ECD330B |
 | Router | Wi-Fi sin aislamiento de clientes, con reservas DHCP |
-| Datáfono | No hace falta integración: la app real registra la tarjeta como cobro manual |
+| Datáfono | Opcional. Sin conectar, la tarjeta se registra como cobro manual. Conectado: uno de Comercia con la InStore Payment REST API activada, en la misma Wi-Fi y con dirección reservada (sin probar aún con uno real) |
 | PC de mantenimiento | Windows 11, JDK, Android SDK, cable USB |
 
 Modelos, referencias y decisiones de compra: [Hardware](hardware.md).

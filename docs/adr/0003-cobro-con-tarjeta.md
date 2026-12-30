@@ -1,7 +1,7 @@
 # ADR 0003 — Cobro con tarjeta: Comercia (DX4000) y SumUp tras un mismo puerto
 
 - **Estado:** Aceptado
-- **Fecha:** 2026-10-10 (actualizado el 2026-11-23 con la entrega 2 de la fase 6)
+- **Fecha:** 2026-10-10 (actualizado el 2026-11-23 con la entrega 2 de la fase 6 y el 2026-12-30 con la conexión con Comercia)
 - **Sustituye a:** la decisión **D3** ("sin SumUp, otro PSP") del
   [diseño técnico](../diseno/2026-10-09-terraza-tpv-design.md), y matiza la
   restricción 1 de [ADR 0001](0001-stack-tecnologico.md)
@@ -46,7 +46,7 @@ interface CardPaymentPort {
 }
 
 sealed interface ChargeResult {
-    data class Approved(val ref: ProviderRef, val codigoTransaccion: String) : ChargeResult
+    data class Approved(val ref: ProviderRef, val codigoTransaccion: String, val importe: Cents? = null) : ChargeResult
     data class Declined(val ref: ProviderRef?, val motivo: String?) : ChargeResult
     data class Cancelled(val ref: ProviderRef?) : ChargeResult
     data class Unknown(val ref: ProviderRef?) : ChargeResult   // timeout, red, terminal ocupado
@@ -67,13 +67,31 @@ enteros o aceptan decimales exactos.
 |---|---|---|---|
 | `FakeCardPayment` | — | En memoria | Tests y desarrollo. Simula aprobado, denegado, cancelado y **desconocido** |
 | `SumUpCloudAdapter` | SumUp, lector **Solo** (virtual o real) | API Cloud de SumUp por internet, con clave API | **Banco de pruebas real** mientras no llega Comercia, **solo en la app de pruebas (debug)**. En producción, solo si el dueño contrata SumUp |
-| `ComerciaRestAdapter` | Comercia, **DX4000** | InStore Payment REST API en la LAN (`https://<ip>:3000`) | **Producción** |
+| `ComerciaRestAdapter` | Comercia, el terminal que diga su comercial | InStore Payment REST API 1.9.4 en la LAN (`https://<ip>:3000`) | **Producción**, cuando Comercia dé la clave. Sin probar con un terminal real |
+| `SimuladorComercia` | — | El mismo protocolo, por HTTPS en `127.0.0.1` | Bar de ejemplo y app de pruebas: contesta a `ComerciaRestAdapter`, que es el de verdad |
 
 Si hay más de un adaptador activo, la configuración marca uno **por defecto** y la
-caja puede elegir otro al cobrar. Hoy (entrega 2) no hay configuración: Hilt da un
-`ProveedorDatafono` que devuelve el adaptador de SumUp en la variante debug si están las tres
-claves de `local.properties`, y `null` en cualquier otro caso. Con `null` la pantalla de cobro
-no enseña «Tarjeta» y es idéntica a la de antes.
+caja puede elegir otro al cobrar. Desde la 0.10.0 lo decide **Gestión › Tarjeta**: `DatafonoConfigurado`
+lee la configuración en cada cobro, así que un cambio vale sin reiniciar. En la app de pruebas, si no hay
+nada configurado, queda el adaptador de SumUp cuando están las tres claves de `local.properties`. Con
+`null` la pantalla de cobro no enseña «Tarjeta» y es idéntica a la de antes.
+
+### Comercia: lo que se decidió en la 0.10.0
+
+- **La configuración vive fuera de la base** (`ConfigDatafonoFichero`): la clave, cifrada con el Keystore. No viaja en las
+  copias ni sale en el Registro.
+- **El certificado se fija la primera vez**, cuando el encargado lo confirma. Con otro certificado no se manda ni la clave ni el
+  importe.
+- **La configuración no cambia con un cobro sin resolver**: se consulta en el terminal que lo empezó.
+- **Nunca se cobra de mentira en un bar de verdad.** El simulador y la aplicación `dummy` del terminal solo cobran cuentas en el
+  bar de ejemplo y en la app de pruebas. Ahí, un terminal real también usa `dummy`: sin dinero.
+- **Ante la duda, `Unknown`.** Solo es `Declined` lo que el terminal dice que no cobró o lo que falló antes de `payment`.
+  Que `getTransaction` no encuentre la operación **no** prueba que no se cobrara. Un aprobado por otro importe tampoco cierra la
+  cuenta.
+- **Un cobro no se repite solo:** una conexión por llamada y ningún reintento de `payment`.
+- **No se leen los datos de tarjeta** que trae la respuesta (`additionalData`).
+- **Quedan fuera** las devoluciones, el emparejado por QR con la librería de Comercia (no es pública) y cobrar en el móvil: el
+  asistente solo dice si el aparato cumple y da la huella de firma que pide Comercia.
 
 ### La regla que evita cobrar dos veces
 

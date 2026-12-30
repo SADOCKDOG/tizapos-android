@@ -1,7 +1,7 @@
 ---
 título: Manual de instalación
 para: Para montar el sistema en un bar o llevarlo a una red nueva: red, impresoras Epson, app, primeros pasos y móviles.
-versión: 0.9.0
+versión: 0.10.0
 ---
 ## 1. Antes de empezar
 
@@ -14,7 +14,7 @@ versión: 0.9.0
 - La **impresora de cocina**, Epson TM-U220IIB, y un cable de red hasta el router.
 - Los **móviles** de los camareros.
 - Un **ordenador con Windows** y un cable USB, para instalar la app en la tablet.
-- El fichero de la app, `tizapos-0.9.0-….apk`. Te lo da quien lleva el programa.
+- El fichero de la app, `tizapos-0.10.0-….apk`. Te lo da quien lleva el programa.
 
 ### Cómo se conecta todo
 
@@ -43,7 +43,7 @@ Ten a mano la [hoja de datos](#12-hoja-de-datos-de-la-instalación) y rellénala
 
 1. La tablet, los móviles y las impresoras tienen que estar en **la misma red**.
 2. **No uses la red de invitados.** En el router, desactiva el «aislamiento de clientes» (a veces, *AP isolation*): con él, los aparatos no se ven entre sí.
-3. Reserva una dirección fija en el router para **la tablet** y para **cada impresora**. Suele llamarse «reserva DHCP» o «reserva de dirección».
+3. Reserva una dirección fija en el router para **la tablet**, para **cada impresora** y, si se conecta, para **el datáfono**. Suele llamarse «reserva DHCP» o «reserva de dirección».
 4. **No abras ningún puerto a internet.**
 
 > **¿Por qué reservar la dirección?** La caja busca cada impresora por su dirección. Si el router se la cambia, deja de imprimir.
@@ -166,7 +166,7 @@ Solo para una tablet **que no tiene la app**. Si ya la tiene, ve a [Actualizar l
 4. Instala, con el nombre de tu fichero. Debe decir `Success`:
 
 ```
-.\adb install tizapos-0.9.0-xxxxxxx.apk
+.\adb install tizapos-0.10.0-xxxxxxx.apk
 ```
 
 > **Si la tablet ya se ha usado como caja, no desinstales la app nunca.** Se perderían las ventas. Se actualiza encima.
@@ -344,6 +344,39 @@ El móvil tiene que estar en el Wi-Fi del bar, y el camarero, dado de alta en **
 
 El QR caduca a los 5 minutos. Si se pasa, saca otro.
 
+### Conectar el datáfono (opcional)
+
+Sin este paso se cobra igual: en el datáfono, y después **Tarjeta (manual)**. Solo vale para un datáfono de **Comercia** (CaixaBank) con el cobro por red activado.
+
+> **Aún no se ha probado con un datáfono real.** Está hecho según la documentación de Comercia. Hazlo con tiempo y con el bar cerrado.
+
+**Pide antes a Comercia o al comercial del banco:**
+
+- Si ese modelo admite la **InStore Payment REST API** instalada en el propio datáfono.
+- Que la activen, y la **clave** (la llaman *API key*).
+- La huella SHA-256 de su certificado, para compararla.
+
+**Conéctalo:**
+
+1. Pon el datáfono en la misma Wi-Fi que la tablet y reserva su dirección en el router.
+2. En **Gestión › Tarjeta**, toca **Datáfono conectado (Comercia)**.
+3. Escribe la dirección y toca **Buscar el datáfono**.
+4. Compara el certificado. Si es el suyo, **Sí, es el mío**. Desde entonces la app solo cobra con ese aparato.
+5. Escribe la clave y toca **Conectar**. Se guarda cifrada y no se vuelve a enseñar. No la mandes por mensaje.
+6. Toca **Hacer cobro de prueba**: sale 1,00 € en las pantallas de prueba del datáfono. No cobra dinero ni crea una venta.
+7. Toca **Activar**.
+
+El primer cobro de verdad, hazlo pequeño y compáralo con el recibo del datáfono.
+
+| Lo que dice | Qué miras |
+|---|---|
+| **El datáfono no contesta** | ¿Encendido? ¿En la misma Wi-Fi? ¿Le ha cambiado la dirección el router? |
+| **No contesta como un datáfono de Comercia** | La dirección, o que Comercia no ha activado el cobro por red |
+| **No acepta la clave** | Escríbela otra vez. Si sigue igual, pide otra a Comercia |
+| **Contesta otro aparato, o ha cambiado su certificado** | Repite el asistente y vuelve a comparar el certificado |
+
+La clave **no va en las copias de seguridad**: al cambiar de tablet hay que volver a ponerla.
+
 ## 9. Cambio de router o de local
 
 Hazlo con el bar cerrado y **haz antes una copia de seguridad** en **Gestión › Copias**.
@@ -353,7 +386,7 @@ Hazlo con el bar cerrado y **haz antes una copia de seguridad** en **Gestión �
 3. Conecta **la tablet** al Wi-Fi nuevo y reserva su dirección.
 4. **Impresora de barra:** conéctala al Wi-Fi nuevo. Si no lo consigues, [empieza de cero](#empezar-de-cero). Saca la hoja de estado y reserva su dirección.
 5. **Impresora de cocina:** cambia el cable al router nuevo y reserva su dirección.
-6. En **Gestión › Impresoras**, toca **Editar** en cada una, pon la dirección nueva y haz una prueba.
+6. En **Gestión › Impresoras**, toca **Editar** en cada una, pon la dirección nueva y haz una prueba. Si hay un **datáfono conectado**, ponlo en el Wi-Fi nuevo y repite su asistente en **Gestión › Tarjeta**, con la clave en blanco.
 7. Conecta **los móviles** al Wi-Fi nuevo. **No hay que vincularlos otra vez**: buscan la caja solos. Cuando el móvil diga que la ha encontrado, el camarero vuelve a escribir su PIN.
 8. Haz la [prueba final](#11-prueba-final).
 
@@ -418,6 +451,8 @@ Rellénala a mano y guárdala en un sitio seguro. **No la fotografíes ni la man
 | Dónde está guardada la contraseña de las impresoras | |
 | Dónde está guardado el PIN del encargado | |
 | Dónde está guardada la contraseña de las copias | |
+| Dirección del datáfono, si está conectado | |
+| Dónde está guardada la clave de Comercia | |
 | Versión de la app | |
 | Móviles vinculados | |
 | Teléfono de quien lleva el programa | |

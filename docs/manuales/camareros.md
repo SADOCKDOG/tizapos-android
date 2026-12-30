@@ -1,7 +1,7 @@
 ---
 título: Manual del camarero
 para: Para atender mesas y barra, pedir, enviar y cobrar. En la tablet y en el móvil.
-versión: 0.9.0
+versión: 0.10.0
 ---
 ## 1. Un turno en una página
 
@@ -199,7 +199,7 @@ Abre la mesa y toca **Precuenta**. Es el papel para enseñar al cliente: **no es
 
 ### Con tarjeta
 
-La app no habla con el datáfono: tú cobras allí y después lo apuntas aquí.
+Lo normal es que la app no hable con el datáfono: tú cobras allí y después lo apuntas aquí.
 
 1. **Primero, cobra en el datáfono** el mismo importe. Espera a que lo acepte.
 2. En la tablet, toca **Tarjeta (manual)**.
@@ -208,6 +208,8 @@ La app no habla con el datáfono: tú cobras allí y después lo apuntas aquí.
 ![Número de operación del recibo del datáfono](img/tablet-tarjeta.png)
 
 > **Si no sabes si el cobro ha pasado, no lo repitas.** Mira el último movimiento en el datáfono. Hasta saberlo, deja la cuenta abierta.
+
+**Si en la tablet sale también el botón Tarjeta**, el datáfono está conectado: tócalo, el importe aparece solo en el datáfono y la cuenta se cierra al aprobarse. No hay que apuntar nada. Si pone **No sabemos si se ha cobrado**, no cobres otra vez y avisa al encargado.
 
 ### A cuenta (fiado)
 

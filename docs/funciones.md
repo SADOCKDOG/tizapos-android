@@ -82,7 +82,7 @@ No genera registro fiscal. Su validez está pendiente del asesor (decisión abie
 2. Se elige cómo: Efectivo, A cuenta o Tarjeta (manual), siempre por el total
 3. Efectivo → importe recibido → cambio
    Tarjeta (manual) → se cobra antes en el terminal y se escribe el nº de operación del recibo (o «Sin recibo»)
-   Tarjeta (integrada, solo en la app de pruebas con datáfono) → CardPaymentPort.charge(), ver [Tarjeta integrada](#tarjeta-integrada-solo-en-la-app-de-pruebas)
+   Tarjeta (integrada, con un datáfono activado) → CardPaymentPort.charge(), ver [Tarjeta integrada](#tarjeta-integrada)
 4. En una sola transacción de Room:
      · se insertan la venta, sus líneas y su pago
      · se cierra la cuenta
@@ -150,10 +150,10 @@ con la cuenta aún abierta, es un descuadre que alguien tiene que corregir a man
 
 ### Tarjeta (manual)
 
-- Hasta la fase 6 el terminal de Comercia **no está integrado**: se cobra en el terminal
+- Sin un datáfono conectado, se cobra en el terminal
   y después se apunta en el TPV con **Tarjeta (manual)** (`TARJETA_MANUAL`), en mesas,
-  barra y fiado. La «Tarjeta» sin «manual» **no se ofrece en la caja real**: solo existe en la
-  app de pruebas con un datáfono de pruebas (ver [Tarjeta integrada](#tarjeta-integrada-solo-en-la-app-de-pruebas)).
+  barra y fiado. La «Tarjeta» sin «manual» solo sale con un datáfono activado en
+  [Gestión › Tarjeta](#gestión--tarjeta-0100) (ver [Tarjeta integrada](#tarjeta-integrada)).
 - **No abre el cajón** y no pide entregado ni cambio.
 - **Número de operación** (fase 6, entrega 1): al cobrar (y al saldar un fiado) sale el campo
   **«Nº de operación del recibo»** (solo dígitos, de 1 a 20, sin espacios) con **Sin recibo**,
@@ -174,16 +174,35 @@ con la cuenta aún abierta, es un descuadre que alguien tiene que corregir a man
   cobrar sin PIN; un número ya puesto no se cambia; queda en el Registro como «Nº de operación
   añadido») y después los «Con número». **Seguir al recuento** no exige completar nada.
 
-La integración con el datáfono de Comercia sigue pendiente (entrega 3 de la fase 6). Ver
-[ADR 0003](adr/0003-cobro-con-tarjeta.md).
+### Gestión › Tarjeta (0.10.0)
 
-### Tarjeta integrada (solo en la app de pruebas)
+El asistente que deja listo el cobro con tarjeta. Solo el encargado. Plan:
+[0.10.0](superpowers/plans/2026-12-30-tizapos-0100-datafono.md).
+
+| Forma | Qué hace |
+|---|---|
+| **Datáfono o móvil aparte** | La de siempre: explica los pasos de «Tarjeta (manual)» |
+| **Datáfono conectado (Comercia)** | Dirección → certificado → clave → probar y activar. Al activarlo sale «Tarjeta» al cobrar |
+| **Cobrar en el móvil con TizaPOS** | Dice si el aparato cumple (NFC, Android 9, 64 bits) y da la huella de firma. **No cobra** |
+
+- **Nada cambia hasta «Activar».** Salir o volver atrás deja lo que había.
+- **«Hacer cobro de prueba»**: 1,00 € en las pantallas de prueba del datáfono. Ni mueve dinero ni crea una venta.
+- **«Usar el datáfono simulado»** solo sale en el bar de ejemplo y en la app de pruebas. Enseña la ventana «Datáfono simulado», con
+  «Aprobar», «Denegar», «Cancelar en el datáfono» y «Cortar la conexión».
+- **«Probar la conexión»** dice si el datáfono activado sigue contestando.
+- Con un cobro con tarjeta **sin resolver no se puede cambiar**. El cambio de forma queda en el Registro, sin dirección ni clave.
+- La configuración es de la tablet: no viaja en las copias de seguridad y hay que ponerla otra vez al cambiar de tablet.
+
+La conexión con Comercia está sin probar con un datáfono real. Decisiones: [ADR 0003](adr/0003-cobro-con-tarjeta.md).
+
+### Tarjeta integrada
 
 Fase 6, entrega 2 ([especificación](superpowers/specs/2026-11-23-fase6-tarjeta-2-cobro-integrado-design.md)).
-Contra el lector virtual Solo del sandbox de SumUp. **La caja real no cambia:** la release no lleva el
-adaptador ni sus claves y su pantalla de cobro es la de siempre.
+Con el datáfono activado en Gestión › Tarjeta o, solo en la app de pruebas, contra el lector virtual Solo del sandbox de
+SumUp: la release no lleva ese adaptador ni sus claves.
 
-- **«Tarjeta»** sale junto a «Tarjeta (manual)» solo si la app de pruebas tiene las tres claves `sumup.*`.
+- **«Tarjeta»** sale junto a «Tarjeta (manual)» solo si hay un datáfono activado (o, en la app de pruebas, las tres claves
+  `sumup.*`).
   Solo cobra **cuentas** (mesa o barra) en la tablet; saldar fiados y los móviles siguen como hoy.
 - Misma regla de permisos que cobrar (PIN del encargado antes de llamar) y caja abierta de hoy. Se **guarda el
   intento antes de llamar** al datáfono. Pantalla de espera: «Tarjeta · <importe>», «Esperando al
@@ -196,7 +215,7 @@ adaptador ni sus claves y su pantalla de cobro es la de siempre.
   pantalla no lo corta.
 - **Desconocido:** «No sabemos si se ha cobrado.», «Comprobando con el datáfono…», con **Comprobar ahora** y
   **Resolver a mano**. Consulta sola cada 10 s con la pantalla abierta y al arrancar la app. Cada llamada
-  tiene un tiempo máximo de 15 s y la espera llega a unos 90 s. Si SumUp pierde la respuesta del cobro, solo
+  tiene un tiempo máximo de 15 s y la espera del cobro llega a 150 s con Comercia y a unos 90 s con SumUp. Si SumUp pierde la respuesta del cobro, solo
   queda resolver a mano (no admite referencia propia).
 - **Resolver a mano** (permiso `RESOLVER_COBRO_TARJETA`: encargado sí, camarero con PIN): «Mira el datáfono:
   ¿se cobró este importe?» → **«Sí se cobró»** (pide el número del recibo o «Sin recibo» y cierra la cuenta)
@@ -563,8 +582,8 @@ Paso a paso en el [runbook](runbook.md#la-caja-del-dinero-abrir-apuntar-y-cerrar
 - **Stock**: productos de stock con sus existencias, entradas y correcciones, agrupados por familia, y, en **Más**,
   Familias, Proveedores y Ubicaciones (ver [Inventario](#inventario)).
 - Las pestañas de Gestión se desplazan hacia los lados cuando no caben en la pantalla.
-- Proveedor de cobro con tarjeta (Comercia, SumUp de pruebas o solo manual). Hoy no hay pantalla: el
-  datáfono de pruebas se activa con las claves de `local.properties` solo en la app de pruebas.
+- **Tarjeta**: con qué se cobra y el asistente para conectar un datáfono (ver
+  [Gestión › Tarjeta](#gestión--tarjeta-0100)).
 - **Fiscal** (solo el encargado): «Cadena fiscal (ensayo)». Cada ticket genera un registro con la huella
   oficial de la AEAT, encadenada a la anterior. **Es un ensayo: no se envía a la AEAT ni sale en el
   ticket.** La pestaña enseña cuántos registros hay, el primer y el último ticket.
