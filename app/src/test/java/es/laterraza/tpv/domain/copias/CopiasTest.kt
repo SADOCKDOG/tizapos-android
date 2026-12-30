@@ -18,13 +18,13 @@ class CopiasTest {
 
     @Test
     fun `el nombre lleva la fecha y la hora de Madrid`() {
-        assertEquals("laterraza-copia-2026-11-25-1330.ltcopia", nombreCopia(ms(2026, 11, 25, 13, 30)))
+        assertEquals("tizapos-copia-2026-11-25-1330.ltcopia", nombreCopia(ms(2026, 11, 25, 13, 30)))
     }
 
     @Test
     fun `las 00_30 de Madrid cuentan en el dia de Madrid y no en el de UTC`() {
         val ts = ms(2026, 10, 31, 23, 30, ZoneOffset.UTC)
-        assertEquals("laterraza-copia-2026-11-01-0030.ltcopia", nombreCopia(ts))
+        assertEquals("tizapos-copia-2026-11-01-0030.ltcopia", nombreCopia(ts))
     }
 
     @Test

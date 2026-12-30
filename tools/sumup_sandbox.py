@@ -51,7 +51,7 @@ def llamar(metodo, ruta, clave, cuerpo=None):
     peticion = urllib.request.Request(BASE + ruta, data=datos, method=metodo)
     peticion.add_header("Authorization", "Bearer " + clave)
     peticion.add_header("Accept", "application/json")
-    peticion.add_header("User-Agent", "la-terraza-tpv/sandbox")
+    peticion.add_header("User-Agent", "tizapos/sandbox")
     if datos is not None:
         peticion.add_header("Content-Type", "application/json")
     try:
@@ -144,7 +144,7 @@ def main(args):
                 return 1
             lector = ids[0]
         cuerpo = {
-            "description": "Prueba TPV La Terraza",
+            "description": "Prueba TizaPOS",
             "total_amount": {
                 "currency": "EUR", "minor_unit": 2, "value": int(args[1])},
         }

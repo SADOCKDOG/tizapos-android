@@ -109,7 +109,7 @@ class CobrosTarjetaConRoomTest {
 
         /** Empieza el cobro y espera a que acabe: el ámbito del Core es el de la prueba. */
         suspend fun cobrar(c: Cuenta): String = coroutineScope {
-            CobrosTarjeta(tx, cuentas, intentos, cerrar, exigir, reloj, ids, quien, permiso, auditoria, { datafono }, actor, EsperasDatafono(), this)
+            CobrosTarjeta(tx, cuentas, intentos, cerrar, exigir, reloj, ids, quien, permiso, auditoria, { datafono }, RoomEmisorRepository(db), actor, EsperasDatafono(), this)
                 .empezar(c.id, c.version)
         }
     }

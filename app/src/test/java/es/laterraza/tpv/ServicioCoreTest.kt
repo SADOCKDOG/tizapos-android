@@ -57,6 +57,8 @@ class ServicioCoreTest {
         val resultado = s.onStartCommand(intentAlEncender(), 0, 1)
 
         assertEquals(Service.START_STICKY, resultado)
+        assertEquals("ic_notificacion", app.resources.getResourceEntryName(aviso(s).smallIcon.resId))
+        assertEquals("TizaPOS", aviso(s).extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals("Toca para abrir la caja", texto(s))
         comprobarQueAbreLaCaja(aviso(s))
     }

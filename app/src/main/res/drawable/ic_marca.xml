@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Una tiza que marca «hecho». Encogida para caber en el círculo central de 66, que ningún lanzador recorta. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="57"
+        android:pivotY="50"
+        android:scaleX="0.78"
+        android:scaleY="0.78"
+        android:translateX="-3"
+        android:translateY="4">
+        <path
+            android:pathData="M30,57 L46,73 L62,53"
+            android:strokeWidth="8"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <group
+            android:pivotX="72"
+            android:pivotY="42"
+            android:rotation="38">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M70,22 h5 a4,4 0 0 1 4,4 v28 a4,4 0 0 1 -4,4 h-5 a4,4 0 0 1 -4,-4 v-28 a4,4 0 0 1 4,-4 z" />
+            <path
+                android:fillColor="#F2B441"
+                android:pathData="M70,22 h5 a4,4 0 0 1 4,4 v1 a4,4 0 0 1 -4,4 h-5 a4,4 0 0 1 -4,-4 v-1 a4,4 0 0 1 4,-4 z" />
+        </group>
+    </group>
+</vector>

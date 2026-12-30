@@ -18,6 +18,7 @@ import es.laterraza.tpv.data.lan.PUERTO_REPARTO
 import es.laterraza.tpv.data.lan.Reparto
 import es.laterraza.tpv.data.lan.VENTANA_REPARTO_MS
 import es.laterraza.tpv.data.lan.ipv4Local
+import es.laterraza.tpv.domain.FICHERO_APK
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.lan.CodigoEmparejamiento
@@ -196,7 +197,7 @@ class DispositivosGestionViewModel(private val casos: CasosDispositivos) : Vista
                     return@withLock
                 }
                 local.update {
-                    it.copy(reparto = RepartoMostrado.Abierto("http://$ip:$PUERTO_REPARTO/laterraza.apk", casos.reloj.ahora() + VENTANA_REPARTO_MS))
+                    it.copy(reparto = RepartoMostrado.Abierto("http://$ip:$PUERTO_REPARTO/$FICHERO_APK", casos.reloj.ahora() + VENTANA_REPARTO_MS))
                 }
                 caducidad = viewModelScope.launch {
                     delay(VENTANA_REPARTO_MS)

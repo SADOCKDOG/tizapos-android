@@ -443,7 +443,12 @@ class FakeTurnos : TurnosRepository {
 class FakeEmisores : EmisorRepository {
     val flujo = MutableStateFlow<List<Emisor>>(emptyList())
     override fun observar(): Flow<Emisor?> = flujo.map { it.maxByOrNull { e -> e.ts } }
-    override suspend fun vigente(): Emisor? = flujo.value.maxByOrNull { it.ts }
+    /** Si no es null, [vigente] lo lanza una sola vez: la base no deja leer los datos del bar. */
+    var falloAlLeer: Exception? = null
+    override suspend fun vigente(): Emisor? {
+        falloAlLeer?.let { falloAlLeer = null; throw it }
+        return flujo.value.maxByOrNull { it.ts }
+    }
     override suspend fun insertar(e: Emisor) {
         check(flujo.value.none { it.id == e.id }) { "emisor repetido: ${e.id}" }
         flujo.value = flujo.value + e
@@ -1595,7 +1600,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     /** El cobro con tarjeta integrado con [datafono] (null = sin datáfono); sus cobros corren en [alcance]. */
     fun cobrosTarjeta(datafono: CardPaymentPort?, alcance: CoroutineScope) = CobrosTarjeta(
         tx, cuentas, intentos, cerrarConTarjeta, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria,
-        { datafono }, actor, esperasDatafono, alcance,
+        { datafono }, emisores, actor, esperasDatafono, alcance,
     )
 }
 

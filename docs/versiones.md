@@ -4,6 +4,15 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.8.0 — 30/12/2026
+
+- **La app se llama ahora TizaPOS** y tiene su propio icono, azul con una tiza. Es la misma de siempre: se instala encima, con
+  la carta, las ventas, el PIN y los móviles como estaban. **No hay que hacer nada.**
+- **Los tickets siguen saliendo con el nombre del bar.**
+- **En los móviles** cambian el nombre y el icono al actualizarlos desde la tablet. Mientras tanto funcionan igual.
+- **Las copias de seguridad nuevas** se llaman `tizapos-copia-…`. Las que empiezan por `laterraza-copia-` siguen valiendo.
+- Esta versión no cambia la base de datos.
+
 ## 0.7.0 — 29/12/2026
 
 - **Lo que haces en casa ya se puede llevar en el inventario**: una salsa, un fondo, un guiso. Es un producto de inventario de

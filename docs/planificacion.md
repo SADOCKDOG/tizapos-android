@@ -5,7 +5,7 @@
 Cada fase deja el sistema **en un estado usable**. Nada de esperar al final para
 tener algo que probar en el bar.
 
-## Estado actual (2026-12-29)
+## Estado actual (2026-12-30)
 
 La tablet real tiene la **0.7.0** (esquema 18) desde el 2026-12-30. Todavía no se cobra con ella en el bar. Qué trae cada
 versión: [Versiones](versiones.md).
@@ -21,8 +21,10 @@ versión: [Versiones](versiones.md).
 | Revisión de carta e inventario | 🟡 En curso | Fases 1a, 1b, 2 y 3 (clasificación, carta íntegra, coste real y elaboraciones) | Hacer la fase 4 ([detalle](#estado-de-la-fase-5)) |
 | 6. Pago con tarjeta | 🟡 En curso | Tarjeta (manual) con nº de operación | Entrega 3, Comercia: **bloqueada por Comercia** |
 | 7. Copias y avisos locales | ✅ Hecha | Todo | Comprobaciones sueltas, abajo |
-| 8. Fiscal (VERI\*FACTU) | 🟡 En curso | Solo la cadena de ensayo, sin QR ni envíos | Entrega 2 programada en la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54), en borrador: **faltan el certificado y el asesor** |
+| 8. Fiscal (VERI\*FACTU) | 🟡 En curso | Solo la cadena de ensayo, sin QR ni envíos | Entrega 2 programada en la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54), en borrador: **faltan el certificado y el asesor** |
 | Opcional: QR y cámara | ⚪ Sin empezar | — | Sin fecha |
+| TizaPOS, cambio de marca (0.8.0) | 🟡 En curso | — | Instalar la 0.8.0 y renombrar el repositorio a `tizapos-android` ([plan](superpowers/plans/2026-12-30-tizapos-080-cambio-de-marca.md)) |
+| Ventana de inicio y bar de ejemplo (0.9.0) | ⚪ Sin empezar | — | Empezar de cero, restaurar una copia o probar con «Bar La Terraza» de ejemplo, sin datos reales del dueño |
 | Compras y proveedores | ⚪ Idea | — | Proveedores, pedidos según stock y albaranes. Después de las fases actuales |
 
 ### Tareas pendientes
@@ -34,11 +36,11 @@ versión: [Versiones](versiones.md).
 | Crear las elaboraciones propias, apuntar su primer lote y cambiar las referencias que llevaban sus productos sueltos | Titular | Los costes puestos | Sin fecha |
 | Detalle del consumo y cuadre entre ventas y existencias (fase 4 de la revisión) | Claude | — | Sin fecha |
 | Sacar un certificado nuevo de la FNMT (el actual sigue revocado) | Titular | — | Antes de probar el envío a la AEAT |
-| Poner al día la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) con `main`: sus versiones de base pasan a ser la 19 y la 20 | Claude | — | Al retomarla |
-| Enviar tres facturas de prueba al entorno de pruebas de la AEAT | Claude, con autorización del titular | El certificado | Antes de fusionar la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) |
+| Poner al día la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) con `main`: sus versiones de base pasan a ser la 19 y la 20 | Claude | — | Al retomarla |
+| Enviar tres facturas de prueba al entorno de pruebas de la AEAT | Claude, con autorización del titular | El certificado | Antes de fusionar la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) |
 | Resolver la [consulta al asesor](fiscal/consulta-asesor.md) | Titular → asesor | El asesor | Con margen antes del 1 de julio de 2027 |
 | Declaración responsable e identidad del productor del programa | Titular, con el asesor | El asesor | Antes del 1 de julio de 2027 |
-| Fusionar la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) y preparar la versión de producción con VERI\*FACTU | Titular decide, Claude prepara | Las cinco anteriores | **1 de julio de 2027** |
+| Fusionar la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) y preparar la versión de producción con VERI\*FACTU | Titular decide, Claude prepara | Las cinco anteriores | **1 de julio de 2027** |
 | Cobro integrado con Comercia | Claude | Respuesta de Comercia sobre el APOS A8 Pro | Sin fecha |
 | Comprar e instalar la impresora de cocina (TM-U220IIB) | Titular | — | Sin fecha |
 | SAI para router y tablet | Titular | — | Sin fecha |
@@ -453,10 +455,10 @@ fuera del bar y ver las ventas desde casa.
       En cada PR a `main`, GitHub pasa las pruebas de debug y release y compila el APK de pruebas (si la PR toca
       algo más que documentación), y comprueba los enlaces de la documentación. Solo comprueba: sin secretos ni
       datos del bar; avisa, pero no bloquea la fusión ([Pruebas en GitHub](desarrollo.md#pruebas-en-github)).
-      El 2026-12-01 los dos flujos pasaron en el [PR #51](https://github.com/SADOCKDOG/LA_TERRAZA/pull/51).
-      La [primera ejecución de Gradle](https://github.com/SADOCKDOG/LA_TERRAZA/actions/runs/46745452077)
+      El 2026-12-01 los dos flujos pasaron en el [PR #51](https://github.com/SADOCKDOG/tizapos-android/pull/51).
+      La [primera ejecución de Gradle](https://github.com/SADOCKDOG/tizapos-android/actions/runs/46745452077)
       tardó 20 min 31 s. Una prueba rota a propósito hizo fallar Gradle y dejó el informe adjunto en el
-      [PR #52](https://github.com/SADOCKDOG/LA_TERRAZA/pull/52), que se cerró sin fusionar.
+      [PR #52](https://github.com/SADOCKDOG/tizapos-android/pull/52), que se cerró sin fusionar.
 
 **Qué hay instalado.** La tablet real lleva la entrega 1 desde el 2026-11-25. Ese día el titular fijó allí la
 contraseña de las copias y exportó la primera. La misma release baja de 104 a 92 puntos el margen de impresión
@@ -479,7 +481,7 @@ envío directo** desde la app para desarrollar y probar; emitir de verdad sigue 
       Cada ticket genera su registro de alta con la huella oficial de la AEAT encadenada a la anterior
       (estado `rehearsal`). No se imprime QR, no se envía nada y no se firma; nunca bloquea un cobro. En
       Gestión hay una pestaña **Fiscal** con «Comprobar la cadena», solo para el encargado.
-- [ ] **Entrega 2, integración directa VERI\*FACTU** (en la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54), en borrador, sin fusionar).
+- [ ] **Entrega 2, integración directa VERI\*FACTU** (en la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54), en borrador, sin fusionar).
       En su rama la base está en `version = 19`, contada desde la 17. Como `main` ya usa la 18 para el inventario, al
       retomarla sus dos versiones pasan a ser la **19 y la 20**.
       El plan, la especificación y el detalle de commits y pruebas están en esa rama. Todo lo que factura o envía

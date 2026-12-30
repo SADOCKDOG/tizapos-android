@@ -591,7 +591,7 @@ guarda el encargado con «Guardar como» en una carpeta del propietario (Drive, 
 - **Sin contraseña no se exporta:** «Exportar copia» está desactivado y la pestaña dice «Fija la contraseña de
   las copias para poder exportar.»
 - **«Exportar copia»** abre el «Guardar como» con el nombre propuesto
-  `laterraza-copia-AAAA-MM-DD-HHMM.ltcopia` (hora de Madrid); el nombre que elija el encargado es el que se
+  `tizapos-copia-AAAA-MM-DD-HHMM.ltcopia` (hora de Madrid); el nombre que elija el encargado es el que se
   apunta. Cancelar el selector no hace nada. Se puede exportar en pleno servicio: un cobro no espera por la
   copia y la venta entra entera o no entra.
 - **La copia** es toda la base, cifrada con SQLCipher y la contraseña de las copias, con una cabecera mínima

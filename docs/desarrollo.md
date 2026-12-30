@@ -15,8 +15,8 @@ pueden subir versiones sin comprobar las tres. Ver
 ## Montar el entorno
 
 ```bash
-git clone https://github.com/SADOCKDOG/LA_TERRAZA.git
-cd LA_TERRAZA
+git clone https://github.com/SADOCKDOG/tizapos-android.git
+cd tizapos-android
 ```
 
 Crear `local.properties` con la ruta al SDK:
@@ -154,7 +154,7 @@ propia. **Si la clave se pierde, release no se puede actualizar**: la única
 salida es desinstalar, y desinstalar borra la base con las ventas (ver
 [runbook](runbook.md#se-ha-perdido-la-clave-de-firma)).
 
-1. Crear el almacén una sola vez, desde la raíz del repositorio. Las
+1. Crear el almacén una sola vez (ya está hecho, con el nombre de antes: **no se cambia**), desde la raíz del repositorio. Las
    contraseñas las pide `keytool`; con PKCS12 la de la clave es la misma que la
    del almacén.
 
@@ -269,7 +269,6 @@ Estas partes **no existen en el código**, y es deliberado:
 |---|---|
 | Adaptador de Comercia para el datáfono (el de SumUp está en `app/src/debug/`, en `data/tarjeta/`) | Fase 6, entrega 3 |
 | `data/remoto/` (sincronización) | Aparcada: nada sale del bar |
-| `res/` (icono y cadenas traducibles) | Cuando haga falta un icono propio |
 
 No se crean vacíos para «dejar la estructura lista». Una carpeta vacía sugiere
 que hay algo dentro que revisar y no lo hay.

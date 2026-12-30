@@ -18,6 +18,7 @@ import es.laterraza.tpv.application.inventario.DescontarVenta
 import es.laterraza.tpv.application.personal.ExigirPermiso
 import es.laterraza.tpv.application.personal.QuienOpera
 import es.laterraza.tpv.application.personal.SesionTablet
+import es.laterraza.tpv.domain.MARCA
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
@@ -46,9 +47,6 @@ const val COBRO_TARJETA_EN_CURSO = "Hay un cobro con tarjeta en curso en esta cu
 
 /** Sin datáfono no hay cobro integrado (la pantalla ni enseña el botón). */
 const val SIN_DATAFONO = "No hay datáfono"
-
-/** Lo que el datáfono enseña como concepto del cobro. */
-private const val CONCEPTO_COBRO = "La Terraza"
 
 /**
  * Los intentos cuyo `charge` sigue esperando al datáfono en este proceso. Uno solo para la app: lo comparten el cobro
@@ -198,6 +196,7 @@ class CobrosTarjeta internal constructor(
     private val permiso: ExigirPermiso,
     private val auditoria: AuditLog,
     private val proveedor: ProveedorDatafono,
+    private val emisores: EmisorRepository,
     /** El Core: su dispositivo firma los cobros que se aplican solos, a nombre de quien los empezó. */
     private val core: Actor,
     /** Los intentos cuyo `charge` sigue esperando al datáfono en este proceso. */
@@ -216,10 +215,11 @@ class CobrosTarjeta internal constructor(
         permiso: ExigirPermiso,
         auditoria: AuditLog,
         proveedor: ProveedorDatafono,
+        emisores: EmisorRepository,
         @Named(SesionTablet.ACTOR_CORE) core: Actor,
         enCurso: EsperasDatafono,
     ) : this(
-        tx, cuentas, intentos, cerrar, exigirTurno, reloj, ids, quien, permiso, auditoria, proveedor, core, enCurso,
+        tx, cuentas, intentos, cerrar, exigirTurno, reloj, ids, quien, permiso, auditoria, proveedor, emisores, core, enCurso,
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
     )
 
@@ -364,12 +364,24 @@ class CobrosTarjeta internal constructor(
         primerFallo?.let { throw it }
     }
 
+    /**
+     * Lo que el cliente lee en el datáfono: el nombre comercial del bar y, sin él, la marca. No poder leerlo nunca
+     * impide cobrar.
+     */
+    private suspend fun concepto(): String = try {
+        emisores.vigente()?.nombreComercial?.trim()?.takeIf { it.isNotEmpty() } ?: MARCA
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        MARCA
+    }
+
     /** Ya está en [enCurso]; lo quita al acabar. */
     private fun lanzar(intento: IntentoCobroTarjeta, d: CardPaymentPort) {
         alcance.launch {
             try {
                 val r = try {
-                    d.charge(ChargeRequest(intento.referenciaCliente, intento.importe, CONCEPTO_COBRO)) { ref ->
+                    d.charge(ChargeRequest(intento.referenciaCliente, intento.importe, concepto())) { ref ->
                         guardarReferencia(intento.id, ref)
                     }
                 } catch (e: CancellationException) {

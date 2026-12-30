@@ -83,7 +83,7 @@ def generar(fichero):
     pagina = f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><title>{datos['título']}</title>
 <base href="{RAIZ.as_uri()}/"><style>{ESTILO.read_text(encoding='utf-8')}</style></head><body>
 <section class="portada"><h1>{datos['título']}</h1><p class="para">{datos['para']}</p>
-<p class="pie">Bar La Terraza · versión {datos['versión']} de la app</p></section>
+<p class="pie">TizaPOS · versión {datos['versión']} de la app</p></section>
 <section class="indice"><h1>Contenido</h1><ol>{indice}</ol></section>{contenido}</body></html>"""
     # Los enlaces internos necesitan la propia página, no la base.
     pagina = pagina.replace(f'<base href="{RAIZ.as_uri()}/">', "").replace('src="img/', f'src="{RAIZ.as_uri()}/img/')

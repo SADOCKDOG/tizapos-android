@@ -251,7 +251,7 @@ servidor de la API.
   nuestro certificado). El riesgo está aceptado en el [ADR 0002](adr/0002-core-y-comanderas.md).
 - Solo existe mientras la tablet tiene abierto **Gestión › Dispositivos › Repartir la app**:
   se cierra al salir de la pantalla o a los **5 minutos**, lo que pase antes.
-- Una sola ruta: `GET /laterraza.apk`, con `application/vnd.android.package-archive` y
+- Una sola ruta: `GET /tizapos.apk`, con `application/vnd.android.package-archive` y
   `Content-Disposition: attachment`. Cualquier otra da 404. **No sirve ninguna ruta de la API.**
 - Si el puerto está ocupado o la tablet no tiene red, la pantalla lo dice y no enseña el QR.
 

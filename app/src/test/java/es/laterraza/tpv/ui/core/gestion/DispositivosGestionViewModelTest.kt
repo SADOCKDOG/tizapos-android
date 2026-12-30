@@ -204,7 +204,7 @@ class DispositivosGestionViewModelTest {
     fun `abrir enseña el enlace con el puerto`() = runTest {
         vm.abrirReparto()
         val r = vm.estado.value.reparto as RepartoMostrado.Abierto
-        assertEquals("http://192.168.1.50:$PUERTO_REPARTO/laterraza.apk", r.enlace)
+        assertEquals("http://192.168.1.50:$PUERTO_REPARTO/tizapos.apk", r.enlace)
         assertEquals(e.reloj.ahora() + VENTANA_REPARTO_MS, r.expiraTs)
         assertEquals(1, reparto.abiertas)
     }

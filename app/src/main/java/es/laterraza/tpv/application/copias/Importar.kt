@@ -8,6 +8,7 @@ import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.gestion.exigirEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
+import es.laterraza.tpv.domain.MARCA
 import es.laterraza.tpv.domain.copias.CampoNumeracion
 import es.laterraza.tpv.domain.copias.Numeracion
 import es.laterraza.tpv.domain.copias.camposMenores
@@ -53,7 +54,7 @@ interface Restauracion {
 sealed class ErrorImportar(mensaje: String, causa: Throwable? = null) : Exception(mensaje, causa) {
     class CajaConVentas : ErrorImportar("Solo se puede importar en una caja sin ventas.")
 
-    class NoEsCopia : ErrorImportar("Este fichero no es una copia de La Terraza.")
+    class NoEsCopia : ErrorImportar("Este fichero no es una copia de $MARCA.")
 
     class MasNueva : ErrorImportar("La copia es de una versión más nueva de la app: actualiza la app primero.")
 

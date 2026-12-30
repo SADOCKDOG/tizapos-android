@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Escaner de corrupcion de texto para LA_TERRAZA.
+Escaner de corrupcion de texto para TizaPOS.
 
 He escrito el texto en castellano en varios sitios a lo largo del proyecto y se
 me han colado caracteres de otros alfabetos (CJK sobre todo) y palabras pegadas

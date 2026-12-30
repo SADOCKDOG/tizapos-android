@@ -5,7 +5,7 @@ Lo ya resuelto no se pregunta: las fechas, que los tickets entran en el RRSIF, q
 precuenta se permite como documento sin validez fiscal y cómo se calcula la huella.
 
 **Situación.** El negocio es un autónomo, así que el RRSIF le obliga desde el
-**1 de julio de 2027**. El TPV es software propio, hecho por el propio negocio, y solo
+**1 de julio de 2027**. El TPV, TizaPOS, lo desarrolla un tercero (pregunta 3) y solo
 emite tickets (facturas simplificadas). Desde la entrega 1 de la fase 8 calcula una
 **cadena de huellas de ensayo**: cada ticket genera su registro de alta con la huella
 oficial, encadenada al anterior. No se envía a la AEAT, no se firma y no sale en el
@@ -24,8 +24,9 @@ No se incluyen aquí datos del titular (NIF, nombre, dirección).
 2. **La cadena de ensayo.** Cuando se active la modalidad real, el TPV empieza una cadena
    nueva con `Huella=` vacía en el primer registro, en vez de seguir la de ensayo. ¿Es
    correcto, o debe continuar la de ensayo?
-3. **Declaración responsable.** Al ser software propio, el productor es el negocio. ¿Quién la
-   firma, con qué contenido y dónde debe constar en el sistema?
+3. **Declaración responsable.** El programa, TizaPOS, no es del bar: lo desarrolla un tercero que
+   lo quiere ofrecer a otros bares. ¿Es ese desarrollador el productor que la firma? ¿Con qué contenido,
+   dónde debe constar y qué le corresponde al bar?
 4. **Invitaciones y anulaciones.** ¿Cómo se tratan las invitaciones, que salen a 0 €?
    Hoy llevan registro igual que cualquier ticket. Y las anulaciones de líneas antes de
    cobrar: ¿generan algún registro, o basta con que no llegue a emitirse el ticket?

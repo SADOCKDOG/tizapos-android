@@ -29,9 +29,12 @@ private const val MAXIMO_CABECERA = 64
 private val FORMATO_NOMBRE: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm", Locale.ROOT)
 
+/** Las de antes de la 0.8.0 empiezan por `laterraza-copia-` y se importan igual: una copia se reconoce por dentro. */
+private const val PREFIJO_NOMBRE = "tizapos-copia-"
+
 /** Nombre propuesto para la copia hecha en el instante [ts] (milisegundos), con la hora de [zona]. */
 fun nombreCopia(ts: Long, zona: ZoneId = ZONA_COPIAS): String =
-    "laterraza-copia-" + FORMATO_NOMBRE.format(Instant.ofEpochMilli(ts).atZone(zona)) + "." + EXTENSION_COPIA
+    PREFIJO_NOMBRE + FORMATO_NOMBRE.format(Instant.ofEpochMilli(ts).atZone(zona)) + "." + EXTENSION_COPIA
 
 /**
  * Días naturales de [zona] entre la fecha de la última copia y la de [ahora]; `null` si no hay copia.
