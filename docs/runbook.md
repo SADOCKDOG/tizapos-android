@@ -256,6 +256,7 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.6.0 | 14 | `e7ecd2f` | Coste real (fase 2): coste medio de compra, coste guardado en cada salida, rendimiento en la referencia y «Más › Márgenes». Sin cambio de esquema |
 | 0.7.0 | 15 | `337a841` | Elaboraciones propias (fase 3): elaborar un lote, repetirlo y deshacer el último; «Hay que elaborarlo» en los avisos. Sin cambio de esquema. En la tablet real desde el 2026-12-30 |
 | 0.8.0 | 16 | `d301256` | TizaPOS: nombre e icono nuevos; las copias y la descarga para los móviles se llaman `tizapos-…`. Mismos datos, sin cambio de esquema. En la tablet real desde el 2026-12-30 |
+| 0.9.0 | 17 | el de esta versión | Ventana de inicio en una caja sin estrenar, restaurar sin PIN previo y bar de ejemplo que se puede borrar. Sin cambio de esquema. **Pendiente de instalar** |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
@@ -2261,8 +2262,9 @@ copia**: no hay forma de saltársela ni de recuperarla.
 1. Instala la app en la tablet nueva: la misma versión con la que se hizo la copia o una posterior (con las hechas desde la
    0.6.0, la app no siempre avisa: ver [Publicar una versión nueva](#publicar-una-versión-nueva)).
 2. Elige **«Caja (Core)»**.
-3. Fija el **PIN del encargado**.
-4. Ve a **Gestión › Copias › «Importar copia»** y elige el fichero `.ltcopia`. Escribe la **«Contraseña de la
+3. En **«¿Cómo quieres empezar?»**, toca **«Restaurar una copia»**. No hace falta crear antes el PIN: se crea al terminar.
+   (Antes de la 0.9.0, o si ya hay PIN: **Gestión › Copias › «Importar copia»**.)
+4. Elige el fichero `.ltcopia`. Escribe la **«Contraseña de la
    copia»**. Si hay un fallo, sale uno de estos:
    - «Este fichero no es una copia de TizaPOS.»
    - «La copia es de una versión más nueva de la app: actualiza la app primero.»

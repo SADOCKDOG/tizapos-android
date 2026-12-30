@@ -1,0 +1,874 @@
+{
+ "emisor": {
+  "nombreComercial": "Bar La Terraza",
+  "titular": "Titular de Ejemplo",
+  "nif": "00000000T",
+  "direccion1": "Calle de Ejemplo, 1",
+  "direccion2": "00000 Ejemplo",
+  "telefono": "600 000 000"
+ },
+ "camareros": [
+  {
+   "nombre": "Ana",
+   "pin": "1111"
+  },
+  {
+   "nombre": "Luis",
+   "pin": "2222"
+  }
+ ],
+ "clientes": [
+  "Peña de ejemplo",
+  "Cliente de ejemplo"
+ ],
+ "stock": [
+  {
+   "clave": "barril",
+   "nombre": "Cerveza de barril",
+   "unidad": "L",
+   "familia": "Cervezas",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "2,10",
+   "hay": "60",
+   "minimo": "20"
+  },
+  {
+   "clave": "agua",
+   "nombre": "Agua sin gas embotellada",
+   "unidad": "UD",
+   "familia": "Bebidas sin alcohol",
+   "ubicacion": "Barra",
+   "tipo": "MERCANCIA",
+   "coste": "0,25",
+   "hay": "48",
+   "minimo": "12"
+  },
+  {
+   "clave": "agua-gas",
+   "nombre": "Agua con gas embotellada",
+   "unidad": "UD",
+   "familia": "Bebidas sin alcohol",
+   "ubicacion": "Barra",
+   "tipo": "MERCANCIA",
+   "coste": "0,45",
+   "hay": "24",
+   "minimo": "12"
+  },
+  {
+   "clave": "mosto",
+   "nombre": "Mosto en botellín",
+   "unidad": "UD",
+   "familia": "Bebidas sin alcohol",
+   "ubicacion": "Barra",
+   "tipo": "MERCANCIA",
+   "coste": "0,55",
+   "hay": "24",
+   "minimo": "12"
+  },
+  {
+   "clave": "zumo",
+   "nombre": "Zumo en botellín",
+   "unidad": "UD",
+   "familia": "Bebidas sin alcohol",
+   "ubicacion": "Barra",
+   "tipo": "MERCANCIA",
+   "coste": "0,60",
+   "hay": "24",
+   "minimo": "12"
+  },
+  {
+   "clave": "batido",
+   "nombre": "Batido en botellín",
+   "unidad": "UD",
+   "familia": "Bebidas sin alcohol",
+   "ubicacion": "Barra",
+   "tipo": "MERCANCIA",
+   "coste": "0,70",
+   "hay": "24",
+   "minimo": "12"
+  },
+  {
+   "clave": "refresco",
+   "nombre": "Refresco en botellín",
+   "unidad": "UD",
+   "familia": "Bebidas sin alcohol",
+   "ubicacion": "Barra",
+   "tipo": "MERCANCIA",
+   "coste": "0,55",
+   "hay": "72",
+   "minimo": "12"
+  },
+  {
+   "clave": "isotonica",
+   "nombre": "Bebida isotónica",
+   "unidad": "UD",
+   "familia": "Bebidas sin alcohol",
+   "ubicacion": "Barra",
+   "tipo": "MERCANCIA",
+   "coste": "0,75",
+   "hay": "24",
+   "minimo": "12"
+  },
+  {
+   "clave": "cola-cero",
+   "nombre": "Refresco de cola sin azúcar",
+   "unidad": "UD",
+   "familia": "Bebidas sin alcohol",
+   "ubicacion": "Barra",
+   "tipo": "MERCANCIA",
+   "coste": "0,60",
+   "hay": "36",
+   "minimo": "12"
+  },
+  {
+   "clave": "tonica",
+   "nombre": "Tónica",
+   "unidad": "UD",
+   "familia": "Bebidas sin alcohol",
+   "ubicacion": "Barra",
+   "tipo": "MERCANCIA",
+   "coste": "0,65",
+   "hay": "24",
+   "minimo": "12"
+  },
+  {
+   "clave": "naranjas",
+   "nombre": "Naranjas de zumo",
+   "unidad": "KG",
+   "familia": "Huerta",
+   "ubicacion": "Almacén",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "1,20",
+   "hay": "10",
+   "minimo": "5"
+  },
+  {
+   "clave": "tinto-verano",
+   "nombre": "Tinto de verano",
+   "unidad": "L",
+   "familia": "Vinos",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "1,60",
+   "hay": "12",
+   "minimo": "3"
+  },
+  {
+   "clave": "tinto",
+   "nombre": "Vino tinto",
+   "unidad": "L",
+   "familia": "Vinos",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "5,20",
+   "hay": "9",
+   "minimo": "3"
+  },
+  {
+   "clave": "crianza",
+   "nombre": "Vino tinto crianza",
+   "unidad": "L",
+   "familia": "Vinos",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "11,00",
+   "hay": "4,5",
+   "minimo": "3"
+  },
+  {
+   "clave": "rosado",
+   "nombre": "Vino rosado",
+   "unidad": "L",
+   "familia": "Vinos",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "4,30",
+   "hay": "6",
+   "minimo": "3"
+  },
+  {
+   "clave": "blanco",
+   "nombre": "Vino blanco",
+   "unidad": "L",
+   "familia": "Vinos",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "5,00",
+   "hay": "9",
+   "minimo": "3"
+  },
+  {
+   "clave": "blanco-especial",
+   "nombre": "Vino blanco especial",
+   "unidad": "L",
+   "familia": "Vinos",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "9,50",
+   "hay": "4,5",
+   "minimo": "3"
+  },
+  {
+   "clave": "vermut",
+   "nombre": "Vermut",
+   "unidad": "L",
+   "familia": "Licores y destilados",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "6,80",
+   "hay": "5",
+   "minimo": "1"
+  },
+  {
+   "clave": "licor",
+   "nombre": "Licor de hierbas y cremas",
+   "unidad": "L",
+   "familia": "Licores y destilados",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "10,50",
+   "hay": "3",
+   "minimo": "1"
+  },
+  {
+   "clave": "ginebra",
+   "nombre": "Ginebra",
+   "unidad": "L",
+   "familia": "Licores y destilados",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "12,00",
+   "hay": "5",
+   "minimo": "1"
+  },
+  {
+   "clave": "ginebra-especial",
+   "nombre": "Ginebra especial",
+   "unidad": "L",
+   "familia": "Licores y destilados",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "24,00",
+   "hay": "2,1",
+   "minimo": "1"
+  },
+  {
+   "clave": "cafe",
+   "nombre": "Café en grano",
+   "unidad": "KG",
+   "familia": "Cafetería",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "14,00",
+   "hay": "5",
+   "minimo": "2"
+  },
+  {
+   "clave": "infusion",
+   "nombre": "Infusión en sobre",
+   "unidad": "UD",
+   "familia": "Cafetería",
+   "ubicacion": "Barra",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "0,08",
+   "hay": "100",
+   "minimo": "20"
+  },
+  {
+   "clave": "leche",
+   "nombre": "Leche",
+   "unidad": "L",
+   "familia": "Huevos y lácteos",
+   "ubicacion": "Cámara",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "0,95",
+   "hay": "24",
+   "minimo": "6"
+  },
+  {
+   "clave": "pizza-margherita",
+   "nombre": "Pizza Margherita",
+   "unidad": "UD",
+   "familia": "Congelados y elaborados",
+   "ubicacion": "Congelador",
+   "tipo": "MERCANCIA",
+   "coste": "3,20",
+   "hay": "8",
+   "minimo": "3"
+  },
+  {
+   "clave": "pizza-quattro-formaggi",
+   "nombre": "Pizza Quattro Formaggi",
+   "unidad": "UD",
+   "familia": "Congelados y elaborados",
+   "ubicacion": "Congelador",
+   "tipo": "MERCANCIA",
+   "coste": "3,20",
+   "hay": "8",
+   "minimo": "3"
+  },
+  {
+   "clave": "pizza-salame",
+   "nombre": "Pizza Salame",
+   "unidad": "UD",
+   "familia": "Congelados y elaborados",
+   "ubicacion": "Congelador",
+   "tipo": "MERCANCIA",
+   "coste": "3,20",
+   "hay": "8",
+   "minimo": "3"
+  },
+  {
+   "clave": "pizza-prosciutto",
+   "nombre": "Pizza Prosciutto",
+   "unidad": "UD",
+   "familia": "Congelados y elaborados",
+   "ubicacion": "Congelador",
+   "tipo": "MERCANCIA",
+   "coste": "3,20",
+   "hay": "8",
+   "minimo": "3"
+  },
+  {
+   "clave": "pizza-verdure-grigliate",
+   "nombre": "Pizza Verdure Grigliate",
+   "unidad": "UD",
+   "familia": "Congelados y elaborados",
+   "ubicacion": "Congelador",
+   "tipo": "MERCANCIA",
+   "coste": "3,20",
+   "hay": "8",
+   "minimo": "3"
+  },
+  {
+   "clave": "pizza-calabrese-piccante",
+   "nombre": "Pizza Calabrese Piccante",
+   "unidad": "UD",
+   "familia": "Congelados y elaborados",
+   "ubicacion": "Congelador",
+   "tipo": "MERCANCIA",
+   "coste": "3,20",
+   "hay": "8",
+   "minimo": "3"
+  },
+  {
+   "clave": "pizza-tonno",
+   "nombre": "Pizza Tonno",
+   "unidad": "UD",
+   "familia": "Congelados y elaborados",
+   "ubicacion": "Congelador",
+   "tipo": "MERCANCIA",
+   "coste": "3,20",
+   "hay": "1",
+   "minimo": "3"
+  },
+  {
+   "clave": "pizza-bbq-pollo",
+   "nombre": "Pizza BBQ Pollo",
+   "unidad": "UD",
+   "familia": "Congelados y elaborados",
+   "ubicacion": "Congelador",
+   "tipo": "MERCANCIA",
+   "coste": "3,20",
+   "hay": "8",
+   "minimo": "3"
+  },
+  {
+   "clave": "pan-montao",
+   "nombre": "Pan de montao",
+   "unidad": "UD",
+   "familia": "Panadería",
+   "ubicacion": "Almacén",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "0,22",
+   "hay": "6",
+   "minimo": "20"
+  },
+  {
+   "clave": "lomo",
+   "nombre": "Lomo de cerdo fresco",
+   "unidad": "KG",
+   "familia": "Carnicería y casquería",
+   "ubicacion": "Cámara",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "6,50",
+   "hay": "4",
+   "minimo": "1"
+  },
+  {
+   "clave": "pollo",
+   "nombre": "Filete de pollo",
+   "unidad": "KG",
+   "familia": "Carnicería y casquería",
+   "ubicacion": "Cámara",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "6,90",
+   "hay": "4",
+   "minimo": "1"
+  },
+  {
+   "clave": "jamon",
+   "nombre": "Jamón ibérico",
+   "unidad": "KG",
+   "familia": "Charcutería",
+   "ubicacion": "Cámara",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "38,00",
+   "hay": "3",
+   "minimo": "1"
+  },
+  {
+   "clave": "cana-lomo",
+   "nombre": "Caña de lomo curada",
+   "unidad": "KG",
+   "familia": "Charcutería",
+   "ubicacion": "Cámara",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "26,00",
+   "hay": "3",
+   "minimo": "1"
+  },
+  {
+   "clave": "morcon",
+   "nombre": "Morcón",
+   "unidad": "KG",
+   "familia": "Charcutería",
+   "ubicacion": "Cámara",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "19,00",
+   "hay": "3",
+   "minimo": "1"
+  },
+  {
+   "clave": "morcon-picante",
+   "nombre": "Morcón picante",
+   "unidad": "KG",
+   "familia": "Charcutería",
+   "ubicacion": "Cámara",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "19,50",
+   "hay": "2",
+   "minimo": "1"
+  },
+  {
+   "clave": "queso",
+   "nombre": "Queso para montaos",
+   "unidad": "KG",
+   "familia": "Huevos y lácteos",
+   "ubicacion": "Cámara",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "13,50",
+   "hay": "3",
+   "minimo": "1"
+  },
+  {
+   "clave": "gambas",
+   "nombre": "Gambas",
+   "unidad": "KG",
+   "familia": "Pescadería y marisco",
+   "ubicacion": "Cámara",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "12,00",
+   "hay": "2",
+   "minimo": "1"
+  },
+  {
+   "clave": "patatas",
+   "nombre": "Patatas",
+   "unidad": "KG",
+   "familia": "Huerta",
+   "ubicacion": "Almacén",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "0,90",
+   "hay": "25",
+   "minimo": "10"
+  },
+  {
+   "clave": "aceite",
+   "nombre": "Aceite de oliva",
+   "unidad": "L",
+   "familia": "Despensa y salsas",
+   "ubicacion": "Almacén",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "4,00",
+   "hay": "10",
+   "minimo": "3"
+  },
+  {
+   "clave": "ajo",
+   "nombre": "Ajo",
+   "unidad": "KG",
+   "familia": "Huerta",
+   "ubicacion": "Almacén",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "5,00",
+   "hay": "1"
+  },
+  {
+   "clave": "huevos",
+   "nombre": "Huevos",
+   "unidad": "UD",
+   "familia": "Huevos y lácteos",
+   "ubicacion": "Cámara",
+   "tipo": "MATERIA_PRIMA",
+   "coste": "0,20",
+   "hay": "60",
+   "minimo": "24"
+  },
+  {
+   "clave": "alioli",
+   "nombre": "Alioli",
+   "unidad": "KG",
+   "familia": "Despensa y salsas",
+   "ubicacion": "Cámara",
+   "tipo": "ELABORACION_PROPIA",
+   "coste": "4,75",
+   "hay": "1,2",
+   "minimo": "0,5"
+  }
+ ],
+ "referencias": {
+  "cana-1": [
+   {
+    "stock": "barril",
+    "cantidad": "0,2"
+   }
+  ],
+  "cana-2": [
+   {
+    "stock": "barril",
+    "cantidad": "0,3"
+   }
+  ],
+  "cana-3": [
+   {
+    "stock": "barril",
+    "cantidad": "0,5"
+   }
+  ],
+  "agua-1": [
+   {
+    "stock": "agua",
+    "cantidad": "1"
+   }
+  ],
+  "agua-gas-1": [
+   {
+    "stock": "agua-gas",
+    "cantidad": "1"
+   }
+  ],
+  "mosto-1": [
+   {
+    "stock": "mosto",
+    "cantidad": "1"
+   }
+  ],
+  "zumo-1": [
+   {
+    "stock": "zumo",
+    "cantidad": "1"
+   }
+  ],
+  "refresco-1": [
+   {
+    "stock": "refresco",
+    "cantidad": "1"
+   }
+  ],
+  "isotonica-1": [
+   {
+    "stock": "isotonica",
+    "cantidad": "1"
+   }
+  ],
+  "cola-cero-1": [
+   {
+    "stock": "cola-cero",
+    "cantidad": "1"
+   }
+  ],
+  "batido-1": [
+   {
+    "stock": "batido",
+    "cantidad": "1"
+   }
+  ],
+  "batido-2": [
+   {
+    "stock": "batido",
+    "cantidad": "1"
+   }
+  ],
+  "zumo-naranja-1": [
+   {
+    "stock": "naranjas",
+    "cantidad": "0,25",
+    "rendimiento": 50
+   }
+  ],
+  "tinto-verano-1": [
+   {
+    "stock": "tinto-verano",
+    "cantidad": "0,3"
+   }
+  ],
+  "ribera-1": [
+   {
+    "stock": "tinto",
+    "cantidad": "0,125"
+   }
+  ],
+  "ribera-2": [
+   {
+    "stock": "crianza",
+    "cantidad": "0,125"
+   }
+  ],
+  "clarete-1": [
+   {
+    "stock": "rosado",
+    "cantidad": "0,125"
+   }
+  ],
+  "verdejo-1": [
+   {
+    "stock": "blanco",
+    "cantidad": "0,125"
+   }
+  ],
+  "jose-pariente-1": [
+   {
+    "stock": "blanco-especial",
+    "cantidad": "0,125"
+   }
+  ],
+  "vermut-1": [
+   {
+    "stock": "vermut",
+    "cantidad": "0,1"
+   }
+  ],
+  "cafe-1": [
+   {
+    "stock": "cafe",
+    "cantidad": "0,008"
+   }
+  ],
+  "cafe-2": [
+   {
+    "stock": "cafe",
+    "cantidad": "0,008"
+   },
+   {
+    "stock": "leche",
+    "cantidad": "0,15"
+   }
+  ],
+  "cafe-3": [
+   {
+    "stock": "cafe",
+    "cantidad": "0,008"
+   },
+   {
+    "stock": "leche",
+    "cantidad": "0,04"
+   }
+  ],
+  "cafe-4": [
+   {
+    "stock": "infusion",
+    "cantidad": "1"
+   }
+  ],
+  "cafe-5": [
+   {
+    "stock": "cafe",
+    "cantidad": "0,016"
+   }
+  ],
+  "cafe-6": [
+   {
+    "stock": "cafe",
+    "cantidad": "0,008"
+   },
+   {
+    "stock": "licor",
+    "cantidad": "0,015"
+   }
+  ],
+  "cafe-7": [
+   {
+    "stock": "cafe",
+    "cantidad": "0,008"
+   },
+   {
+    "stock": "licor",
+    "cantidad": "0,025"
+   }
+  ],
+  "combinado-1": [
+   {
+    "stock": "ginebra",
+    "cantidad": "0,05"
+   },
+   {
+    "stock": "tonica",
+    "cantidad": "1"
+   }
+  ],
+  "combinado-2": [
+   {
+    "stock": "ginebra-especial",
+    "cantidad": "0,05"
+   },
+   {
+    "stock": "tonica",
+    "cantidad": "1"
+   }
+  ],
+  "pizza-margherita-1": [
+   {
+    "stock": "pizza-margherita",
+    "cantidad": "1"
+   }
+  ],
+  "pizza-quattro-formaggi-1": [
+   {
+    "stock": "pizza-quattro-formaggi",
+    "cantidad": "1"
+   }
+  ],
+  "pizza-salame-1": [
+   {
+    "stock": "pizza-salame",
+    "cantidad": "1"
+   }
+  ],
+  "pizza-prosciutto-1": [
+   {
+    "stock": "pizza-prosciutto",
+    "cantidad": "1"
+   }
+  ],
+  "pizza-verdure-grigliate-1": [
+   {
+    "stock": "pizza-verdure-grigliate",
+    "cantidad": "1"
+   }
+  ],
+  "pizza-calabrese-piccante-1": [
+   {
+    "stock": "pizza-calabrese-piccante",
+    "cantidad": "1"
+   }
+  ],
+  "pizza-tonno-1": [
+   {
+    "stock": "pizza-tonno",
+    "cantidad": "1"
+   }
+  ],
+  "pizza-bbq-pollo-1": [
+   {
+    "stock": "pizza-bbq-pollo",
+    "cantidad": "1"
+   }
+  ],
+  "montao-lomo-1": [
+   {
+    "stock": "pan-montao",
+    "cantidad": "1"
+   },
+   {
+    "stock": "lomo",
+    "cantidad": "0,1"
+   },
+   {
+    "stock": "patatas",
+    "cantidad": "0,12",
+    "rendimiento": 80
+   }
+  ],
+  "montao-pollo-1": [
+   {
+    "stock": "pan-montao",
+    "cantidad": "1"
+   },
+   {
+    "stock": "pollo",
+    "cantidad": "0,1"
+   },
+   {
+    "stock": "patatas",
+    "cantidad": "0,12",
+    "rendimiento": 80
+   }
+  ],
+  "montao-jamon-1": [
+   {
+    "stock": "pan-montao",
+    "cantidad": "1"
+   },
+   {
+    "stock": "jamon",
+    "cantidad": "0,05"
+   }
+  ],
+  "montao-cana-lomo-1": [
+   {
+    "stock": "pan-montao",
+    "cantidad": "1"
+   },
+   {
+    "stock": "cana-lomo",
+    "cantidad": "0,05"
+   }
+  ],
+  "montao-morcon-1": [
+   {
+    "stock": "pan-montao",
+    "cantidad": "1"
+   },
+   {
+    "stock": "morcon",
+    "cantidad": "0,05"
+   }
+  ],
+  "montao-morcon-picante-1": [
+   {
+    "stock": "pan-montao",
+    "cantidad": "1"
+   },
+   {
+    "stock": "morcon-picante",
+    "cantidad": "0,05"
+   }
+  ],
+  "montao-queso-1": [
+   {
+    "stock": "pan-montao",
+    "cantidad": "1"
+   },
+   {
+    "stock": "queso",
+    "cantidad": "0,05"
+   }
+  ],
+  "montao-gambas-1": [
+   {
+    "stock": "pan-montao",
+    "cantidad": "1"
+   },
+   {
+    "stock": "gambas",
+    "cantidad": "0,07"
+   },
+   {
+    "stock": "alioli",
+    "cantidad": "0,02"
+   }
+  ]
+ }
+}

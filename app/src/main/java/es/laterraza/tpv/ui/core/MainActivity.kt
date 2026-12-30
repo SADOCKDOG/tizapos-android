@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -90,6 +91,11 @@ import es.laterraza.tpv.ui.core.gestion.PersonalGestionViewModel
 import es.laterraza.tpv.ui.core.gestion.GestionPantalla
 import es.laterraza.tpv.ui.core.gestion.GestionViewModel
 import es.laterraza.tpv.ui.core.gestion.Pestana
+import es.laterraza.tpv.ui.core.inicio.InicioViewModel
+import es.laterraza.tpv.ui.core.inicio.InicioPantalla
+import es.laterraza.tpv.ui.core.inicio.BandaDemo
+import es.laterraza.tpv.domain.personal.RolEmpleado
+import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.ui.core.gestion.RegistroViewModel
 import es.laterraza.tpv.ui.core.gestion.SalaGestionViewModel
 import es.laterraza.tpv.ServicioCore
@@ -342,100 +348,123 @@ class MainActivity : ComponentActivity() {
         val bateria = remember { casos.bateria.observar() }
         val zona = RelojDelSistema.ZONA_BAR
 
-        // Sin nadie identificado (al arrancar, al cambiar de persona o tras el tiempo sin uso), «¿Quién eres?».
-        // Lo abierto sigue en la base; quien entra empieza en la Sala.
-        TabletIdentificada(acceso, alEntrar = navegacion::aLaSala) { operador ->
-            val permisos by acceso.permisos.collectAsStateWithLifecycle()
-            val destino by navegacion.actual.collectAsStateWithLifecycle()
-            val emisorVigente by sala.emisor.collectAsStateWithLifecycle()
-            var confirmandoVolver by rememberSaveable { mutableStateOf(false) }
-            // En la Sala atrás no hace nada: la caja no se cierra por un toque sin querer (para salir, «Salir»).
-            BackHandler {
-                when {
-                    destino == Destino.Sala -> Unit
-                    navegacion.enCuenta -> confirmandoVolver = true
-                    else -> navegacion.volver()
+        val inicio = remember { vistaModelo { InicioViewModel(casos.inicio) } }
+        val vistaInicio by inicio.estado.collectAsStateWithLifecycle()
+        val esDemo by inicio.esDemo.collectAsStateWithLifecycle()
+        val identificado by acceso.operador.collectAsStateWithLifecycle()
+        // «Empezar de cero» acaba en los datos del bar, lo primero que hace falta; lo demás, en la Sala.
+        val alEntrar = {
+            navegacion.aLaSala()
+            if (inicio.tocanDatosDelBar()) navegacion.ir(Destino.Gestion(Pestana.DATOS_BAR))
+        }
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) {
+                when (vistaInicio.preguntar) {
+                    null -> Cargando()
+                    // Una caja sin estrenar pregunta cómo empezar antes que nada.
+                    true -> InicioPantalla(
+                        inicio, copias,
+                        alEmpezar = { acceso.elegir(SesionEncargado.ENCARGADO_ID) },
+                        alCargarEjemplo = { acceso.cargar() },
+                    )
+                    // Sin nadie identificado (al arrancar, al cambiar de persona o tras el tiempo sin uso), «¿Quién eres?».
+                    // Lo abierto sigue en la base; quien entra empieza en la Sala.
+                    false -> TabletIdentificada(acceso, alEntrar = alEntrar) { operador ->
+                        val permisos by acceso.permisos.collectAsStateWithLifecycle()
+                        val destino by navegacion.actual.collectAsStateWithLifecycle()
+                        val emisorVigente by sala.emisor.collectAsStateWithLifecycle()
+                        var confirmandoVolver by rememberSaveable { mutableStateOf(false) }
+                        // En la Sala atrás no hace nada: la caja no se cierra por un toque sin querer (para salir, «Salir»).
+                        BackHandler {
+                            when {
+                                destino == Destino.Sala -> Unit
+                                navegacion.enCuenta -> confirmandoVolver = true
+                                else -> navegacion.volver()
+                            }
+                        }
+                        if (confirmandoVolver) {
+                            val v by cuenta.estado.collectAsStateWithLifecycle()
+                            AlertDialog(
+                                onDismissRequest = { confirmandoVolver = false },
+                                title = { Text("¿Volver a la sala?") },
+                                text = { if (v.pendientes > 0) Text("Hay ${v.pendientes} líneas sin enviar: se quedan guardadas en la cuenta.") },
+                                confirmButton = {
+                                    Button(onClick = {
+                                        confirmandoVolver = false
+                                        v.cuenta?.let { sala.elegirZona(it.zonaId) }
+                                        navegacion.volver()
+                                    }) { Text("Volver") }
+                                },
+                                dismissButton = { TextButton(onClick = { confirmandoVolver = false }) { Text("Seguir aquí") } },
+                                modifier = Modifier.dialogoDeTablet(),
+                            )
+                        }
+
+                        when (val d = destino) {
+                            Destino.Sala -> SalaPantalla(
+                                sala, caja, impresion, avisosStock, casos.infoServidor.estado, casos.reloj,
+                                bateria = bateria,
+                                operador = operador,
+                                permisos = permisos,
+                                alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) },
+                                alTickets = {
+                                    tickets.entrar()
+                                    navegacion.ir(Destino.Tickets)
+                                },
+                                alGestion = { navegacion.ir(Destino.Gestion()) },
+                                alDatosFiscales = { navegacion.ir(Destino.Gestion(Pestana.DATOS_BAR)) },
+                                alExportarCopia = { navegacion.ir(Destino.Gestion(Pestana.COPIAS, exportarCopia = true)) },
+                                alCambiarPersona = acceso::cambiarPersona,
+                                alFichar = { acceso.abrirFichar() },
+                                // Todo está ya en la base: cerrar es como salir con «Atrás», sin forzar la detención. La sesión
+                                // de la tablet se cierra antes: el servicio sigue vivo y al volver hay que decir quién eres.
+                                alSalir = { acceso.cerrarApp(::finishAndRemoveTask) },
+                                saldar = saldar,
+                            )
+                            Destino.Tickets -> TicketsPantalla(
+                                tickets,
+                                alVolver = navegacion::volver,
+                                alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
+                                reimprimirCierres = permisos.ofrece(Permiso.REIMPRIMIR_Z),
+                            )
+                            is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, clientes, stock, saldar, caja, recuentoStock, mermasStock, fiscal, copias, pestanaInicial = d.pestana ?: Pestana.CARTA, exportarCopia = d.exportarCopia, alVolver = navegacion::volver)
+                            is Destino.Cuenta -> CuentaPantalla(
+                                vm = cuenta,
+                                impresion = impresion,
+                                cuentaId = d.cuentaId,
+                                alVolver = { confirmandoVolver = true },
+                                alCobrar = { navegacion.ir(Destino.Cobro(it)) },
+                                alAnulada = {
+                                    cuenta.estado.value.cuenta?.let { sala.elegirZona(it.zonaId) }
+                                    navegacion.aLaSala()
+                                },
+                            )
+                            is Destino.Cobro -> CobroPantalla(
+                                vm = cobro,
+                                caja = caja,
+                                aCuenta = aCuenta,
+                                cuentaId = d.cuentaId,
+                                alVolver = navegacion::volver,
+                                alCobrado = { navegacion.desdeLaSala(Destino.Ticket(it)) },
+                                ofreceCerrarCaja = permisos.ofrece(Permiso.CERRAR_CAJA),
+                                // El cierre por pasos lo enseña la Sala, que comparte la caja.
+                                alCerrarCaja = {
+                                    caja.prepararCierre(puedeAnadir = permisos.sinPin(Permiso.COBRAR))
+                                    navegacion.aLaSala()
+                                },
+                            )
+                            is Destino.Ticket -> TicketPantalla(
+                                vm = ticket,
+                                ventaId = d.ventaId,
+                                zona = zona,
+                                alTerminar = if (d.deLaLista) navegacion::volver else navegacion::aLaSala,
+                                textoTerminar = if (d.deLaLista) "Volver a los tickets" else "Volver a la sala",
+                            )
+                        }
+                    }
                 }
             }
-            if (confirmandoVolver) {
-                val v by cuenta.estado.collectAsStateWithLifecycle()
-                AlertDialog(
-                    onDismissRequest = { confirmandoVolver = false },
-                    title = { Text("¿Volver a la sala?") },
-                    text = { if (v.pendientes > 0) Text("Hay ${v.pendientes} líneas sin enviar: se quedan guardadas en la cuenta.") },
-                    confirmButton = {
-                        Button(onClick = {
-                            confirmandoVolver = false
-                            v.cuenta?.let { sala.elegirZona(it.zonaId) }
-                            navegacion.volver()
-                        }) { Text("Volver") }
-                    },
-                    dismissButton = { TextButton(onClick = { confirmandoVolver = false }) { Text("Seguir aquí") } },
-                    modifier = Modifier.dialogoDeTablet(),
-                )
-            }
-
-            when (val d = destino) {
-                Destino.Sala -> SalaPantalla(
-                    sala, caja, impresion, avisosStock, casos.infoServidor.estado, casos.reloj,
-                    bateria = bateria,
-                    operador = operador,
-                    permisos = permisos,
-                    alAbrirCuenta = { navegacion.ir(Destino.Cuenta(it)) },
-                    alTickets = {
-                        tickets.entrar()
-                        navegacion.ir(Destino.Tickets)
-                    },
-                    alGestion = { navegacion.ir(Destino.Gestion()) },
-                    alDatosFiscales = { navegacion.ir(Destino.Gestion(Pestana.DATOS_BAR)) },
-                    alExportarCopia = { navegacion.ir(Destino.Gestion(Pestana.COPIAS, exportarCopia = true)) },
-                    alCambiarPersona = acceso::cambiarPersona,
-                    alFichar = { acceso.abrirFichar() },
-                    // Todo está ya en la base: cerrar es como salir con «Atrás», sin forzar la detención. La sesión
-                    // de la tablet se cierra antes: el servicio sigue vivo y al volver hay que decir quién eres.
-                    alSalir = { acceso.cerrarApp(::finishAndRemoveTask) },
-                    saldar = saldar,
-                )
-                Destino.Tickets -> TicketsPantalla(
-                    tickets,
-                    alVolver = navegacion::volver,
-                    alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
-                    reimprimirCierres = permisos.ofrece(Permiso.REIMPRIMIR_Z),
-                )
-                is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, clientes, stock, saldar, caja, recuentoStock, mermasStock, fiscal, copias, pestanaInicial = d.pestana ?: Pestana.CARTA, exportarCopia = d.exportarCopia, alVolver = navegacion::volver)
-                is Destino.Cuenta -> CuentaPantalla(
-                    vm = cuenta,
-                    impresion = impresion,
-                    cuentaId = d.cuentaId,
-                    alVolver = { confirmandoVolver = true },
-                    alCobrar = { navegacion.ir(Destino.Cobro(it)) },
-                    alAnulada = {
-                        cuenta.estado.value.cuenta?.let { sala.elegirZona(it.zonaId) }
-                        navegacion.aLaSala()
-                    },
-                )
-                is Destino.Cobro -> CobroPantalla(
-                    vm = cobro,
-                    caja = caja,
-                    aCuenta = aCuenta,
-                    cuentaId = d.cuentaId,
-                    alVolver = navegacion::volver,
-                    alCobrado = { navegacion.desdeLaSala(Destino.Ticket(it)) },
-                    ofreceCerrarCaja = permisos.ofrece(Permiso.CERRAR_CAJA),
-                    // El cierre por pasos lo enseña la Sala, que comparte la caja.
-                    alCerrarCaja = {
-                        caja.prepararCierre(puedeAnadir = permisos.sinPin(Permiso.COBRAR))
-                        navegacion.aLaSala()
-                    },
-                )
-                is Destino.Ticket -> TicketPantalla(
-                    vm = ticket,
-                    ventaId = d.ventaId,
-                    zona = zona,
-                    alTerminar = if (d.deLaLista) navegacion::volver else navegacion::aLaSala,
-                    textoTerminar = if (d.deLaLista) "Volver a los tickets" else "Volver a la sala",
-                )
-            }
+            if (esDemo) BandaDemo(inicio, esEncargado = identificado?.rol == RolEmpleado.ENCARGADO)
         }
     }
 }

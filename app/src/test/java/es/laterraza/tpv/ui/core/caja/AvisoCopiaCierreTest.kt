@@ -138,7 +138,7 @@ class AvisoCopiaCierreTest {
         cajaConEsperado()
         // Por la tabla de permisos un camarero no puede cerrar la caja: cierra el encargado y el aviso se consulta
         // con la identidad de un camarero, para comprobar lo que se enseña a quien no puede exportar.
-        val vm = vmCon(AvisoCopiaTrasCierre(e.almacenCopias, e.reloj, QuienCambiable(Ejemplos.CAMARERO_TABLET)))
+        val vm = vmCon(AvisoCopiaTrasCierre(e.almacenCopias, e.reloj, QuienCambiable(Ejemplos.CAMARERO_TABLET), e.ajustes))
         pantalla(vm)
         cerrarComoEncargado()
         compose.onNodeWithText("Caja cerrada · Z-0001").assertExists()
@@ -177,7 +177,7 @@ class AvisoCopiaCierreTest {
         val roto = object : AlmacenCopias by e.almacenCopias {
             override suspend fun ultima(): UltimaCopia? = throw IllegalStateException("preferencias rotas")
         }
-        val vm = vmCon(AvisoCopiaTrasCierre(roto, e.reloj, quien))
+        val vm = vmCon(AvisoCopiaTrasCierre(roto, e.reloj, quien, e.ajustes))
         pantalla(vm)
         cerrarComoEncargado()
         compose.onNodeWithText("Caja cerrada · Z-0001").assertExists()

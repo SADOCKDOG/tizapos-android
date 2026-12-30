@@ -30,7 +30,8 @@ NIF real».
 ## Decisiones de este plan
 
 1. **Sin estrenar** = no hay PIN del encargado **y** la carta no tiene productos **y** no hay zonas con mesas **y**
-   `cajaVacia()`. Así no hay nada que guardar: si se cierra la app a medias, vuelve a preguntar. Una caja preparada con
+   `cajaVacia()` **y** el Registro no tiene más que apagados **y** no hay una copia lista para entrar. (Lo último lo añadió la
+   revisión: unos datos del bar, un empleado o un género sin carta también son de un bar de verdad.) Así no hay nada que guardar: si se cierra la app a medias, vuelve a preguntar. Una caja preparada con
    `carta-sala.json` tampoco pregunta, como hasta ahora.
 2. **«Empezar de cero»** lleva a crear el PIN y, justo después, a **Gestión › Datos del bar**, que es lo primero que hace falta.
 3. **Restaurar no pide PIN** solo en una caja sin estrenar: no hay nada que proteger y la copia ya pide su contraseña. El PIN
@@ -43,6 +44,12 @@ NIF real».
 8. **Los móviles no enseñan la banda**: haría falta cambiar el protocolo. Lo que imprimen sí lleva el aviso.
 9. **No se añade «borrar todo» para una caja real.** Borrar ventas es justo lo que la normativa fiscal persigue. Se añade a la
    consulta al asesor si el modo de demostración, separado y marcado, le parece correcto.
+
+10. **En el ejemplo tampoco se importan copias**: una copia de verdad se quedaría con el PIN 1234.
+11. **La base del ejemplo se borra al arrancar, no en marcha**: el servidor, la cola y el vigía la siguen usando. El encargado
+    deja una orden y la app se reinicia; mientras la orden exista no se abre ninguna base. La «Última copia» y la señal del
+    vigía no se tocan: el ejemplo no hace copias, y un apagado no estrena la caja.
+12. **El ticket en pantalla no repite el aviso**: la banda está siempre a la vista.
 
 ## Review Focus
 

@@ -57,6 +57,7 @@ import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.maquetaPrecuenta
 import es.laterraza.tpv.domain.impresion.maquetaTicket
+import es.laterraza.tpv.domain.impresion.AVISO_DEMO
 import es.laterraza.tpv.domain.impresion.DatosJustificante
 import es.laterraza.tpv.domain.impresion.maquetaJustificante
 import es.laterraza.tpv.domain.cuenta.MovimientoFiado
@@ -1865,5 +1866,35 @@ class ColaImpresionTest {
         assertEquals(EstadoTrabajo.IMPRESO, trabajos.trabajo("pd-1").estado)
         assertEquals(es.laterraza.tpv.domain.impresion.maquetaDetalleFiado(datos, Ejemplos.EMISOR, madrid, 48), codificador.documentos.last())
         assertEquals(EstadoTrabajo.FALLIDO, trabajos.trabajo("pd-2").estado)
+    }
+
+    @Test
+    fun `en la demostración todos los papeles lo dicen`() = runTest {
+        conImpresoras(caja, cocina)
+        ajustes.guardar(Ajuste.DEMO, "1")
+        val venta = cobrarUnaCana()
+        encolar("pj-1", "env-1")
+        encolarCaja("pj-2", TipoTrabajo.TICKET, venta.id)
+        encolarCaja("pj-3", TipoTrabajo.CAJON, venta.id)
+
+        arrancar()
+
+        val papeles = codificador.documentos.filter { it.bloques != listOf(Bloque.Cajon) }
+        assertEquals(2, papeles.size)
+        assertTrue(papeles.all { textos(it).first() == AVISO_DEMO && textos(it).last() == AVISO_DEMO })
+        assertEquals(1, codificador.documentos.count { it.bloques == listOf(Bloque.Cajon) })
+    }
+
+    @Test
+    fun `sin la marca de demostración ningún papel lleva el aviso`() = runTest {
+        for (valor in listOf(null, "0", "")) {
+            conImpresoras(caja, cocina)
+            valor?.let { ajustes.guardar(Ajuste.DEMO, it) }
+            encolar("pj-$valor", "env-$valor")
+            arrancar()
+        }
+
+        assertEquals(3, codificador.documentos.size)
+        assertTrue(codificador.documentos.none { AVISO_DEMO in textos(it) })
     }
 }

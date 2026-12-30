@@ -149,7 +149,7 @@ fun casosGestion(
     bajaImpresora = BajaImpresora(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
     recuperarImpresora = RecuperarImpresora(e.tx, e.impresoras, e.sesion, e.auditoria, e.reloj, e.ids),
     elegirImpresoraCaja = ElegirImpresoraCaja(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids),
-    imprimirPrueba = ImprimirPrueba(e.impresoras, e.impresion, e.codificador, e.reloj, e.zona, e.sesion),
+    imprimirPrueba = ImprimirPrueba(e.impresoras, e.impresion, e.codificador, e.reloj, e.zona, e.sesion, e.ajustes),
     elegirImpresorasPuesto = ElegirImpresorasPuesto(e.tx, e.gestionCarta, e.impresoras, e.sesion, e.auditoria, e.reloj, e.ids),
     empleados = e.empleados,
     dispositivos = e.dispositivos,

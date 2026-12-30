@@ -3,8 +3,8 @@
 Cómo montar, configurar, actualizar y mantener TizaPOS. Es para quien
 administra el sistema: se supone que sabes de ordenadores, no que conozcas el proyecto.
 
-> **Revisión:** 2026-12-30. Describe la **versión 0.8.0** (`versionCode` 16, base en el esquema 18), instalada en la
-> caja real el 2026-12-30. Qué trae cada versión: [Versiones](versiones.md).
+> **Revisión:** 2026-12-30. Describe la **versión 0.9.0** (`versionCode` 17, base en el esquema 18), **pendiente de
+> instalar**: la caja real tiene la 0.8.0 desde el 2026-12-30. Qué trae cada versión: [Versiones](versiones.md).
 > Está contrastado con el código, pero **los comandos no se han ejecutado paso a paso, tal como están aquí, en un
 > dispositivo**.
 
@@ -287,8 +287,8 @@ La app se llamó «La Terraza TPV» hasta la 0.7.0. Estos nombres siguen siendo 
 # Sin firma:          app\build\outputs\apk\release\app-release-unsigned.apk  (no se puede instalar)
 ```
 
-La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 16`,
-`versionName = "0.8.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
+La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 17`,
+`versionName = "0.9.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
 En la app se ve en la barra de **Gestión** y, en el móvil, en la sala, bajo el nombre del camarero.
 
 ## 8. Firma de release y custodia de la clave
@@ -365,6 +365,20 @@ Solo para una tablet **que no tiene la app**. Si ya la tiene, ve a la
 
 7. Sigue con la [puesta en marcha](#10-puesta-en-marcha-inicial).
 
+### Sin estrenar, y el bar de ejemplo
+
+Una caja está **sin estrenar** si no hay PIN del encargado, ni productos, ni zonas con mesas, ni ventas, Z, fiado o registros
+fiscales. Se calcula en cada arranque (`SinEstrenar`); no se guarda. Solo entonces sale **¿Cómo quieres empezar?** y se puede
+importar una copia sin PIN. Con `carta-sala.json` no sale: la caja ya tiene carta.
+
+El **ejemplo** es una base normal con la fila `demo_mode = 1` en `settings`, que se escribe la primera, en la misma transacción
+que lo demás. De ella salen la banda, el aviso de los papeles (en `ColaImpresion.documento`, por donde pasan todos menos la hoja
+de prueba) y el permiso para borrarlo. Los datos están en `app/src/main/assets/demo/`.
+
+**Borrar la demostración** es lo único de la app que elimina una base. Lo comprueba dos veces, la segunda en la propia base, justo
+antes: sin `demo_mode = 1` no toca nada. Olvida el PIN, cierra la base, borra sus ficheros y reinicia. Conserva el rol, la clave
+de la base y el certificado. **No escribas nunca esa fila a mano en la base de un bar.**
+
 ## 10. Puesta en marcha inicial
 
 En la tablet, por este orden:
@@ -372,7 +386,8 @@ En la tablet, por este orden:
 1. **Elegir rol.** Abre la app y pulsa **Caja (Core)** → **Usar como caja**. El rol no se puede
    cambiar después desde la app. (Una instalación que ya tiene base de datos no pregunta.)
 2. **Permiso de notificaciones** (Android 13 o posterior): aceptar.
-3. **PIN del encargado.** En «¿Quién eres?», elige **Encargado**: la primera vez pide crearlo.
+3. **¿Cómo quieres empezar?** Para un bar nuevo, **Empezar de cero**. Lo demás:
+   [Sin estrenar, y el bar de ejemplo](#sin-estrenar-y-el-bar-de-ejemplo). Después, el **PIN del encargado**.
    De 4 a 6 cifras. Si se olvida: [Olvido del PIN](runbook.md#olvido-del-pin-del-encargado).
 4. **Gestión › Datos del bar.** Nombre comercial, titular, NIF, dirección y teléfono. El NIF y el
    titular son obligatorios. La pantalla enseña cómo sale en el ticket. Hazlo antes de la primera venta.
@@ -530,7 +545,7 @@ Ver [El Core está apagado o colgado](runbook.md#el-core-está-apagado-o-colgado
 | 16 y 17 | Número de operación de la tarjeta manual e intentos de cobro integrado |
 | 18 (desde la 0.4.0) | Familias, proveedores y ubicaciones del stock, rendimiento, detalle del consumo (en uso desde la 0.7.0, solo para los lotes elaborados) y el disparador de venta única |
 
-Las versiones 0.4.1 a 0.8.0 **no cambian el esquema**.
+Las versiones 0.4.1 a 0.9.0 **no cambian el esquema**.
 
 ### El disparador de venta única, y por qué no es un índice
 

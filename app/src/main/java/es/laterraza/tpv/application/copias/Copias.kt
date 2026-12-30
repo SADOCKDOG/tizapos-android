@@ -6,6 +6,8 @@ import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.application.AjustesRepository
+import es.laterraza.tpv.application.esDemo
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.gestion.exigirEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
@@ -79,6 +81,9 @@ interface DestinoCopia {
 
 /** Por qué no se pudo hacer algo de las copias; el mensaje es el texto de la pantalla y nunca lleva la contraseña. */
 sealed class ErrorCopias(mensaje: String, causa: Throwable? = null) : Exception(mensaje, causa) {
+    /** Una copia de mentira guardada junto a las buenas es una trampa. */
+    class EnDemo : ErrorCopias("En la demostración no se hacen copias.")
+
     class SinContrasena : ErrorCopias("Fija la contraseña de las copias para poder exportar.")
 
     class Contrasena(val error: ErrorContrasena) : ErrorCopias(
@@ -93,15 +98,16 @@ sealed class ErrorCopias(mensaje: String, causa: Throwable? = null) : Exception(
 }
 
 /** Lo que enseña la pestaña Copias. */
-data class EstadoCopias(val hayContrasena: Boolean, val ultima: UltimaCopia?)
+data class EstadoCopias(val hayContrasena: Boolean, val ultima: UltimaCopia?, val demo: Boolean = false)
 
 class ConsultarCopias @Inject constructor(
     private val almacen: AlmacenCopias,
     private val sesion: SesionEncargado,
+    private val ajustes: AjustesRepository,
 ) {
     suspend operator fun invoke(): EstadoCopias {
         exigirEncargado(sesion, QUE_COPIAS)
-        return EstadoCopias(almacen.hayContrasena(), almacen.ultima())
+        return EstadoCopias(almacen.hayContrasena(), almacen.ultima(), ajustes.esDemo())
     }
 }
 
@@ -128,6 +134,7 @@ class ExportarCopia @Inject constructor(
     private val auditoria: AuditLog,
     private val reloj: Clock,
     private val ids: IdGenerator,
+    private val ajustes: AjustesRepository,
 ) {
     /**
      * Hace la foto, la escribe en [destino] y la relee para comprobarla. Solo si coincide apunta la «Última copia»
@@ -141,6 +148,7 @@ class ExportarCopia @Inject constructor(
     suspend operator fun invoke(destino: String, nombrePropuesto: String): UltimaCopia {
         val nombre = try {
             exigirEncargado(sesion, QUE_COPIAS)
+            if (ajustes.esDemo()) throw ErrorCopias.EnDemo()
             val contrasena = almacen.contrasena() ?: throw ErrorCopias.SinContrasena()
             try {
                 foto.crear(contrasena).use { copia ->
@@ -199,9 +207,11 @@ class AvisoCopiaTrasCierre @Inject constructor(
     private val almacen: AlmacenCopias,
     private val reloj: Clock,
     private val quien: QuienOpera,
+    private val ajustes: AjustesRepository,
 ) {
     /** El aviso que toca, o null si la última copia es reciente. No exige encargado: lo ve quien cierra. */
     suspend operator fun invoke(): AvisoCopia? {
+        if (ajustes.esDemo()) return null
         val dias = diasSinCopia(almacen.ultima()?.ts, reloj.ahora())
         if (!necesitaAviso(dias)) return null
         val puede = try {

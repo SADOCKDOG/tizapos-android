@@ -4,10 +4,12 @@ import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.comoEncargado
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
-import es.laterraza.tpv.domain.impresion.BorradorImpresora
+import es.laterraza.tpv.domain.impresion.AVISO_DEMO
 import es.laterraza.tpv.domain.impresion.Bloque
+import es.laterraza.tpv.domain.impresion.BorradorImpresora
 import es.laterraza.tpv.domain.impresion.EstadoImpresora
 import es.laterraza.tpv.domain.impresion.ResultadoEnvio
 import es.laterraza.tpv.domain.impresion.ResultadoPrueba
@@ -31,7 +33,7 @@ class ImpresorasCasosTest {
     private val recuperar by lazy { RecuperarImpresora(e.tx, e.impresoras, e.sesion, e.auditoria, e.reloj, e.ids) }
     private val elegirCaja by lazy { ElegirImpresoraCaja(e.tx, e.impresoras, e.ajustes, e.sesion, e.auditoria, e.reloj, e.ids) }
     private val elegirPuesto by lazy { ElegirImpresorasPuesto(e.tx, e.gestionCarta, e.impresoras, e.sesion, e.auditoria, e.reloj, e.ids) }
-    private val probar by lazy { ImprimirPrueba(e.impresoras, e.impresion, e.codificador, e.reloj, e.zona, e.sesion) }
+    private val probar by lazy { ImprimirPrueba(e.impresoras, e.impresion, e.codificador, e.reloj, e.zona, e.sesion, e.ajustes) }
 
     private val barra = BorradorImpresora("Barra", "192.168.1.50", "9100", 48, tieneCajon = true)
     private val cocina = BorradorImpresora("Cocina", "192.168.1.51", "9100", 40)
@@ -203,6 +205,16 @@ class ImpresorasCasosTest {
         val err = esperaError<ErrorCuenta.TransicionInvalida> { recuperar(idCocina) }
         assertEquals("Ya hay otra impresora activa en 192.168.1.51:9100", err.message)
         assertFalse(e.impresoras.impresora(idCocina)!!.activa)
+    }
+
+    @Test
+    fun `en la demostración la hoja de prueba también lo dice`() = runTest {
+        val id = guardar(null, barra.copy(columnas = 42))
+        e.ajustes.guardar(Ajuste.DEMO, "1")
+        e.comoEncargado { probar(id) }
+        val textos = e.codificador.ultimo!!.bloques.filterIsInstance<Bloque.Texto>().map { it.texto }
+        assertEquals(AVISO_DEMO, textos.first())
+        assertEquals(AVISO_DEMO, textos.last())
     }
 
     @Test

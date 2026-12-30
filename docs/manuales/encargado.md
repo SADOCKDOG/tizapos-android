@@ -1,7 +1,7 @@
 ---
 título: Manual del encargado
 para: Para llevar la caja, la carta, el stock, el personal y las copias. Da por sabido el manual del camarero.
-versión: 0.8.0
+versión: 0.9.0
 ---
 ## 1. El día en una página
 
@@ -736,18 +736,20 @@ Es para poner los datos en **una tablet nueva o recién instalada**. Solo se pue
 Ten a mano: el archivo `.ltcopia`, **la contraseña** y **los últimos números emitidos** de ticket, Z y justificante (el paso 5 explica cómo sacarlos).
 
 1. Instala la app en la tablet nueva y elige **Caja (Core)**. Tiene que ser **la misma versión con la que se hizo la copia o una más nueva**, nunca una anterior.
-2. Crea el PIN del encargado.
-3. **Gestión › Copias › Importar copia** y elige el archivo.
+2. En **¿Cómo quieres empezar?**, toca **Restaurar una copia**.
+3. Elige el archivo.
 4. Escribe la **Contraseña de la copia** y toca **Continuar**.
 5. Verás hasta qué día llegan los datos y los últimos números. Revisa **Último ticket emitido**, **Último Z emitido** y **Último justificante emitido**. Vienen con los de la copia. **Si después de esa copia se emitió más, escribe el número más alto que puedas demostrar** con el historial (**Tickets**, los cierres, los justificantes). **Emitido no es lo mismo que impreso**: la caja asigna el número antes de imprimir, y puede haber un cobro cuyo papel no salió. **Si no lo puedes acreditar, no lo adivines: consulta antes de importar.**
 6. **Importar**. Lee el aviso (**Se sustituye todo lo de esta tablet por la copia. No se puede deshacer.**) y **Importar** otra vez.
 7. La app se reinicia.
 8. Después:
-   - El PIN del encargado es el que has creado en esta tablet.
+   - En **¿Quién eres?**, toca **Encargado** y crea su PIN. El de antes no viaja en la copia.
    - **Empareja otra vez todos los móviles.**
    - Revisa las impresoras en **Gestión › Impresoras** y sácales una prueba.
    - Haz una copia nueva.
    - Avisa al asesor de los tickets que se perdieron entre la copia y la avería. Salen en **Gestión › Registro**.
+
+Si la tablet ya tenía PIN pero ninguna venta, se hace desde **Gestión › Copias › Importar copia**, y el PIN sigue siendo el que tenía.
 
 Ante la duda, hazlo con el técnico al lado.
 

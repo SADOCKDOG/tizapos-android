@@ -418,7 +418,16 @@ object Ajuste {
 
     /** Último número de Z dado; el siguiente Z es el mayor entre este y el último Z de los turnos, más uno. Lo fija la importación de una copia. */
     const val ULTIMO_Z = "last_z_number"
+
+    /**
+     * «1» en una base que nació como bar de ejemplo; en la de un bar de verdad no existe la fila. Solo la escribe
+     * [es.laterraza.tpv.application.inicio.CargarDemo], en una caja sin estrenar, y nada la quita.
+     */
+    const val DEMO = "demo_mode"
 }
+
+/** La base es la del bar de ejemplo: sus papeles lo dicen y es la única que se puede borrar. */
+suspend fun AjustesRepository.esDemo(): Boolean = valor(Ajuste.DEMO) == "1"
 
 data class FamiliaGestion(val familia: Familia, val activa: Boolean)
 /**
