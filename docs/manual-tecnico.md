@@ -287,7 +287,7 @@ La app se llamó «La Terraza TPV» hasta la 0.7.0. Estos nombres siguen siendo 
 # Sin firma:          app\build\outputs\apk\release\app-release-unsigned.apk  (no se puede instalar)
 ```
 
-La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 15`,
+La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 16`,
 `versionName = "0.8.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
 En la app se ve en la barra de **Gestión** y, en el móvil, en la sala, bajo el nombre del camarero.
 

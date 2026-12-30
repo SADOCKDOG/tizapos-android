@@ -44,8 +44,8 @@ bloquea a ninguna de las fases anteriores.
   ([FAQ «Sistemas VERI*FACTU»](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/sistemas-verifactu.html)).
 - **Software propio:** también se certifica, con una **declaración responsable** del
   productor que debe constar en el propio sistema. Si lo desarrolla el propio negocio,
-  el productor es el negocio. **No es nuestro caso desde la 0.8.0:** TizaPOS es un programa para
-  varios clientes. Quién firma está en la [consulta al asesor](fiscal/consulta-asesor.md), sin resolver
+  el productor es el negocio. TizaPOS está pensado para varios
+  bares: quién es aquí el productor está pendiente en la [consulta al asesor](fiscal/consulta-asesor.md)
   ([FAQ de la declaración responsable](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes/certificacion-sistemas-informaticos-declaracion-responsable.html)).
 - **Precuentas:** se permiten documentos proforma o sin validez fiscal si después se
   sustituyen por la factura o factura simplificada oficial y esta se entrega al
@@ -223,7 +223,7 @@ Resueltas:
    es el **1 de julio de 2027**, no el 1 de enero de 2027.
 2. ~~¿Autoriza el asesor software de facturación propio?~~ **Resuelto en la
    AEAT:** el software propio también se certifica, con declaración responsable
-   del productor (ver arriba). Queda abierto quién la firma y con qué contenido.
+   del productor (ver arriba). Queda abierto quién es el productor de TizaPOS, quién la firma y con qué contenido.
 3. ~~¿Un bar que emite sobre todo tickets simplificados queda dentro de la
    obligación?~~ **Resuelto: sí.** Los tickets están sometidos al RRSIF y llevan QR.
 4. ~~NIF del negocio y datos fiscales del titular.~~ **Resuelto:** los escribe el

@@ -141,6 +141,20 @@ class CobrosTarjetaTest {
     }
 
     @Test
+    fun `si no se pueden leer los datos del bar, llega un solo cobro al datáfono con la marca`() = runTest {
+        val e = escenario()
+        val c = e.mesaEnviada()
+        fake.cobrarAprobado()
+        e.emisores.falloAlLeer = IllegalStateException("base ocupada")
+
+        val id = cobros(e).empezar(c.id, c.version)
+        runCurrent()
+
+        assertEquals("TizaPOS", fake.cobros.single().request.descripcion)
+        assertEquals(EstadoIntento.APPROVED, e.intento(id).estado)
+    }
+
+    @Test
     fun `el intento está guardado en curso antes de llamar al datáfono`() = runTest {
         val e = escenario()
         val c = e.mesaEnviada()
