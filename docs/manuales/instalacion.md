@@ -208,6 +208,14 @@ Apúntalo en un sitio seguro. No se puede recuperar desde la app.
 
 ![Datos del bar, con el ticket de muestra](img/enc-datos-bar.png)
 
+### Facturas, QR y VERI\*FACTU
+
+**No hay nada que configurar en esta versión.** Los tickets salen con número, datos del bar e IVA, pero sin código QR, y la app no envía nada a Hacienda. **Gestión › Fiscal** es solo un ensayo.
+
+- **No instales el certificado digital del titular en la tablet:** la app aún no lo usa.
+- Díselo claro al titular: con esta versión el bar **no** cumple todavía con VERI\*FACTU. Es obligatorio adaptarse desde el 1 de enero de 2027 para las sociedades y desde el 1 de julio de 2027 para los autónomos.
+- Para activarlo harán falta otra versión de la app, el certificado del titular en vigor y el visto bueno del asesor.
+
 ### Zonas y mesas
 
 **Gestión › Sala**. Crea las zonas y después las mesas, una a una o varias a la vez con **Nueva serie**.
