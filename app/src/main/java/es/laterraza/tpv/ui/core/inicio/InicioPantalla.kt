@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.inicio.PIN_DEMO
 import es.laterraza.tpv.domain.LEMA
 import es.laterraza.tpv.domain.MARCA
+import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 import es.laterraza.tpv.ui.core.gestion.CopiasViewModel
 import es.laterraza.tpv.ui.core.gestion.DialogoImportar
 
@@ -118,6 +119,7 @@ fun BandaDemo(vm: InicioViewModel, esEncargado: Boolean) {
     if (confirmando && esEncargado) {
         AlertDialog(
             onDismissRequest = { confirmando = false },
+            modifier = Modifier.dialogoDeTablet(),
             title = { Text("¿Borrar la demostración?") },
             text = { Text("Se borrará todo lo de esta demostración y la app volverá a preguntar cómo empezar. No se puede deshacer.") },
             confirmButton = {
@@ -132,6 +134,7 @@ fun BandaDemo(vm: InicioViewModel, esEncargado: Boolean) {
     v.error?.let {
         AlertDialog(
             onDismissRequest = vm::olvidarErrorDemo,
+            modifier = Modifier.dialogoDeTablet(),
             text = { Text(it) },
             confirmButton = { TextButton(onClick = vm::olvidarErrorDemo) { Text("Entendido") } },
         )
