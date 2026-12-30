@@ -229,6 +229,12 @@ La app no habla con el datáfono: tú cobras allí y después lo apuntas aquí.
 
 **Tickets**, toca el que sea y **Reimprimir**. No cobra otra vez.
 
+### Si te piden una factura
+
+- El ticket ya es una **factura simplificada**: lleva número, los datos del bar y el IVA.
+- Si el cliente quiere una **factura con sus datos** (nombre y NIF), la app todavía no la hace. Avisa al encargado y guarda una copia del ticket.
+- El ticket **no lleva código QR de Hacienda**. Es normal: esa parte aún no está activada.
+
 ## 8. El móvil
 
 Con el móvil haces lo mismo que en la tablet, **menos cobrar**. Tiene que estar en el Wi-Fi del bar.

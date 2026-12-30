@@ -488,7 +488,7 @@ Paso a paso en el [runbook](runbook.md#el-coste-medio-cuánto-cuesta-lo-que-hay)
 
 ### Elaboraciones propias (versión 0.7.0)
 
-Fase 3 de la revisión de carta e inventario: hecha, **pendiente de instalar en la tablet real**. Especificación: §5.3 de
+Fase 3 de la revisión de carta e inventario: hecha, instalada en la tablet real el 2026-12-30. Especificación: §5.3 de
 [clasificación, elaboraciones y trazabilidad](superpowers/specs/2026-12-18-inventario-clasificacion-elaboraciones-trazabilidad-design.md).
 Paso a paso en el [runbook](runbook.md#elaborar-salsas-fondos-y-guisos-hechos-en-casa). Sin cambio de esquema (sigue en el 18).
 

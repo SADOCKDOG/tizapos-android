@@ -188,6 +188,28 @@ Si lo que falló fue abrir el cajón, pone **Ábrelo con la llave**.
 
 Todos los Z que se han hecho, con su total y si cuadraron. Toca uno para ver el detalle. El encargado puede tocar **Reimprimir**.
 
+### Facturas, QR y VERI\*FACTU
+
+VERI\*FACTU es el sistema para enviar cada factura a Hacienda en el momento de hacerla. El ticket lleva entonces un código QR con el que el cliente puede comprobarla. **En esta versión no está activado.**
+
+| Qué | Hoy |
+|---|---|
+| Ticket con número, datos del bar e IVA (factura simplificada) | **Sí** |
+| Factura con el nombre y el NIF del cliente | **No.** Hazla como hasta ahora, fuera de la app |
+| Código QR en el ticket | **No** |
+| Envío de las facturas a Hacienda | **No se envía nada** |
+| Cadena de huellas, que permite detectar si se cambia un ticket | **En ensayo.** Está en [Gestión › Fiscal](#fiscal) |
+
+**Desde cuándo es obligatorio adaptarse:** el 1 de enero de 2027 para las sociedades y el 1 de julio de 2027 para los autónomos. Confirma con tu asesor cuál es tu caso.
+
+**Qué hará falta para activarlo:**
+
+1. Una versión nueva de la app. No es un ajuste que puedas encender.
+2. El **certificado digital** del titular, en vigor. Lo pide el propio titular.
+3. El visto bueno del asesor y del titular.
+
+Cuando se active, este manual explicará cómo hacer una factura para un cliente, cómo ver los envíos y qué hacer si uno falla.
+
 ## 5. Clientes de fiado
 
 Los clientes a los que se fía.
@@ -765,7 +787,7 @@ Lo que ha pasado, de lo último a lo más antiguo: quién hizo qué y cuándo. E
 
 ### Fiscal
 
-Pone **Cadena fiscal (ensayo)**. Es exactamente eso, un ensayo: **no se envía nada a Hacienda, no sale nada de esto en el ticket y no hay código QR.**
+Pone **Cadena fiscal (ensayo)**. Es exactamente eso, un ensayo: **no se envía nada a Hacienda, no sale nada de esto en el ticket y no hay código QR.** Qué hace y qué no hace la app con las facturas: [Facturas, QR y VERI\*FACTU](#facturas-qr-y-verifactu).
 
 Lo único que puedes hacer es tocar **Comprobar la cadena**. Debe decir **La cadena está bien**. Si dice que se rompe en un ticket, apunta el mensaje y avisa al técnico. Se puede seguir trabajando.
 
