@@ -7,7 +7,7 @@ tener algo que probar en el bar.
 
 ## Estado actual (2026-12-29)
 
-La tablet real tiene la **0.6.0** (esquema 18) desde el 2026-12-29. Todavía no se cobra con ella en el bar. Qué trae cada
+La tablet real tiene la **0.7.0** (esquema 18) desde el 2026-12-30. Todavía no se cobra con ella en el bar. Qué trae cada
 versión: [Versiones](versiones.md).
 
 | Fase | Estado | Qué hay en la caja real | Qué queda |
