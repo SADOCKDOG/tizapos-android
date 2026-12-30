@@ -100,6 +100,46 @@ class CobrosTarjetaTest {
         assertEquals(intento, cobros.observar(c.id).first())
     }
 
+    private fun concepto(): String = fake.cobros.last().request.descripcion
+
+    private suspend fun TestScope.conceptoCon(nombreComercial: String?): String {
+        val e = escenario()
+        e.emisores.insertar(Ejemplos.EMISOR.copy(nombreComercial = nombreComercial))
+        val c = e.mesaEnviada()
+        fake.cobrarAprobado()
+        cobros(e).empezar(c.id, c.version)
+        runCurrent()
+        return concepto()
+    }
+
+    @Test
+    fun `el cliente lee en el datáfono el nombre del bar`() = runTest {
+        assertEquals("Bar Ejemplo", conceptoCon(" Bar Ejemplo "))
+    }
+
+    @Test
+    fun `con el nombre comercial en blanco el concepto es la marca`() = runTest {
+        assertEquals("TizaPOS", conceptoCon("  "))
+    }
+
+    @Test
+    fun `sin nombre comercial el concepto es la marca`() = runTest {
+        assertEquals("TizaPOS", conceptoCon(null))
+    }
+
+    @Test
+    fun `sin datos del bar se cobra igual, con la marca de concepto`() = runTest {
+        val e = escenario()
+        val c = e.mesaEnviada()
+        fake.cobrarAprobado()
+
+        val id = cobros(e).empezar(c.id, c.version)
+        runCurrent()
+
+        assertEquals("TizaPOS", concepto())
+        assertEquals(EstadoIntento.APPROVED, e.intento(id).estado)
+    }
+
     @Test
     fun `el intento está guardado en curso antes de llamar al datáfono`() = runTest {
         val e = escenario()

@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import es.laterraza.tpv.application.Rol
+import es.laterraza.tpv.domain.LEMA
+import es.laterraza.tpv.domain.MARCA
 
 /** La primera vez en una instalación nueva (spec §7.1). */
 @Composable
@@ -31,6 +33,8 @@ fun ElegirRolPantalla(alElegir: (Rol) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Text(MARCA, style = MaterialTheme.typography.headlineLarge)
+        Text(LEMA, style = MaterialTheme.typography.bodyLarge)
         Text("¿Cómo se va a usar este dispositivo?", style = MaterialTheme.typography.headlineSmall)
         Button(onClick = { alElegir(Rol.COMANDERA) }, modifier = Modifier.fillMaxWidth().height(64.dp)) { Text("Comandera") }
         OutlinedButton(onClick = { confirmarCore = true }, modifier = Modifier.fillMaxWidth().height(64.dp)) { Text("Caja (Core)") }

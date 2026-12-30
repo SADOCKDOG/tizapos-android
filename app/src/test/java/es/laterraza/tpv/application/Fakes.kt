@@ -1595,7 +1595,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     /** El cobro con tarjeta integrado con [datafono] (null = sin datáfono); sus cobros corren en [alcance]. */
     fun cobrosTarjeta(datafono: CardPaymentPort?, alcance: CoroutineScope) = CobrosTarjeta(
         tx, cuentas, intentos, cerrarConTarjeta, exigirTurno, reloj, ids, quien, exigirPermiso, auditoria,
-        { datafono }, actor, esperasDatafono, alcance,
+        { datafono }, emisores, actor, esperasDatafono, alcance,
     )
 }
 

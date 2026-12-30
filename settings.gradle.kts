@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LaTerrazaTPV"
+rootProject.name = "TizaPOS"
 include(":app")

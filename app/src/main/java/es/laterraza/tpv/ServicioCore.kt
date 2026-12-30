@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import es.laterraza.tpv.domain.MARCA
 import es.laterraza.tpv.ui.core.MainActivity
 import kotlinx.coroutines.CancellationException
 
@@ -31,10 +32,10 @@ class ServicioCore : Service() {
             // Sin intent (Android lo reinicia solo) o sin el extra (lo arranca la pantalla), el texto de siempre.
             val alEncender = intent?.getBooleanExtra(EXTRA_AL_ENCENDER, false) == true
             val aviso = Notification.Builder(this, CANAL)
-                .setContentTitle("La Terraza")
+                .setContentTitle(MARCA)
                 .setContentText(if (alEncender) "Toca para abrir la caja" else "Atendiendo comanderas")
                 .setContentIntent(abrirLaApp())
-                .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+                .setSmallIcon(R.drawable.ic_notificacion)
                 .setOngoing(true)
                 .build()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

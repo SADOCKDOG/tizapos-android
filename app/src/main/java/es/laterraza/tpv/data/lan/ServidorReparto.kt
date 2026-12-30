@@ -1,10 +1,11 @@
 package es.laterraza.tpv.data.lan
 
+import es.laterraza.tpv.domain.FICHERO_APK
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
-import io.ktor.server.http.content.LocalFileContent
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.http.content.LocalFileContent
 import io.ktor.server.netty.Netty
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -33,9 +34,9 @@ class ServidorReparto(private val fuente: FuenteApk, private val puerto: Int = P
         if (servidor != null) return
         val nuevo = embeddedServer(Netty, port = puerto, host = "0.0.0.0") {
             routing {
-                get("/laterraza.apk") {
+                get("/$FICHERO_APK") {
                     val f = fuente.archivo()
-                    call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=laterraza.apk")
+                    call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=$FICHERO_APK")
                     // Con Netty, un Content-Length puesto a mano se pierde y la respuesta sale por trozos: LocalFileContent lo calcula.
                     call.respond(LocalFileContent(f, ContentType("application", "vnd.android.package-archive")))
                 }

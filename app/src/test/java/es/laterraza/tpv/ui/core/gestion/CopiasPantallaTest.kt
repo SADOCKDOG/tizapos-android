@@ -199,10 +199,10 @@ class CopiasPantallaTest {
     fun `si el destino no dice el nombre real, vale el propuesto`() {
         e.almacenCopias.clave = "claveLarga1"
         val vm = pantalla()
-        assertEquals("laterraza-copia-2026-11-25-1330.ltcopia", vm.nombrePropuesto())
+        assertEquals("tizapos-copia-2026-11-25-1330.ltcopia", vm.nombrePropuesto())
         vm.exportar("file:///carpeta/x")
         compose.waitForIdle()
-        compose.onNodeWithText("Copia guardada: laterraza-copia-2026-11-25-1330.ltcopia").assertExists()
+        compose.onNodeWithText("Copia guardada: tizapos-copia-2026-11-25-1330.ltcopia").assertExists()
     }
 
     @Test
@@ -242,7 +242,7 @@ class CopiasPantallaTest {
         val registro = RegistroFalso(Uri.parse("file:///carpeta/elegido.ltcopia"))
         pantalla(registro = registro)
         pulsar("Exportar copia")
-        assertEquals(listOf("laterraza-copia-2026-11-25-1330.ltcopia"), registro.nombres)
+        assertEquals(listOf("tizapos-copia-2026-11-25-1330.ltcopia"), registro.nombres)
         compose.onNodeWithText("Copia guardada: elegido.ltcopia").assertExists()
     }
 
@@ -266,13 +266,13 @@ class CopiasPantallaTest {
         val registro = RegistroFalso(null, contesta = false)
         pantalla(registro = registro)
         pulsar("Exportar copia")
-        assertEquals(listOf("laterraza-copia-2026-11-25-1330.ltcopia"), registro.nombres)
+        assertEquals(listOf("tizapos-copia-2026-11-25-1330.ltcopia"), registro.nombres)
         // Un minuto: la sesión del encargado caduca con el reloj y no debe cortar la prueba.
         e.reloj.ts += 60_000L
         registro.contestar(Uri.parse("file:///carpeta/x"))
         compose.waitForIdle()
-        compose.onNodeWithText("Copia guardada: laterraza-copia-2026-11-25-1330.ltcopia").assertExists()
-        assertEquals("laterraza-copia-2026-11-25-1330.ltcopia", e.almacenCopias.ultimaCopia?.fichero)
+        compose.onNodeWithText("Copia guardada: tizapos-copia-2026-11-25-1330.ltcopia").assertExists()
+        assertEquals("tizapos-copia-2026-11-25-1330.ltcopia", e.almacenCopias.ultimaCopia?.fichero)
     }
 
     @Test

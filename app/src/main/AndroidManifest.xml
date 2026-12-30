@@ -13,13 +13,15 @@
 
     <!--
         allowBackup=false: la base cifrada y su clave no deben salir de la tablet
-        en una copia de Google. El tema es del sistema porque la app aún no tiene
-        res/; Compose pinta encima con su propio tema.
+        en una copia de Google. El tema es del sistema; Compose pinta encima con
+        el suyo.
     -->
     <application
         android:name=".LaTerrazaApp"
         android:allowBackup="false"
-        android:label="La Terraza TPV"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity

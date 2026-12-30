@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Para no confundirla con la de verdad si están las dos en la misma tablet. -->
+    <string name="app_name">TizaPOS pruebas</string>
+</resources>

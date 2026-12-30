@@ -40,7 +40,7 @@ Robolectric (sdk 34), Python + Edge para los PDF, `gh` para el repositorio.
 
 ## Decisiones de este plan
 
-1. **Icono A, «Pizarra»**, salvo que el usuario elija otro o traiga un logo. Es vectorial y se cambia en un solo fichero.
+1. **Icono B, «Tiza»**, una tiza que marca «hecho», sobre el azul de la app: lo eligió el usuario el 2026-12-30.
 2. **El concepto del cobro con datáfono es el nombre comercial del bar**, no «TizaPOS»: lo lee el cliente que paga. Sin datos
    del bar, «TizaPOS». Hoy ponía «La Terraza» fijo, y en otro bar habría sido falso. Solo afecta al cobro integrado.
 3. **Las copias nuevas** se proponen como `tizapos-copia-….ltcopia`. Las antiguas se importan igual: se reconocen por dentro.
@@ -126,17 +126,10 @@ En las existentes:
 - [ ] **Step 1: Pruebas en rojo**: `app.applicationInfo.icon == R.mipmap.ic_launcher`; el drawable es `AdaptiveIconDrawable`; el
   aviso de `ServicioCore` usa `R.drawable.ic_notificacion` (`aviso(s).smallIcon.resId`).
 - [ ] **Step 2: Verlas fallar.**
-- [ ] **Step 3: Dibujar.** Lienzo de 108 × 108; todo queda dentro del círculo central de 66. Fondo `marca_fondo` `#24453B`
-  (en debug `#7A3E9D`, para no confundir la de pruebas con la real). Trazos redondeados:
-
-| Trazo | `pathData` | Color | Grosor |
-|---|---|---|---|
-| Barra de la T | `M33,38 Q54,35 75,37` | `#F6F3E8` | 9 |
-| Palo de la T | `M54,38 Q53,56 54,74` | `#F6F3E8` | 9 |
-| Subrayado | `M36,82 Q54,79 73,81` | `#F2B441` | 4 |
-
-  `ic_launcher` lleva `background`, `foreground` y `monochrome` (`ic_marca`). `ic_notificacion`: 24 × 24 dp, solo la T, en blanco
-  sobre transparente.
+- [ ] **Step 3: Dibujar.** Lienzo de 108 × 108, todo dentro del círculo central de 66. Fondo `marca_fondo` `#1E6FD9`, el azul de
+  la app (en debug `#7A3E9D`, para no confundir la de pruebas con la real). Una marca de visto blanca cuyo trazo largo es una
+  tiza con la punta `#F2B441`. `ic_launcher` lleva `background`, `foreground` y `monochrome` (`ic_marca`). `ic_notificacion`: 24 × 24
+  dp, lo mismo en blanco.
 - [ ] **Step 4: Verlas pasar** y mirar el icono en el emulador: lanzador, ajustes y barra de notificaciones.
 - [ ] **Step 5: Commit** — `TizaPOS: icono propio, también en la notificación`
 

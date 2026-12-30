@@ -173,7 +173,7 @@ class ImportarPantallaTest {
         e.restauracion.fallo = ErrorImportar.NoEsCopia()
         pantalla()
         leer()
-        compose.onNodeWithText("Este fichero no es una copia de La Terraza.").assertExists()
+        compose.onNodeWithText("Este fichero no es una copia de TizaPOS.").assertExists()
     }
 
     @Test

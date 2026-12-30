@@ -50,7 +50,7 @@ class ImportarCasosTest {
 
     @Test
     fun `los errores de leer salen con el texto de la pantalla`() = runTest {
-        assertEquals("Este fichero no es una copia de La Terraza.", ErrorImportar.NoEsCopia().message)
+        assertEquals("Este fichero no es una copia de TizaPOS.", ErrorImportar.NoEsCopia().message)
         assertEquals("La copia es de una versión más nueva de la app: actualiza la app primero.", ErrorImportar.MasNueva().message)
         assertEquals("La contraseña no abre la copia.", ErrorImportar.ContrasenaMala().message)
         val causa = IOException("x")

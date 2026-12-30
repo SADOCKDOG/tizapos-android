@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- El azul de la app: `ColoresSala.abierta`. -->
+    <color name="marca_fondo">#1E6FD9</color>
+</resources>
