@@ -81,6 +81,8 @@ import es.laterraza.tpv.ui.core.gestion.StockViewModel
 import es.laterraza.tpv.ui.core.gestion.RecuentoViewModel
 import es.laterraza.tpv.ui.core.gestion.MermasViewModel
 import es.laterraza.tpv.ui.core.gestion.CopiasViewModel
+import es.laterraza.tpv.ui.core.gestion.TarjetaGestionViewModel
+import es.laterraza.tpv.ui.core.cobro.DatafonoSimuladoDialogo
 import es.laterraza.tpv.ui.core.gestion.FiscalViewModel
 import es.laterraza.tpv.ui.core.gestion.CalendarioViewModel
 import es.laterraza.tpv.ui.core.gestion.CartaGestionViewModel
@@ -334,6 +336,7 @@ class MainActivity : ComponentActivity() {
         val mermasStock = remember { vistaModelo { MermasViewModel(casos.gestion) } }
         val fiscal = remember { vistaModelo { FiscalViewModel(casos.gestion) } }
         val copias = remember { vistaModelo { CopiasViewModel(casos.gestion) } }
+        val tarjetaGestion = remember { vistaModelo { TarjetaGestionViewModel(casos.tarjetaGestion) } }
         // El diálogo de saldar es el mismo en la Sala («Cobrar fiado») y en Gestión › Clientes.
         val saldar = remember { vistaModelo { SaldarViewModel(casos.gestion.cuentasCliente, casos.gestion.saldarCliente, casos.detalleFiado, casos.imprimirDetalleFiado, RelojDelSistema.ZONA_BAR) } }
         val acceso = remember {
@@ -429,7 +432,7 @@ class MainActivity : ComponentActivity() {
                                 alAbrirTicket = { navegacion.ir(Destino.Ticket(it, deLaLista = true)) },
                                 reimprimirCierres = permisos.ofrece(Permiso.REIMPRIMIR_Z),
                             )
-                            is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, clientes, stock, saldar, caja, recuentoStock, mermasStock, fiscal, copias, pestanaInicial = d.pestana ?: Pestana.CARTA, exportarCopia = d.exportarCopia, alVolver = navegacion::volver)
+                            is Destino.Gestion -> GestionPantalla(gestion, cartaGestion, salaGestion, calendarioGestion, registroGestion, emisorGestion, impresorasGestion, personalGestion, dispositivosGestion, cajaGestion, ventasCamarero, fichajes, clientes, stock, saldar, caja, recuentoStock, mermasStock, fiscal, copias, tarjetaGestion, pestanaInicial = d.pestana ?: Pestana.CARTA, exportarCopia = d.exportarCopia, alVolver = navegacion::volver)
                             is Destino.Cuenta -> CuentaPantalla(
                                 vm = cuenta,
                                 impresion = impresion,
@@ -467,6 +470,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if (esDemo) BandaDemo(inicio, esEncargado = identificado?.rol == RolEmpleado.ENCARGADO)
+            // Sale también desde el asistente, así que no va en la pantalla de cobro.
+            val cobroSimulado by casos.simulador.pendiente.collectAsStateWithLifecycle()
+            DatafonoSimuladoDialogo(cobroSimulado, casos.simulador::responder)
         }
     }
 }
