@@ -106,6 +106,16 @@ fun CobroPantalla(
         )
     }
     DialogosDatafono(vm, v, alCobrado)
+    val sinEmpezar by vm.sinEmpezar.collectAsStateWithLifecycle()
+    sinEmpezar?.let {
+        AlertDialog(
+            onDismissRequest = vm::descartarSinEmpezar,
+            modifier = Modifier.dialogoDeTablet(),
+            title = { Text("El cobro no ha empezado") },
+            text = { Text("$it\n\nLa tarjeta del cliente no tiene ningún problema. Puedes cobrar en el datáfono y anotarlo con «Tarjeta (manual)».") },
+            confirmButton = { TextButton(onClick = vm::descartarSinEmpezar) { Text("Entendido") } },
+        )
+    }
     // «Tarjeta (manual)» no toca el terminal: anota que ya se cobró en él, con el número del recibo o «Sin recibo».
     // Cancelar no cobra: la cuenta sigue abierta. El PIN del encargado, si hace falta, se pide después.
     if (confirmandoTarjeta) {

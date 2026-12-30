@@ -9,7 +9,15 @@ enum class EstadoIntento { IN_PROGRESS, APPROVED, DECLINED, CANCELLED, UNKNOWN, 
 enum class ResolucionIntento { AUTO, MANUAL }
 
 /** Quién cobra. Se guarda por nombre en `card_payment_attempts.provider`. */
-enum class ProveedorTarjeta { SUMUP, FAKE, COMERCIA }
+enum class ProveedorTarjeta(
+    /**
+     * Lo que puede seguir vivo un cobro en el terminal aunque se pierda la comunicación (el cliente metiendo el PIN):
+     * hasta entonces no se puede decir a mano que no se cobró.
+     */
+    val vidaCobroMs: Long,
+) {
+    SUMUP(0), FAKE(0), COMERCIA(180_000)
+}
 
 /**
  * Un intento de cobro con tarjeta contra una cuenta. Se guarda antes de llamar al proveedor y su estado solo

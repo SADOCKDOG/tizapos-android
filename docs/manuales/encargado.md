@@ -801,7 +801,7 @@ Con el datáfono conectado, al cobrar sale también **Tarjeta**:
 2. El cliente pasa la tarjeta.
 3. Si se aprueba, la cuenta se cierra y sale el ticket. Si se deniega o se cancela, la cuenta sigue abierta.
 
-> **Si pone «No sabemos si se ha cobrado», no cobres otra vez.** Toca **Comprobar ahora**. Si no se aclara, mira el último movimiento del datáfono y toca **Resolver a mano**.
+> **Si pone «No sabemos si se ha cobrado», no cobres otra vez.** Toca **Comprobar ahora**. Si no se aclara, mira el último movimiento del datáfono y toca **Resolver a mano**. **No se cobró** no se puede marcar hasta 3 minutos después de empezar: el cliente podría estar aún con la tarjeta.
 
 **Probar la conexión** dice si el datáfono contesta. Si el router le ha cambiado la dirección, repite el asistente con la nueva y deja la clave en blanco: vale la guardada. Mientras tanto, cobra con **Tarjeta (manual)**.
 
@@ -867,7 +867,7 @@ En los móviles también se ve el aviso, pero **se reimprime en la tablet**.
 | **No me deja cobrar: «Hay una caja sin cerrar del día...»** | El encargado cierra primero la de ese día: **Caja › Cerrar caja** |
 | **No me deja cobrar: «Hace falta el encargado»** | Los cobros de camareros están bloqueados. PIN del encargado, o que lo cambie en **Gestión › Permisos** |
 | **He cobrado con tarjeta en la app y el datáfono la rechazó** | La app no lo sabe. No cobres otra vez en la app. Cobra al cliente de otra forma y díselo al encargado para que lo tenga en cuenta en el cierre |
-| **«El datáfono no responde: no se ha enviado el cobro»** | No se ha cobrado nada. Mira que esté encendido y en la Wi-Fi, y toca **Gestión › Tarjeta › Probar la conexión**. Mientras, **Tarjeta (manual)** |
+| **«El cobro no ha empezado»** | No se ha cobrado nada, y la tarjeta del cliente está bien. Lee la causa. Si el datáfono no responde: mira que esté encendido y en la Wi-Fi, y toca **Gestión › Tarjeta › Probar la conexión**. Mientras, **Tarjeta (manual)** |
 | **He puesto efectivo y era tarjeta (o al revés)** | Un cobro hecho no se cambia. Díselo al encargado: descuadrará el efectivo y se explica al cerrar |
 | **No me deja cobrar: «Queda 1 línea sin enviar...»** | Envíala o anúlala, y cobra |
 | **No sale la comanda** | ¿Tocaste **Enviar**? ¿Tiene papel la impresora? En la barra, lo que pone **Servida** puede no sacar papel. Mira **Tickets › Sin imprimir** |

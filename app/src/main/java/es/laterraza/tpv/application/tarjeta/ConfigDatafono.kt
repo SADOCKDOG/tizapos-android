@@ -16,8 +16,10 @@ import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import javax.inject.Inject
 import javax.inject.Named
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /** Cómo se cobra con tarjeta en este bar. Se guarda por nombre. */
 enum class FormaTarjeta(val texto: String) {
@@ -108,10 +110,17 @@ class GuardarConfigDatafono @Inject constructor(
                 if (errores.isNotEmpty()) throw ErrorCuenta.DatosNoValidos(errores)
             }
         }
+        // Empezado, acaba: a medias quedaría el datáfono cambiado sin su apunte en el Registro.
+        withContext(NonCancellable) { aplicar(c, nueva) }
+    }
+
+    private suspend fun aplicar(c: ConfigDatafono, nueva: String?) {
         tx.ejecutar {
-            // Un cobro sin resolver se consulta en el terminal que lo empezó: con otro no se sabría si se cobró.
-            if (intentos.pendientes().isNotEmpty()) throw ErrorCuenta.TransicionInvalida(COBRO_PENDIENTE)
             val antes = almacen.observar().first()
+            // Un cobro sin resolver se consulta en el terminal que lo empezó: con otro no se sabría si se cobró. El mismo
+            // (su certificado lo dice) sí puede tener otra dirección u otra clave: sin corregirlas no se podría consultar.
+            val elMismo = c.forma == FormaTarjeta.COMERCIA && antes.forma == c.forma && antes.huella == c.huella
+            if (!elMismo && intentos.pendientes().isNotEmpty()) throw ErrorCuenta.TransicionInvalida(COBRO_PENDIENTE)
             if (antes.forma != c.forma) {
                 auditoria.registrar(
                     nuevoEvento(
@@ -127,6 +136,8 @@ class GuardarConfigDatafono @Inject constructor(
     companion object {
         const val SIMULADO_SOLO_EN_PRUEBAS = "El datáfono simulado solo se puede usar en el bar de ejemplo"
         const val DIRECCION_NO_VALIDA = "Escribe la dirección del datáfono en la red del bar, como 192.168.1.60"
-        const val COBRO_PENDIENTE = "Hay un cobro con tarjeta sin resolver. Compruébalo o resuélvelo antes de cambiar el datáfono"
+        const val COBRO_PENDIENTE = 
+            "Hay un cobro con tarjeta sin resolver. Abre esa cuenta y toca Cobrar, o resuélvelo al cerrar la caja. Hasta entonces " +
+                "solo se puede corregir la dirección o la clave del mismo datáfono"
     }
 }

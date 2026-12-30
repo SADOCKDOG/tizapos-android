@@ -50,8 +50,9 @@ class DatafonoConfigurado @Inject constructor(
         val conexion = conexion(almacen.observar().first()) ?: return null
         return candado.withLock {
             ultimo?.takeIf { it.first == conexion }?.second
-                ?: ComerciaRestAdapter(clienteComercia(conexion.huella), conexion.base, conexion.clave, conexion.app)
-                    .also { ultimo = conexion to it }
+                ?: withContext(Dispatchers.IO) {
+                    ComerciaRestAdapter(clienteComercia(conexion.huella), conexion.base, conexion.clave, conexion.app)
+                }.also { ultimo = conexion to it }
         }
     }
 

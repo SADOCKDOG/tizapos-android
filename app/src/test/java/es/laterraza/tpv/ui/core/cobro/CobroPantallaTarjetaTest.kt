@@ -16,6 +16,7 @@ import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.application.cuenta.CobrarACuenta
 import es.laterraza.tpv.application.cuenta.ConsultarClientes
 import es.laterraza.tpv.application.FakeCuentasCliente
+import es.laterraza.tpv.application.tarjeta.COBRO_NO_ENVIADO
 import es.laterraza.tpv.application.tarjeta.ChargeResult
 import es.laterraza.tpv.application.tarjeta.FakeCardPayment
 import es.laterraza.tpv.application.tarjeta.ProviderRef
@@ -147,6 +148,32 @@ class CobroPantallaTarjetaTest {
         assertEquals(venta.id, cobrada)
         assertEquals(MetodoPago.TARJETA, venta.pago.metodo)
         compose.onNodeWithText("Esperando al datáfono…").assertDoesNotExist()
+    }
+
+    @Test
+    fun `si el datáfono no responde no culpa a la tarjeta y el aviso se queda`() {
+        fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Declined(null, COBRO_NO_ENVIADO + "el datáfono no responde.")))
+        pantalla()
+        tocar("Tarjeta")
+        compose.onNodeWithText("El cobro no ha empezado").assertExists()
+        compose.onNodeWithText("Tarjeta denegada", substring = true).assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(20_000)
+        compose.onNodeWithText("el datáfono no responde.", substring = true).assertExists()
+        tocar("Entendido")
+        compose.onNodeWithText("El cobro no ha empezado").assertDoesNotExist()
+        assertEquals(EstadoCuenta.ABIERTA, estadoCuenta())
+    }
+
+    @Test
+    fun `antes de dar por no cobrado se pregunta al datáfono y manda lo que conteste`() {
+        fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Unknown(ProviderRef("prov-1"))))
+        pantalla()
+        tocar("Tarjeta")
+        tocar("Resolver a mano")
+        fake.programarQuery(RespuestaFake.Resultado(ChargeResult.Approved(ProviderRef("prov-1"), "TX9")))
+        tocar("No se cobró")
+        assertEquals(1, e.ventas.ventas.size)
+        assertEquals(EstadoCuenta.COBRADA, estadoCuenta())
     }
 
     @Test

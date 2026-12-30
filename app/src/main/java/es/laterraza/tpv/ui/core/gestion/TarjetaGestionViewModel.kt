@@ -40,6 +40,9 @@ data class VistaTarjeta(
     val movil: AptitudMovil? = null,
 )
 
+/** En la pantalla inicial no hay campos que corregir: se dice dónde están. */
+internal const val CORREGIR = "Toca «Datáfono conectado (Comercia)» para corregirlo; si dejas la clave en blanco vale la guardada."
+
 internal fun textoPrueba(p: PruebaConexion): String = when (p) {
     is PruebaConexion.Ok -> "El datáfono contesta (versión ${p.version})."
     PruebaConexion.ClaveMala -> "El datáfono no acepta la clave. Escríbela otra vez, tal como la dio Comercia."
@@ -79,8 +82,13 @@ class TarjetaGestionViewModel(private val casos: CasosTarjeta) : VistaModeloBase
     /** Sube al salir: lo que acabe después ya no es de nadie. */
     private var visita = 0
 
+    private var abierto = false
+
+    /** Al girar la tablet se vuelve a llamar sin haber salido: el asistente sigue donde estaba. */
     fun abrir() {
+        if (abierto) return
         dejar()
+        abierto = true
         _estado.value = VistaTarjeta()
         lanzar { recargar() }
     }
@@ -88,6 +96,7 @@ class TarjetaGestionViewModel(private val casos: CasosTarjeta) : VistaModeloBase
     /** Al irse de la pestaña: una prueba a medias no se queda esperando la tarjeta en el datáfono. */
     fun salir() {
         if (_estado.value.probando) cancelarPrueba()
+        abierto = false
         dejar()
     }
 
@@ -100,10 +109,13 @@ class TarjetaGestionViewModel(private val casos: CasosTarjeta) : VistaModeloBase
     }
 
     private suspend fun recargar() {
+        val pruebas = casos.pruebas()
+        val guardada = casos.almacen.observar().first()
         _estado.value = VistaTarjeta(
             cargado = true,
-            actual = casos.almacen.observar().first(),
-            pruebas = casos.pruebas(),
+            // Un simulado que no puede cobrar es como no tener datáfono: no se enseña como activo.
+            actual = if (guardada.forma == FormaTarjeta.SIMULADO && !pruebas) ConfigDatafono() else guardada,
+            pruebas = pruebas,
             cobroPendiente = casos.intentos.pendientes().isNotEmpty(),
             hayClave = casos.almacen.clave() != null,
         )
@@ -240,9 +252,9 @@ class TarjetaGestionViewModel(private val casos: CasosTarjeta) : VistaModeloBase
         }
         val p = d?.let { casos.conexion.version(it) }
         _estado.value = when (p) {
-            null -> _estado.value.copy(error = "Falta algún dato del datáfono: vuelve a conectarlo")
+            null -> _estado.value.copy(error = "Falta algún dato del datáfono. $CORREGIR")
             is PruebaConexion.Ok -> _estado.value.copy(resultado = textoPrueba(p))
-            else -> _estado.value.copy(error = textoPrueba(p))
+            else -> _estado.value.copy(error = textoPrueba(p) + " " + CORREGIR)
         }
     }
 

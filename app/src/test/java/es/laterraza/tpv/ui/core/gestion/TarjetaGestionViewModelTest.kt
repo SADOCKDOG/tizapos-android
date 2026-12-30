@@ -234,6 +234,20 @@ class TarjetaGestionViewModelTest {
     }
 
     @Test
+    fun `girar la tablet no reinicia el asistente`() {
+        val vm = vm()
+        hastaLaPrueba(vm)
+        vm.abrir()
+        assertEquals(PasoTarjeta.PRUEBA, vm.v.paso)
+    }
+
+    @Test
+    fun `un simulado guardado en un bar de verdad no se enseña como activo`() {
+        almacen.flujo.value = ConfigDatafono(FormaTarjeta.SIMULADO)
+        assertEquals(FormaTarjeta.APARTE, vm().v.actual.forma)
+    }
+
+    @Test
     fun `volver a cobrar aparte quita el datáfono`() {
         yaConfigurado()
         val vm = vm()

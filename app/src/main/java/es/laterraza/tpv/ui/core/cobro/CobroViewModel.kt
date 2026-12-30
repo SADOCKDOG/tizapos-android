@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.cuenta.CobrarConTarjetaManual
 import es.laterraza.tpv.application.cuenta.CobrarEnEfectivo
+import es.laterraza.tpv.application.tarjeta.COBRO_NO_ENVIADO
 import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
 import es.laterraza.tpv.application.tarjeta.ResolverCobroTarjeta
 import es.laterraza.tpv.domain.caja.ErrorCaja
@@ -72,6 +73,9 @@ data class VistaCobro(
 internal fun textoDenegada(motivo: String?): String =
     if (motivo.isNullOrBlank()) "Tarjeta denegada" else "Tarjeta denegada · $motivo"
 
+/** El datáfono no llegó a pedir la tarjeta: no es culpa de la tarjeta del cliente y no se dice «denegada». */
+internal fun noLlegoAEmpezar(motivo: String?): Boolean = motivo?.startsWith(COBRO_NO_ENVIADO) == true
+
 /** El aviso de un aprobado que no dejó venta (spec §4.2): se devuelve en el datáfono. */
 internal const val COBRO_SIN_VENTA = "Cobro con tarjeta sin venta: revisa y devuelve en el datáfono"
 
@@ -110,6 +114,15 @@ class CobroViewModel(
 
     /** La venta de un cobro con tarjeta que se ha seguido aquí y ya está cobrado: la pantalla va a su ticket. */
     val cobradaConTarjeta: StateFlow<String?> = _cobradaConTarjeta.asStateFlow()
+
+    private val _sinEmpezar = MutableStateFlow<String?>(null)
+
+    /** Por qué el datáfono no llegó a pedir la tarjeta: va en un diálogo que se queda, no en un aviso breve. */
+    val sinEmpezar: StateFlow<String?> = _sinEmpezar.asStateFlow()
+
+    fun descartarSinEmpezar() {
+        _sinEmpezar.value = null
+    }
 
     fun descartarCobradaConTarjeta() {
         _cobradaConTarjeta.value = null
@@ -210,7 +223,8 @@ class CobroViewModel(
                         val venta = i.ventaId
                         if (venta != null) _cobradaConTarjeta.value = venta else avisar(COBRO_SIN_VENTA)
                     }
-                    EstadoIntento.DECLINED -> avisar(textoDenegada(i.motivoDenegacion))
+                    EstadoIntento.DECLINED ->
+                        if (noLlegoAEmpezar(i.motivoDenegacion)) _sinEmpezar.value = i.motivoDenegacion else avisar(textoDenegada(i.motivoDenegacion))
                     EstadoIntento.CANCELLED -> avisar("Cobro cancelado")
                     // «No se cobró»: la cuenta queda libre, sin más.
                     else -> Unit
@@ -238,6 +252,7 @@ class CobroViewModel(
         _intento.value = null
         _esperandoDatafono.value = false
         _cobradaConTarjeta.value = null
+        _sinEmpezar.value = null
         cuentaId.value = id
     }
 
@@ -373,6 +388,8 @@ class CobroViewModel(
                         val i = _intento.value ?: return@lanzar
                         // El final lo trae el intento: «Sí se cobró» va al ticket, como un aprobado.
                         seguido = i.id
+                        // Antes de darlo por no cobrado, una última pregunta: si contesta, manda el datáfono.
+                        if (!cobradoPendiente) tarjeta?.comprobar(i.id)
                         r(i.id, cobradoPendiente, numeroPendiente, pin)
                         descartarPin()
                         null

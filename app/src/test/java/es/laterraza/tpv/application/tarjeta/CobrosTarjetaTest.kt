@@ -414,6 +414,20 @@ class CobrosTarjetaTest {
     }
 
     @Test
+    fun `si el datáfono cambia justo al empezar no se cobra ni queda intento`() = runTest {
+        val e = escenario()
+        val c = e.mesaEnviada()
+        val cola = ArrayDeque<CardPaymentPort>(listOf(fake, FakeCardPayment()))
+        val cobros = CobrosTarjeta(
+            e.tx, e.cuentas, e.intentos, e.cerrarConTarjeta, e.exigirTurno, e.reloj, e.ids, e.quien, e.exigirPermiso, e.auditoria,
+            { cola.removeFirst() }, e.emisores, e.actor, e.esperasDatafono, backgroundScope,
+        )
+        esperaError<ErrorCuenta.TransicionInvalida> { cobros.empezar(c.id, c.version) }
+        runCurrent()
+        assertTrue(e.intentos.todos.isEmpty() && fake.cobros.isEmpty())
+    }
+
+    @Test
     fun `sin caja abierta no se guarda ningún intento`() = runTest {
         val e = escenario(conCaja = false)
         val c = e.mesaEnviada()

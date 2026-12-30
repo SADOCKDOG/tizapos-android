@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.tarjeta.AptitudMovil
 import es.laterraza.tpv.application.tarjeta.ConfigDatafono
 import es.laterraza.tpv.application.tarjeta.FormaTarjeta
+import es.laterraza.tpv.application.tarjeta.GuardarConfigDatafono
 
 /** La huella en grupos de cuatro, para compararla a ojo. */
 internal fun huellaLegible(h: String): String = h.uppercase().chunked(4).chunked(8).joinToString("\n") { it.joinToString(" ") }
@@ -41,9 +43,11 @@ internal fun huellaLegible(h: String): String = h.uppercase().chunked(4).chunked
 @Composable
 fun TarjetaGestionPantalla(vm: TarjetaGestionViewModel) {
     val v by vm.estado.collectAsStateWithLifecycle()
+    val actividad = LocalContext.current.actividad()
     DisposableEffect(vm) {
         vm.abrir()
-        onDispose { vm.salir() }
+        // Girar la tablet no es salir: el asistente sigue en su paso.
+        onDispose { if (actividad?.isChangingConfigurations != true) vm.salir() }
     }
     if (!v.cargado) return
     Column(
@@ -83,7 +87,7 @@ private fun Elegir(v: VistaTarjeta, vm: TarjetaGestionViewModel) {
     }
     if (v.cobroPendiente) {
         Text(
-            "Hay un cobro con tarjeta sin resolver: hasta que se resuelva no se puede cambiar el datáfono.",
+            GuardarConfigDatafono.COBRO_PENDIENTE + ".",
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge,
         )
     }
@@ -130,6 +134,7 @@ private fun Direccion(v: VistaTarjeta, vm: TarjetaGestionViewModel) {
     var direccion by rememberSaveable { mutableStateOf(v.nueva.direccion ?: v.actual.direccion.orEmpty()) }
     Titulo("1 de 4 · La dirección del datáfono")
     Parrafo("El datáfono tiene que estar encendido y en la misma Wi-Fi que esta tablet. Su dirección está en sus ajustes de red.")
+    Parrafo("Ten a mano la clave de Comercia: la pedirá en el paso 3.")
     OutlinedTextField(
         value = direccion,
         onValueChange = { direccion = it },

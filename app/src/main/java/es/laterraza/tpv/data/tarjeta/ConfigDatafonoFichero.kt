@@ -11,6 +11,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 /** El datáfono de esta tablet, en unas preferencias privadas; la clave, cifrada con el Keystore. Una sola instancia. */
@@ -27,7 +30,8 @@ class ConfigDatafonoFichero(
         return ConfigDatafono(forma, prefs.getString(DIRECCION, null), prefs.getString(HUELLA, null), prefs.getString(MODELO, null))
     }
 
-    override fun observar(): Flow<ConfigDatafono> = flujo
+    /** La primera lectura es de disco: fuera del hilo de la pantalla. */
+    override fun observar(): Flow<ConfigDatafono> = flow { emitAll(flujo) }.flowOn(io)
 
     override suspend fun guardar(c: ConfigDatafono, clave: String?): Unit = withContext(io) {
         val editor = prefs.edit()

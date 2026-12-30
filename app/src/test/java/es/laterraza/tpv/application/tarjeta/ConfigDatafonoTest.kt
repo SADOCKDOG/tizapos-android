@@ -133,9 +133,23 @@ class ConfigDatafonoTest {
             ),
         )
         falla<ErrorCuenta.TransicionInvalida> { guardar()(ConfigDatafono()) }
-        falla<ErrorCuenta.TransicionInvalida> { guardar()(comercia.copy(direccion = "192.168.1.61")) }
+        falla<ErrorCuenta.TransicionInvalida> { guardar()(comercia.copy(huella = "b".repeat(64))) }
         assertEquals(comercia, config())
         assertEquals(CLAVE, almacen.clave())
+    }
+
+    /** Si no, un cobro dudoso no se podría consultar cuando el router le cambia la dirección al datáfono. */
+    @Test
+    fun `con un cobro sin resolver sí se corrige la dirección o la clave del mismo datáfono`() = caso {
+        guardar()(comercia, CLAVE)
+        e.intentos.insertar(
+            IntentoCobroTarjeta(
+                "i", "c", 1, Cents(100), ProveedorTarjeta.COMERCIA, "r", "p", EstadoIntento.UNKNOWN, null, null, null, null, 0, 0, "x", null,
+            ),
+        )
+        guardar()(comercia.copy(direccion = "192.168.1.61"), "otra-clave")
+        assertEquals("192.168.1.61", config().direccion)
+        assertEquals("otra-clave", almacen.clave())
     }
 
     @Test

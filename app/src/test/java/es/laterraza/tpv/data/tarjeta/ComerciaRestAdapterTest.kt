@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.tarjeta
 
+import es.laterraza.tpv.application.tarjeta.COBRO_NO_ENVIADO
 import es.laterraza.tpv.application.tarjeta.ChargeRequest
 import es.laterraza.tpv.application.tarjeta.ChargeResult
 import es.laterraza.tpv.application.tarjeta.ProviderRef
@@ -208,6 +209,38 @@ class ComerciaRestAdapterTest {
             error(-4), error(-7), error(-12), resultado(100, -1001, numero = null),
         )
         for (c in dudosos) conDatafono("getTransaction" to c) { assertEquals(c.cuerpo, ChargeResult.Unknown(ref), it.queryStatus("x", ref)) }
+    }
+
+    @Test
+    fun `una tarjeta leída o un aprobado a medias no es un cobro`() {
+        val dudosos = listOf(
+            resultado(100, -1003), resultado(100, -1010), resultado(100, -1),
+            Contestacion("""{"amount":1250,"result":100,"status":-1001,"transactionNumber":"1"}"""),
+            Contestacion("""{"transactionId":"$ID","transactionType":"REFUND","amount":1250,"result":100,"status":-1001,"transactionNumber":"1"}"""),
+        )
+        for (c in dudosos) {
+            conDatafono("payment" to c) { assertEquals(c.cuerpo, ChargeResult.Unknown(ref), it.cobrar()) }
+            conDatafono("getTransaction" to c) { assertEquals(c.cuerpo, ChargeResult.Unknown(ref), it.queryStatus("x", ref)) }
+        }
+    }
+
+    @Test
+    fun `cancelar un cobro viejo no para el que está ahora en el datáfono`() = conDatafono(
+        "payment" to resultado(100, -1001), "cancelTransaction" to Contestacion("""{"result":1}"""),
+    ) {
+        it.cobrar()
+        assertFalse(it.cancel(ProviderRef("de-otra-cuenta")))
+        assertTrue(llamadas.none { l -> l.ruta == "cancelTransaction" })
+        assertTrue(it.cancel(ref))
+    }
+
+    @Test
+    fun `lo que no llegó a pedir la tarjeta no se llama denegada`() {
+        for (c in listOf(error(-4), error(-12), resultado(101, -1039))) {
+            conDatafono("payment" to c) { assertTrue((it.cobrar() as ChargeResult.Declined).motivo!!.startsWith(COBRO_NO_ENVIADO)) }
+        }
+        conDatafono("createTransaction" to Contestacion("", 500)) { assertTrue((it.cobrar() as ChargeResult.Declined).motivo!!.startsWith(COBRO_NO_ENVIADO)) }
+        conDatafono("payment" to resultado(101, -1010)) { assertFalse((it.cobrar() as ChargeResult.Declined).motivo!!.startsWith(COBRO_NO_ENVIADO)) }
     }
 
     @Test

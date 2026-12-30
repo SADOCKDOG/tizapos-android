@@ -21,6 +21,12 @@ sealed interface ChargeResult {
     data class Unknown(val ref: ProviderRef?) : ChargeResult
 }
 
+/**
+ * Cómo empieza el motivo de un [ChargeResult.Declined] que no llegó a pedir la tarjeta (el datáfono no responde, la
+ * clave no vale…): la pantalla no lo llama «Tarjeta denegada».
+ */
+const val COBRO_NO_ENVIADO = "No se ha enviado el cobro: "
+
 /** El datáfono, sin Android. */
 interface CardPaymentPort {
     val proveedor: ProveedorTarjeta

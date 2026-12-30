@@ -31,6 +31,10 @@ const val COBRO_YA_RESUELTO = "Ese cobro ya está resuelto"
 /** El `charge` del intento sigue esperando al datáfono: el cliente aún puede pagar, no se resuelve a mano. */
 const val DATAFONO_ESPERANDO = "El datáfono aún está esperando este cobro"
 
+/** Se perdió la comunicación hace poco: el cliente puede estar aún con la tarjeta y el banco aprobar después. */
+const val COBRO_AUN_POSIBLE =
+    "Aún es pronto: el datáfono puede estar terminando este cobro. Espera 3 minutos desde que se empezó y míralo otra vez"
+
 /**
  * El encargado mira el datáfono y dice si se cobró un intento que quedó sin resolver (spec §5). Con permiso
  * [Permiso.RESOLVER_COBRO_TARJETA] (el PIN del encargado si hace falta). Solo con el intento pendiente, releído dentro
@@ -69,6 +73,9 @@ class ResolverCobroTarjeta @Inject constructor(
             if (!intento.pendiente) throw ErrorCuenta.TransicionInvalida(COBRO_YA_RESUELTO)
             if (intento.id in esperas) throw ErrorCuenta.TransicionInvalida(DATAFONO_ESPERANDO)
             val ts = reloj.ahora()
+            if (!cobrado && ts - intento.creadoTs in 0 until intento.proveedor.vidaCobroMs) {
+                throw ErrorCuenta.TransicionInvalida(COBRO_AUN_POSIBLE)
+            }
             val venta = if (cobrado) {
                 cerrar(intento, actor, ts, ResolucionIntento.MANUAL, null, null, autorizadoPor)?.also {
                     numeros.insertar(ReferenciaOperacion(ids.nuevo(), OrigenCobroTarjeta.SALE, it.id, numero, ts, actor.empleadoId))

@@ -48,6 +48,8 @@ const val COBRO_TARJETA_EN_CURSO = "Hay un cobro con tarjeta en curso en esta cu
 /** Sin datáfono no hay cobro integrado (la pantalla ni enseña el botón). */
 const val SIN_DATAFONO = "No hay datáfono"
 
+const val DATAFONO_CAMBIADO = "El datáfono se acaba de cambiar en Gestión. Vuelve a cobrar"
+
 /**
  * Los intentos cuyo `charge` sigue esperando al datáfono en este proceso. Uno solo para la app: lo comparten el cobro
  * ([CobrosTarjeta]), la resolución a mano ([ResolverCobroTarjeta]) y el aviso del cierre ([PendientesTarjetaDelTurno]),
@@ -268,6 +270,8 @@ class CobrosTarjeta internal constructor(
         d: CardPaymentPort,
     ): IntentoCobroTarjeta =
         tx.ejecutar {
+            // Gestión pudo cambiar el datáfono justo ahora: el intento tiene que quedar en el que lo va a cobrar.
+            if (proveedor.datafono() !== d) throw ErrorCuenta.TransicionInvalida(DATAFONO_CAMBIADO)
             exigirTurno()
             sinCobro(cuentaId)
             val cuenta = cuentas.cuenta(cuentaId) ?: throw ErrorCuenta.NoEncontrado("la cuenta $cuentaId")
@@ -362,7 +366,31 @@ class CobrosTarjeta internal constructor(
                 if (primerFallo == null) primerFallo = e
             }
         }
+        revisarNoCobrados()
         primerFallo?.let { throw it }
+    }
+
+    /**
+     * Pregunta por los «No se cobró» a mano de los dos últimos días: si el banco aprobó después, el cliente ha pagado de
+     * más y queda el evento para devolverlo (ver [aplicar]). Una sola vez por cobro, y nunca falla.
+     */
+    private suspend fun revisarNoCobrados() {
+        try {
+            val d = proveedor.datafono() ?: return
+            for (i in intentos.noCobradosAMano(reloj.ahora() - DOS_DIAS_MS)) {
+                val ref = i.referenciaProveedor ?: continue
+                if (d.proveedor != i.proveedor) continue
+                val yaApuntado = auditoria.eventosDe(TipoEntidad.CUENTA, i.cuentaId)
+                    .any { it.tipo == TipoEvento.COBRO_TARJETA_SIN_VENTA && it.datos["intentoId"] == i.id }
+                if (yaApuntado) continue
+                val r = d.queryStatus(i.referenciaCliente, ProviderRef(ref))
+                if (r is ChargeResult.Approved) aplicar(i.id, r)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Se vuelve a mirar en el siguiente cobro o al arrancar.
+        }
     }
 
     /**
@@ -400,6 +428,8 @@ class CobrosTarjeta internal constructor(
                     // comprobarlo o resolverlo a mano; si ni eso se puede, `recuperar` lo retoma al arrancar.
                     dejarDesconocido(intento.id)
                 }
+                // El datáfono acaba de contestar: buen momento para preguntar por lo que se dio por no cobrado.
+                if (r !is ChargeResult.Unknown) revisarNoCobrados()
             } finally {
                 enCurso.acaba(intento.id)
             }
@@ -408,17 +438,12 @@ class CobrosTarjeta internal constructor(
 
     /** La referencia del proveedor en cuanto llega, para poder consultarlo aunque se pierda el resultado. */
     private suspend fun guardarReferencia(intentoId: String, ref: ProviderRef) {
-        try {
-            tx.ejecutar<Unit> {
-                val i = intentos.intento(intentoId)
-                if (i != null && i.estado == EstadoIntento.IN_PROGRESS && i.referenciaProveedor == null) {
-                    intentos.actualizar(i.copy(referenciaProveedor = ref.valor, actualizadoTs = reloj.ahora()))
-                }
+        // Si falla, lanza: sin ella no se podría preguntar por el cobro. El conector decide si aún está a tiempo de no cobrar.
+        tx.ejecutar<Unit> {
+            val i = intentos.intento(intentoId)
+            if (i != null && i.estado == EstadoIntento.IN_PROGRESS && i.referenciaProveedor == null) {
+                intentos.actualizar(i.copy(referenciaProveedor = ref.valor, actualizadoTs = reloj.ahora()))
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // La referencia vuelve con el resultado; sin ella solo se pierde poder consultar si se corta aquí.
         }
     }
 
@@ -492,6 +517,8 @@ class CobrosTarjeta internal constructor(
         )
     }
 }
+
+private const val DOS_DIAS_MS = 2L * 24 * 60 * 60 * 1000
 
 /** El motivo del evento sin venta de un aprobado que llega después de «No se cobró». */
 const val MOTIVO_APROBADO_TRAS_NO_COBRADO = "resuelto a mano como no cobrado"

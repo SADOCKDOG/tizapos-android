@@ -190,7 +190,7 @@ El asistente que deja listo el cobro con tarjeta. Solo el encargado. Plan:
 - **«Usar el datáfono simulado»** solo sale en el bar de ejemplo y en la app de pruebas. Enseña la ventana «Datáfono simulado», con
   «Aprobar», «Denegar», «Cancelar en el datáfono» y «Cortar la conexión».
 - **«Probar la conexión»** dice si el datáfono activado sigue contestando.
-- Con un cobro con tarjeta **sin resolver no se puede cambiar**. El cambio de forma queda en el Registro, sin dirección ni clave.
+- Con un cobro con tarjeta **sin resolver no se puede cambiar** de datáfono; sí corregir la dirección o la clave del mismo. El cambio de forma queda en el Registro, sin dirección ni clave.
 - La configuración es de la tablet: no viaja en las copias de seguridad y hay que ponerla otra vez al cambiar de tablet.
 
 La conexión con Comercia está sin probar con un datáfono real. Decisiones: [ADR 0003](adr/0003-cobro-con-tarjeta.md).
@@ -208,7 +208,8 @@ SumUp: la release no lleva ese adaptador ni sus claves.
   intento antes de llamar** al datáfono. Pantalla de espera: «Tarjeta · <importe>», «Esperando al
   datáfono…», «Pide al cliente que pase la tarjeta» y **Cancelar** (solo vale antes de pasar la tarjeta).
 - **Aprobado:** la cuenta se cierra sola, con venta `TARJETA` y ticket «Pagado con tarjeta · Op. <código>», sin
-  abrir el cajón. **Denegado** («Tarjeta denegada», con el motivo si lo hay) y **cancelado** («Cobro
+  abrir el cajón. Si el datáfono no llega a pedir la tarjeta (apagado, clave mala…), sale el diálogo
+  **«El cobro no ha empezado»**, con la causa. **Denegado** («Tarjeta denegada», con el motivo si lo hay) y **cancelado** («Cobro
   cancelado»): la cuenta sigue abierta.
 - **Cuenta bloqueada** mientras el cobro está en curso o sin aclarar («Hay un cobro con tarjeta en curso en
   esta cuenta»), también para los móviles, sin cambiar el protocolo. El cobro corre en el Core: salir de la
@@ -220,7 +221,8 @@ SumUp: la release no lleva ese adaptador ni sus claves.
 - **Resolver a mano** (permiso `RESOLVER_COBRO_TARJETA`: encargado sí, camarero con PIN): «Mira el datáfono:
   ¿se cobró este importe?» → **«Sí se cobró»** (pide el número del recibo o «Sin recibo» y cierra la cuenta)
   o **«No se cobró»** (la cuenta queda libre). Solo cuando el datáfono **ya no espera** ese cobro: mientras
-  espera, el cliente aún puede pasar la tarjeta y sale «El datáfono aún está esperando este cobro». Un cobro
+  espera, el cliente aún puede pasar la tarjeta y sale «El datáfono aún está esperando este cobro». Con Comercia, «No se
+  cobró» no se acepta hasta **3 minutos** después de empezar, y antes se pregunta otra vez al datáfono. Un cobro
   en curso que se quedó colgado (ya no espera) se ve como desconocido, con «Comprobar ahora» y «Resolver a
   mano». «Sí se cobró» vale con la caja abierta aunque sea de otro día (la venta va a esa caja, como el
   aprobado del datáfono), para poder cerrarla.

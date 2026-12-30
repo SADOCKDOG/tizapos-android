@@ -1,5 +1,6 @@
 package es.laterraza.tpv.data.tarjeta
 
+import es.laterraza.tpv.application.tarjeta.COBRO_NO_ENVIADO
 import es.laterraza.tpv.application.tarjeta.CardPaymentPort
 import es.laterraza.tpv.application.tarjeta.ChargeRequest
 import es.laterraza.tpv.application.tarjeta.ChargeResult
@@ -23,6 +24,7 @@ import java.net.InetSocketAddress
 import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
@@ -115,6 +117,9 @@ class ComerciaRestAdapter(
 
     override val proveedor = ProveedorTarjeta.COMERCIA
 
+    /** El último cobro mandado al terminal: `cancelTransaction` no dice cuál y no debe parar el de otra cuenta. */
+    private val enTerminal = AtomicReference<String?>(null)
+
     private sealed interface Respuesta {
         class Llega(val estado: Int, val cuerpo: JsonObject?) : Respuesta {
             val correcta get() = estado in 200..299
@@ -132,14 +137,14 @@ class ComerciaRestAdapter(
         // Hasta `payment` el terminal no pide la tarjeta: cualquier fallo antes es un «no cobrado» seguro.
         val creada = llamar(HttpMethod.Get, "createTransaction", null)
         val id = (creada as? Respuesta.Llega)?.takeIf { it.correcta }?.cuerpo.texto("transactionId")?.takeIf { it.isNotBlank() }
-            ?: return ChargeResult.Declined(null, motivoSinEmpezar(creada))
+            ?: return ChargeResult.Declined(null, COBRO_NO_ENVIADO + motivoSinEmpezar(creada))
         val ref = ProviderRef(id)
         try {
             alReferencia(ref)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return ChargeResult.Declined(ref, "No se pudo guardar el cobro: no se ha enviado al datáfono")
+            return ChargeResult.Declined(ref, COBRO_NO_ENVIADO + "no se ha podido guardar en la tablet. Inténtalo de nuevo")
         }
         val cuerpo = buildJsonObject {
             put("transactionId", id)
@@ -148,18 +153,23 @@ class ComerciaRestAdapter(
             put("currencyCode", "EUR")
             putJsonObject("otherData") { put("printReceipt", IMPRIME_LOS_DOS_RECIBOS) }
         }
+        val anterior = enTerminal.getAndSet(id)
         return when (val r = llamar(HttpMethod.Post, "payment", cuerpo, esperaCobroMs)) {
             is Respuesta.Llega -> {
                 val err = r.errCode
                 when {
-                    err in SIN_EMPEZAR -> ChargeResult.Declined(ref, motivoError(err))
+                    err in SIN_EMPEZAR -> {
+                        // En el terminal sigue el de antes: se puede cancelar.
+                        enTerminal.compareAndSet(id, anterior)
+                        ChargeResult.Declined(ref, COBRO_NO_ENVIADO + motivoError(err))
+                    }
                     err != null -> ChargeResult.Unknown(ref)
                     else -> traducir(r, ref, alCobrar = true).let {
                         if (it is ChargeResult.Approved && it.importe != request.importe) ChargeResult.Unknown(ref) else it
                     }
                 }
             }
-            Respuesta.CertificadoDistinto -> ChargeResult.Declined(ref, motivoSinEmpezar(r))
+            Respuesta.CertificadoDistinto -> ChargeResult.Declined(ref, COBRO_NO_ENVIADO + motivoSinEmpezar(r))
             Respuesta.NoHablaTls -> ChargeResult.Unknown(ref)
             Respuesta.Nada -> {
                 // Se pide que deje de esperar la tarjeta, por si acaso: lo que conteste no cambia nada.
@@ -188,6 +198,9 @@ class ComerciaRestAdapter(
         val status = c.entero("status")
         return when (c.entero("result")) {
             ACEPTADA -> {
+                // Tarjeta leída (−1003) o un estado de denegación no es un cobro, aunque diga «aceptada».
+                if (status !in COBRADA || c.texto("transactionId") != ref.valor) return desconocido
+                if (c.texto("transactionType").let { it != null && it != "SALE" }) return desconocido
                 val numero = c.texto("transactionNumber")?.takeIf { it.isNotBlank() } ?: return desconocido
                 val importe = c.centimos("amount") ?: return desconocido
                 ChargeResult.Approved(ref, numero, importe)
@@ -196,7 +209,7 @@ class ComerciaRestAdapter(
                 in CANCELADA -> ChargeResult.Cancelled(ref)
                 in DENEGADA -> ChargeResult.Declined(ref, motivoStatus(status))
                 // Al cobrar, no llegó a empezar. Al consultar, habla de la consulta y no del cobro.
-                in NO_PUDO_EMPEZAR -> if (alCobrar) ChargeResult.Declined(ref, motivoStatus(status)) else desconocido
+                in NO_PUDO_EMPEZAR -> if (alCobrar) ChargeResult.Declined(ref, COBRO_NO_ENVIADO + motivoStatus(status)) else desconocido
                 else -> desconocido
             }
             else -> desconocido
@@ -204,6 +217,8 @@ class ComerciaRestAdapter(
     }
 
     override suspend fun cancel(ref: ProviderRef?): Boolean {
+        val actual = enTerminal.get()
+        if (ref != null && actual != null && actual != ref.valor) return false
         val r = llamar(HttpMethod.Post, "cancelTransaction", buildJsonObject { put("paymentApp", paymentApp) })
         return r is Respuesta.Llega && r.correcta && r.cuerpo.entero("result") == CANCELADA_BIEN
     }
@@ -263,26 +278,26 @@ class ComerciaRestAdapter(
         r is Respuesta.Llega && r.claveMala -> motivoError(ERR_CLAVE)
         r is Respuesta.Llega && r.errCode != null -> motivoError(r.errCode)
         r is Respuesta.CertificadoDistinto ->
-            "El datáfono no es el que se configuró: no se ha enviado el cobro. Revísalo en Gestión › Tarjeta"
-        r is Respuesta.Nada -> "El datáfono no responde: no se ha enviado el cobro. Revísalo en Gestión › Tarjeta"
-        else -> "El datáfono no ha podido empezar el cobro"
+            "el datáfono no es el que se configuró. Revísalo en Gestión › Tarjeta"
+        r is Respuesta.Nada -> "el datáfono no responde. Revísalo en Gestión › Tarjeta"
+        else -> "el datáfono no ha podido empezarlo"
     }
 
     private fun motivoError(codigo: Int?): String = when (codigo) {
-        ERR_CLAVE -> "El datáfono no acepta la clave. Revísala en Gestión › Tarjeta"
-        -12 -> "El datáfono está ocupado con otro cobro"
-        -3, -9 -> "El datáfono no encuentra el terminal de cobro"
-        -10 -> "La aplicación de cobro del datáfono no contesta"
-        else -> "El datáfono no ha aceptado la petición (error $codigo)"
+        ERR_CLAVE -> "el datáfono no acepta la clave. Revísala en Gestión › Tarjeta"
+        -12 -> "el datáfono está ocupado con otro cobro"
+        -3, -9 -> "el datáfono no encuentra el terminal de cobro"
+        -10 -> "la aplicación de cobro del datáfono no contesta"
+        else -> "el datáfono no ha aceptado la petición (error $codigo)"
     }
 
     private fun motivoStatus(status: Int?): String = when (status) {
         -1010, -1011 -> "El banco ha denegado la tarjeta"
         -1030 -> "No se ha podido leer la tarjeta"
-        -1032, -1033, -1035 -> "El datáfono no está dado de alta del todo: avisa a Comercia (error $status)"
-        -1037 -> "El datáfono no tiene la aplicación de cobro"
-        -1039 -> "El datáfono está ocupado con otro cobro"
-        else -> "El datáfono no ha hecho el cobro (error $status)"
+        -1032, -1033, -1035 -> "el datáfono no está dado de alta del todo: avisa a Comercia (error $status)"
+        -1037 -> "el datáfono no tiene la aplicación de cobro"
+        -1039 -> "el datáfono está ocupado con otro cobro"
+        else -> "el datáfono no ha hecho el cobro (error $status)"
     }
 
     /** Sin la clave. */
@@ -296,6 +311,7 @@ class ComerciaRestAdapter(
         const val ERR_CLAVE = -4
         /** `errCode` de `payment` que dicen que no llegó a empezar. */
         val SIN_EMPEZAR = setOf<Int?>(-1, -2, -3, ERR_CLAVE, -6, -7, -8, -12)
+        val COBRADA = setOf<Int?>(-1001, -1002)
         val CANCELADA = setOf<Int?>(-1020, -1021)
         val DENEGADA = setOf<Int?>(-1010, -1011, -1030)
         val NO_PUDO_EMPEZAR = setOf<Int?>(-1031, -1032, -1033, -1034, -1035, -1037, -1039)

@@ -82,12 +82,17 @@ nada configurado, queda el adaptador de SumUp cuando están las tres claves de `
   copias ni sale en el Registro.
 - **El certificado se fija la primera vez**, cuando el encargado lo confirma. Con otro certificado no se manda ni la clave ni el
   importe.
-- **La configuración no cambia con un cobro sin resolver**: se consulta en el terminal que lo empezó.
+- **La configuración no cambia con un cobro sin resolver**: se consulta en el terminal que lo empezó. Sí se pueden corregir la
+  dirección y la clave del mismo terminal (el mismo certificado); si no, no se podría consultar.
+- **«No se cobró» espera 3 minutos** desde que empezó el cobro: si se cae la red con el cliente metiendo el PIN, el banco puede
+  aprobar después. Antes de aceptarlo se pregunta una vez más al terminal, y después, al arrancar y tras cada cobro, se vuelve a
+  preguntar durante dos días. Si resulta aprobado, queda «Cobro con tarjeta sin venta» para devolverlo.
+- **`cancelTransaction` no dice qué cobro cancela**: solo se manda si el último cobro enviado al terminal es ese.
 - **Nunca se cobra de mentira en un bar de verdad.** El simulador y la aplicación `dummy` del terminal solo cobran cuentas en el
   bar de ejemplo y en la app de pruebas. Ahí, un terminal real también usa `dummy`: sin dinero.
 - **Ante la duda, `Unknown`.** Solo es `Declined` lo que el terminal dice que no cobró o lo que falló antes de `payment`.
-  Que `getTransaction` no encuentre la operación **no** prueba que no se cobrara. Un aprobado por otro importe tampoco cierra la
-  cuenta.
+  Que `getTransaction` no encuentre la operación **no** prueba que no se cobrara. Un aprobado por otro importe, sin
+  identificador o con un `status` que no sea −1001 o −1002 tampoco cierra la cuenta.
 - **Un cobro no se repite solo:** una conexión por llamada y ningún reintento de `payment`.
 - **No se leen los datos de tarjeta** que trae la respuesta (`additionalData`).
 - **Quedan fuera** las devoluciones, el emparejado por QR con la librería de Comercia (no es pública) y cobrar en el móvil: el

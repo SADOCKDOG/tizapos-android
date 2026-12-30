@@ -213,6 +213,37 @@ class ResolverCobroTarjetaTest {
     }
 
     @Test
+    fun `con Comercia no se dice «No se cobró» mientras el cliente puede estar aún con la tarjeta`() = runTest {
+        val e = escenario()
+        val c = e.mesaEnviada()
+        val i = e.sinRespuesta(c)
+        e.intentos.actualizar(i.copy(proveedor = ProveedorTarjeta.COMERCIA))
+        e.reloj.ts += 179_000
+        val fallo = esperaError<ErrorCuenta.TransicionInvalida> { e.resolverCobroTarjeta(i.id, cobrado = false, numeroOperacion = null) }
+        assertEquals(COBRO_AUN_POSIBLE, fallo.message)
+        assertEquals(EstadoIntento.UNKNOWN, e.intento(i.id).estado)
+        e.reloj.ts += 1_000
+        e.resolverCobroTarjeta(i.id, cobrado = false, numeroOperacion = null)
+        assertEquals(EstadoIntento.FAILED, e.intento(i.id).estado)
+    }
+
+    @Test
+    fun `al arrancar se pregunta por un «No se cobró» y si el banco aprobó queda el aviso una sola vez`() = runTest {
+        val e = escenario()
+        val c = e.mesaEnviada()
+        val i = e.sinRespuesta(c)
+        e.resolverCobroTarjeta(i.id, cobrado = false, numeroOperacion = null)
+        val resuelto = e.intento(i.id)
+        fake.programarQuery(RespuestaFake.Resultado(ChargeResult.Approved(ProviderRef("prov-1"), "TX-TARDE")))
+        cobros(e).recuperar()
+        cobros(e).recuperar()
+        assertEquals(1, fake.consultas.size)
+        assertEquals(resuelto, e.intento(i.id))
+        assertTrue(e.ventas.ventas.isEmpty())
+        assertEquals("TX-TARDE", e.auditoria.eventos.single { it.tipo == TipoEvento.COBRO_TARJETA_SIN_VENTA }.datos["codigoTransaccion"])
+    }
+
+    @Test
     fun `no se cobró deja el intento fallado a mano y la cuenta abierta y libre`() = runTest {
         val e = escenario()
         val c = e.mesaEnviada()
@@ -345,7 +376,7 @@ class ResolverCobroTarjetaTest {
     }
 
     @Test
-    fun `un intento resuelto a mano no lo toca comprobar ni recuperar`() = runTest {
+    fun `un intento resuelto a mano no lo toca comprobar`() = runTest {
         val e = escenario()
         val c = e.mesaEnviada()
         val i = e.sinRespuesta(c)
@@ -355,7 +386,6 @@ class ResolverCobroTarjetaTest {
         fake.programarQuery(RespuestaFake.Resultado(ChargeResult.Approved(ProviderRef("prov-1"), "TX9")))
 
         cobros.comprobar(i.id)
-        cobros.recuperar()
 
         assertEquals(antes, e.intento(i.id))
         assertTrue(fake.consultas.isEmpty())
