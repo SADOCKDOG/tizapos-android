@@ -15,6 +15,8 @@ No se incluyen aquí datos del titular (NIF, nombre, dirección).
 
 ## Preguntas
 
+**La más urgente es la 11:** hay que saberlo antes del primer cobro de verdad.
+
 1. **Modalidad.** ¿VERI*FACTU (cada registro se remite a la AEAT) o NO VERI*FACTU (cada
    registro se firma y se conserva)? ¿Y cuándo conviene darse de alta? Quien opta por
    VERI*FACTU antes de la fecha obligatoria la mantiene al menos hasta el final del año
@@ -55,6 +57,15 @@ No se incluyen aquí datos del titular (NIF, nombre, dirección).
     practicar. Va marcado desde que se crea: lo dice la pantalla de la tablet y cada papel («DEMOSTRACIÓN: SIN VALIDEZ»), y se
     puede borrar entero. Un bar de verdad no se puede convertir en ejemplo ni borrar. ¿Es compatible con el RRSIF que el
     mismo programa lo tenga? ¿Hay que decirlo en la declaración responsable?
+11. **Tickets de prueba antes de empezar.** Mientras se preparaba la app, en la tablet del bar se han hecho unas pocas ventas de
+    prueba, de pocos euros, entre el 15 de octubre y el 29 de diciembre de 2026: hasta el ticket T-000003 y un cierre de
+    caja, el Z-0001. No hubo cliente ni consumo, pero son facturas simplificadas con los datos reales del titular, y cada una
+    desde el 25 de noviembre tiene su registro en la cadena de ensayo. El bar aún no cobra con la app. No se pueden borrar
+    sueltos; sí se puede dejar la tablet como nueva y volver a cargar la carta.
+    - ¿Se puede empezar con la tablet limpia, y que el primer ticket de verdad sea el número 1? Si se puede, ¿qué hay que
+      guardar de lo anterior (copia de seguridad, relación de los tickets, una nota que lo explique) y cuánto tiempo?
+    - Si no, ¿cómo se tratan: se dejan y se sigue en el T-000004, se rectifican, o se empieza una serie nueva?
+    - ¿Hay que declararlos o incluirlos en algún libro, o basta con dejar constancia de que fueron pruebas?
 
 ## Cómo se usará la respuesta
 

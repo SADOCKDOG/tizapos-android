@@ -8,7 +8,7 @@ caja cobra en la tablet de barra (TPV Core). Todo funciona en la red local del
 bar: **el servicio nunca depende de internet**. No hay nada en la nube: los datos se quedan en
 la tablet y se guardan con copias de seguridad que hace el encargado.
 
-> **Estado a 2026-12-30: instalada en la caja del primer cliente, [Bar La Terraza](docs/instalaciones/bar-la-terraza.md); aún no se cobra con ella.** Tiene la versión **0.8.0**, con las fases 0 a 5 (carta,
+> **Estado a 2026-12-30: instalada en la caja del primer cliente, [Bar La Terraza](docs/instalaciones/bar-la-terraza.md); aún no se cobra con ella.** Tiene la versión **0.9.0**, con las fases 0 a 5 (carta,
 > mesas, impresión, comanderas, caja y empleados, inventario), el coste medio y los márgenes, el cobro con tarjeta manual y las copias de seguridad con
 > avisos locales. Siguen en curso la revisión
 > de carta e inventario, el cobro integrado con el datáfono (a la espera de Comercia) y la facturación VERI\*FACTU, que
