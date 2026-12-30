@@ -368,16 +368,16 @@ Solo para una tablet **que no tiene la app**. Si ya la tiene, ve a la
 ### Sin estrenar, y el bar de ejemplo
 
 Una caja está **sin estrenar** si no hay PIN del encargado, ni productos, ni zonas con mesas, ni ventas, Z, fiado o registros
-fiscales. Se calcula en cada arranque (`SinEstrenar`); no se guarda. Solo entonces sale **¿Cómo quieres empezar?** y se puede
+fiscales, ni nada en el Registro salvo apagados, ni una copia lista para entrar. Se calcula en cada arranque (`SinEstrenar`); no se guarda. Solo entonces sale **¿Cómo quieres empezar?** y se puede
 importar una copia sin PIN. Con `carta-sala.json` no sale: la caja ya tiene carta.
 
 El **ejemplo** es una base normal con la fila `demo_mode = 1` en `settings`, que se escribe la primera, en la misma transacción
-que lo demás. De ella salen la banda, el aviso de los papeles (en `ColaImpresion.documento`, por donde pasan todos menos la hoja
-de prueba) y el permiso para borrarlo. Los datos están en `app/src/main/assets/demo/`.
+que lo demás. De ella salen la banda, el aviso de los papeles (en `ColaImpresion.documento` y en la hoja de prueba) y el permiso para borrarlo. Los datos están en `app/src/main/assets/demo/`.
 
 **Borrar la demostración** es lo único de la app que elimina una base. Lo comprueba dos veces, la segunda en la propia base, justo
-antes: sin `demo_mode = 1` no toca nada. Olvida el PIN, cierra la base, borra sus ficheros y reinicia. Conserva el rol, la clave
-de la base y el certificado. **No escribas nunca esa fila a mano en la base de un bar.**
+antes: sin `demo_mode = 1` no toca nada. Olvida el PIN, deja una orden (`no_backup/borrar-demostracion`) y reinicia; la base se
+borra al arrancar, antes de que nada la abra. Mientras exista la orden la app no abre ninguna base: si se corta, termina en
+el siguiente arranque. Conserva el rol, la clave de la base y el certificado. **No escribas nunca esa fila a mano en la base de un bar.**
 
 ## 10. Puesta en marcha inicial
 
