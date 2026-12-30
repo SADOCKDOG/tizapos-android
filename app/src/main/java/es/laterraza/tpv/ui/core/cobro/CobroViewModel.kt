@@ -89,7 +89,8 @@ class CobroViewModel(
 ) : VistaModeloBase() {
 
     /** Hay datáfono: la pantalla enseña «Tarjeta». */
-    val conDatafono: Boolean get() = tarjeta?.disponible == true
+    val conDatafono: StateFlow<Boolean> =
+        (tarjeta?.observarDisponible() ?: flowOf(false)).stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _intento = MutableStateFlow<IntentoCobroTarjeta?>(null)
 

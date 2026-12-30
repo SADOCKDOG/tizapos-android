@@ -223,11 +223,10 @@ class CobrosTarjeta internal constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
     )
 
-    private val datafono: CardPaymentPort? by lazy { proveedor.datafono() }
     private val sinCobro = ExigirSinCobroTarjeta(intentos)
 
     /** false sin datáfono: la pantalla de cobro es la de siempre. */
-    val disponible: Boolean get() = datafono != null
+    fun observarDisponible(): Flow<Boolean> = proveedor.observarDisponible()
 
     /**
      * El `charge` de [intentoId] sigue esperando al datáfono en este proceso: el cliente aún puede pagar. Un
@@ -243,7 +242,7 @@ class CobrosTarjeta internal constructor(
      * del intento.
      */
     suspend fun empezar(cuentaId: String, version: Long, pin: String? = null): String {
-        val d = datafono ?: throw ErrorCuenta.TransicionInvalida(SIN_DATAFONO)
+        val d = proveedor.datafono() ?: throw ErrorCuenta.TransicionInvalida(SIN_DATAFONO)
         val actor = quien.actor()
         exigirTurno()
         val autorizadoPor = permiso(actor, Permiso.COBRAR, pin)
@@ -307,7 +306,9 @@ class CobrosTarjeta internal constructor(
         if (intentoId in enCurso) return
         val i = intentos.intento(intentoId) ?: return
         if (!i.pendiente) return
-        val d = datafono ?: return
+        val d = proveedor.datafono() ?: return
+        // Otro proveedor no sabe nada de este cobro.
+        if (d.proveedor != i.proveedor) return
         val r = try {
             d.queryStatus(i.referenciaCliente, i.referenciaProveedor?.let { ProviderRef(it) })
         } catch (e: CancellationException) {
@@ -326,7 +327,7 @@ class CobrosTarjeta internal constructor(
     suspend fun cancelar(intentoId: String): Boolean {
         val i = intentos.intento(intentoId) ?: return false
         if (i.estado != EstadoIntento.IN_PROGRESS) return false
-        val d = datafono ?: return false
+        val d = proveedor.datafono() ?: return false
         return try {
             d.cancel(i.referenciaProveedor?.let { ProviderRef(it) })
         } catch (e: CancellationException) {
@@ -440,8 +441,14 @@ class CobrosTarjeta internal constructor(
      * intento resuelto a mano como «No se cobró» no se descarta sin rastro: el datáfono sí cobró y no hay venta, así
      * que deja el evento [TipoEvento.COBRO_TARJETA_SIN_VENTA] para devolverlo en el datáfono.
      */
-    private suspend fun aplicar(intentoId: String, r: ChargeResult) = tx.ejecutar<Unit> {
+    private suspend fun aplicar(intentoId: String, resultado: ChargeResult) = tx.ejecutar<Unit> {
         val i = intentos.intento(intentoId) ?: return@ejecutar
+        // Aprobado por otro importe: no dice que se cobrara esta cuenta. Se comprueba o se resuelve a mano.
+        val r = if (resultado is ChargeResult.Approved && resultado.importe != null && resultado.importe != i.importe) {
+            ChargeResult.Unknown(resultado.ref)
+        } else {
+            resultado
+        }
         val ts = reloj.ahora()
         if (!i.pendiente) {
             if (r is ChargeResult.Approved && i.noCobradoAMano) aprobadoTrasNoCobrado(i, r, ts)

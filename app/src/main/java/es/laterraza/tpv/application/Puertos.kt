@@ -424,6 +424,9 @@ object Ajuste {
      * [es.laterraza.tpv.application.inicio.CargarDemo], en una caja sin estrenar, y nada la quita.
      */
     const val DEMO = "demo_mode"
+
+    /** Solo nombra en el Registro el cambio de Gestión › Tarjeta: no hay fila, el datáfono se guarda fuera de la base. */
+    const val DATAFONO = "card_terminal"
 }
 
 /** La base es la del bar de ejemplo: sus papeles lo dicen y es la única que se puede borrar. */

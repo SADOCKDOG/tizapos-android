@@ -73,6 +73,7 @@ fun CobroPantalla(
     val ocupadoCaja by caja.ocupado.collectAsStateWithLifecycle()
     var mostrarACuenta by remember { mutableStateOf(false) }
     var confirmandoTarjeta by remember { mutableStateOf(false) }
+    val conDatafono by vm.conDatafono.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = { BarraSuperior("Cobro", alVolver = alVolver) },
@@ -90,7 +91,7 @@ fun CobroPantalla(
                     Entregado(
                         v, vm, alCobrado, Modifier.weight(1f).fillMaxHeight(),
                         alTarjeta = { confirmandoTarjeta = true },
-                        alDatafono = if (vm.conDatafono) vm::cobrarConDatafono else null,
+                        alDatafono = if (conDatafono) vm::cobrarConDatafono else null,
                     ) { aCuenta.preparar(cuenta.nombre); mostrarACuenta = true }
                 }
             }

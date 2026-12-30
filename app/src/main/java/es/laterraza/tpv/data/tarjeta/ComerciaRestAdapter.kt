@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.tarjeta.CardPaymentPort
 import es.laterraza.tpv.application.tarjeta.ChargeRequest
 import es.laterraza.tpv.application.tarjeta.ChargeResult
 import es.laterraza.tpv.application.tarjeta.ProviderRef
+import es.laterraza.tpv.application.tarjeta.PruebaConexion
 import es.laterraza.tpv.data.lan.ConfianzaFijada
 import es.laterraza.tpv.data.lan.huellaSha256
 import es.laterraza.tpv.domain.money.Cents
@@ -46,15 +47,6 @@ const val PUERTO_COMERCIA = 3000
 
 /** La espera de un cobro: la especificación pide 2 minutos como mínimo. */
 const val ESPERA_COBRO_MS = 150_000L
-
-/** Lo que se sabe al preguntar su versión a lo que hay en una dirección. */
-sealed interface PruebaConexion {
-    data class Ok(val version: String) : PruebaConexion
-    data object ClaveMala : PruebaConexion
-    data object CertificadoDistinto : PruebaConexion
-    data object SinRespuesta : PruebaConexion
-    data object NoEsUnDatafono : PruebaConexion
-}
 
 /**
  * El cliente para un datáfono: solo habla con quien tenga el certificado de [huella] (el del terminal es propio y

@@ -379,10 +379,38 @@ class CobrosTarjetaTest {
         val e = escenario()
         val c = e.mesaEnviada()
         val cobros = cobros(e, datafono = null)
-        assertFalse(cobros.disponible)
-        assertTrue(cobros(e).disponible)
+        assertFalse(cobros.observarDisponible().first())
+        assertTrue(cobros(e).observarDisponible().first())
         esperaError<ErrorCuenta.TransicionInvalida> { cobros.empezar(c.id, c.version) }
         assertTrue(e.intentos.todos.isEmpty())
+    }
+
+    @Test
+    fun `aprobado por otro importe no cierra la cuenta, queda por comprobar`() = runTest {
+        val e = escenario()
+        val c = e.mesaEnviada()
+        fake.programarCharge(RespuestaFake.Error())
+        val cobros = cobros(e)
+        val id = cobros.empezar(c.id, c.version)
+        runCurrent()
+        fake.programarQuery(RespuestaFake.Resultado(ChargeResult.Approved(ProviderRef("prov-fake"), "TX1", Cents(149))))
+        cobros.comprobar(id)
+        assertEquals(EstadoIntento.UNKNOWN, e.intento(id).estado)
+        assertTrue(e.ventas.ventas.isEmpty())
+        fake.programarQuery(RespuestaFake.Resultado(ChargeResult.Approved(ProviderRef("prov-fake"), "TX1", Cents(150))))
+        cobros.comprobar(id)
+        assertEquals(EstadoIntento.APPROVED, e.intento(id).estado)
+        assertEquals(1, e.ventas.ventas.size)
+    }
+
+    @Test
+    fun `un cobro que empezó otro proveedor no se pregunta al de ahora`() = runTest {
+        val e = escenario()
+        val c = e.mesaEnviada()
+        e.intentos.insertar(e.intentoCortado(c, EstadoIntento.UNKNOWN).copy(proveedor = ProveedorTarjeta.COMERCIA))
+        cobros(e).comprobar("int-cortado")
+        assertTrue(fake.consultas.isEmpty())
+        assertEquals(EstadoIntento.UNKNOWN, e.intento("int-cortado").estado)
     }
 
     @Test

@@ -4,6 +4,7 @@ import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /** La referencia que da el proveedor a un cobro. */
 @JvmInline
@@ -34,7 +35,10 @@ interface CardPaymentPort {
 
 /** null = sin datáfono: la pantalla de cobro no enseña «Tarjeta». */
 fun interface ProveedorDatafono {
-    fun datafono(): CardPaymentPort?
+    /** El de ahora mismo: se pide en cada cobro, porque Gestión lo puede cambiar. */
+    suspend fun datafono(): CardPaymentPort?
+
+    fun observarDisponible(): Flow<Boolean> = flow { emit(datafono() != null) }
 }
 
 interface IntentosCobroRepository {

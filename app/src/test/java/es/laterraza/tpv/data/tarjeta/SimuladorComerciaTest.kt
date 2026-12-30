@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.tarjeta
 import es.laterraza.tpv.application.tarjeta.ChargeRequest
 import es.laterraza.tpv.application.tarjeta.ChargeResult
 import es.laterraza.tpv.application.tarjeta.ProviderRef
+import es.laterraza.tpv.application.tarjeta.PruebaConexion
 import es.laterraza.tpv.domain.money.Cents
 import java.io.InputStream
 import java.net.ServerSocket
