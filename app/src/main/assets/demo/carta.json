@@ -1,0 +1,1158 @@
+{
+ "version": 1,
+ "zonas": [
+  {
+   "id": "zona-terraza",
+   "nombre": "Terraza",
+   "mesas": [
+    {
+     "id": "mesa-t1",
+     "nombre": "T1"
+    },
+    {
+     "id": "mesa-t2",
+     "nombre": "T2"
+    },
+    {
+     "id": "mesa-t3",
+     "nombre": "T3"
+    },
+    {
+     "id": "mesa-t4",
+     "nombre": "T4"
+    }
+   ]
+  },
+  {
+   "id": "zona-interior",
+   "nombre": "Interior",
+   "mesas": [
+    {
+     "id": "mesa-i1",
+     "nombre": "I1"
+    },
+    {
+     "id": "mesa-i2",
+     "nombre": "I2"
+    },
+    {
+     "id": "mesa-i3",
+     "nombre": "I3"
+    },
+    {
+     "id": "mesa-i4",
+     "nombre": "I4"
+    },
+    {
+     "id": "mesa-i5",
+     "nombre": "I5"
+    },
+    {
+     "id": "mesa-i6",
+     "nombre": "I6"
+    }
+   ]
+  },
+  {
+   "id": "zona-barra",
+   "nombre": "Barra",
+   "barra": true
+  }
+ ],
+ "puestos": [
+  {
+   "id": "puesto-cocina",
+   "nombre": "Cocina",
+   "cocina": true
+  },
+  {
+   "id": "puesto-barra",
+   "nombre": "Barra",
+   "avisaPedidosBarra": false
+  }
+ ],
+ "pases": [
+  {
+   "id": "pase-bebidas",
+   "nombre": "Bebidas"
+  },
+  {
+   "id": "pase-entrantes",
+   "nombre": "Entrantes"
+  },
+  {
+   "id": "pase-principales",
+   "nombre": "Principales",
+   "marchaAlEnviar": false
+  },
+  {
+   "id": "pase-postres",
+   "nombre": "Postres",
+   "marchaAlEnviar": false
+  }
+ ],
+ "familias": [
+  {
+   "id": "fam-cervezas",
+   "nombre": "Cervezas",
+   "puesto": "puesto-barra",
+   "pase": "pase-bebidas",
+   "productos": [
+    {
+     "id": "cana",
+     "nombre": "Caña",
+     "formatos": [
+      {
+       "nombre": "Normal",
+       "precio": "1,50"
+      },
+      {
+       "nombre": "Tubo",
+       "precio": "1,80"
+      },
+      {
+       "nombre": "Vaso de sidra",
+       "precio": "3,00"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-refrescos",
+   "nombre": "Refrescos y zumos",
+   "puesto": "puesto-barra",
+   "pase": "pase-bebidas",
+   "productos": [
+    {
+     "id": "agua",
+     "nombre": "Agua",
+     "formatos": [
+      {
+       "nombre": "0,5 L",
+       "precio": "2,80"
+      }
+     ]
+    },
+    {
+     "id": "agua-gas",
+     "nombre": "Agua con gas",
+     "formatos": [
+      {
+       "nombre": "0,33 L",
+       "precio": "3,50"
+      }
+     ]
+    },
+    {
+     "id": "mosto",
+     "nombre": "Mosto",
+     "formatos": [
+      {
+       "nombre": "Botellín",
+       "precio": "2,20"
+      }
+     ]
+    },
+    {
+     "id": "zumo",
+     "nombre": "Zumo",
+     "formatos": [
+      {
+       "nombre": "Botellín",
+       "precio": "3,00"
+      }
+     ]
+    },
+    {
+     "id": "zumo-naranja",
+     "nombre": "Zumo de naranja natural",
+     "formatos": [
+      {
+       "nombre": "Vaso",
+       "precio": "4,00"
+      }
+     ]
+    },
+    {
+     "id": "batido",
+     "nombre": "Batido",
+     "formatos": [
+      {
+       "nombre": "Chocolate",
+       "precio": "3,00"
+      },
+      {
+       "nombre": "Vainilla",
+       "precio": "3,00"
+      }
+     ]
+    },
+    {
+     "id": "refresco",
+     "nombre": "Refresco",
+     "formatos": [
+      {
+       "nombre": "0,237 L",
+       "precio": "3,00"
+      }
+     ]
+    },
+    {
+     "id": "isotonica",
+     "nombre": "Aquarius",
+     "formatos": [
+      {
+       "nombre": "0,33 L",
+       "precio": "3,50"
+      }
+     ]
+    },
+    {
+     "id": "cola-cero",
+     "nombre": "Pepsi Max",
+     "formatos": [
+      {
+       "nombre": "0,33 L",
+       "precio": "3,00"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-vinos",
+   "nombre": "Vinos y vermut",
+   "puesto": "puesto-barra",
+   "pase": "pase-bebidas",
+   "productos": [
+    {
+     "id": "tinto-verano",
+     "nombre": "Tinto de verano",
+     "formatos": [
+      {
+       "nombre": "Vaso",
+       "precio": "2,50"
+      }
+     ]
+    },
+    {
+     "id": "ribera",
+     "nombre": "Ribera",
+     "formatos": [
+      {
+       "nombre": "Copa",
+       "precio": "3,00"
+      },
+      {
+       "nombre": "Crianza PSQR47",
+       "precio": "4,40"
+      }
+     ]
+    },
+    {
+     "id": "clarete",
+     "nombre": "Clarete",
+     "formatos": [
+      {
+       "nombre": "Copa",
+       "precio": "2,50"
+      }
+     ]
+    },
+    {
+     "id": "verdejo",
+     "nombre": "Verdejo",
+     "formatos": [
+      {
+       "nombre": "Copa",
+       "precio": "2,80"
+      }
+     ]
+    },
+    {
+     "id": "jose-pariente",
+     "nombre": "José Pariente",
+     "formatos": [
+      {
+       "nombre": "Copa",
+       "precio": "3,80"
+      }
+     ]
+    },
+    {
+     "id": "vermut",
+     "nombre": "Vermut",
+     "formatos": [
+      {
+       "nombre": "Vaso",
+       "precio": "3,80"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-cafeteria",
+   "nombre": "Cafetería",
+   "puesto": "puesto-barra",
+   "pase": "pase-bebidas",
+   "productos": [
+    {
+     "id": "cafe",
+     "nombre": "Café",
+     "formatos": [
+      {
+       "nombre": "Solo",
+       "precio": "2,20"
+      },
+      {
+       "nombre": "Con leche",
+       "precio": "2,20"
+      },
+      {
+       "nombre": "Cortado",
+       "precio": "2,20"
+      },
+      {
+       "nombre": "Infusión",
+       "precio": "2,20"
+      },
+      {
+       "nombre": "Doble",
+       "precio": "3,20"
+      },
+      {
+       "nombre": "Con gotas de orujo",
+       "precio": "2,70"
+      },
+      {
+       "nombre": "Con gotas de Baileys",
+       "precio": "3,50"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-copas",
+   "nombre": "Combinados",
+   "puesto": "puesto-barra",
+   "pase": "pase-bebidas",
+   "productos": [
+    {
+     "id": "combinado",
+     "nombre": "Combinado",
+     "formatos": [
+      {
+       "nombre": "Nacional",
+       "precio": "6,00"
+      },
+      {
+       "nombre": "Especial",
+       "precio": "7,00"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-tostas",
+   "nombre": "Tostas",
+   "puesto": "puesto-cocina",
+   "pase": "pase-entrantes",
+   "productos": [
+    {
+     "id": "tosta-guacamole",
+     "nombre": "Tosta de guacamole, tomate y anchoas",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,00"
+      }
+     ]
+    },
+    {
+     "id": "tosta-rulo",
+     "nombre": "Tosta de rulo de queso y miel de caña",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,00"
+      }
+     ]
+    },
+    {
+     "id": "tosta-jamon-salmorejo",
+     "nombre": "Tosta de jamón ibérico con salmorejo",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,00"
+      }
+     ]
+    },
+    {
+     "id": "tosta-salmon",
+     "nombre": "Tosta de salmón con queso e hierbas",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,00"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-montaos",
+   "nombre": "Montaos y sándwiches",
+   "puesto": "puesto-cocina",
+   "pase": "pase-entrantes",
+   "productos": [
+    {
+     "id": "montao-lomo",
+     "nombre": "Montao de lomo con patatas",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "4,00"
+      }
+     ]
+    },
+    {
+     "id": "montao-pollo",
+     "nombre": "Montao de pollo con patatas",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "4,00"
+      }
+     ]
+    },
+    {
+     "id": "montao-jamon",
+     "nombre": "Montao de jamón ibérico",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "4,00"
+      }
+     ]
+    },
+    {
+     "id": "montao-cana-lomo",
+     "nombre": "Montao de caña de lomo",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "4,00"
+      }
+     ]
+    },
+    {
+     "id": "montao-morcon",
+     "nombre": "Montao de morcón",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "4,00"
+      }
+     ]
+    },
+    {
+     "id": "montao-morcon-picante",
+     "nombre": "Montao de morcón picante",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "4,00"
+      }
+     ]
+    },
+    {
+     "id": "montao-queso",
+     "nombre": "Montao de queso",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "4,00"
+      }
+     ]
+    },
+    {
+     "id": "montao-gambas",
+     "nombre": "Montao de gambas alioli",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "4,00"
+      }
+     ]
+    },
+    {
+     "id": "serranito-lomo",
+     "nombre": "Serranito de lomo",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "5,50"
+      }
+     ]
+    },
+    {
+     "id": "serranito-pollo",
+     "nombre": "Serranito de pollo",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "5,50"
+      }
+     ]
+    },
+    {
+     "id": "hamburguesa",
+     "nombre": "Hamburguesa",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "5,00"
+      }
+     ]
+    },
+    {
+     "id": "hamburguesa-carmeli",
+     "nombre": "Hamburguesa «Carmeli»",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "10,00"
+      }
+     ]
+    },
+    {
+     "id": "hamburguesa-crispi",
+     "nombre": "Hamburguesa «Crispi»",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "10,00"
+      }
+     ]
+    },
+    {
+     "id": "sandwich-mixto",
+     "nombre": "Sándwich de jamón york y queso",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "3,00"
+      }
+     ]
+    },
+    {
+     "id": "sandwich-morcon",
+     "nombre": "Sándwich de morcón y queso",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "3,50"
+      }
+     ]
+    },
+    {
+     "id": "sandwich-morcon-picante",
+     "nombre": "Sándwich de morcón picante y queso",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "3,50"
+      }
+     ]
+    },
+    {
+     "id": "sandwich-jamon-iberico",
+     "nombre": "Sándwich de jamón ibérico y queso",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "3,50"
+      }
+     ]
+    },
+    {
+     "id": "perrito",
+     "nombre": "Perrito caliente especial",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "6,00"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-varios",
+   "nombre": "Varios",
+   "puesto": "puesto-cocina",
+   "pase": "pase-entrantes",
+   "productos": [
+    {
+     "id": "ensalada-mixta",
+     "nombre": "Ensalada mixta",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      }
+     ]
+    },
+    {
+     "id": "ensalada-cesar",
+     "nombre": "Ensalada César",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "10,00"
+      }
+     ]
+    },
+    {
+     "id": "cana-lomo",
+     "nombre": "Caña de lomo",
+     "formatos": [
+      {
+       "nombre": "Tapa",
+       "precio": "4,00"
+      },
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "morcon",
+     "nombre": "Morcón",
+     "formatos": [
+      {
+       "nombre": "Tapa",
+       "precio": "4,00"
+      },
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "morcon-picante",
+     "nombre": "Morcón picante",
+     "formatos": [
+      {
+       "nombre": "Tapa",
+       "precio": "4,00"
+      },
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "queso",
+     "nombre": "Queso",
+     "formatos": [
+      {
+       "nombre": "Tapa",
+       "precio": "4,00"
+      },
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "patatas-cheddar",
+     "nombre": "Patatas cheddar",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-pizzas",
+   "nombre": "Pizzas",
+   "puesto": "puesto-cocina",
+   "pase": "pase-entrantes",
+   "productos": [
+    {
+     "id": "pizza-margherita",
+     "nombre": "Pizza Margherita",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,50"
+      }
+     ]
+    },
+    {
+     "id": "pizza-quattro-formaggi",
+     "nombre": "Pizza Quattro Formaggi",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,50"
+      }
+     ]
+    },
+    {
+     "id": "pizza-salame",
+     "nombre": "Pizza Salame",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,50"
+      }
+     ]
+    },
+    {
+     "id": "pizza-prosciutto",
+     "nombre": "Pizza Prosciutto",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,50"
+      }
+     ]
+    },
+    {
+     "id": "pizza-verdure-grigliate",
+     "nombre": "Pizza Verdure Grigliate",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,50"
+      }
+     ]
+    },
+    {
+     "id": "pizza-calabrese-piccante",
+     "nombre": "Pizza Calabrese Piccante",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,50"
+      }
+     ]
+    },
+    {
+     "id": "pizza-tonno",
+     "nombre": "Pizza Tonno",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,50"
+      }
+     ]
+    },
+    {
+     "id": "pizza-bbq-pollo",
+     "nombre": "Pizza BBQ Pollo",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "8,50"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-carnes",
+   "nombre": "Carnes",
+   "puesto": "puesto-cocina",
+   "pase": "pase-principales",
+   "productos": [
+    {
+     "id": "carne-tomate",
+     "nombre": "Carne con tomate",
+     "formatos": [
+      {
+       "nombre": "Tapa",
+       "precio": "4,00"
+      },
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "rinones",
+     "nombre": "Riñones en salsa",
+     "formatos": [
+      {
+       "nombre": "Tapa",
+       "precio": "4,00"
+      },
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "carne-asa",
+     "nombre": "Carne «asá» ibérica",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "castanetas",
+     "nombre": "Castañetas ibéricas",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "croqueton-jamon",
+     "nombre": "Croquetón de jamón ibérico",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "croquetas-rabo",
+     "nombre": "Croquetas de rabo de toro",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "solomillo-pimientas",
+     "nombre": "Solomillo ibérico a las 5 pimientas",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "secreto",
+     "nombre": "Secreto ibérico",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "9,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "18,00"
+      }
+     ]
+    },
+    {
+     "id": "lagarto",
+     "nombre": "Lagarto ibérico",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "9,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "18,00"
+      }
+     ]
+    },
+    {
+     "id": "carrilleras",
+     "nombre": "Carrilleras ibéricas en salsa",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "9,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "18,00"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-pescados",
+   "nombre": "Pescados",
+   "puesto": "puesto-cocina",
+   "pase": "pase-principales",
+   "productos": [
+    {
+     "id": "bacalao-tomate",
+     "nombre": "Bacalao con tomate",
+     "formatos": [
+      {
+       "nombre": "Tapa",
+       "precio": "4,00"
+      },
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "chocos",
+     "nombre": "Chocos fritos",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "calamares",
+     "nombre": "Calamares fritos",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "puntillitas",
+     "nombre": "Puntillitas",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    },
+    {
+     "id": "ancas-rana",
+     "nombre": "Ancas de rana",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      },
+      {
+       "nombre": "Ración",
+       "precio": "16,00"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-combinados",
+   "nombre": "Platos combinados",
+   "puesto": "puesto-cocina",
+   "pase": "pase-principales",
+   "productos": [
+    {
+     "id": "comb-filete-cerdo",
+     "nombre": "Combinado filete de cerdo",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      }
+     ]
+    },
+    {
+     "id": "comb-filete-pollo",
+     "nombre": "Combinado filete de pollo",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      }
+     ]
+    },
+    {
+     "id": "comb-carne-tomate",
+     "nombre": "Combinado carne con tomate",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      }
+     ]
+    },
+    {
+     "id": "comb-carne-asa",
+     "nombre": "Combinado carne «asá» ibérica",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      }
+     ]
+    },
+    {
+     "id": "comb-castanetas",
+     "nombre": "Combinado castañetas",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      }
+     ]
+    },
+    {
+     "id": "comb-chocos",
+     "nombre": "Combinado chocos fritos",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      }
+     ]
+    },
+    {
+     "id": "comb-calamares",
+     "nombre": "Combinado calamares fritos",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      }
+     ]
+    },
+    {
+     "id": "comb-puntillitas",
+     "nombre": "Combinado puntillitas",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "precio": "8,00"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fam-postres",
+   "nombre": "Postres",
+   "puesto": "puesto-barra",
+   "pase": "pase-postres",
+   "productos": [
+    {
+     "id": "gofre",
+     "nombre": "Gofre con nata y chocolate",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "precio": "2,50"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "notas": [
+  {
+   "texto": "Sin sal"
+  },
+  {
+   "texto": "Para compartir"
+  },
+  {
+   "texto": "Poco hecho",
+   "familia": "fam-carnes"
+  },
+  {
+   "texto": "Al punto",
+   "familia": "fam-carnes"
+  },
+  {
+   "texto": "Muy hecho",
+   "familia": "fam-carnes"
+  }
+ ]
+}

@@ -21,6 +21,9 @@ import es.laterraza.tpv.application.copias.AlmacenCopias
 import es.laterraza.tpv.application.copias.ResultadoImportar
 import es.laterraza.tpv.application.copias.TomarResultadoImportar
 import es.laterraza.tpv.application.copias.AvisoCopiaTrasCierre
+import es.laterraza.tpv.application.copias.PermisoImportar
+import es.laterraza.tpv.application.inicio.CajaSinDatos
+import es.laterraza.tpv.application.inicio.SinEstrenar
 import es.laterraza.tpv.application.copias.ConsultarCopias
 import es.laterraza.tpv.application.copias.DestinoCopia
 import es.laterraza.tpv.application.copias.CopiaLeida
@@ -1547,15 +1550,19 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val reimprimir = Reimprimir(tx, ventas, impresoras, ajustes, trabajos, auditoria, reloj, ids, quien, exigirPermiso)
     val sinImprimir = ConsultarSinImprimir(trabajos, impresoras, catalogo, ajustes, cuentas, ventas, reloj)
     val reimprimirFallido = ReimprimirFallido(tx, trabajos, sinImprimir, reloj)
-    val consultarCopias = ConsultarCopias(almacenCopias, sesion)
+    val consultarCopias = ConsultarCopias(almacenCopias, sesion, ajustes)
     val fijarContrasenaCopias = FijarContrasenaCopias(almacenCopias, sesion)
-    val exportarCopia = ExportarCopia(almacenCopias, fotoCifrada, destinoCopia, tx, sesion, auditoria, reloj, ids)
-    val avisoCopiaTrasCierre = AvisoCopiaTrasCierre(almacenCopias, reloj, quien)
-    val puedeImportar = PuedeImportar(restauracion, sesion)
-    val leerCopia = LeerCopia(restauracion, sesion)
-    val importarCopia = ImportarCopia(restauracion, almacenCopias, sesion, reloj, ids)
+    val exportarCopia = ExportarCopia(almacenCopias, fotoCifrada, destinoCopia, tx, sesion, auditoria, reloj, ids, ajustes)
+    val avisoCopiaTrasCierre = AvisoCopiaTrasCierre(almacenCopias, reloj, quien, ajustes)
+    /** La base no tiene nada del bar; con [almacenPin] vacío, la caja está sin estrenar. */
+    var sinDatos = false
+    val sinEstrenar = SinEstrenar(almacenPin, CajaSinDatos { sinDatos })
+    val permisoImportar = PermisoImportar(sesion, sinEstrenar, ajustes)
+    val puedeImportar = PuedeImportar(restauracion, permisoImportar)
+    val leerCopia = LeerCopia(restauracion, permisoImportar)
+    val importarCopia = ImportarCopia(restauracion, almacenCopias, permisoImportar, reloj, ids)
     val descartarCopia = DescartarCopia(restauracion)
-    val tomarResultadoImportar = TomarResultadoImportar(almacenCopias, sesion)
+    val tomarResultadoImportar = TomarResultadoImportar(almacenCopias, permisoImportar)
     val impresion = FakePrinterPort()
     val exportarFichajes = ExportarFichajes(tx, tramos, empleados, jornada, trabajos, impresoras, ajustes, descargas, sesion, auditoria, reloj, zona, ids)
     val altaCliente = AltaCliente(tx, clientes, sesion, auditoria, reloj, ids)

@@ -1,7 +1,7 @@
 ---
 título: Manual de instalación
 para: Para montar el sistema en un bar o llevarlo a una red nueva: red, impresoras Epson, app, primeros pasos y móviles.
-versión: 0.8.0
+versión: 0.9.0
 ---
 ## 1. Antes de empezar
 
@@ -14,7 +14,7 @@ versión: 0.8.0
 - La **impresora de cocina**, Epson TM-U220IIB, y un cable de red hasta el router.
 - Los **móviles** de los camareros.
 - Un **ordenador con Windows** y un cable USB, para instalar la app en la tablet.
-- El fichero de la app, `tizapos-0.8.0-….apk`. Te lo da quien lleva el programa.
+- El fichero de la app, `tizapos-0.9.0-….apk`. Te lo da quien lleva el programa.
 
 ### Cómo se conecta todo
 
@@ -166,7 +166,7 @@ Solo para una tablet **que no tiene la app**. Si ya la tiene, ve a [Actualizar l
 4. Instala, con el nombre de tu fichero. Debe decir `Success`:
 
 ```
-.\adb install tizapos-0.8.0-xxxxxxx.apk
+.\adb install tizapos-0.9.0-xxxxxxx.apk
 ```
 
 > **Si la tablet ya se ha usado como caja, no desinstales la app nunca.** Se perderían las ventas. Se actualiza encima.
@@ -194,9 +194,34 @@ Cuando termines la instalación, desactiva la **Depuración por USB**.
 
 3. Acepta las notificaciones.
 
+### Elegir cómo empezar
+
+Una caja sin estrenar pregunta **¿Cómo quieres empezar?**
+
+![Las tres formas de empezar](img/instalar-inicio.png)
+
+| Opción | Cuándo |
+|---|---|
+| **Empezar de cero** | Es un bar nuevo |
+| **Restaurar una copia** | El bar ya usaba TizaPOS en otra tablet |
+| **Probar con un bar de ejemplo** | Quieres enseñarlo o practicar antes |
+
+**Restaurar una copia.** Elige el fichero `.ltcopia`, escribe su contraseña y revisa los últimos números. Cómo se hace, paso a paso, está en el manual del encargado, en «Restaurar una copia». La app se reinicia. Después, en **¿Quién eres?**, toca **Encargado** y crea un PIN nuevo: el de antes no viaja en la copia. Hay que **vincular otra vez los móviles**.
+
+**Probar con un bar de ejemplo.** Trae carta, mesas e inventario. El nombre y la carta son los de un bar de verdad; el titular, el NIF, los costes y los clientes son inventados. **No lleva alérgenos.**
+
+![El bar de ejemplo, con su banda al pie](img/instalar-demo.png)
+
+- El PIN del encargado es **1234**. Los camareros son **Ana** (1111) y **Luis** (2222).
+- Abajo se ve siempre la banda **DEMOSTRACIÓN**, y cada papel dice **DEMOSTRACIÓN: SIN VALIDEZ**. En los móviles no sale la banda.
+- No se hacen copias.
+- **Para empezar de verdad:** entra como **Encargado** y toca **Borrar la demostración**, en la banda. Se borra todo lo del ejemplo y vuelve a preguntar cómo empezar.
+
+> **No uses el ejemplo para cobrar de verdad**, ni un solo día. Al borrarlo se pierden sus tickets.
+
 ### Crear el PIN del encargado
 
-En **¿Quién eres?**, toca **Encargado**. La primera vez te pide crear su PIN, de 4 a 6 cifras.
+Si has elegido **Empezar de cero**, te pide crear el PIN del encargado, de 4 a 6 cifras.
 
 ![Crear el PIN del encargado](img/instalar-pin.png)
 
@@ -204,7 +229,7 @@ Apúntalo en un sitio seguro. No se puede recuperar desde la app.
 
 ### Datos del bar
 
-**Gestión › Datos del bar**. El titular y el NIF son obligatorios: salen en el ticket. A la derecha ves cómo queda.
+Al crear el PIN se abre **Gestión › Datos del bar**. El titular y el NIF son obligatorios: salen en el ticket. A la derecha ves cómo queda.
 
 ![Datos del bar, con el ticket de muestra](img/enc-datos-bar.png)
 

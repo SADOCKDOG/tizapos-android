@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.impresion
 
+import es.laterraza.tpv.application.esDemo
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.AuditLog
@@ -20,6 +21,7 @@ import es.laterraza.tpv.domain.impresion.ImpresorasGestion
 import es.laterraza.tpv.domain.impresion.ResultadoEnvio
 import es.laterraza.tpv.domain.impresion.ResultadoPrueba
 import es.laterraza.tpv.domain.impresion.erroresImpresora
+import es.laterraza.tpv.domain.impresion.conAvisoDemo
 import es.laterraza.tpv.domain.impresion.maquetaPrueba
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -210,6 +212,7 @@ class ImprimirPrueba @Inject constructor(
     private val reloj: Clock,
     private val zona: ZoneId,
     private val sesion: SesionEncargado,
+    private val ajustes: AjustesRepository,
 ) {
     suspend operator fun invoke(id: String): ResultadoPrueba {
         exigirEncargado(sesion, QUE)
@@ -221,7 +224,8 @@ class ImprimirPrueba @Inject constructor(
             EstadoImpresora.CON_ERROR -> return ResultadoPrueba(estado, ResultadoEnvio.CON_ERROR)
             EstadoImpresora.LISTA, EstadoImpresora.SIN_RESPUESTA -> Unit
         }
-        val documento = maquetaPrueba(i, estado, impresoras.puestosQueUsan(id), reloj.ahora(), zona)
+        val hoja = maquetaPrueba(i, estado, impresoras.puestosQueUsan(id), reloj.ahora(), zona)
+        val documento = if (ajustes.esDemo()) conAvisoDemo(hoja, i.columnas) else hoja
         return ResultadoPrueba(estado, puerto.enviar(i, codificador.codificar(documento, i.columnas)))
     }
 }

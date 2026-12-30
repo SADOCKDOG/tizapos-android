@@ -65,7 +65,7 @@ fun CopiasPantalla(vm: CopiasViewModel, exportarAlAbrir: Boolean, alLanzarExport
     val lanzarSelector: () -> Unit = { vm.abrirSelector()?.let { elegirDestino.launch(it) } }
     // Se decide con la consulta hecha: antes no se sabe si hay contraseña.
     LaunchedEffect(v.cargado) {
-        if (v.cargado && exportarAlAbrir) {
+        if (v.cargado && exportarAlAbrir && !v.demo) {
             alLanzarExportacion()
             if (v.hayContrasena) lanzarSelector()
         }
@@ -85,6 +85,10 @@ fun CopiasPantalla(vm: CopiasViewModel, exportarAlAbrir: Boolean, alLanzarExport
     ) {
         Text("Copias de seguridad", style = MaterialTheme.typography.titleMedium)
         if (!v.cargado) return@Column
+        if (v.demo) {
+            Text(TEXTO_COPIAS_EN_DEMO, style = MaterialTheme.typography.bodyLarge)
+            return@Column
+        }
         Text(v.ultima ?: TEXTO_SIN_COPIAS, style = MaterialTheme.typography.bodyLarge)
         if (!v.hayContrasena) {
             Text("Fija la contraseña de las copias para poder exportar.", style = MaterialTheme.typography.bodyMedium)
@@ -116,6 +120,7 @@ fun CopiasPantalla(vm: CopiasViewModel, exportarAlAbrir: Boolean, alLanzarExport
     v.importacion?.let { DialogoImportar(it, vm) }
 }
 
+internal const val TEXTO_COPIAS_EN_DEMO = "En la demostración no se hacen ni se importan copias. Para empezar de verdad, borra antes la demostración."
 private val TEXTO_CAJA_CON_VENTAS = ErrorImportar.CajaConVentas().message.orEmpty()
 private val TEXTO_NUMERO_MENOR = ErrorImportar.NumerosMenores(emptySet()).message.orEmpty()
 
@@ -125,7 +130,7 @@ private val TEXTO_NUMERO_MENOR = ErrorImportar.NumerosMenores(emptySet()).messag
  * en memoria (un giro la borra, nunca va al estado) y los números se guardan con el estado de la pantalla.
  */
 @Composable
-private fun DialogoImportar(importacion: VistaImportacion, vm: CopiasViewModel) {
+internal fun DialogoImportar(importacion: VistaImportacion, vm: CopiasViewModel) {
     var contrasena by remember { mutableStateOf("") }
     val copia = importacion.copia
     var ticket by rememberSaveable(copia) { mutableStateOf(copia.ultimoTicket.toString()) }

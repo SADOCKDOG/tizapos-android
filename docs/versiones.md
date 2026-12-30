@@ -4,6 +4,17 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.9.0 — 30/12/2026
+
+- **Una caja nueva pregunta cómo empezar**: de cero, con una copia de otra tablet o con un bar de ejemplo. **La tablet que ya
+  está en uso no lo pregunta** y no cambia nada en ella.
+- **Restaurar una copia ya no obliga a crear antes un PIN.** Se elige el fichero, se escribe su contraseña y, al terminar, se
+  crea el PIN.
+- **Bar de ejemplo** para enseñar la app o practicar: carta, mesas, inventario con costes y márgenes. Una banda dice siempre que
+  es una demostración, y cada papel sale con «DEMOSTRACIÓN: SIN VALIDEZ».
+- **El ejemplo se puede borrar** para empezar de verdad. Un bar de verdad, no: la app no tiene ninguna forma de borrarlo.
+- Esta versión no cambia la base de datos.
+
 ## 0.8.0 — 30/12/2026
 
 - **La app se llama ahora TizaPOS** y tiene su propio icono, azul con una tiza. Es la misma de siempre: se instala encima, con

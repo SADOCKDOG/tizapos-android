@@ -37,6 +37,8 @@ data class VistaCopias(
     val exportando: Boolean = false,
     val guardadas: Int = 0,
     val puedeImportar: Boolean = false,
+    /** El bar de ejemplo: no se hacen ni se importan copias. */
+    val demo: Boolean = false,
     val importacion: VistaImportacion? = null,
 )
 
@@ -120,6 +122,18 @@ class CopiasViewModel(private val casos: CasosGestion) : VistaModeloBase() {
             avisoEsError = fallida,
             errorUna = null,
             errorOtra = null,
+            puedeImportar = casos.puedeImportar(),
+            demo = e.demo,
+        )
+    }
+
+    /** En la ventana de inicio, con la caja sin estrenar: solo importar. Lo de exportar no se consulta. */
+    fun abrirEnInicio() = lanzar {
+        val fallida = casos.tomarResultadoImportar() == ResultadoImportar.FALLIDO
+        // Sin `cargado`: la pestaña de Gestión tiene que hacer su propia consulta.
+        _estado.value = _estado.value.copy(
+            aviso = TEXTO_IMPORTACION_FALLIDA.takeIf { fallida },
+            avisoEsError = fallida,
             puedeImportar = casos.puedeImportar(),
         )
     }

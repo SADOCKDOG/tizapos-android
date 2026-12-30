@@ -1,26 +1,30 @@
 package es.laterraza.tpv.application.copias
 
+import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.esDemo
 import es.laterraza.tpv.application.gestion.SesionEncargado
-import es.laterraza.tpv.application.gestion.exigirEncargado
 import es.laterraza.tpv.application.gestion.nuevoEvento
+import es.laterraza.tpv.application.inicio.SinEstrenar
 import es.laterraza.tpv.domain.MARCA
 import es.laterraza.tpv.domain.copias.CampoNumeracion
 import es.laterraza.tpv.domain.copias.Numeracion
 import es.laterraza.tpv.domain.copias.camposMenores
 import es.laterraza.tpv.domain.copias.numerosPerdidos
+import es.laterraza.tpv.domain.cuenta.Actor
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import javax.inject.Inject
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /*
  * Importar una copia de seguridad (fase 7, entrega 2). La copia se lee y se comprueba en un temporal; solo al
- * confirmar se prepara el cambio de la base, que se hace al arrancar de nuevo. Solo el encargado, y solo en una
- * caja sin ventas. La contraseña nunca va en un evento ni en un mensaje.
+ * confirmar se prepara el cambio de la base, que se hace al arrancar de nuevo. Solo el encargado, o cualquiera en una
+ * caja sin estrenar ([PermisoImportar]), y solo en una caja sin ventas. La contraseña nunca va en un evento ni en un mensaje.
  */
 
 private const val QUE_IMPORTAR = "importar una copia de seguridad"
@@ -54,6 +58,9 @@ interface Restauracion {
 sealed class ErrorImportar(mensaje: String, causa: Throwable? = null) : Exception(mensaje, causa) {
     class CajaConVentas : ErrorImportar("Solo se puede importar en una caja sin ventas.")
 
+    /** El PIN del ejemplo lo sabe cualquiera: una copia de verdad no puede quedarse con él. */
+    class EnDemo : ErrorImportar("Borra antes la demostración.")
+
     class NoEsCopia : ErrorImportar("Este fichero no es una copia de $MARCA.")
 
     class MasNueva : ErrorImportar("La copia es de una versión más nueva de la app: actualiza la app primero.")
@@ -65,24 +72,43 @@ sealed class ErrorImportar(mensaje: String, causa: Throwable? = null) : Exceptio
     class NumerosMenores(val campos: Set<CampoNumeracion>) : ErrorImportar("No puede ser menor que el de la copia.")
 }
 
+/**
+ * Quién puede importar: el encargado identificado o, en una caja sin estrenar, cualquiera. Ahí no hay nada que proteger
+ * ni un PIN que pedir, y la copia ya lleva su contraseña.
+ */
+class PermisoImportar @Inject constructor(
+    private val sesion: SesionEncargado,
+    private val sinEstrenar: SinEstrenar,
+    private val ajustes: AjustesRepository,
+) {
+    /** Lanza si no se puede. Devuelve quién lo firma en el Registro: siempre el encargado. */
+    suspend fun exigir(): Actor {
+        if (!sesion.activa() && !sinEstrenar()) throw ErrorCuenta.SinPermiso(QUE_IMPORTAR)
+        return sesion.actor().copy(empleadoId = SesionEncargado.ENCARGADO_ID)
+    }
+
+    suspend fun enDemo(): Boolean = ajustes.esDemo()
+}
+
 class PuedeImportar @Inject constructor(
     private val restauracion: Restauracion,
-    private val sesion: SesionEncargado,
+    private val permiso: PermisoImportar,
 ) {
     /** True si la caja está vacía y se puede importar. */
     suspend operator fun invoke(): Boolean {
-        exigirEncargado(sesion, QUE_IMPORTAR)
-        return restauracion.cajaVacia()
+        permiso.exigir()
+        return !permiso.enDemo() && restauracion.cajaVacia()
     }
 }
 
 class LeerCopia @Inject constructor(
     private val restauracion: Restauracion,
-    private val sesion: SesionEncargado,
+    private val permiso: PermisoImportar,
 ) {
     /** Lee y comprueba la copia de [origen]. Con ventas en la caja lanza [ErrorImportar.CajaConVentas] sin leer. */
     suspend operator fun invoke(origen: String, contrasena: String): CopiaLeida {
-        exigirEncargado(sesion, QUE_IMPORTAR)
+        permiso.exigir()
+        if (permiso.enDemo()) throw ErrorImportar.EnDemo()
         if (!restauracion.cajaVacia()) throw ErrorImportar.CajaConVentas()
         return restauracion.leer(origen, contrasena)
     }
@@ -91,7 +117,7 @@ class LeerCopia @Inject constructor(
 class ImportarCopia @Inject constructor(
     private val restauracion: Restauracion,
     private val almacen: AlmacenCopias,
-    private val sesion: SesionEncargado,
+    private val permiso: PermisoImportar,
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
@@ -102,12 +128,12 @@ class ImportarCopia @Inject constructor(
      * [Restauracion.preparar] o guardar la contraseña falla antes de reiniciar se descartan los temporales y se relanza ese error.
      */
     suspend operator fun invoke(copia: CopiaLeida, escrita: Numeracion, contrasena: String) {
-        exigirEncargado(sesion, QUE_IMPORTAR)
+        val actor = permiso.exigir()
+        if (permiso.enDemo()) throw ErrorImportar.EnDemo()
         if (!restauracion.cajaVacia()) throw ErrorImportar.CajaConVentas()
         val menores = camposMenores(copia.numeracion, escrita)
         if (menores.isNotEmpty()) throw ErrorImportar.NumerosMenores(menores)
         val ts = reloj.ahora()
-        val actor = sesion.actor()
         val eventos = listOf(
             nuevoEvento(
                 ids, ts, actor, TipoEvento.COPIA_IMPORTADA, TipoEntidad.COPIA, copia.fichero ?: "copia",
@@ -152,11 +178,11 @@ enum class ResultadoImportar { APLICADO, FALLIDO }
 
 class TomarResultadoImportar @Inject constructor(
     private val almacen: AlmacenCopias,
-    private val sesion: SesionEncargado,
+    private val permiso: PermisoImportar,
 ) {
     /** El resultado del último arranque con un cambio de base, una sola vez; null si no lo hubo. */
     suspend operator fun invoke(): ResultadoImportar? {
-        exigirEncargado(sesion, QUE_IMPORTAR)
+        permiso.exigir()
         return almacen.tomarResultadoImportar()
     }
 }

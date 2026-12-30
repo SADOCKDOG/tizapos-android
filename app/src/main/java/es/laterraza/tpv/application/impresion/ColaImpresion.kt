@@ -15,6 +15,7 @@ import es.laterraza.tpv.application.caja.TurnosRepository
 import es.laterraza.tpv.application.caja.calcularResumen
 import es.laterraza.tpv.application.cuenta.CuentasClienteRepository
 import es.laterraza.tpv.application.cuenta.NumerosOperacionRepository
+import es.laterraza.tpv.application.esDemo
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.personal.EmpleadosRepository
 import es.laterraza.tpv.application.personal.JornadaDeNegocio
@@ -39,6 +40,7 @@ import es.laterraza.tpv.domain.impresion.SONDEO_CAIDAS_MS
 import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.impresion.TrabajoImpresion
 import es.laterraza.tpv.domain.impresion.comoEstado
+import es.laterraza.tpv.domain.impresion.conAvisoDemo
 import es.laterraza.tpv.domain.impresion.maquetaComanda
 import es.laterraza.tpv.domain.impresion.maquetaFichajes
 import es.laterraza.tpv.domain.impresion.maquetaJustificante
@@ -427,8 +429,13 @@ class ColaImpresion @Inject constructor(
         }
     }
 
-    /** null si el trabajo ya ha quedado fallido. */
+    /** null si el trabajo ya ha quedado fallido. En el bar de ejemplo, con su aviso: aquí, para que no se escape ningún papel. */
     private suspend fun documento(t: TrabajoImpresion, columnas: Int, respaldo: Boolean): Documento? {
+        val d = maqueta(t, columnas, respaldo) ?: return null
+        return if (ajustes.esDemo()) maquetar(t) { conAvisoDemo(d, columnas) } else d
+    }
+
+    private suspend fun maqueta(t: TrabajoImpresion, columnas: Int, respaldo: Boolean): Documento? {
         return when (t.tipo) {
             TipoTrabajo.COMANDA, TipoTrabajo.ANULACION -> {
                 val d = trabajos.datosComanda(t.origenId) ?: return noEncontrado(t, "No se encuentra la comanda")

@@ -1,5 +1,7 @@
 package es.laterraza.tpv.application.copias
 
+import es.laterraza.tpv.application.gestion.SesionEncargado
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
@@ -29,6 +31,36 @@ class ImportarCasosTest {
         esperaError<ErrorCuenta.SinPermiso> { e.puedeImportar() }
         esperaError<ErrorCuenta.SinPermiso> { e.leerCopia(origen, contrasena) }
         esperaError<ErrorCuenta.SinPermiso> { e.importarCopia(copia, copia.numeracion, contrasena) }
+        assertTrue(e.restauracion.llamadas.isEmpty())
+    }
+
+    @Test
+    fun `en una caja sin estrenar se importa sin PIN, y lo firma el encargado`() = runTest {
+        e.sinDatos = true
+
+        assertTrue(e.puedeImportar())
+        assertNull(e.tomarResultadoImportar())
+        assertEquals(copia, e.leerCopia(origen, contrasena))
+        e.importarCopia(copia, copia.numeracion, contrasena)
+
+        assertEquals(1, e.restauracion.reinicios)
+        assertTrue(e.restauracion.preparadas.single().third.all { it.empleadoId == SesionEncargado.ENCARGADO_ID })
+    }
+
+    @Test
+    fun `sin datos pero con PIN hace falta el encargado`() = runTest {
+        e.sinDatos = true
+        e.almacenPin.pin = "1234"
+        esperaError<ErrorCuenta.SinPermiso> { e.leerCopia(origen, contrasena) }
+        esperaError<ErrorCuenta.SinPermiso> { e.importarCopia(copia, copia.numeracion, contrasena) }
+    }
+
+    @Test
+    fun `en la demostración no se importa, ni el encargado`() = runTest {
+        e.ajustes.guardar(Ajuste.DEMO, "1")
+        assertFalse(e.comoEncargado { e.puedeImportar() })
+        e.comoEncargado { esperaError<ErrorImportar.EnDemo> { e.leerCopia(origen, contrasena) } }
+        e.comoEncargado { esperaError<ErrorImportar.EnDemo> { e.importarCopia(copia, copia.numeracion, contrasena) } }
         assertTrue(e.restauracion.llamadas.isEmpty())
     }
 
@@ -142,7 +174,7 @@ class ImportarCasosTest {
         val roto = object : AlmacenCopias by e.almacenCopias {
             override suspend fun guardarContrasena(contrasena: String) = throw fallo
         }
-        val importar = ImportarCopia(e.restauracion, roto, e.sesion, e.reloj, e.ids)
+        val importar = ImportarCopia(e.restauracion, roto, e.permisoImportar, e.reloj, e.ids)
         val error = e.comoEncargado { esperaError<IOException> { importar(copia, copia.numeracion, contrasena) } }
         assertEquals(fallo, error)
         assertEquals(listOf("preparar", "descartar"), e.restauracion.llamadas)

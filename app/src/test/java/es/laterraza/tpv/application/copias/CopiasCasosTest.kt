@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.copias
 
+import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.QuienCambiable
 import es.laterraza.tpv.application.TipoEntidad
@@ -245,10 +246,23 @@ class CopiasCasosTest {
     @Test
     fun `el aviso no exige encargado y un camarero no puede exportar`() = runTest {
         val camarero = QuienCambiable(Ejemplos.ACTOR.copy(empleadoId = SesionEncargado.CAMARERO_ID))
-        val aviso = AvisoCopiaTrasCierre(e.almacenCopias, e.reloj, camarero)
+        val aviso = AvisoCopiaTrasCierre(e.almacenCopias, e.reloj, camarero, e.ajustes)
         assertEquals(AvisoCopia(null, false), aviso())
         camarero.actor = Ejemplos.ACTOR
         assertNotNull(aviso())
         assertEquals(AvisoCopia(null, true), aviso())
+    }
+
+    @Test
+    fun `en la demostración no se hacen copias, ni se recuerda hacerlas`() = runTest {
+        e.almacenCopias.guardarContrasena("una clave larga")
+        e.ajustes.guardar(Ajuste.DEMO, "1")
+
+        val error = e.comoEncargado { esperaError<ErrorCopias.EnDemo> { e.exportarCopia("content://x/copia", "copia.ltcopia") } }
+
+        assertEquals("En la demostración no se hacen copias.", error.message)
+        assertNull(e.almacenCopias.ultima())
+        assertNull(e.avisoCopiaTrasCierre())
+        assertTrue(e.comoEncargado { e.consultarCopias() }.demo)
     }
 }

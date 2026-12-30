@@ -7,7 +7,7 @@ tener algo que probar en el bar.
 
 ## Estado actual (2026-12-30)
 
-La tablet real tiene la **0.7.0** (esquema 18) desde el 2026-12-30. Todavía no se cobra con ella en el bar. Qué trae cada
+La tablet real tiene la **0.8.0** (esquema 18) desde el 2026-12-30. Todavía no se cobra con ella en el bar. Qué trae cada
 versión: [Versiones](versiones.md).
 
 | Fase | Estado | Qué hay en la caja real | Qué queda |
@@ -23,8 +23,8 @@ versión: [Versiones](versiones.md).
 | 7. Copias y avisos locales | ✅ Hecha | Todo | Comprobaciones sueltas, abajo |
 | 8. Fiscal (VERI\*FACTU) | 🟡 En curso | Solo la cadena de ensayo, sin QR ni envíos | Entrega 2 programada en la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54), en borrador: **faltan el certificado y el asesor** |
 | Opcional: QR y cámara | ⚪ Sin empezar | — | Sin fecha |
-| TizaPOS, cambio de marca (0.8.0) | 🟡 En curso | — | Instalar la 0.8.0 y renombrar el repositorio a `tizapos-android` ([plan](superpowers/plans/2026-12-30-tizapos-080-cambio-de-marca.md)) |
-| Ventana de inicio y bar de ejemplo (0.9.0) | ⚪ Sin empezar | — | Empezar de cero, restaurar una copia o probar con «Bar La Terraza» de ejemplo, sin datos reales del dueño |
+| TizaPOS, cambio de marca (0.8.0) | ✅ Hecha | Todo; el repositorio es `tizapos-android` | — |
+| Ventana de inicio y bar de ejemplo (0.9.0) | 🟡 En curso | — | Instalar la 0.9.0. Empezar de cero, restaurar una copia o probar con «Bar La Terraza» de ejemplo, sin datos reales del dueño ([plan](superpowers/plans/2026-12-30-tizapos-090-inicio-y-demo.md)) |
 | Compras y proveedores | ⚪ Idea | — | Proveedores, pedidos según stock y albaranes. Después de las fases actuales |
 
 ### Tareas pendientes

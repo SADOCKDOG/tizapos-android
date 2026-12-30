@@ -20,6 +20,9 @@ import es.laterraza.tpv.data.copias.AlmacenCopiasAndroid
 import es.laterraza.tpv.data.copias.CambioDeBase
 import es.laterraza.tpv.data.copias.ResultadoCambio
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.gestion.AlmacenPinAndroid
+import es.laterraza.tpv.data.inicio.borrarDemoAlArrancar
+import es.laterraza.tpv.data.inicio.ordenDeBorrar
 import es.laterraza.tpv.data.lan.AnuncioNsd
 import es.laterraza.tpv.data.lan.CasosLan
 import es.laterraza.tpv.data.lan.ServidorLan
@@ -123,6 +126,8 @@ class LaTerrazaApp : Application() {
         if (!coreArrancado.compareAndSet(false, true)) return
         alcance.launch {
             try {
+                // Lo primero, antes de que nada abra la base: borrar el bar de ejemplo si se pidió.
+                borrarDemostracionPendiente()
                 // Antes que nada abra la base: si hay una copia importada lista, se pone en su sitio.
                 aplicarImportacionPendiente()
                 // Si la base sigue apartada y no se pudo devolver, abrirla crearía una vacía encima: no se arranca.
@@ -238,6 +243,24 @@ class LaTerrazaApp : Application() {
     }
 
     private fun dirBases(): File = checkNotNull(getDatabasePath(PosDatabase.NOMBRE_BASE).parentFile)
+
+    /**
+     * El bar de ejemplo que el encargado mandó borrar (`BaseDemoRoom`). Con la orden todavía puesta no se arranca: una
+     * base nueva creada ahora se borraría en el siguiente arranque.
+     */
+    private fun borrarDemostracionPendiente() {
+        val orden = ordenDeBorrar(this)
+        try {
+            if (borrarDemoAlArrancar(getDatabasePath(PosDatabase.NOMBRE_BASE), orden, ::olvidarPinDelEjemplo)) Log.i("Inicio", "Demostración borrada")
+        } catch (e: Exception) {
+            Log.e("Inicio", "No se ha podido borrar la demostración", e)
+        }
+        check(!orden.exists()) { "Hay una demostración a medio borrar. Reinicia la tablet." }
+    }
+
+    private fun olvidarPinDelEjemplo() {
+        check(getSharedPreferences(AlmacenPinAndroid.PREFERENCIAS, MODE_PRIVATE).edit().clear().commit()) { "No se ha podido olvidar el PIN" }
+    }
 
     /**
      * El cambio de base que deja preparado la importación de una copia (fase 7). Va en el hilo de fondo y antes de

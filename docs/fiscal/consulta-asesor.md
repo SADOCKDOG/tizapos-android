@@ -51,6 +51,10 @@ No se incluyen aquí datos del titular (NIF, nombre, dirección).
    - ¿Cómo se evita que el IVA de esas ventas cuente dos veces en el libro registro y en las declaraciones?
    - ¿Se pueden guardar los datos fiscales del cliente (nombre o razón social, domicilio y NIF) para la siguiente
      vez, y con qué condiciones de protección de datos?
+10. **Modo de demostración.** Desde la 0.9.0 una caja nueva se puede abrir con un bar de ejemplo, de datos inventados, para
+    practicar. Va marcado desde que se crea: lo dice la pantalla de la tablet y cada papel («DEMOSTRACIÓN: SIN VALIDEZ»), y se
+    puede borrar entero. Un bar de verdad no se puede convertir en ejemplo ni borrar. ¿Es compatible con el RRSIF que el
+    mismo programa lo tenga? ¿Hay que decirlo en la declaración responsable?
 
 ## Cómo se usará la respuesta
 
