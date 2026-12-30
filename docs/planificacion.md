@@ -18,7 +18,7 @@ versión: [Versiones](versiones.md).
 | 3. Comanderas | ✅ Hecha | Todo | — |
 | 4. Caja y empleados | ✅ Hecha | Todo | — |
 | 5. Inventario | ✅ Hecha | Todo, con 98 géneros clasificados y a 0 € | Uso: recuento, costes y referencias |
-| Revisión de carta e inventario | 🟡 En curso | Fases 1a y 1b (clasificación y carta íntegra) | Instalar la fase 2 (0.6.0) y hacer la 3 y la 4 ([detalle](#estado-de-la-fase-5)) |
+| Revisión de carta e inventario | 🟡 En curso | Fases 1a, 1b y 2 (clasificación, carta íntegra y coste real) | Instalar la fase 3 (0.7.0) y hacer la 4 ([detalle](#estado-de-la-fase-5)) |
 | 6. Pago con tarjeta | 🟡 En curso | Tarjeta (manual) con nº de operación | Entrega 3, Comercia: **bloqueada por Comercia** |
 | 7. Copias y avisos locales | ✅ Hecha | Todo | Comprobaciones sueltas, abajo |
 | 8. Fiscal (VERI\*FACTU) | 🟡 En curso | Solo la cadena de ensayo, sin QR ni envíos | Entrega 2 programada en la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54), en borrador: **faltan el certificado y el asesor** |
@@ -29,10 +29,10 @@ versión: [Versiones](versiones.md).
 
 | Tarea | Quién | Bloqueada por | Fecha límite |
 |---|---|---|---|
-| Instalar la 0.6.0 en la tablet real, con copia de seguridad antes | Titular, con Claude | — | Sin fecha |
-| Recuento del almacén y, después, los costes: los 98 géneros están a 0 € | Titular | Los costes, mejor con la 0.6.0 | Sin fecha |
+| Instalar la 0.7.0 en la tablet real, con copia de seguridad antes | Titular, con Claude | — | Sin fecha |
+| Recuento del almacén y, después, los costes: los 98 géneros están a 0 € | Titular | — | Sin fecha |
 | Poner la referencia a inventario a los 71 productos de la carta que no la tienen | Titular | Mejor después del recuento | Sin fecha |
-| Elaboraciones propias (fase 3 de la revisión de carta e inventario) | Claude | — | Sin fecha |
+| Crear las elaboraciones propias, apuntar su primer lote y cambiar las referencias que llevaban sus productos sueltos | Titular | La 0.7.0 instalada y los costes puestos | Sin fecha |
 | Detalle del consumo y cuadre entre ventas y existencias (fase 4 de la revisión) | Claude | — | Sin fecha |
 | Sacar un certificado nuevo de la FNMT (el actual sigue revocado) | Titular | — | Antes de probar el envío a la AEAT |
 | Poner al día la [PR #54](https://github.com/SADOCKDOG/LA_TERRAZA/pull/54) con `main`: sus versiones de base pasan a ser la 19 y la 20 | Claude | — | Al retomarla |
@@ -331,10 +331,17 @@ squash en PR #72 (e7ecd2f) y en la tablet real desde el 2026-12-29. Plan:
 (§5.4 y §5.5). Coste medio de compra calculado desde el libro, coste guardado en cada salida, cambiar el coste a mano como
 corrección («Coste cambiado»), rendimiento en la referencia y «Más › Márgenes», pedida por el titular el 2026-12-22.
 
-**Siguen pendientes de la revisión**: las elaboraciones propias (fase 3), y el detalle del consumo y el cuadre entre ventas y
-existencias (fase 4). En el bar queda, con la 0.5.1 instalada: hacer el recuento, probar «+ Desde inventario» con un refresco,
-completar los que salen sin referencia y [separar por marcas](runbook.md#separar-por-marcas). Al instalar la 0.6.0: poner los
-costes después del recuento, y las comprobaciones que lista su plan.
+**Revisión de carta e inventario, fase 3: elaboraciones propias (versión 0.7.0, sin cambio de esquema).** Hecha,
+**pendiente de instalar en la tablet real**. Plan:
+[2026-12-29-inventario-3-elaboraciones](superpowers/plans/2026-12-29-inventario-3-elaboraciones.md); la especificación es la
+misma (§5.3). Elaborar un lote de una salsa, un fondo o un guiso, con su coste; repetir el último ajustando cantidades;
+deshacerlo, y «Hay que elaborarlo» en los avisos.
+
+**Sigue pendiente de la revisión** el detalle del consumo y el cuadre entre ventas y
+existencias (fase 4). En el bar queda: hacer el recuento, probar «+ Desde inventario» con un refresco,
+completar los que salen sin referencia y [separar por marcas](runbook.md#separar-por-marcas), y poner los
+costes después del recuento. Con la 0.7.0: [elaborar](runbook.md#elaborar-salsas-fondos-y-guisos-hechos-en-casa) el primer lote
+de cada salsa y cambiar las referencias que llevaban sus productos sueltos.
 
 **Para cuando se hagan márgenes por ventas o por periodo** (sin fase asignada): la línea de la cuenta guarda un coste **a
 medias** si falta el de algún producto de la referencia. Un bocadillo con jamón a 1,00 € y pan a 0 € guarda 1,00 €, mientras que

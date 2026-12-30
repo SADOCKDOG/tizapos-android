@@ -4,6 +4,25 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.7.0 — 29/12/2026
+
+- **Lo que haces en casa ya se puede llevar en el inventario**: una salsa, un fondo, un guiso. Es un producto de inventario de
+  tipo **Elaboración propia**, y en su ficha de **Gestión › Stock** sale el botón **Elaborar**.
+- **Al elaborar un lote** escribes cuánto ha salido y lo que has gastado. Baja lo gastado y sube la salsa, con su coste. Con
+  1 L de aceite a 4,00 €/L, 0,1 kg de ajo a 5,00 €/kg y 6 huevos a 0,20 €, el lote cuesta 5,70 €; si salen 1,2 kg de alioli,
+  son 4,75 €/kg.
+- **La siguiente vez sale ya puesto lo del último lote.** Si ha salido más o menos, **Ajustar cantidades** cambia lo gastado en
+  proporción.
+- **Avisa antes de guardar** de lo que cuesta el lote, de si a algo le falta el coste y de lo que quedará en negativo. Nada de
+  eso impide guardar.
+- **Deshacer el último lote**, si la salsa no ha tenido ningún movimiento después: vuelve todo al inventario.
+- En los avisos de la Sala, a una elaboración propia que se acaba le sale debajo **«Hay que elaborarlo»**.
+- **Cambia las referencias de la carta que llevaban los productos sueltos de esa salsa.** Si un producto llevaba aceite, ajo y
+  huevo por el alioli, quítalos y pon el alioli. Si no, se restan dos veces: al elaborar y al vender.
+- Solo lo hace el encargado, y todo queda en el Registro.
+- Esta versión **no cambia la base de datos**. Eso sí, una copia de seguridad hecha con ella no se debe importar en una
+  versión anterior. Al revés no hay problema.
+
 ## 0.6.0 — 29/12/2026
 
 - **El coste de cada producto de inventario es ahora el medio de lo que hay**, no el de la última compra. Con 24 refrescos

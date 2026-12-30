@@ -161,8 +161,8 @@ interface StockDao {
 }
 
 /**
- * El libro de movimientos de stock (versión 13): solo inserta y lee. Va al final del fichero porque
- * `RoomStockRepositoryTest` mira su código hasta el final.
+ * El libro de movimientos de stock (versión 13): solo inserta y lee. Va al final del fichero, con el de sus detalles,
+ * porque `RoomStockRepositoryTest` mira su código hasta el final.
  */
 @Dao
 interface StockMovementDao {
@@ -203,4 +203,23 @@ interface StockMovementDao {
             "GROUP BY product_id",
     )
     suspend fun lastTsOf(productIds: List<String>): List<StockLastTs>
+}
+
+/** Los detalles de los movimientos (versión 18): como el libro, solo inserta y lee. */
+@Dao
+interface StockMovementDetailDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertDetails(rows: List<StockMovementDetailEntity>)
+
+    /** Los de los [movementIds], en el orden en que se guardaron (`rowid`): los de un lote comparten hora. */
+    @Query("SELECT * FROM stock_movement_details WHERE movement_id IN (:movementIds) ORDER BY rowid")
+    suspend fun detailsOf(movementIds: List<String>): List<StockMovementDetailEntity>
+
+    /** El último lote elaborado del producto que tiene detalles, con el mismo orden que [StockMovementDao.firstPage]. */
+    @Query(
+        "SELECT * FROM stock_movements WHERE product_id = :productId AND kind = 'PRODUCCION' AND qty_milli > 0 " +
+            "AND EXISTS (SELECT 1 FROM stock_movement_details d WHERE d.movement_id = stock_movements.id) " +
+            "ORDER BY ts DESC, id DESC LIMIT 1",
+    )
+    suspend fun lastBatch(productId: String): StockMovementEntity?
 }

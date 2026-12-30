@@ -1,7 +1,7 @@
 ---
 título: Manual del encargado
 para: Para llevar la caja, la carta, el stock, el personal y las copias. Da por sabido el manual del camarero.
-versión: 0.6.0
+versión: 0.7.0
 ---
 ## 1. El día en una página
 
@@ -13,7 +13,7 @@ versión: 0.6.0
 
 **Durante el día**
 
-4. Llega género: **Gestión › Stock**, toca el producto › **Entrada de mercancía**.
+4. Llega género: **Gestión › Stock**, toca el producto › **Entrada de mercancía**. Si has hecho una salsa: toca la salsa › **Elaborar**.
 5. Entra o sale dinero del cajón sin ser un cobro: **Caja › Movimiento de caja**.
 6. Al acabar en **Gestión**, vuelve con la flecha y usa **Cambiar de persona**.
 
@@ -294,7 +294,8 @@ La primera vez, hazlo **en este orden**:
 1. [Recuento](#recuento): cuentas lo que hay.
 2. [Costes](#costes): pones lo que cuesta cada cosa.
 3. [Referencias a inventario](#referencias-a-inventario): dices qué gasta cada producto de la carta.
-4. Y después, el día a día: [entradas](#entradas-de-mercancía), [mermas](#mermas) y [márgenes](#márgenes).
+4. Si haces salsas, fondos o guisos: [elaboraciones](#elaboraciones-salsas-fondos-y-guisos).
+5. Y después, el día a día: [entradas](#entradas-de-mercancía), [mermas](#mermas) y [márgenes](#márgenes).
 
 A partir de ahí, **cada cobro descuenta solo**, y la app te avisa cuando algo se acaba. ¿Por qué este orden? Si pones las referencias antes de contar, todo está a 0 y la Sala se llena de avisos de **Sin existencias**.
 
@@ -316,7 +317,7 @@ Los productos salen agrupados por **familia** (Cervezas, Vinos, Huerta...; no so
 3. **Unidad**: **ud** (unidades), **kg** o **L**. **No se puede cambiar después.** 250 gramos se escriben 0,25 kg; 33 cl, 0,33 L.
 4. **Coste por unidad (€)** (si no lo sabes, 0), **Existencia inicial** y, si quieres que te avise, **Mínimo (opcional)**.
 5. **Familia**. Es obligatoria.
-6. **Tipo**: **Materia prima**, **Elaboración propia** o **Mercancía**. Pon **Mercancía** en lo que vendes tal como lo compras, como un refresco.
+6. **Tipo**: **Materia prima**, **Elaboración propia** o **Mercancía**. Pon **Mercancía** en lo que vendes tal como lo compras, como un refresco, y **Elaboración propia** en lo que haces tú, como una salsa.
 7. Si quieres, **Proveedor** y **Ubicación** (almacén, cámara...).
 8. **Guardar**.
 
@@ -326,15 +327,17 @@ Los productos salen agrupados por **familia** (Cervezas, Vinos, Huerta...; no so
 
 | Botón | Para qué |
 |---|---|
+| **Elaborar** | Has hecho un lote. Solo sale en las de tipo **Elaboración propia**. Mira [Elaboraciones](#elaboraciones-salsas-fondos-y-guisos) |
 | **Entrada de mercancía** | Ha llegado género |
 | **Corrección** | Te equivocaste al apuntar. **Sumar** o **Restar**, cantidad y motivo (**Error al apuntar** u **Otro**, con nota) |
 | **Merma** | Se ha perdido género |
+| **Deshacer el último lote** | Apuntaste mal un lote. Solo sale si todavía se puede |
 | **Cambiar datos** | Nombre, coste, mínimo, familia, tipo, proveedor y ubicación |
 | **Dar de baja** | Ya no lo usas. Si está en alguna referencia, la app te dice en cuál y no te deja hasta que lo quites de ahí |
 
 ![Ficha con su libro de movimientos](img/enc-stock-ficha.png)
 
-Debajo ves en qué productos de la carta **Se usa** y su **Libro de movimientos**: cada entrada, venta, merma, recuento y cambio de coste, con su fecha.
+Debajo ves en qué productos de la carta **Se usa** y su **Libro de movimientos**: cada entrada, venta, merma, recuento, lote y cambio de coste, con su fecha.
 
 **El botón Más** guarda lo que se usa poco:
 
@@ -384,8 +387,9 @@ Cuando compras a distinto precio, la app hace la media de lo que tienes en el al
 | Te regalan 12 | 48 | **0,34 €** | 0,50 € |
 
 - En la ficha ves los dos, **Coste medio** y **Última compra**, o solo **Coste** si son iguales.
-- Solo lo cambian las entradas y cambiarlo a mano. Vender, las mermas, las correcciones y los recuentos no lo tocan.
+- Solo lo cambian las entradas, los lotes que elaboras y cambiarlo a mano. Vender, las mermas, las correcciones y los recuentos no lo tocan.
 - Si no quedan existencias, vale el de la última compra.
+- En lo que elaboras tú, en vez de **Última compra** pone **Último lote**.
 - Con este coste salen el valor del almacén, las mermas, los recuentos y los márgenes.
 
 **Cambiar el coste a mano**
@@ -430,6 +434,90 @@ En **Gestión › Carta**, bajo las familias, el botón **Sin referencia (n)** a
 - Se descuenta **al cobrar**, no al servir. Vale cualquier forma de cobro, también a cuenta. Las invitaciones también descuentan.
 - Una referencia guardada se puede cambiar, pero no dejar vacía.
 - Si pone **Coste sin completar: falta el de ...**, a ese producto de inventario le falta el coste. Ponlo en Stock.
+
+### Elaboraciones: salsas, fondos y guisos
+
+Es para lo que haces en casa y guardas: un alioli, un caldo, una salsa. Cada vez que haces, apuntas **un lote**: la app resta lo que has gastado, suma lo que ha salido y calcula lo que cuesta. Si la salsa la compras hecha, esto no va contigo: apúntala con **Entrada de mercancía**.
+
+**Prepararla (una sola vez)**
+
+1. Mira que todo lo que lleva esté ya en Stock y con su coste.
+2. Si la salsa no está en Stock, **Añadir producto**. En **Unidad**, mejor **kg** o **L**. En **Tipo**, **Elaboración propia**. Si no sabes el coste, déjalo a 0: lo pone el primer lote.
+3. Si ya está, toca la salsa › **Cambiar datos** › **Tipo**: **Elaboración propia** › **Guardar**.
+
+¿Por qué kg o L? El coste se redondea al céntimo por unidad. Si 100 croquetas te cuestan 5,40 €, cada una son 0,054 € y la app guarda 0,05: en las 100 se pierden 0,40 €. En kg casi no se nota.
+
+**El primer lote**
+
+1. **Gestión › Stock**, toca la salsa › **Elaborar**.
+2. En **Cantidad que ha salido**, lo que has hecho. Pésalo.
+3. **Añadir producto de inventario**: busca lo que has gastado, tócalo y escribe su **Cantidad**. Repite con cada cosa.
+4. Mira el coste, abajo.
+5. **Guardar**.
+
+![Elaborar un lote: cuánto ha salido y qué has gastado](img/enc-elaborar.png)
+
+Ejemplo: haces alioli y salen 1,2 kg.
+
+| Gastas | Cuesta | Son |
+|---|---|---|
+| 1 L de aceite | 4,00 €/L | 4,00 € |
+| 0,1 kg de ajo | 5,00 €/kg | 0,50 € |
+| 6 huevos | 0,20 € cada uno | 1,20 € |
+| **Todo el lote** | | **5,70 €** |
+
+Verás **Coste del lote: 5,70 € · 4,75 €/kg**. Al guardar, bajan el aceite, el ajo y los huevos, y sube el alioli.
+
+- Escribe **lo que sale del almacén**, sin limpiar. Si pelas 2 kg de patata, son 2 kg.
+- Lo que no cuesta, como el agua, no lo pongas.
+- Una salsa puede llevar otra que también haces tú.
+
+**Lo que ya se vende con esa salsa: cambia su referencia**
+
+> **Importante.** Si un producto de la carta llevaba aceite, ajo y huevo por el alioli, cámbialos por el alioli. Si no, **se restan dos veces**: al elaborar y al vender.
+
+Hazlo justo después del primer lote:
+
+1. **Gestión › Carta** › toca el producto › **Referencia a inventario**.
+2. **Quitar** el aceite, el ajo y el huevo **que eran del alioli**. Si lleva aceite también por otra cosa, deja solo esa cantidad.
+3. **Añadir producto de inventario**, elige el alioli y escribe lo que lleva **una unidad**. Por ejemplo, 0,05 kg.
+4. **Aceptar** y **Guardar**.
+5. Repite con cada formato y cada producto que lleve alioli. Para no dejarte ninguno, toca el ajo en Stock: en **Se usa en** ves dónde está.
+6. Pon un **Mínimo** al aceite, al ajo y a los huevos, en **Cambiar datos**. Lo que solo se gasta al elaborar no avisa cuando se acaba si no lo tiene.
+
+**Los lotes siguientes**
+
+1. **Elaborar**. Sale puesto lo del último lote.
+2. Cambia lo que ha salido.
+3. Si has hecho más o menos cantidad de lo mismo, toca **Ajustar cantidades**: pone lo gastado en proporción. Para 2,4 kg de alioli serían 2 L de aceite, 0,2 kg de ajo y 12 huevos.
+4. Corrige lo que haya sido distinto y **Guardar**.
+
+Si has gastado lo mismo y solo ha salido un poco más o menos, no toques **Ajustar cantidades**.
+
+![Lo que lleva el lote, su coste y lo que quedará en negativo](img/enc-elaborar-avisos.png)
+
+**Lo que te puede decir**
+
+| Aviso | Qué haces |
+|---|---|
+| **Coste sin completar: falta el de ...** | Mejor **Cancelar**, poner ese coste en Stock y volver. Si guardas así, el lote queda **Sin coste** |
+| **Quedará en negativo: ...** | Puedes guardar. Seguramente falta apuntar una entrada |
+| **Ya no está en el inventario: ...** | Lo llevaba el último lote y está dado de baja. Añade lo que uses ahora |
+| **No se ha guardado: revisa lo marcado en rojo** | Falta una cantidad o está mal escrita |
+
+**Si te equivocaste: Deshacer el último lote**
+
+1. Toca la salsa › **Deshacer el último lote** › **Deshacer**. Se quita lo que salió, vuelve lo gastado y el coste medio queda como estaba.
+2. Toca **Elaborar**. Sale lo que habías escrito: corrige solo lo que estaba mal y **Guardar**. Si solo estaba mal **lo que ha salido** (4 kg en lugar de 0,4), no toques **Ajustar cantidades**: cambiaría también lo gastado, que estaba bien.
+3. Si entre medias has hecho un recuento de algo que lleva, revisa sus existencias.
+
+Solo se puede con el último lote, y si la salsa no se ha tocado después: ni venta, ni merma, ni recuento con diferencia, ni cambio de coste. Si no sale el botón, ya no se puede. Entonces usa **Corrección** en la salsa y en lo que gastaste, y mira después el coste.
+
+Si al deshacer la salsa se queda **Sin coste**, es normal: la app no sabe cuánto costaba antes. Lo pone el lote siguiente.
+
+![Ficha de una elaboración, con sus lotes](img/enc-elaboracion-ficha.png)
+
+En el **Libro de movimientos** de la salsa, cada lote dice lo que llevó: **Con: Aceite 1 L, Ajo 0,1 kg, Huevo 6 ud**.
 
 ### Entradas de mercancía
 
@@ -487,11 +575,11 @@ Cuando hay algo que mirar, en la Sala de la tablet sale el botón **Avisos (N)**
 
 | Aviso | Qué significa | Qué puedes hacer |
 |---|---|---|
-| **Sin existencias** | Está a 0 o menos | Comprar. Si no se puede servir, **Marcar agotado: ...** |
-| **Bajo mínimo** | Ha bajado del mínimo que le pusiste | Comprar |
+| **Sin existencias** | Está a 0 o menos | Comprar, o hacer más si pone **Hay que elaborarlo**. Si no se puede servir, **Marcar agotado: ...** |
+| **Bajo mínimo** | Ha bajado del mínimo que le pusiste | Comprar, o hacer más si pone **Hay que elaborarlo** |
 | **Hay otra vez** | Vuelve a haber género y lo de la carta sigue agotado | **Quitar el agotado: ...** |
 
-Un producto a 0 solo avisa si tiene mínimo o si lo gasta algo de la carta. Si dice que no hay y sí hay, falta apuntar una entrada: apúntala o haz un recuento.
+Un producto a 0 solo avisa si tiene mínimo o si lo gasta algo de la carta. Si dice que no hay y sí hay, falta apuntar una entrada o un lote: apúntalo o haz un recuento.
 
 **La app nunca marca nada como agotado por su cuenta.** Te lo propone y decides tú.
 
@@ -740,6 +828,7 @@ En los móviles también se ve el aviso, pero **se reimprime en la tablet**.
 | **No me deja guardar un producto: «Falta la referencia a inventario»** | Toca **Referencia a inventario** en ese formato y di qué gasta. Mira [Referencias a inventario](#referencias-a-inventario) |
 | **No sale el margen de un producto** | Le falta la referencia, o el coste de algo que lleva. Lo dice en **Gestión › Carta › Más › Márgenes**, al final |
 | **El coste de un producto de inventario es raro** | Seguramente una entrada con el precio mal escrito. Ponlo bien en su ficha, con **Cambiar datos** |
+| **He apuntado mal un lote de una salsa** | En su ficha, **Deshacer el último lote**. Si no sale, **Corrección**. Mira [Elaboraciones](#elaboraciones-salsas-fondos-y-guisos) |
 | **Un móvil dice «Sin conexión con la caja»** | ¿Está en el Wi-Fi del bar y no con datos? ¿Está encendida la tablet? Mientras, papel |
 | **Ningún móvil conecta** | Mira la tablet: enciéndela y abre la app. Si está bien, apaga y enciende el router. Mientras, papel |
 | **La Sala dice «Las comanderas no pueden conectarse»** | Cierra la app de pruebas si está abierta en la tablet. Reinicia la tablet. Si sigue, técnico |
@@ -777,6 +866,7 @@ Para lo demás, llama a quien lleva el programa.
 | **Comandera** | El móvil con el que un camarero toma nota |
 | **Coste medio** | Lo que cuesta de media cada unidad de lo que hay en el almacén |
 | **Descuadre** | Lo que sobra o falta en el cajón al cerrar |
+| **Elaboración propia** | Lo que se hace en casa y se guarda: una salsa, un fondo, un guiso |
 | **Emparejar** | Presentarle un móvil a la caja para que lo acepte. Se hace una vez |
 | **Escandallo** | Así se llama en hostelería a la referencia a inventario |
 | **Fiado / A cuenta** | Venta que el cliente pagará otro día |
@@ -784,6 +874,7 @@ Para lo demás, llama a quien lleva el programa.
 | **Formato** | El tamaño o la forma de servir: caña, jarra, media ración... |
 | **Franja** | Un tramo de días y horas con su propia carta |
 | **Jornada** | El día de trabajo. Termina de madrugada, no a medianoche |
+| **Lote** | Lo que sale cada vez que haces una elaboración propia |
 | **Marchar** | Dar la orden de que salga lo que estaba esperando |
 | **Margen** | Lo que queda de una venta: el precio sin IVA menos el coste |
 | **Merma** | Género que se pierde sin venderse |

@@ -1,7 +1,7 @@
 ---
 título: Manual del camarero
 para: Para atender mesas y barra, pedir, enviar y cobrar. En la tablet y en el móvil.
-versión: 0.6.0
+versión: 0.7.0
 ---
 ## 1. Un turno en una página
 

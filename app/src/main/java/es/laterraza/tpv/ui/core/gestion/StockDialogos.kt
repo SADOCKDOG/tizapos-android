@@ -46,7 +46,7 @@ internal const val ETIQUETA_ERROR_FICHA = "error-ficha"
 private fun List<ErrorCampo>.de(campo: String) = firstOrNull { it.campo == campo }?.texto
 
 /**
- * Los diálogos de Gestión › Stock: alta, importar géneros, ficha, entrada (con su pregunta si el coste es 0),
+ * Los diálogos de Gestión › Stock: alta, importar géneros, ficha, elaborar un lote, entrada (con su pregunta si el coste es 0),
  * corrección, merma, cambiar datos y las listas de familias, proveedores y ubicaciones (con el diálogo de su nombre).
  */
 @Composable
@@ -55,6 +55,7 @@ internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
     v.importacion?.let { ImportarGenerosDialogo(it, vm) }
     v.ficha?.let { FichaDialogo(it, v, vm) }
     v.ficha?.fila?.producto?.let { p ->
+        v.elaborar?.let { ElaborarDialogo(it, p, v, vm) }
         v.entrada?.let { EntradaDialogo(it, p.unidad, v.avisoEntrada, vm) }
         v.correccion?.let { CorreccionDialogo(it, p.unidad, vm) }
         v.merma?.let { MermaDialogo(it, p.unidad, vm) }
@@ -65,6 +66,7 @@ internal fun StockDialogos(v: VistaStock, vm: StockViewModel) {
         d.edicion?.let { NombreMaestroDialogo(d.tipo, it, vm) }
     }
     if (v.entrada?.confirmarSinCoste == true) ConfirmarSinCoste(v.preguntaRegalo, vm)
+    if (v.confirmarDeshacer) v.ficha?.let { f -> f.loteADeshacer?.let { ConfirmarDeshacerLote(f.fila.producto, it, vm) } }
     if (v.confirmarBaja) v.ficha?.fila?.producto?.let { ConfirmarBaja(it.nombre, vm) }
 }
 
@@ -85,9 +87,9 @@ private fun ConfirmarBaja(nombre: String, vm: StockViewModel) {
     )
 }
 
-/** Un campo de texto con su error debajo. */
+/** Un campo de texto de los diálogos de Stock, con su unidad y su error debajo. */
 @Composable
-private fun Campo(
+internal fun Campo(
     valor: String,
     alCambiar: (String) -> Unit,
     etiqueta: String,
@@ -95,6 +97,7 @@ private fun Campo(
     numerico: Boolean = false,
     sufijo: String? = null,
     habilitado: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
         valor, alCambiar,
@@ -105,7 +108,7 @@ private fun Campo(
         suffix = sufijo?.let { { Text(it) } },
         singleLine = true,
         keyboardOptions = if (numerico) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     )
 }
 
@@ -459,11 +462,18 @@ private fun FichaDialogo(f: FichaStock, v: VistaStock, vm: StockViewModel) {
                     fontWeight = FontWeight.Bold,
                     color = if (fila.negativas || fila.bajoMinimos) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Con la letra grande los botones llenan su fila y, sin este hueco, se tocan con los de abajo.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (p.activo) {
-                        Button(onClick = vm::pedirEntrada) { Text("Entrada de mercancía") }
+                        if (p.tipo == TipoArticulo.ELABORACION_PROPIA) {
+                            Button(onClick = vm::pedirElaborar) { Text("Elaborar") }
+                            OutlinedButton(onClick = vm::pedirEntrada) { Text("Entrada de mercancía") }
+                        } else {
+                            Button(onClick = vm::pedirEntrada) { Text("Entrada de mercancía") }
+                        }
                         OutlinedButton(onClick = vm::pedirCorreccion) { Text("Corrección") }
                         OutlinedButton(onClick = vm::pedirMerma) { Text("Merma") }
+                        if (f.loteADeshacer != null) OutlinedButton(onClick = vm::pedirDeshacerLote) { Text("Deshacer el último lote") }
                         OutlinedButton(onClick = vm::pedirCambiar) { Text("Cambiar datos") }
                         OutlinedButton(onClick = vm::pedirBaja) { Text("Dar de baja") }
                     } else {
@@ -483,6 +493,7 @@ private fun FichaDialogo(f: FichaStock, v: VistaStock, vm: StockViewModel) {
                 f.libro.forEach { l ->
                     Column {
                         Text(l.titulo, fontWeight = FontWeight.SemiBold)
+                        l.gastado?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                         Text(listOfNotNull(l.fecha, l.detalle, l.quien).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
                     }
                     HorizontalDivider()

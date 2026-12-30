@@ -3,8 +3,10 @@ package es.laterraza.tpv.ui.core.gestion
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.comoEncargado
 import es.laterraza.tpv.application.conDosCompras
+import es.laterraza.tpv.application.inventario.DetalleMovimiento
 import es.laterraza.tpv.application.inventario.MaestrosStockRepository
 import es.laterraza.tpv.application.inventario.StockRepository
+import es.laterraza.tpv.domain.inventario.Gasto
 import es.laterraza.tpv.domain.inventario.MaestroStock
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
@@ -1430,5 +1432,425 @@ class StockViewModelTest {
         vm.verMaestros(TipoMaestroStock.FAMILIA)
         vm.moverMaestro("fam-stock-03", subir = true)
         assertEquals("fam-stock-03", vm.estado.value.familias[1].id)
+    }
+
+    // --- Elaborar ---
+
+    /** Un alioli sin elaborar todavía, con lo que lleva: 1 L de aceite, 0,1 kg de ajo y 6 huevos. */
+    private inner class Alioli {
+        val aceite = producto("Aceite", UnidadStock.L, coste = 400, inicial = 5_000)
+        val ajo = producto("Ajo", coste = 500, inicial = 1_000)
+        val huevo = producto("Huevo", UnidadStock.UD, coste = 20, inicial = 30_000)
+        val id = elaboracion("Alioli")
+        val receta = listOf(Gasto(aceite, Milesimas(1_000)), Gasto(ajo, Milesimas(100)), Gasto(huevo, Milesimas(6_000)))
+
+        fun lote(salen: Long = 1_200, gastos: List<Gasto> = receta, nota: String? = null) = runBlocking {
+            e.reloj.ts += 60_000
+            e.comoEncargado { casos.elaborar(id, Milesimas(salen), gastos, nota) }
+        }
+
+        /** La ficha del alioli con la ventana de elaborar abierta. */
+        fun elaborando(c: CasosGestion = casos) = abierto(c).also {
+            it.verFicha(id)
+            it.pedirElaborar()
+        }
+    }
+
+    private fun elaboracion(nombre: String): String = runBlocking {
+        e.comoEncargado {
+            casos.altaProductoStock(nombre, UnidadStock.KG, Cents.ZERO, Milesimas.CERO, null, "fam-stock-10", TipoArticulo.ELABORACION_PROPIA)
+        }
+    }
+
+    private fun StockViewModel.elaborar() = estado.value.elaborar!!
+
+    private fun StockViewModel.cantidades() = elaborar().lineas.map { it.nombre to it.cantidad }
+
+    private fun StockViewModel.libro() = estado.value.ficha!!.libro
+
+    @Test
+    fun `sin lotes la ventana de elaborar se abre vacía, y en lo que no es elaboración propia no se abre`() {
+        val a = Alioli()
+        val vm = a.elaborando()
+        assertEquals(ElaborarStockDialogo(), vm.elaborar())
+        vm.cerrarElaborar()
+        vm.verFicha(a.aceite)
+        vm.pedirElaborar()
+        assertNull(vm.estado.value.elaborar)
+    }
+
+    @Test
+    fun `ajustar parte siempre del lote anterior y respeta lo añadido y lo quitado a mano`() {
+        val a = Alioli()
+        val sal = producto("Sal", coste = 50)
+        a.lote()
+        val vm = a.elaborando()
+        assertEquals("1,2", vm.elaborar().salen)
+        assertEquals(listOf("Aceite" to "1", "Ajo" to "0,1", "Huevo" to "6"), vm.cantidades())
+        assertFalse(vm.estado.value.sePuedeAjustar)
+
+        vm.quitarGasto(a.ajo)
+        vm.anadirGasto(sal)
+        vm.cambiarGasto(sal, "0,01")
+        for (malo in listOf("", "0", "x", "1,2", "1,20")) {
+            vm.cambiarSalen(malo)
+            assertFalse(malo, vm.estado.value.sePuedeAjustar)
+        }
+        vm.cambiarSalen("0,4")
+        assertTrue(vm.estado.value.sePuedeAjustar)
+        vm.ajustarGastos()
+        assertEquals(listOf("Aceite" to "0,333", "Huevo" to "2", "Sal" to "0,01"), vm.cantidades())
+        // De lo ya ajustado saldrían 0,999 L.
+        vm.cambiarSalen("2,4")
+        vm.ajustarGastos()
+        assertEquals(listOf("Aceite" to "2", "Huevo" to "12", "Sal" to "0,01"), vm.cantidades())
+        // Quitado y vuelto a añadir, es de quien lo escribe.
+        vm.quitarGasto(a.aceite)
+        vm.anadirGasto(a.aceite)
+        vm.cambiarGasto(a.aceite, "3")
+        vm.ajustarGastos()
+        assertEquals("3", vm.elaborar().lineas.single { it.productoId == a.aceite }.cantidad)
+    }
+
+    @Test
+    fun `tras ajustar, volver a la cantidad del lote anterior deja recuperar las suyas`() {
+        val a = Alioli()
+        a.lote()
+        val vm = a.elaborando()
+        val suyas = vm.cantidades()
+        vm.cambiarSalen("2,4")
+        assertTrue(vm.estado.value.sePuedeAjustar)
+        vm.ajustarGastos()
+        assertFalse(vm.estado.value.sePuedeAjustar)
+        vm.cambiarSalen("1,2")
+        assertTrue(vm.estado.value.sePuedeAjustar)
+        vm.ajustarGastos()
+        assertEquals(suyas, vm.cantidades())
+        assertFalse(vm.estado.value.sePuedeAjustar)
+
+        // Lo tocado a mano cuenta, aunque no se lea; lo mismo escrito de otra forma, no.
+        for ((texto, sale) in listOf("0,3" to true, "" to true, "0,10" to false)) {
+            vm.cambiarGasto(a.ajo, texto)
+            assertEquals(texto, sale, vm.estado.value.sePuedeAjustar)
+        }
+        vm.cambiarGasto(a.ajo, "0,3")
+        vm.ajustarGastos()
+        assertEquals(suyas, vm.cantidades())
+    }
+
+    @Test
+    fun `con muchos en negativo se nombran tres y se dice cuántos más`() {
+        val a = Alioli()
+        val vm = a.elaborando()
+        fun gastaDeMas(nombre: String) = producto(nombre, inicial = 0).let { vm.anadirGasto(it); vm.cambiarGasto(it, "1") }
+        listOf("Sal", "Limón", "Perejil").forEach(::gastaDeMas)
+        assertEquals("Quedará en negativo: Sal (-1 kg), Limón (-1 kg), Perejil (-1 kg)", vm.estado.value.textoEnNegativo)
+        listOf("Vinagre", "Pimienta").forEach(::gastaDeMas)
+        assertEquals("Quedará en negativo: Sal (-1 kg), Limón (-1 kg), Perejil (-1 kg) y 2 más", vm.estado.value.textoEnNegativo)
+    }
+
+    @Test
+    fun `tras deshacer el primer lote la ficha dice Sin coste`() {
+        val a = Alioli()
+        a.lote()
+        val vm = abierto()
+        vm.verFicha(a.id)
+        assertEquals("Coste: 4,75 €/kg", vm.estado.value.ficha!!.fila.textoCosteFicha)
+        vm.pedirDeshacerLote()
+        vm.deshacerLote()
+        assertEquals("Sin coste", vm.estado.value.ficha!!.fila.textoCosteFicha)
+    }
+
+    @Test
+    fun `el coste del lote se recalcula al escribir, y mientras falte algo por leer no sale`() {
+        val a = Alioli()
+        a.lote()
+        val vm = a.elaborando()
+        assertEquals("Coste del lote: 5,70 € · 4,75 €/kg", vm.estado.value.textoCosteLote)
+        vm.cambiarSalen("1")
+        assertEquals("Coste del lote: 5,70 € · 5,70 €/kg", vm.estado.value.textoCosteLote)
+        vm.cambiarSalen("")
+        assertNull(vm.estado.value.textoCosteLote)
+        vm.cambiarSalen("1")
+        vm.cambiarGasto(a.ajo, "0,")
+        assertNull(vm.estado.value.textoCosteLote)
+        vm.cambiarGasto(a.ajo, "0")
+        assertNull(vm.estado.value.textoCosteLote)
+        a.receta.forEach { vm.quitarGasto(it.productoId) }
+        assertNull(vm.estado.value.textoCosteLote)
+    }
+
+    @Test
+    fun `los que no tienen coste se nombran todos`() {
+        val a = Alioli()
+        val vm = a.elaborando()
+        vm.cambiarSalen("1")
+        listOf("Sal", "Agua", "Hielo").forEachIndexed { i, nombre ->
+            val id = producto(nombre, coste = 0)
+            vm.anadirGasto(id)
+            vm.cambiarGasto(id, "1")
+            val esperado = listOf("Sal", "Sal y Agua", "Sal, Agua y Hielo")[i]
+            assertEquals("Coste sin completar: falta el de $esperado", vm.estado.value.textoCosteLote)
+        }
+    }
+
+    @Test
+    fun `avisa de lo que queda por debajo de cero, no de lo que se queda a cero`() {
+        val a = Alioli()
+        runBlocking { e.comoEncargado { casos.corregirStock(a.ajo, Milesimas(-1_500), MotivoCorreccionStock.ERROR, null) } }
+        val vm = a.elaborando()
+        vm.anadirGasto(a.aceite)
+        vm.cambiarGasto(a.aceite, "5")
+        vm.anadirGasto(a.ajo)
+        assertNull(vm.estado.value.textoEnNegativo)
+        vm.cambiarGasto(a.ajo, "0,1")
+        assertEquals("Quedará en negativo: Ajo (-0,6 kg)", vm.estado.value.textoEnNegativo)
+        vm.cambiarGasto(a.aceite, "5,4")
+        assertEquals("Quedará en negativo: Aceite (-0,4 L), Ajo (-0,6 kg)", vm.estado.value.textoEnNegativo)
+    }
+
+    @Test
+    fun `el selector ofrece los activos menos el propio y los puestos, y no deja repetir`() {
+        val a = Alioli()
+        baja(producto("Sal"))
+        val otra = elaboracion("Salsa verde")
+        val vm = a.elaborando()
+        vm.elegirGasto()
+        assertTrue(vm.elaborar().eligiendo)
+        vm.anadirGasto(a.aceite)
+        assertFalse(vm.elaborar().eligiendo)
+        vm.anadirGasto(a.aceite)
+        vm.anadirGasto(a.id)
+        assertEquals(listOf("Aceite" to ""), vm.cantidades())
+        val grupos = vm.estado.value.opcionesParaElaborar("")
+        assertEquals(setOf(a.ajo, a.huevo, otra), grupos.flatMap { it.second }.map { it.id }.toSet())
+        assertEquals(2, grupos.size)
+        assertEquals(listOf(a.huevo), vm.estado.value.opcionesParaElaborar("HUE").flatMap { it.second }.map { it.id })
+    }
+
+    @Test
+    fun `guardar sin nada o con algo que no se lee lo dice en cada campo y no apunta nada`() {
+        val a = Alioli()
+        val vm = a.elaborando()
+        val antes = e.stock.guardados.size
+        fun errores() = vm.elaborar().errores.associate { it.campo to it.texto }
+        vm.guardarElaborar()
+        assertEquals(mapOf("salen" to "Escribe cuánto ha salido.", "gastos" to "Añade lo que lleva."), errores())
+        // Cada uno se quita al cambiar lo suyo.
+        vm.cambiarSalen("1,2345")
+        assertEquals(setOf("gastos"), errores().keys)
+        vm.anadirGasto(a.huevo)
+        assertTrue(errores().isEmpty())
+        vm.cambiarGasto(a.huevo, "1,5")
+        vm.guardarElaborar()
+        assertEquals(mapOf("salen" to "Cantidad no válida", "gasto-${a.huevo}" to "Cantidad no válida"), errores())
+        // Lo que rechaza el caso de uso vuelve también a su campo.
+        vm.cambiarSalen("1")
+        vm.cambiarGasto(a.huevo, "0")
+        vm.guardarElaborar()
+        assertEquals(mapOf("gasto-${a.huevo}" to "La cantidad no puede ser cero."), errores())
+        assertFalse(vm.elaborar().guardando)
+        assertEquals(antes, e.stock.guardados.size)
+    }
+
+    @Test
+    fun `dos toques en Guardar apuntan un solo lote, con su nota`() {
+        val a = Alioli()
+        a.lote()
+        val antes = e.stock.guardados.size
+        val espera = StockQueEspera(e.stock)
+        val vm = a.elaborando(casosGestion(e, stock = espera))
+        vm.cambiarNotaLote("Para el sábado")
+        e.reloj.ts += 60_000
+        vm.guardarElaborar()
+        vm.guardarElaborar()
+        assertTrue(vm.elaborar().guardando)
+        espera.puerta.complete(Unit)
+        assertNull(vm.estado.value.elaborar)
+        assertEquals("Lote apuntado", vm.mensaje.value)
+        assertEquals(antes + 4, e.stock.guardados.size)
+        assertEquals("Para el sábado", vm.libro().first().detalle)
+    }
+
+    @Test
+    fun `abrir y cerrar el selector no borra los errores, y corregir un campo solo quita el suyo`() {
+        val a = Alioli()
+        a.lote()
+        val vm = a.elaborando()
+        fun campos() = vm.elaborar().errores.map { it.campo }.toSet()
+        vm.cambiarSalen("x")
+        vm.cambiarGasto(a.ajo, "x")
+        vm.cambiarGasto(a.huevo, "x")
+        vm.guardarElaborar()
+        val todos = setOf("salen", "gasto-${a.ajo}", "gasto-${a.huevo}")
+        assertEquals(todos, campos())
+        vm.elegirGasto()
+        vm.cerrarSelectorGasto()
+        vm.cambiarNotaLote("Para el sábado")
+        vm.cambiarGasto(a.aceite, "2")
+        assertEquals(todos, campos())
+        vm.quitarGasto(a.ajo)
+        assertEquals(setOf("salen", "gasto-${a.huevo}"), campos())
+        vm.cambiarSalen("2,4")
+        assertEquals(setOf("gasto-${a.huevo}"), campos())
+        // Ajustar escribe la cantidad: deja de estar mal.
+        vm.ajustarGastos()
+        assertTrue(campos().isEmpty())
+    }
+
+    @Test
+    fun `mientras se guarda el lote la ventana no se cierra, y un fallo sale en ella`() {
+        val a = Alioli()
+        a.lote()
+        val falla = StockQueFalla(e.stock)
+        val vm = a.elaborando(casosGestion(e, stock = falla))
+        vm.guardarElaborar()
+        vm.cerrarElaborar()
+        assertTrue(vm.elaborar().guardando)
+        falla.puerta.complete(Unit)
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.elaborar().errores.single { it.campo == CAMPO_GENERAL }.texto)
+        assertNull(vm.estado.value.errorFicha)
+        // Lo que no es de ningún campo se quita con el cambio siguiente.
+        vm.cambiarNotaLote("Otra vez")
+        assertTrue(vm.elaborar().errores.isEmpty())
+        vm.cerrarElaborar()
+        assertNull(vm.estado.value.elaborar)
+    }
+
+    /** Guarda un lote, sale de la pestaña antes de que acabe y abre otra ventana en la que escribe. */
+    private fun otraVentanaMientrasGuarda(a: Alioli, c: CasosGestion): StockViewModel {
+        val vm = a.elaborando(c)
+        vm.guardarElaborar()
+        vm.cerrar()
+        vm.abrir()
+        vm.verFicha(a.id)
+        vm.pedirElaborar()
+        vm.cambiarSalen("3")
+        return vm
+    }
+
+    @Test
+    fun `un guardado no cierra una ventana que no es la suya`() {
+        val a = Alioli()
+        a.lote()
+        val antes = e.stock.guardados.size
+        val espera = StockQueEspera(e.stock)
+        val vm = otraVentanaMientrasGuarda(a, casosGestion(e, stock = espera))
+        espera.puerta.complete(Unit)
+        assertEquals(antes + 4, e.stock.guardados.size)
+        assertEquals("3", vm.elaborar().salen)
+    }
+
+    @Test
+    fun `el fallo de un guardado no sale en una ventana que no es la suya, sino en la ficha`() {
+        val a = Alioli()
+        a.lote()
+        val falla = StockQueFalla(e.stock)
+        val vm = otraVentanaMientrasGuarda(a, casosGestion(e, stock = falla))
+        falla.puerta.complete(Unit)
+        assertTrue(vm.elaborar().errores.isEmpty())
+        assertEquals(MENSAJE_FALLO_INESPERADO, vm.estado.value.errorFicha)
+    }
+
+    /** Un puerto que tarda en decir cuál fue el último lote hasta que se abre [puerta]. */
+    private class LoteQueTarda(private val base: StockRepository) : StockRepository by base {
+        var puerta: CompletableDeferred<Unit>? = null
+
+        override suspend fun ultimoLote(productoId: String): MovimientoStock? {
+            puerta?.await()
+            return base.ultimoLote(productoId)
+        }
+    }
+
+    @Test
+    fun `si se cierra la ficha antes de leer el último lote la ventana no se abre`() {
+        val a = Alioli()
+        val lento = LoteQueTarda(e.stock)
+        val vm = abierto(casosGestion(e, stock = lento))
+        vm.verFicha(a.id)
+        val puerta = CompletableDeferred<Unit>()
+        lento.puerta = puerta
+        vm.pedirElaborar()
+        vm.cerrarFicha()
+        puerta.complete(Unit)
+        assertNull(vm.estado.value.elaborar)
+    }
+
+    @Test
+    fun `el libro distingue un lote de uno deshecho, en lo elaborado y en lo gastado`() {
+        val a = Alioli()
+        a.lote(nota = "Para el sábado")
+        val vm = abierto()
+        vm.verFicha(a.id)
+        assertEquals("Elaboración · +1,2 kg · 4,75 €/kg", vm.libro().first().titulo)
+        assertEquals("Con: Aceite 1 L, Ajo 0,1 kg, Huevo 6 ud", vm.libro().first().gastado)
+        assertEquals("Para el sábado", vm.libro().first().detalle)
+        vm.verFicha(a.aceite)
+        assertEquals("Elaboración · -1 L · 4,00 €/L", vm.libro().first().titulo)
+        assertEquals("Alioli", vm.libro().first().detalle)
+        assertNull(vm.libro().first().gastado)
+
+        e.reloj.ts += 60_000
+        vm.verFicha(a.id)
+        assertEquals(Milesimas(1_200), vm.estado.value.ficha!!.loteADeshacer)
+        vm.pedirDeshacerLote()
+        assertTrue(vm.estado.value.confirmarDeshacer)
+        vm.deshacerLote()
+        vm.deshacerLote()
+        assertEquals("Lote deshecho", vm.mensaje.value)
+        assertNull(vm.estado.value.errorFicha)
+        assertNull(vm.estado.value.ficha!!.loteADeshacer)
+        assertEquals("Elaboración deshecha · -1,2 kg", vm.libro().first().titulo)
+        assertEquals("Vuelve al inventario: Aceite 1 L, Ajo 0,1 kg, Huevo 6 ud", vm.libro().first().gastado)
+        vm.verFicha(a.aceite)
+        assertEquals("Elaboración deshecha · +1 L", vm.libro().first().titulo)
+        assertEquals("Alioli", vm.libro().first().detalle)
+    }
+
+    @Test
+    fun `una elaboración sin coste lo dice en el libro y en la ficha`() {
+        val a = Alioli()
+        val sal = producto("Sal", coste = 0)
+        a.lote(gastos = listOf(Gasto(sal, Milesimas(500))))
+        val vm = abierto()
+        vm.verFicha(a.id)
+        assertEquals("Elaboración · +1,2 kg · Sin coste", vm.libro().first().titulo)
+        assertEquals("Sin coste", vm.estado.value.ficha!!.fila.textoCosteFicha)
+        vm.verFicha(sal)
+        assertEquals("Elaboración · -0,5 kg · Sin coste", vm.libro().first().titulo)
+    }
+
+    @Test
+    fun `la ficha de una elaboración dice Último lote en lugar de Última compra`() {
+        val a = Alioli()
+        a.lote(salen = 1_200)
+        a.lote(salen = 1_000)
+        val vm = abierto()
+        vm.verFicha(a.id)
+        // 1,2 kg a 4,75 € y 1 kg a 5,70 €.
+        assertEquals("Coste medio: 5,18 €/kg · Último lote: 5,70 €/kg", vm.estado.value.ficha!!.fila.textoCosteFicha)
+    }
+
+    /** Un puerto que cuenta cuántas veces se leen los detalles de unos movimientos. */
+    private class DetallesContados(private val base: StockRepository) : StockRepository by base {
+        val lecturas = mutableListOf<Int>()
+
+        override suspend fun detalles(movimientoIds: Collection<String>): Map<String, List<DetalleMovimiento>> {
+            lecturas += movimientoIds.size
+            return base.detalles(movimientoIds)
+        }
+    }
+
+    @Test
+    fun `lo que llevó cada lote se lee de una vez por página`() {
+        val a = Alioli()
+        repeat(60) { a.lote(salen = 1_000, gastos = listOf(Gasto(a.huevo, Milesimas(1_000)))) }
+        val contados = DetallesContados(e.stock)
+        val vm = abierto(casosGestion(e, stock = contados))
+        vm.verFicha(a.id)
+        assertEquals(listOf(50), contados.lecturas)
+        vm.verMas()
+        assertEquals(2, contados.lecturas.size)
+        assertEquals(60, vm.libro().count { it.gastado == "Con: Huevo 1 ud" })
     }
 }

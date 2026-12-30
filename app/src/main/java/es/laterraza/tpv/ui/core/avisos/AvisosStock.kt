@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import es.laterraza.tpv.application.inventario.AvisoStock
 import es.laterraza.tpv.application.inventario.TipoAvisoStock
 import es.laterraza.tpv.domain.carta.Producto
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.bajoMinimos
 import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.ui.core.AccionBarra
@@ -95,6 +96,9 @@ private fun DialogoAvisosStock(
                     Text(cabecera(tipo), style = MaterialTheme.typography.titleMedium)
                     for (a in avisos) {
                         LineaAviso(a)
+                        if (tipo != TipoAvisoStock.HAY_OTRA_VEZ && a.producto.tipo == TipoArticulo.ELABORACION_PROPIA) {
+                            Text("Hay que elaborarlo", style = MaterialTheme.typography.bodySmall)
+                        }
                         if (v.puedeMarcar) {
                             for (plato in a.platos) {
                                 when (tipo) {

@@ -16,6 +16,7 @@ import es.laterraza.tpv.domain.caja.MotivoCajon
 import es.laterraza.tpv.domain.caja.MotivoMovimiento
 import es.laterraza.tpv.domain.caja.TipoMovimiento
 import es.laterraza.tpv.domain.caja.numeroZ
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
@@ -23,6 +24,7 @@ import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMaestroStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
+import es.laterraza.tpv.domain.inventario.textoCantidad
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.personal.ENCARGADO_ID
 import es.laterraza.tpv.domain.personal.MotivoCorreccion
@@ -162,6 +164,8 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.STOCK_ENTRADA -> "Entrada de mercancía"
     TipoEvento.STOCK_CORRECCION -> "Corrección de existencias"
     TipoEvento.STOCK_MERMA -> "Merma"
+    TipoEvento.STOCK_ELABORACION -> "Elaboración"
+    TipoEvento.STOCK_ELABORACION_DESHECHA -> "Elaboración deshecha"
     TipoEvento.STOCK_RECUENTO_ABIERTO -> "Recuento abierto"
     TipoEvento.STOCK_RECUENTO_DESCARTADO -> "Recuento descartado"
     TipoEvento.STOCK_RECUENTO -> "Recuento"
@@ -233,9 +237,29 @@ private fun textoClasificacionAlta(d: Map<String, String>): String? = listOfNotN
 private fun textoEscandallo(datos: String?, productos: Map<String, ProductoStock>): String {
     val lineas = leerDatosEscandallo(datos)
     if (lineas.isEmpty()) return "Sin referencia a inventario"
-    return lineas.joinToString(", ") { l ->
+    return textoLineas(lineas, productos)
+}
+
+private fun textoLineas(lineas: List<LineaEscandallo>, productos: Map<String, ProductoStock>): String =
+    lineas.joinToString(", ") { l ->
         productos[l.productoStockId]?.let { textoLineaReferencia(l, it) } ?: l.productoStockId
     }
+
+/**
+ * Un lote, apuntado o deshecho: cuánto salió, su coste por unidad (solo al apuntarlo; 0 es que no se sabe), lo gastado
+ * o lo que vuelve y la nota.
+ */
+private fun textoElaboracion(d: Map<String, String>, deshecha: Boolean, productos: Map<String, ProductoStock>): String? {
+    val unidad = d["unidad"]?.let { u -> UnidadStock.entries.firstOrNull { it.name == u } }
+    val cantidad = d["cantidad"]?.toLongOrNull()?.let(::Milesimas)
+    val coste = d["coste"]?.toLongOrNull()
+    val gastos = leerDatosEscandallo(d["gastos"])
+    return listOfNotNull(
+        unidad?.let { u -> cantidad?.let { textoCantidad(it, u) } },
+        unidad?.takeUnless { deshecha }?.let { u -> coste?.let { if (it > 0) textoCosteStock(Cents(it), u) else SIN_COSTE } },
+        gastos.takeIf { it.isNotEmpty() }?.let { (if (deshecha) "Vuelve al inventario: " else "Con: ") + textoLineas(it, productos) },
+        d["nota"],
+    ).joinToString(" · ").ifEmpty { null }
 }
 
 /** El registro de Gestión: los últimos 200 eventos, del más reciente al más antiguo. */
@@ -454,6 +478,11 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 if (ev.tipo == TipoEvento.STOCK_ALTA) {
                     despues = listOfNotNull(despues, textoClasificacionAlta(d)).joinToString(" · ").ifEmpty { null }
                 }
+            }
+            // El producto, con su nombre de ahora; después, el lote entero.
+            TipoEvento.STOCK_ELABORACION, TipoEvento.STOCK_ELABORACION_DESHECHA -> {
+                sobre = nombresStock[ev.entidadId] ?: ev.entidadId
+                despues = textoElaboracion(d, deshecha = ev.tipo == TipoEvento.STOCK_ELABORACION_DESHECHA, productosStock)
             }
             // El plato y el formato de ahora (uno dado de baja ya no está en la carta: el plato, si se conoce); antes
             // y después, los ingredientes legibles.

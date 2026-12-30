@@ -1,28 +1,38 @@
 package es.laterraza.tpv.data
 
 import android.app.Application
+import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.FakeStock
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.comoEncargado
+import es.laterraza.tpv.application.inventario.DeshacerLote
+import es.laterraza.tpv.application.inventario.DetalleMovimiento
+import es.laterraza.tpv.application.inventario.Elaborar
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.data.db.PosDatabase
 import es.laterraza.tpv.data.db.StockMovementDao
+import es.laterraza.tpv.data.db.StockMovementDetailDao
 import es.laterraza.tpv.data.repo.RoomStockRepository
+import es.laterraza.tpv.data.repo.RoomTransaccion
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.inventario.EstadoCoste
+import es.laterraza.tpv.domain.inventario.Gasto
 import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.inventario.MotivoCorreccionStock
 import es.laterraza.tpv.domain.inventario.MotivoMermaStock
 import es.laterraza.tpv.domain.inventario.MovimientoStock
 import es.laterraza.tpv.domain.inventario.ProductoStock
+import es.laterraza.tpv.domain.inventario.TipoArticulo
 import es.laterraza.tpv.domain.inventario.TipoMovimientoStock
 import es.laterraza.tpv.domain.inventario.UnidadStock
 import es.laterraza.tpv.domain.inventario.costeActual
 import es.laterraza.tpv.domain.inventario.estadoCoste
 import es.laterraza.tpv.domain.money.Cents
+import es.laterraza.tpv.esperaError
 import java.io.File
 import java.time.LocalDate
 import kotlin.random.Random
@@ -325,6 +335,12 @@ class RoomStockRepositoryTest {
     private fun coste(id: String, producto: String, ts: Long, coste: Cents) =
         mov(id, producto, 0, ts, TipoMovimientoStock.COSTE, coste)
 
+    /** Un `PRODUCCION` al azar: elaborado, gastado o devuelto, con [precio], a 0 o sin él. */
+    private fun produccion(id: String, producto: String, cantidad: Long, ts: Long, precio: Cents, azar: Random) = mov(
+        id, producto, if (azar.nextBoolean()) cantidad else -cantidad, ts, TipoMovimientoStock.PRODUCCION,
+        when (azar.nextInt(4)) { 0 -> Cents(0); 1 -> null; else -> precio },
+    )
+
     @Test
     fun `el coste actual es la media de compra y, sin existencias, la última compra`() = enLosDos { r ->
         assertNull(r.costeActual("no-existe"))
@@ -400,19 +416,21 @@ class RoomStockRepositoryTest {
         val productos = listOf(harina, cocacola, aceite)
         val libro = mutableListOf<MovimientoStock>()
         var conMedia = 0
-        repeat(300) { n ->
+        var enNegativo = 0
+        repeat(400) { n ->
             val p = productos[azar.nextInt(3)].id
             val cantidad = azar.nextLong(1, 20_000)
             // Horas repetidas y desordenadas, e ids que no siguen el orden en que se guardan.
-            val id = "m-%03d".format(n * 37 % 300)
+            val id = "m-%03d".format(n * 37 % 400)
             val ts = n / 4 - azar.nextLong(0, 3)
             val precio = Cents(azar.nextLong(0, 500))
-            val m = when (azar.nextInt(10)) {
+            val m = when (azar.nextInt(14)) {
                 0, 1, 2 -> mov(id, p, cantidad * 3, ts, coste = precio)
                 3 -> mov(id, p, cantidad, ts, TipoMovimientoStock.RECUENTO, precio)
                 4 -> mov(id, p, -cantidad, ts, TipoMovimientoStock.CORRECCION, null, MotivoCorreccionStock.ERROR)
                 5 -> mov(id, p, -cantidad, ts, TipoMovimientoStock.MERMA, precio)
                 6 -> if (azar.nextInt(4) == 0) coste(id, p, ts, precio) else venta(id, p, cantidad, ts, Cents(0))
+                7, 8, 9, 10 -> produccion(id, p, cantidad * 2, ts, precio, azar)
                 else -> venta(id, p, cantidad, ts, if (n < 150) null else precio)
             }
             r.insertarMovimiento(m)
@@ -424,11 +442,15 @@ class RoomStockRepositoryTest {
                 val estado = estadoCoste(EstadoCoste.VACIO, suyo)
                 val esperado = costeActual(estado, q.coste)
                 if (esperado != q.coste) conMedia++
+                if (estado.existencias.value < 0) enNegativo++
                 assertEquals("${q.id} tras $n", esperado, r.costeActual(q.id))
                 assertEquals("${q.id} tras $n", ProductoConExistencias(q, estado.existencias, esperado, mediaVisible(estado)), vistos[q.id])
             }
         }
-        assertTrue("solo $conMedia con media", conMedia > 30)
+        assertTrue("$conMedia con media y $enNegativo en negativo", conMedia > 30 && enNegativo > 10)
+        val conProduccion = libro.groupBy { it.productoId to it.ts }.values
+            .count { ms -> ms.size > 1 && ms.any { it.tipo == TipoMovimientoStock.PRODUCCION } }
+        assertTrue("solo $conProduccion empates con lotes", conProduccion > 30)
     }
 
     @Test
@@ -447,11 +469,12 @@ class RoomStockRepositoryTest {
                 val cantidad = azar.nextLong(1, 10_000)
                 val id = "m-$n-%02d".format(azar.nextInt(100) / 10 * 10 + i % 10) + "-$i"
                 val ts = i / 3L
-                when (azar.nextInt(8)) {
+                when (azar.nextInt(11)) {
                     0, 1, 2 -> mov(id, p.id, cantidad, ts, coste = precio)
                     3 -> mov(id, p.id, cantidad, ts, TipoMovimientoStock.INICIAL, precio)
                     4 -> mov(id, p.id, cantidad, ts, TipoMovimientoStock.CORRECCION, null, MotivoCorreccionStock.ERROR)
                     5 -> coste(id, p.id, ts, if (azar.nextInt(3) == 0) precio else Cents(0))
+                    6, 7, 8 -> produccion(id, p.id, cantidad, ts, precio, azar)
                     else -> venta(id, p.id, cantidad, ts, if (azar.nextInt(4) == 0) precio else Cents(0))
                 }
             }
@@ -530,6 +553,212 @@ class RoomStockRepositoryTest {
         assertEquals(listOf(4_500L to 0L), leidos("st-harina"))
         assertEquals(listOf(0L to 1_500L), leidos("st-cola"))
         assertEquals(emptyList<Pair<Long, Long>>(), leidos("st-aceite"))
+    }
+
+    // --- Lotes de elaboración propia ---
+
+    private fun detalle(id: String, movimiento: String, producto: String, cantidad: Long, coste: Cents? = Cents(95)) =
+        DetalleMovimiento(id, movimiento, producto, Milesimas(cantidad), coste)
+
+    private fun lote(id: String, producto: String, cantidad: Long, ts: Long, coste: Cents = Cents(100)) =
+        mov(id, producto, cantidad, ts, TipoMovimientoStock.PRODUCCION, coste)
+
+    @Test
+    fun `los detalles vuelven con su movimiento, en el orden en que se apuntaron`() = enLosDos { r ->
+        r.insertarMovimiento(lote("l-1", "st-harina", 1_000, 1))
+        r.insertarMovimiento(lote("l-2", "st-harina", 1_000, 2))
+        r.insertarMovimiento(lote("l-3", "st-harina", 1_000, 3))
+        // Los ids van al revés: el orden no puede salir de ellos.
+        val primero = listOf(detalle("d-9", "l-1", "st-cola", -2_000, Cents(60)), detalle("d-5", "l-1", "st-aceite", -500, null))
+        val segundo = listOf(detalle("d-4", "l-2", "st-aceite", -250), detalle("d-1", "l-2", "st-cola", -1_000))
+        r.insertarDetalles(primero)
+        r.insertarDetalles(segundo)
+        assertEquals(mapOf("l-1" to primero, "l-2" to segundo), r.detalles(listOf("l-2", "l-1", "l-3", "no-existe")))
+        assertEquals(mapOf("l-2" to segundo), r.detalles(listOf("l-2")))
+        assertEquals(emptyMap<String, List<DetalleMovimiento>>(), r.detalles(emptyList()))
+    }
+
+    @Test
+    fun `detalles aguanta miles de movimientos y no los repite`() = enLosDos { r ->
+        r.insertarMovimiento(lote("l-1", "st-harina", 1_000, 1))
+        val suyos = listOf(detalle("d-1", "l-1", "st-cola", -1_000))
+        r.insertarDetalles(suyos)
+        assertEquals(mapOf("l-1" to suyos), r.detalles(listOf("l-1") + (1..3_000).map { "no-$it" } + "l-1"))
+    }
+
+    @Test
+    fun `un detalle de lote no lleva venta, línea ni formato`() = runBlocking<Unit> {
+        repo.insertarMovimiento(lote("l-1", "st-harina", 1_000, 1))
+        repo.insertarDetalles(listOf(detalle("d-1", "l-1", "st-cola", -1_000, Cents(60))))
+        db.openHelper.readableDatabase.query(
+            "SELECT sale_line_id, order_line_id, format_id, qty_milli, unit_cost_cents FROM stock_movement_details",
+        ).use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertTrue((0..2).all { c.isNull(it) })
+            assertEquals(-1_000L to 60L, c.getLong(3) to c.getLong(4))
+        }
+    }
+
+    @Test
+    fun `ultimoLote es el último positivo con detalles`() = enLosDos { r ->
+        assertNull(r.ultimoLote("st-harina"))
+        val bueno = lote("l-1", "st-harina", 1_000, 10)
+        r.insertarMovimiento(bueno)
+        assertNull("sin detalles no cuenta", r.ultimoLote("st-harina"))
+        r.insertarDetalles(listOf(detalle("d-1", "l-1", "st-cola", -1_000)))
+        assertEquals(bueno, r.ultimoLote("st-harina"))
+
+        // Después: uno sin detalles, uno en negativo con ellos, una entrada con ellos y uno de otro producto.
+        r.insertarMovimiento(lote("l-2", "st-harina", 1_000, 20))
+        r.insertarMovimiento(lote("l-3", "st-harina", -1_000, 30))
+        r.insertarMovimiento(mov("l-4", "st-harina", 1_000, 40))
+        r.insertarMovimiento(lote("l-5", "st-aceite", 1_000, 50))
+        r.insertarDetalles(listOf("l-3", "l-4", "l-5").map { detalle("d-$it", it, "st-cola", -1_000) })
+        assertEquals(bueno, r.ultimoLote("st-harina"))
+
+        // Manda la hora y, a igual hora, el id; no el orden en que se guardaron.
+        for ((id, ts) in listOf("l-8" to 60L, "l-7" to 60L, "l-9" to 5L)) {
+            r.insertarMovimiento(lote(id, "st-harina", 1_000, ts))
+            r.insertarDetalles(listOf(detalle("d-$id", id, "st-cola", -1_000)))
+        }
+        assertEquals("l-8", r.ultimoLote("st-harina")!!.id)
+    }
+
+    @Test
+    fun `el coste tras cada lote coincide con recorrer el libro entero`() = enLosDos { r ->
+        val e = Escenario()
+        r.insertar(ProductoStock("st-masa", "Masa", UnidadStock.KG, Cents(300), null, true, Ejemplos.T0, tipo = TipoArticulo.ELABORACION_PROPIA))
+        val inicio = e.reloj.ts
+        r.insertarMovimiento(mov("m-1", "st-harina", 10_000, inicio, coste = Cents(100)))
+        r.insertarMovimiento(mov("m-2", "st-aceite", 5_000, inicio, coste = Cents(400)))
+        // Contada con el coste puesto a mano: el primer lote tiene que fijarlo.
+        r.insertarMovimiento(mov("m-3", "st-masa", 1_000, inicio, TipoMovimientoStock.RECUENTO, Cents(0)))
+        val elaborar = Elaborar(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)
+
+        suspend fun comprobar(costeMasa: Long) {
+            for (id in listOf("st-masa", "st-harina", "st-aceite")) {
+                val libro = r.movimientos(id, 100, antesDe = null).asReversed()
+                val entero = estadoCoste(EstadoCoste.VACIO, libro)
+                assertEquals(id, entero, r.estadoCoste(id))
+                assertEquals(id, costeActual(entero, r.producto(id)!!.coste), r.costeActual(id))
+            }
+            assertEquals(Cents(costeMasa), r.costeActual("st-masa"))
+        }
+        suspend fun lote(salen: Long, harina: Long, aceite: Long) {
+            e.reloj.ts += 1_000
+            e.comoEncargado {
+                elaborar("st-masa", Milesimas(salen), listOf(Gasto("st-harina", Milesimas(harina)), Gasto("st-aceite", Milesimas(aceite))), null)
+            }
+        }
+        lote(salen = 2_000, harina = 2_000, aceite = 500)       // 4,00 € en 2 kg, con 1 kg a 3,00 €
+        comprobar(233)
+        r.insertarMovimiento(venta("v-1", "st-masa", 500, e.reloj.ts + 10, Cents(233)))
+        lote(salen = 1_000, harina = 1_000, aceite = 500)       // 3,00 € en 1 kg, con 2,5 kg a 2,33 €
+        comprobar(252)
+        assertEquals(Milesimas(7_000), r.existencias("st-harina"))
+        assertEquals(Milesimas(3_500), r.existencias("st-masa"))
+    }
+
+    @Test
+    fun `tras un lote y deshacerlo, existencias y coste son los de antes y coinciden con el libro entero`() = enLosDos { r ->
+        val e = Escenario()
+        r.insertar(ProductoStock("st-masa", "Masa", UnidadStock.KG, Cents(300), null, true, Ejemplos.T0, tipo = TipoArticulo.ELABORACION_PROPIA))
+        val inicio = e.reloj.ts
+        r.insertarMovimiento(mov("m-1", "st-harina", 10_000, inicio, coste = Cents(100)))
+        r.insertarMovimiento(mov("m-2", "st-aceite", 5_000, inicio, coste = Cents(400)))
+        // Contada con el coste puesto a mano: el primer lote lo fija, y ahí se queda al deshacerlo.
+        r.insertarMovimiento(mov("m-3", "st-masa", 1_000, inicio, TipoMovimientoStock.RECUENTO, Cents(0)))
+        val productos = listOf("st-masa", "st-harina", "st-aceite")
+        val gastos = listOf(Gasto("st-harina", Milesimas(2_000)), Gasto("st-aceite", Milesimas(500)))
+
+        suspend fun foto() = productos.map { r.existencias(it) to r.costeActual(it) }
+        suspend fun comprobar() {
+            for (id in productos) {
+                val entero = estadoCoste(EstadoCoste.VACIO, r.movimientos(id, 100, antesDe = null).asReversed())
+                assertEquals(id, entero, r.estadoCoste(id))
+                assertEquals(id, costeActual(entero, r.producto(id)!!.coste), r.costeActual(id))
+            }
+        }
+        suspend fun elaborar(salen: Long) = e.comoEncargado {
+            e.reloj.ts += 1_000
+            Elaborar(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)("st-masa", Milesimas(salen), gastos, null)
+        }
+        suspend fun deshacer() = e.comoEncargado { DeshacerLote(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)("st-masa") }
+
+        // La primera vuelta fija el coste; la segunda parte de una venta. El reloj no avanza entre el lote y deshacerlo.
+        for (vuelta in 1..2) {
+            val antes = foto()
+            val lote = elaborar(salen = 2_000)
+            assertEquals(Cents(233), r.costeActual("st-masa"))   // 4,00 € en 2 kg, con 1 kg a 3,00 €
+            comprobar()
+            deshacer()
+            assertEquals("vuelta $vuelta", antes, foto())
+            comprobar()
+            assertEquals(Cents(300), r.producto("st-masa")!!.coste)
+            assertEquals(lote, r.ultimoLote("st-masa")!!.id)
+            r.insertarMovimiento(mov("e-$vuelta", "st-masa", 500, e.reloj.ts + 10, coste = Cents(300)))
+            r.insertarMovimiento(venta("v-$vuelta", "st-masa", 500, e.reloj.ts + 20, Cents(300)))
+        }
+    }
+
+    @Test
+    fun `deshacer sobre existencias sin coste las deja sin él, y la siguiente entrada pone el suyo a todo`() = enLosDos { r ->
+        val e = Escenario()
+        r.insertar(ProductoStock("st-masa", "Masa", UnidadStock.KG, Cents(0), null, true, Ejemplos.T0, tipo = TipoArticulo.ELABORACION_PROPIA))
+        r.insertarMovimiento(mov("m-1", "st-harina", 10_000, e.reloj.ts, coste = Cents(100)))
+        r.insertarMovimiento(mov("m-2", "st-masa", 2_000, e.reloj.ts, TipoMovimientoStock.RECUENTO, Cents(0)))
+        suspend fun comprobar(existencias: Long, medio: Cents?, ultimo: Long) {
+            val estado = EstadoCoste(Milesimas(existencias), medio)
+            assertEquals(estado, r.estadoCoste("st-masa"))
+            assertEquals(estado, estadoCoste(EstadoCoste.VACIO, r.movimientos("st-masa", 100, antesDe = null).asReversed()))
+            assertEquals(Cents(ultimo), r.producto("st-masa")!!.coste)
+            assertEquals(medio ?: Cents(ultimo), r.costeActual("st-masa"))
+        }
+        // Dos veces: el `COSTE` a 0 de la primera no estorba a la segunda.
+        repeat(2) {
+            e.reloj.ts += 1_000
+            e.comoEncargado {
+                Elaborar(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)(
+                    "st-masa", Milesimas(1_000), listOf(Gasto("st-harina", Milesimas(2_000))), null,
+                )
+            }
+            comprobar(3_000, Cents(200), 200)
+            e.comoEncargado { DeshacerLote(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)("st-masa") }
+            comprobar(2_000, null, 0)
+        }
+        e.reloj.ts += 1_000
+        e.comoEncargado {
+            EntradaDeMercancia(e.tx, r, e.jornada, e.sesion, e.auditoria, e.reloj, e.ids)("st-masa", Milesimas(1_000), Cents(350), null)
+        }
+        comprobar(3_000, Cents(350), 350)
+    }
+
+    @Test
+    fun `si falla el Registro, en Room no queda nada del lote`() = runBlocking<Unit> {
+        val e = Escenario()
+        repo.insertar(ProductoStock("st-masa", "Masa", UnidadStock.KG, Cents(0), null, true, Ejemplos.T0, tipo = TipoArticulo.ELABORACION_PROPIA))
+        val roto = object : AuditLog by e.auditoria {
+            override suspend fun registrar(evento: EventoAuditoria) = throw IllegalStateException("disco lleno")
+        }
+        fun filas(tabla: String) = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM $tabla").use { c -> c.moveToFirst(); c.getInt(0) }
+        suspend fun lote(auditoria: AuditLog) = e.comoEncargado {
+            Elaborar(RoomTransaccion(db), repo, e.jornada, e.sesion, auditoria, e.reloj, e.ids)(
+                "st-masa", Milesimas(1_000), listOf(Gasto("st-harina", Milesimas(1_000))), null,
+            )
+        }
+        esperaError<IllegalStateException> { lote(roto) }
+        assertEquals(0 to 0, filas("stock_movements") to filas("stock_movement_details"))
+        assertEquals(Cents(0), repo.producto("st-masa")!!.coste)
+        lote(e.auditoria)
+        assertEquals(2 to 1, filas("stock_movements") to filas("stock_movement_details"))
+        assertEquals(Cents(95), repo.producto("st-masa")!!.coste)
+    }
+
+    @Test
+    fun `el DAO de los detalles solo inserta y lee`() {
+        val metodos = StockMovementDetailDao::class.java.declaredMethods.map { it.name }.toSet()
+        assertEquals(setOf("insertDetails", "detailsOf", "lastBatch"), metodos)
     }
 
     @Test

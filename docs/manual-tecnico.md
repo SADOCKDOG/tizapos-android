@@ -3,8 +3,8 @@
 Cómo montar, configurar, actualizar y mantener el TPV de Bar La Terraza. Es para quien
 administra el sistema: se supone que sabes de ordenadores, no que conozcas el proyecto.
 
-> **Revisión:** 2026-12-29. Describe la **versión 0.6.0** (`versionCode` 14, base en el esquema 18). Es la que
-> tiene la caja real desde esa fecha. Qué trae cada versión: [Versiones](versiones.md).
+> **Revisión:** 2026-12-29. Describe la **versión 0.7.0** (`versionCode` 15, base en el esquema 18), **pendiente de
+> instalar**: la caja real tiene la 0.6.0 desde esa fecha. Qué trae cada versión: [Versiones](versiones.md).
 > Está contrastado con el código, pero **los comandos no se han ejecutado paso a paso, tal como están aquí, en un
 > dispositivo**.
 
@@ -271,8 +271,8 @@ Del mismo código salen dos apps que **pueden convivir en la misma tablet**, cad
 # Sin firma:          app\build\outputs\apk\release\app-release-unsigned.apk  (no se puede instalar)
 ```
 
-La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 14`,
-`versionName = "0.6.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
+La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 15`,
+`versionName = "0.7.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
 En la app se ve en la barra de **Gestión** y, en el móvil, en la sala, bajo el nombre del camarero.
 
 ## 8. Firma de release y custodia de la clave
@@ -512,9 +512,9 @@ Ver [El Core está apagado o colgado](runbook.md#el-core-está-apagado-o-colgado
 | 11 y 12 | Fiado, y su pago con justificante |
 | 13, 14 y 15 | Productos de stock y su libro, referencias a inventario (escandallos), mermas y recuentos |
 | 16 y 17 | Número de operación de la tarjeta manual e intentos de cobro integrado |
-| 18 (desde la 0.4.0) | Familias, proveedores y ubicaciones del stock, rendimiento, detalle del consumo (aún sin uso) y el disparador de venta única |
+| 18 (desde la 0.4.0) | Familias, proveedores y ubicaciones del stock, rendimiento, detalle del consumo (en uso desde la 0.7.0, solo para los lotes elaborados) y el disparador de venta única |
 
-Las versiones 0.4.1 a 0.6.0 **no cambian el esquema**.
+Las versiones 0.4.1 a 0.7.0 **no cambian el esquema**.
 
 ### El disparador de venta única, y por qué no es un índice
 
@@ -553,7 +553,8 @@ indica formato y versión de esquema.
 
 > **La cabecera no lleva la versión de la app, solo el esquema.** Una copia hecha con la 0.6.0 (esquema 18) la acepta sin
 > avisar una 0.4.x o una 0.5.x, pero esas versiones no entienden los apuntes «Coste cambiado» y no pueden leer el libro de
-> esos productos. Impórtala siempre con la 0.6.0 o una posterior.
+> esos productos. Impórtala siempre con la 0.6.0 o una posterior. Lo mismo pasa con una copia de la **0.7.0**: la 0.6.0 y las
+> anteriores no conocen los apuntes `PRODUCCION` («Elaboración»). Impórtala con la 0.7.0 o una posterior.
 
 **Recuperación si se pierde o se rompe la tablet:**
 
@@ -664,6 +665,8 @@ desinstalar.
 - [ ] Copia nueva exportada con la versión nueva.
 - [ ] Al pasar a la 0.6.0: [lo que se ve nada más actualizar](runbook.md#nada-más-actualizar-a-la-060) (productos «Sin
       coste» y costes puestos a mano que hay que revisar).
+- [ ] Al pasar a la 0.7.0: nada cambia hasta apuntar el primer lote. Entonces hay que
+      [cambiar las referencias](runbook.md#elaborar-salsas-fondos-y-guisos-hechos-en-casa) que llevaban los productos sueltos.
 
 **No hay vuelta atrás instalando la versión anterior**: Android rechaza un `versionCode` menor. Lo normal es corregir y
 publicar otra versión. La salida extrema, desinstalar e importar una copia anterior, pierde todo lo hecho después de ella:

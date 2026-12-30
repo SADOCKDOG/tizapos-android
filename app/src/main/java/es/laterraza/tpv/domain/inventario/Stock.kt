@@ -5,9 +5,10 @@ import java.time.LocalDate
 
 /**
  * Qué apunta un movimiento: la existencia inicial, una entrada de mercancía, una corrección, el consumo de una
- * venta, una merma, el ajuste de un recuento o un cambio del coste a mano (`COSTE`, siempre de cantidad 0).
+ * venta, una merma, el ajuste de un recuento, un cambio del coste a mano (`COSTE`, siempre de cantidad 0) o un lote de
+ * elaboración propia (`PRODUCCION`: suma en lo elaborado y resta en lo que lleva).
  */
-enum class TipoMovimientoStock { INICIAL, ENTRADA, CORRECCION, VENTA, MERMA, RECUENTO, COSTE }
+enum class TipoMovimientoStock { INICIAL, ENTRADA, CORRECCION, VENTA, MERMA, RECUENTO, COSTE, PRODUCCION }
 
 /** Motivos de una merma: lista fija. «Otro» obliga a escribir una nota; «Anulación» solo la apunta el sistema. */
 enum class MotivoMermaStock(val texto: String, val pideNota: Boolean = false) {

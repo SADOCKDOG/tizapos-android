@@ -103,7 +103,10 @@ import es.laterraza.tpv.application.inventario.BajaMaestroStock
 import es.laterraza.tpv.application.inventario.CambiarProductoStock
 import es.laterraza.tpv.application.inventario.ConsultarEscandallos
 import es.laterraza.tpv.application.inventario.ConsultarStock
+import es.laterraza.tpv.application.inventario.ConsultarElaboracion
 import es.laterraza.tpv.application.inventario.CorregirStock
+import es.laterraza.tpv.application.inventario.DeshacerLote
+import es.laterraza.tpv.application.inventario.Elaborar
 import es.laterraza.tpv.application.inventario.EntradaDeMercancia
 import es.laterraza.tpv.application.inventario.ImportarGeneros
 import es.laterraza.tpv.application.inventario.MaestrosStockRepository
@@ -217,6 +220,9 @@ class CasosGestion @Inject constructor(
     val recuperarProductoStock: RecuperarProductoStock,
     val entradaDeMercancia: EntradaDeMercancia,
     val corregirStock: CorregirStock,
+    val elaborar: Elaborar,
+    val deshacerLote: DeshacerLote,
+    val consultarElaboracion: ConsultarElaboracion,
     val consultarStock: ConsultarStock,
     val consultarEscandallos: ConsultarEscandallos,
     val mermaDeStock: MermaDeStock,

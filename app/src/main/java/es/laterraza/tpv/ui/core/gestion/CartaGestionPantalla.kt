@@ -486,7 +486,7 @@ private fun AnadirIngrediente(v: VistaCartaGestion, vm: CartaGestionViewModel) {
     if (abierto) {
         SelectorProductoInventario(
             opciones = v::opcionesAgrupadas,
-            sinOpciones = { busqueda -> if (busqueda.isBlank()) "No hay más productos de inventario para añadir" else NADA_COINCIDE },
+            sinOpciones = { busqueda -> if (busqueda.isBlank()) SIN_MAS_PRODUCTOS else NADA_COINCIDE },
             alElegir = vm::anadirIngrediente,
             alCerrar = { abierto = false },
             alCrear = vm::abrirAltaInventario,
@@ -514,7 +514,9 @@ private fun DesdeInventario(v: VistaCartaGestion, vm: CartaGestionViewModel) {
     }
 }
 
-private const val AVISO_SIN_GUARDAR = "No se ha guardado: revisa lo marcado en rojo"
+internal const val AVISO_SIN_GUARDAR = "No se ha guardado: revisa lo marcado en rojo"
+
+internal const val SIN_MAS_PRODUCTOS = "No hay más productos de inventario para añadir"
 
 internal const val NADA_COINCIDE = "Ningún producto coincide con la búsqueda"
 
@@ -525,7 +527,7 @@ internal const val NADA_COINCIDE = "Ningún producto coincide con la búsqueda"
  * Con [alCrear] ofrece también crear uno: cierra y le pasa lo buscado, que será el nombre.
  */
 @Composable
-private fun SelectorProductoInventario(
+internal fun SelectorProductoInventario(
     opciones: (String) -> List<Pair<String, List<ProductoStock>>>,
     sinOpciones: (String) -> String,
     alElegir: (String) -> Unit,

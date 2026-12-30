@@ -254,6 +254,7 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.5.0 | 12 | `17ac91c` | Carta íntegra (fase 1b): la referencia a inventario se guarda con el producto y es obligatoria en lo nuevo, «+ Desde inventario», «Sin referencia (n)», exportar la carta y menú «Más» en la carta; el aviso de una impresora se quita solo. Sin cambio de esquema |
 | 0.5.1 | 13 | `36a5607` | «+ Desde inventario» propone el formato «Unidad». Sin cambio de esquema |
 | 0.6.0 | 14 | `e7ecd2f` | Coste real (fase 2): coste medio de compra, coste guardado en cada salida, rendimiento en la referencia y «Más › Márgenes». Sin cambio de esquema |
+| 0.7.0 | 15 | el de esta versión | Elaboraciones propias (fase 3): elaborar un lote, repetirlo y deshacer el último; «Hay que elaborarlo» en los avisos. Sin cambio de esquema. **Pendiente de instalar** |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
@@ -270,6 +271,11 @@ Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una �
 > productos. Tampoco cuenta el rendimiento de las referencias. Instala antes la 0.6.0 o una posterior. Al revés no hay
 > problema: una copia de la 0.5.1 se importa en la 0.6.0. Después, mira
 > [lo que se ve nada más actualizar](#nada-más-actualizar-a-la-060).
+
+> **Una copia hecha con la 0.7.0 no se debe importar en una versión anterior**, tampoco en la 0.6.0. El esquema sigue siendo
+> el 18, así que **la acepta sin avisar**, pero no conoce los apuntes «Elaboración»: no puede leer el libro de lo elaborado ni
+> el de lo que se gastó en ello. Instala antes la 0.7.0 o una posterior. Al revés no hay problema: una copia de la 0.6.0 se
+> importa en la 0.7.0.
 
 > **Antes de subir `PROTOCOLO_LAN` por primera vez** (hoy vale 1) hay que resolver dos cosas:
 >
@@ -1230,7 +1236,8 @@ cada producto de stock lleva cuatro datos de clasificación, que son **solo del 
   Licores y destilados, Cafetería, Aperitivos y snacks, Carnicería y casquería, Charcutería, Pescadería y marisco,
   Huerta, Huevos y lácteos, Panadería, Despensa y salsas, Congelados y elaborados, Consumibles y limpieza. No son
   las familias de la carta. Un producto antiguo puede seguir sin familia; se ve en el grupo **«Sin familia»**.
-- **Tipo**: «Materia prima» (el que viene), «Elaboración propia» o «Mercancía» (se compra y se vende tal cual).
+- **Tipo**: «Materia prima» (el que viene), «Elaboración propia» (se hace en casa: una salsa, un fondo) o «Mercancía» (se
+  compra y se vende tal cual).
 - **Proveedor**: opcional. No viene ninguno de serie: se dan de alta en **Más › Proveedores**.
 - **Ubicación**: opcional. Vienen Almacén, Cámara, Congelador y Barra.
 
@@ -1250,11 +1257,11 @@ la tenía; el proveedor y la ubicación sí. Un producto antiguo sin familia se 
 el coste) sin elegirla. Si lo que tiene un producto está de baja se conserva y sale «(de baja)», pero no se ofrece
 a otros.
 
-> **Todavía no está hecho** (llega en fases posteriores de la revisión): las elaboraciones
-> propias con su preparación y el cuadre entre ventas y existencias. El **tipo** «Mercancía» decide, desde la 0.5.0, qué
-> ofrece [«+ Desde inventario»](#lo-que-se-vende-tal-como-se-compra--desde-inventario) en la carta; por lo demás, el tipo,
-> el proveedor y la ubicación se guardan y se ven, pero **de momento no cambian nada más** (ni el cálculo del coste ni los
-> avisos).
+> **Para qué sirve el tipo.** «Mercancía» decide, desde la 0.5.0, qué ofrece
+> [«+ Desde inventario»](#lo-que-se-vende-tal-como-se-compra--desde-inventario) en la carta. «Elaboración propia», desde la
+> 0.7.0, pone el botón [«Elaborar»](#elaborar-salsas-fondos-y-guisos-hechos-en-casa) en la ficha y «Hay que elaborarlo» en
+> los avisos. El proveedor y la ubicación se guardan y se ven, pero **de momento no cambian nada más**.
+> **Todavía no está hecho** el cuadre entre ventas y existencias (llega en otra fase de la revisión).
 
 ### Las unidades
 
@@ -1270,7 +1277,7 @@ a otros.
 - **No se editan a mano**: son la **suma del libro** del producto. Toca una fila para abrir su
   ficha y ver el libro, del más reciente al más antiguo, con fecha, tipo, cantidad con signo,
   coste, motivo o nota y quién lo apuntó.
-- Los movimientos son siete:
+- Los movimientos son ocho:
   - **Existencia inicial:** lo que había al dar de alta el producto.
   - **Entrada de mercancía:** suma lo que has recibido.
   - **Corrección:** suma o resta para corregir un error al apuntar.
@@ -1278,6 +1285,8 @@ a otros.
   - **Merma:** lo que se perdió sin venderse (ver [Mermas y recuentos](#mermas-y-recuentos-lo-que-se-pierde-y-lo-que-hay-de-verdad)).
   - **Recuento:** el ajuste de un recuento confirmado.
   - **Coste cambiado:** se cambió el coste a mano con existencias. No lleva cantidad: «Coste cambiado · 0,45 €/ud».
+  - **Elaboración:** un lote de una elaboración propia. Suma en lo elaborado y resta en lo gastado. Al deshacerlo sale
+    «Elaboración deshecha», al revés (ver [Elaborar](#elaborar-salsas-fondos-y-guisos-hechos-en-casa)).
 - **Desde la 0.6.0, cada salida guarda el coste que tenía el producto en ese momento.** Las ventas y las correcciones lo
   enseñan por unidad («Venta · T-000123 · -2 ud · 0,45 €/ud»); si no se sabía, no sale. Las mermas y los recuentos enseñan
   su valor. Lo apuntado antes de la 0.6.0 no se rellena: esas ventas y correcciones siguen sin coste.
@@ -1301,7 +1310,9 @@ compra. Un ejemplo con refrescos:
 - **Sin existencias, o en negativo, vale el de la última compra.** La entrada siguiente empieza la media de nuevo.
 - **«Sin coste»** es un producto a 0 €: no se sabe lo que cuesta. Ese 0 **no entra en la media**. Si cuentas 50 ud sin coste
   y después entran 24 a 0,45 €, las 74 pasan a costar 0,45 €.
-- Solo cambian la media una **entrada** y **cambiar el coste a mano**. Ventas, mermas, correcciones y recuentos, no.
+- Solo cambian la media una **entrada**, un **lote elaborado** con coste (y deshacerlo) y **cambiar el coste a mano**. Ventas,
+  mermas, correcciones y recuentos, no.
+- En una elaboración propia, la ficha dice **«Último lote»** en lugar de «Última compra».
 - Con el coste actual se calculan el valor del almacén, el de las mermas y los recuentos, y el coste y el margen de la
   [carta](#el-coste-calculado-y-el-margen).
 - Se redondea al céntimo por unidad.
@@ -1387,6 +1398,53 @@ Si el producto tiene **mínimo** y las existencias están por debajo del mínimo
   otro producto activo ya usa su nombre, la tablet lo avisa con el nombre de ese producto y hay
   que cambiarle el nombre a uno de los dos antes de recuperarlo.
 - Dar de baja, recuperar, cada entrada y cada corrección quedan en el Registro.
+
+### Elaborar: salsas, fondos y guisos hechos en casa
+
+Desde la 0.7.0 (fase 3 de la revisión; [plan](superpowers/plans/2026-12-29-inventario-3-elaboraciones.md)). Es **solo del
+encargado**.
+
+**El primer lote**
+
+1. En la ficha del producto, **Cambiar datos** › **Tipo**: «Elaboración propia». Si no existe, dalo de alta con ese tipo,
+   mejor en **kg** o **L**: el coste se guarda en céntimos por unidad y en unidades pequeñas el redondeo pesa mucho.
+2. En la ficha, **Elaborar**. Escribe la **«Cantidad que ha salido»**.
+3. En «Lo que lleva», **Añadir producto de inventario** y la cantidad de cada uno: **lo que sale del almacén**, sin
+   rendimiento. Si se pelan 2 kg de patata, son 2 kg. No se ofrecen el propio producto, los ya puestos ni los de baja. Otra
+   elaboración propia sí puede ir. Lo que no cuesta, como el agua, no se pone.
+4. Abajo sale **«Coste del lote: 5,70 € · 4,75 €/kg»**. **Guardar**: «Lote apuntado».
+
+| Gastado | Coste | Importe |
+|---|---|---|
+| Aceite, 1 L | 4,00 €/L | 4,00 € |
+| Ajo, 0,1 kg | 5,00 €/kg | 0,50 € |
+| Huevo, 6 ud | 0,20 €/ud | 1,20 € |
+| **Lote de 1,2 kg** | **4,75 €/kg** | **5,70 €** |
+
+- **El lote siguiente** sale con lo del último. Si cambia lo que ha salido, **Ajustar cantidades** pone lo gastado en
+  proporción: para 2,4 kg, 2 L, 0,2 kg y 12 ud. Lo añadido a mano en esa ventana no se ajusta. Lo que esté de baja no se carga:
+  «Ya no está en el inventario: …».
+- **El lote cuenta para el coste medio como una compra** y pasa a ser el **«Último lote»**.
+- **«Coste sin completar: falta el de Ajo»**: el lote se puede guardar, pero queda «Sin coste» y no cambia el coste medio ni el
+  del último lote. Mejor poner antes el coste que falta.
+- **«Quedará en negativo: Aceite (-0,4 L)»** no impide guardar. Suele faltar una entrada.
+- **En el libro** de lo elaborado: «Elaboración · +1,2 kg · 4,75 €/kg» y debajo «Con: Aceite 1 L, Ajo 0,1 kg, Huevo 6 ud». En el
+  de cada producto gastado: «Elaboración · -1 L · 4,00 €/L», con el nombre de lo elaborado.
+- **En el Registro**: «Elaboración» y «Elaboración deshecha», con lo gastado o lo que vuelve.
+
+**Deshacer el último lote.** El botón sale en la ficha si el lote es el último movimiento de lo elaborado: después no se ha
+vendido, contado, corregido ni cambiado de coste. Pregunta antes. Quita lo que salió, devuelve lo gastado y deja el coste
+medio como estaba. El último coste vuelve al anterior que conste en el libro; si no consta ninguno, queda «Sin coste». Si has
+contado después alguno de los productos gastados, revisa sus existencias. Al volver a **Elaborar** sale lo del lote deshecho,
+para corregirlo. Solo se deshace un lote, no el anterior.
+
+Si ya no se puede deshacer, usa **Corrección** en lo elaborado y en cada producto gastado, y mira después el coste.
+
+**Las referencias que ya había.** Si un producto de la carta lleva aceite, ajo y huevo **por el alioli**, después del primer
+lote cámbialos por el alioli ([cómo](#hacer-una-referencia-a-inventario)). Si no, se restan dos veces: al elaborar y al
+vender. Lo que ese producto lleve por otra razón se deja.
+
+**Dar de baja** un producto gastado en un lote no está bloqueado: los lotes ya apuntados no cambian.
 
 ### Al instalar encima: esquema 12 → 13
 
@@ -1892,7 +1950,8 @@ salvo desinstalar, instalar la 0.3.x e importar esa copia; al importarla se pier
   productos de stock (familia, tipo con «Materia prima» por defecto, proveedor y ubicación); y una columna
   `rendimiento_milli` en las líneas de escandallo (por defecto 1000). Ventas, cobros, caja, carta, existencias y
   Registro siguen igual. **Los productos ya cargados quedan «Sin familia»** hasta que se clasifiquen.
-- **`stock_movement_details` existe pero todavía no se usa**: es para una fase posterior (trazabilidad del consumo).
+- **`stock_movement_details`** guarda, desde la 0.7.0, lo gastado en cada lote de una elaboración propia. El detalle de las
+  ventas es de una fase posterior (trazabilidad del consumo).
   `rendimiento_milli` se usa desde la 0.6.0 (ver
   [El rendimiento](#el-rendimiento-lo-que-se-pierde-al-limpiar-o-pelar)).
 - **Una protección nueva** (el disparador `tr_stock_movements_venta_unica`) impide descontar dos veces el stock de la
@@ -1922,8 +1981,8 @@ sin entrar en Gestión › Stock. Especificación:
 
 | Aviso | Qué significa | Qué hacer |
 |---|---|---|
-| **Sin existencias** | Las existencias del producto están en 0 o por debajo, y lo gasta algún plato o tiene mínimo | **Pide mercancía.** Si algún plato que lo gasta no se puede servir, toca **«Marcar agotado: plato»** |
-| **Bajo mínimo** | Hay mínimo y las existencias están por debajo, pero por encima de 0 | **Pide mercancía** antes de que se acabe. No tiene botones |
+| **Sin existencias** | Las existencias del producto están en 0 o por debajo, y lo gasta algún plato o tiene mínimo | **Pide mercancía**, o elabóralo si pone **«Hay que elaborarlo»**. Si algún plato que lo gasta no se puede servir, toca **«Marcar agotado: plato»** |
+| **Bajo mínimo** | Hay mínimo y las existencias están por debajo, pero por encima de 0 | **Pide mercancía**, o elabóralo si pone **«Hay que elaborarlo»**, antes de que se acabe. No tiene botones |
 | **Hay otra vez** | El producto vuelve a tener existencias y un plato que lo gasta sigue agotado | Si el plato ya se puede servir, toca **«Quitar el agotado: plato»** |
 
 - Un producto a 0 que **ningún plato gasta y no tiene mínimo** no da aviso: nadie ha pedido vigilarlo.

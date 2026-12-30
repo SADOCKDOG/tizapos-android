@@ -1,12 +1,14 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import android.util.Log
+import es.laterraza.tpv.application.inventario.DetalleMovimiento
 import es.laterraza.tpv.application.inventario.ProductoConExistencias
 import es.laterraza.tpv.application.inventario.ResultadoVistaPrevia
 import es.laterraza.tpv.application.inventario.ResumenImportacion
 import es.laterraza.tpv.application.inventario.textoCosteStock
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
+import es.laterraza.tpv.domain.inventario.ErrorElaboracion
 import es.laterraza.tpv.domain.inventario.EstadoCoste
 import es.laterraza.tpv.domain.inventario.GeneroFichero
 import es.laterraza.tpv.domain.inventario.MaestroStock
@@ -41,7 +43,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -88,12 +89,17 @@ data class FilaStock(
     /** El coste actual: «0,80 €/kg» o «Sin coste». */
     val textoCoste: String get() = textoCosteOSinCoste(costeActual, producto.unidad)
 
-    /** «Coste medio: 1,50 €/ud · Última compra: 2,00 €/ud», «Coste: 2,00 €/ud» si coinciden o «Sin coste». */
+    private val esElaboracion: Boolean get() = producto.tipo == TipoArticulo.ELABORACION_PROPIA
+
+    /**
+     * «Coste medio: 1,50 €/ud · Última compra: 2,00 €/ud» («Último lote» en una elaboración propia), «Coste: 2,00 €/ud»
+     * si coinciden o «Sin coste».
+     */
     val textoCosteFicha: String
         get() = when {
             !costeActual.isPositive() -> SIN_COSTE
             costeActual == producto.coste -> "Coste: $textoCoste"
-            else -> "Coste medio: $textoCoste · Última compra: ${textoCosteStock(producto.coste, producto.unidad)}"
+            else -> "Coste medio: $textoCoste · ${if (esElaboracion) "Último lote" else "Última compra"}: ${textoCosteStock(producto.coste, producto.unidad)}"
         }
 
     /** Cómo quedaría el coste tras una entrada de [cantidad] a [coste]; null si no cambia. */
@@ -111,7 +117,7 @@ data class FilaStock(
     fun avisoRegalo(cantidad: Milesimas): String = avisoEntrada(cantidad, Cents.ZERO) ?: when {
         !costeActual.isPositive() -> "El producto seguirá sin coste"
         costeMedio != null -> "${nombreCoste()} seguirá en $textoCoste"
-        else -> "${nombreCoste()} seguirá en $textoCoste, el de la última compra"
+        else -> "${nombreCoste()} seguirá en $textoCoste, ${if (esElaboracion) "el del último lote" else "el de la última compra"}"
     }
 
     /** Sin media, el coste actual es el de la última compra. */
@@ -132,21 +138,23 @@ data class LineaLibro(
     val fecha: String,
     /**
      * «Existencia inicial», «Entrada», «Corrección», «Venta · T-000123» («Venta» si no se encuentra la venta),
-     * «Merma · Rotura», «Merma · Anulación · Rotura o caída · I1» (con la nota de la merma automática), «Recuento» o
-     * «Coste cambiado».
+     * «Merma · Rotura», «Merma · Anulación · Rotura o caída · I1» (con la nota de la merma automática), «Recuento»,
+     * «Coste cambiado», «Elaboración» o «Elaboración deshecha», estos dos tanto en lo elaborado como en lo gastado.
      */
     val tipo: String,
     /** Con signo y unidad: «+5 kg», «-0,5 kg»; null en un cambio de coste, que no mueve existencias. */
     val cantidad: String?,
     /**
      * «1,30 €/kg» en la existencia inicial, las entradas, las ventas, las correcciones y los cambios de coste (a 0, en la
-     * inicial y los cambios, «Sin coste»); en las mermas y los recuentos, su valor («0,60 €»); null en las ventas y
-     * correcciones que no lo saben.
+     * inicial, los cambios y las elaboraciones, «Sin coste»); en las mermas y los recuentos, su valor («0,60 €»); null en
+     * las ventas y correcciones que no lo saben y en una elaboración deshecha.
      */
     val coste: String?,
     /** El motivo y la nota, o null si no lleva ninguno (la nota de una merma automática ya va en [tipo]). */
     val detalle: String?,
     val quien: String,
+    /** En un lote, «Con: Aceite 1 L, Ajo 0,1 kg»; en uno deshecho, «Vuelve al inventario: …»; null en lo demás. */
+    val gastado: String? = null,
 ) {
     /** La línea principal: «Entrada · +5 kg · 1,30 €/kg» o «Venta · T-000123 · -0,4 L». */
     val titulo: String get() = listOfNotNull(tipo, cantidad, coste).joinToString(" · ")
@@ -164,6 +172,8 @@ data class FichaStock(
     val libro: List<LineaLibro>,
     val usadoEn: List<String> = emptyList(),
     val hayMas: Boolean = false,
+    /** Lo que salió en el último lote, si se puede deshacer; null si no. */
+    val loteADeshacer: Milesimas? = null,
 )
 
 data class AltaStockDialogo(
@@ -288,6 +298,10 @@ data class VistaStock(
     val ocultarBaja: Boolean = false,
     val ficha: FichaStock? = null,
     val alta: AltaStockDialogo? = null,
+    /** La ventana «Elaborar», sobre la elaboración propia de la ficha. */
+    val elaborar: ElaborarStockDialogo? = null,
+    /** Se está preguntando «¿Deshacer el último lote?». */
+    val confirmarDeshacer: Boolean = false,
     val entrada: EntradaStockDialogo? = null,
     val correccion: CorreccionStockDialogo? = null,
     val merma: MermaStockDialogo? = null,
@@ -350,8 +364,9 @@ data class VistaStock(
     val haySinFamilia: Boolean
         get() = familiaFiltro == SIN_FAMILIA_ID || sinOcultos.any { sinFamilia(it.producto.familiaId) }
 
-    /** Hay un diálogo de guardar abierto (alta, entrada, corrección, merma o cambiar datos). */
-    val hayDialogo: Boolean get() = alta != null || entrada != null || correccion != null || merma != null || cambiar != null
+    /** Hay un diálogo de guardar abierto (alta, elaborar, entrada, corrección, merma o cambiar datos). */
+    val hayDialogo: Boolean
+        get() = alta != null || elaborar != null || entrada != null || correccion != null || merma != null || cambiar != null
 
     /** Los que se enseñan: los que casan con el buscador y el chip de la familia y, si se ocultan, sin los de baja. */
     val visibles: List<FilaStock>
@@ -408,6 +423,15 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     private var cargaImportacion: Job? = null
     private var cargaMaestros: Job? = null
 
+    /** La lectura del último lote que abre la ventana «Elaborar». */
+    private var cargaElaborar: Job? = null
+
+    /**
+     * Cuenta las ventanas «Elaborar» abiertas. Al salir de la pestaña se cierran aunque estén guardando: con él, ese
+     * guardado no cierra ni pone sus errores en otra que se haya abierto después.
+     */
+    private var ventanaElaborar = 0
+
     /** La acción de la lista de maestros que está en marcha: mientras dure, otro toque no hace nada. */
     private var accionMaestroEnCurso: Job? = null
 
@@ -436,6 +460,8 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         carga = null
         cargaFicha?.cancel()
         cargaFicha = null
+        cargaElaborar?.cancel()
+        cargaElaborar = null
         cargaImportacion?.cancel()
         cargaImportacion = null
         cargaMaestros?.cancel()
@@ -446,7 +472,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         movimientosFicha = emptyList()
         _estado.update {
             it.copy(
-                ficha = null, alta = null, entrada = null, correccion = null, merma = null, cambiar = null, confirmarBaja = false,
+                ficha = null, alta = null, elaborar = null, confirmarDeshacer = false, entrada = null, correccion = null, merma = null, cambiar = null, confirmarBaja = false,
                 errorFicha = null, subpantalla = SubpantallaStock.LISTA, importacion = null, maestros = null,
             )
         }
@@ -508,9 +534,9 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     private fun limpiarErrorFicha() = _estado.update { it.copy(errorFicha = null) }
 
     /** Como [lanzar], pero lo que falla se dice en la ficha ([fallarEnFicha]). */
-    private fun lanzarEnFicha(bloque: suspend () -> Unit) {
+    private fun lanzarEnFicha(bloque: suspend () -> Unit): Job {
         limpiarErrorFicha()
-        lanzar {
+        return lanzar {
             try {
                 bloque()
             } catch (e: ErrorCuenta) {
@@ -645,6 +671,9 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     private val cargandoLibro = Mutex()
     private var nombresEmpleados: Map<String, String> = emptyMap()
 
+    /** Todos los productos por id, también los de baja: nombran lo gastado en los lotes. */
+    private var productosPorId: Map<String, ProductoStock> = emptyMap()
+
     /** Número de ticket por id de venta: no cambia nunca, así que cada venta se busca una sola vez. */
     private val tickets = HashMap<String, String?>()
 
@@ -654,21 +683,26 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
      */
     fun verFicha(productoId: String) {
         cargaFicha?.cancel()
+        cargaElaborar?.cancel()
         idFicha = productoId
         movimientosFicha = emptyList()
         limpiarErrorFicha()
         cargaFicha = lanzar {
             nombresEmpleados = casos.empleados.todos().associate { it.id to it.nombre }
-            casos.consultarStock.observar().map { l -> l.firstOrNull { it.producto.id == productoId } }.collect { p ->
-                if (p == null) return@collect
+            casos.consultarStock.observar().collect { lista ->
+                productosPorId = lista.associate { it.producto.id to it.producto }
+                val p = lista.firstOrNull { it.producto.id == productoId } ?: return@collect
                 cargandoLibro.withLock {
                     val limite = maxOf(PAGINA_LIBRO, movimientosFicha.size)
                     val movimientos = casos.consultarStock.libro(productoId, limite)
                     val usadoEn = casos.consultarStock.usadoEn(productoId)
                     val libro = lineas(movimientos, p.producto.unidad)
+                    // El lote que se puede deshacer es el último movimiento del libro.
+                    val lote = movimientos.firstOrNull()?.takeIf { p.producto.activo && casos.consultarElaboracion.sePuedeDeshacer(productoId) }
                     if (idFicha != productoId) return@withLock
                     movimientosFicha = movimientos
-                    _estado.update { it.copy(ficha = FichaStock(fila(p), libro, usadoEn, hayMas = movimientos.size == limite)) }
+                    val ficha = FichaStock(fila(p), libro, usadoEn, hayMas = movimientos.size == limite, loteADeshacer = lote?.cantidad)
+                    _estado.update { it.copy(ficha = ficha, confirmarDeshacer = it.confirmarDeshacer && lote != null) }
                 }
             }
         }
@@ -696,23 +730,37 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
     fun cerrarFicha() {
         cargaFicha?.cancel()
         cargaFicha = null
+        cargaElaborar?.cancel()
+        cargaElaborar = null
         idFicha = null
         movimientosFicha = emptyList()
-        _estado.update { it.copy(ficha = null, entrada = null, correccion = null, merma = null, cambiar = null, confirmarBaja = false, errorFicha = null) }
+        _estado.update { it.copy(ficha = null, elaborar = null, confirmarDeshacer = false, entrada = null, correccion = null, merma = null, cambiar = null, confirmarBaja = false, errorFicha = null) }
     }
 
     /**
      * Las líneas de unos movimientos. El número de ticket de las ventas sale de la venta (`SaleRepository.venta`): una
-     * consulta por venta que aún no se ha visto, no por fila, y ninguna si la página no tiene ventas.
+     * consulta por venta que aún no se ha visto, no por fila, y ninguna si la página no tiene ventas. Lo gastado en los
+     * lotes se lee de una vez para toda la página.
      */
     private suspend fun lineas(movimientos: List<MovimientoStock>, unidad: UnidadStock): List<LineaLibro> {
         movimientos.mapNotNull { it.ventaId }.distinct().filter { it !in tickets }.forEach { id ->
             tickets[id] = casos.ventas.venta(id)?.ticket
         }
-        return movimientos.map { linea(it, unidad) }
+        val elaboraciones = movimientos.filter { it.tipo == TipoMovimientoStock.PRODUCCION }.map { it.id }
+        val detalles = if (elaboraciones.isEmpty()) emptyMap() else casos.stock.detalles(elaboraciones)
+        return movimientos.map { linea(it, unidad, detalles[it.id].orEmpty()) }
     }
 
-    private fun linea(m: MovimientoStock, unidad: UnidadStock): LineaLibro {
+    /** «Aceite 1 L, Ajo 0,1 kg»: lo que se gastó o lo que vuelve, sin signo. */
+    private fun textoGastos(gastos: List<DetalleMovimiento>): String = gastos.joinToString(", ") { d ->
+        val cantidad = Milesimas(Math.abs(d.cantidad.value))
+        productosPorId[d.productoId]?.let { "${it.nombre} ${textoCantidad(cantidad, it.unidad)}" } ?: d.productoId
+    }
+
+    /** [gastos], los detalles de [m]: solo los lleva lo elaborado, al apuntarse o al deshacerse. */
+    private fun linea(m: MovimientoStock, unidad: UnidadStock, gastos: List<DetalleMovimiento>): LineaLibro {
+        // Un lote suma lo elaborado y resta lo gastado; deshacerlo, al revés.
+        val deshecha = m.tipo == TipoMovimientoStock.PRODUCCION && (m.cantidad.value > 0) == gastos.isEmpty()
         // La merma automática lleva en la nota el motivo de anulación y la mesa («Rotura o caída · I1»): va en el título.
         val anulacion = m.tipo == TipoMovimientoStock.MERMA && m.motivoMerma == MotivoMermaStock.ANULACION
         return LineaLibro(
@@ -726,6 +774,7 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                     listOfNotNull("Merma", m.motivoMerma?.texto, m.nota.takeIf { anulacion }).joinToString(" · ")
                 TipoMovimientoStock.RECUENTO -> "Recuento"
                 TipoMovimientoStock.COSTE -> "Coste cambiado"
+                TipoMovimientoStock.PRODUCCION -> if (deshecha) "Elaboración deshecha" else "Elaboración"
             },
             cantidad = if (m.tipo == TipoMovimientoStock.COSTE) null else textoConSigno(m.cantidad, unidad),
             coste = when (m.tipo) {
@@ -735,10 +784,13 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                     m.costeUnitario?.takeIf { it.isPositive() }?.let { textoCosteStock(it, unidad) }
                 TipoMovimientoStock.INICIAL -> m.costeUnitario?.let { textoCosteOSinCoste(it, unidad) }
                 TipoMovimientoStock.COSTE -> textoCosteOSinCoste(m.costeUnitario ?: Cents.ZERO, unidad)
+                TipoMovimientoStock.PRODUCCION ->
+                    if (deshecha) null else textoCosteOSinCoste(m.costeUnitario ?: Cents.ZERO, unidad)
                 else -> m.costeUnitario?.let { textoCosteStock(it, unidad) }
             },
             detalle = listOfNotNull(m.motivo?.texto, m.nota.takeUnless { anulacion }).joinToString(" · ").ifEmpty { null },
             quien = nombresEmpleados[m.porId] ?: m.porId,
+            gastado = if (gastos.isEmpty()) null else (if (deshecha) "Vuelve al inventario: " else "Con: ") + textoGastos(gastos),
         )
     }
 
@@ -770,6 +822,128 @@ class StockViewModel(private val casos: CasosGestion) : VistaModeloBase() {
         lanzarEnFicha {
             casos.recuperarProductoStock(p.id)
             avisar("Producto recuperado")
+        }
+    }
+
+    // --- Elaborar ---
+
+    /** «Elaborar»: abre la ventana con lo que llevó el último lote, o vacía si es el primero. */
+    fun pedirElaborar() {
+        val p = activa()?.takeIf { it.tipo == TipoArticulo.ELABORACION_PROPIA } ?: return
+        if (cargaElaborar?.isActive == true) return
+        cargaElaborar = lanzarEnFicha {
+            val anterior = casos.consultarElaboracion.ultimo(p.id)
+            ventanaElaborar++
+            val lineas = anterior?.gastos.orEmpty().mapNotNull { g ->
+                productosPorId[g.productoId]?.let { LineaElaborar(it.id, it.nombre, it.unidad, textoEditable(g.cantidad), delLoteAnterior = true) }
+            }
+            _estado.update { v ->
+                // Mientras se leía se ha podido abrir otra cosa: no se pone encima.
+                if (v.hayDialogo || v.confirmarBaja || v.confirmarDeshacer || v.ficha?.fila?.producto?.id != p.id) v
+                else v.copy(elaborar = ElaborarStockDialogo(anterior?.salen?.let(::textoEditable).orEmpty(), lineas, anterior = anterior))
+            }
+        }
+    }
+
+    /** Un cambio en la ventana. Quita los errores que cumplen [corrige] y el que no es de ningún campo; los demás siguen. */
+    private fun cambiarElaborar(corrige: (String) -> Boolean, cambio: (ElaborarStockDialogo) -> ElaborarStockDialogo) = _estado.update { v ->
+        v.copy(elaborar = v.elaborar?.let { d -> cambio(d).copy(errores = d.errores.filterNot { it.campo == CAMPO_GENERAL || corrige(it.campo) }) })
+    }
+
+    fun cambiarSalen(texto: String) = cambiarElaborar({ it == "salen" }) { it.copy(salen = texto) }
+
+    fun cambiarNotaLote(texto: String) = cambiarElaborar({ it == "nota" }) { it.copy(nota = texto) }
+
+    fun cambiarGasto(productoId: String, cantidad: String) = cambiarElaborar({ it == etiquetaGasto(productoId) }) { d ->
+        d.copy(lineas = d.lineas.map { if (it.productoId == productoId) it.copy(cantidad = cantidad) else it })
+    }
+
+    fun quitarGasto(productoId: String) = cambiarElaborar({ it == etiquetaGasto(productoId) }) { d ->
+        d.copy(lineas = d.lineas.filter { it.productoId != productoId })
+    }
+
+    /** «Añadir producto de inventario»: abre el selector. Ni abrirlo ni cerrarlo corrige nada: los errores siguen. */
+    fun elegirGasto() = _estado.update { v -> v.copy(elaborar = v.elaborar?.copy(eligiendo = true)) }
+
+    fun cerrarSelectorGasto() = _estado.update { v -> v.copy(elaborar = v.elaborar?.copy(eligiendo = false)) }
+
+    /** El elegido en el selector, sin cantidad; el propio producto o uno ya puesto no se añaden. */
+    fun anadirGasto(productoId: String) {
+        val p = productosPorId[productoId] ?: return
+        cambiarElaborar({ it == "gastos" }) { d ->
+            val sobra = productoId == idFicha || d.lineas.any { it.productoId == productoId }
+            d.copy(lineas = if (sobra) d.lineas else d.lineas + LineaElaborar(p.id, p.nombre, p.unidad, ""), eligiendo = false)
+        }
+    }
+
+    /** «Ajustar cantidades»: lo del lote anterior, en proporción a lo que ha salido ahora. */
+    fun ajustarGastos() {
+        val p = activa() ?: return
+        val ajustadas = _estado.value.elaborar?.ajustadas(p.unidad) ?: return
+        val corregidas = ajustadas.filter { it.delLoteAnterior }.map { etiquetaGasto(it.productoId) }
+        cambiarElaborar({ it in corregidas }) { it.copy(lineas = ajustadas) }
+    }
+
+    /** «Cancelar»: mientras se guarda no se cierra, porque el lote se apuntaría igual. */
+    fun cerrarElaborar() = _estado.update { v -> if (v.elaborar?.guardando == true) v else v.copy(elaborar = null) }
+
+    fun guardarElaborar() {
+        val p = activa() ?: return
+        val d = _estado.value.elaborar ?: return
+        if (d.guardando) return
+        val salen = leerCantidad(d.salen.trim(), p.unidad)
+        val gastos = d.lineas.map { it.leer() }
+        val errores = buildList {
+            if (d.salen.isBlank() || salen == Milesimas.CERO) add(ErrorCampo("salen", ErrorElaboracion.CANTIDAD.mensaje))
+            else if (salen == null) add(ErrorCampo("salen", MENSAJE_CANTIDAD))
+            if (d.lineas.isEmpty()) add(ErrorCampo("gastos", ErrorElaboracion.SIN_GASTOS.mensaje))
+            d.lineas.zip(gastos).filter { it.second == null }.forEach { (l, _) -> add(ErrorCampo(etiquetaGasto(l.productoId), MENSAJE_CANTIDAD)) }
+        }
+        if (errores.isNotEmpty()) {
+            _estado.update { it.copy(elaborar = d.copy(errores = errores)) }
+            return
+        }
+        val ventana = ventanaElaborar
+        fun esLaMia() = ventana == ventanaElaborar && _estado.value.elaborar != null
+        guardar(
+            marcar = { marcarElaborar() },
+            error = { e ->
+                if (esLaMia()) _estado.update { it.copy(elaborar = it.elaborar?.copy(errores = e, guardando = false)) }
+                else fallarEnFicha(e.first().texto)
+            },
+        ) {
+            casos.elaborar(p.id, salen!!, gastos.filterNotNull(), d.nota)
+            avisar("Lote apuntado")
+            if (esLaMia()) _estado.update { it.copy(elaborar = null) }
+        }
+    }
+
+    private fun marcarElaborar(): Boolean {
+        var marcado = false
+        _estado.update { v ->
+            val d = v.elaborar
+            if (d == null || d.guardando) v else v.copy(elaborar = d.copy(guardando = true)).also { marcado = true }
+        }
+        return marcado
+    }
+
+    /** «Deshacer el último lote»: antes de nada pregunta. */
+    fun pedirDeshacerLote() {
+        activa() ?: return
+        _estado.update { v -> if (v.ficha?.loteADeshacer == null) v else v.copy(confirmarDeshacer = true, errorFicha = null) }
+    }
+
+    fun cancelarDeshacerLote() = _estado.update { it.copy(confirmarDeshacer = false) }
+
+    /** Tras la pregunta, que se cierra al primer toque: dos toques deshacen un solo lote. */
+    fun deshacerLote() {
+        var confirmado = false
+        _estado.update { v -> if (v.confirmarDeshacer) v.copy(confirmarDeshacer = false).also { confirmado = true } else v }
+        if (!confirmado) return
+        val p = activa() ?: return
+        lanzarEnFicha {
+            casos.deshacerLote(p.id)
+            avisar("Lote deshecho")
         }
     }
 
