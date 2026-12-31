@@ -458,7 +458,7 @@ class RegistroViewModelTest {
         assertEquals("Pase recuperado", queEs(TipoEvento.PASE_RECUPERADO))
     }
 
-    private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock)
+    private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock, e.ofertas)
 
     /** En el fake la familia se llama como su id; aquí le damos un nombre de verdad. */
     private fun nombrarCarnes() {

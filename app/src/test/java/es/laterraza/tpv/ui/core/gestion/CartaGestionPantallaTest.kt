@@ -52,6 +52,7 @@ import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,13 +91,15 @@ class CartaGestionPantallaTest {
         }
     }
 
+    private val tic = MutableStateFlow(e.reloj.ts)
+
     /** Abre la ficha de la ensalada (8 €, 10 % de IVA, 2,40 € de coste manual). */
     private fun fichaDeLaEnsalada(
         escandallos: EscandallosRepository = e.escandallos,
         stock: StockRepository = e.stock,
     ): CartaGestionViewModel {
         e.sesion.abrir()
-        val vm = CartaGestionViewModel(casosGestion(e, escandallos = escandallos, stock = stock))
+        val vm = cartaGestion(casosGestion(e, escandallos = escandallos, stock = stock), tic)
         compose.setContent { CartaGestionPantalla(vm) }
         compose.waitForIdle()
         // La ensalada está en la familia «fam-varios»; al abrir se ve la primera.
@@ -161,22 +164,74 @@ class CartaGestionPantallaTest {
     fun `desde la ficha se ofrece hoy y se deja de ofrecer al momento`() {
         runBlocking { e.gestionCarta.guardarPlato(Ejemplos.ENSALADA.copy(fueraDeCarta = true)) }
         fichaDeLaEnsalada()
-        tocar("Ofrecer hoy")
+        enLaFicha("Ofrecer hoy").performScrollTo().performClick()
+        compose.waitForIdle()
         assertEquals(Ejemplos.ENSALADA.id, e.ofertas.todas.value.single().productoId)
         compose.onNodeWithText("Se ofrece hasta las 6:00").assertExists()
-        compose.onNodeWithText("Ofrecer hoy").assertDoesNotExist()
-        tocar("Dejar de ofrecer")
+        enLaFicha("Ofrecer hoy").assertDoesNotExist()
+        enLaFicha("Dejar de ofrecer").performScrollTo().performClick()
+        compose.waitForIdle()
         assertEquals(e.reloj.ts, e.ofertas.todas.value.single().quitadoTs)
-        compose.onNodeWithText("Ofrecer hoy").assertExists()
+        enLaFicha("Ofrecer hoy").assertExists()
         // Sin la marca en la ficha, tampoco.
         tocar("Fuera de carta")
+        enLaFicha("Ofrecer hoy").assertDoesNotExist()
+    }
+
+    /** Con la ficha abierta, la lista de debajo tiene los mismos botones. */
+    private fun enLaFicha(texto: String) = compose.onNode(hasText(texto) and hasAnyAncestor(isDialog()))
+
+    @Test
+    fun `a las 6 la lista y la ficha dejan de decir que se ofrece, sin tocar nada`() {
+        runBlocking { e.gestionCarta.guardarPlato(Ejemplos.ENSALADA.copy(fueraDeCarta = true)) }
+        val vm = fichaDeLaEnsalada()
+        vm.ofrecerHoy(Ejemplos.ENSALADA.id, Ejemplos.ENSALADA.nombre)
+        compose.waitForIdle()
+        compose.onNodeWithText("Se ofrece hasta las 6:00").assertExists()
+        compose.onNodeWithText("Fuera de carta · hoy sí", useUnmergedTree = true).assertExists()
+
+        e.reloj.ts = e.ofertas.todas.value.single().hasta
+        tic.value = e.reloj.ts
+        compose.waitForIdle()
+        compose.onNodeWithText("Se ofrece hasta las 6:00").assertDoesNotExist()
+        enLaFicha("Ofrecer hoy").assertExists()
+        compose.onNodeWithText("Fuera de carta · hoy no", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `la lista dice cuáles son fuera de carta y los ofrece sin abrir la ficha ni mover las columnas`() {
+        val vm = cartaAbierta()
+        compose.onNodeWithText("fam-varios").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Fuera de carta", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Ofrecer hoy").assertDoesNotExist()
+        val columnas = listOf("Cocina", "Primeros", "Marcar agotado", "Dar de baja")
+        val antes = columnas.map(::izquierda)
+
+        runBlocking { e.gestionCarta.guardarPlato(Ejemplos.ENSALADA.copy(fueraDeCarta = true)) }
+        compose.waitForIdle()
+        compose.onNode(hasText("Ensalada mixta") and hasText("Fuera de carta · hoy no")).assertExists()
+        assertEquals(antes, columnas.map(::izquierda))
+        boton("Ofrecer hoy")
+        assertEquals(Ejemplos.ENSALADA.id, e.ofertas.todas.value.single().productoId)
+        compose.onNode(hasText("Ensalada mixta") and hasText("Fuera de carta · hoy sí")).assertExists()
+        assertEquals(antes, columnas.map(::izquierda))
+        boton("Dejar de ofrecer")
+        assertEquals(e.reloj.ts, e.ofertas.todas.value.single().quitadoTs)
+        compose.onNodeWithText("Ofrecer hoy").assertIsDisplayed()
+        assertNull(vm.estado.value.borrador)
+
+        // De baja se distingue, pero no se puede ofrecer.
+        runBlocking { e.gestionCarta.activarPlato(Ejemplos.ENSALADA.id, false) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Fuera de carta · hoy no", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Ofrecer hoy").assertDoesNotExist()
     }
 
     @Test
     fun `Se ve en la web se cambia al editar la familia, y no sale en un formato`() {
         e.sesion.abrir()
-        val vm = CartaGestionViewModel(casosGestion(e))
+        val vm = cartaGestion(casosGestion(e))
         compose.setContent { CartaGestionPantalla(vm) }
         fun enWeb() = e.gestionCarta.flujo.value.familias.first { it.familia.id == "fam-bebidas" }.familia.enWeb
         boton("Editar familia")
@@ -527,7 +582,7 @@ class CartaGestionPantallaTest {
     @Test
     fun `un producto nuevo ofrece la referencia en cada formato, sin coste manual, y dice en cuál falta`() {
         e.sesion.abrir()
-        val vm = CartaGestionViewModel(casosGestion(e))
+        val vm = cartaGestion(casosGestion(e))
         compose.setContent { CartaGestionPantalla(vm) }
         compose.waitForIdle()
         compose.onNodeWithText("+ Nuevo producto").performClick()
@@ -591,7 +646,7 @@ class CartaGestionPantallaTest {
 
     private fun cartaAbierta(): CartaGestionViewModel {
         e.sesion.abrir()
-        val vm = CartaGestionViewModel(casosGestion(e))
+        val vm = cartaGestion(casosGestion(e))
         compose.setContent { CartaGestionPantalla(vm) }
         compose.waitForIdle()
         return vm
@@ -871,7 +926,7 @@ class CartaGestionPantallaTest {
     fun `con todos los botones a la izquierda la lista de familias tiene sitio y se desplaza`() {
         runBlocking { repeat(20) { i -> e.gestionCarta.guardarFamilia(Familia("fam-$i", "Familia $i", 100 + i)) } }
         e.sesion.abrir()
-        val vm = CartaGestionViewModel(casosGestion(e))
+        val vm = cartaGestion(casosGestion(e))
         // Encima de la pantalla van la barra de Gestión (64 dp) y las pestañas (48 dp).
         compose.setContent { Box(Modifier.padding(top = 112.dp)) { CartaGestionPantalla(vm) } }
         compose.waitForIdle()
@@ -1104,7 +1159,7 @@ class CartaGestionPantallaTest {
             e.escandallos.guardar("fmt-secreto-plato", listOf(LineaEscandallo(BARRIL, Milesimas(200))))
             e.escandallos.guardar("fmt-secreto-racion", listOf(LineaEscandallo(LIMON, Milesimas(1_000))))
         }
-        val vm = CartaGestionViewModel(casosGestion(e))
+        val vm = cartaGestion(casosGestion(e))
         compose.setContent { CartaGestionPantalla(vm) }
         compose.waitForIdle()
         compose.onNodeWithText("fam-carnes").performClick()

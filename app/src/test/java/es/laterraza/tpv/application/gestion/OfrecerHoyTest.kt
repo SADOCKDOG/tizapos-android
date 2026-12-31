@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.abrirCaja
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.MotivoNoDisponible
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
@@ -70,6 +71,46 @@ class OfrecerHoyTest {
         esperaError<ErrorCuenta.NoDisponible> { e.ofrecerHoy(plato.id, plato.nombre) }
         assertTrue(e.ofertas.todas.value.isEmpty())
         assertTrue(e.auditoria.eventos.isEmpty())
+    }
+
+    private val guardar = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock, e.ofertas)
+    private val baja = DarDeBajaPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.ofertas)
+
+    private fun comprobarRetirada(tipoDelCambio: String) {
+        val cerrada = e.ofertas.todas.value.single()
+        assertEquals(e.reloj.ts, cerrada.quitadoTs)
+        assertEquals("emp-encargado", cerrada.quitadoPor)
+        assertEquals(listOf("OFFERED_TODAY", tipoDelCambio, "OFFER_WITHDRAWN"), e.auditoria.eventos.map { it.tipo })
+        assertEquals(plato.id, e.auditoria.eventos.last().entidadId)
+        assertEquals(mapOf("producto" to plato.nombre, "marcadoPor" to "emp-encargado"), e.auditoria.eventos.last().datos)
+    }
+
+    @Test
+    fun `guardarlo sin la marca retira la oferta, y volver a marcarlo no la trae`() = runTest {
+        ofrecerA("2026-10-10T14:00")
+        e.reloj.ts += 60_000
+        guardar(BorradorPlato.desde(plato).copy(fueraDeCarta = false))
+        comprobarRetirada("PRODUCT_UPDATED")
+        guardar(BorradorPlato.desde(plato))
+        assertNull(e.ofertas.vigente(plato.id, e.reloj.ts))
+    }
+
+    @Test
+    fun `darlo de baja retira la oferta, y recuperarlo no la trae`() = runTest {
+        ofrecerA("2026-10-10T14:00")
+        e.reloj.ts += 60_000
+        baja(plato.id)
+        comprobarRetirada("PRODUCT_DEACTIVATED")
+        RecuperarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)(plato.id)
+        assertNull(e.ofertas.vigente(plato.id, e.reloj.ts))
+    }
+
+    @Test
+    fun `guardar otro cambio de un plato ofrecido no lo retira`() = runTest {
+        ofrecerA("2026-10-10T14:00")
+        guardar(BorradorPlato.desde(plato).copy(descripcion = "A la brasa"))
+        assertNotNull(e.ofertas.vigente(plato.id, e.reloj.ts))
+        assertEquals(listOf("OFFERED_TODAY", "PRODUCT_UPDATED"), e.auditoria.eventos.map { it.tipo })
     }
 
     @Test

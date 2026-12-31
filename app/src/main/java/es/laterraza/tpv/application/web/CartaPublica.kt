@@ -15,23 +15,32 @@ import es.laterraza.tpv.domain.carta.nombre
 import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
-import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
  * Lo único que sale del bar hacia la web. La lista de campos es cerrada: ni costes, ni existencias, ni personas, ni ids.
  * [generada] es la hora de la caja, en milisegundos.
  */
-@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class CartaPublica(
-    /** Se escribe siempre: sin esto, el valor por defecto no sale en el JSON. */
-    @EncodeDefault val version: Int = 1,
+    val version: Int = 1,
     val generada: Long,
     val bar: EstadoBar,
     val familias: List<FamiliaPublica>,
-)
+) {
+    /**
+     * El único sitio que la escribe. No vale el `JSON_LAN` de la red local: su `explicitNulls = false` quitaría
+     * `alergenos` cuando es `null`, y la web tiene que distinguir «sin revisar».
+     */
+    fun aJson(): String = JSON_CARTA.encodeToString(serializer(), this)
+}
+
+/** Escribe también `version`, que lleva valor por defecto, y los `null`. */
+private val JSON_CARTA = Json {
+    encodeDefaults = true
+    explicitNulls = true
+}
 
 @Serializable
 enum class EstadoBar { ABIERTO, SIN_COCINA, CERRADO }

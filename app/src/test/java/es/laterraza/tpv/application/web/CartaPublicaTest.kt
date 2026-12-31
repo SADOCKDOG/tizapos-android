@@ -132,7 +132,8 @@ class CartaPublicaTest {
         assertNull(c.producto("Caña").alergenos)
         assertEquals(listOf("Lácteos", "Dióxido de azufre y sulfitos"), c.producto("Ensalada mixta").alergenos)
         assertEquals(emptyList<String>(), c.producto("Secreto ibérico").alergenos)
-        assertTrue("\"alergenos\":null" in Json.encodeToString(CartaPublica.serializer(), c))
+        assertTrue("\"alergenos\":null" in c.aJson())
+        assertEquals(c, Json.decodeFromString(CartaPublica.serializer(), c.aJson()))
     }
 
     @Test
@@ -186,7 +187,7 @@ class CartaPublicaTest {
         val c = e.abrirBarra("CUENTA RESERVADA")
         e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = 33)
 
-        val texto = Json.encodeToString(CartaPublica.serializer(), armar())
+        val texto = armar().aJson()
         assertEquals(
             setOf(
                 "version", "generada", "bar", "familias",

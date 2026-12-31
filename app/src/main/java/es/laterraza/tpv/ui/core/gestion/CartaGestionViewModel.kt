@@ -47,6 +47,7 @@ import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import es.laterraza.tpv.ui.core.cobro.leerImporte
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -357,15 +358,21 @@ private fun textoHecho(tipo: TipoBaja, nombre: String, hecho: Hecho) = when (tip
     TipoBaja.PASE -> "Pase «$nombre» ${hecho.masculino}"
 }
 
-class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
+class CartaGestionViewModel(
+    private val casos: CasosGestion,
+    /** Cada minuto: lo agotado y lo ofrecido caducan a las 6:00 sin que nadie toque nada. */
+    tic: Flow<Long>,
+) : VistaModeloBase() {
 
     private val local = MutableStateFlow(VistaCartaGestion())
 
-    /** Los agotados vigentes desde que se abre la pantalla; los que caducan a las 6:00 se filtran por hora. */
+    /** Los agotados vigentes desde que se abre la pantalla; los que caducan a las 6:00 se filtran por hora en [estado]. */
     private val agotados = casos.agotados.observarVigentes(casos.reloj.ahora())
 
-    /** Los agotados con lo que se ofrece hoy, que caduca igual. */
-    private val delDia = combine(agotados, casos.ofertas.observarVigentes(casos.reloj.ahora()), ::Pair)
+    /** Los agotados con lo que se ofrece hoy, que caduca igual; se repiten con cada tic. */
+    private val delDia = combine(
+        agotados, casos.ofertas.observarVigentes(casos.reloj.ahora()), tic,
+    ) { ag, ofertas, _ -> ag to ofertas }
 
     /** Los productos de stock y su coste actual, sin sus existencias: así no se reemite con cada venta. */
     private val stock = casos.consultarStock.observar()

@@ -240,7 +240,7 @@ class FichajesPantallaTest {
         )
         compose.setContent {
             GestionPantalla(
-                GestionViewModel(casos, e.sesionTablet::abrirGestion), CartaGestionViewModel(casos), SalaGestionViewModel(casos),
+                GestionViewModel(casos, e.sesionTablet::abrirGestion), cartaGestion(casos), SalaGestionViewModel(casos),
                 CalendarioViewModel(casos), RegistroViewModel(casos), EmisorGestionViewModel(casos), ImpresorasGestionViewModel(casos),
                 PersonalGestionViewModel(e.personal), DispositivosGestionViewModel(dispositivos), CajaGestionViewModel(casos),
                 VentasCamareroViewModel(casos), FichajesViewModel(casos), ClientesViewModel(casos), StockViewModel(casos),

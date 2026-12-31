@@ -180,6 +180,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                             if (p.producto.id in pendientes) {
                                 Text("Sin referencia", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
                             }
+                            if (p.producto.fueraDeCarta) FueraDeCartaEnLista(p, v, vm)
                         }
                         Text(
                             puestos[p.producto.puestoId] ?: "—", color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,

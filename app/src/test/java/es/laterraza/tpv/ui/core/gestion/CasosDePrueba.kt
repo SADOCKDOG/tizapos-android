@@ -78,6 +78,8 @@ import es.laterraza.tpv.application.inventario.ImportarGeneros
 import es.laterraza.tpv.application.inventario.LectorGeneros
 import es.laterraza.tpv.application.inventario.PrevisualizarGeneros
 import es.laterraza.tpv.data.inventario.leerFicheroGeneros
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /** El fichero de géneros de las pruebas: el texto que se le dé; `null` es «no hay fichero». */
 class FuenteGenerosDePrueba(var texto: String? = null) : FuenteGeneros {
@@ -105,8 +107,8 @@ fun casosGestion(
     comprobarPin = ComprobarPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
     cambiarPin = CambiarPin(almacen, e.sesion, e.auditoria, e.reloj, e.ids),
     gestionCarta = e.gestionCarta,
-    guardarPlato = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, escandallos, stock),
-    darDeBajaPlato = DarDeBajaPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo),
+    guardarPlato = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, escandallos, stock, e.ofertas),
+    darDeBajaPlato = DarDeBajaPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.ofertas),
     recuperarPlato = RecuperarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     guardarFamilia = GuardarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
     darDeBajaFamilia = DarDeBajaFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids),
@@ -218,3 +220,6 @@ fun casosGestion(
     descartarCopia = e.descartarCopia,
     tomarResultadoImportar = e.tomarResultadoImportar,
 )
+
+/** El ViewModel de Gestión › Carta. El [tic] de fábrica da la hora una vez: uno sin fin no dejaría acabar a `runTest`. */
+internal fun cartaGestion(casos: CasosGestion, tic: Flow<Long> = flowOf(casos.reloj.ahora())) = CartaGestionViewModel(casos, tic)

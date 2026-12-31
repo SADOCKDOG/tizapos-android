@@ -408,7 +408,7 @@ class CopiasPantallaTest {
         val contenido: @Composable () -> Unit = {
           CompositionLocalProvider(LocalActivityResultRegistryOwner provides dueno) {
             GestionPantalla(
-                gestionVm, CartaGestionViewModel(casos), SalaGestionViewModel(casos),
+                gestionVm, cartaGestion(casos), SalaGestionViewModel(casos),
                 CalendarioViewModel(casos), RegistroViewModel(casos), EmisorGestionViewModel(casos), ImpresorasGestionViewModel(casos),
                 PersonalGestionViewModel(e.personal), DispositivosGestionViewModel(dispositivos), CajaGestionViewModel(casos),
                 VentasCamareroViewModel(casos), FichajesViewModel(casos), ClientesViewModel(casos), StockViewModel(casos),

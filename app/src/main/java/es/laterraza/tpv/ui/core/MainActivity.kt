@@ -318,7 +318,7 @@ class MainActivity : ComponentActivity() {
         }
         // El encargado identificado en la tablet entra en Gestión sin volver a escribir el PIN (spec §3).
         val gestion = remember { vistaModelo { GestionViewModel(casos.gestion, casos.sesionTablet::abrirGestion) } }
-        val cartaGestion = remember { vistaModelo { CartaGestionViewModel(casos.gestion) } }
+        val cartaGestion = remember { vistaModelo { CartaGestionViewModel(casos.gestion, cadaMinuto(casos.reloj)) } }
         val salaGestion = remember { vistaModelo { SalaGestionViewModel(casos.gestion) } }
         val calendarioGestion = remember { vistaModelo { CalendarioViewModel(casos.gestion) } }
         val registroGestion = remember { vistaModelo { RegistroViewModel(casos.gestion) } }

@@ -62,13 +62,25 @@ class DejarDeOfrecer @Inject constructor(
 ) {
     suspend operator fun invoke(productoId: String, nombre: String): Unit = tx.ejecutar {
         exigirEncargado(sesion, QUE_OFRECER)
-        val ahora = reloj.ahora()
-        val o = ofertas.vigente(productoId, ahora) ?: return@ejecutar
-        val actor = sesion.actor()
-        ofertas.quitar(o.id, ahora, actor.empleadoId)
-        auditoria.registrar(
-            nuevoEvento(ids, ahora, actor, TipoEvento.OFERTA_RETIRADA, TipoEntidad.PRODUCTO, productoId,
-                mapOf("producto" to nombre, "marcadoPor" to o.marcadoPor)),
-        )
+        retirarOfertaDentro(ofertas, auditoria, reloj, ids, sesion, productoId, nombre)
     }
+}
+
+/**
+ * Cierra la oferta vigente del producto, si la hay, con su apunte. También al darlo de baja o quitarle la marca de fuera
+ * de carta: si no, al volver antes de las 6:00 saldría ofrecido sin que nadie lo ofreciera. El llamador ya está en la
+ * transacción y ha comprobado la sesión.
+ */
+internal suspend fun retirarOfertaDentro(
+    ofertas: OfertasRepository, auditoria: AuditLog, reloj: Clock, ids: IdGenerator,
+    sesion: SesionEncargado, productoId: String, nombre: String,
+) {
+    val ahora = reloj.ahora()
+    val o = ofertas.vigente(productoId, ahora) ?: return
+    val actor = sesion.actor()
+    ofertas.quitar(o.id, ahora, actor.empleadoId)
+    auditoria.registrar(
+        nuevoEvento(ids, ahora, actor, TipoEvento.OFERTA_RETIRADA, TipoEntidad.PRODUCTO, productoId,
+            mapOf("producto" to nombre, "marcadoPor" to o.marcadoPor)),
+    )
 }

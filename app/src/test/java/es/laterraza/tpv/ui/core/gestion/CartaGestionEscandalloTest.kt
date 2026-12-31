@@ -42,7 +42,7 @@ class CartaGestionEscandalloTest {
         }
     }
 
-    private fun vm(escandallos: EscandallosRepository = e.escandallos) = CartaGestionViewModel(casosGestion(e, escandallos = escandallos))
+    private fun vm(escandallos: EscandallosRepository = e.escandallos) = cartaGestion(casosGestion(e, escandallos = escandallos))
 
     @Before
     fun dentro() = e.sesion.abrir()

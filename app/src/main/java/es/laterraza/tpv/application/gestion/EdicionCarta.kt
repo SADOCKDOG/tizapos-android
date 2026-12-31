@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.OfertasRepository
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
@@ -66,6 +67,7 @@ class GuardarPlato @Inject constructor(
     private val catalogo: CatalogRepository,
     private val escandallos: EscandallosRepository,
     private val stock: StockRepository,
+    private val ofertas: OfertasRepository,
 ) {
     suspend operator fun invoke(b: BorradorPlato): Producto = tx.ejecutar {
         exigirEncargado(sesion, "cambiar la carta")
@@ -150,6 +152,7 @@ class GuardarPlato @Inject constructor(
             }
             val tipo = if (antes == null) TipoEvento.PRODUCTO_CREADO else TipoEvento.PRODUCTO_CAMBIADO
             auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), tipo, TipoEntidad.PRODUCTO, p.id, datos))
+            if (!p.fueraDeCarta) retirarOfertaDentro(ofertas, auditoria, reloj, ids, sesion, p.id, p.nombre)
         }
         // Las referencias van después del producto: las líneas apuntan al formato, que ya tiene que existir.
         for (c in referencias.cambios) {
@@ -213,6 +216,7 @@ class DarDeBajaPlato @Inject constructor(
     private val ids: IdGenerator,
     private val cuentas: OrderRepository,
     private val catalogo: CatalogRepository,
+    private val ofertas: OfertasRepository,
 ) {
     suspend operator fun invoke(id: String): Unit = tx.ejecutar {
         exigirEncargado(sesion, "cambiar la carta")
@@ -222,6 +226,7 @@ class DarDeBajaPlato @Inject constructor(
             bloqueoBajaPlato(id, abiertas, dondeEstan(abiertas, catalogo))?.let { throw it.enUso(plato.producto.nombre) }
         }
         activarPlatoDentro(gestion, auditoria, reloj, ids, sesion, id, false)
+        retirarOfertaDentro(ofertas, auditoria, reloj, ids, sesion, id, plato.producto.nombre)
     }
 }
 
