@@ -37,7 +37,7 @@ web.
 | Poner la referencia a inventario a los 71 productos de la carta que no la tienen | Titular | Mejor después del recuento | Sin fecha |
 | Crear las elaboraciones propias, apuntar su primer lote y cambiar las referencias que llevaban sus productos sueltos | Titular | Los costes puestos | Sin fecha |
 | Revisar la carta para la web: precios, alérgenos, descripciones, familias que se ven y horario del Calendario | Titular | La 0.11.0 instalada | Antes de activar la carta en la web |
-| Publicar la 0.11.0: tablet, servidor y activación, cada paso con su confirmación | Claude, con el usuario | Capturas, PDF y revisión final | Sin fecha |
+| Publicar la 0.11.0: tablet, servidor y activación, cada paso con su confirmación | Claude, con el usuario | — | Sin fecha |
 | Detalle del consumo y cuadre entre ventas y existencias (fase 4 de la revisión) | Claude | — | Sin fecha |
 | Sacar un certificado nuevo de la FNMT (el actual sigue revocado) | Titular | — | Antes de probar el envío a la AEAT |
 | Poner al día la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) con `main`: sus versiones de base pasan a ser la 20 y la 21 (la 19 es de la 0.11.0) | Claude | — | Al retomarla |
@@ -490,7 +490,8 @@ estaba configurada: la prueba, el cajón y una comanda salieron bien. Desde el 2
       en efectivo.
 - [x] Fin del ensayo, a las 23:05 del 31/12/2026: sin noticias, la web dejó de decir qué había a los 15 minutos; al volver internet se
       recuperó sola en 78 segundos; «Dejar de enviar» llegó en 29. La app no se cerró ninguna vez.
-- [ ] Importar en la 0.11.0, en el emulador, una copia de la 0.10.0. Está probado en las pruebas automáticas.
+- [x] Importar en la 0.11.0, en el emulador, una copia del esquema 18 (de la 0.9.0, el mismo que el de la 0.10.0): entra con la carta
+      entera (2027-01-01).
 - [x] Revisión final de la rama y sus correcciones: con una carta de más de 15 minutos la web no afirma alérgenos, y cambiar un plato obliga a
       volver a revisarlos.
 - [ ] Capturas y PDF de los manuales.

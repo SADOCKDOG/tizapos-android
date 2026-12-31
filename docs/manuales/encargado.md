@@ -298,7 +298,7 @@ Para lo que no hay todos los días: el rabo de toro del viernes, la tarta de hoy
 1. **Gestión › Carta** y la familia del plato.
 2. Debajo de su nombre pone **Fuera de carta · hoy no**. Toca **Ofrecer hoy**.
 
-![Un plato fuera de carta, con «Ofrecer hoy»](img/enc-fuera-de-carta.png)
+![Un plato fuera de carta que hoy sí se ofrece: para quitarlo, «Dejar de ofrecer»](img/enc-fuera-de-carta.png)
 
 - Sale el primero en la tablet y en los móviles, y en la web, en **Sugerencias del día**.
 - **Se quita solo a las 6:00.** Al día siguiente, si lo hay, tócalo otra vez. La ficha no se pierde.
