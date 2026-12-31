@@ -1,0 +1,17 @@
+{
+  "nombre": "Bar El Ejemplo",
+  "pueblo": "Villainventada",
+  "lema": "Guisos, tostas y raciones en un pueblo que no existe.",
+  "descripcion": "Bar El Ejemplo, un bar inventado para probar la web de TizaPOS.",
+  "descripcionCarta": "Carta y precios del Bar El Ejemplo, un bar inventado.",
+  "calle": "C/ Imaginaria, 1",
+  "localidad": "00000 Villainventada",
+  "telefono": "600 00 00 00",
+  "telefonoEnlace": "+34600000000",
+  "mapa": "https://mapa.example/bar-el-ejemplo",
+  "horario": ["De martes a domingo, de 13:00 a 23:30", "Lunes, cerrado"],
+  "horarioPortada": [["Cocina:", "de viernes a domingo, de 13:00 a 23:00"]],
+  "avisoCocina": ["La cocina abre de viernes a domingo, de 13:00 a 23:00.", "De martes a jueves hay bebidas, tostas frías y postres."],
+  "alojamiento": "un servidor inventado",
+  "imagen": {"fichero": "fachada.svg", "alt": "Dibujo de la fachada del bar", "ancho": 1200, "alto": 640}
+}

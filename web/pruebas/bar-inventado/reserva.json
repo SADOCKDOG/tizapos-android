@@ -1,0 +1,278 @@
+{
+ "familias": [
+  {
+   "nombre": "Carnes",
+   "productos": [
+    {
+     "nombre": "Carne en salsa",
+     "formatos": [
+      {
+       "nombre": "Tapa",
+       "centimos": 400
+      },
+      {
+       "nombre": "Plato",
+       "centimos": 800
+      },
+      {
+       "nombre": "Ración",
+       "centimos": 1500
+      }
+     ]
+    },
+    {
+     "nombre": "Lomo a la plancha",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "centimos": 850
+      },
+      {
+       "nombre": "Ración",
+       "centimos": 1600
+      }
+     ]
+    },
+    {
+     "nombre": "Croquetas caseras",
+     "descripcion": "De puchero, con jamón",
+     "formatos": [
+      {
+       "nombre": "Tapa",
+       "centimos": 300
+      },
+      {
+       "nombre": "Plato",
+       "centimos": 700
+      },
+      {
+       "nombre": "Ración",
+       "centimos": 1300
+      }
+     ]
+    },
+    {
+     "nombre": "Alitas al ajillo",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "centimos": 750
+      },
+      {
+       "nombre": "Ración",
+       "centimos": 1400
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "nombre": "Pescados",
+   "productos": [
+    {
+     "nombre": "Calamares fritos",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "centimos": 900
+      },
+      {
+       "nombre": "Ración",
+       "centimos": 1700
+      }
+     ]
+    },
+    {
+     "nombre": "Boquerones en vinagre",
+     "formatos": [
+      {
+       "nombre": "Tapa",
+       "centimos": 350
+      },
+      {
+       "nombre": "Plato",
+       "centimos": 700
+      },
+      {
+       "nombre": "Ración",
+       "centimos": 1300
+      }
+     ]
+    },
+    {
+     "nombre": "Bacalao con tomate",
+     "formatos": [
+      {
+       "nombre": "Tapa",
+       "centimos": 400
+      },
+      {
+       "nombre": "Plato",
+       "centimos": 850
+      },
+      {
+       "nombre": "Ración",
+       "centimos": 1600
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "nombre": "Tostas",
+   "productos": [
+    {
+     "nombre": "Tosta de salmón",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "centimos": 600
+      }
+     ]
+    },
+    {
+     "nombre": "Tosta de queso y miel",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "centimos": 600
+      }
+     ]
+    },
+    {
+     "nombre": "Tosta de jamón",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "centimos": 600
+      }
+     ]
+    },
+    {
+     "nombre": "Tosta de anchoas",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "centimos": 600
+      }
+     ]
+    },
+    {
+     "nombre": "Tosta de aguacate",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "centimos": 600
+      }
+     ]
+    },
+    {
+     "nombre": "Tosta de sobrasada",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "centimos": 600
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "nombre": "Montaos",
+   "id": "montaos",
+   "corto": "Montaos",
+   "titulo": "Montaos y hamburguesas",
+   "productos": [
+    {
+     "nombre": "Montao de lomo",
+     "descripcion": "Con patatas fritas",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "centimos": 400
+      }
+     ]
+    },
+    {
+     "nombre": "Montao de tortilla",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "centimos": 350
+      }
+     ]
+    },
+    {
+     "nombre": "Hamburguesa «Ejemplo»",
+     "descripcion": "Carne de vacuno, queso de cabra, cebolla caramelizada, huevo y salsa de la casa",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "centimos": 950
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "nombre": "Platos combinados",
+   "corto": "Combinados",
+   "nota": "Todos con patatas fritas y huevo.",
+   "productos": [
+    {
+     "nombre": "Combinado de pollo",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "centimos": 800
+      }
+     ]
+    },
+    {
+     "nombre": "Combinado de lomo",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "centimos": 800
+      }
+     ]
+    },
+    {
+     "nombre": "Combinado de calamares",
+     "formatos": [
+      {
+       "nombre": "Plato",
+       "centimos": 800
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "nombre": "Postres",
+   "corto": "Postres",
+   "titulo": "Postres y café",
+   "notaFinal": "También hay café, infusiones y helados. Pregúntanos.",
+   "productos": [
+    {
+     "nombre": "Flan de la casa",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "centimos": 300
+      }
+     ]
+    },
+    {
+     "nombre": "Tarta de galletas",
+     "formatos": [
+      {
+       "nombre": "Unidad",
+       "centimos": 350
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

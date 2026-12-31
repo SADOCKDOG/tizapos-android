@@ -56,3 +56,5 @@ clave*.php*
 # Lo que deja el receptor si se prueba en local
 web/carta/carta.json
 web/carta/.carta.*
+# Nombre, NIF y correo del titular de la web: solo en la carpeta de datos del bar, fuera del repositorio.
+titular.txt
