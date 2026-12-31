@@ -626,6 +626,33 @@ class CartaGestionPantallaTest {
     }
 
     @Test
+    fun `al marcar Fuera de carta la ficha dice que la referencia puede esperar, y se guarda sin ella`() {
+        e.sesion.abrir()
+        val vm = cartaGestion(casosGestion(e))
+        compose.setContent { CartaGestionPantalla(vm) }
+        compose.waitForIdle()
+        boton("+ Nuevo producto")
+        val b = vm.estado.value.borrador!!
+        vm.cambiarBorrador(b.copy(nombre = "Rabo de toro", formatos = listOf(b.formatos[0].copy(precio = "12"))))
+        compose.waitForIdle()
+        compose.onNodeWithText(REFERENCIA_MAS_TARDE).assertDoesNotExist()
+        boton("Guardar")
+        compose.onNodeWithText("Falta la referencia a inventario").assertExists()
+
+        tocar("Fuera de carta")
+        // Ya no falta: ni el error de antes ni el aviso de que no se ha guardado.
+        compose.onNodeWithText("Falta la referencia a inventario").assertDoesNotExist()
+        compose.onNodeWithText("Sin referencia a inventario").assertExists()
+        compose.onNodeWithText(REFERENCIA_MAS_TARDE).assertExists()
+        tocar("Fuera de carta")
+        compose.onNodeWithText(REFERENCIA_MAS_TARDE).assertDoesNotExist()
+        tocar("Fuera de carta")
+        boton("Guardar")
+        assertNull(vm.estado.value.borrador)
+        assertEquals(listOf("Rabo de toro"), vm.estado.value.sinReferencia.map { it.producto.nombre }.filter { it == "Rabo de toro" })
+    }
+
+    @Test
     fun `tras guardar con errores un aviso fijo lo dice sobre los botones hasta que no quede ninguno`() {
         val aviso = "No se ha guardado: revisa lo marcado en rojo"
         val vm = fichaDeLaEnsalada()

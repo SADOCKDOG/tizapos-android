@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.CartaGestion
 import es.laterraza.tpv.application.FamiliaGestion
+import es.laterraza.tpv.application.gestion.FALTA_REFERENCIA
 import es.laterraza.tpv.application.gestion.REFERENCIA_NO_SE_QUITA
 import es.laterraza.tpv.application.gestion.platosQueUsan
 import es.laterraza.tpv.domain.carta.BorradorFormato
@@ -544,7 +545,10 @@ class CartaGestionViewModel(
         val v = local.value
         if (v.guardando) return
         val movidos = v.borrador != null && seMueven(v.borrador.formatos, b.formatos)
-        val errores = if (movidos) v.errores.filterNot { it.campo.startsWith("formato.") } else v.errores
+        val errores = v.errores
+            .filterNot { movidos && it.campo.startsWith("formato.") }
+            // Al marcarlo fuera de carta deja de hacer falta.
+            .filterNot { b.fueraDeCarta == true && it.texto == FALTA_REFERENCIA }
         fijar { it.copy(borrador = b, avisos = b.avisos(), errores = errores) }
     }
 

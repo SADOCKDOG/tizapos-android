@@ -302,6 +302,60 @@ class EdicionCartaCasosTest {
     }
 
     @Test
+    fun `un producto nuevo fuera de carta se guarda sin referencia, y se completa después`() = runTest {
+        e.sesion.abrir()
+        val sin = nuevo(BorradorFormato(null, "fn-plato", "9"), BorradorFormato(null, "fn-racion", "15", referencia = emptyList()))
+        val p = guardar(sin.copy(fueraDeCarta = true))
+        assertTrue(p.fueraDeCarta)
+        assertTrue(e.escandallos.todos().isEmpty())
+        assertEquals(listOf(TipoEvento.PRODUCTO_CREADO), e.auditoria.eventos.map { it.tipo })
+
+        val b = BorradorPlato.desde(p)
+        guardar(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(referencia = ref()) else f }))
+        assertEquals(ref(), e.escandallos.escandallo(p.formatos[0].id))
+        // Una vez puesta, es como la de cualquiera: no se quita.
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(referencia = emptyList()) else f }))
+        }
+        assertEquals(listOf(ErrorCampo("formato.0.referencia", REFERENCIA_NO_SE_QUITA)), err.errores)
+    }
+
+    @Test
+    fun `fuera de carta, una referencia mal puesta sigue sin guardarse`() = runTest {
+        e.sesion.abrir()
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(nuevo(BorradorFormato(null, "fn-plato", "9", referencia = ref(VIEJO))).copy(fueraDeCarta = true))
+        }
+        assertEquals("formato.0.referencia", err.errores.single().campo)
+    }
+
+    @Test
+    fun `un producto nuevo al que se le quita fuera de carta vuelve a exigir la referencia`() = runTest {
+        e.sesion.abrir()
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(nuevo(BorradorFormato(null, "fn-plato", "9")).copy(fueraDeCarta = false))
+        }
+        assertEquals(listOf(ErrorCampo("formato.0.referencia", FALTA_REFERENCIA)), err.errores)
+    }
+
+    @Test
+    fun `uno guardado sin referencia que deja de ser fuera de carta sigue como un producto antiguo`() = runTest {
+        e.sesion.abrir()
+        val p = guardar(nuevo(BorradorFormato(null, "fn-plato", "9")).copy(fueraDeCarta = true))
+        // Sin tocar la marca, un formato más tampoco la exige: sigue siendo fuera de carta.
+        val conDos = BorradorPlato.desde(p).let { it.copy(fueraDeCarta = null, formatos = it.formatos + BorradorFormato(null, "fn-racion", "15")) }
+        val b = BorradorPlato.desde(guardar(conDos)).copy(fueraDeCarta = false)
+        assertEquals(2, b.formatos.size)
+        // Lo que ya tenía se queda sin ella; un formato nuevo la exige.
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(b.copy(formatos = b.formatos + BorradorFormato(null, "fn-unidad", "5")))
+        }
+        assertEquals(listOf(ErrorCampo("formato.2.referencia", FALTA_REFERENCIA)), err.errores)
+        assertEquals(false, guardar(b).fueraDeCarta)
+        assertTrue(e.escandallos.todos().isEmpty())
+    }
+
+    @Test
     fun `un formato nuevo con la referencia vacía tampoco se guarda`() = runTest {
         e.sesion.abrir()
         val err = esperaError<ErrorCuenta.DatosNoValidos> {

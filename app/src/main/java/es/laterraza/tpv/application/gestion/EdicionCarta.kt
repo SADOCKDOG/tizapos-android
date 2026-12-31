@@ -53,7 +53,8 @@ const val REFERENCIA_NO_SE_QUITA = "No se puede dejar sin referencia a inventari
 
 /**
  * Guarda el producto con la referencia a inventario de cada formato, todo en la misma transacción. Un formato nuevo
- * (sin id, o con uno que no es del producto) exige referencia; en uno guardado, `null` o la misma que tiene no se
+ * (sin id, o con uno que no es del producto) exige referencia, salvo en un producto fuera de carta, que se puede completar
+ * después; en uno guardado, `null` o la misma que tiene no se
  * toca ni se valida, y una referencia puesta no se puede vaciar.
  */
 class GuardarPlato @Inject constructor(
@@ -171,6 +172,7 @@ class GuardarPlato @Inject constructor(
     /** Aplica las reglas de la referencia de cada formato del borrador; ver [GuardarPlato]. */
     private suspend fun revisarReferencias(b: BorradorPlato, antes: Producto?): Referencias {
         val productos = stock.todos().associateBy { it.id }
+        val fueraDeCarta = b.fueraDeCarta ?: antes?.fueraDeCarta ?: false
         val errores = mutableListOf<ErrorCampo>()
         val cambios = mutableListOf<CambioReferencia>()
         b.formatos.forEachIndexed { i, f ->
@@ -178,10 +180,11 @@ class GuardarPlato @Inject constructor(
             val guardado = f.id?.let { id -> antes?.formatos?.firstOrNull { it.id == id } }
             val lineas = f.referencia
             if (guardado == null) {
-                if (lineas.isNullOrEmpty()) errores += ErrorCampo(campo, FALTA_REFERENCIA)
-                else if (validar(campo, lineas, productos, errores)) {
-                    // Un formato retirado que vuelve con su id conserva sus líneas antiguas: son el «antes».
-                    val previas = f.id?.let { escandallos.escandallo(it) }.orEmpty()
+                // Un formato retirado que vuelve con su id conserva sus líneas antiguas: son el «antes».
+                val previas = f.id?.let { escandallos.escandallo(it) }.orEmpty()
+                if (lineas.isNullOrEmpty()) {
+                    if (!fueraDeCarta || previas.isNotEmpty()) errores += ErrorCampo(campo, FALTA_REFERENCIA)
+                } else if (validar(campo, lineas, productos, errores)) {
                     cambios += CambioReferencia(i, previas, lineas)
                 }
                 return@forEachIndexed

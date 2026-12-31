@@ -68,6 +68,9 @@ import es.laterraza.tpv.domain.carta.nombre
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
+/** Solo en los de fuera de carta: a los demás se les exige al guardar. */
+internal const val REFERENCIA_MAS_TARDE = "Puedes ponerla más tarde. Sin ella no descuenta inventario ni calcula el coste."
+
 @Composable
 fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     val v by vm.estado.collectAsStateWithLifecycle()
@@ -368,6 +371,9 @@ private fun FichaPlato(
                         val errorReferencia = error("formato.$i.referencia")
                         // Si falta, ya lo dice el error.
                         if (errorReferencia != FALTA_REFERENCIA) Text(v.resumenReferencia(f), style = MaterialTheme.typography.bodySmall)
+                        if (b.fueraDeCarta == true && f.referencia.isNullOrEmpty()) {
+                            Text(REFERENCIA_MAS_TARDE, style = MaterialTheme.typography.bodySmall)
+                        }
                         errorReferencia?.let {
                             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
