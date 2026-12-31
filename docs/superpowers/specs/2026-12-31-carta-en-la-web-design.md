@@ -1,6 +1,6 @@
 # Carta en la web, al día desde la caja (diseño)
 
-> **Estado:** propuesta del 2026-12-31, por aprobar. Nada programado.
+> **Estado:** aprobado el 2026-12-31. Nada programado: ver el [plan](../plans/2026-12-31-carta-en-la-web.md).
 > Versión prevista: 0.11.0, esquema 19.
 
 ## Para qué
@@ -66,7 +66,7 @@ que no salen costes, existencias, ventas, clientes, empleados ni identificadores
 
 Dos ficheros más junto a la carta: uno que recibe y otro con la clave, que no se puede leer desde fuera.
 
-- Cada envío va firmado (HMAC-SHA256) con hora y número creciente: no se puede falsificar ni repetir uno antiguo.
+- Cada envío va firmado (HMAC-SHA256) con un número creciente: no se puede falsificar ni repetir uno antiguo.
 - Se comprueban el tamaño y la forma de los datos antes de sustituir la carta, y se sustituye de una vez.
 - La clave solo sirve para cambiar esa carta. Los textos se pintan siempre como texto, nunca como código.
 - La página pregunta cada 30 segundos mientras está a la vista. Sin JavaScript, o si falla, queda la carta fija.
