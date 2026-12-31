@@ -2,6 +2,12 @@ package es.laterraza.tpv.ui.core.cobro
 
 import es.laterraza.tpv.application.cuenta.AltaClienteAlFiar
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -176,27 +182,134 @@ class CobroPantallaTarjetaTest {
         assertEquals(EstadoCuenta.COBRADA, estadoCuenta())
     }
 
+    private fun denegado() = fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Declined(ProviderRef("prov-1"), "Fondos insuficientes")))
+
+    private fun seVe(texto: String) = compose.onNodeWithText(texto).assertIsDisplayed()
+
+    private fun noSeVe(texto: String) = compose.onNodeWithText(texto).assertDoesNotExist()
+
     @Test
-    fun `denegado avisa con el motivo y la cuenta sigue en el cobro`() {
-        fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Declined(ProviderRef("prov-1"), "Fondos insuficientes")))
+    fun `denegado se queda a la vista con el motivo hasta que se cierra, y se puede cobrar`() {
+        denegado()
         pantalla()
         tocar("Tarjeta")
-        compose.onNodeWithText("Tarjeta denegada · Fondos insuficientes").assertExists()
-        compose.onNodeWithText("Esperando al datáfono…").assertDoesNotExist()
+        noSeVe("Esperando al datáfono…")
+        compose.mainClock.advanceTimeBy(60_000)
+        compose.waitForIdle()
+        seVe("Tarjeta denegada")
+        seVe("Fondos insuficientes")
+        seVe("La cuenta sigue sin cobrar.")
+        assertNull("no es el aviso breve", vm.mensaje.value)
         assertNull(cobrada)
         assertEquals(EstadoCuenta.ABIERTA, estadoCuenta())
-        // Se puede cobrar de otra forma.
-        compose.onNodeWithText("Tarjeta (manual)").assertExists()
+        for (b in listOf("Tarjeta", "Tarjeta (manual)", "A cuenta")) compose.onNodeWithText(b).assertIsDisplayed().assertIsEnabled()
+        tocar("Cerrar aviso")
+        noSeVe("Tarjeta denegada")
     }
 
     @Test
-    fun `cancelado por el datáfono avisa Cobro cancelado`() {
+    fun `denegado sin motivo no deja un hueco`() {
+        fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Declined(ProviderRef("prov-1"), " ")))
+        pantalla()
+        tocar("Tarjeta")
+        seVe("Tarjeta denegada")
+        seVe("La cuenta sigue sin cobrar.")
+    }
+
+    @Test
+    fun `el aviso de denegada sigue tras girar la tablet y al volver a la misma cuenta`() {
+        denegado()
+        cuentaId = cuenta()
+        val caja = CajaViewModel(CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion))
+        var visita by mutableStateOf(0)
+        // Otra `key` tira la pantalla entera y la hace de nuevo con el mismo ViewModel, como al girar.
+        compose.setContent { key(visita) { CobroPantalla(vm, caja, aCuenta, cuentaId, alVolver = {}, alCobrado = { cobrada = it }) } }
+        tocar("Tarjeta")
+        seVe("Tarjeta denegada")
+        visita++
+        compose.waitForIdle()
+        seVe("Tarjeta denegada")
+        seVe("Fondos insuficientes")
+    }
+
+    @Test
+    fun `otro cobro con tarjeta quita el aviso anterior`() {
+        denegado()
+        pantalla()
+        tocar("Tarjeta")
+        seVe("Tarjeta denegada")
+        val puerta = esperando(ChargeResult.Cancelled(ProviderRef("prov-2")))
+        tocar("Tarjeta")
+        noSeVe("Tarjeta denegada")
+        puerta.complete(Unit)
+        compose.waitForIdle()
+        noSeVe("Tarjeta denegada")
+        seVe("Cobro cancelado")
+    }
+
+    @Test
+    fun `cobrar de otra forma o cambiar de cuenta quita el aviso`() {
+        denegado()
+        denegado()
+        pantalla()
+        tocar("Tarjeta")
+        seVe("Tarjeta denegada")
+        tocar("Exacto")
+        tocar("Cobrar")
+        assertTrue(cobrada != null)
+        noSeVe("Tarjeta denegada")
+
+        val otra = runBlocking {
+            var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+            c = e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana")
+            e.enviar(c.id, c.version).id
+        }
+        vm.abrir(otra)
+        vm.cobrarConDatafono()
+        assertEquals("Tarjeta denegada", vm.avisoTarjeta.value?.titulo)
+        vm.abrir("ninguna")
+        assertNull(vm.avisoTarjeta.value)
+    }
+
+    @Test
+    fun `cancelado en el datáfono se queda a la vista`() {
         fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Cancelled(ProviderRef("prov-1"))))
         pantalla()
         tocar("Tarjeta")
-        compose.onNodeWithText("Cobro cancelado").assertExists()
+        compose.mainClock.advanceTimeBy(60_000)
+        compose.waitForIdle()
+        seVe("Cobro cancelado")
+        seVe("Se ha cancelado en el datáfono.")
+        assertNull(vm.mensaje.value)
         assertNull(cobrada)
         assertEquals(EstadoCuenta.ABIERTA, estadoCuenta())
+    }
+
+    @Test
+    fun `cancelado desde la caja solo da el aviso breve`() {
+        val puerta = esperando(ChargeResult.Cancelled(ProviderRef("prov-1")))
+        pantalla()
+        tocar("Tarjeta")
+        tocar("Cancelar")
+        puerta.complete(Unit)
+        compose.waitForIdle()
+        assertEquals("Cobro cancelado", vm.mensaje.value)
+        noSeVe("Se ha cancelado en el datáfono.")
+        compose.mainClock.advanceTimeBy(20_000)
+        compose.waitForIdle()
+        noSeVe("Cobro cancelado")
+    }
+
+    @Test
+    fun `si la caja pidió cancelar y el datáfono dijo que no, lo que pase después es del datáfono`() {
+        val puerta = esperando(ChargeResult.Cancelled(ProviderRef("prov-1")))
+        fake.cancelarDevuelve = false
+        pantalla()
+        tocar("Tarjeta")
+        tocar("Cancelar")
+        puerta.complete(Unit)
+        compose.waitForIdle()
+        seVe("Se ha cancelado en el datáfono.")
     }
 
     @Test

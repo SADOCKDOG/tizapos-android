@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import es.laterraza.tpv.domain.venta.MAX_DIGITOS_OPERACION
 import es.laterraza.tpv.domain.venta.normalizarNumeroOperacion
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 
@@ -31,7 +32,7 @@ private const val LIMITE_TEXTO_NUMERO = 30
  * con ella y en «Añadir nº» del cierre. [titulo] es «Tarjeta (manual) · 23,50 €» o el cobro que se completa.
  * [textoConfirmar] («Cobrar», «Guardar») solo se activa con un número válido: solo dígitos, de 1 a 20 (los espacios
  * se quitan); [alConfirmar] recibe el número ya normalizado. Con [alSinRecibo] sale «Sin recibo», que sigue sin
- * número. [error], si lo hay, va bajo el campo.
+ * número. Bajo el campo va por qué no vale lo escrito o, si no, el [error] que haya.
  */
 @Composable
 fun DialogoNumeroOperacion(
@@ -45,6 +46,8 @@ fun DialogoNumeroOperacion(
 ) {
     var texto by remember { mutableStateOf("") }
     val numero = normalizarNumeroOperacion(texto)
+    val malEscrito = texto.isNotBlank() && numero == null
+    val bajoElCampo = if (malEscrito) "Solo números, hasta $MAX_DIGITOS_OPERACION cifras" else error
     AlertDialog(
         onDismissRequest = alCancelar,
         title = { Text(titulo) },
@@ -55,8 +58,8 @@ fun DialogoNumeroOperacion(
                     onValueChange = { texto = it.take(LIMITE_TEXTO_NUMERO) },
                     label = { Text("Nº de operación del recibo") },
                     singleLine = true,
-                    isError = (texto.isNotBlank() && numero == null) || error != null,
-                    supportingText = error?.let { { Text(it) } },
+                    isError = bajoElCampo != null,
+                    supportingText = bajoElCampo?.let { { Text(it) } },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     textStyle = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.fillMaxWidth(),

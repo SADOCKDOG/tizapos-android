@@ -69,9 +69,8 @@ data class VistaCobro(
     val puedeCobrarSinEntregado: Boolean get() = cuenta?.estado?.viva == true && !cobrando
 }
 
-/** Texto del aviso de un cobro con tarjeta denegado: «Tarjeta denegada», con el motivo detrás si lo hay. */
-internal fun textoDenegada(motivo: String?): String =
-    if (motivo.isNullOrBlank()) "Tarjeta denegada" else "Tarjeta denegada · $motivo"
+/** Un cobro con tarjeta que no salió: [titulo] dice qué pasó y [detalle], por qué, si se sabe. */
+data class AvisoTarjeta(val titulo: String, val detalle: String?)
 
 /** El datáfono no llegó a pedir la tarjeta: no es culpa de la tarjeta del cliente y no se dice «denegada». */
 internal fun noLlegoAEmpezar(motivo: String?): Boolean = motivo?.startsWith(COBRO_NO_ENVIADO) == true
@@ -119,6 +118,24 @@ class CobroViewModel(
 
     /** Por qué el datáfono no llegó a pedir la tarjeta: va en un diálogo que se queda, no en un aviso breve. */
     val sinEmpezar: StateFlow<String?> = _sinEmpezar.asStateFlow()
+
+    private val _avisoTarjeta = MutableStateFlow<AvisoTarjeta?>(null)
+
+    /**
+     * Cómo acabó el último cobro con tarjeta de esta cuenta, si no se cobró y nadie de la caja lo canceló. Se queda en la
+     * pantalla: quien cobra puede no estar mirando cuando contesta el datáfono.
+     */
+    val avisoTarjeta: StateFlow<AvisoTarjeta?> = _avisoTarjeta.asStateFlow()
+
+    fun descartarAvisoTarjeta() {
+        _avisoTarjeta.value = null
+    }
+
+    /** «Cancelar» pulsado aquí, a la espera de lo que conteste el datáfono: el final puede llegar antes que esa respuesta. */
+    private var pidiendoCancelar = 0
+
+    /** El intento que el datáfono aceptó cancelar porque se pidió aquí. */
+    private var canceladoAqui: String? = null
 
     fun descartarSinEmpezar() {
         _sinEmpezar.value = null
@@ -191,6 +208,10 @@ class CobroViewModel(
                         alCambiarIntento(ultimo)
                     }
             }
+            // Cobrada de otra forma o anulada: lo que pasó con la tarjeta ya no importa.
+            viewModelScope.launch {
+                estado.collect { if (it.cargada && it.cuenta?.estado?.viva != true) descartarAvisoTarjeta() }
+            }
         }
     }
 
@@ -211,6 +232,7 @@ class CobroViewModel(
             i.pendiente -> {
                 seguido = i.id
                 _intento.value = i
+                descartarAvisoTarjeta()
             }
             else -> {
                 _intento.value = null
@@ -224,8 +246,17 @@ class CobroViewModel(
                         if (venta != null) _cobradaConTarjeta.value = venta else avisar(COBRO_SIN_VENTA)
                     }
                     EstadoIntento.DECLINED ->
-                        if (noLlegoAEmpezar(i.motivoDenegacion)) _sinEmpezar.value = i.motivoDenegacion else avisar(textoDenegada(i.motivoDenegacion))
-                    EstadoIntento.CANCELLED -> avisar("Cobro cancelado")
+                        if (noLlegoAEmpezar(i.motivoDenegacion)) {
+                            _sinEmpezar.value = i.motivoDenegacion
+                        } else {
+                            _avisoTarjeta.value = AvisoTarjeta("Tarjeta denegada", i.motivoDenegacion?.takeIf { it.isNotBlank() })
+                        }
+                    EstadoIntento.CANCELLED ->
+                        if (pidiendoCancelar > 0 || canceladoAqui == i.id) {
+                            avisar("Cobro cancelado")
+                        } else {
+                            _avisoTarjeta.value = AvisoTarjeta("Cobro cancelado", "Se ha cancelado en el datáfono.")
+                        }
                     // «No se cobró»: la cuenta queda libre, sin más.
                     else -> Unit
                 }
@@ -253,6 +284,7 @@ class CobroViewModel(
         _esperandoDatafono.value = false
         _cobradaConTarjeta.value = null
         _sinEmpezar.value = null
+        descartarAvisoTarjeta()
         cuentaId.value = id
     }
 
@@ -307,7 +339,14 @@ class CobroViewModel(
     fun cancelarDatafono() {
         val i = _intento.value ?: return
         val t = tarjeta ?: return
-        lanzar { t.cancelar(i.id) }
+        pidiendoCancelar++
+        lanzar {
+            try {
+                if (t.cancelar(i.id)) canceladoAqui = i.id
+            } finally {
+                pidiendoCancelar--
+            }
+        }
     }
 
     /** «Comprobar ahora», y la consulta sola de cada ~10 s mientras la pantalla enseña el desconocido. */

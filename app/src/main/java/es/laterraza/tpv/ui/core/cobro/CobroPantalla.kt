@@ -14,14 +14,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +81,7 @@ fun CobroPantalla(
     var mostrarACuenta by remember { mutableStateOf(false) }
     var confirmandoTarjeta by remember { mutableStateOf(false) }
     val conDatafono by vm.conDatafono.collectAsStateWithLifecycle()
+    val avisoTarjeta by vm.avisoTarjeta.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = { BarraSuperior("Cobro", alVolver = alVolver) },
@@ -87,7 +95,14 @@ fun CobroPantalla(
                     Text("Esta cuenta ya no se puede cobrar.")
                 }
                 else -> Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                    Total(v, Modifier.weight(1f).fillMaxHeight())
+                    // En la columna del total: ni tapa ni mueve los botones de cobrar.
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        avisoTarjeta?.let { AvisoFijoTarjeta(it, vm::descartarAvisoTarjeta) }
+                        Total(v)
+                    }
                     Entregado(
                         v, vm, alCobrado, Modifier.weight(1f).fillMaxHeight(),
                         alTarjeta = { confirmandoTarjeta = true },
@@ -251,10 +266,30 @@ private fun DialogosDatafono(vm: CobroViewModel, v: VistaCobro, alCobrado: (Stri
     }
 }
 
+/** Lo que pasó con la tarjeta, en grande y hasta que se cierre: quien cobra puede no estar mirando. */
+@Composable
+private fun AvisoFijoTarjeta(aviso: AvisoTarjeta, alCerrar: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Warning, contentDescription = null)
+                Text(aviso.titulo, style = MaterialTheme.typography.headlineMedium)
+            }
+            aviso.detalle?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+            Text("La cuenta sigue sin cobrar.", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = alCerrar) { Text("Cerrar aviso", color = MaterialTheme.colorScheme.onErrorContainer) }
+        }
+    }
+}
+
 /** Izquierda: el total en grande, el IVA desglosado y el aviso de los 3.000 €. */
 @Composable
-private fun Total(v: VistaCobro, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun Total(v: VistaCobro) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Total", style = MaterialTheme.typography.titleLarge)
         Text(v.total.format(), style = MaterialTheme.typography.displayLarge)
         v.desglose.forEach { d ->
