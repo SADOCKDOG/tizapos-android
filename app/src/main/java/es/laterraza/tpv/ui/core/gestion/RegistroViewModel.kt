@@ -190,6 +190,7 @@ private fun nombreDeAjuste(clave: String): String = when (clave) {
     Ajuste.CAMAREROS_ABREN_CAJON -> "Los camareros pueden abrir el cajón sin cobrar"
     Ajuste.MINUTOS_SESION_TABLET -> "Minutos de la sesión de la tablet"
     Ajuste.DATAFONO -> "Cobro con tarjeta"
+    Ajuste.CARTA_WEB -> "Carta en la web"
     else -> clave
 }
 
@@ -341,6 +342,12 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 sobre = nombreDeAjuste(ev.entidadId)
                 if (ev.entidadId == Ajuste.IMPRESORA_CAJA || ev.entidadId == Ajuste.DATAFONO) {
                     // Antes y después ya son nombres.
+                } else if (ev.entidadId == Ajuste.CARTA_WEB) {
+                    // «Carta en la web activada», y a qué dirección.
+                    que = listOfNotNull(sobre, despues).joinToString(" ")
+                    sobre = d["direccion"]?.ifEmpty { null }
+                    antes = null
+                    despues = null
                 } else if (ev.entidadId == Ajuste.CIERRE_GESTION_MIN || ev.entidadId == Ajuste.MINUTOS_SESION_TABLET) {
                     antes = antes?.let { "$it min" }
                     despues = despues?.let { "$it min" }

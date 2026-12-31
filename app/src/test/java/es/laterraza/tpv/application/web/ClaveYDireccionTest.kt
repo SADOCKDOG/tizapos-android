@@ -36,6 +36,16 @@ class ClaveYDireccionTest {
     }
 
     @Test
+    fun `dice qué le pasa a la clave sin repetirla`() {
+        assertNull(motivoClaveMala(CLAVE_WEB.chunked(4).joinToString("-").lowercase()))
+        assertEquals("Escribe la clave de la carta en la web", motivoClaveMala(" - "))
+        assertTrue("has escrito 27" in motivoClaveMala(CLAVE_WEB.dropLast(1))!!)
+        assertTrue("has escrito 29" in motivoClaveMala(CLAVE_WEB + "A")!!)
+        assertTrue("O, I, 0 ni 1" in motivoClaveMala("0" + CLAVE_WEB.drop(1))!!)
+        assertTrue("alguna letra" in motivoClaveMala("B" + CLAVE_WEB.drop(1))!!)
+    }
+
+    @Test
     fun `la clave publicada en el vector no vale`() {
         val publica = Json.parseToJsonElement(File("../web/pruebas/vector.json").readText()).jsonObject.getValue("clave").jsonPrimitive.content
         assertFalse(claveBien(publica))

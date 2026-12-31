@@ -19,7 +19,10 @@ import kotlinx.coroutines.withContext
 
 // Gestión › Carta en la web: solo el encargado. En el Registro queda que se activa o se desactiva, nunca la clave.
 
-/** Empieza a enviar la carta, o corrige la dirección o la clave de la que ya se envía. */
+/** La web guardada todavía no sabe que se ha dejado de enviar, y al activar otra ya no se le podría decir. */
+class WebAnteriorSinAvisar : Exception("La web anterior no sabe que se ha dejado de enviar")
+
+/** Empieza a enviar la carta, o corrige la clave de la web a la que ya se envía. */
 class ActivarCartaWeb @Inject constructor(
     private val tx: Transaccion,
     private val almacen: AlmacenConfigWeb,
@@ -30,14 +33,18 @@ class ActivarCartaWeb @Inject constructor(
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    /** [clave] null conserva la guardada. */
-    suspend operator fun invoke(direccion: String, clave: String? = null) {
+    /**
+     * [clave] null conserva la guardada. Con la carta activada no se cambia de web: la de antes se quedaría sin saberlo. Si
+     * hay una apagada sin entregar, otra web lanza [WebAnteriorSinAvisar] salvo con [sinAvisarALaAnterior].
+     */
+    suspend operator fun invoke(direccion: String, clave: String? = null, sinAvisarALaAnterior: Boolean = false) {
         exigirEncargado(sesion, "cambiar la carta en la web")
         val destino = direcciones(direccion)
         val nueva = clave?.let(::claveLimpia)
+        val claveMala = clave?.let(::motivoClaveMala)
         val errores = buildList {
             if (destino == null) add(ErrorCampo("direccion", direcciones.motivo()))
-            if (clave != null && nueva == null) add(ErrorCampo("clave", CLAVE_MAL_ESCRITA))
+            claveMala?.let { add(ErrorCampo("clave", it)) }
             if (clave == null) errorEnLaGuardada()?.let { add(ErrorCampo("clave", it)) }
         }
         if (errores.isNotEmpty()) throw ErrorCuenta.DatosNoValidos(errores)
@@ -46,7 +53,11 @@ class ActivarCartaWeb @Inject constructor(
         withContext(NonCancellable) {
             tx.ejecutar {
                 val antes = almacen.observar().first()
-                if (!antes.activa) auditoria.registrar(apunte(ids, reloj, sesion, activa = true))
+                if (antes.direccion != null && antes.direccion != destino) {
+                    if (antes.activa) throw ErrorCuenta.TransicionInvalida("Para cambiar de web, primero deja de enviar")
+                    if (antes.apagadaPendiente && !sinAvisarALaAnterior) throw WebAnteriorSinAvisar()
+                }
+                if (!antes.activa) auditoria.registrar(apunte(ids, reloj, sesion, activa = true, destino))
                 almacen.guardar(config, nueva)
                 // Si solo cambia la clave, la configuración es la misma y el publicador no se entera.
                 if (antes == config) publicador.avisar()
@@ -61,7 +72,6 @@ class ActivarCartaWeb @Inject constructor(
     }
 
     companion object {
-        const val CLAVE_MAL_ESCRITA = "La clave no está bien escrita. Son 28 letras y números, en 7 grupos de 4"
         const val CLAVE_NO_LEIDA = "No se ha podido leer la clave guardada. Escríbela otra vez"
         const val FALTA_LA_CLAVE = "Escribe la clave de la carta en la web"
     }
@@ -82,7 +92,7 @@ class DejarDeEnviarCarta @Inject constructor(
             tx.ejecutar {
                 val antes = almacen.observar().first()
                 if (antes.activa) {
-                    auditoria.registrar(apunte(ids, reloj, sesion, activa = false))
+                    auditoria.registrar(apunte(ids, reloj, sesion, activa = false, antes.direccion))
                     almacen.guardar(antes.copy(activa = false, apagadaPendiente = true), null)
                 }
             }
@@ -90,13 +100,13 @@ class DejarDeEnviarCarta @Inject constructor(
     }
 }
 
-/** Envía ya la carta, o la apagada que esté pendiente, y devuelve cómo ha quedado. */
+/** Envía ya la carta, o la apagada que esté pendiente. Ver [PublicadorCarta.enviarAhora]. */
 class EnviarCartaAhora @Inject constructor(
     private val almacen: AlmacenConfigWeb,
     private val publicador: PublicadorCarta,
     private val sesion: SesionEncargado,
 ) {
-    suspend operator fun invoke(): EstadoWeb {
+    suspend operator fun invoke(): EstadoWeb? {
         exigirEncargado(sesion, "enviar la carta a la web")
         val c = almacen.observar().first()
         if (!c.activa && !c.apagadaPendiente) throw ErrorCuenta.TransicionInvalida("La carta en la web no está activada")
@@ -104,9 +114,9 @@ class EnviarCartaAhora @Inject constructor(
     }
 }
 
-private fun apunte(ids: IdGenerator, reloj: Clock, sesion: SesionEncargado, activa: Boolean) = nuevoEvento(
+private fun apunte(ids: IdGenerator, reloj: Clock, sesion: SesionEncargado, activa: Boolean, direccion: String?) = nuevoEvento(
     ids, reloj.ahora(), sesion.actor(), TipoEvento.AJUSTE_CAMBIADO, TipoEntidad.AJUSTE, Ajuste.CARTA_WEB,
-    mapOf("antes" to texto(!activa), "despues" to texto(activa)),
+    mapOf("antes" to texto(!activa), "despues" to texto(activa), "direccion" to direccion.orEmpty()),
 )
 
 private fun texto(activa: Boolean) = if (activa) "activada" else "desactivada"

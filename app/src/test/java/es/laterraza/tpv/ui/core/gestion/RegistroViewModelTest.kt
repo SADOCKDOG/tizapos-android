@@ -58,6 +58,7 @@ import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDate
@@ -619,6 +620,22 @@ class RegistroViewModelTest {
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         assertEquals("Paco · xiaomi", vm.lineas.value.first().quien)
+    }
+
+    @Test
+    fun `activar y desactivar la carta en la web se lee tal cual, con la dirección y sin la clave`() = runTest {
+        e.sesion.abrir()
+        val web = casosWeb(e)
+        web.activar("https://www.ejemplo.es/carta/", es.laterraza.tpv.application.web.CLAVE_WEB)
+        e.reloj.ts += 60_000
+        web.dejar()
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(listOf("Carta en la web desactivada", "Carta en la web activada"), l.map { it.que })
+        assertEquals(listOf("https://www.ejemplo.es/carta/", "https://www.ejemplo.es/carta/"), l.map { it.sobre })
+        assertTrue(l.all { it.antes == null && it.despues == null })
+        assertTrue(es.laterraza.tpv.application.web.CLAVE_WEB !in l.toString())
     }
 
     @Test

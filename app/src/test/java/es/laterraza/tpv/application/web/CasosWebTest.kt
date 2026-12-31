@@ -54,7 +54,7 @@ class CasosWebTest {
         assertEquals(CLAVE_WEB, almacen.claveGuardada)
         val ev = apuntes().single()
         assertEquals(TipoEntidad.AJUSTE to Ajuste.CARTA_WEB, ev.tipoEntidad to ev.entidadId)
-        assertEquals(mapOf("antes" to "desactivada", "despues" to "activada"), ev.datos)
+        assertEquals(mapOf("antes" to "desactivada", "despues" to "activada", "direccion" to WEB), ev.datos)
         // Corregir la clave con la carta ya activada no es otra activación.
         activar(WEB, OTRA_CLAVE_WEB)
         assertEquals(1, apuntes().size)
@@ -97,13 +97,39 @@ class CasosWebTest {
         activar(WEB, CLAVE_WEB)
         dejar()
         assertEquals(ConfigWeb(false, WEB, apagadaPendiente = true), almacen.flujo.value)
-        assertEquals(mapOf("antes" to "activada", "despues" to "desactivada"), apuntes().last().datos)
+        assertEquals(mapOf("antes" to "activada", "despues" to "desactivada", "direccion" to WEB), apuntes().last().datos)
         assertEquals(CLAVE_WEB, almacen.claveGuardada)
         dejar()
         assertEquals(2, apuntes().size)
         // Volver a activar quita la apagada pendiente.
         activar(WEB)
         assertEquals(ConfigWeb(true, WEB), almacen.flujo.value)
+    }
+
+    @Test
+    fun `con la carta activada no se cambia de web`() = runTest {
+        e.sesion.abrir()
+        activar(WEB, CLAVE_WEB)
+        esperaError<ErrorCuenta.TransicionInvalida> { activar("https://otra.ejemplo.es/", OTRA_CLAVE_WEB) }
+        esperaError<ErrorCuenta.TransicionInvalida> { activar("https://otra.ejemplo.es/", OTRA_CLAVE_WEB, sinAvisarALaAnterior = true) }
+        assertEquals(ConfigWeb(true, WEB), almacen.flujo.value)
+        assertEquals(CLAVE_WEB, almacen.claveGuardada)
+        assertEquals(1, apuntes().size)
+    }
+
+    @Test
+    fun `con una apagada sin entregar, otra web pide confirmación y la misma no`() = runTest {
+        e.sesion.abrir()
+        activar(WEB, CLAVE_WEB)
+        dejar()
+        val pendiente = almacen.flujo.value
+        esperaError<WebAnteriorSinAvisar> { activar("https://otra.ejemplo.es/", OTRA_CLAVE_WEB) }
+        assertEquals(pendiente, almacen.flujo.value)
+        assertEquals(2, apuntes().size)
+        activar(WEB)
+        dejar()
+        activar("https://otra.ejemplo.es/", OTRA_CLAVE_WEB, sinAvisarALaAnterior = true)
+        assertEquals(ConfigWeb(true, "https://otra.ejemplo.es/"), almacen.flujo.value)
     }
 
     @Test

@@ -48,6 +48,7 @@ import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
 import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
 import es.laterraza.tpv.application.tarjeta.ResolverCobroTarjeta
 import es.laterraza.tpv.application.ticket.ConsultarTickets
+import es.laterraza.tpv.application.web.CasosCartaWeb
 import es.laterraza.tpv.application.pantalla.GestionCuenta
 import es.laterraza.tpv.ui.core.caja.CasosDeCaja
 import es.laterraza.tpv.ui.core.gestion.CasosDispositivos
@@ -111,6 +112,7 @@ class CasosCore @Inject constructor(
     val bateria: Bateria,
     val inicio: CasosInicio,
     val tarjetaGestion: CasosTarjeta,
+    val webGestion: CasosCartaWeb,
     val simulador: SimuladorComercia,
 )
 

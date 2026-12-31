@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import android.app.Application
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -214,7 +215,7 @@ class FiscalPantallaTest {
                 VentasCamareroViewModel(casos), FichajesViewModel(casos), ClientesViewModel(casos), StockViewModel(casos),
                 es.laterraza.tpv.ui.core.cuenta.SaldarViewModel(e.clientes, e.saldarCliente, e.detalleFiado, e.imprimirDetalleFiado, e.zona),
                 es.laterraza.tpv.ui.core.caja.CajaViewModel(es.laterraza.tpv.ui.core.caja.CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion)),
-                recuentoStock = RecuentoViewModel(casos), mermasStock = MermasViewModel(casos), fiscal = FiscalViewModel(casos), copias = CopiasViewModel(casos), tarjeta = TarjetaGestionViewModel(casosTarjeta(e)),
+                recuentoStock = RecuentoViewModel(casos), mermasStock = MermasViewModel(casos), fiscal = FiscalViewModel(casos), copias = CopiasViewModel(casos), tarjeta = TarjetaGestionViewModel(casosTarjeta(e)), web = WebGestionViewModel(casosWeb(e)),
                 alVolver = {},
             )
         }
@@ -231,6 +232,22 @@ class FiscalPantallaTest {
         }
         gestion()
         compose.onNodeWithText("Fiscal").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp")
+    fun `con la letra grande se llega a la pestaña de la carta en la web`() {
+        e.sesion.cerrar()
+        runBlocking {
+            e.almacenPin.pin = "4321"
+            e.sesionTablet.entrar(SesionEncargado.ENCARGADO_ID, "4321")
+        }
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        gestion()
+        compose.onNodeWithText("Carta en la web").performScrollTo().assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Carta en la web").assertIsDisplayed()
+        compose.onNodeWithText("Apagada").assertExists()
     }
 
     @Test

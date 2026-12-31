@@ -118,11 +118,13 @@ class PublicadorCarta @Inject constructor(
     /** Que lo intente ya, sin esperar el resultado. */
     fun avisar() = peticiones.update { it + 1 }
 
-    /** Lo intenta ya y devuelve cómo ha quedado. */
-    suspend fun enviarAhora(): EstadoWeb {
+    /** Lo intenta ya y devuelve cómo ha quedado; null si no se ha sabido a tiempo, que no es ni bien ni mal. */
+    suspend fun enviarAhora(): EstadoWeb? {
         val mia = peticiones.updateAndGet { it + 1 }
-        withTimeoutOrNull(ESPERA_AHORA_MS) { atendidas.first { it >= mia } }
-        return _estado.value
+        return withTimeoutOrNull(ESPERA_AHORA_MS) {
+            atendidas.first { it >= mia }
+            _estado.value
+        }
     }
 
     private suspend fun publicar() {
@@ -142,7 +144,11 @@ class PublicadorCarta @Inject constructor(
         when (situacion) {
             SituacionWeb.ENVIANDO -> publicarCarta()
             SituacionWeb.APAGANDO -> apagar(c)
-            SituacionWeb.APAGADA -> _estado.value = EstadoWeb(situacion, ultimo)
+            SituacionWeb.APAGADA -> {
+                _estado.value = EstadoWeb(situacion, ultimo)
+                // Quien pidió enviar mientras se entregaba la apagada ya tiene su respuesta.
+                peticiones.collect { atendidas.value = it }
+            }
         }
     }
 

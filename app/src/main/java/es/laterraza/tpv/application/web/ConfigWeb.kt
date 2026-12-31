@@ -56,11 +56,30 @@ private const val GUIONES = "-‐‑–—"
 /** La de `web/pruebas/vector.json`, que está publicada: la web tampoco la acepta. */
 private const val CLAVE_PUBLICA = "CLAVEDEPRUEBANXVALE23456787J"
 
+/** Cuántos caracteres tiene la clave, con los 2 de comprobación. */
+const val LARGO_CLAVE = AL_AZAR + 2
+
+/** Lo escrito, sin espacios ni guiones y en mayúsculas. */
+fun sinSeparar(texto: String): String = texto.filterNot { it.isWhitespace() || it in GUIONES }.uppercase(Locale.ROOT)
+
 /** La clave como la usa la firma, sin los espacios, guiones ni minúsculas de quien la teclea; null si está mal. */
 fun claveLimpia(texto: String): String? {
-    val clave = texto.filterNot { it.isWhitespace() || it in GUIONES }.uppercase(Locale.ROOT)
-    if (clave.length != AL_AZAR + 2 || clave.any { it !in ALFABETO } || clave == CLAVE_PUBLICA) return null
+    val clave = sinSeparar(texto)
+    if (clave.length != LARGO_CLAVE || clave.any { it !in ALFABETO } || clave == CLAVE_PUBLICA) return null
     return clave.takeIf { it.substring(AL_AZAR) == comprobacion(it.substring(0, AL_AZAR)) }
+}
+
+/** Qué le pasa a la clave, sin repetirla; null si está bien. */
+fun motivoClaveMala(texto: String): String? {
+    val clave = sinSeparar(texto)
+    return when {
+        claveLimpia(clave) != null -> null
+        clave.isEmpty() -> ActivarCartaWeb.FALTA_LA_CLAVE
+        clave.any { it !in ALFABETO } -> "La clave solo lleva letras y números, y no tiene Ñ, O, I, 0 ni 1. Compárala con el papel"
+        clave.length != LARGO_CLAVE -> "La clave son $LARGO_CLAVE letras y números, y has escrito ${clave.length}"
+        clave == CLAVE_PUBLICA -> "Esa es la clave de ejemplo: no vale para una web de verdad"
+        else -> "Hay alguna letra cambiada. Compárala con el papel, grupo a grupo"
+    }
 }
 
 /** Los 10 primeros bits del SHA-256 de lo que va al azar, en dos letras de 5 bits. */

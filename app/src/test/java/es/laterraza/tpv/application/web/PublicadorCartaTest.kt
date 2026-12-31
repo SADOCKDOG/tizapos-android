@@ -331,6 +331,33 @@ class PublicadorCartaTest {
     }
 
     @Test
+    fun `enviar ahora sin respuesta a tiempo no devuelve lo de antes`() = prueba {
+        enMarcha()
+        cartero.colgado = CompletableDeferred()
+        val r = async { publicador.enviarAhora() }
+        pasan(44 * SEG)
+        assertFalse(r.isCompleted)
+        pasan(2 * SEG)
+        assertTrue(r.isCompleted)
+        assertNull(r.await())
+    }
+
+    @Test
+    fun `pedir enviar mientras se entrega la apagada acaba en cuanto la web lo sabe`() = prueba {
+        val puerta = CompletableDeferred<Unit>()
+        cartero.colgado = puerta
+        almacen.flujo.value = ConfigWeb(false, WEB, apagadaPendiente = true)
+        enMarcha()
+        val r = async { publicador.enviarAhora() }
+        pasan(SEG)
+        puerta.complete(Unit)
+        pasan(0)
+        assertTrue(r.isCompleted)
+        assertEquals(SituacionWeb.APAGADA, r.await()?.situacion)
+        assertEquals(1, cartero.envios.size)
+    }
+
+    @Test
     fun `un fallo de la caja no lo para - lo dice y vuelve a empezar`() = prueba {
         almacen.fallo = IllegalStateException("sin sitio")
         enMarcha()
