@@ -30,6 +30,7 @@ import es.laterraza.tpv.data.lan.arrancarConReintentos
 import es.laterraza.tpv.data.lan.moduloLan
 import es.laterraza.tpv.data.seed.Inicializador
 import es.laterraza.tpv.data.sistema.AlmacenRol
+import es.laterraza.tpv.data.tarjeta.ConfigDatafonoFichero
 import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -260,6 +261,8 @@ class LaTerrazaApp : Application() {
 
     private fun olvidarPinDelEjemplo() {
         check(getSharedPreferences(AlmacenPinAndroid.PREFERENCIAS, MODE_PRIVATE).edit().clear().commit()) { "No se ha podido olvidar el PIN" }
+        // Tampoco el datáfono con el que se probó: el bar de verdad lo configura de nuevo.
+        check(getSharedPreferences(ConfigDatafonoFichero.PREFERENCIAS, MODE_PRIVATE).edit().clear().commit()) { "No se ha podido olvidar el datáfono" }
     }
 
     /**

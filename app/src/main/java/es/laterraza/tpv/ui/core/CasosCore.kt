@@ -43,6 +43,7 @@ import es.laterraza.tpv.application.impresion.SaludImpresoras
 import es.laterraza.tpv.application.lan.InfoServidor
 import es.laterraza.tpv.application.personal.CasosPersonal
 import es.laterraza.tpv.application.personal.SesionTablet
+import es.laterraza.tpv.application.tarjeta.CasosTarjeta
 import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
 import es.laterraza.tpv.application.tarjeta.IntentosCobroRepository
 import es.laterraza.tpv.application.tarjeta.ResolverCobroTarjeta
@@ -52,6 +53,7 @@ import es.laterraza.tpv.ui.core.caja.CasosDeCaja
 import es.laterraza.tpv.ui.core.gestion.CasosDispositivos
 import es.laterraza.tpv.ui.core.gestion.CasosGestion
 import es.laterraza.tpv.ui.core.inicio.CasosInicio
+import es.laterraza.tpv.data.tarjeta.SimuladorComercia
 import javax.inject.Inject
 
 /**
@@ -108,6 +110,8 @@ class CasosCore @Inject constructor(
     val intentos: IntentosCobroRepository,
     val bateria: Bateria,
     val inicio: CasosInicio,
+    val tarjetaGestion: CasosTarjeta,
+    val simulador: SimuladorComercia,
 )
 
 /** Puerta de entrada al grafo para la actividad. Dagger la valida al compilar. */

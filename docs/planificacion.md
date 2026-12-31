@@ -19,7 +19,7 @@ versión: [Versiones](versiones.md).
 | 4. Caja y empleados | ✅ Hecha | Todo | — |
 | 5. Inventario | ✅ Hecha | Todo, con 98 géneros clasificados y a 0 € | Uso: recuento, costes y referencias |
 | Revisión de carta e inventario | 🟡 En curso | Fases 1a, 1b, 2 y 3 (clasificación, carta íntegra, coste real y elaboraciones) | Hacer la fase 4 ([detalle](#estado-de-la-fase-5)) |
-| 6. Pago con tarjeta | 🟡 En curso | Tarjeta (manual) con nº de operación | Entrega 3, Comercia: **bloqueada por Comercia** |
+| 6. Pago con tarjeta | 🟡 En curso | Tarjeta (manual) con nº de operación | Entrega 3, Comercia: programada en la 0.10.0 y probada con un datáfono simulado. **Faltan la clave y un terminal real** |
 | 7. Copias y avisos locales | ✅ Hecha | Todo | Comprobaciones sueltas, abajo |
 | 8. Fiscal (VERI\*FACTU) | 🟡 En curso | Solo la cadena de ensayo, sin QR ni envíos | Entrega 2 programada en la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54), en borrador: **faltan el certificado y el asesor** |
 | Opcional: QR y cámara | ⚪ Sin empezar | — | Sin fecha |
@@ -374,7 +374,9 @@ Comercia cuando conteste. Se hace en **tres entregas**:
 2. **Cobro integrado**: `CardPaymentPort` ([ADR 0003](adr/0003-cobro-con-tarjeta.md)), intentos con la regla
    contra cobrar dos veces, pantalla que espera al datáfono, recuperación al arrancar, adaptadores falso y
    sandbox de SumUp.
-3. **Adaptador de Comercia**, cuando Comercia diga con qué terminal y cómo.
+3. **Adaptador de Comercia**: programado en la 0.10.0 según su especificación pública, con el asistente de **Gestión › Tarjeta** y un
+   datáfono simulado. Plan: [2026-12-30-tizapos-0100-datafono](superpowers/plans/2026-12-30-tizapos-0100-datafono.md). **Falta** que
+   Comercia diga qué terminal vale y dé la clave, y probarlo con él.
 
 - [x] **Entrega 1, número de operación** (base `version = 16`; PR #33, fusionada con squash en 47fb614 el
       2026-11-23 e instalada en la tablet real).

@@ -14,6 +14,7 @@ import es.laterraza.tpv.application.cuenta.AnadirNumeroOperacion
 import es.laterraza.tpv.application.cuenta.CobroConTarjeta
 import es.laterraza.tpv.application.cuenta.CobrosConTarjeta
 import es.laterraza.tpv.application.cuenta.CobrosDelTurno
+import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
 import es.laterraza.tpv.application.tarjeta.PendientesTarjetaDelTurno
 import es.laterraza.tpv.application.tarjeta.ResolverCobroTarjeta
 import es.laterraza.tpv.domain.caja.Arqueo
@@ -51,6 +52,7 @@ class CasosDeCaja @Inject constructor(
     val resolverCobroTarjeta: ResolverCobroTarjeta? = null,
     /** El aviso de copia de seguridad tras el Z; sin él (pruebas antiguas), el cierre no avisa. */
     val avisoCopia: AvisoCopiaTrasCierre? = null,
+    val cobrosTarjeta: CobrosTarjeta? = null,
 )
 
 /**
@@ -193,6 +195,8 @@ class CajaViewModel(private val casos: CasosDeCaja) : VistaModeloBase() {
         val resolver = casos.resolverCobroTarjeta ?: return
         accion {
             try {
+                // Como en la pantalla de cobro: una última pregunta antes de darlo por no cobrado.
+                if (!cobrado) casos.cobrosTarjeta?.comprobar(intentoId)
                 resolver(intentoId, cobrado, numero, pin)
             } catch (e: ErrorCuenta) {
                 if (e.esDelPin()) throw e

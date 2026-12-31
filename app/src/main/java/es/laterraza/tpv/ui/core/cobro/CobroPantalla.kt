@@ -73,6 +73,7 @@ fun CobroPantalla(
     val ocupadoCaja by caja.ocupado.collectAsStateWithLifecycle()
     var mostrarACuenta by remember { mutableStateOf(false) }
     var confirmandoTarjeta by remember { mutableStateOf(false) }
+    val conDatafono by vm.conDatafono.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = { BarraSuperior("Cobro", alVolver = alVolver) },
@@ -90,7 +91,7 @@ fun CobroPantalla(
                     Entregado(
                         v, vm, alCobrado, Modifier.weight(1f).fillMaxHeight(),
                         alTarjeta = { confirmandoTarjeta = true },
-                        alDatafono = if (vm.conDatafono) vm::cobrarConDatafono else null,
+                        alDatafono = if (conDatafono) vm::cobrarConDatafono else null,
                     ) { aCuenta.preparar(cuenta.nombre); mostrarACuenta = true }
                 }
             }
@@ -105,6 +106,16 @@ fun CobroPantalla(
         )
     }
     DialogosDatafono(vm, v, alCobrado)
+    val sinEmpezar by vm.sinEmpezar.collectAsStateWithLifecycle()
+    sinEmpezar?.let {
+        AlertDialog(
+            onDismissRequest = vm::descartarSinEmpezar,
+            modifier = Modifier.dialogoDeTablet(),
+            title = { Text("El cobro no ha empezado") },
+            text = { Text("$it\n\nLa tarjeta del cliente no tiene ningún problema. Puedes cobrar en el datáfono y anotarlo con «Tarjeta (manual)».") },
+            confirmButton = { TextButton(onClick = vm::descartarSinEmpezar) { Text("Entendido") } },
+        )
+    }
     // «Tarjeta (manual)» no toca el terminal: anota que ya se cobró en él, con el número del recibo o «Sin recibo».
     // Cancelar no cobra: la cuenta sigue abierta. El PIN del encargado, si hace falta, se pide después.
     if (confirmandoTarjeta) {

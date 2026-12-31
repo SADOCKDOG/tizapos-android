@@ -1,7 +1,7 @@
 ---
 título: Manual del encargado
 para: Para llevar la caja, la carta, el stock, el personal y las copias. Da por sabido el manual del camarero.
-versión: 0.9.0
+versión: 0.10.0
 ---
 ## 1. El día en una página
 
@@ -783,6 +783,36 @@ Si faltan, en la Sala sale en rojo **Faltan los datos fiscales del bar**.
 - **Usar para caja**: la impresora de caja saca el ticket y la precuenta y abre el cajón.
 - **Editar**, **Dar de baja**, **Recuperar**.
 
+### Tarjeta
+
+Aquí se dice con qué se cobra con tarjeta. **Si no tocas nada, se cobra como siempre:** en el datáfono, y después **Tarjeta (manual)**.
+
+| Forma | Para qué |
+|---|---|
+| **Datáfono o móvil aparte** | Cobras en el datáfono o en la app del banco y lo apuntas en TizaPOS |
+| **Datáfono conectado (Comercia)** | TizaPOS manda el importe al datáfono y cierra la cuenta sola cuando el banco aprueba |
+| **Cobrar en el móvil con TizaPOS** | **Todavía no cobra.** Solo dice si el aparato serviría |
+
+![Gestión › Tarjeta: las tres formas de cobrar](img/enc-tarjeta.png)
+
+**Conectar el datáfono** lo hace quien instala la app, con la clave que da Comercia. Los pasos están en el manual de instalación.
+
+Con el datáfono conectado, al cobrar sale también **Tarjeta**:
+
+1. Toca **Tarjeta**. El importe aparece en el datáfono.
+2. El cliente pasa la tarjeta.
+3. Si se aprueba, la cuenta se cierra y sale el ticket. Si se deniega o se cancela, la cuenta sigue abierta.
+
+> **Si pone «No sabemos si se ha cobrado», no cobres otra vez.** Toca **Comprobar ahora**. Si no se aclara, mira el último movimiento del datáfono y toca **Resolver a mano**. **No se cobró** no se puede marcar hasta 3 minutos después de empezar: el cliente podría estar aún con la tarjeta.
+
+**Probar la conexión** dice si el datáfono contesta. Si el router le ha cambiado la dirección, repite el asistente con la nueva y deja la clave en blanco: vale la guardada. Mientras tanto, cobra con **Tarjeta (manual)**.
+
+Las devoluciones se hacen en el datáfono.
+
+**Para practicar:** en el bar de ejemplo, el asistente ofrece **Usar el datáfono simulado**. Hace todo el camino sin dinero.
+
+![El datáfono simulado, en el bar de ejemplo](img/enc-cobro-simulado.png)
+
 ### Registro
 
 Lo que ha pasado, de lo último a lo más antiguo: quién hizo qué y cuándo. Enseña **los 200 últimos apuntes**. Anulaciones, invitaciones, cambios de precio, cajón abierto, entradas en la tablet, PIN fallados, cierres, apagones... Solo se lee. Es el sitio donde mirar cuando te preguntas «¿quién ha hecho esto?».
@@ -841,6 +871,7 @@ En los móviles también se ve el aviso, pero **se reimprime en la tablet**.
 | **No me deja cobrar: «Hay una caja sin cerrar del día...»** | El encargado cierra primero la de ese día: **Caja › Cerrar caja** |
 | **No me deja cobrar: «Hace falta el encargado»** | Los cobros de camareros están bloqueados. PIN del encargado, o que lo cambie en **Gestión › Permisos** |
 | **He cobrado con tarjeta en la app y el datáfono la rechazó** | La app no lo sabe. No cobres otra vez en la app. Cobra al cliente de otra forma y díselo al encargado para que lo tenga en cuenta en el cierre |
+| **«El cobro no ha empezado»** | No se ha cobrado nada, y la tarjeta del cliente está bien. Lee la causa. Si el datáfono no responde: mira que esté encendido y en la Wi-Fi, y toca **Gestión › Tarjeta › Probar la conexión**. Mientras, **Tarjeta (manual)** |
 | **He puesto efectivo y era tarjeta (o al revés)** | Un cobro hecho no se cambia. Díselo al encargado: descuadrará el efectivo y se explica al cerrar |
 | **No me deja cobrar: «Queda 1 línea sin enviar...»** | Envíala o anúlala, y cobra |
 | **No sale la comanda** | ¿Tocaste **Enviar**? ¿Tiene papel la impresora? En la barra, lo que pone **Servida** puede no sacar papel. Mira **Tickets › Sin imprimir** |

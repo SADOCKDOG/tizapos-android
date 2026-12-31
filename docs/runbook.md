@@ -257,6 +257,7 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.7.0 | 15 | `337a841` | Elaboraciones propias (fase 3): elaborar un lote, repetirlo y deshacer el último; «Hay que elaborarlo» en los avisos. Sin cambio de esquema. En la tablet real desde el 2026-12-30 |
 | 0.8.0 | 16 | `d301256` | TizaPOS: nombre e icono nuevos; las copias y la descarga para los móviles se llaman `tizapos-…`. Mismos datos, sin cambio de esquema. En la tablet real desde el 2026-12-30 |
 | 0.9.0 | 17 | `c3bfaa4` | Ventana de inicio en una caja sin estrenar, restaurar sin PIN previo y bar de ejemplo que se puede borrar. Sin cambio de esquema. En la tablet real desde el 2026-12-30 |
+| 0.10.0 | 18 | pendiente de publicar | Gestión › Tarjeta: asistente de cobro, conexión con el datáfono de Comercia (sin probar con uno real) y datáfono simulado en el bar de ejemplo. Sin cambio de esquema |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
@@ -505,7 +506,8 @@ La TM-U220IIB es de impacto: si imprime muy claro, toca **cambiar la cinta**.
 | Situación | Qué hacer |
 |---|---|
 | El datáfono no conecta | Cobrar en el datáfono a mano y registrar **tarjeta (manual)** (ver [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)) |
-| La app dice «No sabemos si se ha cobrado.» (solo con cobro integrado, hoy en la app de pruebas) | **No volver a cobrar.** Esperar a que la app consulte el estado o tocar **Comprobar ahora**; si no lo resuelve, mirar el datáfono y tocar **Resolver a mano** (ver [Cobrar con tarjeta integrada](#cobrar-con-tarjeta-integrada-solo-en-la-app-de-pruebas)) |
+| La app dice «No sabemos si se ha cobrado.» (solo con un datáfono conectado) | **No volver a cobrar.** Esperar a que la app consulte el estado o tocar **Comprobar ahora**; si no lo resuelve, mirar el datáfono y tocar **Resolver a mano** (ver [Cobrar con tarjeta integrada](#cobrar-con-tarjeta-integrada)) |
+| «El datáfono no responde» o «no es el que se configuró» | **Gestión › Tarjeta › Probar la conexión**. Si el router le cambió la dirección, repetir el asistente con la nueva; la clave en blanco conserva la guardada. Mientras tanto, **tarjeta (manual)** |
 | El cliente dice que se le ha cobrado dos veces | Revisar los intentos de esa cuenta y los recibos del datáfono antes de devolver nada |
 
 La app **no deja lanzar otro cobro** mientras haya un intento sin resolver, ni cambiar la cuenta, ni
@@ -718,10 +720,10 @@ en el turno, y el Z lo cuenta en las aperturas del cajón sin cobro.
 
 ## Cobrar con tarjeta (manual)
 
-Hasta la fase 6 el terminal de tarjeta de Comercia **no está integrado** con la app: se cobra en el
+Sin un datáfono conectado, se cobra en el
 terminal y después se apunta en el TPV. La forma de pago se llama **«Tarjeta (manual)»**. La
-«Tarjeta» sin «manual» **no se ofrece en la caja real**: solo existe en la app de pruebas con un
-datáfono de pruebas (ver [Cobrar con tarjeta integrada](#cobrar-con-tarjeta-integrada-solo-en-la-app-de-pruebas)).
+«Tarjeta» sin «manual» solo sale con un datáfono activado en **Gestión › Tarjeta**
+(ver [Cobrar con tarjeta integrada](#cobrar-con-tarjeta-integrada)).
 
 1. **Cobra primero en el terminal** de Comercia y espera a que salga aprobado, con el comprobante en
    la mano.
@@ -787,12 +789,22 @@ cuentan como «Sin recibo». Un cobro de un turno ya cerrado no sale en el cierr
 
 ---
 
-## Cobrar con tarjeta integrada (solo en la app de pruebas)
+## Cobrar con tarjeta integrada
 
-**La caja real no cambia:** la release no lleva el adaptador ni las claves, y su pantalla de cobro es la de
-siempre (solo «Tarjeta (manual)»). Esto es para la **app de pruebas** (`es.laterraza.tpv.debug`), contra el
-**lector virtual Solo del sandbox de SumUp**, mientras Comercia no contesta. Las claves se configuran en
-`local.properties` (ver [Desarrollo](desarrollo.md#claves-de-los-proveedores-de-pago)).
+Hay tres maneras de tener datáfono:
+
+| Datáfono | Dónde | Cómo se activa |
+|---|---|---|
+| **Comercia**, por la Wi-Fi | Cualquier caja | **Gestión › Tarjeta › Datáfono conectado (Comercia)**: dirección, certificado, clave, prueba y **Activar** |
+| **Simulado** | Bar de ejemplo y app de pruebas | El mismo asistente, con **«Usar el datáfono simulado»** |
+| **Lector virtual de SumUp** (sandbox) | Solo la app de pruebas, sin otro activado | Las tres claves de `local.properties` (ver [Desarrollo](desarrollo.md#claves-de-los-proveedores-de-pago)) |
+
+**Con Comercia no se ha probado todavía ningún datáfono real.** El primer cobro, pequeño: comprueba el importe y el número en el
+recibo del datáfono, y devuélvelo allí si era una prueba. TizaPOS no hace devoluciones de tarjeta.
+
+En el bar de ejemplo y en la app de pruebas, un datáfono de Comercia real también usa sus pantallas de prueba: no cobra dinero.
+
+Lo que sigue describe el cobro con el lector de SumUp; con los otros dos cambia solo dónde se aprueba.
 
 > **Antes de probar:** el **Virtual Solo** (virtual-solo.sumup.com) debe estar **abierto en una pestaña del
 > navegador**; con la pestaña cerrada el lector está OFFLINE y el cobro no llega. **Cobrar imprime el ticket**
@@ -817,7 +829,7 @@ siempre (solo «Tarjeta (manual)»). Esto es para la **app de pruebas** (`es.lat
    abrir el cobro de esa cuenta, la app vuelve a la pantalla de espera o a la de «No sabemos…».
 
 Cada llamada al datáfono tiene un **tiempo máximo de 15 segundos**, y la espera del resultado llega hasta
-**unos 90 segundos**. Pasado ese tiempo, o si se cae la red, el cobro pasa a «desconocido».
+**unos 90 segundos** con SumUp y **150 segundos** con Comercia. Pasado ese tiempo, o si se cae la red, el cobro pasa a «desconocido».
 
 ### Mientras hay un cobro sin acabar
 

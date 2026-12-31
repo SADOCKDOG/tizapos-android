@@ -88,7 +88,7 @@ python tools/sumup_sandbox.py cancelar <reader_id>
 
 Tras `cobrar`, el lector virtual muestra el importe y se aprueba con **Pay**. Con la app de pruebas
 y las tres claves puestas, se hace lo mismo desde la pantalla de cobro con **Tarjeta** (ver el
-[runbook](runbook.md#cobrar-con-tarjeta-integrada-solo-en-la-app-de-pruebas)); el `readerId` es el
+[runbook](runbook.md#cobrar-con-tarjeta-integrada)); el `readerId` es el
 del lector que lista el primer comando.
 
 | Situación | Qué pasa |

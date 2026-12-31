@@ -178,6 +178,24 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `el cambio de datáfono dice de qué forma a cuál, sin dirección`() = runTest {
+        e.sesion.abrir()
+        casosTarjeta(e).guardar(
+            es.laterraza.tpv.application.tarjeta.ConfigDatafono(
+                es.laterraza.tpv.application.tarjeta.FormaTarjeta.COMERCIA, "192.168.1.60", "ab".repeat(32),
+            ),
+            "clave",
+        )
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val linea = vm.lineas.value.first()
+        assertEquals("Cobro con tarjeta", linea.sobre)
+        assertEquals("Datáfono o móvil aparte", linea.antes)
+        assertEquals("Datáfono de Comercia", linea.despues)
+        assertEquals(false, "192.168" in linea.toString())
+    }
+
+    @Test
     fun `los cobros con tarjeta manual dicen el número o sin recibo, y el número añadido dice de qué cobro`() = runTest {
         e.configurarCaja()
         e.abrirTurno(Cents.ZERO, null)

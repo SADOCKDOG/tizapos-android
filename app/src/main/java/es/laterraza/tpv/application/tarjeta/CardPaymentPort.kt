@@ -4,6 +4,7 @@ import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.domain.tarjeta.IntentoCobroTarjeta
 import es.laterraza.tpv.domain.tarjeta.ProveedorTarjeta
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /** La referencia que da el proveedor a un cobro. */
 @JvmInline
@@ -13,11 +14,18 @@ data class ChargeRequest(val referenciaCliente: String, val importe: Cents, val 
 
 /** Resultado de un cobro. Sin datos de tarjeta (ni los últimos dígitos). */
 sealed interface ChargeResult {
-    data class Approved(val ref: ProviderRef, val codigoTransaccion: String) : ChargeResult
+    /** [importe], si el proveedor lo dice: con otro distinto del pedido no se da por cobrado. */
+    data class Approved(val ref: ProviderRef, val codigoTransaccion: String, val importe: Cents? = null) : ChargeResult
     data class Declined(val ref: ProviderRef?, val motivo: String?) : ChargeResult
     data class Cancelled(val ref: ProviderRef?) : ChargeResult
     data class Unknown(val ref: ProviderRef?) : ChargeResult
 }
+
+/**
+ * Cómo empieza el motivo de un [ChargeResult.Declined] que no llegó a pedir la tarjeta (el datáfono no responde, la
+ * clave no vale…): la pantalla no lo llama «Tarjeta denegada».
+ */
+const val COBRO_NO_ENVIADO = "No se ha enviado el cobro: "
 
 /** El datáfono, sin Android. */
 interface CardPaymentPort {
@@ -33,7 +41,10 @@ interface CardPaymentPort {
 
 /** null = sin datáfono: la pantalla de cobro no enseña «Tarjeta». */
 fun interface ProveedorDatafono {
-    fun datafono(): CardPaymentPort?
+    /** El de ahora mismo: se pide en cada cobro, porque Gestión lo puede cambiar. */
+    suspend fun datafono(): CardPaymentPort?
+
+    fun observarDisponible(): Flow<Boolean> = flow { emit(datafono() != null) }
 }
 
 interface IntentosCobroRepository {

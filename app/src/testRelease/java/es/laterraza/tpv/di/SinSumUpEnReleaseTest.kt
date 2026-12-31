@@ -1,6 +1,6 @@
 package es.laterraza.tpv.di
 
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,8 +14,8 @@ class SinSumUpEnReleaseTest {
     }
 
     @Test
-    fun `el DatafonoModule de release no da datafono`() {
-        assertNull(DatafonoModule.datafono().datafono())
+    fun `la release no es la app de pruebas, asi que no admite el simulado en un bar de verdad`() {
+        assertFalse(DatafonoModule.appDePruebas())
     }
 
     @Test
