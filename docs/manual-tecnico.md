@@ -3,8 +3,8 @@
 Cómo montar, configurar, actualizar y mantener TizaPOS. Es para quien
 administra el sistema: se supone que sabes de ordenadores, no que conozcas el proyecto.
 
-> **Revisión:** 2026-12-30. Describe la **versión 0.9.0** (`versionCode` 17, base en el esquema 18), instalada en la
-> caja real el 2026-12-30. Qué trae cada versión: [Versiones](versiones.md).
+> **Revisión:** 2026-12-31. Describe la **versión 0.10.0** (`versionCode` 18, base en el esquema 18), instalada en la
+> caja real el 2026-12-31. Qué trae cada versión: [Versiones](versiones.md).
 > Está contrastado con el código, pero **los comandos no se han ejecutado paso a paso, tal como están aquí, en un
 > dispositivo**.
 
@@ -288,7 +288,7 @@ La app se llamó «La Terraza TPV» hasta la 0.7.0. Estos nombres siguen siendo 
 ```
 
 La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 17`,
-`versionName = "0.9.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
+`versionName = "0.10.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
 En la app se ve en la barra de **Gestión** y, en el móvil, en la sala, bajo el nombre del camarero.
 
 ## 8. Firma de release y custodia de la clave
@@ -545,7 +545,7 @@ Ver [El Core está apagado o colgado](runbook.md#el-core-está-apagado-o-colgado
 | 16 y 17 | Número de operación de la tarjeta manual e intentos de cobro integrado |
 | 18 (desde la 0.4.0) | Familias, proveedores y ubicaciones del stock, rendimiento, detalle del consumo (en uso desde la 0.7.0, solo para los lotes elaborados) y el disparador de venta única |
 
-Las versiones 0.4.1 a 0.9.0 **no cambian el esquema**.
+Las versiones 0.4.1 a 0.10.0 **no cambian el esquema**.
 
 ### El disparador de venta única, y por qué no es un índice
 
