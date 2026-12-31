@@ -494,7 +494,7 @@ estaba configurada: la prueba, el cajón y una comanda salieron bien. Desde el 2
       entera (2027-01-01).
 - [x] Revisión final de la rama y sus correcciones: con una carta de más de 15 minutos la web no afirma alérgenos, y cambiar un plato obliga a
       volver a revisarlos.
-- [ ] Capturas y PDF de los manuales.
+- [x] Capturas y PDF de los manuales (2027-01-01).
 - [ ] Publicar la versión e instalarla en la tablet, con la carta en la web apagada.
 - [ ] Comprobar en la tablet que el envío de cada 5 minutos sigue con la pantalla apagada, con y sin cargador. Es lo único
       del envío que queda sin probar.
