@@ -207,9 +207,11 @@ fun AvisoDialogo(a: EdicionAviso, error: String?, vm: CartaGestionViewModel) = A
     modifier = Modifier.dialogoDeTablet(),
 )
 
+internal const val SE_PUBLICARA = "La carta en la web está activada: lo que pongas en esta familia se publicará."
+
 /** Ficha de nombre para una familia, un formato maestro o un pase; la de la familia lleva también «Se ve en la web». */
 @Composable
-fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) = AlertDialog(
+fun NombreDialogo(n: EdicionNombre, error: String?, webActiva: Boolean, vm: CartaGestionViewModel) = AlertDialog(
     onDismissRequest = vm::pedirCerrarFicha,
     title = {
         Text(
@@ -243,6 +245,7 @@ fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) =
                 keyboardActions = KeyboardActions(onDone = { vm.guardarNombre() }),
             )
             if (n.tipo == TipoBaja.FAMILIA) Casilla("Se ve en la web", n.enWeb, vm::cambiarEnWeb)
+            if (n.tipo == TipoBaja.FAMILIA && n.id == null && n.enWeb && webActiva) Text(SE_PUBLICARA, style = MaterialTheme.typography.bodyMedium)
         }
     },
     confirmButton = { Button(onClick = vm::guardarNombre) { Text("Guardar") } },

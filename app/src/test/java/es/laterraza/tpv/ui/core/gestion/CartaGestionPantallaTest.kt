@@ -188,6 +188,27 @@ class CartaGestionPantallaTest {
     }
 
     @Test
+    fun `una familia nueva avisa de que se publicará solo con la carta en la web activada`() {
+        e.sesion.abrir()
+        val activa = MutableStateFlow(false)
+        val vm = cartaGestion(casosGestion(e), webActiva = activa)
+        compose.setContent { CartaGestionPantalla(vm) }
+        boton("+ Nueva familia")
+        casilla("Se ve en la web").assertIsOn()
+        compose.onNodeWithText(SE_PUBLICARA).assertDoesNotExist()
+        activa.value = true
+        compose.waitForIdle()
+        compose.onNodeWithText(SE_PUBLICARA).assertExists()
+        boton("Se ve en la web")
+        compose.onNodeWithText(SE_PUBLICARA).assertDoesNotExist()
+        boton("Se ve en la web")
+        boton("Cancelar")
+        // Una que ya existe ya está publicada.
+        boton("Editar familia")
+        compose.onNodeWithText(SE_PUBLICARA).assertDoesNotExist()
+    }
+
+    @Test
     fun `tocar el nombre de un alérgeno lo marca, y cada fila es un solo control`() {
         fichaDeLaEnsalada()
         val a = Alergeno.TODOS.first { it !in Ejemplos.ENSALADA.alergenos }

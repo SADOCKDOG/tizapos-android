@@ -220,7 +220,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     v.borrador?.let { b -> FichaPlato(b, v, carta, vm) }
     v.edicionEscandallo?.let { EscandalloDialogo(it, v, vm) }
     v.altaInventario?.let { AltaInventarioDialogo(it, v.familiasStock, vm) }
-    v.edicionNombre?.let { NombreDialogo(it, v.errores.firstOrNull { e -> e.campo == "nombre" }?.texto, vm) }
+    v.edicionNombre?.let { NombreDialogo(it, v.errores.firstOrNull { e -> e.campo == "nombre" }?.texto, v.webActiva, vm) }
     if (v.verFormatos) FormatosDialogo(carta, vm)
     if (v.verPases) PasesDialogo(carta, vm)
     v.edicionAviso?.let { AvisoDialogo(it, v.errores.firstOrNull { e -> e.campo == "aviso" }?.texto, vm) }

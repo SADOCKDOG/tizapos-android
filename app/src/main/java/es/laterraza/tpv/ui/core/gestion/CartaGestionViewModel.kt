@@ -126,6 +126,8 @@ data class VistaCartaGestion(
     val guardando: Boolean = false,
     /** Mientras se escribe el CSV de la carta, otro toque en «Exportar carta» no hace nada. */
     val exportando: Boolean = false,
+    /** La carta en la web está activada: lo que se vea en la web se publica. */
+    val webActiva: Boolean = false,
 ) {
     /** La marca de la ficha ya no vale: al guardar se quita, salvo que se vuelva a poner. */
     val hayQueRevisarAlergenos: Boolean get() = original?.let { borrador?.hayQueRevisarAlergenos(it) } == true
@@ -367,6 +369,7 @@ class CartaGestionViewModel(
     private val casos: CasosGestion,
     /** Cada minuto: lo agotado y lo ofrecido caducan a las 6:00 sin que nadie toque nada. */
     tic: Flow<Long>,
+    webActiva: Flow<Boolean>,
 ) : VistaModeloBase() {
 
     private val local = MutableStateFlow(VistaCartaGestion())
@@ -405,6 +408,7 @@ class CartaGestionViewModel(
 
     init {
         // Al completar el último se cierra de verdad: solo con ocultarla, un pendiente nuevo la volvería a abrir.
+        viewModelScope.launch { webActiva.collect { activa -> fijar { it.copy(webActiva = activa) } } }
         viewModelScope.launch {
             estado.collect { if (it.verSinReferencia && it.sinReferencia.isEmpty()) cerrarSinReferencia() }
         }

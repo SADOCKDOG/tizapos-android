@@ -222,4 +222,5 @@ fun casosGestion(
 )
 
 /** El ViewModel de Gestión › Carta. El [tic] de fábrica da la hora una vez: uno sin fin no dejaría acabar a `runTest`. */
-internal fun cartaGestion(casos: CasosGestion, tic: Flow<Long> = flowOf(casos.reloj.ahora())) = CartaGestionViewModel(casos, tic)
+internal fun cartaGestion(casos: CasosGestion, tic: Flow<Long> = flowOf(casos.reloj.ahora()), webActiva: Flow<Boolean> = flowOf(false)) =
+    CartaGestionViewModel(casos, tic, webActiva)

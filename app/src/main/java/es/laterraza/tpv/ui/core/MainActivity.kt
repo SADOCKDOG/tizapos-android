@@ -111,6 +111,7 @@ import es.laterraza.tpv.ui.core.tickets.TicketsViewModel
 import es.laterraza.tpv.ui.rol.ElegirRolPantalla
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import java.io.File
 import java.util.UUID
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
@@ -319,7 +320,9 @@ class MainActivity : ComponentActivity() {
         }
         // El encargado identificado en la tablet entra en Gestión sin volver a escribir el PIN (spec §3).
         val gestion = remember { vistaModelo { GestionViewModel(casos.gestion, casos.sesionTablet::abrirGestion) } }
-        val cartaGestion = remember { vistaModelo { CartaGestionViewModel(casos.gestion, cadaMinuto(casos.reloj)) } }
+        val cartaGestion = remember {
+            vistaModelo { CartaGestionViewModel(casos.gestion, cadaMinuto(casos.reloj), casos.webGestion.almacen.observar().map { it.activa }) }
+        }
         val salaGestion = remember { vistaModelo { SalaGestionViewModel(casos.gestion) } }
         val calendarioGestion = remember { vistaModelo { CalendarioViewModel(casos.gestion) } }
         val registroGestion = remember { vistaModelo { RegistroViewModel(casos.gestion) } }
