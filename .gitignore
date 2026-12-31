@@ -49,3 +49,9 @@ PRIVATE/
 
 # Caché de bytecode de Python
 __pycache__/
+
+# Clave de la carta en la web: la crea web/herramientas/clave.py y solo vive en el servidor, la tablet y el papel del dueño.
+clave.php
+# Lo que deja el receptor si se prueba en local
+web/carta/carta.json
+web/carta/.carta.*

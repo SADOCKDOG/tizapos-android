@@ -1,0 +1,18 @@
+# Refuerzo: la carpeta funciona igual si el servidor no lee este fichero, salvo el Cache-Control de carta.json.
+# Solo directivas del grupo FileInfo, el mismo que ya usa el .htaccess de WordPress, y sin RewriteEngine, que anularía
+# aquí las reglas de la carpeta de arriba (por ejemplo, el paso a HTTPS).
+
+<IfModule mod_headers.c>
+    Header unset X-Powered-By
+    Header always unset X-Powered-By
+    <Files "carta.json">
+        Header set Cache-Control "no-cache"
+        Header set X-Content-Type-Options "nosniff"
+    </Files>
+</IfModule>
+
+# clave.php ya sale en blanco; esto la tapa también si PHP dejase de funcionar y se sirviera como texto.
+<IfModule mod_alias.c>
+    RedirectMatch 404 "/clave(\.ejemplo)?\.php$"
+    RedirectMatch 404 "/\.[^/]+$"
+</IfModule>
