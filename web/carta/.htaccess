@@ -11,8 +11,8 @@
     </Files>
 </IfModule>
 
-# clave.php ya sale en blanco; esto la tapa también si PHP dejase de funcionar y se sirviera como texto.
+# clave.php ya sale en blanco; esto la tapa también si PHP dejase de funcionar, y a cualquier copia (clave.php.bak…).
 <IfModule mod_alias.c>
-    RedirectMatch 404 "/clave(\.ejemplo)?\.php$"
+    RedirectMatch 404 "(?i)/clave[^/]*$"
     RedirectMatch 404 "/\.[^/]+$"
 </IfModule>

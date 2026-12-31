@@ -9,11 +9,23 @@ declare(strict_types=1);
  *   X-Carta-Numero  entero positivo de hasta 18 cifras, mayor que el del último envío aceptado
  *   X-Carta-Firma   hex(HMAC-SHA256(clave, numero + "\n" + cuerpo)), en minúsculas
  *
- * 200 aceptada · 401 firma o cabeceras · 405 método · 409 número atrasado · 413 tamaño · 422 forma · 500 interno.
+ * 200 aceptada · 401 firma o cabeceras · 405 método · 409 número atrasado · 413 tamaño · 422 forma · 500 interno ·
+ * 503 ocupado (reintentar).
+ *
+ * El disco del hosting está en red (NFS) y allí flock no excluye. Por eso:
+ *   - el cerrojo es una carpeta, .carta.cerrojo, porque mkdir sí es atómico;
+ *   - cada petición escribe en temporales suyos, .carta.tmp.*, y los renombra ya completos: aunque el cerrojo fallase,
+ *     carta.json sería siempre una carta entera.
+ *
+ * Nada de lo que quede a medias necesita que alguien entre en el servidor. Un cerrojo abandonado se toma pasado un
+ * minuto y los temporales se borran a los diez. El último número está en dos sitios, carta.json y .carta.numero, y
+ * vale el mayor que se pueda leer: si uno se daña, el otro sigue parando los repetidos y el siguiente envío repone los
+ * dos. Si no se puede leer ninguno, se acepta cualquier número: es peor quedarse parado para siempre que admitir una
+ * carta antigua, que además tendría que estar bien firmada.
  *
  * El 500 no dice la causa ni la apunta: en un hosting compartido el registro de errores puede quedar dentro de esta
- * misma carpeta. Las causas posibles son que falte clave.php o no tenga una clave válida, que no se pueda escribir en
- * la carpeta, o que alguien haya tocado carta.json a mano. En ese último caso, basta con borrarla.
+ * misma carpeta. Las causas posibles son que falte clave.php o no tenga una clave válida, o que no se pueda escribir en
+ * la carpeta.
  */
 
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
@@ -22,8 +34,19 @@ ini_set('log_errors', '0');
 
 const TAMANO_MAXIMO = 256 * 1024;
 const FICHERO_CARTA = __DIR__ . '/carta.json';
-const FICHERO_TEMPORAL = __DIR__ . '/.carta.tmp';
-const FICHERO_CERROJO = __DIR__ . '/.carta.lock';
+const FICHERO_NUMERO = __DIR__ . '/.carta.numero';
+const CERROJO = __DIR__ . '/.carta.cerrojo';
+const RELEVO = __DIR__ . '/.carta.relevo.';
+const TEMPORAL = __DIR__ . '/.carta.tmp.';
+
+const PATRON_NUMERO = '[1-9][0-9]{0,17}';
+/** La de web/pruebas/vector.json, que está publicada. */
+const CLAVE_PUBLICA = 'CLAVEDEPRUEBANXVALE23456787J';
+
+const ESPERA_CERROJO_NS = 4_000_000_000;
+/** En segundos. Con el cerrojo cogido solo se lee y se renombra: un minuto es que quien lo cogió ya no está. */
+const CERROJO_VIEJO = 60;
+const ABANDONADO = 600;
 
 const MAX_FAMILIAS = 100;
 const MAX_PRODUCTOS = 500;
@@ -86,7 +109,7 @@ function leerClave(): string
     ob_start();
     $clave = include $fichero;
     ob_end_clean();
-    if (!is_string($clave) || preg_match('/\A[A-HJ-NP-Z2-9]{28}\z/', $clave) !== 1) {
+    if (!is_string($clave) || preg_match('/\A[A-HJ-NP-Z2-9]{28}\z/', $clave) !== 1 || $clave === CLAVE_PUBLICA) {
         throw new RuntimeException('la clave no es válida');
     }
     return $clave;
@@ -232,48 +255,122 @@ function validar(string $cuerpo): array
     ];
 }
 
-/** El número del último envío aceptado, que va dentro de carta.json. Si no se entiende, falla: un 0 dejaría repetir. */
-function leerUltimo(): int
+/** Un fichero de esta carpeta que puede faltar o estar dañado, sin fiarse de lo que PHP recuerde de él. */
+function leerSiSePuede(string $fichero): string
 {
-    if (!file_exists(FICHERO_CARTA)) {
-        return 0;
-    }
-    $guardada = json_decode((string) file_get_contents(FICHERO_CARTA), true, 16, JSON_THROW_ON_ERROR);
-    if (!is_array($guardada) || !is_int($guardada['numero'] ?? null)) {
-        throw new RuntimeException('carta.json no lleva su número');
-    }
-    return $guardada['numero'];
+    clearstatcache(true, $fichero);
+    return is_file($fichero) ? (string) @file_get_contents($fichero) : '';
 }
 
-/** Sustituye carta.json de una vez. Se llama con el cerrojo cogido, así que el temporal es de uno solo. */
-function guardar(array $carta, int $numero): void
+/** El mayor de los números guardados que se pueda leer; 0 si ninguno. */
+function leerUltimo(): int
 {
-    // JSON_HEX_TAG: en el fichero no hay ningún «<», por si alguien lo sirviera como HTML.
-    $json = json_encode($carta + ['numero' => $numero], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG);
+    $guardada = json_decode(leerSiSePuede(FICHERO_CARTA), true, 16);
+    $enCarta = is_array($guardada) ? ($guardada['numero'] ?? null) : null;
+    // El salto de línea del final dice que el número está entero.
+    $aparte = leerSiSePuede(FICHERO_NUMERO);
+    return max(
+        // Con más de 18 cifras no vale: ningún envío podría superarlo.
+        is_int($enCarta) && $enCarta < 10 ** 18 ? $enCarta : 0,
+        preg_match('/\A' . PATRON_NUMERO . '\n\z/', $aparte) === 1 ? (int) $aparte : 0,
+    );
+}
 
-    // La página mira Last-Modified, que va en segundos: dos envíos en el mismo segundo no pueden llevar la misma hora.
-    $hora = time();
-    if (file_exists(FICHERO_CARTA)) {
-        $anterior = (int) filemtime(FICHERO_CARTA);
-        if ($anterior >= $hora && $anterior < $hora + 60) {
-            $hora = $anterior + 1;
+/** Escribe un fichero propio de esta petición y lo comprueba leyéndolo: solo se renombra lo que está entero. */
+function prepararTemporal(string $contenido): string
+{
+    $ruta = TEMPORAL . bin2hex(random_bytes(16));
+    $fichero = fopen($ruta, 'xb');
+    register_shutdown_function(static function () use ($ruta): void {
+        @unlink($ruta);
+    });
+    // fsync antes de renombrar: si se va la luz, queda lo anterior o lo nuevo, nunca algo a medias.
+    $escrito = $fichero !== false
+        && fwrite($fichero, $contenido) === strlen($contenido)
+        && fflush($fichero)
+        && fsync($fichero)
+        && fclose($fichero)
+        && chmod($ruta, 0644);
+    if (!$escrito || file_get_contents($ruta) !== $contenido) {
+        throw new RuntimeException('no se puede escribir en la carpeta');
+    }
+    return $ruta;
+}
+
+/** Fecha de un fichero o carpeta según el disco, o null si no está. */
+function fecha(string $ruta): ?int
+{
+    clearstatcache(true, $ruta);
+    $fecha = @filemtime($ruta);
+    return $fecha === false ? null : $fecha;
+}
+
+/** Borra lo que dejaron peticiones que murieron a medias. $ahora es la hora del disco, que puede no ser la de PHP. */
+function limpiarAbandonados(int $ahora): void
+{
+    foreach ([__DIR__ . '/.carta.tmp*', RELEVO . '*'] as $patron) {
+        foreach (glob($patron) ?: [] as $ruta) {
+            $fecha = fecha($ruta);
+            if ($fecha !== null && $ahora - $fecha > ABANDONADO) {
+                is_dir($ruta) ? @rmdir($ruta) : @unlink($ruta);
+            }
         }
     }
+}
 
-    $temporal = fopen(FICHERO_TEMPORAL, 'wb');
-    // fsync antes de renombrar: si se va la luz, queda la carta anterior o la nueva, nunca una a medias.
-    $escrito = $temporal !== false
-        && fwrite($temporal, $json) === strlen($json)
-        && fflush($temporal)
-        && fsync($temporal)
-        && fclose($temporal);
-    if (!$escrito
-        || !chmod(FICHERO_TEMPORAL, 0644)
-        || !touch(FICHERO_TEMPORAL, $hora)
-        || !rename(FICHERO_TEMPORAL, FICHERO_CARTA)
-    ) {
-        throw new RuntimeException('no se puede guardar la carta');
+/** Distingue un cerrojo de otro posterior en el mismo sitio. null si no hay ninguno. */
+function idCerrojo(): ?string
+{
+    clearstatcache(true, CERROJO);
+    $datos = @stat(CERROJO);
+    return $datos === false ? null : $datos['ino'] . '-' . $datos['mtime'];
+}
+
+/**
+ * Quita ese cerrojo y ningún otro. Lo llaman su dueño y quien lo encuentra viejo, y podrían coincidir: solo lo borra el
+ * que consigue crear la carpeta de relevo de ese cerrojo, y después de ver que sigue siendo el mismo.
+ */
+function quitarCerrojo(string $id): void
+{
+    if (!@mkdir(RELEVO . $id)) {
+        return;
     }
+    if (idCerrojo() === $id) {
+        @rmdir(CERROJO);
+    }
+    @rmdir(RELEVO . $id);
+}
+
+/** Coge el cerrojo y devuelve su identidad, o null si no lo consigue a tiempo. Se suelta solo al acabar la petición. */
+function tomarCerrojo(int $ahora): ?string
+{
+    $inicio = hrtime(true);
+    do {
+        if (@mkdir(CERROJO)) {
+            $id = idCerrojo();
+            if ($id !== null) {
+                // También se ejecuta tras un exit o un error.
+                register_shutdown_function('quitarCerrojo', $id);
+            }
+            return $id;
+        }
+        $id = idCerrojo();
+        $fecha = fecha(CERROJO);
+        // En valor absoluto: una fecha futura, por un cambio de reloj, tampoco puede parar esto para siempre.
+        if ($id !== null && $fecha !== null && abs($ahora - $fecha) > CERROJO_VIEJO) {
+            quitarCerrojo($id);
+        }
+        usleep(random_int(20000, 60000));
+    } while (hrtime(true) - $inicio < ESPERA_CERROJO_NS);
+    return null;
+}
+
+/** La hora que llevará carta.json. La página mira Last-Modified, en segundos, y tiene que cambiar en cada envío. */
+function horaSiguiente(): int
+{
+    $hora = time();
+    $anterior = fecha(FICHERO_CARTA);
+    return $anterior !== null && $anterior >= $hora && $anterior < $hora + 60 ? $anterior + 1 : $hora;
 }
 
 function recibir(): void
@@ -291,22 +388,40 @@ function recibir(): void
     $numero = (string) ($_SERVER['HTTP_X_CARTA_NUMERO'] ?? '');
     $firma = (string) ($_SERVER['HTTP_X_CARTA_FIRMA'] ?? '');
     $esperada = hash_hmac('sha256', $numero . "\n" . $cuerpo, leerClave());
-    if (preg_match('/\A[1-9][0-9]{0,17}\z/', $numero) !== 1 || !hash_equals($esperada, $firma)) {
+    if (preg_match('/\A' . PATRON_NUMERO . '\z/', $numero) !== 1 || !hash_equals($esperada, $firma)) {
         responder(401, ['ok' => false]);
     }
 
-    $carta = validar($cuerpo);
+    // JSON_HEX_TAG: en el fichero no hay ningún «<», por si alguien lo sirviera como HTML.
+    $json = json_encode(
+        validar($cuerpo) + ['numero' => (int) $numero],
+        JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG,
+    );
+    $carta = prepararTemporal($json);
+    $aparte = prepararTemporal($numero . "\n");
+    $ahora = fecha($carta) ?? time();
+    limpiarAbandonados($ahora);
 
-    // Desde aquí, de uno en uno: el cerrojo se suelta solo al acabar la petición.
-    $cerrojo = fopen(FICHERO_CERROJO, 'cb');
-    if ($cerrojo === false || !flock($cerrojo, LOCK_EX)) {
-        throw new RuntimeException('no se puede coger el cerrojo');
+    // Desde aquí, de uno en uno.
+    $cerrojo = tomarCerrojo($ahora);
+    if ($cerrojo === null) {
+        responder(503, ['ok' => false]);
     }
     $ultimo = leerUltimo();
     if ((int) $numero <= $ultimo) {
         responder(409, ['ultimo' => $ultimo]);
     }
-    guardar($carta, (int) $numero);
+    if (!touch($carta, horaSiguiente())) {
+        throw new RuntimeException('no se puede fechar la carta');
+    }
+    // Si esta petición se ha quedado parada más de un minuto, otra ha podido tomarle el cerrojo.
+    if (idCerrojo() !== $cerrojo) {
+        responder(503, ['ok' => false]);
+    }
+    // Primero el número: un corte entre los dos gasta el número, pero nunca deja pasar un repetido.
+    if (!rename($aparte, FICHERO_NUMERO) || !rename($carta, FICHERO_CARTA)) {
+        throw new RuntimeException('no se puede guardar la carta');
+    }
     responder(200, ['ok' => true]);
 }
 

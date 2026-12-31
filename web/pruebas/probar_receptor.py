@@ -6,10 +6,15 @@ Prueba el receptor de la carta (web/carta/recibir.php) ya instalado en una carpe
 ATENCIÓN: sobrescribe la carta de esa carpeta con datos inventados y la deja apagada. No se usa nunca contra la carta
 del bar; por eso exige --si-es-de-pruebas. En la carpeta tienen que estar recibir.php, .htaccess y un clave.php propio.
 
+Antes de escribir lee carta.json, y se niega si no es de estas pruebas o no está apagada.
+
 La clave se lee del clave.php de este PC, no viaja y no se imprime nunca.
 
 Uso:
     python web/pruebas/probar_receptor.py https://ejemplo.es/carta-pruebas/ RUTA/clave.php --si-es-de-pruebas
+
+Con --recuperar-danada solo prueba que el receptor se repone: antes hay que vaciar a mano la carta.json de la carpeta
+de pruebas, después de haber pasado la prueba normal al menos una vez.
 
 Sale con 0 si todo va bien, con 1 si falla alguna comprobación y con 2 si no se ha podido probar.
 """
@@ -35,7 +40,13 @@ PLAZO = 20
 LOCALES = ("localhost", "127.0.0.1", "::1")
 # Solo está en los datos de prueba: si aparece en un fichero auxiliar, ese fichero enseña la carta.
 MARCA = "PLATO-DE-PRUEBA"
-AUXILIARES = ("clave.php", "clave.ejemplo.php", ".carta.lock", ".carta.tmp", ".htaccess")
+# Todas las cartas de prueba llevan esta hora; una de la caja, prácticamente nunca.
+HORA_DE_PRUEBA = 1798700000000
+RONDAS = 20
+AUXILIARES = (
+    "clave.php", "clave.ejemplo.php", "clave.php.bak", "clave.php~", "clave.bak", "clave.txt", "Clave.php",
+    ".carta.numero", ".carta.cerrojo", ".carta.tmp", ".htaccess",
+)
 
 
 def producto(nombre, **cambios):
@@ -49,7 +60,7 @@ def producto(nombre, **cambios):
 
 def carta(*productos, **cambios):
     c = {
-        "version": 1, "generada": 1798700000000, "bar": "ABIERTO",
+        "version": 1, "generada": HORA_DE_PRUEBA, "bar": "ABIERTO",
         "familias": [{"nombre": "Carnes", "fueraDeCarta": False, "productos": list(productos) or [producto(MARCA)]}],
     }
     c.update(cambios)
@@ -59,7 +70,7 @@ def carta(*productos, **cambios):
 APAGADA = {"version": 1, "apagada": True}
 
 CARTA_COMPLETA = {
-    "version": 1, "generada": 1798700000000, "bar": "SIN_COCINA",
+    "version": 1, "generada": HORA_DE_PRUEBA, "bar": "SIN_COCINA",
     "familias": [
         {"nombre": "Fuera de carta", "fueraDeCarta": True, "productos": [
             producto("Rabo de toro «al vino»", descripcion="Con piñones, jamón y pingüino \"de broma\" \\ 100 %", estado="AGOTADO"),
@@ -180,13 +191,18 @@ class Web:
         self.partes = partes
         self.carpeta = partes.path.rstrip("/") + "/"
 
-    def pedir(self, metodo, fichero, cuerpo=None, cabeceras=None, a_trozos=False):
-        """Una petición, sin seguir redirecciones."""
+    def pedir(self, metodo, fichero, cuerpo=None, cabeceras=None, a_trozos=False, salida=None):
+        """Una petición, sin seguir redirecciones. Con [salida], conecta antes y espera ahí a las demás."""
         tipo = http.client.HTTPSConnection if self.partes.scheme == "https" else http.client.HTTPConnection
         conexion = tipo(self.partes.hostname, self.partes.port, timeout=PLAZO)
         todas = {"User-Agent": "TizaPOS-pruebas", "Cache-Control": "no-cache"}
         todas.update(cabeceras or {})
         try:
+            if salida:
+                try:
+                    conexion.connect()
+                finally:
+                    salida.wait()
             if a_trozos:
                 trozos = (cuerpo[i:i + 8192] for i in range(0, len(cuerpo), 8192))
                 conexion.request(metodo, self.carpeta + fichero, trozos, todas, encode_chunked=True)
@@ -372,6 +388,7 @@ class Prueba:
         self.aceptada("lo rechazado no gasta el número", carta())
 
         self.a_la_vez()
+        self.seguidos()
         self.auxiliares()
 
         print("Final")
@@ -379,12 +396,11 @@ class Prueba:
 
     def juntos(self, *envios):
         """Manda los envíos a la vez, uno por hilo."""
-        salida = threading.Barrier(len(envios))
+        salida = threading.Barrier(len(envios))  # Con la conexión ya abierta, para que coincidan de verdad.
         respuestas = [None] * len(envios)
 
         def uno(i, numero, dato):
-            salida.wait()
-            respuestas[i] = self.enviar(numero, dato)
+            respuestas[i] = self.enviar(numero, dato, salida=salida)
 
         hilos = [threading.Thread(target=uno, args=(i, n, d)) for i, (n, d) in enumerate(envios)]
         for h in hilos:
@@ -394,21 +410,70 @@ class Prueba:
         return respuestas
 
     def a_la_vez(self):
-        print("Dos envíos a la vez")
-        for ronda in range(1, 6):
+        print("Dos envíos a la vez, %d rondas" % RONDAS)
+        for ronda in range(1, RONDAS + 1):
             n = self.ultimo + 1
             cartas = [carta(producto("A%d" % ronda)), carta(producto("B%d" % ronda))]
-            r = self.juntos((n, cartas[0]), (n, cartas[1]))
-            codigos = [x.codigo for x in r]
-            if self.comprobar("ronda %d, mismo número: entra uno" % ronda, sorted(codigos) == [200, 409], str(codigos)):
-                self.comprobar("ronda %d: queda la que entró" % ronda, self.tiene(cartas[codigos.index(200)], n), "no coincide")
-            self.ultimo = n
+            codigos = [x.codigo for x in self.juntos((n, cartas[0]), (n, cartas[1]))]
+            queda = self.leer().json()
+            self.comprobar("ronda %d, mismo número: entra uno" % ronda, sorted(codigos) == [200, 409], str(codigos))
+            self.comprobar(
+                "ronda %d: queda entera la que entró" % ronda,
+                any(c == 200 and queda == dict(dato, numero=n) for c, dato in zip(codigos, cartas)), "no coincide",
+            )
 
-            r = self.juntos((n + 1, cartas[0]), (n + 2, cartas[1]))
-            codigos = [x.codigo for x in r]
-            bien = codigos[1] == 200 and codigos[0] in (200, 409)
-            self.comprobar("ronda %d, dos números: gana el mayor" % ronda, bien and self.tiene(cartas[1], n + 2), str(codigos))
+            codigos = [x.codigo for x in self.juntos((n + 1, cartas[0]), (n + 2, cartas[1]))]
+            self.comprobar("ronda %d, dos números: entra el mayor" % ronda, codigos[1] == 200 and codigos[0] in (200, 409), str(codigos))
+            self.comprobar("ronda %d: queda entero el mayor" % ronda, self.tiene(cartas[1], n + 2), "no coincide")
             self.ultimo = n + 2
+
+    def seguidos(self):
+        print("Dos envíos en el mismo segundo")
+        for _ in range(8):
+            # Recién empezado un segundo del servidor hay sitio para los dos.
+            time.sleep(1 - time.time() % 1)
+            a = self.enviar(self.ultimo + 1, carta(producto("PRIMERO")))
+            hora = self.leer().cabecera("Last-Modified")
+            b = self.enviar(self.ultimo + 2, carta(producto("SEGUNDO")))
+            self.ultimo += 2
+            if a.codigo != 200 or b.codigo != 200 or a.cabecera("Date") == b.cabecera("Date"):
+                break
+        self.comprobar("entran los dos", (a.codigo, b.codigo) == (200, 200), "%s y %s" % (a.codigo, b.codigo))
+        self.comprobar("queda el segundo", self.tiene(carta(producto("SEGUNDO")), self.ultimo), "no coincide")
+        if a.cabecera("Date") != b.cabecera("Date"):
+            print("  aviso  la conexión es lenta y no han caído en el mismo segundo")
+        # Apache no enseña horas futuras: la del segundo se ve cuando llega.
+        time.sleep(2.1)
+        despues = self.leer().cabecera("Last-Modified")
+        self.comprobar("Last-Modified es otro", bool(hora) and hora != despues, "«%s» y «%s»" % (hora, despues))
+
+    def de_pruebas(self):
+        """Se niega a seguir si en la carpeta hay una carta que no sea de aquí."""
+        r = self.leer()
+        c = r.json()
+        if r.codigo == 404:
+            return
+        if r.codigo != 200:
+            raise NoSePuedeProbar("no se sabe qué carta hay: carta.json responde %s" % r.codigo)
+        if not isinstance(c, dict):
+            raise NoSePuedeProbar("carta.json está dañada y no se sabe si era de pruebas: bórrala, o usa --recuperar-danada")
+        if c.get("apagada") is not True and c.get("generada") != HORA_DE_PRUEBA:
+            raise NoSePuedeProbar("la carta de esa carpeta NO es de estas pruebas ni está apagada. No se ha enviado nada")
+
+    def recuperar(self):
+        """La carta se ha dañado a mano: el número guardado aparte vale, y el siguiente envío la repone."""
+        r = self.leer()
+        if r.codigo != 200 or isinstance(r.json(), dict):
+            raise NoSePuedeProbar("carta.json no está dañada (responde %s): vacíala antes. No se ha enviado nada" % r.codigo)
+        print("Recuperación de una carta dañada")
+        r = self.enviar(1, carta())
+        ultimo = (r.json() or {}).get("ultimo")
+        if self.comprobar("el número no se ha perdido", r.codigo == 409 and isinstance(ultimo, int), "código %s" % r.codigo):
+            self.ultimo = ultimo
+        else:
+            self.ultimo = 1
+        self.aceptada("el siguiente envío la repone", carta())
+        self.aceptada("la carpeta queda apagada", APAGADA)
 
     def auxiliares(self):
         print("Ficheros que no deben enseñar nada")
@@ -442,12 +507,14 @@ def leer_clave(ruta):
     return m.group(2)
 
 
-def comprobar_vector():
-    """La firma de este programa y la de la caja salen del mismo vector."""
+def comprobar_vector(clave):
+    """La firma de este programa y la de la caja salen del mismo vector, y su clave, que es pública, no se usa."""
     with open(os.path.join(AQUI, "vector.json"), encoding="utf-8") as f:
         v = json.load(f)
     if not herramienta.clave_bien(v["clave"]) or firmar(v["clave"], v["numero"], v["cuerpo"].encode("utf-8")) != v["firma"]:
         raise NoSePuedeProbar("vector.json no cuadra: la firma de este programa no es la acordada")
+    if clave == v["clave"]:
+        raise NoSePuedeProbar("esa clave es la pública de vector.json: crea otra con web/herramientas/clave.py")
 
 
 def main():
@@ -455,6 +522,7 @@ def main():
     p.add_argument("url", help="dirección de la carpeta de pruebas")
     p.add_argument("clave", help="ruta del clave.php de esa carpeta en este PC")
     p.add_argument("--si-es-de-pruebas", action="store_true", help="confirma que la carta de esa carpeta se puede perder")
+    p.add_argument("--recuperar-danada", action="store_true", help="solo prueba a reponer una carta.json vaciada a mano")
     args = p.parse_args()
     # Una consola de Windows en otra codificación no debe parar la prueba a medias.
     sys.stdout.reconfigure(errors="replace")
@@ -464,13 +532,18 @@ def main():
         print("Si es una carpeta de pruebas, repite la orden con --si-es-de-pruebas. No se ha enviado nada.")
         return 2
     try:
-        comprobar_vector()
-        prueba = Prueba(Web(args.url), leer_clave(args.clave))
-        prueba.arranque()
+        clave = leer_clave(args.clave)
+        comprobar_vector(clave)
+        prueba = Prueba(Web(args.url), clave)
+        if args.recuperar_danada:
+            prueba.recuperar()
+        else:
+            prueba.de_pruebas()
+            prueba.arranque()
+            prueba.todo()
     except NoSePuedeProbar as e:
         print("No se puede probar: %s." % e)
         return 2
-    prueba.todo()
     print("\n%d comprobaciones, %d fallos." % (prueba.hechas, prueba.fallos))
     return 1 if prueba.fallos else 0
 
