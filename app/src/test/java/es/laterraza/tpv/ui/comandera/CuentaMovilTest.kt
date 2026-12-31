@@ -119,7 +119,7 @@ class CuentaMovilTest {
             e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
             e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
         ),
-        GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
+        GestionCuenta(e.calendario, e.agotados, e.ofertas, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
         tic,
         quien = e.quien,
         operador = MutableStateFlow(Operador(SesionEncargado.ENCARGADO_ID, "Encargado", RolEmpleado.ENCARGADO)),

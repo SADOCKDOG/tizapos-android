@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.AgotadosRepository
 import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.OfertasRepository
 import es.laterraza.tpv.domain.carta.Disponibilidad
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.carta.disponibilidad
@@ -20,6 +21,7 @@ class Disponibles @Inject constructor(
     private val catalogo: CatalogRepository,
     private val calendario: CalendarioRepository,
     private val agotados: AgotadosRepository,
+    private val ofertas: OfertasRepository,
     private val reloj: Clock,
     private val zona: ZoneId,
 ) {
@@ -27,7 +29,8 @@ class Disponibles @Inject constructor(
         val ahora = reloj.ahora()
         val franja = calendario.calendario().enCurso(ahora, zona)
         val agotado = if (agotados.vigente(producto.id, ahora) != null) setOf(producto.id) else emptySet()
-        val d = disponibilidad(producto, activo = true, franja, catalogo.puestos(), agotado)
+        val ofrecido = if (ofertas.vigente(producto.id, ahora) != null) setOf(producto.id) else emptySet()
+        val d = disponibilidad(producto, activo = true, franja, catalogo.puestos(), agotado, ofrecido)
         if (d is Disponibilidad.NoDisponible) throw ErrorCuenta.NoDisponible(producto.nombre, d.motivo)
     }
 }

@@ -19,14 +19,14 @@ import kotlinx.coroutines.withTimeout
 
 /** Los casos de las rutas de Sala y Cuenta sobre el escenario; el catálogo y las cuentas se pueden cambiar. */
 fun comandaDe(e: Escenario, catalogo: CatalogRepository = e.catalogo, cuentas: OrderRepository = e.cuentas) = CasosComanda(
-    catalogo, cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.reloj, e.zona),
+    catalogo, cuentas, e.abrirMesa, e.enviarDesdeComandera, CartaActual(e.catalogo, e.calendario, e.agotados, e.ofertas, e.reloj, e.zona),
     e.abrirBarra, e.marchar, e.precuenta, e.servir, e.anularLinea, e.invitar, e.anularCuenta, e.marcarAgotado, e.quitarAgotado,
     es.laterraza.tpv.application.ticket.TicketsComandera(es.laterraza.tpv.application.ticket.ConsultarTickets(e.ventas, cuentas, catalogo, e.reloj), e.ventas, e.empleados),
 )
 
 fun avisosDe(e: Escenario) = AvisosImpresion(e.salud, e.impresoras, e.ajustes, e.catalogo, e.trabajos, e.sinImprimir, e.reloj)
 
-fun eventosDe(e: Escenario, comanda: CasosComanda = comandaDe(e)) = EventosLan(comanda, e.calendario, e.agotados, avisosDe(e), e.reloj)
+fun eventosDe(e: Escenario, comanda: CasosComanda = comandaDe(e)) = EventosLan(comanda, e.calendario, e.agotados, e.ofertas, avisosDe(e), e.reloj)
 
 /**
  * Espera a que `EventosLan` observe el escenario y tome su foto inicial: lo que cambie
@@ -34,7 +34,7 @@ fun eventosDe(e: Escenario, comanda: CasosComanda = comandaDe(e)) = EventosLan(c
  */
 suspend fun esperarFotos(e: Escenario) {
     withTimeout(5_000) {
-        while (e.agotados.todos.subscriptionCount.value == 0 || e.calendario.flujo.subscriptionCount.value == 0) delay(5)
+        while (e.agotados.todos.subscriptionCount.value == 0 || e.ofertas.todas.subscriptionCount.value == 0 || e.calendario.flujo.subscriptionCount.value == 0) delay(5)
     }
     delay(300)
 }

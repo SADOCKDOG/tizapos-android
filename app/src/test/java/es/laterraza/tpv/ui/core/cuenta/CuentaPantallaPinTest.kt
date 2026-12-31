@@ -17,6 +17,7 @@ import es.laterraza.tpv.application.pantalla.GestionCuenta
 import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
 import es.laterraza.tpv.application.personal.Operador
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.OfertaDelDia
 import es.laterraza.tpv.domain.personal.RolEmpleado
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
@@ -53,6 +54,8 @@ class CuentaPantallaPinTest {
     private val encargado = Operador(SesionEncargado.ENCARGADO_ID, "Encargado", RolEmpleado.ENCARGADO)
     private val camarero = Operador("emp-camarero", "Camarero", RolEmpleado.CAMARERO)
 
+    private val tic = MutableStateFlow(e.reloj.ts)
+
     private lateinit var cuentaId: String
 
     /** Mesa I1 con una Caña enviada, y la Cuenta de la tablet con [operador] identificado. */
@@ -60,8 +63,8 @@ class CuentaPantallaPinTest {
         val puerto = PuertoCuentaLocal(
             e.catalogo, e.cuentas,
             CasosCuenta(e.anadir, e.anotar, e.enviar, e.marchar, e.servir, e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad),
-            GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
-            MutableStateFlow(e.reloj.ts),
+            GestionCuenta(e.calendario, e.agotados, e.ofertas, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
+            tic,
             quien = e.quien,
             operador = MutableStateFlow(operador),
         )
@@ -77,6 +80,24 @@ class CuentaPantallaPinTest {
         )
         compose.setContent { CuentaPantalla(vm, impresion, cuentaId, alVolver = {}, alCobrar = {}, alAnulada = {}) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun `al caducar lo de fuera de carta, su familia elegida deja paso a la primera`() {
+        val plato = Ejemplos.SECRETO.copy(fueraDeCarta = true)
+        e.catalogo.carta.value = e.catalogo.carta.value.let { c -> c.copy(productos = c.productos.map { if (it.id == plato.id) plato else it }) }
+        val hasta = e.reloj.ts + 60_000
+        runBlocking { e.ofertas.marcar(OfertaDelDia("of-1", plato.id, e.reloj.ts, hasta, "emp-encargado")) }
+        montar(encargado)
+        compose.onNodeWithText("Fuera de carta").performClick()
+        compose.onNodeWithText("Secreto ibérico").assertExists()
+
+        e.reloj.ts = hasta
+        tic.value = hasta
+        compose.waitForIdle()
+        compose.onNodeWithText("Fuera de carta").assertDoesNotExist()
+        compose.onNodeWithText("Secreto ibérico").assertDoesNotExist()
+        compose.onNodeWithText("Caña").assertExists()
     }
 
     private fun abrirLinea() {

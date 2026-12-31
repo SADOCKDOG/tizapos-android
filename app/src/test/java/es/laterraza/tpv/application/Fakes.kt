@@ -114,7 +114,9 @@ import es.laterraza.tpv.domain.cuenta.MovimientoFiado
 import es.laterraza.tpv.domain.cuenta.TipoMovimientoFiado
 import es.laterraza.tpv.application.cuenta.MarcharPase
 import es.laterraza.tpv.application.gestion.AutorizarEncargado
+import es.laterraza.tpv.application.gestion.DejarDeOfrecer
 import es.laterraza.tpv.application.gestion.MarcarAgotado
+import es.laterraza.tpv.application.gestion.OfrecerHoy
 import es.laterraza.tpv.application.gestion.QuitarAgotado
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.lan.Emparejamientos
@@ -156,6 +158,7 @@ import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.carta.OfertaDelDia
 import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Actor
@@ -1029,6 +1032,17 @@ class FakeAgotados : AgotadosRepository {
     }
 }
 
+class FakeOfertas : OfertasRepository {
+    val todas = MutableStateFlow<List<OfertaDelDia>>(emptyList())
+    override fun observarVigentes(desde: Long): Flow<List<OfertaDelDia>> = todas.map { l -> l.filter { it.vigente(desde) } }
+    override suspend fun vigente(productoId: String, ahora: Long): OfertaDelDia? =
+        todas.value.lastOrNull { it.productoId == productoId && it.vigente(ahora) }
+    override suspend fun marcar(o: OfertaDelDia) { todas.value = todas.value + o }
+    override suspend fun quitar(id: String, ts: Long, por: String) {
+        todas.value = todas.value.map { if (it.id == id && it.quitadoTs == null) it.copy(quitadoTs = ts, quitadoPor = por) else it }
+    }
+}
+
 class FakeAjustes(valores: Map<String, String> = mapOf(Ajuste.CAMAREROS_MARCAN_AGOTADO to "1")) : AjustesRepository {
     val flujo = MutableStateFlow(valores)
     override fun observar(clave: String): Flow<String?> = flujo.map { it[clave] }
@@ -1458,6 +1472,7 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
     val zona: ZoneId = ZoneId.of("Europe/Madrid")
     val calendario = FakeCalendario()
     val agotados = FakeAgotados()
+    val ofertas = FakeOfertas()
     val ajustes = FakeAjustes()
     val gestionCarta = FakeGestionCarta(catalogo)
     val gestionSala = FakeGestionSala(cuentas)
@@ -1503,9 +1518,11 @@ class Escenario(val catalogo: FakeCatalogo = FakeCatalogo(), val quien: QuienOpe
 
     val abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, quien)
     val abrirBarra = AbrirCuentaBarra(catalogo, cuentas, reloj, ids, quien)
-    val disponibles = Disponibles(catalogo, calendario, agotados, reloj, zona)
+    val disponibles = Disponibles(catalogo, calendario, agotados, ofertas, reloj, zona)
     val marcarAgotado = MarcarAgotado(tx, agotados, ajustes, sesion, auditoria, reloj, ids, zona)
     val quitarAgotado = QuitarAgotado(tx, agotados, ajustes, sesion, auditoria, reloj, ids)
+    val ofrecerHoy = OfrecerHoy(tx, ofertas, sesion, auditoria, reloj, ids, zona)
+    val dejarDeOfrecer = DejarDeOfrecer(tx, ofertas, sesion, auditoria, reloj, ids)
     val anadir = AnadirLinea(editor, catalogoConCostes, disponibles, auditoria, reloj, ids, quien)
     val anotar = AnotarLinea(editor)
     val cambiarCantidad = CambiarCantidad(editor, catalogo, disponibles, auditoria, reloj, ids, quien)

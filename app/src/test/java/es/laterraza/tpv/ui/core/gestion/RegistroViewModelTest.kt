@@ -381,6 +381,21 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `ofrecer hoy y dejar de ofrecer se leen con el plato y hasta cuándo`() = runTest {
+        e.sesion.abrir()
+        e.ofrecerHoy(Ejemplos.SECRETO.id, Ejemplos.SECRETO.nombre)
+        e.reloj.ts += 1_000
+        e.dejarDeOfrecer(Ejemplos.SECRETO.id, Ejemplos.SECRETO.nombre)
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(listOf("Fuera de carta: ya no se ofrece", "Fuera de carta: se ofrece hoy"), l.map { it.que })
+        assertEquals(listOf("Secreto ibérico", "Secreto ibérico"), l.map { it.sobre })
+        assertEquals(true, l[1].despues!!.startsWith("Hasta "))
+        assertNull(l[0].despues)
+    }
+
+    @Test
     fun `todos los tipos de evento tienen texto legible`() {
         val tipos = TipoEvento::class.java.declaredFields
             .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == String::class.java }

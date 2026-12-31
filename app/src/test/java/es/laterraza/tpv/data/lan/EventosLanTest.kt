@@ -8,6 +8,7 @@ import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.TODO_EL_DIA
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Agotado
+import es.laterraza.tpv.domain.carta.OfertaDelDia
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.sala.PlanoSala
 import java.util.concurrent.CopyOnWriteArrayList
@@ -208,6 +209,22 @@ class EventosLanTest {
         runBlocking { e.agotados.marcar(agotado(hasta = minuto)) }
         observando(e) {
             sinEventos()
+            e.reloj.ts = minuto + 5
+            esperarEvento(EventoLan(EventoLan.CARTA))
+        }
+    }
+
+    @Test
+    fun `ofrecer un plato fuera de carta avisa, y al caducar vuelve a avisar solo`() {
+        val e = Escenario()
+        val plato = Ejemplos.SECRETO.copy(fueraDeCarta = true)
+        e.catalogo.carta.value = e.catalogo.carta.value.let { c -> c.copy(productos = c.productos.map { if (it.id == plato.id) plato else it }) }
+        val minuto = (Ejemplos.T0 / 60_000L + 1) * 60_000L
+        e.reloj.ts = minuto - 2_000
+        observando(e) {
+            e.ofertas.marcar(OfertaDelDia("of-1", plato.id, e.reloj.ts, minuto, "emp-encargado"))
+            esperarEvento(EventoLan(EventoLan.CARTA))
+            recibidos.clear()
             e.reloj.ts = minuto + 5
             esperarEvento(EventoLan(EventoLan.CARTA))
         }

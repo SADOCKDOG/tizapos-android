@@ -114,7 +114,8 @@ fun CuentaPantalla(
                 else -> Row(Modifier.fillMaxSize()) {
                     Carta(
                         v = v,
-                        familia = familia ?: v.carta.familias.minByOrNull { it.orden }?.id,
+                        // La elegida puede haber desaparecido (a las 6:00 caduca «Fuera de carta»): se vuelve a la primera.
+                        familia = familia?.takeIf { id -> v.carta.familias.any { it.id == id } } ?: v.carta.familias.minByOrNull { it.orden }?.id,
                         alElegirFamilia = { familia = it },
                         // Un agotado no abre la ventana: el vm avisa «Agotado hoy» y no añade.
                         alTocarProducto = { if (it.id in v.agotados) vm.anadir(it.id, it.formatos.first().id) else pidiendo = it },

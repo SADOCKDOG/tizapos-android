@@ -61,6 +61,7 @@ sealed class ErrorCuenta(mensaje: String) : Exception(mensaje) {
             MotivoNoDisponible.SIN_COCINA -> "$nombre: ahora no hay cocina"
             MotivoNoDisponible.NO_DISPONIBLE_EN_FRANJA -> "$nombre no está disponible en esta franja"
             MotivoNoDisponible.DADO_DE_BAJA -> "$nombre está dado de baja"
+            MotivoNoDisponible.NO_OFRECIDO_HOY -> "$nombre no se ofrece hoy"
         },
     )
 

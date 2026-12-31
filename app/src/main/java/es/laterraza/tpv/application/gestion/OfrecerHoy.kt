@@ -1,0 +1,61 @@
+package es.laterraza.tpv.application.gestion
+
+import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.OfertasRepository
+import es.laterraza.tpv.application.TipoEntidad
+import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.domain.carta.OfertaDelDia
+import es.laterraza.tpv.domain.carta.finDeAgotado
+import java.time.ZoneId
+import javax.inject.Inject
+
+private const val QUE_OFRECER = "ofrecer platos fuera de carta"
+
+/** Ofrece un plato fuera de carta hasta las 6:00 siguientes, como un agotado. Si ya se ofrece, no hace nada. */
+class OfrecerHoy @Inject constructor(
+    private val tx: Transaccion,
+    private val ofertas: OfertasRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+    private val zona: ZoneId,
+) {
+    suspend operator fun invoke(productoId: String, nombre: String): Unit = tx.ejecutar {
+        exigirEncargado(sesion, QUE_OFRECER)
+        val ahora = reloj.ahora()
+        if (ofertas.vigente(productoId, ahora) != null) return@ejecutar
+        val actor = sesion.actor()
+        val o = OfertaDelDia(ids.nuevo(), productoId, ahora, finDeAgotado(ahora, zona), actor.empleadoId)
+        ofertas.marcar(o)
+        auditoria.registrar(
+            nuevoEvento(ids, ahora, actor, TipoEvento.OFRECIDO_HOY, TipoEntidad.PRODUCTO, productoId,
+                mapOf("producto" to nombre, "hasta" to o.hasta.toString())),
+        )
+    }
+}
+
+/** Retira antes de hora lo que se ofrece: cierra la oferta vigente con la hora y quién lo hizo. */
+class DejarDeOfrecer @Inject constructor(
+    private val tx: Transaccion,
+    private val ofertas: OfertasRepository,
+    private val sesion: SesionEncargado,
+    private val auditoria: AuditLog,
+    private val reloj: Clock,
+    private val ids: IdGenerator,
+) {
+    suspend operator fun invoke(productoId: String, nombre: String): Unit = tx.ejecutar {
+        exigirEncargado(sesion, QUE_OFRECER)
+        val ahora = reloj.ahora()
+        val o = ofertas.vigente(productoId, ahora) ?: return@ejecutar
+        val actor = sesion.actor()
+        ofertas.quitar(o.id, ahora, actor.empleadoId)
+        auditoria.registrar(
+            nuevoEvento(ids, ahora, actor, TipoEvento.OFERTA_RETIRADA, TipoEntidad.PRODUCTO, productoId,
+                mapOf("producto" to nombre, "marcadoPor" to o.marcadoPor)),
+        )
+    }
+}

@@ -4,6 +4,7 @@ import es.laterraza.tpv.application.cuenta.LineaBorrador
 import es.laterraza.tpv.application.pantalla.CartaVigente
 import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.carta.Carta
+import es.laterraza.tpv.domain.carta.FAMILIA_FUERA_DE_CARTA
 import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.Formato
 import es.laterraza.tpv.domain.carta.NotaRapida
@@ -91,14 +92,26 @@ private fun ProductoDto.aDominio() = Producto(
     alergenos.map { Alergeno(it) }.toSet(), orden,
 )
 
-fun CartaVigente.aDto() = CartaVigenteDto(
-    completa.familias.map { FamiliaDto(it.id, it.nombre, it.orden) },
-    completa.productos.map { it.aDto() },
-    completa.notas.map { NotaDto(it.id, it.familiaId, it.texto, it.orden) },
-    carta.productos.map { it.id },
-    agotados.toList(),
-    cabecera,
-)
+/**
+ * El móvil solo recibe una familia por producto: lo que se ofrece hoy viaja en [FAMILIA_FUERA_DE_CARTA], para que salga
+ * ahí y no en la suya. Para no perder sus notas rápidas, la calculada lleva copia de las de esas familias (si son
+ * varias, juntas). La línea la crea la caja con la familia de verdad, así que las ventas no cambian.
+ */
+fun CartaVigente.aDto(): CartaVigenteDto {
+    val ofrecidos = carta.productosDe(FAMILIA_FUERA_DE_CARTA.id).map { it.id }.toSet()
+    val calculada = carta.familias.filter { it.id == FAMILIA_FUERA_DE_CARTA.id }
+    val susFamilias = completa.productos.filter { it.id in ofrecidos }.map { it.familiaId }.toSet()
+    val susNotas = completa.notas.filter { it.familiaId in susFamilias }.distinctBy { it.texto }
+        .map { it.copy(id = "${FAMILIA_FUERA_DE_CARTA.id}-${it.id}", familiaId = FAMILIA_FUERA_DE_CARTA.id) }
+    return CartaVigenteDto(
+        (calculada + completa.familias).map { FamiliaDto(it.id, it.nombre, it.orden) },
+        completa.productos.map { p -> (if (p.id in ofrecidos) p.copy(familiaId = FAMILIA_FUERA_DE_CARTA.id) else p).aDto() },
+        (completa.notas + susNotas).map { NotaDto(it.id, it.familiaId, it.texto, it.orden) },
+        carta.productos.map { it.id },
+        agotados.toList(),
+        cabecera,
+    )
+}
 
 /** El orden de los conjuntos no es estable: se ordena para que igual contenido dé igual ETag y no parezca un cambio. */
 fun CartaVigente.aDtoEstable() = aDto().let { it.copy(agotados = it.agotados.sorted(), visibles = it.visibles.sorted()) }

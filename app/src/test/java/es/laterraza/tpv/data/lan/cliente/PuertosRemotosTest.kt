@@ -147,7 +147,7 @@ class PuertosRemotosTest {
             return e.catalogo.observarSala().first().aDto(if (salaSinCuentas) emptyList() else e.cuentas.abiertas(), e.catalogo.pases() + pasesExtra, if (sinMotivos) emptyList() else e.catalogo.motivosAnulacion())
         }
         override suspend fun carta(s: SesionDto, etag: String?): CartaRespuesta {
-            val v = cartaVigente(e.catalogo.observarCarta().first(), Franja.FUERA_DE_SERVICIO.copy(conCocina = true), e.catalogo.puestos(), emptySet(), false)
+            val v = cartaVigente(e.catalogo.observarCarta().first(), Franja.FUERA_DE_SERVICIO.copy(conCocina = true), e.catalogo.puestos(), emptySet(), emptySet(), false)
             cartasPedidas++
             etagsPedidos += etag
             // La caja contesta 304: la carta no ha cambiado desde ese etag.

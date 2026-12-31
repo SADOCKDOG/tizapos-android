@@ -5,6 +5,7 @@ import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.carta.OfertaDelDia
 import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.ComandaPuesto
@@ -196,6 +197,8 @@ object TipoEvento {
     const val NO_DISPONIBLES_CAMBIADOS = "SLOT_UNAVAILABLE_CHANGED"
     const val AGOTADO_MARCADO = "SOLD_OUT_MARKED"
     const val AGOTADO_QUITADO = "SOLD_OUT_CLEARED"
+    const val OFRECIDO_HOY = "OFFERED_TODAY"
+    const val OFERTA_RETIRADA = "OFFER_WITHDRAWN"
     const val AJUSTE_CAMBIADO = "SETTING_CHANGED"
     const val PIN_CREADO = "PIN_CREATED"
     const val PIN_CAMBIADO = "PIN_CHANGED"
@@ -380,6 +383,14 @@ interface AgotadosRepository {
     fun observarVigentes(desde: Long): Flow<List<Agotado>>
     suspend fun vigente(productoId: String, ahora: Long): Agotado?
     suspend fun marcar(a: Agotado)
+    suspend fun quitar(id: String, ts: Long, por: String)
+}
+
+/** Los platos fuera de carta que se ofrecen, con la misma forma que los agotados. */
+interface OfertasRepository {
+    fun observarVigentes(desde: Long): Flow<List<OfertaDelDia>>
+    suspend fun vigente(productoId: String, ahora: Long): OfertaDelDia?
+    suspend fun marcar(o: OfertaDelDia)
     suspend fun quitar(id: String, ts: Long, por: String)
 }
 

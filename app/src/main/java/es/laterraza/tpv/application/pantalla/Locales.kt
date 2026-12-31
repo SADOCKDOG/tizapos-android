@@ -73,22 +73,23 @@ class PuertoCuentaLocal(
     override fun observarCuenta(id: String): Flow<Cuenta?> = cuentas.observarCuenta(id)
     override fun observarSala(): Flow<PlanoSala> = catalogo.observarSala()
 
-    /** Franja en curso, agotados vigentes y permiso, recalculados cada minuto. */
+    /** Franja en curso, agotados y ofertas vigentes y permiso, recalculados cada minuto. */
     override fun observarCarta(): Flow<CartaVigente> = puestos.flatMapLatest { puestos ->
         tic.flatMapLatest { ahora ->
             combine(
                 catalogo.observarCarta(),
                 gestion.calendario.observar(),
-                gestion.agotados.observarVigentes(ahora),
+                combine(gestion.agotados.observarVigentes(ahora), gestion.ofertas.observarVigentes(ahora), ::Pair),
                 gestion.ajustes.observar(Ajuste.CAMAREROS_MARCAN_AGOTADO),
                 // Sigue a quien está en la tablet: al cambiar de persona o caducar, cambia al instante.
                 operador.map(::esElEncargado),
-            ) { carta, cal, agotados, permiso, encargado ->
+            ) { carta, cal, (agotados, ofertas), permiso, encargado ->
                 cartaVigente(
                     carta,
                     cal.enCurso(ahora, gestion.zona),
                     puestos,
                     agotados.filter { it.vigente(ahora) }.map { it.productoId }.toSet(),
+                    ofertas.filter { it.vigente(ahora) }.map { it.productoId }.toSet(),
                     puedeMarcar = encargado || permiso == "1",
                 )
             }

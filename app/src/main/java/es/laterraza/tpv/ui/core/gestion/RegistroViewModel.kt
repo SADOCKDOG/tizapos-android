@@ -89,6 +89,8 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.NO_DISPONIBLES_CAMBIADOS -> "No disponibles cambiados"
     TipoEvento.AGOTADO_MARCADO -> "Agotado"
     TipoEvento.AGOTADO_QUITADO -> "Ya hay otra vez"
+    TipoEvento.OFRECIDO_HOY -> "Fuera de carta: se ofrece hoy"
+    TipoEvento.OFERTA_RETIRADA -> "Fuera de carta: ya no se ofrece"
     TipoEvento.AJUSTE_CAMBIADO -> "Ajuste cambiado"
     TipoEvento.PIN_CREADO -> "PIN creado"
     TipoEvento.PIN_CAMBIADO -> "PIN cambiado"
@@ -410,7 +412,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                     "Hora de la tablet dudosa".takeIf { d["relojSospechoso"] == "1" },
                 ).joinToString(" · ").ifEmpty { null }
             }
-            TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO -> {
+            TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO, TipoEvento.OFRECIDO_HOY -> {
                 d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }
             }
             // La ficha, por su nombre de ahora: el evento solo guarda el id (las altas antiguas aún traen el nombre).

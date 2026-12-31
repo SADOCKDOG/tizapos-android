@@ -25,12 +25,14 @@ import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
 import es.laterraza.tpv.data.repo.RoomGestionCartaRepository
 import es.laterraza.tpv.data.repo.RoomGestionSalaRepository
+import es.laterraza.tpv.data.repo.RoomOfertasRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.seed.DatosDeReferencia
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Agotado
 import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.carta.OfertaDelDia
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.application.ticket.ConsultarTickets
@@ -100,6 +102,25 @@ class RepositoriosGestionTest {
         assertEquals("1", ajustes.valor("waiters_can_mark_sold_out"))
         ajustes.guardar("waiters_can_mark_sold_out", "0")
         assertEquals("0", ajustes.observar("waiters_can_mark_sold_out").first())
+    }
+
+    @Test
+    fun `las ofertas del día se guardan, caducan y se cierran sin borrarse`() = runBlocking<Unit> {
+        val ofertas = RoomOfertasRepository(db)
+        val o = OfertaDelDia("o", "p", 0, 100, "emp-encargado")
+        ofertas.marcar(o)
+        assertEquals(o, ofertas.vigente("p", 99))
+        assertNull(ofertas.vigente("p", 100))
+        assertNull(ofertas.vigente("otro", 10))
+        assertEquals(listOf(o), ofertas.observarVigentes(10).first())
+        assertTrue(ofertas.observarVigentes(100).first().isEmpty())
+        ofertas.quitar("o", 20, "emp-encargado")
+        ofertas.quitar("o", 25, "otro") // ya cerrada: no cambia
+        assertNull(ofertas.vigente("p", 30))
+        assertTrue(ofertas.observarVigentes(10).first().isEmpty())
+        val fila = db.openHelper.readableDatabase.query("SELECT cleared_ts, cleared_by FROM daily_offers WHERE id = 'o'")
+            .use { it.moveToFirst(); it.getLong(0) to it.getString(1) }
+        assertEquals(20L to "emp-encargado", fila)
     }
 
     @Test

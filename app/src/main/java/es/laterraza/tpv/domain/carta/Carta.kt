@@ -44,6 +44,12 @@ data class Familia(
 )
 
 /**
+ * Donde salen al pedir los platos fuera de carta que se ofrecen hoy. La calcula la caja con cada carta: no está en la
+ * base ni en Gestión, y cada plato conserva su familia para las ventas. El orden la pone por delante de todas.
+ */
+val FAMILIA_FUERA_DE_CARTA = Familia("fam-fuera-de-carta", "Fuera de carta", orden = -1)
+
+/**
  * Una forma de servir un producto: tapa, plato, ración, caña, jarra…
  *
  * El precio está aquí, con IVA incluido; el tipo de IVA está en el producto.
