@@ -133,6 +133,27 @@ prueba de aceptación está en `app/src/testDebug/` porque usa `SemillaDebug`, q
 solo existe en debug. El cobro con tarjeta se prueba de verdad contra el
 **sandbox de SumUp** sin datáfono físico.
 
+## Probar la carta en la web
+
+La parte de la caja se prueba con Gradle, como todo lo demás. La de la web está en `web/pruebas/`, sin dependencias que instalar:
+
+```bash
+python web/pruebas/probar_pagina.py        # la página, en Chrome o Edge sin ventana. No sale a internet
+python3 web/pruebas/probar_local.py        # el receptor: cartas dañadas, cerrojos y envíos que se pisan. Linux con PHP 8
+python web/pruebas/probar_receptor.py https://ejemplo.es/carta-pruebas/ RUTA/clave.php --si-es-de-pruebas
+```
+
+- `probar_pagina.py` usa `web/pruebas/bar-inventado`. Con `--capturas CARPETA` guarda cómo se ve cada caso, y con `--solo TEXTO` pasa
+  solo los casos que lo lleven en el nombre.
+- `probar_local.py` necesita Linux. En Windows vale WSL, si tiene PHP.
+- `probar_receptor.py` prueba el receptor ya instalado en un servidor. **Sobrescribe la carta de esa carpeta**: solo contra una carpeta
+  de pruebas, con su propia clave, nunca contra la del bar.
+- `web/pruebas/vector.json` es una firma de ejemplo. La comprueban las pruebas de la caja y las del receptor, para que firmen igual. Su
+  clave es pública y ninguna de las dos partes la acepta en una web de verdad.
+- **GitHub no pasa las pruebas de `web/`.** Hay que lanzarlas en el PC al tocar esa carpeta.
+
+Cómo se genera la web de un bar: [web/LEEME.md](../web/LEEME.md).
+
 ## Probar en el dispositivo
 
 Hace falta el SDK (`local.properties` o `ANDROID_HOME`); la app de pruebas se firma sola con la
@@ -211,7 +232,8 @@ python -I tools/check_enlaces.py                                               #
 python -I tools/inventario/test_generar_generos.py -v                          # OK
 ```
 
-Es lo mismo que pasa GitHub en cada PR ([Pruebas en GitHub](#pruebas-en-github)).
+Es lo mismo que pasa GitHub en cada PR ([Pruebas en GitHub](#pruebas-en-github)). Si has tocado `web/`, pasa además
+[sus pruebas](#probar-la-carta-en-la-web).
 
 El escáner de texto (`python tools/scan_texto.py app` y `python tools/scan_texto.py docs`;
 lee una sola carpeta por vez) se pasa a mano: existe
@@ -268,7 +290,7 @@ Estas partes **no existen en el código**, y es deliberado:
 | Falta | Cuándo |
 |---|---|
 | Adaptador de Comercia para el datáfono (el de SumUp está en `app/src/debug/`, en `data/tarjeta/`) | Fase 6, entrega 3 |
-| `data/remoto/` (sincronización) | Aparcada: nada sale del bar |
+| `data/remoto/` (sincronización) | Aparcada: no hay servidor propio. La [carta en la web](arquitectura.md#la-carta-en-la-web) va aparte |
 
 No se crean vacíos para «dejar la estructura lista». Una carpeta vacía sugiere
 que hay algo dentro que revisar y no lo hay.

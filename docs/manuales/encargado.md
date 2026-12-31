@@ -1,7 +1,7 @@
 ---
 título: Manual del encargado
 para: Para llevar la caja, la carta, el stock, el personal y las copias. Da por sabido el manual del camarero.
-versión: 0.10.0
+versión: 0.11.0
 ---
 ## 1. El día en una página
 
@@ -10,6 +10,7 @@ versión: 0.10.0
 1. Mira que la tablet esté **enchufada** y que las impresoras tengan papel y salgan en verde.
 2. Abre la caja: **Caja › Abrir caja**. Cuenta el cambio.
 3. Si sale **Avisos (N)**, míralo: algo se está acabando.
+   Si hoy hay platos **fuera de carta**: **Gestión › Carta**, **Ofrecer hoy** en cada uno.
 
 **Durante el día**
 
@@ -43,6 +44,7 @@ Hay **un solo encargado**. Todos los demás son camareros.
 | Apuntar salidas de dinero | Con el PIN del encargado | Sí |
 | Abrir el cajón sin cobrar | Sí, diciendo el motivo (se puede cambiar) | Sí, diciendo el motivo |
 | Marcar un producto agotado en la tablet | Sí (se puede cambiar) | Sí |
+| Ofrecer hoy un plato fuera de carta | No | Sí |
 | Ver tickets y reimprimir un ticket | Sí | Sí |
 | Informe X, cerrar la caja, reimprimir un cierre | No | Sí |
 | Entrar en Gestión | No | Sí |
@@ -257,13 +259,47 @@ Familias a la izquierda, productos de la familia elegida a la derecha.
 2. Toca **+ Nuevo producto**.
 3. Rellena: **Nombre**, **Familia**, **Puesto** (quién lo prepara y, por tanto, por qué impresora sale), **Pase** e **IVA**.
 4. En **Formatos**, elige el formato y escribe su **Precio**. Con **Añadir formato** pones más (caña, jarra...).
-5. En **cada formato**, toca **Referencia a inventario** y di qué gasta del almacén. **Es obligatoria.** Cómo se hace: [Referencias a inventario](#referencias-a-inventario).
-6. Marca sus **Alérgenos**.
+5. En **cada formato**, toca **Referencia a inventario** y di qué gasta del almacén. **Es obligatoria**, salvo en los platos [fuera de carta](#fuera-de-carta-los-platos-de-hoy). Cómo se hace: [Referencias a inventario](#referencias-a-inventario).
+6. Más abajo, si quieres, escribe una **Descripción**. Marca sus **Alérgenos** y, cuando los hayas comprobado, **Alérgenos revisados**. Mira [Descripción y alérgenos](#descripción-y-alérgenos).
 7. Toca **Guardar**.
 
 ![Ficha de un producto](img/enc-producto.png)
 
 Si sale **Falta la referencia a inventario** o **No se ha guardado: revisa lo marcado en rojo**, no se ha guardado nada, pero lo escrito sigue ahí. Desliza la ficha hasta encontrar lo que está en rojo.
+
+### Descripción y alérgenos
+
+Están en la ficha del producto, debajo de los formatos.
+
+- **Descripción:** una frase corta, de 200 letras como mucho. Por ejemplo, «Con patatas y pimientos». Es opcional. El cliente la lee en la web.
+- **Alérgenos:** toca los que lleva. Vale tocar el nombre o la casilla.
+- **Alérgenos revisados:** márcalo cuando hayas comprobado la lista con la receta y las etiquetas. **Márcalo también si no lleva ninguno.**
+
+![Los alérgenos y la marca «Alérgenos revisados»](img/enc-alergenos.png)
+
+> **Sin «Alérgenos revisados», la web dice «Consúltanos».** Así nadie cree que un plato no lleva nada solo porque no se ha apuntado.
+
+Si cambias la receta, vuelve a mirar los alérgenos: la marca se queda puesta y nadie te lo recuerda.
+
+### Fuera de carta: los platos de hoy
+
+Para lo que no hay todos los días: el rabo de toro del viernes, la tarta de hoy.
+
+**La primera vez**, crea el producto como cualquier otro, con su precio. En la ficha, marca **Fuera de carta** y **Guardar**. Desde entonces solo se puede pedir los días que lo ofreces.
+
+**La referencia a inventario puede esperar.** Sin ella se vende igual, pero no descuenta del almacén ni calcula el coste. Queda en **Sin referencia (n)** para que la pongas cuando puedas. Si quitas **Fuera de carta** antes de guardar un producto nuevo, vuelve a hacer falta.
+
+**El día que lo haya:**
+
+1. **Gestión › Carta** y la familia del plato.
+2. Debajo de su nombre pone **Fuera de carta · hoy no**. Toca **Ofrecer hoy**.
+
+![Un plato fuera de carta, con «Ofrecer hoy»](img/enc-fuera-de-carta.png)
+
+- Sale el primero en la tablet y en los móviles, y en la web, en **Sugerencias del día**.
+- **Se quita solo a las 6:00.** Al día siguiente, si lo hay, tócalo otra vez. La ficha no se pierde.
+- Para quitarlo antes: **Dejar de ofrecer**. Si se ha acabado, mejor **Marcar agotado**: el cliente ve que lo había.
+- Lo que ya estaba pedido se sirve y se cobra igual.
 
 ### Más rápido: desde inventario
 
@@ -278,6 +314,7 @@ Si se vende tal como se compra (un refresco, una cerveza de botella)
 ### Otras cosas que se hacen aquí
 
 - **Cambiar un precio:** toca el producto, cambia el **Precio**, **Guardar**. En los productos de antes no hace falta completar la referencia para esto.
+- **Editar familia:** cambia su nombre y decide si **Se ve en la web**. Si lo quitas, no sale en la web ninguno de sus productos, tampoco los fuera de carta. En la tablet y en los móviles no cambia nada.
 - **Quitar un producto de la carta:** **Dar de baja**. Para que vuelva, **Recuperar**.
 - **Agotado / Ya hay otra vez:** **Marcar agotado** o **Ya hay otra vez**, en la fila del producto.
 - **Sin referencia (n):** los productos a los que aún les falta la referencia. Mira [Referencias a inventario](#referencias-a-inventario).
@@ -692,7 +729,7 @@ El encargado, en la tablet: **Gestión › Dispositivos**, busca ese móvil y to
 
 ## 10. Copias de seguridad
 
-Todo lo del bar está **dentro de la tablet y en ningún otro sitio**. Si la tablet se rompe o la roban y no hay copia, se pierde todo: ventas, carta, personal, stock y lo que os deben. La app no hace copias sola ni sube nada a internet por su cuenta.
+Todo lo del bar está **dentro de la tablet y en ningún otro sitio**. Si la tablet se rompe o la roban y no hay copia, se pierde todo: ventas, carta, personal, stock y lo que os deben. La app no hace copias sola ni las sube a internet. Lo único que puede enviar es la carta, a la web del bar, y solo si lo activas.
 
 ### La contraseña
 
@@ -746,6 +783,7 @@ Ten a mano: el archivo `.ltcopia`, **la contraseña** y **los últimos números 
    - En **¿Quién eres?**, toca **Encargado** y crea su PIN. El de antes no viaja en la copia.
    - **Empareja otra vez todos los móviles.**
    - Revisa las impresoras en **Gestión › Impresoras** y sácales una prueba.
+   - Si usabas la **carta en la web**, actívala otra vez con la dirección y la clave del papel. No van en la copia.
    - Haz una copia nueva.
    - Avisa al asesor de los tickets que se perdieron entre la copia y la avería. Salen en **Gestión › Registro**.
 
@@ -803,6 +841,12 @@ Con el datáfono conectado, al cobrar sale también **Tarjeta**:
 2. El cliente pasa la tarjeta.
 3. Si se aprueba, la cuenta se cierra y sale el ticket. Si se deniega o se cancela, la cuenta sigue abierta.
 
+**Tarjeta denegada** y **Cobro cancelado** se quedan junto al total hasta que tocas **Cerrar aviso** o vuelves a cobrar. Así nadie da por cobrada una cuenta que no lo está.
+
+![Tarjeta denegada: el aviso se queda hasta que se cierra](img/enc-tarjeta-denegada.png)
+
+> **Cobro con tarjeta sin venta:** el datáfono ha cobrado, pero la app no tiene ninguna venta de ese dinero. **Devuélvelo en el datáfono** y después toca **Ya lo he revisado**. Ese botón solo quita el aviso: no devuelve nada. También queda en **Registro** y al cerrar la caja.
+
 > **Si pone «No sabemos si se ha cobrado», no cobres otra vez.** Toca **Comprobar ahora**. Si no se aclara, mira el último movimiento del datáfono y toca **Resolver a mano**. **No se cobró** no se puede marcar hasta 3 minutos después de empezar: el cliente podría estar aún con la tarjeta.
 
 **Probar la conexión** dice si el datáfono contesta. Si el router le ha cambiado la dirección, repite el asistente con la nueva y deja la clave en blanco: vale la guardada. Mientras tanto, cobra con **Tarjeta (manual)**.
@@ -812,6 +856,66 @@ Las devoluciones se hacen en el datáfono.
 **Para practicar:** en el bar de ejemplo, el asistente ofrece **Usar el datáfono simulado**. Hace todo el camino sin dinero.
 
 ![El datáfono simulado, en el bar de ejemplo](img/enc-cobro-simulado.png)
+
+### Carta en la web
+
+La tablet envía la carta a la web del bar. El cliente la abre con el QR y ve los precios de la caja, lo que está agotado y los platos de hoy. **No mantienes dos cartas:** cambias la de la tablet y la web la sigue en menos de un minuto.
+
+**Viene apagada.** Solo sale lo que se lee en una carta: nombres, descripciones, precios, alérgenos revisados y si hay o no hay. **Nunca** ventas, clientes, empleados, costes ni cuánto queda.
+
+**Antes de activarla**, repasa en **Gestión**:
+
+- **Carta:** precios, descripciones y **Alérgenos revisados**.
+- **Carta › Editar familia:** quita **Se ve en la web** en las que no quieras enseñar. De serie se ven todas, también las bebidas.
+- **Calendario:** las horas de cada día. Con ellas la web dice si el bar está cerrado o no hay cocina.
+
+**Activarla:**
+
+1. **Gestión › Carta en la web**.
+2. Lee **Lo que ve el cliente**: cuántos productos salen, qué familias no y cuántos están sin los alérgenos revisados.
+3. Escribe la **Dirección de la carta** y la **Clave**. Te las da quien instaló la web. Con **Ver lo que escribo** compruebas la clave.
+4. Toca **Activar**.
+5. Espera a que ponga **Última carta enviada a las...** y mira la carta en tu móvil.
+
+![Carta en la web, activada y enviando](img/enc-carta-web.png)
+
+> **La clave está en un papel. Guárdalo bien**, fuera de la tablet. Solo sirve para cambiar la carta. No la mandes por mensaje ni le hagas una foto.
+
+**Qué ve el cliente:**
+
+| Qué pasa en el bar | Qué pone la web |
+|---|---|
+| Todo normal | La carta, y arriba **Sugerencias del día** con los platos fuera de carta |
+| Marcas algo agotado | Sale en gris, con **Agotado hoy** |
+| No hay cocina a esa hora | **La cocina está cerrada ahora**, y sus platos con **Cocina cerrada** |
+| Un producto no se ofrece a esa hora | **Ahora no** |
+| El bar está cerrado, según el Calendario | **Ahora estamos cerrados**, con el horario. La carta se puede leer |
+| La tablet lleva más de 15 minutos sin internet o apagada | La carta con sus precios, sin decir qué hay hoy |
+| Has dejado de enviar | La carta fija, con la fecha de sus precios |
+
+![Lo que ve el cliente en su móvil](img/enc-web-cliente.png)
+
+El horario que se lee en la web no sale de la tablet. Si cambia, díselo a quien la lleva.
+
+**Si algo va mal**, la pestaña dice qué pasa y qué hacer. **El bar sigue igual:** se cobra y se pide aunque la web no funcione.
+
+![Un aviso: qué pasa y qué hacer](img/enc-carta-web-aviso.png)
+
+| Aviso | Qué haces |
+|---|---|
+| **No hay conexión con la web** | Mira si la tablet tiene internet. Cuando vuelva, se envía sola |
+| **La conexión con la web no es segura** | Mira que la fecha y la hora de la tablet estén bien. Si lo están, avisa a quien lleva la web |
+| **La web no funciona ahora mismo** | Espera un rato: lo sigue intentando. Si no se arregla, avisa a quien lleva la web |
+| **En esa dirección no contesta la web de la carta** | Puede ser la Wi-Fi. Si no se arregla, comprueba la dirección con quien lleva la web |
+| **La web no acepta la clave** | Escríbela otra vez, tal como está en el papel, y **Guardar la clave** |
+| **La tablet no puede leer la clave guardada** | Espera un rato. Si sigue, escríbela otra vez |
+| **La carta no está llegando a la web** | Toca **Enviar ahora**. Si no se arregla, cierra TizaPOS y vuelve a abrirlo |
+| **Otra caja está enviando la carta a esta web** | Hay otra tablet enviando. Deja de enviar desde una de las dos |
+| **La web no ha aceptado esta carta** | Se vuelve a enviar cuando cambies algo. Si sigue, avisa a quien lleva TizaPOS |
+
+**Dejar de enviar:** toca **Dejar de enviar** y confirma. La web vuelve a la carta fija, sin agotados ni platos de hoy. **Sus precios son los del día en que se hizo:** si han cambiado, pide antes que la pongan al día. Si no hay internet, la tablet se lo dirá a la web en cuanto vuelva; puedes probar con **Avisar ahora**.
+
+**Si pierdes la tablet**, avisa cuanto antes a quien lleva la web para que cambie la clave.
 
 ### Registro
 
@@ -872,15 +976,19 @@ En los móviles también se ve el aviso, pero **se reimprime en la tablet**.
 | **No me deja cobrar: «Hace falta el encargado»** | Los cobros de camareros están bloqueados. PIN del encargado, o que lo cambie en **Gestión › Permisos** |
 | **He cobrado con tarjeta en la app y el datáfono la rechazó** | La app no lo sabe. No cobres otra vez en la app. Cobra al cliente de otra forma y díselo al encargado para que lo tenga en cuenta en el cierre |
 | **«El cobro no ha empezado»** | No se ha cobrado nada, y la tarjeta del cliente está bien. Lee la causa. Si el datáfono no responde: mira que esté encendido y en la Wi-Fi, y toca **Gestión › Tarjeta › Probar la conexión**. Mientras, **Tarjeta (manual)** |
+| **«Tarjeta denegada» no se quita** | Es a propósito: la cuenta sigue sin cobrar. Cobra de otra forma o toca **Cerrar aviso** |
+| **«Cobro con tarjeta sin venta»** | Devuelve ese dinero en el datáfono y después toca **Ya lo he revisado**. Mira [Tarjeta](#tarjeta) |
 | **He puesto efectivo y era tarjeta (o al revés)** | Un cobro hecho no se cambia. Díselo al encargado: descuadrará el efectivo y se explica al cerrar |
 | **No me deja cobrar: «Queda 1 línea sin enviar...»** | Envíala o anúlala, y cobra |
 | **No sale la comanda** | ¿Tocaste **Enviar**? ¿Tiene papel la impresora? En la barra, lo que pone **Servida** puede no sacar papel. Mira **Tickets › Sin imprimir** |
 | **No sale el ticket** | Papel, tapa, encendida. Después **Tickets › Sin imprimir › Reimprimir**. La venta está guardada: **no cobres otra vez** |
 | **La impresora pone «Sin respuesta»** | Apágala y enciéndela, mira el cable. En medio minuto se quita solo; si no, toca su etiqueta › **Reintentar ahora** |
 | **Sale el ticket pero no se abre el cajón** | Ábrelo con la llave. Mira que el cable del cajón esté enchufado a la impresora y que no haya una moneda atascándolo |
-| **Un producto no sale en la carta** | Puede estar fuera de su franja horaria o ser de cocina y no haber cocina a esa hora (**Gestión › Calendario**), o dado de baja (**Gestión › Carta**) |
+| **Un producto no sale en la carta** | Puede estar fuera de su franja horaria o ser de cocina y no haber cocina a esa hora (**Gestión › Calendario**), o dado de baja (**Gestión › Carta**). Si es un plato **fuera de carta**, falta tocar **Ofrecer hoy** |
+| **La web pone «Ahora estamos cerrados» y está abierto** | En **Gestión › Calendario** no hay ninguna franja a esa hora |
+| **La web no enseña lo que hay hoy** | Mira **Gestión › Carta en la web**: dice qué pasa. Mira [Carta en la web](#carta-en-la-web) |
 | **Un producto no se deja añadir** | Está **Agotado**. Mantén pulsado › **Ya hay otra vez** |
-| **No me deja guardar un producto: «Falta la referencia a inventario»** | Toca **Referencia a inventario** en ese formato y di qué gasta. Mira [Referencias a inventario](#referencias-a-inventario) |
+| **No me deja guardar un producto: «Falta la referencia a inventario»** | Toca **Referencia a inventario** en ese formato y di qué gasta. Si es un plato **fuera de carta**, márcalo y podrás ponerla después. Mira [Referencias a inventario](#referencias-a-inventario) |
 | **No sale el margen de un producto** | Le falta la referencia, o el coste de algo que lleva. Lo dice en **Gestión › Carta › Más › Márgenes**, al final |
 | **El coste de un producto de inventario es raro** | Seguramente una entrada con el precio mal escrito. Ponlo bien en su ficha, con **Cambiar datos** |
 | **He apuntado mal un lote de una salsa** | En su ficha, **Deshacer el último lote**. Si no sale, **Corrección**. Mira [Elaboraciones](#elaboraciones-salsas-fondos-y-guisos) |
@@ -900,7 +1008,7 @@ En los móviles también se ve el aviso, pero **se reimprime en la tablet**.
 | **«No se ha podido arrancar»** o la app no abre | **No desinstales la app ni borres sus datos.** Haz una foto del mensaje y llama al técnico. Mientras, papel |
 | **«No se pudo guardar la copia»** | Prueba otra vez, en otro sitio o con más espacio |
 | **«La contraseña no abre la copia»** | Prueba la contraseña antigua, si la cambiaste alguna vez. O prueba con otra copia: el archivo puede estar a medias |
-| **No hay internet** | No pasa nada. Sigue trabajando |
+| **No hay internet** | No pasa nada. Sigue trabajando. La carta de la web se pone al día sola cuando vuelva |
 
 **Lo que no hay que hacer nunca, salvo que lo diga el técnico:**
 

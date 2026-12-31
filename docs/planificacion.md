@@ -5,10 +5,11 @@
 Cada fase deja el sistema **en un estado usable**. Nada de esperar al final para
 tener algo que probar en el bar.
 
-## Estado actual (2026-12-30)
+## Estado actual (2026-12-31)
 
 La tablet real tiene la **0.10.0** (esquema 18) desde el 2026-12-31. Todavía no se cobra con ella en el bar. Qué trae cada
-versión: [Versiones](versiones.md).
+versión: [Versiones](versiones.md). La **0.11.0** (esquema 19) está programada y **pendiente de publicar**: no está en la tablet ni en la
+web.
 
 | Fase | Estado | Qué hay en la caja real | Qué queda |
 |---|---|---|---|
@@ -25,6 +26,7 @@ versión: [Versiones](versiones.md).
 | Opcional: QR y cámara | ⚪ Sin empezar | — | Sin fecha |
 | TizaPOS, cambio de marca (0.8.0) | ✅ Hecha | Todo; el repositorio es `tizapos-android` | — |
 | Ventana de inicio y bar de ejemplo (0.9.0) | ✅ Hecha | Instalada; una caja en uso no la enseña | Probar un móvil vinculado a un bar de ejemplo |
+| Fuera de carta y carta en la web (0.11.0) | 🟡 En curso | Nada todavía | [Publicarla y activarla](#carta-en-la-web-0110) |
 | Compras y proveedores | ⚪ Idea | — | Proveedores, pedidos según stock y albaranes. Después de las fases actuales |
 
 ### Tareas pendientes
@@ -34,9 +36,11 @@ versión: [Versiones](versiones.md).
 | Recuento del almacén y, después, los costes: los 98 géneros están a 0 € | Titular | — | Sin fecha |
 | Poner la referencia a inventario a los 71 productos de la carta que no la tienen | Titular | Mejor después del recuento | Sin fecha |
 | Crear las elaboraciones propias, apuntar su primer lote y cambiar las referencias que llevaban sus productos sueltos | Titular | Los costes puestos | Sin fecha |
+| Revisar la carta para la web: precios, alérgenos, descripciones, familias que se ven y horario del Calendario | Titular | La 0.11.0 instalada | Antes de activar la carta en la web |
+| Publicar la 0.11.0: tablet, servidor y activación, cada paso con su confirmación | Claude, con el usuario | Capturas, PDF y revisión final | Sin fecha |
 | Detalle del consumo y cuadre entre ventas y existencias (fase 4 de la revisión) | Claude | — | Sin fecha |
 | Sacar un certificado nuevo de la FNMT (el actual sigue revocado) | Titular | — | Antes de probar el envío a la AEAT |
-| Poner al día la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) con `main`: sus versiones de base pasan a ser la 19 y la 20 | Claude | — | Al retomarla |
+| Poner al día la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) con `main`: sus versiones de base pasan a ser la 20 y la 21 (la 19 es de la 0.11.0) | Claude | — | Al retomarla |
 | Enviar tres facturas de prueba al entorno de pruebas de la AEAT | Claude, con autorización del titular | El certificado | Antes de fusionar la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) |
 | **Preguntar al asesor qué hacer con los tickets de prueba** de la tablet ([pregunta 11](fiscal/consulta-asesor.md)) | Titular → asesor | El asesor | **Antes del primer cobro de verdad en el bar** |
 | Resolver la [consulta al asesor](fiscal/consulta-asesor.md) | Titular → asesor | El asesor | Con margen antes del 1 de julio de 2027 |
@@ -421,6 +425,10 @@ en una carpeta suya. Se hace en **cuatro entregas**, en este orden:
 **Aparcado** (ya no es parte de la fase): el servidor en la nube, la sincronización de la `outbox`, las alertas
 fuera del bar y ver las ventas desde casa.
 
+**Excepción, aceptada por el titular el 2026-12-31: la carta en la web.** La tablet puede enviar a la web del bar **solo los datos de la
+carta**: los que ya se leen en la de papel, y si algo está agotado o la cocina cerrada. **Nunca ventas, clientes, empleados, costes ni
+existencias.** Todo lo demás sigue sin salir del bar. Ver [Carta en la web](#carta-en-la-web-0110).
+
 - [x] **Entrega 1, exportar la copia** (sin cambio de esquema, sigue en `version = 17`; fusionada con squash en
       PR #44, 94a8aac; release en la tablet real el 2026-11-25).
       Plan: [2026-11-25-fase7-copias-1-exportar](superpowers/plans/2026-11-25-fase7-copias-1-exportar.md).
@@ -468,6 +476,29 @@ contraseña de las copias y exportó la primera. La misma release baja de 104 a 
 del papel de 58 mm (PR #45, 448be84), y el titular dio de alta en la caja real la impresora de la barra, que no
 estaba configurada: la prueba, el cajón y una comanda salieron bien. Desde el 2026-11-26 lleva también la entrega 2 y, desde el 2026-11-29, la 3.
 
+## Carta en la web (0.11.0)
+
+[Diseño](superpowers/specs/2026-12-31-carta-en-la-web-design.md) y [plan](superpowers/plans/2026-12-31-carta-en-la-web.md), aprobados el
+2026-12-31.
+
+- [x] Platos fuera de carta, descripción, «Alérgenos revisados» y «Se ve en la web» (esquema 19).
+- [x] Envío desde la caja, firmado y aparte del cobro, con **Gestión › Carta en la web**.
+- [x] Receptor y página de la web. El receptor se probó en el servidor real, en una carpeta de pruebas que ya se retiró.
+- [x] Los avisos del cobro con tarjeta se quedan a la vista.
+- [x] Ensayo en el emulador con la release firmada, contra una carpeta de pruebas del servidor: 0.10.0 → 0.11.0 encima, activar, sugerencia,
+      agotado, precio, sin cocina, cerrado y volver a abrir. Los cambios se vieron en la web en 31 segundos como mucho. Sin internet se cobró
+      en efectivo.
+- [ ] Terminar el ensayo: los 15 minutos sin noticias, la vuelta de la conexión, «Dejar de enviar» e importar en la 0.11.0 una copia de la
+      0.10.0.
+- [ ] Capturas y PDF de los manuales, y revisión final.
+- [ ] Publicar la versión e instalarla en la tablet, con la carta en la web apagada.
+- [ ] Comprobar en la tablet que el envío de cada 5 minutos sigue con la pantalla apagada, con y sin cargador. Si se retrasa, hará falta mantener
+      despierta la tablet para enviar.
+- [ ] Instalar el receptor y la página en el servidor, con copia antes.
+- [ ] Activarla cuando los precios, los alérgenos y el horario sean los de verdad.
+
+**Decidido el 2026-12-31:** un plato fuera de carta se puede guardar sin referencia a inventario y completarla después.
+
 ## Estado de la fase 8
 
 Fiscal (RRSIF). El negocio es un autónomo y la obligación llega el **1 de julio de 2027**. Las dudas se
@@ -486,7 +517,7 @@ envío directo** desde la app para desarrollar y probar; emitir de verdad sigue 
       Gestión hay una pestaña **Fiscal** con «Comprobar la cadena», solo para el encargado.
 - [ ] **Entrega 2, integración directa VERI\*FACTU** (en la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54), en borrador, sin fusionar).
       En su rama la base está en `version = 19`, contada desde la 17. Como `main` ya usa la 18 para el inventario, al
-      retomarla sus dos versiones pasan a ser la **19 y la 20**.
+      retomarla sus dos versiones pasan a ser la **20 y la 21**: la 19 es de la 0.11.0.
       El plan, la especificación y el detalle de commits y pruebas están en esa rama. Todo lo que factura o envía
       está solo en la app de pruebas: la release no lo lleva.
 
@@ -565,6 +596,8 @@ demás:
 | La impresora de cocina no responde | La cocina no recibe comandas | Cola con reintentos, aviso en barra y reimpresión en la de barra |
 | Una impresora no está en red el día de instalación | Fase 2 bloqueada | Diagnóstico previo e **IP fija** antes del día de instalar |
 | El Core se apaga o se queda sin batería | Se para todo el servicio | Siempre enchufado y servicio en primer plano; banda de batería, apunte «Caja apagada» y arranque al encender (fase 7, entrega 3, instalada) |
+| La web enseña un precio viejo o un plato que no hay | Un cliente pide algo que no es así | A los 15 minutos sin noticias la web deja de decir qué hay; Gestión avisa a los 10. La carta fija dice de qué día son sus precios |
+| Un producto parece no llevar alérgenos porque nadie los ha puesto | Riesgo para un cliente alérgico | Sin «Alérgenos revisados», la web dice «Consúltanos», nunca una lista vacía |
 | Se rompe, se pierde o se borra la tablet de la caja | Se pierde todo lo guardado en ella | Copia de seguridad cifrada que el propietario guarda fuera de la tablet, y aviso tras el Z a los 7 días ([fase 7](#estado-de-la-fase-7)) |
 | `fallbackToDestructiveMigration()` en producción | **Borrado de datos** | Eliminado en la fase 0; migraciones explícitas |
 

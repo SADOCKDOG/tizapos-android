@@ -5,14 +5,16 @@
 Aplicación Android para **hostelería con servicio en mesa**: los camareros toman
 comandas en sus móviles (comanderas), que se imprimen en cocina y en barra, y la
 caja cobra en la tablet de barra (TPV Core). Todo funciona en la red local del
-bar: **el servicio nunca depende de internet**. No hay nada en la nube: los datos se quedan en
-la tablet y se guardan con copias de seguridad que hace el encargado.
+bar: **el servicio nunca depende de internet**. Las ventas y los demás datos se quedan en
+la tablet y se guardan con copias de seguridad que hace el encargado. Lo único que puede salir a
+internet es la carta, para la web del bar, y solo si el encargado lo activa.
 
 > **Estado a 2026-12-31: instalada en la caja del primer cliente, [Bar La Terraza](docs/instalaciones/bar-la-terraza.md); aún no se cobra con ella.** Tiene la versión **0.10.0**, con las fases 0 a 5 (carta,
 > mesas, impresión, comanderas, caja y empleados, inventario), el coste medio y los márgenes, el cobro con tarjeta manual y las copias de seguridad con
 > avisos locales. Siguen en curso la revisión
 > de carta e inventario, el cobro integrado con el datáfono (a la espera de Comercia) y la facturación VERI\*FACTU, que
-> **no está en la caja real**. Qué trae cada versión: [Versiones](docs/versiones.md). Las tareas pendientes:
+> **no está en la caja real**. La **0.11.0** (platos fuera de carta y carta en la web) está programada y pendiente de publicar: no está
+> instalada en la tablet ni en la web. Qué trae cada versión: [Versiones](docs/versiones.md). Las tareas pendientes:
 > [Planificación](docs/planificacion.md).
 
 ## Qué hace
@@ -33,6 +35,8 @@ la tablet y se guardan con copias de seguridad que hace el encargado.
 - **Turnos de caja** con arqueo, descuadre visible, informe X y cierre Z
 - **Copias de seguridad** cifradas, con avisos y restauración en una tablet nueva
 - **Avisos locales** de batería baja y de caja apagada, y arranque al encender la tablet
+- **Platos fuera de carta**, que se ofrecen solo el día que los hay (0.11.0, pendiente de publicar)
+- **La carta en la web del bar**, con los precios de la caja, lo agotado y si la cocina está cerrada (0.11.0, pendiente de publicar)
 - **Cadena fiscal de ensayo**: registra y encadena, pero no envía nada ni imprime QR
 
 ### En desarrollo o aparcado
@@ -44,7 +48,7 @@ la tablet y se guardan con copias de seguridad que hace el encargado.
 | **Cuadre entre ventas y existencias** | Siguiente fase de la revisión de carta e inventario |
 | **Facturación VERI\*FACTU** (QR, envío a la AEAT) | En desarrollo, [PR 54](https://github.com/SADOCKDOG/tizapos-android/pull/54) en borrador. **No está en la caja real.** Faltan un certificado nuevo, probar el envío y las dudas del asesor |
 | **Cobro integrado con el datáfono** | A la espera de Comercia: el terminal actual no admite integraciones |
-| **Sincronización en la nube** | Aparcada por decisión del titular (2026-11-25): nada sale del bar |
+| **Sincronización en la nube** | Aparcada por decisión del titular (2026-11-25). Única excepción, aceptada el 2026-12-31: los datos de la carta, para la web del bar |
 | **Dividir una cuenta, moverla de mesa o juntar mesas** | Sin hacer |
 | **Lectura de códigos con la cámara** | Opcional, sin fecha |
 | **Compras y proveedores** | Idea, después de las fases actuales |
@@ -55,7 +59,7 @@ la tablet y se guardan con copias de seguridad que hace el encargado.
 |---|---|
 | No factura con terceros | El ticket y la cadena Veri*Factu los genera el propio TPV. El cobro con tarjeta sí pasa por la entidad de pago ([ADR 0003](docs/adr/0003-cobro-con-tarjeta.md)) |
 | No usa el SumUp Air en producción | Decisión del dueño: no quiere depender de SumUp. SumUp solo se usa como banco de pruebas |
-| No depende de internet para el servicio | Requisito: un corte de fibra no para el bar. Comanderas, impresoras y datáfono trabajan en la red local |
+| No depende de internet para el servicio | Requisito: un corte de fibra no para el bar. Comanderas, impresoras y datáfono trabajan en la red local. La carta en la web sí usa internet, pero si falla no afecta a la caja |
 | No es un microservicios | Un local, un Core y unas pocas comanderas. Serían 7 unidades de despliegue para 3-5 usuarios |
 
 El prototipo heredado **simulaba** el hardware con `delay()` y `random()`, y la
@@ -82,6 +86,7 @@ nube no existía. Todo eso está documentado y reescrito en el diseño técnico.
 | [Documentación legal](docs/legal.md) | Veri*Factu, RRSIF y obligaciones |
 | [Planificación](docs/planificacion.md) | Fases, entregables y riesgos |
 | [Desarrollo](docs/desarrollo.md) | Montar el entorno y trabajar en el código |
+| [La web de un bar](web/LEEME.md) | Generar la portada y la carta, y qué instala el servidor |
 | Manual del camarero ([texto](docs/manuales/camareros.md), [PDF](docs/manuales/pdf/camareros.pdf)) | Atender, pedir, enviar y cobrar, en la tablet y en el móvil |
 | Manual del encargado ([texto](docs/manuales/encargado.md), [PDF](docs/manuales/pdf/encargado.pdf)) | Caja, carta, stock, personal, móviles y copias |
 | Manual de instalación ([texto](docs/manuales/instalacion.md), [PDF](docs/manuales/pdf/instalacion.pdf)) | Red, impresoras Epson, app, primeros pasos y cambio de red |
@@ -113,6 +118,8 @@ app/src/main/java/es/laterraza/tpv/
     ├── core/        Compose de la tablet de la caja (Sala, Cuenta, Cobro, Caja, Gestión...)
     ├── comandera/   Compose de los móviles de camarero
     └── rol/         La pregunta de «¿cómo se va a usar este dispositivo?»
+
+web/                 La web de un bar: la página de la carta, el receptor en PHP y sus pruebas
 ```
 
 Lo que hay hecho, fase a fase, y lo que falta: [Planificación](docs/planificacion.md). Cómo está

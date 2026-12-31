@@ -3,8 +3,8 @@
 Cómo montar, configurar, actualizar y mantener TizaPOS. Es para quien
 administra el sistema: se supone que sabes de ordenadores, no que conozcas el proyecto.
 
-> **Revisión:** 2026-12-31. Describe la **versión 0.10.0** (`versionCode` 18, base en el esquema 18), instalada en la
-> caja real el 2026-12-31. Qué trae cada versión: [Versiones](versiones.md).
+> **Revisión:** 2026-12-31. Describe la **versión 0.11.0** (`versionCode` 19, base en el esquema 19), **pendiente de publicar**. La
+> caja real tiene la 0.10.0 (`versionCode` 18, esquema 18) desde el 2026-12-31. Qué trae cada versión: [Versiones](versiones.md).
 > Está contrastado con el código, pero **los comandos no se han ejecutado paso a paso, tal como están aquí, en un
 > dispositivo**.
 
@@ -50,11 +50,13 @@ entre `<...>` es un marcador que sustituyes tú.
 21. [Seguridad](#21-seguridad)
 22. [VERI*FACTU (en desarrollo)](#22-verifactu-en-desarrollo)
 23. [Ficheros CSV: la carta y los fichajes](#23-ficheros-csv-la-carta-y-los-fichajes)
+24. [La carta en la web](#24-la-carta-en-la-web)
 
 ## 1. Antes de tocar nada
 
 Todos los datos del bar (ventas, cierres, carta, personal, fiado, stock) viven **solo dentro de la
-app real, en la tablet de la caja**. No hay servidor ni nube.
+app real, en la tablet de la caja**. No hay servidor ni nube. Lo único que puede salir es la carta, hacia la web del bar
+([sección 24](#24-la-carta-en-la-web)).
 
 Sobre la tablet de producción, **nunca**:
 
@@ -134,6 +136,9 @@ Modelos, referencias y decisiones de compra: [Hardware](hardware.md).
 | 8080/TCP | Tablet (caja) | Navegador del móvil | HTTP sin cifrar, ruta `/tizapos.apk` | Solo con **Gestión › Dispositivos › Repartir la app** abierto, 5 minutos como máximo |
 | 9100/TCP | Impresoras | Tablet (caja) | ESC/POS en crudo | Al imprimir y en los sondeos de estado. El puerto es configurable por impresora |
 | mDNS/NSD | Tablet (caja) | Comanderas | Servicio `_laterraza._tcp` | Sirve para que los móviles reencuentren la caja si cambia de IP |
+
+Hacia internet solo hay una conexión de salida, y solo si se activa: HTTPS (443) de la tablet a la web del bar
+([sección 24](#24-la-carta-en-la-web)). No necesita abrir nada en el router.
 
 Configuración del router:
 
@@ -287,8 +292,8 @@ La app se llamó «La Terraza TPV» hasta la 0.7.0. Estos nombres siguen siendo 
 # Sin firma:          app\build\outputs\apk\release\app-release-unsigned.apk  (no se puede instalar)
 ```
 
-La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 17`,
-`versionName = "0.10.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
+La versión está en `app/build.gradle.kts`, bloque `defaultConfig`: hoy `versionCode = 19`,
+`versionName = "0.11.0"`. Se suben en cada versión que se publica: [sección 16](#16-release-a-la-tablet-de-producción).
 En la app se ve en la barra de **Gestión** y, en el móvil, en la sala, bajo el nombre del camarero.
 
 ## 8. Firma de release y custodia de la clave
@@ -488,7 +493,7 @@ Permisos declarados en `app/src/main/AndroidManifest.xml`:
 
 | Permiso | Para qué | ¿Hay que hacer algo? |
 |---|---|---|
-| `INTERNET`, `ACCESS_NETWORK_STATE` | Red local: servidor, cliente e impresoras | No |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Red local: servidor, cliente e impresoras. Y el envío de la carta a la web, si se activa | No |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | Mantener el servidor de comanderas vivo con la pantalla apagada | No |
 | `POST_NOTIFICATIONS` | Notificación de la caja | **Aceptarlo** en Android 13+ |
 | `RECEIVE_BOOT_COMPLETED` | Arranque al encender (solo tiene efecto en release) | No |
@@ -522,7 +527,7 @@ Ver [El Core está apagado o colgado](runbook.md#el-core-está-apagado-o-colgado
 - Consecuencia: **copiar `terraza.db` a otro aparato no sirve de nada**. La única copia útil es la
   que exporta la app (`.ltcopia`).
 - `android:allowBackup="false"`: la copia de Google no incluye la app.
-- **Esquema actual: versión 18** (`data/db/PosDatabase.kt`), con 17 migraciones encadenadas, de 1 → 2 a 17 → 18, en
+- **Esquema actual: versión 19** (`data/db/PosDatabase.kt`), con 18 migraciones encadenadas, de 1 → 2 a 18 → 19, en
   `data/db/Migraciones.kt` y los esquemas exportados en `app/schemas/`.
 - Las migraciones se aplican solas al abrir la app actualizada. No hay
   `fallbackToDestructiveMigration()`: si falta una migración, la app no abre antes que borrar datos.
@@ -544,8 +549,10 @@ Ver [El Core está apagado o colgado](runbook.md#el-core-está-apagado-o-colgado
 | 13, 14 y 15 | Productos de stock y su libro, referencias a inventario (escandallos), mermas y recuentos |
 | 16 y 17 | Número de operación de la tarjeta manual e intentos de cobro integrado |
 | 18 (desde la 0.4.0) | Familias, proveedores y ubicaciones del stock, rendimiento, detalle del consumo (en uso desde la 0.7.0, solo para los lotes elaborados) y el disparador de venta única |
+| 19 (desde la 0.11.0) | Descripción, «Fuera de carta» y «Alérgenos revisados» en los productos, «Se ve en la web» en las familias y `daily_offers`, los platos fuera de carta que se ofrecen hoy |
 
-Las versiones 0.4.1 a 0.10.0 **no cambian el esquema**.
+Las versiones 0.4.1 a 0.10.0 **no cambian el esquema**. Detalle del 19:
+[modelo de datos](modelo-datos.md#carta-en-la-web-y-fuera-de-carta-versión-19-de-la-base).
 
 ### El disparador de venta única, y por qué no es un índice
 
@@ -698,6 +705,7 @@ desinstalar.
       coste» y costes puestos a mano que hay que revisar).
 - [ ] Al pasar a la 0.7.0: nada cambia hasta apuntar el primer lote. Entonces hay que
       [cambiar las referencias](runbook.md#elaborar-salsas-fondos-y-guisos-hechos-en-casa) que llevaban los productos sueltos.
+- [ ] Al pasar a la 0.11.0: **Gestión › Carta en la web** dice «Apagada». [Qué cambia en la base](runbook.md#al-instalar-encima-esquema-18--19).
 
 **No hay vuelta atrás instalando la versión anterior**: Android rechaza un `versionCode` menor. Lo normal es corregir y
 publicar otra versión. La salida extrema, desinstalar e importar una copia anterior, pierde todo lo hecho después de ella:
@@ -770,6 +778,8 @@ python -I tools/check_enlaces.py           # enlaces internos de los .md
 python -I tools/inventario/test_generar_generos.py -v
 ```
 
+Las de la web del bar (`web/pruebas/`) van aparte: [Probar la carta en la web](desarrollo.md#probar-la-carta-en-la-web).
+
 Informe de fallos: `app\build\reports\tests\`.
 
 **SQLite nativo.** `app/src/test/resources/robolectric.properties` fija `sqliteMode=NATIVE`: las pruebas usan el SQLite de
@@ -839,6 +849,7 @@ no lo publiques.
 | Un aviso de impresora no se quita | Espera medio minuto: el [sondeo](#11-impresoras-escpos-y-cajón) es cada 30 s | [La impresora no imprime](runbook.md#la-impresora-no-imprime) |
 | Un producto sale «Sin coste» o sin margen | Está a 0 € en Stock o le falta la referencia | [El coste medio](runbook.md#el-coste-medio-cuánto-cuesta-lo-que-hay) |
 | Los móviles no ven la versión nueva | ¿Se subió `versionCode`? | [Sección 17](#17-actualizar-las-comanderas-y-protocolo-lan) |
+| La carta de la web no se actualiza | **Gestión › Carta en la web**: dice qué falla | [La carta en la web](runbook.md#la-carta-en-la-web) |
 | La app no abre la base de datos | **No reinstalar ni borrar datos.** Guarda el logcat | [Error «la base de datos no se puede abrir»](runbook.md#error-la-base-de-datos-no-se-puede-abrir) |
 | PIN del encargado olvidado | Procedimiento por USB | [Olvido del PIN](runbook.md#olvido-del-pin-del-encargado) |
 
@@ -852,6 +863,7 @@ no lo publiques.
 | Impresoras | ESC/POS en claro y sin autenticación: cualquiera en esa red puede imprimir o abrir el cajón | Wi-Fi del bar con contraseña propia; clientes del bar en otra red |
 | PIN | De 4 a 6 cifras, derivado con PBKDF2, con espera tras fallos | Un PIN por persona, sin compartir |
 | Borrado del PIN del encargado | Receptor protegido con el permiso `DUMP`: se lanza por adb y queda en el Registro | **Desactivar la depuración USB** cuando no se esté manteniendo la tablet: con ella y acceso físico se puede borrar el PIN |
+| Carta en la web | Apagada de fábrica. Solo HTTPS, sin seguir redirecciones. Cada envío va firmado; la clave no viaja y solo sirve para cambiar la carta. Lista cerrada de campos | Clave en papel, fuera de git y de los mensajes. [Cambiarla](runbook.md#cambiar-la-clave) si se pierde la tablet |
 | Copias | Cifradas con la contraseña de las copias | Contraseña fuera de la tablet y distinta de los PIN |
 | Clave de firma | Fuera de git | [Custodia](#8-firma-de-release-y-custodia-de-la-clave). Quien la tenga puede publicar una actualización que lea los datos |
 | Repositorio | Sin secretos ni datos del bar | Nada de IP reales, claves, NIF, nombres, fotos ni ficheros `carta-sala.json` o `generos.json` en git, issues o PR |
@@ -873,7 +885,7 @@ Para quien mantiene el sistema:
 
 - **No instales esa rama sobre `es.laterraza.tpv`.** Salió de `main` cuando la base estaba en el 17 y usa los esquemas 18 y
   19 para sus propias tablas: **su 18 no es el 18 de la caja**. Antes de seguir con ella hay que unirle `main` y renumerar
-  sus dos migraciones a **19 y 20**, con sus esquemas exportados y sus pruebas. También se quedó en el `versionCode` 2.
+  sus dos migraciones a **20 y 21** (la 19 es de la 0.11.0), con sus esquemas exportados y sus pruebas. También se quedó en el `versionCode` 2.
 - Las copias y las bases de la app de pruebas hechas con esa rama antes de renumerar no sirven después.
 - Activarlo en la caja real no será un ajuste: hará falta otra release, con certificado, declaración
   responsable, prueba correcta en el entorno de la AEAT y autorización del titular.
@@ -889,7 +901,8 @@ La app saca dos CSV, los dos solo para el encargado y con su apunte en el Regist
 | `fichajes_….csv` | **Gestión › Fichajes › Exportar › Guardar CSV** | Los tramos de trabajo del periodo |
 
 Las columnas de la carta son, por orden: Familia, Producto, Formato, Precio, IVA, Puesto, Pase, Estado, Producto de
-inventario, Cantidad, Unidad, Coste por unidad y Rendimiento (esta última, desde la 0.6.0). El coste es el actual: el medio
+inventario, Cantidad, Unidad, Coste por unidad y Rendimiento (esta última, desde la 0.6.0). Desde la 0.11.0 van detrás
+Descripción, Fuera de carta, Alérgenos revisados y Se ve en la web, vacías si tienen el valor de fábrica. El coste es el actual: el medio
 si hay existencias y, si no, el de la última compra.
 
 - **Formato:** UTF-8 con BOM, separador `;` y fin de línea CRLF, para que Excel en español lo abra bien.
@@ -900,3 +913,81 @@ si hay existencias y, si no, el de la última compra.
 - **Lleva datos del bar** (precios, costes, jornadas): no lo subas a git ni lo adjuntes a una PR.
 
 Cómo pasarlo al ordenador: [Exportar y sacar el CSV de la tablet](runbook.md#exportar-y-sacar-el-csv-de-la-tablet).
+
+## 24. La carta en la web
+
+Desde la 0.11.0. La caja envía su carta a la web del bar por HTTPS y la página la lee. Qué ve cada uno:
+[Funciones](funciones.md#gestión--carta-en-la-web-0110). Instalar el receptor, la clave y las averías:
+[Runbook](runbook.md#la-carta-en-la-web).
+
+### Las piezas
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| `ArmarCartaPublica` | `application/web/CartaPublica.kt` | Convierte la carta en `CartaPublica`, una lista cerrada de campos |
+| `PublicadorCarta` | `application/web/PublicadorCarta.kt` | Decide cuándo se envía. Vive en `ServicioCore`, solo con el rol de caja |
+| `CarteroHttp` | `data/web/CarteroHttp.kt` | Firma y envía, con hilos propios |
+| `ConfigWebFichero` | `data/web/ConfigWebFichero.kt` | Dirección, clave cifrada con el Keystore, número y hora del último envío. Fuera de la base |
+| `recibir.php` | `web/carta/` | El receptor: comprueba y guarda `carta.json` |
+| `carta.js`, `carta.css` | `web/carta/` | La página. `web/generar.py` las mete dentro de `carta/index.html` |
+
+### El publicador
+
+- Mira la carta, el calendario, los agotados, lo ofrecido hoy y el paso de los minutos. Solo envía si cambia lo que se publica.
+- Agrupa los cambios de 3 segundos y late cada 5 minutos. La página da la carta por caducada a los 15.
+- Tras un fallo pasajero espera 10 s, 30 s, 1 min y después 5 min. Envía siempre la última carta, no las intermedias.
+- No se reintentan solos una clave mala, una dirección no permitida ni una carta rechazada: hace falta corregir algo o «Enviar ahora».
+- Al apagar envía `{"version":1,"apagada":true}` y lo reintenta hasta que llega. Mientras, conserva la dirección y la clave.
+- Los nombres se recortan a 200 caracteres. Si la carta pasa de 256 KB pierde primero las descripciones y después los últimos productos.
+- **No mantiene despierta la tablet.** Con la pantalla apagada y sin cargador, Android puede retrasar el envío. Enchufada debería ir a su
+  hora; está **por comprobar en la tablet**.
+
+### La firma
+
+| Cabecera | Valor |
+|---|---|
+| `X-Carta-Numero` | Entero que siempre crece. Parte de la hora en milisegundos |
+| `X-Carta-Firma` | `hex(HMAC-SHA256(clave, numero + "\n" + cuerpo))`, en minúsculas |
+
+- **La clave no viaja nunca.** Quien vea un envío no puede hacer otro, y uno repetido se rechaza por su número.
+- Son 28 caracteres de `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`: 26 al azar (130 bits) y 2 de comprobación, que detectan un error al teclear.
+- Si la tablet va por detrás (reloj atrasado o tablet nueva), el receptor contesta 409 con su último número y la caja sigue desde ahí.
+- `web/pruebas/vector.json` fija un ejemplo, que comprueban las dos partes.
+
+### El receptor
+
+| Respuesta | Qué significa |
+|---|---|
+| 200 | Guardada |
+| 401 | Firma, número o cabeceras mal |
+| 405 · 413 · 422 | No es un POST · más de 256 KB · la forma no es la esperada |
+| 409 | Número igual o menor que el último |
+| 500 | Falta `clave.php`, no vale o no se puede escribir en la carpeta. No dice cuál, a propósito |
+| 503 | Ocupado: reintentar |
+
+No usa base de datos ni librerías. Comprueba el tamaño, la firma y la forma **antes** de tocar nada. Las causas del 500 están en la cabecera
+de `recibir.php`.
+
+**Por qué no usa `flock`.** El disco del hosting está en red (NFS), y en la prueba en el servidor real `flock` no impidió que dos envíos se
+pisaran: `carta.json` quedó a 0 bytes y el receptor, atascado. Por eso:
+
+- **El cerrojo es una carpeta**, `.carta.cerrojo`: crear una carpeta es atómico también en NFS. Uno abandonado se toma pasado un minuto.
+- **Cada envío escribe en su propio temporal**, `.carta.tmp.*`, lo relee y lo renombra ya completo. Aunque fallase el cerrojo, `carta.json`
+  sería siempre una carta entera.
+- **El último número está en dos sitios**, `carta.json` y `.carta.numero`, y vale el mayor. Si uno se daña, el otro sigue parando los
+  repetidos y el siguiente envío repone los dos.
+
+No cambies esto por `flock` aunque funcione en tu PC: un disco local no reproduce el fallo.
+
+### La página
+
+- Pregunta cada 30 segundos mientras está a la vista. Si falla, espera cada vez más, hasta 5 minutos.
+- La antigüedad es la cabecera `Date` menos `Last-Modified`, no la hora del móvil. Si el servidor no manda las dos, no dice qué hay.
+- Sin JavaScript, sin `carta.json` o con una carta dañada o apagada, queda la carta fija que lleva dentro.
+- Los textos se ponen siempre como texto, nunca como HTML. La página lleva una CSP con el hash de su propio código: **hay que subirla tal
+  como sale**.
+
+### Pruebas con la caja
+
+El bar de ejemplo y la app de pruebas solo envían a direcciones locales. En la release, `http` solo vale para la propia tablet y para
+`10.0.2.2`, el PC visto desde el emulador; en la red del bar hace falta `https`.

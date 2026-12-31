@@ -258,6 +258,7 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.8.0 | 16 | `d301256` | TizaPOS: nombre e icono nuevos; las copias y la descarga para los móviles se llaman `tizapos-…`. Mismos datos, sin cambio de esquema. En la tablet real desde el 2026-12-30 |
 | 0.9.0 | 17 | `c3bfaa4` | Ventana de inicio en una caja sin estrenar, restaurar sin PIN previo y bar de ejemplo que se puede borrar. Sin cambio de esquema. En la tablet real desde el 2026-12-30 |
 | 0.10.0 | 18 | `a5c4d2a` | Gestión › Tarjeta: asistente de cobro, conexión con el datáfono de Comercia (sin probar con uno real) y datáfono simulado en el bar de ejemplo. Sin cambio de esquema. En la tablet real desde el 2026-12-31 |
+| 0.11.0 | 19 | pendiente de publicar | Platos fuera de carta, descripción, «Alérgenos revisados», [carta en la web](#la-carta-en-la-web) (apagada de fábrica) y avisos del cobro que se quedan a la vista. La base pasa al esquema 19 |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 
@@ -268,6 +269,10 @@ Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una �
 > Al importar esa copia se pierde todo lo hecho después de ella.
 > **Haz una copia de seguridad antes de instalar la 0.4.0.** Ver
 > [Al instalar encima: esquema 17 → 18](#al-instalar-encima-esquema-17--18).
+
+> **La 0.11.0 cambia la base al esquema 19 y no tiene vuelta atrás.** Haz una copia de seguridad antes de instalarla. Una copia de la
+> 0.10.0 se importa en la 0.11.0; una de la 0.11.0 no la abre la 0.10.0 («La copia es de una versión más nueva de la app»). Ver
+> [Al instalar encima: esquema 18 → 19](#al-instalar-encima-esquema-18--19).
 
 > **Una copia hecha con la 0.6.0 no se debe importar en una versión anterior.** El esquema es el mismo (18), así que una
 > 0.4.x o una 0.5.x **la acepta sin avisar**, pero no conoce los apuntes «Coste cambiado» y no puede leer el libro de esos
@@ -508,6 +513,8 @@ La TM-U220IIB es de impacto: si imprime muy claro, toca **cambiar la cinta**.
 | El datáfono no conecta | Cobrar en el datáfono a mano y registrar **tarjeta (manual)** (ver [Cobrar con tarjeta (manual)](#cobrar-con-tarjeta-manual)) |
 | La app dice «No sabemos si se ha cobrado.» (solo con un datáfono conectado) | **No volver a cobrar.** Esperar a que la app consulte el estado o tocar **Comprobar ahora**; si no lo resuelve, mirar el datáfono y tocar **Resolver a mano** (ver [Cobrar con tarjeta integrada](#cobrar-con-tarjeta-integrada)) |
 | «El datáfono no responde» o «no es el que se configuró» | **Gestión › Tarjeta › Probar la conexión**. Si el router le cambió la dirección, repetir el asistente con la nueva; la clave en blanco conserva la guardada. Mientras tanto, **tarjeta (manual)** |
+| «Tarjeta denegada» o «Cobro cancelado», junto al total | La cuenta sigue sin cobrar. Cobrar otra vez o de otra forma. El aviso no se va solo: **Cerrar aviso** |
+| «Cobro con tarjeta sin venta» | El datáfono ha cobrado y no hay venta. **Devolver el dinero en el datáfono** y después tocar **Ya lo he revisado** |
 | El cliente dice que se le ha cobrado dos veces | Revisar los intentos de esa cuenta y los recibos del datáfono antes de devolver nada |
 
 La app **no deja lanzar otro cobro** mientras haya un intento sin resolver, ni cambiar la cuenta, ni
@@ -562,16 +569,135 @@ las comandas. A la que tiene algo por imprimir no le pregunta: su estado se mira
 
 **No es una avería. Es el diseño.**
 
-La app **no usa internet para nada**: no envía ventas ni copias a ningún servidor.
-Sin internet sigue todo: cobrar, comanderas, comandas y mesas, imprimir, arqueo de
+La app **no necesita internet para trabajar** y no envía ventas ni copias a ningún servidor. Lo único
+que envía, si se ha activado, es [la carta a la web del bar](#la-carta-en-la-web). Sin internet sigue todo: cobrar, comanderas, comandas y mesas, imprimir, arqueo de
 caja y exportar la copia a la tablet o a un pendrive.
 
 | Qué sigue funcionando | Qué espera a que vuelva internet |
 |---|---|
 | Todo lo de la app | Que Drive suba la copia que ya está guardada en él |
+| | Que la web del bar reciba la carta. A los 15 minutos sin noticias deja de decir qué hay hoy. Al volver, la caja la envía sola |
 
 Ojo: **sin internet no es lo mismo que sin Wi-Fi**. Si el router sigue
 encendido, la red local funciona y el servicio sigue entero.
+
+---
+
+## La carta en la web
+
+Desde la 0.11.0, y solo si el encargado la activa en **Gestión › Carta en la web**. Qué hace y qué ve el cliente:
+[funciones](funciones.md#gestión--carta-en-la-web-0110). Por dentro: [manual técnico](manual-tecnico.md#24-la-carta-en-la-web).
+
+> **Si falla la web, el bar no se entera.** Se cobra, se pide y se imprime igual. No hay que parar nada para arreglarla.
+
+### Qué dice la tablet y qué hacer
+
+| Lo que dice | Qué hacer |
+|---|---|
+| **No hay conexión con la web** | Mirar si la tablet tiene internet y si la dirección está bien escrita. Se reintenta solo |
+| **La conexión con la web no es segura** | Mirar la fecha y la hora de la tablet. Si están bien, el certificado de la web ha caducado o falla: avisar a quien la lleva |
+| **La web no funciona ahora mismo** | Se reintenta solo. Si sigue, mirar en el servidor `clave.php` y los permisos de la carpeta (ver abajo) |
+| **En esa dirección no contesta la web de la carta** | La Wi-Fi que pide entrar, la web en obras, la dirección mal escrita o que falta `recibir.php` |
+| **La web no acepta la clave** | Escribirla otra vez, tal como está en el papel, y **Guardar la clave**. Si se cambió en el servidor, la nueva |
+| **La tablet no puede leer la clave guardada** | Se reintenta solo. Si sigue, escribirla otra vez |
+| **Otra caja está enviando la carta a esta web** | Hay otra tablet activada con esa web: dejar de enviar desde una de las dos |
+| **La web no ha aceptado esta carta** | Se volverá a enviar al cambiar algo. Si sigue, es un fallo nuestro: avisar a quien lleva TizaPOS |
+| **La caja no ha podido preparar la carta** | Se reintenta solo. Si sigue, cerrar TizaPOS y volver a abrirlo |
+| **La carta no está llegando a la web** (más de 10 minutos) | **Enviar ahora**. Si no se arregla, cerrar TizaPOS y volver a abrirlo |
+| **El envío está parado en esta tablet** | Cerrar TizaPOS y volver a abrirlo |
+| **Desde aquí no se puede enviar a esa dirección** | Dejar de enviar y escribir otra. El bar de ejemplo y la app de pruebas solo envían a una dirección local |
+
+**Se ve algo raro en la web y la tablet dice que va bien:**
+
+| Qué se ve | Qué mirar |
+|---|---|
+| «Ahora estamos cerrados» con el bar abierto | **Gestión › Calendario**: a esa hora no hay ninguna franja |
+| «Consúltanos» en los alérgenos | Falta la marca **Alérgenos revisados** en ese producto |
+| Salen familias que no deben | **Editar familia**, quitar **Se ve en la web** |
+| Falta un plato fuera de carta | ¿Se ha tocado **Ofrecer hoy**? Se quita solo a las 6:00. ¿Su familia se ve en la web? |
+| La carta con precios, sin decir qué está agotado | Más de 15 minutos sin noticias de la caja, o el servidor no manda las cabeceras `Date` y `Last-Modified` |
+| La carta sin estilo, o siempre la carta fija | Algo ha modificado `carta/index.html` al subirlo o un plugin la cambia. Subirla tal como sale de `generar.py` |
+
+### Instalar el receptor en el servidor
+
+Lo hace quien lleva la web, **con el sí del titular**. Hace falta HTTPS y PHP 8. No usa base de datos.
+
+1. **Copia de lo que hay.** Descarga la carpeta `carta/` del servidor y guárdala con la fecha.
+2. **Genera la web** con los datos del bar, que están fuera de git ([web/LEEME.md](../web/LEEME.md)). Los precios de la carta fija tienen
+   que ser los de la caja:
+
+   ```
+   python web/generar.py CARPETA_DEL_BAR CARPETA_DE_SALIDA
+   ```
+
+3. **Crea la clave** ([abajo](#crear-la-clave)).
+4. **Prueba primero en otra carpeta** del servidor, con otra clave, y pasa `probar_receptor.py` contra ella
+   ([desarrollo](desarrollo.md#probar-la-carta-en-la-web)). Al acabar, borra esa carpeta. **Nunca pases esa prueba contra la carta del bar:
+   la sobrescribe.**
+5. **Sube a `carta/`**, por este orden: `.htaccess`, `clave.php`, `recibir.php` y, al final, `index.html` **tal como sale**. No hace falta
+   subir `clave.ejemplo.php`.
+6. **Permisos:** PHP tiene que poder escribir en la carpeta y leer `clave.php`. Que nadie más pueda leer `clave.php`.
+7. **Comprueba desde fuera**, con el navegador:
+   - `carta/` enseña la carta fija;
+   - `carta/clave.php` no enseña nada: página de error o en blanco;
+   - `carta/recibir.php` contesta un error 405: solo admite envíos de la caja.
+8. **Avisa a quien lleva el servidor** de que no borre ni cambie esos ficheros, y de que `carta.json` y los que empiezan por `.carta` los
+   escribe la caja.
+9. En la tablet, revisa **Lo que ve el cliente**, activa y mira la carta en un móvil. Marca un agotado y comprueba que sale en menos de un minuto.
+
+La dirección `carta/` no se cambia: es la del QR impreso.
+
+### Crear la clave
+
+La clave **solo sirve para cambiar la carta**. No abre el servidor ni el resto de la web. Son 28 letras y números, en 7 grupos de 4.
+
+```
+python web/herramientas/clave.py --escribir CARPETA_FUERA_DE_GIT/clave.php
+```
+
+- La enseña **una sola vez**. Cópiala en papel, grupo a grupo, y dáselo al titular. No la mandes por mensaje ni le hagas una foto.
+- Ese `clave.php` es el que se sube al servidor. No pisa uno que ya exista.
+- La clave queda en tres sitios: el servidor, la tablet (cifrada) y el papel. No está en las copias de seguridad ni en el Registro.
+
+### Cambiar la clave
+
+Cuando se haya perdido la tablet o el papel, o la haya visto quien no debía.
+
+1. Crea una nueva, como arriba, en un fichero nuevo.
+2. Sustituye `clave.php` en el servidor. **Desde ese momento la anterior no vale.**
+3. En la tablet, **Gestión › Carta en la web › Enviar ahora**. Dirá **La web no acepta la clave**: escribe la nueva y **Guardar la clave**.
+4. Rompe el papel viejo.
+
+Mientras tanto la web enseña la última carta; a los 15 minutos deja de decir qué hay hoy.
+
+### Se ha perdido o roto la tablet
+
+- **Perdida o robada: cambia la clave en el servidor cuanto antes.** Con eso la tablet perdida ya no puede tocar la carta.
+- **Rota:** no hace falta cambiarla. Vale la del papel.
+
+En la tablet nueva, después de [restaurar la copia](#restaurar-una-copia-en-una-tablet-nueva): **Gestión › Carta en la web**, dirección y clave, y
+**Activar**. No va en la copia, así que hay que ponerlo a mano. **No borres nada en el servidor**: la numeración de los envíos sigue sola.
+
+Mientras no haya tablet nueva, la web enseña los precios de la última carta, sin decir qué hay.
+
+### Volver atrás
+
+De menos a más. Prueba el primero antes que el siguiente.
+
+1. **Dejar de enviar**, en la tablet. La web vuelve a la carta fija. Antes, mira que sus precios estén al día: es lo único que se verá.
+2. **Si la tablet no está o no tiene internet:** cambia la clave y borra `carta.json` en el servidor. La página enseña la carta fija al
+   momento. No borres `.carta.numero`.
+3. **Si lo que falla es la página:** quita `recibir.php` y repón la carpeta `carta/` de la copia que hiciste al instalar.
+
+La app no vuelve a la 0.10.0: el esquema de la base ya es el 19. No hace falta, porque con la carta en la web apagada no envía nada.
+
+### Lo que no hay que hacer
+
+- **Borrar `.carta.numero`** junto con `carta.json`: un envío antiguo volvería a valer.
+- **Poner la carpeta `carta/` detrás de una caché** o de un plugin que comprima el HTML.
+- **Editar `index.html` en el servidor.** Se cambia en el PC y se vuelve a generar.
+
+Si un envío se corta a medias, el servidor se repone solo: en un minuto, normalmente, y en diez como mucho.
 
 ---
 
@@ -821,7 +947,9 @@ Lo que sigue describe el cobro con el lector de SumUp; con los otros dos cambia 
    tarjeta · Op. <código>»** (el código de transacción de SumUp) y no se abre el cajón.
 4. Otros finales: **«Tarjeta denegada»** (con el motivo si lo hay; también si SumUp rechaza la petición, con
    «SumUp rechazó el cobro (HTTP n)») y **«Cobro cancelado»**: la cuenta sigue abierta y se puede cobrar de
-   otra forma, incluida **Tarjeta (manual)**.
+   otra forma, incluida **Tarjeta (manual)**. Desde la 0.11.0 el aviso **se queda junto al total**, con «La cuenta sigue sin
+   cobrar.», hasta tocar **«Cerrar aviso»**, volver a cobrar o abrir otra cuenta. Si se canceló con **«Cancelar»** en la tablet,
+   es un aviso breve.
 5. **«Cancelar»** pide al datáfono que cancele, y **solo vale si el cliente aún no ha pasado la tarjeta**. Si
    el datáfono dice que no, la pantalla sigue esperando el resultado: no se da por cancelado sin que lo
    confirme.
@@ -882,6 +1010,8 @@ cobrado.»** con **«Comprobando con el datáfono…»**. **No cobres otra vez.*
 - Si un cobro aprobado no pudo crear la venta (la cuenta ya no estaba abierta o había cambiado), el mismo
   paso lo enseña como **«Cobro con tarjeta sin venta: revisa y devuelve en el datáfono»**, con hora e importe.
   También sale así un aprobado que llegó después de marcarlo «No se cobró».
+  En la pantalla de cobro, desde la 0.11.0, el aviso **se queda** con el importe, la operación y la cuenta hasta tocar **«Ya lo he
+  revisado»**. Tocarlo solo quita el aviso: **no devuelve el dinero**.
   No bloquea el cierre, pero **hay que devolver ese importe en el datáfono**.
 - En el X y el Z, el total de tarjeta suma **Tarjeta** y **Tarjeta (manual)**.
 
@@ -1479,7 +1609,8 @@ se dice escandallo, que es lo mismo.
 ### Dar de alta un producto en la carta
 
 Desde la 0.5.0 **nada nuevo entra en la carta sin su referencia a inventario**, y se pone en la misma ficha, sin guardar
-antes:
+antes. La excepción, desde la 0.11.0, son los platos **fuera de carta**: se guardan sin ella, quedan en
+[«Sin referencia (n)»](#los-que-faltan-sin-referencia-n) y se completan después.
 
 1. **Gestión › Carta**, elige la familia y toca **+ Nuevo producto**. Escribe el nombre y revisa familia, puesto, pase e
    IVA: el puesto y el pase vienen como los de otro producto de la familia.
@@ -1495,7 +1626,7 @@ antes:
 **En un producto que ya existe**:
 
 - Se puede cambiar el precio, el nombre o el puesto **sin completar** las referencias que le falten: sigue vendiéndose.
-- Un **formato nuevo** sí la exige. Quitar un formato y volver a añadirlo con el mismo nombre también es un formato nuevo;
+- Un **formato nuevo** sí la exige, salvo en un plato fuera de carta. Quitar un formato y volver a añadirlo con el mismo nombre también es un formato nuevo;
   si se hace en el mismo guardado, el Registro lo dice («Quitado y vuelto a añadir: Ración»).
 - Recuperar un producto dado de baja no la exige: vuelve como estaba.
 
@@ -1577,7 +1708,7 @@ existencias»** en los [avisos de la sala](#avisos-de-stock).
 
 ### Los que faltan: «Sin referencia (n)»
 
-Los productos que ya estaban en la carta sin referencia **se siguen vendiendo**, pero no descuentan existencias. Para
+Los productos que ya estaban en la carta sin referencia, y los fuera de carta guardados sin ella, **se siguen vendiendo**, pero no descuentan existencias. Para
 completarlos poco a poco:
 
 - En la lista de la carta llevan «Sin referencia» debajo del nombre.
@@ -1950,8 +2081,7 @@ recuento, cada género a 0 que algún plato gaste avisaría.
   `MATERIA_PRIMA`, `ELABORACION_PROPIA` o `MERCANCIA`. `familia` y `tipo` son obligatorios en la versión 2;
   `ubicacion` es opcional (en blanco, sin ubicación). La versión 1 (`{ "version": 1, "generos": [ { "nombre": "…", "unidad": "L" } ] }`)
   se sigue leyendo y no lleva clasificación. Ninguna versión lleva coste, mínimo ni existencias.
-- **La importación no cambia el esquema:** la base está en la versión 18 desde la 0.4.0 (ver
-  [Al instalar encima: esquema 17 → 18](#al-instalar-encima-esquema-17--18)).
+- **La importación no cambia el esquema** de la base.
 
 ### Al instalar encima: esquema 17 → 18
 
@@ -1972,6 +2102,17 @@ salvo desinstalar, instalar la 0.3.x e importar esa copia; al importarla se pier
   misma venta y el mismo producto. Si la base **ya tuviera** dos movimientos «Venta» iguales, se conservan tal cual: la
   protección solo actúa sobre los nuevos.
 - Una copia hecha con la versión 17 se importa en la 0.4.0 sin problema y conserva libro, ventas y escandallos.
+
+### Al instalar encima: esquema 18 → 19
+
+La versión 0.11.0 pasa la base del esquema 18 al 19. **Antes, copia de seguridad fuera de la tablet**: no hay vuelta a la 0.10.0 con los
+mismos datos, salvo desinstalar, instalar la 0.10.0 e importar esa copia. Al importarla se pierde todo lo hecho después de ella.
+
+- **Solo se añade:** la descripción, «Fuera de carta» y «Alérgenos revisados» en los productos; «Se ve en la web» en las familias; y la tabla
+  `daily_offers`. Carta, ventas, caja, existencias y Registro siguen igual.
+- **Nada más actualizar no cambia nada a la vista.** Ningún producto queda fuera de carta, ninguno queda con los alérgenos revisados y la
+  carta en la web está apagada.
+- **Todas las familias quedan con «Se ve en la web»**, también las bebidas. Quítalo en las que no deban salir **antes** de activar la web.
 
 ## Avisos de stock
 

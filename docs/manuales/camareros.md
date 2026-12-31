@@ -1,7 +1,7 @@
 ---
 título: Manual del camarero
 para: Para atender mesas y barra, pedir, enviar y cobrar. En la tablet y en el móvil.
-versión: 0.10.0
+versión: 0.11.0
 ---
 ## 1. Un turno en una página
 
@@ -137,6 +137,18 @@ Un producto agotado sale tachado y no se puede añadir. Para marcarlo, **mantén
 
 Si no te sale, el encargado no lo tiene permitido.
 
+Si el bar tiene la carta en la web, el cliente ve allí **Agotado hoy** en menos de un minuto. Por eso conviene marcarlo en cuanto se acaba.
+
+### Platos fuera de carta
+
+Si hoy hay algún plato fuera de carta, sale **el primero**, en la familia **Fuera de carta**. En la tablet y en el móvil. Se pide y se cobra como los demás.
+
+![Los platos fuera de carta de hoy salen los primeros](img/cam-fuera-de-carta.png)
+
+- Los pone el encargado cada día, con **Ofrecer hoy**. Si falta uno, díselo.
+- **Se quitan solos a las 6:00.** Lo que ya estaba pedido se sirve y se cobra igual.
+- Si se acaba, márcalo como cualquier otro: **Marcar agotado**.
+
 ### No encuentro un producto
 
 Puede que no se ofrezca a esta hora. Arriba de la carta pone la franja en curso y, si no hay cocina, **sin cocina**.
@@ -210,6 +222,14 @@ Lo normal es que la app no hable con el datáfono: tú cobras allí y después l
 > **Si no sabes si el cobro ha pasado, no lo repitas.** Mira el último movimiento en el datáfono. Hasta saberlo, deja la cuenta abierta.
 
 **Si en la tablet sale también el botón Tarjeta**, el datáfono está conectado: tócalo, el importe aparece solo en el datáfono y la cuenta se cierra al aprobarse. No hay que apuntar nada. Si pone **No sabemos si se ha cobrado**, no cobres otra vez y avisa al encargado.
+
+Estos avisos salen junto al total y **no desaparecen solos**:
+
+| Aviso | Qué haces |
+|---|---|
+| **Tarjeta denegada** | No se ha cobrado. Prueba con otra tarjeta o cobra de otra forma. **Cerrar aviso** lo quita |
+| **Cobro cancelado** | No se ha cobrado. Se canceló en el datáfono. Vuelve a cobrar cuando quieras |
+| **Cobro con tarjeta sin venta** | El datáfono ha cobrado de más. **Avisa al encargado** y no toques **Ya lo he revisado**: lo toca él cuando devuelva el dinero |
 
 ### A cuenta (fiado)
 
@@ -289,6 +309,7 @@ Si sale **Hay una versión nueva: toca para actualizar**, tócalo cuando tengas 
 | **Hay una caja sin cerrar del día...** | Avisa al encargado: tiene que cerrarla él |
 | **Queda 1 línea sin enviar** | Envíala o anúlala, y cobra |
 | **Hace falta el encargado** | Que escriba su PIN ahí mismo |
+| **Tarjeta denegada**, y no se quita | La cuenta sigue sin cobrar. Cobra de otra forma o toca **Cerrar aviso** |
 | No sale la comanda | ¿Tocaste **Enviar**? ¿Hay papel? Mira **Tickets › Sin imprimir** |
 | No sale el ticket | Mira papel y tapa. Después, **Tickets › Sin imprimir › Reimprimir**. **No cobres otra vez** |
 | La impresora pone **Sin respuesta** | Mira que esté encendida y el cable. Si no se quita en medio minuto, toca el aviso › **Reintentar ahora** |

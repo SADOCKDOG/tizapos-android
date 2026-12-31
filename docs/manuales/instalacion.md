@@ -1,7 +1,7 @@
 ---
 título: Manual de instalación
 para: Para montar el sistema en un bar o llevarlo a una red nueva: red, impresoras Epson, app, primeros pasos y móviles.
-versión: 0.10.0
+versión: 0.11.0
 ---
 ## 1. Antes de empezar
 
@@ -14,7 +14,7 @@ versión: 0.10.0
 - La **impresora de cocina**, Epson TM-U220IIB, y un cable de red hasta el router.
 - Los **móviles** de los camareros.
 - Un **ordenador con Windows** y un cable USB, para instalar la app en la tablet.
-- El fichero de la app, `tizapos-0.10.0-….apk`. Te lo da quien lleva el programa.
+- El fichero de la app, `tizapos-0.11.0-….apk`. Te lo da quien lleva el programa.
 
 ### Cómo se conecta todo
 
@@ -26,7 +26,7 @@ versión: 0.10.0
 | Impresora de cocina | Router | Cable de red |
 | Cajón | Impresora de barra | Cable propio, al conector **DK** |
 
-La app funciona dentro del bar. **No necesita internet** para vender.
+La app funciona dentro del bar. **No necesita internet** para vender. Solo lo usa, si se activa, para enviar [la carta a la web](#14-la-carta-en-la-web-opcional).
 
 ### El orden
 
@@ -36,6 +36,7 @@ La app funciona dentro del bar. **No necesita internet** para vender.
 4. Vincular las impresoras con la caja.
 5. Móviles.
 6. Prueba final.
+7. Si el bar la quiere, [la carta en la web](#14-la-carta-en-la-web-opcional).
 
 Ten a mano la [hoja de datos](#12-hoja-de-datos-de-la-instalación) y rellénala según avanzas.
 
@@ -166,7 +167,7 @@ Solo para una tablet **que no tiene la app**. Si ya la tiene, ve a [Actualizar l
 4. Instala, con el nombre de tu fichero. Debe decir `Success`:
 
 ```
-.\adb install tizapos-0.10.0-xxxxxxx.apk
+.\adb install tizapos-0.11.0-xxxxxxx.apk
 ```
 
 > **Si la tablet ya se ha usado como caja, no desinstales la app nunca.** Se perderían las ventas. Se actualiza encima.
@@ -413,7 +414,7 @@ Se actualizan solos desde la tablet. Sale un aviso en cada móvil: se toca y se 
 
 ### Cambiar de tablet
 
-La tablet nueva se instala como en el capítulo 5 y se le pasa la copia de seguridad. Está en el manual del encargado, en «Copias de seguridad». Después hay que **vincular otra vez todos los móviles**.
+La tablet nueva se instala como en el capítulo 5 y se le pasa la copia de seguridad. Está en el manual del encargado, en «Copias de seguridad». Después hay que **vincular otra vez todos los móviles** y, si se usaba, activar otra vez **la carta en la web** con su clave.
 
 ## 11. Prueba final
 
@@ -453,6 +454,9 @@ Rellénala a mano y guárdala en un sitio seguro. **No la fotografíes ni la man
 | Dónde está guardada la contraseña de las copias | |
 | Dirección del datáfono, si está conectado | |
 | Dónde está guardada la clave de Comercia | |
+| Dirección de la carta en la web | |
+| Dónde está guardada la clave de la carta en la web | |
+| Quién lleva la web, y su teléfono | |
 | Versión de la app | |
 | Móviles vinculados | |
 | Teléfono de quien lleva el programa | |
@@ -471,3 +475,49 @@ Rellénala a mano y guárdala en un sitio seguro. **No la fotografíes ni la man
 | El móvil no encuentra la caja | ¿Misma red? ¿Red de invitados o aislamiento de clientes? ¿Está abierta la app en la tablet? |
 | El QR ha caducado | Saca otro: dura 5 minutos |
 | Olvido del PIN del encargado | Llama a quien lleva el programa: hace falta un ordenador |
+
+## 14. La carta en la web (opcional)
+
+La tablet envía la carta a la web del bar y el cliente la ve en su móvil. Se cobra igual sin ella. Hazlo al final, cuando todo lo demás funcione.
+
+**Hace falta:**
+
+- El sí del dueño a que su carta salga a la web.
+- La web del bar, con **HTTPS** y **PHP 8**, y alguien que pueda subir ficheros al servidor.
+- Internet en la tablet.
+- Los precios, los alérgenos y las horas del **Calendario** ya puestos y revisados por el dueño.
+
+**En el servidor**, lo hace quien lleva el programa. Los pasos completos están en el *runbook*, en «Instalar el receptor en el servidor». En resumen:
+
+1. Guardar una copia de lo que haya en la carpeta `carta`.
+2. Crear la **clave**: 28 letras y números. Copiarla en un papel para el dueño. **No se manda por mensaje ni se fotografía.**
+3. Subir la página y los ficheros que reciben la carta.
+4. Avisar a quien lleva el servidor de que no los borre ni los cambie.
+
+**En la tablet:**
+
+1. **Gestión › Carta**, **Editar familia**: quita **Se ve en la web** en las familias que el dueño no quiera enseñar. De serie se ven todas.
+2. **Gestión › Carta en la web**. Lee **Lo que ve el cliente** con el dueño delante.
+3. Escribe la **Dirección de la carta**, que empieza por `https://`, y la **Clave** del papel. **Ver lo que escribo** ayuda a no equivocarse.
+4. Toca **Activar** y espera a **Última carta enviada a las...**.
+
+**Compruébalo con un móvil**, usando los datos del móvil y no el Wi-Fi:
+
+| Prueba | Bien |
+|---|---|
+| El QR del bar abre la carta | ☐ |
+| Los precios son los de la tablet | ☐ |
+| No sale ninguna familia que no deba | ☐ |
+| Marcas un producto agotado y en menos de un minuto pone **Agotado hoy** | ☐ |
+| Lo quitas y vuelve a estar bien | ☐ |
+| Con la pantalla de la tablet apagada media hora, la hora de **Última carta enviada** sigue avanzando | ☐ |
+
+| Qué pasa | Qué miras |
+|---|---|
+| **La web no acepta la clave** | Compárala con el papel, grupo a grupo |
+| **En esa dirección no contesta la web de la carta** | La dirección. ¿Acaba en la carpeta de la carta? ¿Están subidos los ficheros? |
+| **La web no funciona ahora mismo** | En el servidor: la clave o el permiso para escribir en la carpeta |
+| **La conexión con la web no es segura** | La fecha de la tablet y el certificado de la web |
+| La carta se ve sin colores ni diseño | Algo ha cambiado la página al subirla. Hay que subirla tal como sale |
+
+La dirección y la clave **no van en las copias de seguridad**. Si la tablet se pierde, hay que **cambiar la clave en el servidor**.
