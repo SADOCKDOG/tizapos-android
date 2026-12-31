@@ -35,7 +35,13 @@ value class Alergeno(val codigo: String) {
     }
 }
 
-data class Familia(val id: String, val nombre: String, val orden: Int)
+data class Familia(
+    val id: String,
+    val nombre: String,
+    val orden: Int,
+    /** Si sus productos salen en la carta de la web. */
+    val enWeb: Boolean = true,
+)
 
 /**
  * Una forma de servir un producto: tapa, plato, ración, caña, jarra…
@@ -66,6 +72,11 @@ data class Producto(
     val formatos: List<Formato>,
     val alergenos: Set<Alergeno> = emptySet(),
     val orden: Int = 0,
+    val descripcion: String = "",
+    /** Solo se puede pedir los días que se ofrece. */
+    val fueraDeCarta: Boolean = false,
+    /** Sin esta marca, una lista vacía de [alergenos] no quiere decir que no tenga. */
+    val alergenosRevisados: Boolean = false,
 ) {
     init {
         require(formatos.isNotEmpty()) { "El producto $nombre no tiene ningún formato" }

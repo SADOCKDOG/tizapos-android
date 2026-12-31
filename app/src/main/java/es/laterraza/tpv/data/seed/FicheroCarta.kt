@@ -51,7 +51,7 @@ fun leerFicheroCarta(texto: String): CargaCarta {
         },
         puestos = fichero.puestos.map { Puesto(it.id, it.nombre, it.avisaPedidosBarra, esCocina = it.cocina) },
         pases = fichero.pases.mapIndexed { i, p -> Pase(p.id, p.nombre, orden = i + 1, p.marchaAlEnviar) },
-        familias = fichero.familias.mapIndexed { i, f -> Familia(f.id, f.nombre, orden = i + 1) },
+        familias = fichero.familias.mapIndexed { i, f -> Familia(f.id, f.nombre, orden = i + 1, enWeb = f.enWeb) },
         productos = productos,
         notas = fichero.notas.mapIndexed { i, n -> NotaRapida("nota-${i + 1}", n.familia, n.texto, orden = i + 1) },
     )
@@ -84,6 +84,7 @@ private fun ProductoJson.aDominio(familia: FamiliaJson, orden: Int, errores: Mut
     return Producto(
         id, familia.id, nombre, VatRate(iva), puesto!!, pase!!, formatos,
         alergenos = alergenos.map { Alergeno(it) }.toSet(), orden = orden,
+        descripcion = descripcion.trim(), fueraDeCarta = fueraDeCarta, alergenosRevisados = alergenosRevisados,
     )
 }
 
@@ -127,6 +128,7 @@ private data class FamiliaJson(
     val puesto: String? = null,
     val pase: String? = null,
     val productos: List<ProductoJson> = emptyList(),
+    val enWeb: Boolean = true,
 )
 
 @Serializable
@@ -138,6 +140,9 @@ private data class ProductoJson(
     val pase: String? = null,
     val alergenos: List<String> = emptyList(),
     val formatos: List<FormatoJson> = emptyList(),
+    val descripcion: String = "",
+    val fueraDeCarta: Boolean = false,
+    val alergenosRevisados: Boolean = false,
 )
 
 @Serializable

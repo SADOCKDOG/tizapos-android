@@ -131,4 +131,15 @@ class SemillaDesdeFicheroTest {
         SemillaDesdeFichero(fichero(FicheroCartaTest.EJEMPLO)).cargar(db)
         assertEquals(1, db.catalog().allAreas().count { !it.hasTables })
     }
+
+    @Test
+    fun `la semilla guarda la descripción, las marcas y si la familia se ve en la web`() = runBlocking<Unit> {
+        SemillaDesdeFichero(fichero(FicheroCartaTest.CON_CAMPOS_NUEVOS)).cargar(db)
+
+        val carta = RoomCatalogRepository(db).observarCarta().first()
+        val lomo = carta.productos.single { it.id == "prod-cana-lomo" }
+        assertEquals("Lomo adobado", lomo.descripcion)
+        assertTrue(lomo.fueraDeCarta && lomo.alergenosRevisados)
+        assertEquals(listOf("fam-bebidas"), carta.familias.filter { !it.enWeb }.map { it.id })
+    }
 }

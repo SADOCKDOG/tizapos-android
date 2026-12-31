@@ -552,4 +552,40 @@ class EdicionCartaCasosTest {
         const val PATATA = "st-patata"
         const val VIEJO = "st-viejo"
     }
+
+    @Test
+    fun `guardar sin conocer los campos nuevos conserva la descripción y las marcas`() = runTest {
+        e.sesion.abrir()
+        e.gestionCarta.guardarPlato(plato.copy(descripcion = "Con patatas", fueraDeCarta = true, alergenosRevisados = true))
+        // Como la pantalla que aún no los conoce: el borrador los lleva sin tocar.
+        val b = BorradorPlato.desde(plato).copy(nombre = "Presa", descripcion = null, fueraDeCarta = null, alergenosRevisados = null)
+
+        guardar(b)
+
+        val p = e.gestionCarta.carta().platos.first { it.producto.id == plato.id }.producto
+        assertEquals("Presa", p.nombre)
+        assertEquals(listOf("Con patatas", true, true), listOf(p.descripcion, p.fueraDeCarta, p.alergenosRevisados))
+    }
+
+    @Test
+    fun `cambiar solo la descripción o una marca se guarda y queda en el Registro, y vaciarla también`() = runTest {
+        e.sesion.abrir()
+        guardar(BorradorPlato.desde(plato).copy(descripcion = " Con patatas ", alergenosRevisados = true))
+        val p = e.gestionCarta.carta().platos.first { it.producto.id == plato.id }.producto
+        assertEquals("Con patatas", p.descripcion)
+        assertTrue(p.alergenosRevisados)
+
+        guardar(BorradorPlato.desde(p).copy(descripcion = ""))
+        assertEquals("", e.gestionCarta.carta().platos.first { it.producto.id == plato.id }.producto.descripcion)
+        assertEquals(List(2) { TipoEvento.PRODUCTO_CAMBIADO }, e.auditoria.eventos.map { it.tipo })
+    }
+
+    @Test
+    fun `renombrar una familia que no se ve en la web la deja sin ver`() = runTest {
+        e.sesion.abrir()
+        val f = e.gestionCarta.carta().familias.first().familia.copy(enWeb = false)
+        e.gestionCarta.guardarFamilia(f)
+        familia(f.id, "Otro nombre")
+        assertEquals(f.copy(nombre = "Otro nombre"), e.gestionCarta.carta().familias.first { it.familia.id == f.id }.familia)
+    }
 }

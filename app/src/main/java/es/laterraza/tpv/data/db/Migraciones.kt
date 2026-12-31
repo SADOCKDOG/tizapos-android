@@ -488,3 +488,24 @@ private val FAMILIAS_STOCK = listOf(
 private val UBICACIONES_STOCK = listOf(
     "loc-almacen" to "Almacén", "loc-camara" to "Cámara", "loc-congelador" to "Congelador", "loc-barra" to "Barra",
 )
+
+/**
+ * Carta en la web (0.11.0): la descripción, «fuera de carta» y «alérgenos revisados» de cada producto, si cada familia
+ * se ve en la web, y la tabla `daily_offers`, vacía. Los productos que ya había quedan sin descripción, en carta y sin
+ * revisar, y todas las familias a la vista. No borra ni recrea nada. Los ALTER, el CREATE y los índices son copia del
+ * `createSql` de `schemas/.../19.json`.
+ */
+val MIGRACION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `products` ADD COLUMN `description` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `products` ADD COLUMN `off_menu` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `products` ADD COLUMN `allergens_reviewed` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `families` ADD COLUMN `web_visible` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `daily_offers` (`id` TEXT NOT NULL, `product_id` TEXT NOT NULL, `from_ts` INTEGER NOT NULL, " +
+                "`until_ts` INTEGER NOT NULL, `marked_by` TEXT NOT NULL, `cleared_ts` INTEGER, `cleared_by` TEXT, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_daily_offers_product_id` ON `daily_offers` (`product_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_daily_offers_until_ts` ON `daily_offers` (`until_ts`)")
+    }
+}

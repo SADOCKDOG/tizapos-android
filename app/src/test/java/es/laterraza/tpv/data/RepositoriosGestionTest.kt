@@ -321,4 +321,18 @@ class RepositoriosGestionTest {
         db.openHelper.writableDatabase.execSQL("INSERT INTO recipe_lines (format_id, stock_product_id, qty_milli) VALUES ('fmt-cana', 'st-patata', 200)")
         assertEquals(listOf(LineaEscandallo("st-patata", Milesimas(200), 1_000)), escandallos.escandallo("fmt-cana"))
     }
+
+    @Test
+    fun `la descripción, las marcas y la familia en la web se guardan y se releen`() = runBlocking<Unit> {
+        val gestion = RoomGestionCartaRepository(db)
+        val carta = gestion.carta()
+        val plato = carta.platos.first().producto.copy(descripcion = "Con patatas", fueraDeCarta = true, alergenosRevisados = true)
+        val familia = carta.familias.first().familia.copy(enWeb = false)
+        gestion.guardarPlato(plato)
+        gestion.guardarFamilia(familia)
+
+        assertEquals(plato, gestion.carta().platos.first { it.producto.id == plato.id }.producto)
+        assertEquals(plato, RoomCatalogRepository(db).producto(plato.id))
+        assertEquals(familia, gestion.carta().familias.first { it.familia.id == familia.id }.familia)
+    }
 }

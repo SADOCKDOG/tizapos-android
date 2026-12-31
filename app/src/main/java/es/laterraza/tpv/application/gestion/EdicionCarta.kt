@@ -93,7 +93,11 @@ class GuardarPlato @Inject constructor(
         carta.pases.firstOrNull { it.id == b.paseId && it.id !in pases }?.let {
             throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("pase", "el pase «${it.nombre}» está de baja")))
         }
-        val r = b.aProducto(
+        val r = b.copy(
+            descripcion = b.descripcion ?: antes?.descripcion,
+            fueraDeCarta = b.fueraDeCarta ?: antes?.fueraDeCarta,
+            alergenosRevisados = b.alergenosRevisados ?: antes?.alergenosRevisados,
+        ).aProducto(
             ids::nuevo, orden,
             carta.familias.map { it.familia.id }.toSet(),
             carta.puestos.map { it.id }.toSet(),
@@ -281,6 +285,7 @@ class GuardarFamilia @Inject constructor(
             id = antes?.id ?: ids.nuevo(),
             nombre = nombre.trim(),
             orden = orden ?: antes?.orden ?: ((familias.maxOfOrNull { it.orden } ?: 0) + 1),
+            enWeb = antes?.enWeb ?: true,
         )
         if (antes == f) return@ejecutar f
         gestion.guardarFamilia(f)

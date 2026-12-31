@@ -8,10 +8,13 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.domain.copias.CabeceraCopia
 import es.laterraza.tpv.domain.copias.Numeracion
+import es.laterraza.tpv.domain.copias.comprobarCabecera
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,7 +38,7 @@ class CopiaAnteriorMigracionTest {
     )
 
     @Test
-    fun `una copia de la versión 17 se importa en la 18 y conserva libro, ventas y recetas`() = runBlocking<Unit> {
+    fun `una copia de la versión 17 se importa y conserva libro, ventas y recetas`() = runBlocking<Unit> {
         val nombre = "copia-17"
         ayudante.createDatabase(nombre, 17).apply {
             execSQL(
@@ -67,6 +70,37 @@ class CopiaAnteriorMigracionTest {
             assertEquals(listOf("15", "4"), listOf(texto("SELECT COUNT(*) FROM stock_families").single(), texto("SELECT COUNT(*) FROM locations").single()))
             escribirImportacion(room, Numeracion(1, 0, 0), emptyList(), ts = 9_000)
             assertEquals(2L, room.sales().nextNumber("T"))
+        } finally {
+            room.close()
+            contexto.deleteDatabase(nombre)
+        }
+    }
+
+    @Test
+    fun `una copia de la versión 18 se importa y conserva la carta`() = runBlocking<Unit> {
+        assertNull(comprobarCabecera(CabeceraCopia(1, 18), PosDatabase.MIGRACIONES.last().endVersion))
+        val nombre = "copia-18"
+        ayudante.createDatabase(nombre, 18).apply {
+            execSQL("INSERT INTO prep_stations (id, name, notify_bar_orders, is_kitchen) VALUES ('puesto-cocina', 'Cocina', 1, 1)")
+            execSQL("INSERT INTO courses (id, name, sort_order, fire_on_send) VALUES ('pase-principales', 'Principales', 1, 0)")
+            execSQL("INSERT INTO families (id, name, sort_order, is_active) VALUES ('fam-carnes', 'Carnes', 1, 1)")
+            execSQL(
+                "INSERT INTO products (id, family_id, name, vat_rate, station_id, default_course_id, sort_order, is_active) " +
+                    "VALUES ('secreto', 'fam-carnes', 'Secreto', 10, 'puesto-cocina', 'pase-principales', 3, 1)",
+            )
+            execSQL("INSERT INTO sold_out (id, product_id, from_ts, until_ts, marked_by) VALUES ('ag-1', 'secreto', 1000, 2000, 'emp-paco')")
+            close()
+        }
+
+        val contexto = ApplicationProvider.getApplicationContext<Context>()
+        val room = Room.databaseBuilder(contexto, PosDatabase::class.java, nombre).addMigrations(*PosDatabase.MIGRACIONES).build()
+        try {
+            val p = room.catalog().productAny("secreto")!!
+            assertEquals("Secreto", p.name)
+            assertEquals(listOf("", false, false), listOf(p.description, p.offMenu, p.allergensReviewed))
+            assertEquals(true, room.catalog().familyAny("fam-carnes")!!.webVisible)
+            assertEquals("ag-1", room.gestion().activeSoldOut("secreto", 1_500)?.id)
+            escribirImportacion(room, Numeracion(0, 0, 0), emptyList(), ts = 9_000)
         } finally {
             room.close()
             contexto.deleteDatabase(nombre)

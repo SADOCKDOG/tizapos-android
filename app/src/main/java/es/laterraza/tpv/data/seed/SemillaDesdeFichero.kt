@@ -43,9 +43,14 @@ internal suspend fun sembrar(db: PosDatabase, carta: CargaCarta) {
     c.insertTables(carta.mesas.map { TableEntity(it.id, it.zonaId, it.nombre, it.plazas, it.orden) })
     c.insertStations(carta.puestos.map { PrepStationEntity(it.id, it.nombre, notifyBarOrders = it.avisaPedidosBarra, isKitchen = it.esCocina) })
     c.insertCourses(carta.pases.map { CourseEntity(it.id, it.nombre, it.orden, fireOnSend = it.marchaAlEnviar) })
-    c.insertFamilies(carta.familias.map { FamilyEntity(it.id, it.nombre, it.orden) })
+    c.insertFamilies(carta.familias.map { FamilyEntity(it.id, it.nombre, it.orden, webVisible = it.enWeb) })
     c.insertProducts(
-        carta.productos.map { ProductEntity(it.id, it.familiaId, it.nombre, it.iva.percent, it.puestoId, it.paseId, sortOrder = it.orden) },
+        carta.productos.map {
+            ProductEntity(
+                it.id, it.familiaId, it.nombre, it.iva.percent, it.puestoId, it.paseId, sortOrder = it.orden,
+                description = it.descripcion, offMenu = it.fueraDeCarta, allergensReviewed = it.alergenosRevisados,
+            )
+        },
     )
     val nombres = ResolverNombresFormato(db.gestion().formatNames())
     val filas = carta.productos.flatMap { p ->
