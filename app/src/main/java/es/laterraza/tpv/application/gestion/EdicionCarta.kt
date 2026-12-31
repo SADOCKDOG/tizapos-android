@@ -54,7 +54,7 @@ const val REFERENCIA_NO_SE_QUITA = "No se puede dejar sin referencia a inventari
 /**
  * Guarda el producto con la referencia a inventario de cada formato, todo en la misma transacción. Un formato nuevo
  * (sin id, o con uno que no es del producto) exige referencia, salvo en un producto fuera de carta, que se puede completar
- * después; en uno guardado, `null` o la misma que tiene no se
+ * después, y que la exige en todos al dejar de serlo; en uno guardado, `null` o la misma que tiene no se
  * toca ni se valida, y una referencia puesta no se puede vaciar.
  */
 class GuardarPlato @Inject constructor(
@@ -191,6 +191,9 @@ class GuardarPlato @Inject constructor(
             }
             val puesta = escandallos.escandallo(guardado.id)
             when {
+                // La excepción era por ser fuera de carta. Los antiguos que nunca lo fueron siguen sin ella.
+                puesta.isEmpty() && lineas.isNullOrEmpty() && antes?.fueraDeCarta == true && !fueraDeCarta ->
+                    errores += ErrorCampo(campo, FALTA_REFERENCIA)
                 lineas == null || lineas == puesta -> Unit
                 lineas.isEmpty() -> if (puesta.isNotEmpty()) errores += ErrorCampo(campo, REFERENCIA_NO_SE_QUITA)
                 else -> if (validar(campo, lineas, productos, errores)) cambios += CambioReferencia(i, puesta, lineas)

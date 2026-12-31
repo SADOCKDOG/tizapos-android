@@ -339,20 +339,24 @@ class EdicionCartaCasosTest {
     }
 
     @Test
-    fun `uno guardado sin referencia que deja de ser fuera de carta sigue como un producto antiguo`() = runTest {
+    fun `uno guardado sin referencia que deja de ser fuera de carta la exige en cada formato que no la tenga`() = runTest {
         e.sesion.abrir()
         val p = guardar(nuevo(BorradorFormato(null, "fn-plato", "9")).copy(fueraDeCarta = true))
         // Sin tocar la marca, un formato más tampoco la exige: sigue siendo fuera de carta.
         val conDos = BorradorPlato.desde(p).let { it.copy(fueraDeCarta = null, formatos = it.formatos + BorradorFormato(null, "fn-racion", "15")) }
         val b = BorradorPlato.desde(guardar(conDos)).copy(fueraDeCarta = false)
-        assertEquals(2, b.formatos.size)
-        // Lo que ya tenía se queda sin ella; un formato nuevo la exige.
-        val err = esperaError<ErrorCuenta.DatosNoValidos> {
-            guardar(b.copy(formatos = b.formatos + BorradorFormato(null, "fn-unidad", "5")))
-        }
-        assertEquals(listOf(ErrorCampo("formato.2.referencia", FALTA_REFERENCIA)), err.errores)
-        assertEquals(false, guardar(b).fueraDeCarta)
-        assertTrue(e.escandallos.todos().isEmpty())
+        fun con(vararg referencias: List<LineaEscandallo>?) = b.copy(formatos = b.formatos.mapIndexed { i, f -> f.copy(referencia = referencias[i]) })
+        val err = esperaError<ErrorCuenta.DatosNoValidos> { guardar(con(null, emptyList())) }
+        assertEquals(List(2) { ErrorCampo("formato.$it.referencia", FALTA_REFERENCIA) }, err.errores)
+        val uno = esperaError<ErrorCuenta.DatosNoValidos> { guardar(con(ref(), null)) }
+        assertEquals(listOf(ErrorCampo("formato.1.referencia", FALTA_REFERENCIA)), uno.errores)
+        assertTrue(e.gestionCarta.carta().platos.first { it.producto.id == p.id }.producto.fueraDeCarta)
+
+        val normal = guardar(con(ref(), ref(LIMON)))
+        assertFalse(normal.fueraDeCarta)
+        // Con las suyas ya guardadas no hay nada que pedir.
+        guardar(BorradorPlato.desde(normal).copy(fueraDeCarta = true))
+        assertFalse(guardar(b).fueraDeCarta)
     }
 
     @Test
