@@ -140,7 +140,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                     color = if (familia.activa) Color.Unspecified else MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedButton(onClick = { vm.editarNombre(TipoBaja.FAMILIA, familia.familia.id) }) { Text("Cambiar nombre") }
+                OutlinedButton(onClick = { vm.editarNombre(TipoBaja.FAMILIA, familia.familia.id) }) { Text("Editar familia") }
                 if (familia.activa) {
                     OutlinedButton(onClick = { vm.pedirBaja(TipoBaja.FAMILIA, familia.familia.id) }) { Text("Dar de baja la familia") }
                 } else {
@@ -397,6 +397,9 @@ private fun FichaPlato(
                         val libre = carta.nombresFormato.filter { it.activo && it.id !in usados }.minByOrNull { it.orden }
                         vm.cambiarBorrador(b.copy(formatos = b.formatos + BorradorFormato(null, libre?.id.orEmpty(), "")))
                     }) { Text("Añadir formato") }
+                    // Debajo de los formatos: el precio y la referencia, que se tocan más, siguen a la vista al abrir.
+                    Campo("Descripción", b.descripcion.orEmpty(), error("descripcion"), Modifier.fillMaxWidth()) { vm.cambiarBorrador(b.copy(descripcion = it)) }
+                    FueraDeCarta(b, activo = b.id == null || carta.platos.any { it.producto.id == b.id && it.activo }, v, vm)
                     Text("Alérgenos", style = MaterialTheme.typography.titleSmall)
                     Alergeno.TODOS.forEach { a ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -404,6 +407,8 @@ private fun FichaPlato(
                             Text(a.nombre)
                         }
                     }
+                    Casilla("Alérgenos revisados", b.alergenosRevisados == true) { vm.cambiarBorrador(b.copy(alergenosRevisados = it)) }
+                    Text("Sin esta marca, la carta de la web dice «Consúltanos».", style = MaterialTheme.typography.bodySmall)
                 }
                 // Fuera de lo que se desplaza: el campo con el error puede quedar bajo el borde.
                 if (errores.isNotEmpty()) Text(AVISO_SIN_GUARDAR, color = MaterialTheme.colorScheme.error)

@@ -75,6 +75,7 @@ import es.laterraza.tpv.ui.core.cuenta.DialogoInvitar
 import es.laterraza.tpv.ui.core.cuenta.DialogoLinea
 import es.laterraza.tpv.ui.core.cuenta.EstadoEnvio
 import es.laterraza.tpv.ui.core.cuenta.IconoAlergenos
+import es.laterraza.tpv.ui.core.cuenta.familiaMostrada
 import es.laterraza.tpv.ui.core.cuenta.toqueDeCartaValido
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -108,7 +109,7 @@ fun CuentaMovil(
 ) {
     LaunchedEffect(cuentaId) { vm.abrir(cuentaId) }
     val v by vm.estado.collectAsStateWithLifecycle()
-    var familia by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    val familia = rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
     var pidiendo by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
     var hoja by rememberSaveable(cuentaId) { mutableStateOf(false) }
     var notaDe by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
@@ -149,10 +150,10 @@ fun CuentaMovil(
             Text(v.cabeceraFranja, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
         }
         val familias = v.carta.familias.sortedBy { it.orden }
-        val actual = familias.firstOrNull { it.id == familia } ?: familias.firstOrNull()
-        BarraFamilias(familias.map { it.id to it.nombre }, actual?.id) { familia = it }
+        val actual = familiaMostrada(familia, familias)
+        BarraFamilias(familias.map { it.id to it.nombre }, actual) { familia.value = it }
         LazyColumn(Modifier.weight(1f)) {
-            items(actual?.let { v.carta.productosDe(it.id) }.orEmpty(), key = { it.id }) { p ->
+            items(actual?.let { v.carta.productosDe(it) }.orEmpty(), key = { it.id }) { p ->
                 val agotado = p.id in v.agotados
                 Box {
                     FilaPlato(

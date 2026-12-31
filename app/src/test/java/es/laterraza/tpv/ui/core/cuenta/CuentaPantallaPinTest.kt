@@ -100,6 +100,48 @@ class CuentaPantallaPinTest {
         compose.onNodeWithText("Caña").assertExists()
     }
 
+    private fun fueraDeCarta() {
+        val plato = Ejemplos.SECRETO.copy(fueraDeCarta = true)
+        e.catalogo.carta.value = e.catalogo.carta.value.let { c -> c.copy(productos = c.productos.map { if (it.id == plato.id) plato else it }) }
+    }
+
+    private fun ofrecer(id: String, hasta: Long) {
+        runBlocking { e.ofertas.marcar(OfertaDelDia(id, Ejemplos.SECRETO.id, e.reloj.ts, hasta, "emp-encargado")) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `ofrecer el primer plato del día no cambia la familia que se está viendo`() {
+        fueraDeCarta()
+        montar(encargado)
+        compose.onNodeWithText("Caña").assertExists()
+        val hasta = e.reloj.ts + 60_000
+        ofrecer("of-1", hasta)
+        compose.onNodeWithText("Fuera de carta").assertExists()
+        compose.onNodeWithText("Caña").assertExists()
+        compose.onNodeWithText("Secreto ibérico").assertDoesNotExist()
+
+        // Elegida y caducada, deja paso a la primera; si vuelve a haberla, tampoco se cambia sola.
+        compose.onNodeWithText("Fuera de carta").performClick()
+        compose.onNodeWithText("Secreto ibérico").assertExists()
+        e.reloj.ts = hasta
+        tic.value = hasta
+        compose.waitForIdle()
+        ofrecer("of-2", hasta + 60_000)
+        compose.onNodeWithText("Fuera de carta").assertExists()
+        compose.onNodeWithText("Caña").assertExists()
+        compose.onNodeWithText("Secreto ibérico").assertDoesNotExist()
+    }
+
+    @Test
+    fun `una cuenta que se abre con algo ofrecido empieza por Fuera de carta`() {
+        fueraDeCarta()
+        ofrecer("of-1", e.reloj.ts + 60_000)
+        montar(encargado)
+        compose.onNodeWithText("Secreto ibérico").assertExists()
+        compose.onNodeWithText("Caña").assertDoesNotExist()
+    }
+
     private fun abrirLinea() {
         compose.onNodeWithText("1 × Caña").performClick()
         compose.waitForIdle()

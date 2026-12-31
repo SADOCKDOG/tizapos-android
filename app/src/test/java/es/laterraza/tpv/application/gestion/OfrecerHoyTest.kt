@@ -60,6 +60,19 @@ class OfrecerHoyTest {
     }
 
     @Test
+    fun `uno que no es fuera de carta, o que no existe, no se ofrece ni deja apunte`() = runTest {
+        e.reloj.ts = t("2026-10-10T14:00")
+        e.sesion.abrir()
+        val err = esperaError<ErrorCuenta.TransicionInvalida> { e.ofrecerHoy(Ejemplos.ENSALADA.id, Ejemplos.ENSALADA.nombre) }
+        assertEquals("Ensalada mixta no es un producto fuera de carta", err.message)
+        esperaError<ErrorCuenta.NoEncontrado> { e.ofrecerHoy("no-existe", "Nada") }
+        e.gestionCarta.activarPlato(plato.id, false)
+        esperaError<ErrorCuenta.NoDisponible> { e.ofrecerHoy(plato.id, plato.nombre) }
+        assertTrue(e.ofertas.todas.value.isEmpty())
+        assertTrue(e.auditoria.eventos.isEmpty())
+    }
+
+    @Test
     fun `ofrecer dos veces no duplica y retirarlo lo cierra con hora y autor`() = runTest {
         ofrecerA("2026-10-10T14:00")
         e.ofrecerHoy(plato.id, plato.nombre)

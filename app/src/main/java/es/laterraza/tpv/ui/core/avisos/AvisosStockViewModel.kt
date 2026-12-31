@@ -44,9 +44,13 @@ class AvisosStockViewModel(
 ) : VistaModeloBase() {
 
     val estado: StateFlow<VistaAvisosStock> = combine(stock, escandallos, carta) { productos, porFormato, vigente ->
-        // `completa` es la carta activa (platos, familias y formatos de alta) sin filtrar por franja.
+        // `completa` es la carta activa (platos, familias y formatos de alta) sin filtrar por franja. Lo de fuera de
+        // carta que hoy no se ofrece no cuenta: nadie lo puede pedir, así que no hay nada que marcar.
+        val deHoy = vigente.completa.copy(
+            productos = vigente.completa.productos.filter { !it.fueraDeCarta || it.id in vigente.ofrecidos },
+        )
         VistaAvisosStock(
-            avisos = avisosDeStock(productos, porFormato, vigente.completa, vigente.agotados),
+            avisos = avisosDeStock(productos, porFormato, deHoy, vigente.agotados),
             puedeMarcar = vigente.puedeMarcarAgotado,
         )
     }

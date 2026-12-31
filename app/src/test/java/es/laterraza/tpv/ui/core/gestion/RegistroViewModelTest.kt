@@ -383,6 +383,7 @@ class RegistroViewModelTest {
     @Test
     fun `ofrecer hoy y dejar de ofrecer se leen con el plato y hasta cuándo`() = runTest {
         e.sesion.abrir()
+        e.gestionCarta.guardarPlato(Ejemplos.SECRETO.copy(fueraDeCarta = true))
         e.ofrecerHoy(Ejemplos.SECRETO.id, Ejemplos.SECRETO.nombre)
         e.reloj.ts += 1_000
         e.dejarDeOfrecer(Ejemplos.SECRETO.id, Ejemplos.SECRETO.nombre)

@@ -2,21 +2,28 @@ package es.laterraza.tpv.application.gestion
 
 import es.laterraza.tpv.application.AuditLog
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.IdGenerator
 import es.laterraza.tpv.application.OfertasRepository
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.Transaccion
+import es.laterraza.tpv.domain.carta.MotivoNoDisponible
 import es.laterraza.tpv.domain.carta.OfertaDelDia
 import es.laterraza.tpv.domain.carta.finDeAgotado
+import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import java.time.ZoneId
 import javax.inject.Inject
 
 private const val QUE_OFRECER = "ofrecer platos fuera de carta"
 
-/** Ofrece un plato fuera de carta hasta las 6:00 siguientes, como un agotado. Si ya se ofrece, no hace nada. */
+/**
+ * Ofrece un plato fuera de carta hasta las 6:00 siguientes, como un agotado. Si ya se ofrece, no hace nada. Uno normal
+ * o de baja se rechaza: el Registro diría que se ofrece algo que no ha cambiado.
+ */
 class OfrecerHoy @Inject constructor(
     private val tx: Transaccion,
+    private val gestion: GestionCartaRepository,
     private val ofertas: OfertasRepository,
     private val sesion: SesionEncargado,
     private val auditoria: AuditLog,
@@ -26,6 +33,12 @@ class OfrecerHoy @Inject constructor(
 ) {
     suspend operator fun invoke(productoId: String, nombre: String): Unit = tx.ejecutar {
         exigirEncargado(sesion, QUE_OFRECER)
+        val plato = gestion.carta().platos.firstOrNull { it.producto.id == productoId }
+            ?: throw ErrorCuenta.NoEncontrado("el producto $productoId")
+        if (!plato.activo) throw ErrorCuenta.NoDisponible(plato.producto.nombre, MotivoNoDisponible.DADO_DE_BAJA)
+        if (!plato.producto.fueraDeCarta) {
+            throw ErrorCuenta.TransicionInvalida("${plato.producto.nombre} no es un producto fuera de carta")
+        }
         val ahora = reloj.ahora()
         if (ofertas.vigente(productoId, ahora) != null) return@ejecutar
         val actor = sesion.actor()

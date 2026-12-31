@@ -107,6 +107,93 @@ class CartaGestionPantallaTest {
         return vm
     }
 
+    private fun ensalada() = e.gestionCarta.flujo.value.platos.first { it.producto.id == Ejemplos.ENSALADA.id }.producto
+
+    private fun tocar(texto: String) {
+        compose.onNodeWithText(texto).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun boton(texto: String) {
+        compose.onNodeWithText(texto).performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `la ficha guarda la descripción, fuera de carta y alérgenos revisados`() {
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Descripción").performScrollTo().performTextInput("Con atún")
+        tocar("Fuera de carta")
+        tocar("Alérgenos revisados")
+        assertEquals(Ejemplos.ENSALADA, ensalada())
+        boton("Guardar")
+        assertEquals(Ejemplos.ENSALADA.copy(descripcion = "Con atún", fueraDeCarta = true, alergenosRevisados = true), ensalada())
+    }
+
+    @Test
+    fun `cancelar la ficha con las marcas cambiadas no guarda`() {
+        fichaDeLaEnsalada()
+        tocar("Fuera de carta")
+        tocar("Alérgenos revisados")
+        boton("Cancelar")
+        boton("Descartar")
+        assertEquals(Ejemplos.ENSALADA, ensalada())
+    }
+
+    @Test
+    fun `una descripción demasiado larga lo dice en su campo`() {
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Descripción").performScrollTo().performTextInput("a".repeat(201))
+        boton("Guardar")
+        compose.onNodeWithText("la descripción no puede pasar de 200 caracteres").assertExists()
+    }
+
+    @Test
+    fun `Ofrecer hoy solo sale en los fuera de carta ya guardados`() {
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Ofrecer hoy").assertDoesNotExist()
+        tocar("Fuera de carta")
+        compose.onNodeWithText("Ofrecer hoy").assertDoesNotExist()
+        compose.onNodeWithText("Guarda el producto para poder ofrecerlo hoy").assertExists()
+    }
+
+    @Test
+    fun `desde la ficha se ofrece hoy y se deja de ofrecer al momento`() {
+        runBlocking { e.gestionCarta.guardarPlato(Ejemplos.ENSALADA.copy(fueraDeCarta = true)) }
+        fichaDeLaEnsalada()
+        tocar("Ofrecer hoy")
+        assertEquals(Ejemplos.ENSALADA.id, e.ofertas.todas.value.single().productoId)
+        compose.onNodeWithText("Se ofrece hasta las 6:00").assertExists()
+        compose.onNodeWithText("Ofrecer hoy").assertDoesNotExist()
+        tocar("Dejar de ofrecer")
+        assertEquals(e.reloj.ts, e.ofertas.todas.value.single().quitadoTs)
+        compose.onNodeWithText("Ofrecer hoy").assertExists()
+        // Sin la marca en la ficha, tampoco.
+        tocar("Fuera de carta")
+        compose.onNodeWithText("Ofrecer hoy").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Se ve en la web se cambia al editar la familia, y no sale en un formato`() {
+        e.sesion.abrir()
+        val vm = CartaGestionViewModel(casosGestion(e))
+        compose.setContent { CartaGestionPantalla(vm) }
+        fun enWeb() = e.gestionCarta.flujo.value.familias.first { it.familia.id == "fam-bebidas" }.familia.enWeb
+        boton("Editar familia")
+        boton("Se ve en la web")
+        boton("Cancelar")
+        boton("Descartar")
+        assertTrue(enWeb())
+        boton("Editar familia")
+        boton("Se ve en la web")
+        boton("Guardar")
+        assertFalse(enWeb())
+        vm.editarNombre(TipoBaja.FORMATO, "fn-tapa")
+        compose.waitForIdle()
+        compose.onNodeWithText("Cambiar nombre del formato").assertExists()
+        compose.onNodeWithText("Se ve en la web").assertDoesNotExist()
+    }
+
     @Test
     fun `sin escandallo, el formato enseña el coste manual y su margen`() {
         fichaDeLaEnsalada()

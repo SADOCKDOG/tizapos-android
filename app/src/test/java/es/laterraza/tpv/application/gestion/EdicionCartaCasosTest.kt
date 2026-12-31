@@ -588,4 +588,14 @@ class EdicionCartaCasosTest {
         familia(f.id, "Otro nombre")
         assertEquals(f.copy(nombre = "Otro nombre"), e.gestionCarta.carta().familias.first { it.familia.id == f.id }.familia)
     }
+
+    @Test
+    fun `que una familia se vea o no en la web se guarda y queda auditado`() = runTest {
+        e.sesion.abrir()
+        val f = e.gestionCarta.carta().familias.first().familia
+        familia(f.id, f.nombre, enWeb = false)
+        assertEquals(f.copy(enWeb = false), e.gestionCarta.carta().familias.first { it.familia.id == f.id }.familia)
+        assertEquals(TipoEvento.FAMILIA_CAMBIADA, e.auditoria.eventos.single().tipo)
+        assertFalse(familia(null, "Bebidas nuevas", enWeb = false).enWeb)
+    }
 }

@@ -207,7 +207,7 @@ fun AvisoDialogo(a: EdicionAviso, error: String?, vm: CartaGestionViewModel) = A
     modifier = Modifier.dialogoDeTablet(),
 )
 
-/** Ficha de nombre para una familia, un formato maestro o un pase. */
+/** Ficha de nombre para una familia, un formato maestro o un pase; la de la familia lleva también «Se ve en la web». */
 @Composable
 fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) = AlertDialog(
     onDismissRequest = vm::pedirCerrarFicha,
@@ -215,7 +215,7 @@ fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) =
         Text(
             when {
                 n.tipo == TipoBaja.FAMILIA && n.id == null -> "Nueva familia"
-                n.tipo == TipoBaja.FAMILIA -> "Cambiar nombre de la familia"
+                n.tipo == TipoBaja.FAMILIA -> "Editar familia"
                 n.tipo == TipoBaja.PASE && n.id == null -> "Nuevo pase"
                 n.tipo == TipoBaja.PASE -> "Cambiar nombre del pase"
                 n.id == null -> "Nuevo formato"
@@ -224,23 +224,26 @@ fun NombreDialogo(n: EdicionNombre, error: String?, vm: CartaGestionViewModel) =
         )
     },
     text = {
-        OutlinedTextField(
-            value = n.texto,
-            onValueChange = {
-                val maximo = when (n.tipo) {
-                    TipoBaja.FORMATO -> NOMBRE_FORMATO_MAXIMO
-                    TipoBaja.PASE -> NOMBRE_PASE_MAXIMO
-                    else -> Int.MAX_VALUE
-                }
-                if (it.length <= maximo) vm.cambiarNombre(it)
-            },
-            label = { Text("Nombre") },
-            isError = error != null,
-            supportingText = error?.let { { Text(it) } },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { vm.guardarNombre() }),
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = n.texto,
+                onValueChange = {
+                    val maximo = when (n.tipo) {
+                        TipoBaja.FORMATO -> NOMBRE_FORMATO_MAXIMO
+                        TipoBaja.PASE -> NOMBRE_PASE_MAXIMO
+                        else -> Int.MAX_VALUE
+                    }
+                    if (it.length <= maximo) vm.cambiarNombre(it)
+                },
+                label = { Text("Nombre") },
+                isError = error != null,
+                supportingText = error?.let { { Text(it) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { vm.guardarNombre() }),
+            )
+            if (n.tipo == TipoBaja.FAMILIA) Casilla("Se ve en la web", n.enWeb, vm::cambiarEnWeb)
+        }
     },
     confirmButton = { Button(onClick = vm::guardarNombre) { Text("Guardar") } },
     dismissButton = { TextButton(onClick = vm::pedirCerrarFicha) { Text("Cancelar") } },

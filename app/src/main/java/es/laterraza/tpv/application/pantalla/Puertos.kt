@@ -25,6 +25,8 @@ data class CartaVigente(
     val agotados: Set<String>,
     val cabecera: String,
     val puedeMarcarAgotado: Boolean,
+    /** Los de fuera de carta que se ofrecen hoy, aunque la franja no deje pedirlos. No viaja al móvil: allí, vacío. */
+    val ofrecidos: Set<String> = emptySet(),
 ) {
     companion object {
         val VACIA = CartaVigente(Carta.VACIA, Carta.VACIA, emptySet(), "", false)
@@ -52,6 +54,7 @@ fun cartaVigente(carta: Carta, franja: Franja, puestos: Map<String, Puesto>, ago
         agotados = agotados,
         cabecera = franja.cabecera(),
         puedeMarcarAgotado = puedeMarcar,
+        ofrecidos = ofrecidos,
     )
 }
 

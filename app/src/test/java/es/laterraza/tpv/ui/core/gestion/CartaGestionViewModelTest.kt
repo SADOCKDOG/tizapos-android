@@ -8,6 +8,7 @@ import es.laterraza.tpv.application.conDosCompras
 import es.laterraza.tpv.application.inventario.StockRepository
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.AVISO_COSTE
+import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.carta.ErrorCampo
 import es.laterraza.tpv.domain.inventario.LineaEscandallo
 import es.laterraza.tpv.domain.inventario.Margen
@@ -129,6 +130,77 @@ class CartaGestionViewModelTest {
         vm.quitarAgotado(plato.id, plato.nombre)
         assertTrue(plato.id !in vm.estado.value.agotados)
         assertNull(e.agotados.vigente(plato.id, e.reloj.ts))
+    }
+
+    private fun guardado(id: String) = e.gestionCarta.flujo.value.platos.first { it.producto.id == id }.producto
+
+    @Test
+    fun `la descripción, fuera de carta y los alérgenos revisados se guardan, y cancelar no guarda`() = runTest {
+        val antes = guardado(Ejemplos.SECRETO.id)
+        fun rellenar() {
+            vm.editar(antes.id)
+            vm.cambiarBorrador(vm.estado.value.borrador!!.copy(descripcion = " A la brasa ", fueraDeCarta = true, alergenosRevisados = true))
+        }
+        rellenar()
+        vm.pedirCerrarFicha()
+        assertTrue(vm.estado.value.dialogo is DialogoCarta.Descartar)
+        vm.descartar()
+        assertEquals(antes, guardado(antes.id))
+
+        rellenar()
+        vm.guardar()
+        assertEquals(antes.copy(descripcion = "A la brasa", fueraDeCarta = true, alergenosRevisados = true), guardado(antes.id))
+    }
+
+    @Test
+    fun `cambiar los alérgenos en la ficha conserva la marca de revisados`() = runTest {
+        e.gestionCarta.guardarPlato(Ejemplos.SECRETO.copy(alergenosRevisados = true))
+        vm.editar(Ejemplos.SECRETO.id)
+        vm.cambiarBorrador(vm.estado.value.borrador!!.copy(alergenos = setOf(Alergeno.SOJA)))
+        vm.guardar()
+        assertEquals(setOf(Alergeno.SOJA), guardado(Ejemplos.SECRETO.id).alergenos)
+        assertTrue(guardado(Ejemplos.SECRETO.id).alergenosRevisados)
+    }
+
+    @Test
+    fun `en un producto nuevo, marcar y desmarcar no deja cambios que descartar`() = runTest {
+        vm.editar(null)
+        val b = vm.estado.value.borrador!!
+        vm.cambiarBorrador(b.copy(descripcion = "x", fueraDeCarta = true, alergenosRevisados = true))
+        vm.cambiarBorrador(vm.estado.value.borrador!!.copy(descripcion = "", fueraDeCarta = false, alergenosRevisados = false))
+        vm.pedirCerrarFicha()
+        assertNull(vm.estado.value.dialogo)
+        assertNull(vm.estado.value.borrador)
+    }
+
+    @Test
+    fun `el encargado ofrece hoy un plato fuera de carta y deja de ofrecerlo`() = runTest {
+        val plato = Ejemplos.SECRETO.copy(fueraDeCarta = true)
+        e.gestionCarta.guardarPlato(plato)
+        vm.ofrecerHoy(plato.id, plato.nombre)
+        assertEquals(setOf(plato.id), vm.estado.value.ofrecidos)
+        vm.dejarDeOfrecer(plato.id, plato.nombre)
+        assertEquals(emptySet<String>(), vm.estado.value.ofrecidos)
+    }
+
+    @Test
+    fun `Se ve en la web se guarda con la familia, y cancelar pregunta y no guarda`() = runTest {
+        val id = "fam-carnes"
+        fun enWeb() = e.gestionCarta.flujo.value.familias.first { it.familia.id == id }.familia.enWeb
+        vm.editarNombre(TipoBaja.FAMILIA, id)
+        assertTrue(vm.estado.value.edicionNombre!!.enWeb)
+        vm.cambiarEnWeb(false)
+        vm.pedirCerrarFicha()
+        assertTrue(vm.estado.value.dialogo is DialogoCarta.Descartar)
+        vm.descartar()
+        assertTrue(enWeb())
+
+        vm.editarNombre(TipoBaja.FAMILIA, id)
+        vm.cambiarEnWeb(false)
+        vm.guardarNombre()
+        assertFalse(enWeb())
+        vm.editarNombre(TipoBaja.FAMILIA, id)
+        assertFalse(vm.estado.value.edicionNombre!!.enWeb)
     }
 
     @Test

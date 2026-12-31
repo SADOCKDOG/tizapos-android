@@ -266,6 +266,7 @@ private suspend fun activarPlatoDentro(
     )
 }
 
+/** Guarda la familia. En `orden` y `enWeb`, `null` es «no se ha tocado». */
 class GuardarFamilia @Inject constructor(
     private val tx: Transaccion,
     private val gestion: GestionCartaRepository,
@@ -274,7 +275,7 @@ class GuardarFamilia @Inject constructor(
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(id: String?, nombre: String, orden: Int? = null): Familia = tx.ejecutar {
+    suspend operator fun invoke(id: String?, nombre: String, orden: Int? = null, enWeb: Boolean? = null): Familia = tx.ejecutar {
         exigirEncargado(sesion, "cambiar la carta")
         val carta = gestion.carta()
         val otras = carta.familias.filter { it.activa && it.familia.id != id }.map { it.familia.nombre }
@@ -285,7 +286,7 @@ class GuardarFamilia @Inject constructor(
             id = antes?.id ?: ids.nuevo(),
             nombre = nombre.trim(),
             orden = orden ?: antes?.orden ?: ((familias.maxOfOrNull { it.orden } ?: 0) + 1),
-            enWeb = antes?.enWeb ?: true,
+            enWeb = enWeb ?: antes?.enWeb ?: true,
         )
         if (antes == f) return@ejecutar f
         gestion.guardarFamilia(f)

@@ -55,8 +55,11 @@ internal fun camposDe(resumen: String, n: NombresCarta): LinkedHashMap<String, S
     return campos
 }
 
+/** El resumen solo guarda estas marcas cuando no están como de fábrica: si falta una, este es su valor. */
+private val MARCAS_DE_FABRICA = mapOf("Fuera de carta" to "no", "Alérgenos revisados" to "no", "Se ve en la web" to "sí")
+
 private fun Map<String, String>.texto(claves: Collection<String>): String =
-    claves.joinToString(" · ") { "$it: ${this[it] ?: "—"}" }
+    claves.joinToString(" · ") { "$it: ${this[it] ?: MARCAS_DE_FABRICA[it] ?: "—"}" }
 
 /**
  * Antes y después para la línea del registro. En un alta, todos los datos (sin el orden); en un
