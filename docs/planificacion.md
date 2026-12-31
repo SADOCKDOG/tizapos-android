@@ -488,16 +488,25 @@ estaba configurada: la prueba, el cajón y una comanda salieron bien. Desde el 2
 - [x] Ensayo en el emulador con la release firmada, contra una carpeta de pruebas del servidor: 0.10.0 → 0.11.0 encima, activar, sugerencia,
       agotado, precio, sin cocina, cerrado y volver a abrir. Los cambios se vieron en la web en 31 segundos como mucho. Sin internet se cobró
       en efectivo.
-- [ ] Terminar el ensayo: los 15 minutos sin noticias, la vuelta de la conexión, «Dejar de enviar» e importar en la 0.11.0 una copia de la
-      0.10.0.
-- [ ] Capturas y PDF de los manuales, y revisión final.
+- [x] Fin del ensayo, a las 23:05 del 31/12/2026: sin noticias, la web dejó de decir qué había a los 15 minutos; al volver internet se
+      recuperó sola en 78 segundos; «Dejar de enviar» llegó en 29. La app no se cerró ninguna vez.
+- [ ] Importar en la 0.11.0, en el emulador, una copia de la 0.10.0. Está probado en las pruebas automáticas.
+- [x] Revisión final de la rama y sus correcciones: con una carta de más de 15 minutos la web no afirma alérgenos, y cambiar un plato obliga a
+      volver a revisarlos.
+- [ ] Capturas y PDF de los manuales.
 - [ ] Publicar la versión e instalarla en la tablet, con la carta en la web apagada.
-- [ ] Comprobar en la tablet que el envío de cada 5 minutos sigue con la pantalla apagada, con y sin cargador. Si se retrasa, hará falta mantener
-      despierta la tablet para enviar.
+- [ ] Comprobar en la tablet que el envío de cada 5 minutos sigue con la pantalla apagada, con y sin cargador. Es lo único
+      del envío que queda sin probar.
 - [ ] Instalar el receptor y la página en el servidor, con copia antes.
 - [ ] Activarla cuando los precios, los alérgenos y el horario sean los de verdad.
 
-**Decidido el 2026-12-31:** un plato fuera de carta se puede guardar sin referencia a inventario y completarla después.
+**Decidido el 2026-12-31:** un plato fuera de carta se puede guardar sin referencia a inventario y completarla después. Al dejar de ser fuera
+de carta, la exige.
+
+**Siguientes mejoras**, para después de la 0.11.0:
+
+- **Avisar fuera de Gestión** cuando la carta no llega a la web. Hoy solo se ve en Gestión › Carta en la web.
+- **Mantener despierta la tablet para enviar** (WakeLock), si la prueba con la pantalla apagada dice que hace falta.
 
 ## Estado de la fase 8
 

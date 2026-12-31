@@ -279,7 +279,11 @@ Están en la ficha del producto, debajo de los formatos.
 
 > **Sin «Alérgenos revisados», la web dice «Consúltanos».** Así nadie cree que un plato no lleva nada solo porque no se ha apuntado.
 
-Si cambias la receta, vuelve a mirar los alérgenos: la marca se queda puesta y nadie te lo recuerda.
+Si la marca está puesta y no has tocado ningún alérgeno, la ficha te avisa: **La web dirá que no lleva ninguno de los 14**. Comprueba que es verdad.
+
+**Si cambias el nombre o la descripción**, la ficha quita la marca y pone **Has cambiado el plato: vuelve a revisar los alérgenos**. Míralos y márcala otra vez. Corregir una tilde o una mayúscula no la quita.
+
+**Si cambia la receta pero no el nombre**, la app no se entera: acuérdate tú de revisar los alérgenos.
 
 ### Fuera de carta: los platos de hoy
 
@@ -287,7 +291,7 @@ Para lo que no hay todos los días: el rabo de toro del viernes, la tarta de hoy
 
 **La primera vez**, crea el producto como cualquier otro, con su precio. En la ficha, marca **Fuera de carta** y **Guardar**. Desde entonces solo se puede pedir los días que lo ofreces.
 
-**La referencia a inventario puede esperar.** Sin ella se vende igual, pero no descuenta del almacén ni calcula el coste. Queda en **Sin referencia (n)** para que la pongas cuando puedas. Si quitas **Fuera de carta** antes de guardar un producto nuevo, vuelve a hacer falta.
+**La referencia a inventario puede esperar.** Sin ella se vende igual, pero no descuenta del almacén ni calcula el coste. Queda en **Sin referencia (n)** para que la pongas cuando puedas. Si le quitas **Fuera de carta**, vuelve a hacer falta para poder guardar.
 
 **El día que lo haya:**
 
@@ -343,6 +347,24 @@ Sirve para que la carta cambie según el día y la hora. Cada tramo es una **fra
 Dos franjas no se pueden pisar. Las horas que no cubre ninguna son **Fuera de servicio**: no hay cocina, y puedes elegir qué se ofrece igual que en las demás.
 
 ![Calendario: qué se ofrece en cada franja](img/enc-calendario.png)
+
+### Festivos y noches especiales
+
+**El calendario es semanal: no sabe de festivos.** Si el 1 de enero cae en viernes y cierras, la app cree que es un viernes cualquiera, y la web dirá que está abierto.
+
+**Un día que cierras**, por ejemplo el 1 de enero:
+
+1. La noche antes, al acabar, o ese día por la mañana: **Calendario**, **Editar ...** en cada franja de ese día de la semana y quita ese día.
+2. Deja la tablet **encendida y con internet**. La web pondrá **Ahora estamos cerrados**. Si la apagas, a los 15 minutos la web enseña solo los precios, sin decir que está cerrado.
+3. **Al día siguiente, vuelve a marcar ese día** en las mismas franjas. Si no, la semana que viene también saldrá cerrado.
+
+Si una franja es **solo para ese día**, la app no deja quitarlo: **Elige al menos un día**. Cámbiale las horas por unas en las que no haya nadie, como de 5:00 a 5:01, y al día siguiente pon las de antes.
+
+**Una noche que alargas**, por ejemplo Nochevieja: cambia el **Hasta** de la última franja, como 3:00. Puede pasar de medianoche. Al día siguiente, ponlo como estaba. Si esa franja vale para más días, no pasa nada mientras lo devuelvas antes de la noche siguiente.
+
+> **Apúntate en papel cómo estaba** antes de cambiarlo.
+
+El horario que se lee escrito en la web no cambia con esto. Si quieres avisar de un festivo, pídeselo a quien la lleva.
 
 ## 7. Stock
 
@@ -866,7 +888,7 @@ La tablet envía la carta a la web del bar. El cliente la abre con el QR y ve lo
 **Antes de activarla**, repasa en **Gestión**:
 
 - **Carta:** precios, descripciones y **Alérgenos revisados**.
-- **Carta › Editar familia:** quita **Se ve en la web** en las que no quieras enseñar. De serie se ven todas, también las bebidas.
+- **Carta › Editar familia:** quita **Se ve en la web** en las que no quieras enseñar. De serie se ven todas, también las bebidas. Las familias que crees después también se verán, si no lo quitas.
 - **Calendario:** las horas de cada día. Con ellas la web dice si el bar está cerrado o no hay cocina.
 
 **Activarla:**
@@ -890,7 +912,7 @@ La tablet envía la carta a la web del bar. El cliente la abre con el QR y ve lo
 | No hay cocina a esa hora | **La cocina está cerrada ahora**, y sus platos con **Cocina cerrada** |
 | Un producto no se ofrece a esa hora | **Ahora no** |
 | El bar está cerrado, según el Calendario | **Ahora estamos cerrados**, con el horario. La carta se puede leer |
-| La tablet lleva más de 15 minutos sin internet o apagada | La carta con sus precios, sin decir qué hay hoy |
+| La tablet lleva más de 15 minutos sin internet o apagada | La carta con sus precios y de qué día son, sin decir qué hay hoy. En los alérgenos, **Consúltanos** |
 | Has dejado de enviar | La carta fija, con la fecha de sus precios |
 
 ![Lo que ve el cliente en su móvil](img/enc-web-cliente.png)
@@ -985,7 +1007,7 @@ En los móviles también se ve el aviso, pero **se reimprime en la tablet**.
 | **La impresora pone «Sin respuesta»** | Apágala y enciéndela, mira el cable. En medio minuto se quita solo; si no, toca su etiqueta › **Reintentar ahora** |
 | **Sale el ticket pero no se abre el cajón** | Ábrelo con la llave. Mira que el cable del cajón esté enchufado a la impresora y que no haya una moneda atascándolo |
 | **Un producto no sale en la carta** | Puede estar fuera de su franja horaria o ser de cocina y no haber cocina a esa hora (**Gestión › Calendario**), o dado de baja (**Gestión › Carta**). Si es un plato **fuera de carta**, falta tocar **Ofrecer hoy** |
-| **La web pone «Ahora estamos cerrados» y está abierto** | En **Gestión › Calendario** no hay ninguna franja a esa hora |
+| **La web pone «Ahora estamos cerrados» y está abierto** | En **Gestión › Calendario** no hay ninguna franja a esa hora. Mira [Festivos y noches especiales](#festivos-y-noches-especiales) |
 | **La web no enseña lo que hay hoy** | Mira **Gestión › Carta en la web**: dice qué pasa. Mira [Carta en la web](#carta-en-la-web) |
 | **Un producto no se deja añadir** | Está **Agotado**. Mantén pulsado › **Ya hay otra vez** |
 | **No me deja guardar un producto: «Falta la referencia a inventario»** | Toca **Referencia a inventario** en ese formato y di qué gasta. Si es un plato **fuera de carta**, márcalo y podrás ponerla después. Mira [Referencias a inventario](#referencias-a-inventario) |

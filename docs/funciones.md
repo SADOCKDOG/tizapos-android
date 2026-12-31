@@ -503,21 +503,27 @@ Diseño: [carta en la web](superpowers/specs/2026-12-31-carta-en-la-web-design.m
 - **«Fuera de carta»** (ficha del producto): un producto normal, con su familia, precio, IVA, puesto y pase, que **solo se puede
   pedir los días que se ofrece**.
 - **Se puede crear y guardar sin referencia a inventario**, también con formatos nuevos. Sale en «Sin referencia (n)» y se completa
-  después; una vez puesta no se vacía. Sin ella se vende igual y no descuenta inventario. Si en un producto nuevo se quita «Fuera de
-  carta», la referencia vuelve a ser obligatoria. Si se quita en uno ya guardado, sigue como los productos antiguos sin referencia: se
-  vende y se edita, y solo la exige en los formatos nuevos.
+  después; una vez puesta no se vacía. Sin ella se vende igual y no descuenta inventario. Si se quita «Fuera de carta»,
+  la referencia vuelve a ser obligatoria en todos sus formatos, también en un producto ya guardado. Los productos antiguos que nunca
+  fueron fuera de carta siguen como hasta ahora.
 - **«Ofrecer hoy»** vale al momento y dura **hasta las 6:00 siguientes**, como un agotado. Está en la lista de productos, donde pone
   «Fuera de carta · hoy sí» o «hoy no», y en la ficha. **«Dejar de ofrecer»** lo retira. Solo el encargado. En el Registro: «Fuera de
   carta: se ofrece hoy» y «Fuera de carta: ya no se ofrece».
 - **Al pedir**, lo ofrecido sale en la familia **«Fuera de carta»**, la primera, en la tablet y en los móviles. Esa familia la calcula
   la caja: no se guarda, y en ventas e informes el plato cuenta en la suya. No cambia `PROTOCOLO_LAN`.
-- **Al dar las 6:00** deja de poder pedirse. Lo que ya estaba pedido se envía, se marcha y se cobra igual.
+- **Al dar las 6:00** deja de poder pedirse. Lo que ya estaba en la cuenta se envía, se marcha y se cobra igual. **Lo que un
+  móvil tenga sin enviar, no:** la caja rechaza ese envío entero hasta que se quita la línea, igual que con un agotado.
 - Quitar la marca o dar de baja el producto cierra su oferta.
 - Lo que hoy no se ofrece no cuenta en los avisos de stock.
 - En el móvil, si se ofrecen platos de familias distintas, cada uno enseña juntas las notas rápidas de todas ellas.
 - **Descripción**: opcional, hasta 200 caracteres. **«Alérgenos revisados»**: alguien ha comprobado los alérgenos. Se conserva al
-  cambiarlos después. Sin la marca, la web dice «Consúltanos», nunca una lista vacía.
-- **«Se ve en la web»**: en la familia, con **«Editar familia»**. De fábrica, todas se ven.
+  cambiarlos después. Sin la marca, la web dice «Consúltanos», nunca una lista vacía. Con la marca y ningún alérgeno, la ficha avisa: «La
+  web dirá que no lleva ninguno de los 14».
+- **La marca se quita sola** si se cambia el nombre o la descripción sin tocar ni los alérgenos ni la marca. La ficha lo dice antes de
+  guardar («Has cambiado el plato: vuelve a revisar los alérgenos») y se puede volver a marcar. Corregir mayúsculas, tildes o espacios no la
+  quita.
+- **«Se ve en la web»**: en la familia, con **«Editar familia»**. De fábrica, todas se ven. Al crear una con la carta en la web
+  activada, el diálogo dice que se publicará.
 - **Exportar la carta** lleva cuatro columnas más al final: Descripción, Fuera de carta, Alérgenos revisados y Se ve en la web.
 
 ### Coste real (versión 0.6.0)
@@ -661,7 +667,7 @@ La caja envía su carta a la web del bar y la web la enseña. Solo el encargado.
 | Cocina cerrada | «La cocina está cerrada ahora», y sus platos con «Cocina cerrada» |
 | No se ofrece en esta franja | «Ahora no» |
 | Bar cerrado (Fuera de servicio) | «Ahora estamos cerrados» y el horario. La carta, con precios y sin decir qué hay |
-| Más de 15 minutos sin noticias de la caja | La última carta, con precios, sin decir qué hay y sin sugerencias |
+| Más de 15 minutos sin noticias de la caja | La última carta, con precios y el día de esos precios. Sin decir qué hay, sin sugerencias y con «Consúltanos» en todos los alérgenos |
 | Se ha dejado de enviar, o la web nunca ha recibido nada | La carta fija de la web, con la fecha de sus precios |
 
 La página pregunta cada 30 segundos mientras está a la vista. Los alérgenos salen al tocar «Ver alérgenos».

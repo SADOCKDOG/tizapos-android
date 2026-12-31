@@ -612,7 +612,8 @@ Desde la 0.11.0, y solo si el encargado la activa en **Gestión › Carta en la 
 | Qué se ve | Qué mirar |
 |---|---|
 | «Ahora estamos cerrados» con el bar abierto | **Gestión › Calendario**: a esa hora no hay ninguna franja |
-| «Consúltanos» en los alérgenos | Falta la marca **Alérgenos revisados** en ese producto |
+| «Consúltanos» en los alérgenos de un producto | Falta la marca **Alérgenos revisados**. Se quita sola al cambiarle el nombre o la descripción sin mirar los alérgenos |
+| «Consúltanos» en todos, y abajo «Precios a …» | Más de 15 minutos sin noticias de la caja: ya no se afirman |
 | Salen familias que no deben | **Editar familia**, quitar **Se ve en la web** |
 | Falta un plato fuera de carta | ¿Se ha tocado **Ofrecer hoy**? Se quita solo a las 6:00. ¿Su familia se ve en la web? |
 | La carta con precios, sin decir qué está agotado | Más de 15 minutos sin noticias de la caja, o el servidor no manda las cabeceras `Date` y `Last-Modified` |
@@ -678,7 +679,21 @@ Mientras tanto la web enseña la última carta; a los 15 minutos deja de decir q
 En la tablet nueva, después de [restaurar la copia](#restaurar-una-copia-en-una-tablet-nueva): **Gestión › Carta en la web**, dirección y clave, y
 **Activar**. No va en la copia, así que hay que ponerlo a mano. **No borres nada en el servidor**: la numeración de los envíos sigue sola.
 
-Mientras no haya tablet nueva, la web enseña los precios de la última carta, sin decir qué hay.
+Mientras no haya tablet nueva, la web enseña los precios de la última carta, sin decir qué hay ni afirmar los alérgenos.
+
+### Importar una copia con la carta en la web activada
+
+> **Una copia de la 0.10.0 o anterior publica todas las familias**, también las bebidas: esas copias no saben qué familias se ocultan. Tampoco
+> traen los alérgenos revisados.
+
+La configuración de la web es de la tablet y no cambia al importar: la carta de la copia sale sola. Para que no pase:
+
+1. **Antes de importar:** **Gestión › Carta en la web › Dejar de enviar**.
+2. Importa la copia.
+3. En **Gestión › Carta**, **Editar familia**: quita **Se ve en la web** en las que no deban salir.
+4. Lee **Lo que ve el cliente** y activa otra vez.
+
+Si ya se ha importado sin apagarla, oculta las familias cuanto antes: la web se corrige en menos de un minuto.
 
 ### Volver atrás
 

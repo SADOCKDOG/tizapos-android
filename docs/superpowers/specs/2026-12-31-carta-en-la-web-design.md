@@ -1,7 +1,8 @@
 # Carta en la web, al día desde la caja (diseño)
 
-> **Estado:** aprobado el 2026-12-31. Nada programado: ver el [plan](../plans/2026-12-31-carta-en-la-web.md).
-> Versión prevista: 0.11.0, esquema 19.
+> **Estado:** aprobado el 2026-12-31 y programado: 0.11.0, esquema 19, pendiente de publicar ([plan](../plans/2026-12-31-carta-en-la-web.md)).
+> La validación real, con la release en el emulador y una carpeta de pruebas del servidor, terminó a las 23:05 de ese día: la carta caduca a
+> los 15 minutos, se recupera sola y «Dejar de enviar» funciona. **Sin probar:** la tablet real con la pantalla apagada.
 
 ## Para qué
 
@@ -88,7 +89,7 @@ Carnes                     Tapa  Plato  Ración
 | Agotado | En gris y con el texto «Agotado hoy», no solo con el color |
 | Cocina cerrada | Aviso arriba, y los platos de cocina marcados como no disponibles |
 | Bar cerrado | «Ahora estamos cerrados», con el horario |
-| Más de 15 minutos sin noticias de la caja | La última carta con precios, sin decir qué hay, y sin los de fuera de carta |
+| Más de 15 minutos sin noticias de la caja | La última carta con precios y su fecha, sin decir qué hay, sin los de fuera de carta y con «Consúltanos» en los alérgenos |
 | Nunca ha recibido nada | La carta fija de hoy |
 
 ## Base de datos (esquema 19)

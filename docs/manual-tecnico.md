@@ -983,6 +983,8 @@ No cambies esto por `flock` aunque funcione en tu PC: un disco local no reproduc
 
 - Pregunta cada 30 segundos mientras está a la vista. Si falla, espera cada vez más, hasta 5 minutos.
 - La antigüedad es la cabecera `Date` menos `Last-Modified`, no la hora del móvil. Si el servidor no manda las dos, no dice qué hay.
+- Con una carta de más de 15 minutos, o de edad desconocida, tampoco afirma ningún alérgeno, y al pie pone el día de sus precios
+  (`generada`, en hora de Madrid).
 - Sin JavaScript, sin `carta.json` o con una carta dañada o apagada, queda la carta fija que lleva dentro.
 - Los textos se ponen siempre como texto, nunca como HTML. La página lleva una CSP con el hash de su propio código: **hay que subirla tal
   como sale**.

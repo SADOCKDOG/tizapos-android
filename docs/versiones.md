@@ -9,9 +9,10 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 - **Platos fuera de carta.** Marca el producto como «Fuera de carta» y toca **Ofrecer hoy** el día que lo haya. Sale el primero
   en la tablet y en los móviles, y se quita solo a las 6:00. Al día siguiente hay que ofrecerlo otra vez.
 - **Un plato fuera de carta se puede guardar sin referencia a inventario** y completarla después. Mientras, no descuenta inventario.
-  Los demás productos nuevos la siguen pidiendo.
+  Los demás productos nuevos la siguen pidiendo, y si le quitas «Fuera de carta», también.
 - **Descripción** de cada producto, si quieres ponerla: «Con patatas y pimientos».
 - **«Alérgenos revisados».** Márcalo cuando hayas comprobado los alérgenos de un producto, también si no lleva ninguno.
+  Si después cambias el nombre o la descripción sin mirar los alérgenos, la marca se quita y la ficha te lo dice.
 - **La carta en la web del bar**, en **Gestión › Carta en la web**. La web enseña los precios de la caja, lo agotado, si la
   cocina está cerrada y los platos fuera de carta de hoy. **Viene apagada**: no se envía nada hasta que el encargado la active.
 - **Solo sale lo que ya se lee en una carta.** Nunca ventas, clientes, empleados, costes ni existencias. Si no hay internet, se
