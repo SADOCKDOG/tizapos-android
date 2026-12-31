@@ -11,6 +11,8 @@ import es.laterraza.tpv.domain.carta.MotivoNoDisponible
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoLinea
+import es.laterraza.tpv.domain.inventario.LineaEscandallo
+import es.laterraza.tpv.domain.inventario.Milesimas
 import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.esperaError
 import java.time.LocalDateTime
@@ -87,6 +89,8 @@ class OfrecerHoyTest {
 
     @Test
     fun `guardarlo sin la marca retira la oferta, y volver a marcarlo no la trae`() = runTest {
+        // Con su referencia puesta: sin ella no se le puede quitar la marca.
+        plato.formatos.forEach { e.escandallos.guardar(it.id, listOf(LineaEscandallo("st-carne", Milesimas(200)))) }
         ofrecerA("2026-10-10T14:00")
         e.reloj.ts += 60_000
         guardar(BorradorPlato.desde(plato).copy(fueraDeCarta = false))
