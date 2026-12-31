@@ -13,6 +13,8 @@ import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,8 +32,11 @@ class CasosInicio @Inject constructor(
     val web: AlmacenConfigWeb,
 )
 
-/** [preguntar] es null hasta saber si la caja está sin estrenar. */
-data class VistaInicio(val preguntar: Boolean? = null, val cargandoEjemplo: Boolean = false, val error: String? = null)
+/** [preguntar] es null hasta saber si la caja está sin estrenar. [empezando]: se ha elegido empezar de cero y aún no ha acabado. */
+data class VistaInicio(val preguntar: Boolean? = null, val cargandoEjemplo: Boolean = false, val empezando: Boolean = false, val error: String? = null) {
+    /** Ya se ha elegido: no se puede elegir otra cosa. */
+    val ocupada: Boolean get() = cargandoEjemplo || empezando
+}
 
 /** La demostración, vista desde la banda. */
 data class VistaDemo(val borrando: Boolean = false, val error: String? = null)
@@ -89,14 +94,14 @@ class InicioViewModel(private val casos: CasosInicio) : VistaModeloBase() {
 
     /** [alEmpezar], si se ha podido. */
     fun empezarDeCero(alEmpezar: () -> Unit) {
-        if (_estado.value.cargandoEjemplo) return
+        if (_estado.value.ocupada) return
+        _estado.value = VistaInicio(preguntar = true, empezando = true)
         lanzar {
             // Una caja nueva no puede seguir enviando su carta a la web de lo que hubo antes en esta tablet.
             try {
                 casos.web.borrar()
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
                 Log.e("Inicio", "No se ha podido olvidar la carta en la web", e)
                 _estado.value = VistaInicio(preguntar = true, error = NO_EMPEZADO)
                 return@lanzar
@@ -112,7 +117,7 @@ class InicioViewModel(private val casos: CasosInicio) : VistaModeloBase() {
 
     /** Carga el bar de ejemplo; [alCargar], con todo ya en la base. */
     fun probarEjemplo(alCargar: () -> Unit) {
-        if (_estado.value.cargandoEjemplo || _estado.value.preguntar != true) return
+        if (_estado.value.ocupada || _estado.value.preguntar != true) return
         _estado.value = VistaInicio(preguntar = true, cargandoEjemplo = true)
         lanzar {
             try {

@@ -27,8 +27,8 @@ internal fun recortar(texto: String, maximo: Int = MAX_TEXTO): String {
  */
 internal fun CartaPublica.dentroDeLimites(): CartaPublica {
     val valida = copy(
-        familias = familias.filter { it.nombre.conTexto() }.map { f ->
-            f.copy(nombre = recortar(f.nombre), productos = f.productos.mapNotNull { it.dentroDeLimites() }.take(MAX_PRODUCTOS))
+        familias = familias.mapNotNull { f ->
+            nombreValido(f.nombre)?.let { n -> f.copy(nombre = n, productos = f.productos.mapNotNull { it.dentroDeLimites() }.take(MAX_PRODUCTOS)) }
         }.filter { it.productos.isNotEmpty() }.take(MAX_FAMILIAS),
     )
     val cabe = when {
@@ -38,13 +38,14 @@ internal fun CartaPublica.dentroDeLimites(): CartaPublica {
     return cabe.copy(recortada = cabe.cuenta() != cuenta() || cabe !== valida)
 }
 
-/** Como `trim` de PHP, que es con lo que mira la web si un nombre está vacío. */
-private fun String.conTexto() = any { it > ' ' }
+/** Recortado y, después, null si se queda en blanco, que la web no lo admite. Lo blanco es lo que quita `trim` en PHP. */
+private fun nombreValido(nombre: String): String? = recortar(nombre.trim { it <= ' ' }).takeIf { n -> n.any { it > ' ' } }
 
 private fun ProductoPublico.dentroDeLimites(): ProductoPublico? {
-    val validos = formatos.filter { it.centimos in 1..MAX_CENTIMOS && it.nombre.conTexto() }.take(MAX_FORMATOS)
-    if (validos.isEmpty() || !nombre.conTexto()) return null
-    return copy(nombre = recortar(nombre), descripcion = recortar(descripcion), formatos = validos.map { it.copy(nombre = recortar(it.nombre)) })
+    val validos = formatos.filter { it.centimos in 1..MAX_CENTIMOS }
+        .mapNotNull { f -> nombreValido(f.nombre)?.let { f.copy(nombre = it) } }.take(MAX_FORMATOS)
+    val valido = nombreValido(nombre)
+    return if (valido == null || validos.isEmpty()) null else copy(nombre = valido, descripcion = recortar(descripcion), formatos = validos)
 }
 
 private fun CartaPublica.cuenta() = Triple(familias.size, familias.sumOf { it.productos.size }, familias.sumOf { f -> f.productos.sumOf { it.formatos.size } })

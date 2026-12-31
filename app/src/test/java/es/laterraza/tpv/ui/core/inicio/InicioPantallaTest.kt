@@ -179,6 +179,27 @@ class InicioPantallaTest {
     }
 
     @Test
+    fun `mientras empieza de cero no se puede pulsar otra vez ni cargar el ejemplo`() {
+        val puerta = CompletableDeferred<Unit>()
+        val lenta = object : AlmacenConfigWeb by web {
+            override suspend fun borrar() {
+                puerta.await()
+                web.borrar()
+            }
+        }
+        val c = casos()
+        val vm = InicioViewModel(CasosInicio(c.sinEstrenar, c.cargarDemo, c.borrarDemo, c.ajustes, c.pin, lenta))
+        repeat(2) { vm.empezarDeCero { empezados++ } }
+        vm.probarEjemplo { cargados++ }
+        assertEquals(VistaInicio(preguntar = true, empezando = true), vm.estado.value)
+        puerta.complete(Unit)
+        compose.waitForIdle()
+        assertEquals(1 to 0, empezados to cargados)
+        assertEquals(VistaInicio(preguntar = false), vm.estado.value)
+        assertFalse(vm.esDemo.value)
+    }
+
+    @Test
     fun `si no se puede olvidar, no se empieza y se dice`() {
         val rota = object : AlmacenConfigWeb by web {
             override suspend fun borrar() = throw IllegalStateException("sin sitio")

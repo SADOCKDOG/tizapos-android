@@ -76,6 +76,19 @@ class CasosWebTest {
     }
 
     @Test
+    fun `si la clave guardada no se puede leer, pide volver a escribirla`() = runTest {
+        e.sesion.abrir()
+        val roto = object : AlmacenConfigWeb by almacen {
+            override suspend fun clave(): String? = throw ClaveNoLeida(IllegalStateException("el Keystore no contesta"))
+        }
+        val caso = ActivarCartaWeb(e.tx, roto, direcciones, publicador, e.sesion, e.auditoria, e.reloj, e.ids)
+        val error = esperaError<ErrorCuenta.DatosNoValidos> { caso(WEB) }
+        assertEquals(listOf("clave"), error.errores.map { it.campo })
+        caso(WEB, CLAVE_WEB)
+        assertTrue(almacen.flujo.value.activa)
+    }
+
+    @Test
     fun `dejar de enviar queda pendiente hasta que la web lo sabe`() = runTest {
         e.sesion.abrir()
         dejar()

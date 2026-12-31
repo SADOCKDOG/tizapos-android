@@ -63,6 +63,15 @@ class LimitesCartaTest {
     }
 
     @Test
+    fun `un nombre que recortado se queda en blanco no estropea la carta`() {
+        val hueco = " ".repeat(250)
+        val c = carta(familia(listOf(producto(hueco + "Caña", formatos = listOf(FormatoPublico(hueco + "Tubo", 150)))), hueco + "Bebidas")).dentroDeLimites()
+        assertEquals("Bebidas", c.familias.single().nombre)
+        assertEquals("Caña", c.productos().single().nombre)
+        assertEquals("Tubo", c.productos().single().formatos.single().nombre)
+    }
+
+    @Test
     fun `un formato sin precio válido no sale y no estropea la carta`() {
         val c = carta(
             familia(

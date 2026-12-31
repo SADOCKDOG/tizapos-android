@@ -1,5 +1,6 @@
 package es.laterraza.tpv.application.web
 
+import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.impresion.ColaImpresion
@@ -12,10 +13,12 @@ import es.laterraza.tpv.domain.impresion.TipoTrabajo
 import es.laterraza.tpv.domain.money.Cents
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
@@ -354,6 +357,57 @@ class PublicadorCartaTest {
     }
 
     @Test
+    fun `si ahora no se puede leer la clave, espera y reintenta sin culpar a la clave`() = prueba {
+        cartero.respuestas += listOf(ResultadoEnvio.ClaveNoLeida, ResultadoEnvio.ClaveNoLeida)
+        enMarcha()
+        assertEquals(FalloWeb(MotivoFalloWeb.CLAVE_NO_LEIDA, Ejemplos.T0), estado.fallo)
+        pasan(10 * SEG)
+        assertEquals(FalloWeb(MotivoFalloWeb.CLAVE_NO_LEIDA, Ejemplos.T0), estado.fallo)
+        pasan(30 * SEG)
+        assertEquals(listOf(0L, 10 * SEG, 40 * SEG), salidas)
+        assertNull(estado.fallo)
+    }
+
+    @Test
+    fun `una cancelación ajena al enviar es un fallo pasajero`() = prueba {
+        cartero.fallo = CancellationException("de otro")
+        enMarcha()
+        assertEquals(FalloWeb(MotivoFalloWeb.SIN_CONEXION, Ejemplos.T0), estado.fallo)
+        pasan(10 * SEG)
+        assertEquals(listOf(0L, 10 * SEG), salidas)
+        assertNull(estado.fallo)
+    }
+
+    @Test
+    fun `una cancelación ajena al guardar no lo para en silencio`() = prueba {
+        almacen.fallo = CancellationException("de otro")
+        enMarcha()
+        assertEquals(1, averias.size)
+        assertEquals(MotivoFalloWeb.FALLO_DE_LA_CAJA, estado.fallo?.motivo)
+        almacen.fallo = null
+        pasan(5 * SEG)
+        assertEquals(1, cartero.envios.size)
+    }
+
+    @Test
+    fun `una cancelación ajena al leer la carta no la deja congelada`() = prueba {
+        var falla = true
+        val calendario = object : CalendarioRepository by e.calendario {
+            override fun observar() = e.calendario.observar().onStart {
+                if (falla) {
+                    falla = false
+                    throw CancellationException("de otro")
+                }
+            }
+        }
+        publicador = PublicadorCarta(ArmarCartaPublica(e.catalogo, calendario, e.agotados, e.ofertas, reloj, e.zona), almacen, cartero, reloj)
+        enMarcha()
+        assertEquals(1, averias.size)
+        pasan(5 * SEG)
+        assertEquals(1, cartero.envios.size)
+    }
+
+    @Test
     fun unaWebColgadaNoRetrasaElCobro() = prueba {
         e.abrirTurno(Cents.ZERO, null)
         e.configurarCaja()
@@ -365,15 +419,19 @@ class PublicadorCartaTest {
                 e.numerosOperacion, e.intentos, e.codificador, e.impresion, e.salud, reloj, e.zona, tramos = e.tramos, jornada = e.jornada,
             ).arrancar()
         }
-        val c = e.abrirBarra("Ana")
-        e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = 2)
-        e.enviar(c.id, e.cuenta(c.id).version)
-        val cobro = e.cobrar(c.id, e.cuenta(c.id).version, Cents(500))
+        // Aparte: si algo hiciera esperar al cobro, la prueba tiene que poder decirlo.
+        val cobro = backgroundScope.async {
+            val c = e.abrirBarra("Ana")
+            e.anadir(c.id, c.version, Ejemplos.CANA.id, "fmt-cana", cantidad = 2)
+            e.enviar(c.id, e.cuenta(c.id).version)
+            e.cobrar(c.id, e.cuenta(c.id).version, Cents(500))
+        }
         runCurrent()
 
+        assertEquals("la web sigue colgada", 1, cartero.envios.size)
+        assertTrue("el cobro espera a la web", cobro.isCompleted)
+        assertEquals(Cents(300), cobro.await().venta.total)
+        assertTrue("el ticket espera a la web", e.trabajos.flujo.value.any { it.tipo == TipoTrabajo.TICKET && it.estado == EstadoTrabajo.IMPRESO })
         assertEquals(0L, testScheduler.currentTime)
-        assertEquals(1, cartero.envios.size)
-        assertEquals(Cents(300), cobro.venta.total)
-        assertTrue(e.trabajos.flujo.value.any { it.tipo == TipoTrabajo.TICKET && it.estado == EstadoTrabajo.IMPRESO })
     }
 }

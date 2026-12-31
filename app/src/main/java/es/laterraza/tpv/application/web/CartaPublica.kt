@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.OfertasRepository
+import es.laterraza.tpv.application.SIN_COSTES
 import es.laterraza.tpv.domain.carta.Agotado
 import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.carta.Calendario
@@ -18,8 +19,11 @@ import es.laterraza.tpv.domain.carta.disponibilidad
 import es.laterraza.tpv.domain.carta.nombre
 import java.time.ZoneId
 import javax.inject.Inject
+import javax.inject.Named
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -80,7 +84,8 @@ data class FormatoPublico(val nombre: String, val centimos: Long)
  * puede pedir: aquí lo agotado y lo de cocina con la cocina cerrada salen, con su motivo.
  */
 class ArmarCartaPublica @Inject constructor(
-    private val catalogo: CatalogRepository,
+    /** Sin costes: no salen, y así un cambio de existencias no vuelve a armar la carta. */
+    @Named(SIN_COSTES) private val catalogo: CatalogRepository,
     private val calendario: CalendarioRepository,
     private val agotados: AgotadosRepository,
     private val ofertas: OfertasRepository,
@@ -98,9 +103,11 @@ class ArmarCartaPublica @Inject constructor(
     /** La carta de ahora y la nueva cada vez que cambian los datos o, con [tic], la hora. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observar(tic: Flow<Long>): Flow<CartaPublica> = combine(
-        catalogo.observarCarta(),
-        calendario.observar(),
-        tic.flatMapLatest { ahora -> combine(agotados.observarVigentes(ahora), ofertas.observarVigentes(ahora), ::Pair) },
+        catalogo.observarCarta().sinCancelacionAjena(),
+        calendario.observar().sinCancelacionAjena(),
+        tic.flatMapLatest { ahora ->
+            combine(agotados.observarVigentes(ahora).sinCancelacionAjena(), ofertas.observarVigentes(ahora).sinCancelacionAjena(), ::Pair)
+        },
     ) { carta, calendario, (agotados, ofertas) -> carta(carta, calendario, agotados, ofertas) }
 
     private suspend fun carta(carta: Carta, calendario: Calendario, agotados: List<Agotado>, ofertas: List<OfertaDelDia>): CartaPublica {
@@ -150,3 +157,7 @@ class ArmarCartaPublica @Inject constructor(
         estado = estado,
     )
 }
+
+/** `combine` calla la cancelación de una de sus fuentes y se queda esperándola: así sale como un fallo. */
+private fun <T> Flow<T>.sinCancelacionAjena(): Flow<T> =
+    catch { e -> throw if (e is CancellationException) IllegalStateException("Cancelado desde otro sitio", e) else e }

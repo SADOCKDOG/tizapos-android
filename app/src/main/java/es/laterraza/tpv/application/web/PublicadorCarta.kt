@@ -7,7 +7,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +44,9 @@ enum class MotivoFalloWeb {
     CONEXION_NO_SEGURA,
     WEB_AVERIADA,
     NO_ES_LA_WEB,
+
+    /** La clave está guardada y puede ser buena, pero el aparato no la deja leer. Si dura, hay que volver a escribirla. */
+    CLAVE_NO_LEIDA,
 
     /** No se reintenta hasta que cambien la clave o pidan enviar ahora. */
     CLAVE_MALA,
@@ -100,9 +105,9 @@ class PublicadorCarta @Inject constructor(
             val inicio = reloj.ahora()
             try {
                 publicar()
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
+                // Solo se acaba si lo paran a él: una cancelación que venga de otro sitio es un fallo más.
+                currentCoroutineContext().ensureActive()
                 anotarFallo(MotivoFalloWeb.FALLO_DE_LA_CAJA, inicio)
                 alFallar(e)
             }
@@ -122,27 +127,29 @@ class PublicadorCarta @Inject constructor(
 
     private suspend fun publicar() {
         // Con otra configuración, lo que estuviera a medias ya no vale.
-        almacen.observar().collectLatest { c ->
-            val situacion = when {
-                c.activa -> SituacionWeb.ENVIANDO
-                c.apagadaPendiente -> SituacionWeb.APAGANDO
-                else -> SituacionWeb.APAGADA
-            }
-            val ultimo = almacen.ultimoEnvio()
-            // Tras una avería se vuelve por aquí: el fallo sigue hasta que un envío salga bien.
-            _estado.update { if (it.situacion == situacion && it.ultimoEnvio == ultimo) it else EstadoWeb(situacion, ultimo) }
-            when (situacion) {
-                SituacionWeb.ENVIANDO -> publicarCarta()
-                SituacionWeb.APAGANDO -> apagar(c)
-                SituacionWeb.APAGADA -> _estado.value = EstadoWeb(situacion, ultimo)
-            }
+        almacen.observar().collectLatest { c -> sinCancelacionAjena { segun(c) } }
+    }
+
+    private suspend fun segun(c: ConfigWeb) {
+        val situacion = when {
+            c.activa -> SituacionWeb.ENVIANDO
+            c.apagadaPendiente -> SituacionWeb.APAGANDO
+            else -> SituacionWeb.APAGADA
+        }
+        val ultimo = almacen.ultimoEnvio()
+        // Tras una avería se vuelve por aquí: el fallo sigue hasta que un envío salga bien.
+        _estado.update { if (it.situacion == situacion && it.ultimoEnvio == ultimo) it else EstadoWeb(situacion, ultimo) }
+        when (situacion) {
+            SituacionWeb.ENVIANDO -> publicarCarta()
+            SituacionWeb.APAGANDO -> apagar(c)
+            SituacionWeb.APAGADA -> _estado.value = EstadoWeb(situacion, ultimo)
         }
     }
 
     private suspend fun publicarCarta(): Unit = coroutineScope {
         // Sin la hora: es lo que se compara para saber si hay algo nuevo.
         val actual = MutableStateFlow<CartaPublica?>(null)
-        launch { armar.observar(cadaMinuto(reloj)).collect { actual.value = it.copy(generada = 0) } }
+        launch { sinCancelacionAjena { armar.observar(cadaMinuto(reloj)).collect { actual.value = it.copy(generada = 0) } } }
         var fallos = 0
         while (true) {
             val carta = actual.filterNotNull().first()
@@ -186,10 +193,17 @@ class PublicadorCarta @Inject constructor(
         val inicio = reloj.ahora()
         val texto = cuerpo()
         val numero = almacen.siguienteNumero(inicio)
-        var r = cartero.enviar(numero, texto)
-        if (r is ResultadoEnvio.Atrasado) r = cartero.enviar(almacen.siguienteNumero(maxOf(r.ultimo, numero) + 1), texto)
+        var r = mandar(numero, texto)
+        if (r is ResultadoEnvio.Atrasado) r = mandar(almacen.siguienteNumero(maxOf(r.ultimo, numero) + 1), texto)
         r.motivo()?.let { anotarFallo(it, inicio) }
         return r
+    }
+
+    private suspend fun mandar(numero: Long, texto: String): ResultadoEnvio = try {
+        cartero.enviar(numero, texto)
+    } catch (e: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        ResultadoEnvio.SinConexion
     }
 
     private fun anotarFallo(motivo: MotivoFalloWeb, inicio: Long) =
@@ -198,6 +212,7 @@ class PublicadorCarta @Inject constructor(
     private fun ResultadoEnvio.motivo(): MotivoFalloWeb? = when (this) {
         ResultadoEnvio.Ok -> null
         ResultadoEnvio.ClaveMala -> MotivoFalloWeb.CLAVE_MALA
+        ResultadoEnvio.ClaveNoLeida -> MotivoFalloWeb.CLAVE_NO_LEIDA
         is ResultadoEnvio.Atrasado -> MotivoFalloWeb.OTRA_CAJA
         ResultadoEnvio.CartaRechazada -> MotivoFalloWeb.CARTA_RECHAZADA
         ResultadoEnvio.NoEsLaWeb -> MotivoFalloWeb.NO_ES_LA_WEB
@@ -226,4 +241,15 @@ class PublicadorCarta @Inject constructor(
     }
 
     private suspend fun <T : Any> hasta(ms: Long?, bloque: suspend () -> T): T? = if (ms == null) bloque() else withTimeoutOrNull(ms) { bloque() }
+}
+
+/**
+ * Una corrutina que lanza una `CancellationException` acaba en silencio. Si nadie la ha cancelado a ella, viene de otro
+ * sitio y tiene que verse como el fallo que es.
+ */
+private suspend fun sinCancelacionAjena(bloque: suspend () -> Unit) = try {
+    bloque()
+} catch (e: CancellationException) {
+    currentCoroutineContext().ensureActive()
+    throw IllegalStateException("Cancelado desde otro sitio", e)
 }

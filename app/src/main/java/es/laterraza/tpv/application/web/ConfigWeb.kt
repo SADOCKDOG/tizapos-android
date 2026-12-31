@@ -21,6 +21,7 @@ interface AlmacenConfigWeb {
     /** [clave] null conserva la que hubiera. Con otra dirección se olvida la hora del último envío: era a otra web. */
     suspend fun guardar(c: ConfigWeb, clave: String?)
 
+    /** null si no hay. Lanza [ClaveNoLeida] si la hay y ahora no se puede leer. */
     suspend fun clave(): String?
 
     /** Olvida todo, también la clave. */
@@ -37,6 +38,9 @@ interface AlmacenConfigWeb {
     /** La web ya tiene la carta apagada. Si la configuración ya no es [enviada], no cambia nada. */
     suspend fun apagadaEntregada(enviada: ConfigWeb)
 }
+
+/** La clave está guardada, pero el almacén de claves del aparato no la ha dado: puede ser cosa de un momento. */
+class ClaveNoLeida(causa: Throwable) : Exception("No se ha podido leer la clave de la carta en la web", causa)
 
 /** Si este aparato deja hablar con un servidor en `http`, sin cifrar. */
 fun interface HttpPermitido {

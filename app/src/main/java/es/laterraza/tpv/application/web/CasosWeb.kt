@@ -38,7 +38,7 @@ class ActivarCartaWeb @Inject constructor(
         val errores = buildList {
             if (destino == null) add(ErrorCampo("direccion", direcciones.motivo()))
             if (clave != null && nueva == null) add(ErrorCampo("clave", CLAVE_MAL_ESCRITA))
-            if (clave == null && almacen.clave()?.let(::claveBien) != true) add(ErrorCampo("clave", FALTA_LA_CLAVE))
+            if (clave == null) errorEnLaGuardada()?.let { add(ErrorCampo("clave", it)) }
         }
         if (errores.isNotEmpty()) throw ErrorCuenta.DatosNoValidos(errores)
         val config = ConfigWeb(activa = true, direccion = destino)
@@ -54,8 +54,15 @@ class ActivarCartaWeb @Inject constructor(
         }
     }
 
+    private suspend fun errorEnLaGuardada(): String? = try {
+        if (almacen.clave()?.let(::claveBien) == true) null else FALTA_LA_CLAVE
+    } catch (e: ClaveNoLeida) {
+        CLAVE_NO_LEIDA
+    }
+
     companion object {
         const val CLAVE_MAL_ESCRITA = "La clave no está bien escrita. Son 28 letras y números, en 7 grupos de 4"
+        const val CLAVE_NO_LEIDA = "No se ha podido leer la clave guardada. Escríbela otra vez"
         const val FALTA_LA_CLAVE = "Escribe la clave de la carta en la web"
     }
 }

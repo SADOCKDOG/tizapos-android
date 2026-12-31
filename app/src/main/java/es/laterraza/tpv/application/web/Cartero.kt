@@ -9,8 +9,11 @@ interface Cartero {
 sealed interface ResultadoEnvio {
     data object Ok : ResultadoEnvio
 
-    /** La web no acepta la firma, o aquí no hay clave que valga. */
+    /** La web no acepta la firma, o aquí no hay ninguna que valga. */
     data object ClaveMala : ResultadoEnvio
+
+    /** Hay clave, pero ahora no se ha podido leer: no se ha mandado nada y más tarde puede ir bien. */
+    data object ClaveNoLeida : ResultadoEnvio
 
     /** La web ya tiene el número [ultimo], igual o mayor. */
     data class Atrasado(val ultimo: Long) : ResultadoEnvio

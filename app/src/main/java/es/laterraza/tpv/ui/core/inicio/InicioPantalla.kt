@@ -63,18 +63,18 @@ fun InicioPantalla(vm: InicioViewModel, copias: CopiasViewModel, alEmpezar: () -
             Text("¿Cómo quieres empezar?", style = MaterialTheme.typography.headlineSmall)
             Opcion(
                 "Empezar de cero", "Para un bar nuevo. Creas el PIN del encargado y rellenas los datos del bar.",
-                activa = !v.cargandoEjemplo,
+                activa = !v.ocupada,
             ) {
                 vm.empezarDeCero(alEmpezar)
             }
             Opcion(
                 "Restaurar una copia", "Si ya usabas $MARCA en otra tablet. Necesitas el fichero de la copia y su contraseña.",
-                activa = !v.cargandoEjemplo && c.puedeImportar && c.importacion == null,
+                activa = !v.ocupada && c.puedeImportar && c.importacion == null,
             ) { elegirCopia.launch(arrayOf("*/*")) }
             Opcion(
                 if (v.cargandoEjemplo) "Cargando el ejemplo…" else "Probar con un bar de ejemplo",
                 "Carta, mesas e inventario inventados para practicar. Nada es de verdad, y luego se borra para empezar en serio.",
-                activa = !v.cargandoEjemplo,
+                activa = !v.ocupada,
             ) { vm.probarEjemplo(alCargarEjemplo) }
             (v.error ?: c.aviso)?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge) }
         }

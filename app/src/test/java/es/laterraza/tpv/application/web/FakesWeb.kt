@@ -48,11 +48,18 @@ class FakeCartero(private val ahora: () -> Long) : Cartero {
     val respuestas = ArrayDeque<ResultadoEnvio>()
     var siempre: ResultadoEnvio = ResultadoEnvio.Ok
 
+    /** Lo que lanza el siguiente envío, una vez. */
+    var fallo: Throwable? = null
+
     /** Puesto, los envíos se quedan esperando hasta que se complete. */
     var colgado: CompletableDeferred<Unit>? = null
 
     override suspend fun enviar(numero: Long, cuerpo: String): ResultadoEnvio {
         envios += Envio(ahora(), numero, cuerpo)
+        fallo?.let {
+            fallo = null
+            throw it
+        }
         colgado?.await()
         return respuestas.removeFirstOrNull() ?: siempre
     }

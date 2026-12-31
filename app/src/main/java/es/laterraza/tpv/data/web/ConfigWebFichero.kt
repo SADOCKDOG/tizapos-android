@@ -3,6 +3,7 @@ package es.laterraza.tpv.data.web
 import android.content.SharedPreferences
 import android.util.Base64
 import es.laterraza.tpv.application.web.AlmacenConfigWeb
+import es.laterraza.tpv.application.web.ClaveNoLeida
 import es.laterraza.tpv.application.web.ConfigWeb
 import es.laterraza.tpv.data.gestion.Cifrador
 import java.security.GeneralSecurityException
@@ -43,15 +44,15 @@ class ConfigWebFichero(
         flujo.value = c
     }
 
-    /** null si no hay o si ya no se puede descifrar: hay que volver a escribirla. */
     override suspend fun clave(): String? = withContext(io) {
         val guardada = prefs.getString(CLAVE, null) ?: return@withContext null
         try {
             String(cifrador.descifrar(Base64.decode(guardada, Base64.NO_WRAP)), Charsets.UTF_8)
         } catch (e: GeneralSecurityException) {
-            null
+            throw ClaveNoLeida(e)
         } catch (e: RuntimeException) {
-            null
+            // El Keystore también falla así, y a veces solo un momento.
+            throw ClaveNoLeida(e)
         }
     }
 

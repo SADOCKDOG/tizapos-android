@@ -3,7 +3,9 @@ package es.laterraza.tpv.data.web
 import es.laterraza.tpv.application.Ajuste
 import es.laterraza.tpv.application.FakeAjustes
 import es.laterraza.tpv.application.tarjeta.ModoPruebasTarjeta
+import es.laterraza.tpv.application.web.AlmacenConfigWeb
 import es.laterraza.tpv.application.web.CLAVE_WEB
+import es.laterraza.tpv.application.web.ClaveNoLeida
 import es.laterraza.tpv.application.web.ConfigWeb
 import es.laterraza.tpv.application.web.DireccionesWeb
 import es.laterraza.tpv.application.web.FakeAlmacenConfigWeb
@@ -33,9 +35,16 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
 import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import kotlin.concurrent.thread
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -217,6 +226,76 @@ class CarteroHttpTest {
         } finally {
             puerta.complete(Unit)
         }
+    }
+
+    @Test
+    fun `si la web manda las cabeceras y se calla, el plazo total es el mismo`() {
+        // A mano: Ktor no manda las cabeceras solas.
+        val claves = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(certificado.almacen, certificado.clave.clone()) }
+        val contexto = SSLContext.getInstance("TLS").apply { init(claves.keyManagers, null, null) }
+        contexto.serverSocketFactory.createServerSocket(0).use { callada ->
+            val conexiones = CopyOnWriteArrayList<Socket>()
+            val mandadas = CountDownLatch(1)
+            thread(isDaemon = true) {
+                runCatching {
+                    val s = callada.accept().also { conexiones += it }
+                    s.getInputStream().read(ByteArray(8_192))
+                    s.getOutputStream().run {
+                        write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n".toByteArray())
+                        flush()
+                    }
+                    mandadas.countDown()
+                }
+            }
+            almacen.flujo.value = ConfigWeb(true, "https://127.0.0.1:${callada.localPort}/")
+            try {
+                val inicio = System.nanoTime()
+                assertEquals(ResultadoEnvio.SinConexion, enviar(cartero(plazoMs = 2_000)))
+                val ms = (System.nanoTime() - inicio) / 1_000_000
+                assertEquals("no han llegado a salir las cabeceras", 0L, mandadas.count)
+                assertTrue("$ms ms", ms < 6_000)
+            } finally {
+                conexiones.forEach { it.close() }
+            }
+        }
+    }
+
+    @Test
+    fun `quien envía no toca la red ni para cerrar`() {
+        contestar = { it.respondBytes(ByteArray(20_000_000) { ' '.code.toByte() }, ContentType.Application.Json) }
+        val c = cartero()
+        val hilo = Executors.newSingleThreadExecutor()
+        try {
+            var quien: Thread? = null
+            val vistos = mutableSetOf<String>()
+            val envio = hilo.submit {
+                quien = Thread.currentThread()
+                repeat(3) { enviar(c) }
+            }
+            while (!envio.isDone) {
+                quien?.stackTrace?.filter { it.className.startsWith("sun.net.") || it.className.startsWith("sun.security.ssl.") }?.forEach { vistos += "${it.className}.${it.methodName}" }
+                Thread.sleep(1)
+            }
+            envio.get()
+            assertEquals(emptySet<String>(), vistos)
+        } finally {
+            hilo.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `una cancelación ajena es un fallo pasajero`() {
+        assertEquals(ResultadoEnvio.SinConexion, enviar(cartero(tls = { throw CancellationException("de otro") })))
+    }
+
+    @Test
+    fun `si ahora no se puede leer la clave, no la da por mala`() {
+        val roto = object : AlmacenConfigWeb by almacen {
+            override suspend fun clave(): String? = throw ClaveNoLeida(IllegalStateException("el Keystore no contesta"))
+        }
+        val c = CarteroHttp(roto, DireccionesWeb(ModoPruebasTarjeta(FakeAjustes(), true)) { true }, clienteWeb(::fiarse))
+        assertEquals(ResultadoEnvio.ClaveNoLeida, enviar(c))
+        assertTrue(peticiones.isEmpty())
     }
 
     @Test

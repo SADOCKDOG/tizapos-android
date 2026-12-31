@@ -47,6 +47,9 @@ interface IdGenerator {
     fun nuevo(): String
 }
 
+/** El [CatalogRepository] que deja los costes como están escritos, para quien no los usa. */
+const val SIN_COSTES = "sinCostes"
+
 interface CatalogRepository {
     fun observarCarta(): Flow<Carta>
     fun observarSala(): Flow<PlanoSala>

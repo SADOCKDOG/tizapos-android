@@ -4,18 +4,38 @@ import android.app.Application
 import android.content.Context
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
+import es.laterraza.tpv.application.Escenario
+import es.laterraza.tpv.application.tarjeta.ModoPruebasTarjeta
+import es.laterraza.tpv.application.web.ArmarCartaPublica
 import es.laterraza.tpv.application.web.CLAVE_WEB
+import es.laterraza.tpv.application.web.ClaveNoLeida
 import es.laterraza.tpv.application.web.ConfigWeb
+import es.laterraza.tpv.application.web.DireccionesWeb
+import es.laterraza.tpv.application.web.EstadoWeb
+import es.laterraza.tpv.application.web.MotivoFalloWeb
 import es.laterraza.tpv.application.web.OTRA_CLAVE_WEB
+import es.laterraza.tpv.application.web.PublicadorCarta
+import es.laterraza.tpv.application.web.SituacionWeb
 import es.laterraza.tpv.data.gestion.AlmacenPinAndroid
 import es.laterraza.tpv.data.gestion.Cifrador
 import es.laterraza.tpv.data.inicio.olvidarAjustesDelEjemplo
 import es.laterraza.tpv.data.tarjeta.ConfigDatafonoFichero
+import es.laterraza.tpv.esperaError
+import io.ktor.http.ContentType
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.testApplication
 import java.security.GeneralSecurityException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,10 +47,10 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class ConfigWebFicheroTest {
 
-    private class Falso(var roto: Boolean = false) : Cifrador {
+    private class Falso(var fallos: Int = 0) : Cifrador {
         override fun cifrar(datos: ByteArray) = datos.reversedArray()
         override fun descifrar(datos: ByteArray): ByteArray {
-            if (roto) throw GeneralSecurityException("clave perdida")
+            if (fallos-- > 0) throw GeneralSecurityException("el Keystore no contesta")
             return datos.reversedArray()
         }
     }
@@ -67,10 +87,34 @@ class ConfigWebFicheroTest {
     }
 
     @Test
-    fun `una clave que ya no se puede descifrar es como no tenerla`() = runBlocking {
+    fun `no poder leer la clave no es lo mismo que no tenerla`() = runBlocking<Unit> {
         almacen.guardar(config, OTRA_CLAVE_WEB)
-        cifrador.roto = true
+        cifrador.fallos = 1
+        val e = esperaError<ClaveNoLeida> { almacen.clave() }
+        assertFalse(OTRA_CLAVE_WEB in e.stackTraceToString())
+        assertEquals(OTRA_CLAVE_WEB, almacen.clave())
+        almacen.borrar()
+        cifrador.fallos = 1
         assertNull(almacen.clave())
+    }
+
+    /** De verdad todo menos la web: el almacén, el cartero y el publicador. */
+    @Test
+    fun `si el cifrador falla una vez, la carta sale después sin tocar nada`() = testApplication {
+        application { routing { post("/recibir.php") { call.respondText("""{"ok":true}""", ContentType.Application.Json) } } }
+        val e = Escenario()
+        almacen.guardar(ConfigWeb(true, "http://localhost/"), CLAVE_WEB)
+        cifrador.fallos = 1
+        val cartero = CarteroHttp(almacen, DireccionesWeb(ModoPruebasTarjeta(e.ajustes, true)) { true }, client)
+        val publicador = PublicadorCarta(ArmarCartaPublica(e.catalogo, e.calendario, e.agotados, e.ofertas, e.reloj, e.zona), almacen, cartero, e.reloj)
+        val alcance = CoroutineScope(Dispatchers.Default)
+        try {
+            alcance.launch { publicador.mantener { } }
+            withTimeout(20_000) { publicador.estado.first { it.fallo?.motivo == MotivoFalloWeb.CLAVE_NO_LEIDA } }
+            assertEquals(EstadoWeb(SituacionWeb.ENVIANDO, e.reloj.ts), publicador.enviarAhora())
+        } finally {
+            alcance.cancel()
+        }
     }
 
     @Test
