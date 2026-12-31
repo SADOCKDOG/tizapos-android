@@ -93,7 +93,8 @@ class Navegador:
             return json.loads(r.read())
 
     def pestana(self):
-        return Pestana(self._http("/json/new?about:blank", "PUT")["webSocketDebuggerUrl"])
+        nueva = self._http("/json/new?about:blank", "PUT")
+        return Pestana(nueva["webSocketDebuggerUrl"], lambda: any(p["id"] == nueva["id"] for p in self._http("/json/list")))
 
     def cerrar(self):
         """Cierra este navegador y borra su perfil. Los del usuario son otros procesos."""
@@ -112,8 +113,8 @@ class Navegador:
 
 
 class Pestana:
-    def __init__(self, url):
-        self.canal, self.n, self.consola = Canal(url), 0, []
+    def __init__(self, url, sigue):
+        self.canal, self.n, self.consola, self.sigue = Canal(url), 0, [], sigue
         for dominio in ("Page", "Runtime", "Network", "Log"):
             self.orden(dominio + ".enable")
 
@@ -151,3 +152,7 @@ class Pestana:
         except (RuntimeError, OSError, ValueError):
             pass
         self.canal.s.close()
+        # Hasta que no desaparece sigue leyendo carta.json, y se mezclaría con la siguiente.
+        fin = time.time() + 10
+        while self.sigue() and time.time() < fin:
+            time.sleep(0.02)

@@ -13,6 +13,7 @@ Sale con 0 si todo está completo y con 3 si la web se ha generado pero faltan d
 """
 import argparse
 import base64
+import datetime
 import hashlib
 import html
 import json
@@ -80,7 +81,7 @@ def lineas(textos):
 # La carta de reserva. Tiene que salir igual que la pintaría carta.js: probar_pagina.py compara las dos.
 
 def importe(centimos):
-    return f"{centimos // 100},{centimos % 100:02d}"
+    return f"{centimos // 100:,}".replace(",", ".") + f",{centimos % 100:02d}"
 
 
 def euros(centimos):
@@ -165,10 +166,21 @@ def carta_de_reserva(reserva):
     return menu, apartados
 
 
+def fecha_de_reserva(reserva):
+    """De cuándo son los precios. Una carta.json recibida no trae `fecha`, pero sí la hora en que la hizo la caja."""
+    if reserva.get("fecha"):
+        dia = datetime.date.fromisoformat(reserva["fecha"])
+    elif reserva.get("generada"):
+        dia = datetime.date.fromtimestamp(reserva["generada"] / 1000)
+    else:
+        raise ValueError('a reserva.json le falta la fecha de los precios: "fecha": "AAAA-MM-DD"')
+    return dia.strftime("%d/%m/%Y")
+
+
 def pagina_carta(bar, reserva):
     menu, apartados = carta_de_reserva(reserva)
     return pagina(f'Carta · {bar["nombre"]}', bar["descripcionCarta"], leer(AQUI / "carta" / "carta.css"), f'''<div class="cab"><a href="../">{e(bar["nombre"])}</a><h1>Nuestra carta</h1></div><nav aria-label="Apartados de la carta">{menu}</nav>
-<main><p class="vh" role="status"></p><div class="bar" data-bar="CERRADO" hidden><p><strong>Ahora estamos cerrados</strong></p>{lineas(bar["horario"])}</div><div class="bar" data-bar="SIN_COCINA" hidden><p><strong>La cocina está cerrada ahora</strong></p></div><div class="cocina">{lineas(bar["avisoCocina"])}</div><button class="ver-ale" type="button" aria-pressed="false" hidden>Ver alérgenos</button><div class="apartados">{apartados}</div><div class="aviso"><p><strong>Alérgenos:</strong> si tienes alguna alergia o intolerancia, consúltanos antes de pedir.</p><p>Precios en euros, IVA incluido.</p></div></main>
+<main><p class="vh" role="status"></p><div class="bar" data-bar="CERRADO" hidden><p><strong>Ahora estamos cerrados</strong></p>{lineas(bar["horario"])}</div><div class="bar" data-bar="SIN_COCINA" hidden><p><strong>La cocina está cerrada ahora</strong></p></div><div class="cocina">{lineas(bar["avisoCocina"])}</div><button class="ver-ale" type="button" aria-pressed="false" hidden>Ver alérgenos</button><div class="apartados">{apartados}</div><div class="aviso"><p><strong>Alérgenos:</strong> si tienes alguna alergia o intolerancia, consúltanos antes de pedir.</p><p>Precios en euros, IVA incluido.</p><p class="fecha">Precios a {fecha_de_reserva(reserva)}</p></div></main>
 {pie(bar, telefono=True)}''', leer(AQUI / "carta" / "carta.js"))
 
 

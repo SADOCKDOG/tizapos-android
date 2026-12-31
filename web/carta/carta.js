@@ -9,7 +9,7 @@ const BAR = ['ABIERTO', 'SIN_COCINA', 'CERRADO'];
 const ESTADOS = {DISPONIBLE: '', AGOTADO: 'Agotado hoy', SIN_COCINA: 'Cocina cerrada', NO_AHORA: 'Ahora no'};
 
 const uno = s => document.querySelector(s), todos = s => [...document.querySelectorAll(s)];
-const nav = uno('nav'), apartados = uno('.apartados'), voz = uno('[role=status]'), boton = uno('.ver-ale');
+const nav = uno('nav'), apartados = uno('.apartados'), voz = uno('[role=status]'), boton = uno('.ver-ale'), fecha = uno('.fecha');
 const reserva = {nav: nav.cloneNode(true), apartados: apartados.cloneNode(true)};
 const deReserva = nombre => [...reserva.apartados.children].find(s => s.dataset.familia === nombre);
 
@@ -21,7 +21,7 @@ function el(etiqueta, clase, ...hijos) {
   e.append(...hijos.filter(Boolean));
   return e;
 }
-const importe = c => (c / 100).toFixed(2).replace('.', ',');
+const importe = c => (c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.');
 const euros = c => importe(c) + ' €';
 const rotulo = f => SIN_ROTULO.includes(f.nombre) ? '' : f.nombre;
 
@@ -85,12 +85,13 @@ function apartado(f, usados, estado) {
   const base = f.fueraDeCarta ? 'sugerencias' : fija ? fija.id : aId(f.nombre);
   // Reservado aunque hoy no haya: así el id de una familia que se llamase igual no cambia de un día a otro.
   if (!f.fueraDeCarta) usados.add('sugerencias');
+  const conNotas = fija && !usados.has(base);
   let id = base;
   for (let n = 2; usados.has(id); n++) id = base + '-' + n;
   usados.add(id);
 
   const precio = comun(f.productos), h2 = el('h2', '', titulo);
-  const nota = donde => { const n = fija && fija.querySelector(donde); return n && n.cloneNode(true); };
+  const nota = donde => { const n = conNotas && fija.querySelector(donde); return n && n.cloneNode(true); };
   const seccion = el('section', '',
     el('header', '', f.fueraDeCarta ? el('div', '', h2, el('p', 'sub', 'Fuera de carta')) : h2, precio && el('p', 'todo', precio)),
     nota('.nota:not(.fin)'),
@@ -232,6 +233,7 @@ function pintar() {
   sinMoverse(() => {
     todos('.bar').forEach(e => mostrar(e, e.dataset.bar === bar));
     mostrar(boton, viva);
+    mostrar(fecha, !viva);
     igualar(nav, menu, true);
     igualar(apartados, cuerpo, true);
   });
@@ -244,6 +246,9 @@ function pintar() {
         : uno('.bar[data-bar=' + bar + '] strong').textContent;
     }
     barDicho = bar;
+  } else {
+    // Ya no se sabe: lo último que se dijo no puede seguir ahí para quien llegue después con un lector de pantalla.
+    voz.textContent = '';
   }
 }
 
@@ -267,18 +272,20 @@ function leida(texto) {
   }
 }
 
-let leyendo = false, fallos = 0, modificada = null, ultima = -Infinity, relojLeer;
+let leyendo = false, fallos = 0, modificada = null, ultima = -Infinity, otraVez = false, relojLeer;
 
-function fechar(respuesta) {
+/** [salida] son los dos relojes al preguntar, no al recibir: si el móvil se duerme con la lectura a medias, ese rato cuenta. */
+function fechar(respuesta, salida) {
   const servidor = Date.parse(respuesta.headers.get('Date')), cambio = Date.parse(modificada);
   edad = isNaN(servidor) || isNaN(cambio) ? null : Math.max(0, servidor - cambio);
-  desde = {p: performance.now(), d: Date.now()};
+  desde = salida;
 }
 
 async function leer() {
   if (leyendo || document.visibilityState !== 'visible') return;
   leyendo = true;
-  ultima = performance.now();
+  const salida = {p: performance.now(), d: Date.now()};
+  ultima = salida.p;
   const corte = new AbortController(), plazo = setTimeout(() => corte.abort(), PLAZO);
   let bien = false;
   try {
@@ -288,13 +295,13 @@ async function leer() {
     });
     if (r.status === 304 && modificada) {
       modificada = r.headers.get('Last-Modified') || modificada;
-      fechar(r);
+      fechar(r, salida);
       bien = true;
     } else if (r.status === 200) {
       const texto = await r.text();
       carta = leida(texto);
       modificada = r.headers.get('Last-Modified');
-      fechar(r);
+      fechar(r, salida);
       bien = true;
     } else if (r.status === 404 || r.status === 410) {
       carta = modificada = null;
@@ -305,7 +312,8 @@ async function leer() {
   clearTimeout(plazo);
   leyendo = false;
   fallos = bien ? 0 : fallos + 1;
-  programar(Math.min(CADA * 2 ** fallos, CADA_MAXIMO));
+  programar(otraVez ? 5000 : Math.min(CADA * 2 ** fallos, CADA_MAXIMO));
+  otraVez = false;
   pintar();
 }
 
@@ -319,7 +327,9 @@ function volver() {
   clearTimeout(relojLeer);
   if (document.visibilityState !== 'visible') return;
   pintar();
-  if (!leyendo) programar(Math.max(0, ultima + 5000 - performance.now()));
+  // La lectura a medias puede ser de antes de dormirse: al acabar, otra enseguida.
+  if (leyendo) otraVez = true;
+  else programar(Math.max(0, ultima + 5000 - performance.now()));
 }
 document.addEventListener('visibilitychange', volver);
 addEventListener('pageshow', e => { if (e.persisted) volver(); });

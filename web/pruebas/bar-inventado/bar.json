@@ -9,9 +9,9 @@
   "telefono": "600 00 00 00",
   "telefonoEnlace": "+34600000000",
   "mapa": "https://mapa.example/bar-el-ejemplo",
-  "horario": ["De martes a domingo, de 13:00 a 23:30", "Lunes, cerrado"],
-  "horarioPortada": [["Cocina:", "de viernes a domingo, de 13:00 a 23:00"]],
-  "avisoCocina": ["La cocina abre de viernes a domingo, de 13:00 a 23:00.", "De martes a jueves hay bebidas, tostas frías y postres."],
+  "horario": ["De miércoles a lunes, de 12:00 a 23:00", "Martes, cerrado"],
+  "horarioPortada": [["Cocina:", "de jueves a domingo, de 13:00 a 22:30"]],
+  "avisoCocina": ["La cocina abre de jueves a domingo, de 13:00 a 22:30.", "Los demás días, bebidas, tostas frías y postres."],
   "alojamiento": "un servidor inventado",
   "imagen": {"fichero": "fachada.svg", "alt": "Dibujo de la fachada del bar", "ancho": 1200, "alto": 640}
 }

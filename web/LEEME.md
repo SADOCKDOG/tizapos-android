@@ -51,20 +51,28 @@ La carta que se ve cuando no hay otra: sin JavaScript, si la caja nunca ha envia
 `carta.json` está dañada. Lleva precios y nunca dice qué hay disponible.
 
 ```json
-{"familias": [{
-  "nombre": "Varios",
-  "id": "picar", "corto": "Para picar", "titulo": "Ensaladas, chacinas y queso",
+{"fecha": "2026-12-31", "familias": [{
+  "nombre": "Entrantes",
+  "id": "entrantes", "corto": "Entrantes", "titulo": "Para ir abriendo boca",
   "nota": "Debajo del título.", "notaFinal": "Al final del apartado.",
-  "productos": [{"nombre": "Queso", "descripcion": "De oveja",
+  "productos": [{"nombre": "Croquetas", "descripcion": "De puchero",
                  "formatos": [{"nombre": "Tapa", "centimos": 400}]}]
 }]}
 ```
 
-- Solo son obligatorios `nombre` y `productos`, y en cada producto `nombre` y `formatos`.
+- `fecha` es el día de los precios. Se ve al pie de la carta solo cuando la que hay a la vista es la de reserva:
+  «Precios a 31/12/2026». Es obligatoria, salvo en una `carta.json` recibida, que trae su propia hora en `generada`.
+- Solo son obligatorios además `nombre` y `productos`, y en cada producto `nombre` y `formatos`.
 - `nombre` tiene que ser **el mismo que en la caja**. Así, cuando llega la carta de la caja, ese apartado conserva su
   `titulo`, su nombre en el menú (`corto`), su `id` y sus notas. Una familia que no esté aquí sale con el nombre de la caja.
 - Una `carta.json` recibida vale como reserva: se ignoran los estados, los alérgenos y lo de fuera de carta.
+- Si dos familias se llaman igual, cada una necesita su `id`.
 - Los alérgenos no salen en la reserva, porque nadie los mantiene al día: queda el aviso de consultar.
+
+**Cuándo hay que rehacerla**, con su fecha nueva, y volver a subir `carta/index.html`:
+
+- al cambiar precios o platos en la caja, para que quien vea la reserva no lea los de antes;
+- antes de pulsar «Dejar de enviar» en la caja: desde ese momento la reserva es la única carta que se ve.
 
 ### `titular.txt`
 
@@ -83,7 +91,7 @@ Correo: … (opcional)
 | Agotado, cocina cerrada, no es su hora | En gris y con texto: «Agotado hoy», «Cocina cerrada», «Ahora no» |
 | Bar cerrado | «Ahora estamos cerrados» y el horario. Ningún plato marcado y sin sugerencias |
 | Más de 15 minutos sin noticias de la caja | La última carta, con precios, sin estados ni sugerencias |
-| Sin `carta.json`, apagada, dañada o de otra versión | La carta de reserva |
+| Sin `carta.json`, apagada, dañada o de otra versión | La carta de reserva, con la fecha de sus precios |
 
 - «Sugerencias del día» son los platos de la familia con `fueraDeCarta`, se llame como se llame.
 - Los formatos Tapa, Plato y Ración salen en columnas si algún plato del apartado tiene más de uno y no hay otros. Si no, en lista.

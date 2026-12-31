@@ -9,7 +9,7 @@ página. No sale a internet. Necesita Chrome o Edge instalado.
 Uso:
     python web/pruebas/probar_pagina.py [--capturas CARPETA] [--solo TEXTO]
 
-Sale con 0 si todo va bien y con 1 si falla alguna comprobación.
+Sale con 0 si todo va bien, con 1 si falla alguna comprobación y con 2 si --solo no coincide con ningún caso.
 """
 import argparse
 import copy
@@ -32,14 +32,26 @@ from navegador import Navegador  # noqa: E402
 MIN = 60
 XSS = '<img src=x onerror="window.__xss=1">'
 
-# Se ejecuta antes que la página. __prisa acorta sus esperas; __salto adelanta sus dos relojes; __visible la esconde.
+# Se ejecuta antes que la página. __prisa acorta sus esperas; __salto adelanta sus dos relojes y __parado para uno;
+# __visible la esconde. __hechas cuenta las lecturas acabadas: cada una deja programada la siguiente.
 GANCHOS = """
 window.__csp = []; document.addEventListener('securitypolicyviolation', e => __csp.push(e.violatedDirective + ' ' + e.blockedURI));
-window.__prisa = %d; window.__salto = 0; window.__visible = true;
-const st = window.setTimeout; window.setTimeout = (f, t, ...a) => st(f, (t || 0) / window.__prisa, ...a);
-const pn = performance.now.bind(performance); performance.now = () => pn() + window.__salto;
-const dn = Date.now; Date.now = () => dn() + window.__salto;
+window.__prisa = %d; window.__salto = 0; window.__visible = true; window.__hechas = 0; window.__parado = {};
+const st = window.setTimeout, ct = window.clearTimeout, enEspera = new Map();
+window.setTimeout = (f, t) => {
+  if (f.name === 'leer' && t >= 30000) window.__hechas++;
+  const n = st(() => { enEspera.delete(n); f(); }, (t || 0) / window.__prisa);
+  enEspera.set(n, f.name);
+  return n;
+};
+window.clearTimeout = n => { enEspera.delete(n); ct(n); };
+window.__espera = nombre => [...enEspera.values()].includes(nombre);
+const pn = performance.now.bind(performance), dn = Date.now;
+performance.now = () => 'p' in window.__parado ? window.__parado.p : pn() + window.__salto;
+Date.now = () => 'd' in window.__parado ? window.__parado.d : dn() + window.__salto;
 Object.defineProperty(document, 'visibilityState', {get: () => window.__visible ? 'visible' : 'hidden'});
+// Los cambios de verdad, al abrir y cerrar otras pestañas, provocarían lecturas que la prueba no espera.
+document.addEventListener('visibilitychange', e => { if (e.isTrusted) e.stopImmediatePropagation(); }, true);
 window.__ver = v => { window.__visible = v; document.dispatchEvent(new Event('visibilitychange')); };
 """
 
@@ -149,14 +161,15 @@ class Servidor:
         """[datos] es una carta, un texto tal cual o None (404); [hace], los segundos desde el último envío."""
         cuerpo = datos if isinstance(datos, str) else json.dumps(datos, ensure_ascii=False)
         self.modo = dict(cuerpo=None if datos is None else cuerpo.encode(), lm=int(time.time()) - hace, codigo=codigo,
-                         con_date=con_date, con_lm=con_lm, lm_en_304=lm_en_304, demora=demora)
-        self.peticiones, self.a_la_vez, self.maximo = [], 0, 0
+                         con_date=con_date, con_lm=con_lm, lm_en_304=lm_en_304, demora=demora, a_la_vez=0, maximo=0)
+        self.peticiones = []
 
     def dar_carta(self, h):
-        m = self.modo
+        # Una respuesta que se quedó colgada en un caso anterior no cuenta en el de ahora.
+        m, peticiones = self.modo, self.peticiones
         with self.cerrojo:
-            self.a_la_vez += 1
-            self.maximo = max(self.maximo, self.a_la_vez)
+            m["a_la_vez"] += 1
+            m["maximo"] = max(m["maximo"], m["a_la_vez"])
         try:
             time.sleep(m["demora"])
             lm = email.utils.formatdate(m["lm"], usegmt=True)
@@ -164,7 +177,7 @@ class Servidor:
             codigo = 404 if m["cuerpo"] is None else m["codigo"]
             if codigo == 200 and m["con_lm"] and h.headers.get("If-Modified-Since") == lm:
                 codigo = 304
-            self.peticiones.append((time.time(), codigo))
+            peticiones.append((time.time(), codigo))
             if codigo == 304:
                 h.responder(304, Last_Modified=lm if m["lm_en_304"] else None, **comunes)
             elif codigo == 200:
@@ -173,7 +186,7 @@ class Servidor:
                 h.responder(codigo, **comunes)
         finally:
             with self.cerrojo:
-                self.a_la_vez -= 1
+                m["a_la_vez"] -= 1
 
     def cerrar(self):
         self.http.shutdown()
@@ -194,6 +207,7 @@ return {
   alergenos: [...document.querySelectorAll('.ale')].map(e => e.textContent),
   alergenosVisibles: [...document.querySelectorAll('.ale')].filter(e => e.offsetParent).length,
   boton: !!document.querySelector('.ver-ale').offsetParent,
+  fecha: [...document.querySelectorAll('.fecha')].filter(e => e.offsetParent).map(t),
   general: t(document.querySelector('.aviso')),
   voz: document.querySelector('[role=status]').textContent,
   actual: t(document.querySelector('nav [aria-current]')),
@@ -232,18 +246,17 @@ class Pruebas:
     def igual(self, visto, esperado, que):
         self.ok(visto == esperado, que, {"visto": visto, "esperado": esperado})
 
-    def abrir(self, ancho=375, alto=812, prisa=1, js=True, ruta="/carta/", ganchos=""):
+    def abrir(self, ancho=375, alto=812, prisa=1, js=True, ruta="/carta/", acabar=True):
         p = self.nav.pestana()
         self.abiertas.append(p)
         p.tamano(ancho, alto)
-        p.antes_de_cargar(GANCHOS % prisa + ganchos)
+        p.antes_de_cargar(GANCHOS % prisa)
         if not js:
             p.orden("Emulation.setScriptExecutionDisabled", value=True)
         p.orden("Page.navigate", url=self.s.url + ruta)
         self.hasta(p, "document.readyState === 'complete' && location.href !== 'about:blank'")
-        if js:
-            self.hasta_peticiones(1)
-            time.sleep(0.15)
+        if js and acabar:
+            self.hasta(p, "__hechas >= 1")
         return p
 
     def hasta(self, p, condicion, plazo=8):
@@ -261,12 +274,17 @@ class Pruebas:
             time.sleep(0.02)
         self.ok(len(self.s.peticiones) >= n, f"se esperaban {n} lecturas", len(self.s.peticiones))
 
-    def releer(self, p):
+    def en_vuelo(self, n=1):
+        fin = time.time() + 8
+        while self.s.modo["a_la_vez"] < n and time.time() < fin:
+            time.sleep(0.02)
+        self.igual(self.s.modo["a_la_vez"], n, "lecturas a medias")
+
+    def releer(self, p, acabar=True):
         """Una lectura nueva ya, como al recuperar la conexión, sin esperar los 30 segundos."""
-        n = len(self.s.peticiones)
-        p.js("window.__salto += 6000; dispatchEvent(new Event('online'))")
-        self.hasta_peticiones(n + 1)
-        time.sleep(0.2)
+        n = p.js("window.__salto += 6000; dispatchEvent(new Event('online')); __hechas")
+        if acabar:
+            self.hasta(p, f"__hechas > {n}")
 
     def sana(self, p, v):
         self.igual(p.consola, [], "sin errores de JavaScript")
@@ -291,6 +309,7 @@ class Pruebas:
 
     def es_reserva(self, p, v):
         self.igual(v["menu"], ["Carnes", "Pescados", "Tostas", "Montaos", "Combinados", "Postres"], "se ve la carta de reserva")
+        self.igual(v["fecha"], ["Precios a 31/12/2026"], "la reserva dice de cuándo es")
         self.igual((v["marcas"], v["avisos"], v["boton"]), ([], [], False), "la reserva no dice qué hay")
 
     # ---- Casos ----
@@ -308,11 +327,11 @@ class Pruebas:
             self.igual(carnes["filas"][:2], ["Carne en salsa 4,00 8,00 15,00", "Lomo a la plancha No hay 8,50 16,00"], "filas de la tabla")
             self.igual(self.apartado(v, "Tostas")["precio"], "6,00 €", "precio común en el título")
             self.igual(self.apartado(v, "Tostas")["filas"][0], "Tosta de salmón", "sin repetir el precio")
-            self.igual(self.apartado(v, "Platos combinados")["notas"], ["Todos con patatas fritas y huevo."], "nota fija")
-            self.igual(self.apartado(v, "Postres y café")["notas"], ["También hay café, infusiones y helados. Pregúntanos."], "nota final")
+            self.igual(self.apartado(v, "Platos combinados")["notas"], ["Todos llevan ensalada y pan de pueblo."], "nota fija")
+            self.igual(self.apartado(v, "Postres y café")["notas"], ["Los dulces cambian cada semana."], "nota final")
             self.igual(self.apartado(v, "Montaos y hamburguesas")["filas"][0], "Montao de lomo Con patatas fritas 4,00 €", "descripción")
             self.igual(self.apartado(v, "Bebidas")["filas"], ["Caña Normal 1,50 € Tubo 1,80 €", "Agua 0,5 L 1,20 €"], "varios formatos")
-            self.igual((v["marcas"], v["avisos"], v["voz"]), ([], [], ""), "sin marcas ni avisos")
+            self.igual((v["marcas"], v["avisos"], v["voz"], v["fecha"]), ([], [], "", []), "sin marcas, avisos ni fecha de la reserva")
             self.igual(v["alergenos"][2:5], ["Alérgenos: Gluten, Lácteos", "Sin alérgenos declarados", "Alérgenos: Consúltanos"], "alérgenos")
             self.igual((v["alergenosVisibles"], v["boton"]), (0, True), "los alérgenos se piden con el botón")
         self.en_los_dos("normal", comprobar)
@@ -358,7 +377,7 @@ class Pruebas:
         self.s.poner(cerrado())
 
         def comprobar(p, v):
-            self.igual(v["avisos"], ["Ahora estamos cerrados De martes a domingo, de 13:00 a 23:30 Lunes, cerrado"], "aviso con el horario")
+            self.igual(v["avisos"], ["Ahora estamos cerrados De miércoles a lunes, de 12:00 a 23:00 Martes, cerrado"], "aviso con el horario")
             self.igual((v["marcas"], sum(a["grises"] for a in v["apartados"])), ([], 0), "nada marcado")
             self.igual(v["menu"][0], "Carnes", "sin sugerencias")
         self.en_los_dos("cerrado", comprobar)
@@ -412,6 +431,10 @@ class Pruebas:
         self.s.poner('{"version":1,"apagada":true,"numero":9}', hace=-2)
         self.releer(p)
         self.es_reserva(p, p.js(LEER))
+        for ancho in (375, 1280):
+            p.tamano(ancho, 800)
+            p.js("scrollTo(0, document.body.scrollHeight)")
+            p.capturar(self.capturas / f"apagada-pie-{ancho}.png")
 
     def caso_sin_javascript(self):
         self.s.poner(agotado())
@@ -423,8 +446,7 @@ class Pruebas:
         p = self.abrir(375, 1500)
         sin_red = lambda si: p.orden("Network.emulateNetworkConditions", offline=si, latency=0, downloadThroughput=-1, uploadThroughput=-1)
         sin_red(True)
-        p.js("window.__salto += 6000; dispatchEvent(new Event('online'))")
-        time.sleep(0.4)
+        self.releer(p)
         self.igual(len(p.js(LEER)["marcas"]), 4, "recién cortada, vale lo último")
         p.js("window.__salto += 16 * 60000; __ver(true)")
         v = p.js(LEER)
@@ -434,7 +456,6 @@ class Pruebas:
         p.tamano(1280, 1300)
         p.capturar(self.capturas / "sin-conexion-1280.png")
         p.tamano(375, 1500)
-        time.sleep(0.3)
         n = len(self.s.peticiones)
         p.js("window.__salto += 6000")
         sin_red(False)
@@ -450,13 +471,76 @@ class Pruebas:
         self.es_reserva(p, p.js(LEER))
 
     def caso_caduca_sola(self):
-        """Sin lecturas buenas y sin tocar nada, el aviso de los 15 minutos salta por su reloj."""
-        self.s.poner(agotado(), hace=14 * MIN)
-        p = self.abrir(prisa=60)
-        self.ok(p.js(LEER)["marcas"], "al principio lo dice")
-        self.s.poner(agotado(), codigo=500)
-        p.js("window.__salto += 61000")
-        self.hasta(p, "!document.querySelector('.est')")
+        """
+        El plazo vence con una lectura colgada: nada más vuelve a pintar la página, solo su reloj. En una pestaña anda
+        performance.now y en la otra Date.now, porque cada uno tiene que bastar.
+        """
+        self.s.poner(agotado(), hace=15 * MIN - 9)
+        pestanas = {"performance.now": self.abrir(), "Date.now": self.abrir()}
+        pestanas["performance.now"].js("__parado.d = Date.now()")
+        self.s.poner(agotado(), demora=25)
+        for p in pestanas.values():
+            p.js("dispatchEvent(new Event('online'))")  # Pregunta a los 5 segundos de la anterior.
+        pestanas["Date.now"].js("__parado.p = performance.now()")
+        self.en_vuelo(2)
+        for que, p in pestanas.items():
+            self.igual(len(p.js(LEER)["marcas"]), 4, f"antes de vencer lo dice ({que})")
+        for que, p in pestanas.items():
+            self.caso = f"caduca sola, solo con {que}"
+            self.hasta(p, "!document.querySelector('.est')")
+            self.igual((p.js(LEER)["menu"][0], p.js("__hechas")), ("Carnes", 1), "sin sugerencias y sin haber acabado otra lectura")
+        self.igual(self.s.peticiones, [], "el servidor no ha contestado")
+
+    def caso_dormida_a_medias(self):
+        """El móvil se duerme dos horas con una lectura en vuelo: lo que llega al despertar es de hace dos horas."""
+        c = agotado()
+        self.s.poner(c, demora=1)
+        p = self.abrir(acabar=False)
+        self.en_vuelo()
+        p.js("window.__salto += 2 * 3600000")
+        self.hasta(p, "__hechas >= 1")
+        v = p.js(LEER)
+        self.igual((v["marcas"], v["menu"][0], v["boton"]), ([], "Carnes", True), "con un 200, precios y nada más")
+        self.s.modo["demora"] = 0
+        self.releer(p)
+        self.igual((len(p.js(LEER)["marcas"]), self.s.peticiones[-1][1]), (4, 304), "la siguiente lectura lo repone")
+        self.s.modo["demora"] = 1
+        self.releer(p, acabar=False)
+        self.en_vuelo()
+        n = p.js("window.__salto += 2 * 3600000; __hechas")
+        self.hasta(p, f"__hechas > {n}")
+        v = p.js(LEER)
+        self.igual((v["marcas"], v["menu"][0], self.s.peticiones[-1][1]), ([], "Carnes", 304), "con un 304, lo mismo")
+
+        # Quien vuelve con una lectura a medias no espera otros 30 segundos (aquí, 3) para estar al día.
+        self.abiertas.pop().cerrar()
+        self.s.poner(c, demora=0.5)
+        p = self.abrir(prisa=10, acabar=False)
+        self.en_vuelo()
+        p.js("window.__salto += 2 * 3600000; __ver(false); __ver(true)")
+        self.hasta_peticiones(1)
+        inicio = time.time()
+        self.hasta_peticiones(2)
+        self.ok(time.time() - inicio < 2, "pregunta otra vez enseguida", time.time() - inicio)
+        self.hasta(p, "document.querySelectorAll('.est').length === 4")
+
+    def caso_voz_sin_estado(self):
+        """Lo que se dijo del bar no se queda en la zona de aviso cuando ya no se sabe."""
+        for que in ("caduca", "se apaga"):
+            self.s.poner(normal())
+            p = self.abrir()
+            self.s.poner(sin_cocina(), hace=-2)
+            self.releer(p)
+            self.igual(p.js(LEER)["voz"], "La cocina está cerrada ahora", "se anuncia")
+            if que == "caduca":
+                p.js("window.__salto += 16 * 60000; __ver(false)")
+                self.s.poner(sin_cocina(), hace=16 * MIN)
+                p.js("__ver(true)")
+            else:
+                self.s.poner('{"version":1,"apagada":true,"numero":9}', hace=-4)
+                self.releer(p)
+            v = p.js(LEER)
+            self.igual((v["voz"], v["avisos"]), ("", []), f"vacía cuando {que}")
 
     def caso_304(self):
         for con_lm in (False, True):
@@ -483,13 +567,18 @@ class Pruebas:
         pausas = [b - a for a, b in zip(horas, horas[1:])]
         self.ok(all(1.2 < x < 2.2 for x in pausas), "lee cada 30 s después de acabar la anterior", pausas)
         p.js("__ver(false)")
-        time.sleep(0.5)
+        self.igual(p.js("__espera('leer')"), False, "escondida no tiene ninguna lectura programada")
+        p.js("__ver(true)")
         n = len(self.s.peticiones)
-        time.sleep(2.5)
-        self.igual(len(self.s.peticiones), n, "escondida no pregunta")
+        self.en_vuelo()
+        p.js("__ver(false)")
+        self.hasta_peticiones(n + 1)
+        self.hasta(p, "!__espera('')")  # El plazo de la lectura, que se quita al acabar.
+        self.igual(p.js("__espera('leer')"), False, "acabada la que estaba a medias, tampoco programa otra")
+        n = len(self.s.peticiones)
         p.js("for (let i = 0; i < 20; i++) { __ver(false); __ver(true); dispatchEvent(new Event('online')); }")
         self.hasta_peticiones(n + 1, 1)
-        self.igual(self.s.maximo, 1, "nunca hay dos lecturas a la vez")
+        self.igual(self.s.modo["maximo"], 1, "nunca hay dos lecturas a la vez")
         self.ok(len(self.s.peticiones) <= n + 2, "volver muchas veces no son muchas lecturas", len(self.s.peticiones) - n)
 
         self.abiertas.pop().cerrar()
@@ -507,7 +596,6 @@ class Pruebas:
 
         def comprobar(p, v):
             p.js("document.querySelector('.ver-ale').click()")
-            time.sleep(0.2)
             v = p.js(LEER)
             self.sana(p, v)
             self.igual(v["apartados"][1]["titulo"], XSS, "la familia se ve tal cual")
@@ -528,6 +616,7 @@ class Pruebas:
             familia("Copas", producto("Fino", ("Copa", 300)), producto("Fino", ("Copa", 350))),
             familia("Largos en tabla", producto(largo[:200], ("Tapa", 400), ("Ración", 99999)), producto("Pincho", ("Tapa", 200), estado="AGOTADO")),
             familia("Rótulo largo", producto("Uno", (largo[:200], 500)), producto("Dos", (largo[:200], 500))),
+            familia("Platos combinados", producto("Uno", ("Plato", 100))), familia("Platos combinados", producto("Dos", ("Plato", 200))),
             familia("Mezcla", producto("Jamón", ("Tapa", 400), ("Ración", 1600)), producto("Pan", ("Unidad", 100))),
             familia("Repetidos", producto("Queso", ("Tapa", 400), ("Tapa", 500))),
             familia("Sugerencias", producto("Otra cosa", ("Unidad", 100))),
@@ -537,11 +626,13 @@ class Pruebas:
         def comprobar(p, v):
             self.ok("Vacía" not in v["menu"], "la familia vacía no sale")
             self.igual(self.apartado(v, "Vinos")["filas"][0].count("€"), 8, "ocho formatos")
-            self.igual(self.apartado(v, "Vinos")["filas"][2], "Vino caro Botella 9999,99 €", "precio máximo")
+            self.igual(self.apartado(v, "Vinos")["filas"][2], "Vino caro Botella 9.999,99 €", "precio máximo")
             copas = [a for a in v["apartados"] if a["titulo"] == "Copas"]
             self.igual((copas[0]["precio"], copas[1]["filas"]), ("Copa 3,00 €", ["Fino Copa 3,00 €", "Fino Copa 3,50 €"]), "familias y platos repetidos")
             self.igual(self.apartado(v, "Largos en tabla")["columnas"], ["Tapa", "Ración"], "solo las columnas que se usan")
             self.igual(self.apartado(v, "Rótulo largo")["precio"], None, "un formato de nombre largo no va al título")
+            self.igual([a["notas"] for a in v["apartados"] if a["titulo"] == "Platos combinados"], [["Todos llevan ensalada y pan de pueblo."], []],
+                       "dos familias con el mismo nombre no repiten las notas")
             self.igual(self.apartado(v, "Mezcla")["columnas"], [], "si no encajan, lista")
             self.igual(self.apartado(v, "Repetidos")["filas"], ["Queso Tapa 4,00 € Tapa 5,00 €"], "formatos repetidos, lista")
             self.igual(p.js("new Set([...document.querySelectorAll('[id]')].map(e => e.id)).size === document.querySelectorAll('[id]').length"), True, "ids únicos")
@@ -637,7 +728,7 @@ class Pruebas:
         self.s.poner(normal())
         p = self.abrir(375, 700)
         p.js("document.querySelector('nav a[href=\"#montaos\"]').click()")
-        time.sleep(0.4)
+        self.hasta(p, "scrollY > 0")
         self.ok(p.js("document.querySelector('#montaos h2').getBoundingClientRect().top >= document.querySelector('nav').getBoundingClientRect().bottom"),
                 "el menú fijo no tapa el título")
         self.igual(p.js(LEER)["actual"], "Montaos", "señala el apartado")
@@ -647,7 +738,7 @@ class Pruebas:
         p = self.abrir()
         p.js("""const s = document.createElement('script'); s.textContent = 'window.__xss = 2'; document.body.append(s);
             const e = document.createElement('style'); e.textContent = 'body{display:none}'; document.head.append(e); 0""")
-        time.sleep(0.2)
+        self.hasta(p, "__csp.length >= 2")
         self.ok(not p.js("window.__xss") and p.js("getComputedStyle(document.body).display") == "block" and len(p.js("__csp")) >= 2,
                 "la CSP para lo que no es de la página", p.js("__csp"))
         peso = p.js("fetch('./').then(r => r.arrayBuffer()).then(b => b.byteLength)") + len(json.dumps(normal(), ensure_ascii=False).encode())
@@ -673,7 +764,7 @@ class Pruebas:
                 p.capturar(self.capturas / f"{nombre}-{ancho}.png")
 
     def pasar(self, solo):
-        for nombre in [n for n in dir(self) if n.startswith("caso_") and solo in n]:
+        for nombre in casos(solo):
             self.caso = nombre[5:].replace("_", " ")
             print(self.caso)
             try:
@@ -685,13 +776,19 @@ class Pruebas:
             self.abiertas = []
 
 
+def casos(solo):
+    return [n for n in dir(Pruebas) if n.startswith("caso_") and solo.replace(" ", "_") in n[5:]]
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     a = argparse.ArgumentParser(description="Prueba la página de la carta en un navegador sin ventana.")
     a.add_argument("--capturas", help="carpeta de las capturas; si no se dice, una temporal")
     a.add_argument("--solo", default="", help="solo los casos cuyo nombre contenga este texto")
-    a = a.parse_args()
+    opciones, a = a, a.parse_args()
+    if not casos(a.solo):
+        opciones.error(f"ningún caso contiene «{a.solo}»; hay: " + ", ".join(n[5:] for n in casos("")))
     capturas = Path(a.capturas or tempfile.mkdtemp(prefix="carta-capturas-"))
     capturas.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="carta-web-") as sitio:
