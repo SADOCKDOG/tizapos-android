@@ -438,6 +438,9 @@ object Ajuste {
 
     /** Solo nombra en el Registro el cambio de Gestión › Tarjeta: no hay fila, el datáfono se guarda fuera de la base. */
     const val DATAFONO = "card_terminal"
+
+    /** Como [DATAFONO]: solo nombra en el Registro que se activa o se desactiva la carta en la web. */
+    const val CARTA_WEB = "web_menu"
 }
 
 /** La base es la del bar de ejemplo: sus papeles lo dicen y es la única que se puede borrar. */

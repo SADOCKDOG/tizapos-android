@@ -5,17 +5,26 @@ import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.OfertasRepository
+import es.laterraza.tpv.domain.carta.Agotado
 import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.carta.Calendario
+import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.domain.carta.Disponibilidad
 import es.laterraza.tpv.domain.carta.FAMILIA_FUERA_DE_CARTA
 import es.laterraza.tpv.domain.carta.MotivoNoDisponible
+import es.laterraza.tpv.domain.carta.OfertaDelDia
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.carta.disponibilidad
 import es.laterraza.tpv.domain.carta.nombre
 import java.time.ZoneId
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 
 /**
@@ -28,6 +37,8 @@ data class CartaPublica(
     val generada: Long,
     val bar: EstadoBar,
     val familias: List<FamiliaPublica>,
+    /** No sale a la web: dice que algo se ha quedado fuera por los límites del receptor ([dentroDeLimites]). */
+    @Transient val recortada: Boolean = false,
 ) {
     /**
      * El único sitio que la escribe. No vale el `JSON_LAN` de la red local: su `explicitNulls = false` quitaría
@@ -78,11 +89,26 @@ class ArmarCartaPublica @Inject constructor(
 ) {
     suspend operator fun invoke(): CartaPublica {
         val ahora = reloj.ahora()
-        val carta = catalogo.observarCarta().first()
-        val franja = calendario.calendario().enCurso(ahora, zona)
+        return carta(
+            catalogo.observarCarta().first(), calendario.calendario(),
+            agotados.observarVigentes(ahora).first(), ofertas.observarVigentes(ahora).first(),
+        )
+    }
+
+    /** La carta de ahora y la nueva cada vez que cambian los datos o, con [tic], la hora. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observar(tic: Flow<Long>): Flow<CartaPublica> = combine(
+        catalogo.observarCarta(),
+        calendario.observar(),
+        tic.flatMapLatest { ahora -> combine(agotados.observarVigentes(ahora), ofertas.observarVigentes(ahora), ::Pair) },
+    ) { carta, calendario, (agotados, ofertas) -> carta(carta, calendario, agotados, ofertas) }
+
+    private suspend fun carta(carta: Carta, calendario: Calendario, agotados: List<Agotado>, ofertas: List<OfertaDelDia>): CartaPublica {
+        val ahora = reloj.ahora()
+        val franja = calendario.enCurso(ahora, zona)
         val puestos = catalogo.puestos()
-        val sinQuedar = agotados.observarVigentes(ahora).first().filter { it.vigente(ahora) }.map { it.productoId }.toSet()
-        val ofrecidos = ofertas.observarVigentes(ahora).first().filter { it.vigente(ahora) }.map { it.productoId }.toSet()
+        val sinQuedar = agotados.filter { it.vigente(ahora) }.map { it.productoId }.toSet()
+        val ofrecidos = ofertas.filter { it.vigente(ahora) }.map { it.productoId }.toSet()
 
         fun publicar(productos: List<Producto>): List<ProductoPublico> =
             productos.sortedWith(compareBy({ it.orden }, { it.nombre })).mapNotNull { p ->
@@ -102,7 +128,7 @@ class ArmarCartaPublica @Inject constructor(
                 else -> EstadoBar.ABIERTO
             },
             familias = familias.filter { it.productos.isNotEmpty() },
-        )
+        ).dentroDeLimites()
     }
 
     /** `null`: no sale en la web. */

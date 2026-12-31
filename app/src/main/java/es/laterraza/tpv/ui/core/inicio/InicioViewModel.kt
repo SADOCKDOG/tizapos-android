@@ -8,6 +8,7 @@ import es.laterraza.tpv.application.inicio.BorrarDemo
 import es.laterraza.tpv.application.inicio.CargarDemo
 import es.laterraza.tpv.application.inicio.PIN_DEMO
 import es.laterraza.tpv.application.inicio.SinEstrenar
+import es.laterraza.tpv.application.web.AlmacenConfigWeb
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import javax.inject.Inject
@@ -26,6 +27,7 @@ class CasosInicio @Inject constructor(
     val borrarDemo: BorrarDemo,
     val ajustes: AjustesRepository,
     val pin: AlmacenPin,
+    val web: AlmacenConfigWeb,
 )
 
 /** [preguntar] es null hasta saber si la caja está sin estrenar. */
@@ -35,6 +37,7 @@ data class VistaInicio(val preguntar: Boolean? = null, val cargandoEjemplo: Bool
 data class VistaDemo(val borrando: Boolean = false, val error: String? = null)
 
 internal const val EJEMPLO_NO_CARGADO = "No se ha podido cargar el ejemplo. La caja sigue como estaba."
+internal const val NO_EMPEZADO = "No se ha podido preparar la caja. Vuelve a intentarlo."
 internal const val DEMO_NO_BORRADA = "No se ha podido borrar la demostración."
 
 /** La ventana de inicio de una caja sin estrenar y, en el bar de ejemplo, su banda. */
@@ -84,10 +87,24 @@ class InicioViewModel(private val casos: CasosInicio) : VistaModeloBase() {
 
     fun mirarPin() = lanzar { _pinDelEjemplo.value = casos.pin.comprueba(PIN_DEMO) }
 
-    fun empezarDeCero() {
+    /** [alEmpezar], si se ha podido. */
+    fun empezarDeCero(alEmpezar: () -> Unit) {
         if (_estado.value.cargandoEjemplo) return
-        desdeCero = true
-        _estado.value = VistaInicio(preguntar = false)
+        lanzar {
+            // Una caja nueva no puede seguir enviando su carta a la web de lo que hubo antes en esta tablet.
+            try {
+                casos.web.borrar()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("Inicio", "No se ha podido olvidar la carta en la web", e)
+                _estado.value = VistaInicio(preguntar = true, error = NO_EMPEZADO)
+                return@lanzar
+            }
+            desdeCero = true
+            _estado.value = VistaInicio(preguntar = false)
+            alEmpezar()
+        }
     }
 
     /** Verdadero una sola vez, al entrar tras «Empezar de cero». */

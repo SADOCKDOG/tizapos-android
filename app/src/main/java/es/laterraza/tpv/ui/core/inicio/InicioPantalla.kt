@@ -65,8 +65,7 @@ fun InicioPantalla(vm: InicioViewModel, copias: CopiasViewModel, alEmpezar: () -
                 "Empezar de cero", "Para un bar nuevo. Creas el PIN del encargado y rellenas los datos del bar.",
                 activa = !v.cargandoEjemplo,
             ) {
-                vm.empezarDeCero()
-                alEmpezar()
+                vm.empezarDeCero(alEmpezar)
             }
             Opcion(
                 "Restaurar una copia", "Si ya usabas $MARCA en otra tablet. Necesitas el fichero de la copia y su contraseña.",
