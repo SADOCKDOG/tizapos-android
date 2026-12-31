@@ -380,11 +380,13 @@ class Pruebas:
             self.igual(v["avisos"], ["Ahora estamos cerrados De miércoles a lunes, de 12:00 a 23:00 Martes, cerrado"], "aviso con el horario")
             self.igual((v["marcas"], sum(a["grises"] for a in v["apartados"])), ([], 0), "nada marcado")
             self.igual(v["menu"][0], "Carnes", "sin sugerencias")
+            self.igual((v["alergenos"][0], v["fecha"]), ("Alérgenos: Gluten, Lácteos", []), "los alérgenos sí: la carta es reciente")
         self.en_los_dos("cerrado", comprobar)
 
     def caso_caducada(self):
         c = agotado()
         c["bar"] = "SIN_COCINA"
+        c["generada"] -= 3 * 24 * 60 * MIN * 1000
         buscar(c, "Carne en salsa")["formatos"][0]["centimos"] = 425
         self.s.poner(c, hace=15 * MIN + 5)
 
@@ -392,15 +394,30 @@ class Pruebas:
             self.igual((v["avisos"], v["marcas"]), ([], []), "no dice qué hay")
             self.igual(v["menu"][0], "Carnes", "sin sugerencias")
             self.igual(self.apartado(v, "Carnes")["filas"][0], "Carne en salsa 4,25 8,00 15,00", "los precios recibidos, no los de reserva")
+            self.igual(v["fecha"], ["Precios a 28/12/2026"], "dice de cuándo son esos precios, no los de la reserva")
+            self.igual(sorted(set(v["alergenos"])), ["Alérgenos: Consúltanos"], "no afirma ningún alérgeno, tampoco que no lleva")
         self.en_los_dos("mas-de-15-minutos", comprobar)
         self.s.poner(c, hace=14 * MIN)
-        self.ok(self.abrir().js(LEER)["marcas"], "con 14 minutos todavía lo dice")
+        v = self.abrir().js(LEER)
+        self.ok(v["marcas"], "con 14 minutos todavía lo dice")
+        self.igual((v["fecha"], v["alergenos"][2:4]), ([], ["Alérgenos: Gluten, Lácteos", "Sin alérgenos declarados"]), "y los alérgenos")
+
+        # Una página abierta: otra carta también vieja cambia la fecha, y al apagarse vuelve la de la reserva.
+        self.s.poner(c, hace=16 * MIN)
+        p = self.abrir()
+        self.s.poner(c | {"generada": c["generada"] + 24 * 60 * MIN * 1000}, hace=15 * MIN + 30)
+        self.releer(p)
+        self.igual(p.js(LEER)["fecha"], ["Precios a 29/12/2026"], "la fecha sigue a la carta aunque no cambie nada más")
+        self.s.poner('{"version":1,"apagada":true,"numero":9}')
+        self.releer(p)
+        self.es_reserva(p, p.js(LEER))
 
     def caso_antiguedad_sin_datos(self):
         for que, modo in (("Date", {"con_date": False}), ("Last-Modified", {"con_lm": False})):
             self.s.poner(agotado(), **modo)
             v = self.abrir().js(LEER)
             self.igual((v["marcas"], v["menu"][0], "Bebidas" in v["menu"]), ([], "Carnes", True), f"sin {que}: precios y nada más")
+            self.igual((sorted(set(v["alergenos"])), v["fecha"]), (["Alérgenos: Consúltanos"], ["Precios a 31/12/2026"]), f"sin {que}: ni alérgenos")
         self.s.poner(agotado(), hace=-600)
         self.ok(self.abrir().js(LEER)["marcas"], "una antigüedad negativa es 0")
 
@@ -488,7 +505,9 @@ class Pruebas:
         for que, p in pestanas.items():
             self.caso = f"caduca sola, solo con {que}"
             self.hasta(p, "!document.querySelector('.est')")
-            self.igual((p.js(LEER)["menu"][0], p.js("__hechas")), ("Carnes", 1), "sin sugerencias y sin haber acabado otra lectura")
+            v = p.js(LEER)
+            self.igual((v["menu"][0], p.js("__hechas")), ("Carnes", 1), "sin sugerencias y sin haber acabado otra lectura")
+            self.igual((sorted(set(v["alergenos"])), v["fecha"]), (["Alérgenos: Consúltanos"], ["Precios a 31/12/2026"]), "ni alérgenos, y con fecha")
         self.igual(self.s.peticiones, [], "el servidor no ha contestado")
 
     def caso_dormida_a_medias(self):
@@ -503,7 +522,9 @@ class Pruebas:
         self.igual((v["marcas"], v["menu"][0], v["boton"]), ([], "Carnes", True), "con un 200, precios y nada más")
         self.s.modo["demora"] = 0
         self.releer(p)
-        self.igual((len(p.js(LEER)["marcas"]), self.s.peticiones[-1][1]), (4, 304), "la siguiente lectura lo repone")
+        v = p.js(LEER)
+        self.igual((len(v["marcas"]), self.s.peticiones[-1][1]), (4, 304), "la siguiente lectura lo repone")
+        self.ok("Alérgenos: Gluten, Lácteos" in v["alergenos"] and not v["fecha"], "también los alérgenos, y quita la fecha")
         self.s.modo["demora"] = 1
         self.releer(p, acabar=False)
         self.en_vuelo()

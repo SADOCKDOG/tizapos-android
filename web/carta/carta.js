@@ -11,6 +11,7 @@ const ESTADOS = {DISPONIBLE: '', AGOTADO: 'Agotado hoy', SIN_COCINA: 'Cocina cer
 const uno = s => document.querySelector(s), todos = s => [...document.querySelectorAll(s)];
 const nav = uno('nav'), apartados = uno('.apartados'), voz = uno('[role=status]'), boton = uno('.ver-ale'), fecha = uno('.fecha');
 const reserva = {nav: nav.cloneNode(true), apartados: apartados.cloneNode(true)};
+const fechaDeReserva = fecha.textContent;
 const deReserva = nombre => [...reserva.apartados.children].find(s => s.dataset.familia === nombre);
 
 /* ---- Construir. Los datos entran solo como texto o atributo, nunca como HTML. ---- */
@@ -207,6 +208,15 @@ let carta = null, edad = null, desde = null, pintada = '', barDicho = null, relo
 /** Con los dos relojes: performance.now puede pararse con el móvil dormido, y la hora puede cambiarla el dueño del móvil. */
 const pasado = () => Math.max(0, performance.now() - desde.p, Date.now() - desde.d);
 
+/** De cuándo son los precios de una carta que ya no es reciente, con el día del bar y no el del móvil. */
+function preciosDe(generada) {
+  return Number.isInteger(generada) ? 'Precios a ' + new Date(generada).toLocaleDateString('es-ES',
+    {day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Madrid'}) : '';
+}
+
+/** Pueden haber cambiado desde entonces: sin una carta reciente no se afirma ninguno, ni que no lleve. */
+const sinAlergenos = f => ({...f, productos: f.productos.map(p => ({...p, alergenos: null}))});
+
 const mostrar = (e, si) => { if (e.hidden === si) e.hidden = !si; };
 
 function pintar() {
@@ -215,16 +225,17 @@ function pintar() {
   if (fresca) relojCaduca = setTimeout(pintar, CADUCA - ahora + 1000);
 
   const bar = fresca ? carta.bar : null, conEstados = fresca && bar !== 'CERRADO';
-  const firma = !carta ? '' : JSON.stringify([bar, carta.familias]);
+  const deCuando = carta && !fresca ? preciosDe(carta.generada) : '';
+  const firma = !carta ? '' : JSON.stringify([bar, deCuando, carta.familias]);
   if (firma === pintada) return;
   pintada = firma;
 
   const familias = !carta ? [] : carta.familias.filter(f => f.productos.length && (conEstados || !f.fueraDeCarta));
   familias.sort((a, b) => b.fueraDeCarta - a.fueraDeCarta);
-  const viva = familias.length > 0;
+  const viva = familias.length > 0, pie = viva ? deCuando : fechaDeReserva;
   let menu = reserva.nav.cloneNode(true), cuerpo = reserva.apartados.cloneNode(true);
   if (viva) {
-    const usados = new Set(), partes = familias.map(f => apartado(f, usados, p => conEstados ? ESTADOS[p.estado] : ''));
+    const usados = new Set(), partes = familias.map(f => apartado(fresca ? f : sinAlergenos(f), usados, p => conEstados ? ESTADOS[p.estado] : ''));
     menu = el('nav', '', ...partes.map(p => p.enlace));
     cuerpo = el('div', '', ...partes.map(p => p.seccion));
   }
@@ -233,7 +244,8 @@ function pintar() {
   sinMoverse(() => {
     todos('.bar').forEach(e => mostrar(e, e.dataset.bar === bar));
     mostrar(boton, viva);
-    mostrar(fecha, !viva);
+    mostrar(fecha, !!pie);
+    if (fecha.textContent !== pie) fecha.textContent = pie;
     igualar(nav, menu, true);
     igualar(apartados, cuerpo, true);
   });

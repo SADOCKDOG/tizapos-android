@@ -90,7 +90,7 @@ Correo: … (opcional)
 |---|---|
 | Agotado, cocina cerrada, no es su hora | En gris y con texto: «Agotado hoy», «Cocina cerrada», «Ahora no» |
 | Bar cerrado | «Ahora estamos cerrados» y el horario. Ningún plato marcado y sin sugerencias |
-| Más de 15 minutos sin noticias de la caja | La última carta, con precios, sin estados ni sugerencias |
+| Más de 15 minutos sin noticias de la caja | La última carta, con precios y su fecha al pie, sin estados ni sugerencias y con «Consúltanos» en todos los alérgenos |
 | Sin `carta.json`, apagada, dañada o de otra versión | La carta de reserva, con la fecha de sus precios |
 
 - «Sugerencias del día» son los platos de la familia con `fueraDeCarta`, se llame como se llame.
