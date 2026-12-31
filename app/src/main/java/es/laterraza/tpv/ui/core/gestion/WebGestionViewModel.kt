@@ -1,11 +1,13 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import android.util.Log
 import es.laterraza.tpv.application.cadaMinuto
 import es.laterraza.tpv.application.web.CasosCartaWeb
 import es.laterraza.tpv.application.web.ClaveNoLeida
 import es.laterraza.tpv.application.web.ConfigWeb
 import es.laterraza.tpv.application.web.EstadoWeb
 import es.laterraza.tpv.application.web.MotivoFalloWeb
+import es.laterraza.tpv.application.web.RespuestaEnvio
 import es.laterraza.tpv.application.web.ResumenCarta
 import es.laterraza.tpv.application.web.SituacionWeb
 import es.laterraza.tpv.application.web.WebAnteriorSinAvisar
@@ -15,6 +17,8 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +39,7 @@ data class VistaWeb(
     /** Activada y sin un envío bueno en 10 minutos, lo diga alguien o no. */
     val sinNoticias: Boolean = false,
     val resumen: ResumenCarta? = null,
+    val resumenFallido: Boolean = false,
     val hayClave: Boolean = false,
     val ocupado: Boolean = false,
     /** Esperando lo que conteste la web a «Enviar ahora». */
@@ -46,7 +51,10 @@ data class VistaWeb(
     val webSinAvisar: String? = null,
     /** Sube cada vez que se guarda una clave: el campo se vacía. */
     val guardadas: Int = 0,
-)
+) {
+    /** A esta dirección no ha llegado ninguna carta: puede estar mal escrita. */
+    val nuncaRecibio: Boolean get() = ultima == null
+}
 
 /** Cómo acabó «Enviar ahora». */
 data class ResultadoWeb(val texto: String, val bien: Boolean)
@@ -58,7 +66,7 @@ private const val SE_REINTENTA = "TizaPOS lo sigue intentando solo."
 
 internal fun textoFalloWeb(m: MotivoFalloWeb): TextoFalloWeb = when (m) {
     MotivoFalloWeb.SIN_CONEXION ->
-        TextoFalloWeb("No hay conexión con la web", "Mira si la tablet tiene internet. $SE_REINTENTA")
+        TextoFalloWeb("No hay conexión con la web", "Mira si la tablet tiene internet y si la dirección está bien escrita. $SE_REINTENTA")
     MotivoFalloWeb.CONEXION_NO_SEGURA -> TextoFalloWeb(
         "La conexión con la web no es segura",
         "Mira que la fecha y la hora de la tablet estén bien. Si lo están, avisa a quien lleva la web. $SE_REINTENTA",
@@ -66,8 +74,9 @@ internal fun textoFalloWeb(m: MotivoFalloWeb): TextoFalloWeb = when (m) {
     MotivoFalloWeb.WEB_AVERIADA ->
         TextoFalloWeb("La web no funciona ahora mismo", "$SE_REINTENTA Si no se arregla en un rato, avisa a quien lleva la web.")
     MotivoFalloWeb.NO_ES_LA_WEB -> TextoFalloWeb(
-        "Esa dirección no es la de la carta",
-        "Compruébala con quien lleva la web. Para corregirla, deja de enviar y escríbela otra vez.",
+        "En esa dirección no contesta la web de la carta",
+        "Puede ser la Wi-Fi, que pide entrar, o la web, que está en obras. $SE_REINTENTA Si no se arregla en un rato, comprueba la " +
+            "dirección con quien lleva la web.",
     )
     MotivoFalloWeb.CLAVE_NO_LEIDA ->
         TextoFalloWeb("La tablet no puede leer la clave guardada", "$SE_REINTENTA Si no se arregla en un rato, escribe la clave otra vez.")
@@ -101,6 +110,7 @@ class WebGestionViewModel(
 
     private var trabajo: Job? = null
     private var vigilancia: Job? = null
+    private var cuenta: Job? = null
 
     /** Lo que espera a que se confirme [VistaWeb.webSinAvisar]; lleva la clave, así que no va al estado. */
     private var porConfirmar: Pair<String, String>? = null
@@ -110,8 +120,8 @@ class WebGestionViewModel(
 
     private var ultimoVisto: Long? = null
 
-    /** Sube al salir: lo que acabe después ya no es de nadie. */
-    private var visita = 0
+    /** Sube con cada acción y al salir: lo que acabe después ya no es de nadie. */
+    private var turno = 0
     private var abierto = false
 
     /** Al girar la tablet se vuelve a llamar sin haber salido: todo sigue como estaba. */
@@ -122,16 +132,29 @@ class WebGestionViewModel(
         vigilancia = lanzar {
             val pruebas = casos.pruebas()
             val hayClave = hayClave()
-            val resumen = casos.resumir()
-            _estado.update { it.copy(pruebas = pruebas, hayClave = hayClave, resumen = resumen) }
+            _estado.update { it.copy(pruebas = pruebas, hayClave = hayClave) }
             combine(casos.almacen.observar(), casos.publicador.estado, tic) { c, e, _ -> c to e }.collect { (c, e) -> mirar(c, e) }
         }
+        cuenta = contar()
+    }
+
+    /** Aparte: que no se pueda contar no quita ver cómo va ni dejar de enviar. */
+    private fun contar() = lanzar {
+        val resumen = try {
+            casos.resumir()
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            Log.e("WebGestionViewModel", "No se ha podido contar lo que sale en la web", e)
+            null
+        }
+        _estado.update { it.copy(resumen = resumen, resumenFallido = resumen == null) }
     }
 
     fun salir() {
         abierto = false
-        visita++
+        turno++
         vigilancia?.cancel()
+        cuenta?.cancel()
         trabajo?.cancel()
         porConfirmar = null
     }
@@ -230,32 +253,44 @@ class WebGestionViewModel(
     fun enviarAhora() = ocupado {
         val apagando = _estado.value.situacion == SituacionWeb.APAGANDO
         _estado.update { it.copy(enviando = true) }
-        val r = casos.enviarAhora()
-        val fallo = r?.fallo
-        val resultado = when {
-            r == null -> ResultadoWeb("La web no ha contestado a tiempo: no se sabe si le ha llegado. $SE_REINTENTA", false)
-            fallo != null -> ResultadoWeb("No se ha podido: ${textoFalloWeb(fallo.motivo).que.replaceFirstChar { it.lowercase() }}.", false)
-            apagando -> ResultadoWeb("La web ya sabe que has dejado de enviar.", true)
-            else -> ResultadoWeb("Enviada. La web tiene la carta al día.", true)
+        val resultado = when (val r = casos.enviarAhora()) {
+            RespuestaEnvio.Parado -> ResultadoWeb("El envío está parado en esta tablet. Cierra TizaPOS y vuelve a abrirlo.", false)
+            RespuestaEnvio.SinRespuesta -> ResultadoWeb("No se ha sabido a tiempo si ha llegado a la web. $SE_REINTENTA", false)
+            is RespuestaEnvio.Contestada -> {
+                val fallo = r.estado.fallo
+                when {
+                    fallo != null -> ResultadoWeb("No se ha podido: ${textoFalloWeb(fallo.motivo).que.replaceFirstChar { it.lowercase() }}.", false)
+                    apagando -> ResultadoWeb("La web ya sabe que has dejado de enviar.", true)
+                    else -> ResultadoWeb("Enviada. La web tiene la carta al día.", true)
+                }
+            }
         }
         _estado.update { it.copy(resultado = resultado) }
     }
 
-    fun dejarDeEnviar() = ocupado {
-        casos.dejar()
-        activadaTs = null
+    /** No espera a «Enviar ahora»: ese envío ya no interesa. */
+    fun dejarDeEnviar() {
+        if (_estado.value.enviando) {
+            trabajo?.cancel()
+            turno++
+            _estado.update { it.copy(ocupado = false, enviando = false) }
+        }
+        ocupado {
+            casos.dejar()
+            activadaTs = null
+        }
     }
 
     /** Una sola cosa a la vez; lo que acabe tras salir no toca la pantalla nueva. */
     private fun ocupado(bloque: suspend () -> Unit) {
         if (_estado.value.ocupado) return
-        val mia = visita
+        val mio = ++turno
         _estado.update { it.copy(ocupado = true, errorDireccion = null, errorClave = null, resultado = null) }
         trabajo = lanzar {
             try {
                 bloque()
             } finally {
-                if (mia == visita) _estado.update { it.copy(ocupado = false, enviando = false) }
+                if (mio == turno) _estado.update { it.copy(ocupado = false, enviando = false) }
             }
         }
     }

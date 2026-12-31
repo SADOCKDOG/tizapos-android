@@ -175,7 +175,7 @@ private fun Clave(v: VistaTarjeta, vm: TarjetaGestionViewModel) {
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().taparLoEscrito(clave),
     )
     Button(onClick = { vm.probarClave(clave) }, enabled = !v.ocupado) { Text(if (v.ocupado) "Conectando…" else "Conectar") }
 }

@@ -35,8 +35,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.laterraza.tpv.application.web.DireccionesWeb
 import es.laterraza.tpv.application.web.LARGO_CLAVE
 import es.laterraza.tpv.application.web.MotivoFalloWeb
 import es.laterraza.tpv.application.web.ResumenCarta
@@ -85,10 +89,7 @@ fun WebGestionPantalla(vm: WebGestionViewModel) {
             )
         }
         if (v.pruebas) {
-            Parrafo(
-                "Esto es el bar de ejemplo o la app de pruebas: aquí solo se puede enviar a una web de prueba en el propio equipo, " +
-                    "como http://127.0.0.1:8080/carta/. Nada sale a internet.",
-            )
+            Parrafo("Esto es el bar de ejemplo o la app de pruebas. ${DireccionesWeb.SOLO_LOCAL}. Nada sale a internet.")
         }
         v.resumen?.let { r ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -96,6 +97,7 @@ fun WebGestionPantalla(vm: WebGestionViewModel) {
                 textosResumen(r).forEach { Parrafo(it) }
             }
         }
+        if (v.resumenFallido) Parrafo("No se ha podido contar lo que se verá en la web. Sal de esta pestaña y vuelve a entrar.")
         if (v.situacion == SituacionWeb.ENVIANDO) Destino(v, vm) else Activar(v, vm)
     }
     if (confirmandoDejar) {
@@ -125,15 +127,21 @@ private fun Parrafo(texto: String) = Text(texto, style = MaterialTheme.typograph
 @Composable
 private fun Situacion(v: VistaWeb) {
     val fallo = v.fallo?.let(::textoFalloWeb)
-    val problema = v.situacion != SituacionWeb.APAGADA && (fallo != null || v.sinNoticias)
+    val problema = v.situacion != SituacionWeb.APAGADA && !(v.situacion == SituacionWeb.APAGANDO && v.nuncaRecibio) && (fallo != null || v.sinNoticias)
     val titulo = when (v.situacion) {
         SituacionWeb.APAGADA -> "Apagada"
-        SituacionWeb.APAGANDO -> "Has dejado de enviar, pero la web todavía no lo sabe"
+        SituacionWeb.APAGANDO -> if (v.nuncaRecibio) "Has dejado de enviar" else "Has dejado de enviar, pero la web todavía no lo sabe"
         SituacionWeb.ENVIANDO -> fallo?.que ?: if (v.sinNoticias) "La carta no está llegando a la web" else "Enviando"
     }
     val textos = when (v.situacion) {
         SituacionWeb.APAGADA -> listOf("La caja no envía nada a la web.")
-        SituacionWeb.APAGANDO -> listOfNotNull(fallo?.let { "${it.que}. ${it.queHacer}" } ?: "Se lo está diciendo.")
+        SituacionWeb.APAGANDO -> listOf(
+            when {
+                v.nuncaRecibio -> "A esa dirección no ha llegado nunca ninguna carta. Puedes poner otra dirección más abajo."
+                fallo != null -> "${fallo.que}. ${fallo.queHacer}"
+                else -> "Se lo está diciendo."
+            },
+        )
         SituacionWeb.ENVIANDO -> listOfNotNull(
             fallo?.queHacer,
             "Hace más de 10 minutos que la web no recibe la carta. A los 15 minutos deja de decir qué hay hoy.".takeIf { v.sinNoticias },
@@ -160,10 +168,13 @@ private fun Situacion(v: VistaWeb) {
 private fun Acciones(v: VistaWeb, vm: WebGestionViewModel, alDejar: () -> Unit) {
     val enviando = v.situacion == SituacionWeb.ENVIANDO
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(onClick = vm::enviarAhora, enabled = !v.ocupado) {
-            Text(if (v.enviando) "Esperando a la web…" else if (enviando) "Enviar ahora" else "Avisar ahora")
+        if (enviando || !v.nuncaRecibio) {
+            Button(onClick = vm::enviarAhora, enabled = !v.ocupado) {
+                Text(if (v.enviando) "Esperando a la web…" else if (enviando) "Enviar ahora" else "Avisar ahora")
+            }
         }
-        if (enviando) OutlinedButton(onClick = alDejar, enabled = !v.ocupado) { Text("Dejar de enviar") }
+        // También mientras se espera a la web: puede tardar.
+        if (enviando) OutlinedButton(onClick = alDejar, enabled = !v.ocupado || v.enviando) { Text("Dejar de enviar") }
     }
 }
 
@@ -174,7 +185,7 @@ private fun Destino(v: VistaWeb, vm: WebGestionViewModel) {
     Parrafo(v.direccion.orEmpty())
     if (v.fallo == MotivoFalloWeb.CLAVE_MALA || v.fallo == MotivoFalloWeb.CLAVE_NO_LEIDA) {
         var clave by remember(v.guardadas) { mutableStateOf("") }
-        CampoClave(clave, "Clave", v.errorClave) { clave = it }
+        CampoClave(clave, "Clave", v.errorClave, v.guardadas) { clave = it }
         Button(onClick = { vm.cambiarClave(clave) }, enabled = !v.ocupado) { Text("Guardar la clave") }
     }
     Parrafo("Para cambiar de web, primero deja de enviar.")
@@ -197,13 +208,24 @@ private fun Activar(v: VistaWeb, vm: WebGestionViewModel) {
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         modifier = Modifier.fillMaxWidth(),
     )
-    CampoClave(clave, if (v.hayClave) "Clave (en blanco, la guardada)" else "Clave", v.errorClave) { clave = it }
+    CampoClave(clave, if (v.hayClave) "Clave (en blanco, la guardada)" else "Clave", v.errorClave, v.guardadas) { clave = it }
     Button(onClick = { vm.activar(direccion, clave) }, enabled = !v.ocupado) { Text("Activar") }
 }
 
-/** Como no se ve lo escrito, dice cuánto lleva: son 7 grupos de 4. */
+/**
+ * Compose deja en la semántica lo tecleado sin los puntos de `PasswordVisualTransformation`: así tampoco se lee en un
+ * volcado de la pantalla.
+ */
+internal fun Modifier.taparLoEscrito(texto: String): Modifier = semantics { inputText = AnnotatedString("•".repeat(texto.length)) }
+
+/**
+ * Dice cuánto lleva escrito: son 7 grupos de 4. Verlo hay que pedirlo cada vez: se tapa al guardar ([guardadas]), al salir,
+ * al girar y al dejar la app.
+ */
 @Composable
-private fun CampoClave(clave: String, etiqueta: String, error: String?, alCambiar: (String) -> Unit) {
+private fun CampoClave(clave: String, etiqueta: String, error: String?, guardadas: Int, alCambiar: (String) -> Unit) {
+    var viendo by remember(guardadas) { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viendo = false }
     OutlinedTextField(
         value = clave,
         onValueChange = alCambiar,
@@ -211,11 +233,11 @@ private fun CampoClave(clave: String, etiqueta: String, error: String?, alCambia
         singleLine = true,
         isError = error != null,
         supportingText = { Text(listOfNotNull(error, "${sinSeparar(clave).length} de $LARGO_CLAVE letras y números").joinToString(" · ")) },
-        visualTransformation = PasswordVisualTransformation(),
+        visualTransformation = if (viendo) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        // Compose deja aquí lo tecleado sin los puntos: que tampoco se lea en un volcado de la pantalla.
-        modifier = Modifier.fillMaxWidth().semantics { inputText = AnnotatedString("•".repeat(clave.length)) },
+        modifier = Modifier.fillMaxWidth().then(if (viendo) Modifier else Modifier.taparLoEscrito(clave)),
     )
+    TextButton(onClick = { viendo = !viendo }) { Text(if (viendo) "Ocultar lo que escribo" else "Ver lo que escribo") }
 }
 
 @Composable

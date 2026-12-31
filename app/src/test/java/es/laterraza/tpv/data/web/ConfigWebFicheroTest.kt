@@ -15,6 +15,7 @@ import es.laterraza.tpv.application.web.EstadoWeb
 import es.laterraza.tpv.application.web.MotivoFalloWeb
 import es.laterraza.tpv.application.web.OTRA_CLAVE_WEB
 import es.laterraza.tpv.application.web.PublicadorCarta
+import es.laterraza.tpv.application.web.RespuestaEnvio
 import es.laterraza.tpv.application.web.SituacionWeb
 import es.laterraza.tpv.data.gestion.AlmacenPinAndroid
 import es.laterraza.tpv.data.gestion.Cifrador
@@ -111,7 +112,7 @@ class ConfigWebFicheroTest {
         try {
             alcance.launch { publicador.mantener { } }
             withTimeout(20_000) { publicador.estado.first { it.fallo?.motivo == MotivoFalloWeb.CLAVE_NO_LEIDA } }
-            assertEquals(EstadoWeb(SituacionWeb.ENVIANDO, e.reloj.ts), publicador.enviarAhora())
+            assertEquals(RespuestaEnvio.Contestada(EstadoWeb(SituacionWeb.ENVIANDO, e.reloj.ts)), publicador.enviarAhora())
         } finally {
             alcance.cancel()
         }

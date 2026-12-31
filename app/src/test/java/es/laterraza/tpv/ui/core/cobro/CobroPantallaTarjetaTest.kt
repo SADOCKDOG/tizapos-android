@@ -272,6 +272,40 @@ class CobroPantallaTarjetaTest {
     }
 
     @Test
+    fun `cobrado sin venta se queda hasta cerrarlo a mano, aunque se empiece otro cobro o se cambie de cuenta`() {
+        val puerta = esperando(ChargeResult.Approved(ProviderRef("prov-1"), "TX5"))
+        pantalla()
+        tocar("Tarjeta")
+        // Una reparación de datos cambia la cuenta mientras se cobra: el aprobado no puede dejar venta.
+        val c = runBlocking { e.cuenta(cuentaId) }
+        e.cuentas.cuentas.value = e.cuentas.cuentas.value + (cuentaId to c.copy(version = c.version + 1))
+        puerta.complete(Unit)
+        compose.mainClock.advanceTimeBy(60_000)
+        compose.waitForIdle()
+        assertNull(vm.mensaje.value)
+        assertTrue(e.ventas.ventas.isEmpty())
+        seVe("Cobro con tarjeta sin venta")
+        compose.onNodeWithText("1,50 € (Op. TX5)", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("devuelve el dinero en el datáfono", substring = true).assertIsDisplayed()
+
+        denegado()
+        tocar("Tarjeta")
+        seVe("Tarjeta denegada")
+        seVe("Cobro con tarjeta sin venta")
+        // Anulada la cuenta ya no se cobra, pero el dinero sigue por devolver.
+        e.cuentas.cuentas.value = e.cuentas.cuentas.value + (cuentaId to c.copy(version = c.version + 2, estado = EstadoCuenta.ANULADA))
+        compose.waitForIdle()
+        noSeVe("Tarjeta denegada")
+        seVe("Cobro con tarjeta sin venta")
+        vm.abrir("otra")
+        assertEquals("TX5", vm.cobrosSinVenta.value.single().codigo)
+        vm.abrir(cuentaId)
+        compose.waitForIdle()
+        tocar("Ya lo he revisado")
+        noSeVe("Cobro con tarjeta sin venta")
+    }
+
+    @Test
     fun `cancelado en el datáfono se queda a la vista`() {
         fake.programarCharge(RespuestaFake.Resultado(ChargeResult.Cancelled(ProviderRef("prov-1"))))
         pantalla()

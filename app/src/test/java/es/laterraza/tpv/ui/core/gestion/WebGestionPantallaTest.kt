@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -17,15 +18,22 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.web.CLAVE_WEB
 import es.laterraza.tpv.application.web.ConfigWeb
+import es.laterraza.tpv.application.web.DireccionesWeb
 import es.laterraza.tpv.application.web.FakeAlmacenConfigWeb
 import es.laterraza.tpv.application.web.FakeCartero
+import es.laterraza.tpv.application.web.OTRA_CLAVE_WEB
 import es.laterraza.tpv.application.web.ResultadoEnvio
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -203,6 +211,7 @@ class WebGestionPantallaTest {
     fun `otra web con la anterior sin avisar pide confirmar`() {
         almacen.claveGuardada = CLAVE_WEB
         almacen.flujo.value = ConfigWeb(false, "https://vieja.ejemplo.es/", apagadaPendiente = true)
+        almacen.ultimo = e.reloj.ts
         cartero.siempre = ResultadoEnvio.SinConexion
         pantalla(app = false)
         campo("Dirección").performTextReplacement("https://nueva.ejemplo.es/")
@@ -214,9 +223,70 @@ class WebGestionPantallaTest {
     }
 
     @Test
+    fun `ver lo que escribo solo mientras se pide, y se apaga al irse la app y al guardar`() {
+        activada()
+        cartero.siempre = ResultadoEnvio.ClaveMala
+        val ciclo = object : LifecycleOwner {
+            val registro = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle: Lifecycle get() = registro
+        }
+        val vm = vm()
+        compose.setContent { CompositionLocalProvider(LocalLifecycleOwner provides ciclo) { WebGestionPantalla(vm) } }
+        compose.waitForIdle()
+        fun seLee() = "SEGUNDAFALSA" in todo()
+        campo("Clave").performTextInput(OTRA_CLAVE_WEB)
+        assertFalse("apagado al entrar", seLee())
+        toca("Ver lo que escribo")
+        assertTrue(seLee())
+        compose.onNodeWithText(OTRA_CLAVE_WEB).assertExists()
+        toca("Ocultar lo que escribo")
+        assertFalse(seLee())
+        toca("Ver lo que escribo")
+        compose.runOnUiThread { ciclo.registro.currentState = Lifecycle.State.STARTED }
+        compose.runOnUiThread { ciclo.registro.currentState = Lifecycle.State.RESUMED }
+        compose.waitForIdle()
+        assertFalse("la app se ha ido a segundo plano", seLee())
+        toca("Ver lo que escribo")
+        assertTrue(seLee())
+        // La web sigue sin aceptarla: el campo sigue ahí, vacío y tapado.
+        toca("Guardar la clave")
+        assertEquals(OTRA_CLAVE_WEB, almacen.claveGuardada)
+        assertFalse(seLee())
+        seVe("0 de 28")
+        compose.onNodeWithText("Ver lo que escribo").assertExists()
+    }
+
+    @Test
+    fun `a una web que nunca ha recibido nada no se le insiste`() {
+        almacen.claveGuardada = CLAVE_WEB
+        almacen.flujo.value = ConfigWeb(false, WEB, apagadaPendiente = true)
+        cartero.siempre = ResultadoEnvio.NoEsLaWeb
+        pantalla()
+        noSeVe("Avisar ahora")
+        noSeVe("todavía no lo sabe")
+        seVe("Puedes poner otra dirección")
+        campo("Dirección").performTextReplacement("https://nueva.ejemplo.es/")
+        toca("Activar")
+        assertEquals(ConfigWeb(true, "https://nueva.ejemplo.es/"), almacen.flujo.value)
+    }
+
+    @Test
+    fun `dejar de enviar se puede tocar mientras se espera a la web`() {
+        activada()
+        pantalla()
+        cartero.colgado = CompletableDeferred()
+        toca("Enviar ahora")
+        compose.onNodeWithText("Esperando a la web…").assertIsNotEnabled()
+        toca("Dejar de enviar")
+        compose.onNodeWithText("Sí, dejar de enviar").performClick()
+        compose.waitForIdle()
+        assertFalse(almacen.flujo.value.activa)
+    }
+
+    @Test
     fun `en la app de pruebas explica qué se puede`() {
         pantalla(app = true)
-        seVe("una web de prueba en el propio equipo")
+        compose.onNodeWithText(DireccionesWeb.SOLO_LOCAL, substring = true).assertExists()
     }
 
     @Test

@@ -35,7 +35,7 @@ class ActivarCartaWeb @Inject constructor(
 ) {
     /**
      * [clave] null conserva la guardada. Con la carta activada no se cambia de web: la de antes se quedaría sin saberlo. Si
-     * hay una apagada sin entregar, otra web lanza [WebAnteriorSinAvisar] salvo con [sinAvisarALaAnterior].
+     * hay una apagada sin entregar y la web tiene una carta, otra web lanza [WebAnteriorSinAvisar] salvo con [sinAvisarALaAnterior].
      */
     suspend operator fun invoke(direccion: String, clave: String? = null, sinAvisarALaAnterior: Boolean = false) {
         exigirEncargado(sesion, "cambiar la carta en la web")
@@ -55,7 +55,8 @@ class ActivarCartaWeb @Inject constructor(
                 val antes = almacen.observar().first()
                 if (antes.direccion != null && antes.direccion != destino) {
                     if (antes.activa) throw ErrorCuenta.TransicionInvalida("Para cambiar de web, primero deja de enviar")
-                    if (antes.apagadaPendiente && !sinAvisarALaAnterior) throw WebAnteriorSinAvisar()
+                    // La que nunca ha recibido nada no tiene nada que apagar: suele ser una dirección mal escrita.
+                    if (antes.apagadaPendiente && !sinAvisarALaAnterior && almacen.ultimoEnvio() != null) throw WebAnteriorSinAvisar()
                 }
                 if (!antes.activa) auditoria.registrar(apunte(ids, reloj, sesion, activa = true, destino))
                 almacen.guardar(config, nueva)
@@ -106,7 +107,7 @@ class EnviarCartaAhora @Inject constructor(
     private val publicador: PublicadorCarta,
     private val sesion: SesionEncargado,
 ) {
-    suspend operator fun invoke(): EstadoWeb? {
+    suspend operator fun invoke(): RespuestaEnvio {
         exigirEncargado(sesion, "enviar la carta a la web")
         val c = almacen.observar().first()
         if (!c.activa && !c.apagadaPendiente) throw ErrorCuenta.TransicionInvalida("La carta en la web no está activada")

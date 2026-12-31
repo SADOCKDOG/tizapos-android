@@ -18,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -313,7 +314,7 @@ class PublicadorCartaTest {
         pasan(0)
         assertEquals(antes + 1, cartero.envios.size)
         assertTrue(r.isCompleted)
-        assertEquals(EstadoWeb(SituacionWeb.ENVIANDO, reloj.ahora()), r.await())
+        assertEquals(RespuestaEnvio.Contestada(EstadoWeb(SituacionWeb.ENVIANDO, reloj.ahora())), r.await())
     }
 
     @Test
@@ -339,7 +340,7 @@ class PublicadorCartaTest {
         assertFalse(r.isCompleted)
         pasan(2 * SEG)
         assertTrue(r.isCompleted)
-        assertNull(r.await())
+        assertEquals(RespuestaEnvio.SinRespuesta, r.await())
     }
 
     @Test
@@ -353,8 +354,39 @@ class PublicadorCartaTest {
         puerta.complete(Unit)
         pasan(0)
         assertTrue(r.isCompleted)
-        assertEquals(SituacionWeb.APAGADA, r.await()?.situacion)
+        assertEquals(SituacionWeb.APAGADA, (r.await() as RespuestaEnvio.Contestada).estado.situacion)
         assertEquals(1, cartero.envios.size)
+    }
+
+    @Test
+    fun `si no se puede armar la carta, enviar ahora dice que es cosa de la caja`() = prueba {
+        val roto = object : CalendarioRepository by e.calendario {
+            override fun observar() = flow<Calendario> { throw IllegalStateException("no se lee") }
+        }
+        publicador = PublicadorCarta(ArmarCartaPublica(e.catalogo, roto, e.agotados, e.ofertas, reloj, e.zona), almacen, cartero, reloj)
+        enMarcha()
+        val r = async { publicador.enviarAhora() }
+        pasan(6 * SEG)
+        assertTrue(r.isCompleted)
+        assertEquals(MotivoFalloWeb.FALLO_DE_LA_CAJA, (r.await() as RespuestaEnvio.Contestada).estado.fallo?.motivo)
+        assertTrue(cartero.envios.isEmpty())
+    }
+
+    @Test
+    fun `si el servicio no corre o se para, enviar ahora lo dice sin esperar`() = prueba {
+        val antes = async { publicador.enviarAhora() }
+        pasan(0)
+        assertTrue(antes.isCompleted)
+        assertEquals(RespuestaEnvio.Parado, antes.await())
+        cartero.colgado = CompletableDeferred()
+        val servicio = enMarcha()
+        val r = async { publicador.enviarAhora() }
+        pasan(SEG)
+        assertFalse(r.isCompleted)
+        servicio.cancel()
+        pasan(0)
+        assertTrue(r.isCompleted)
+        assertEquals(RespuestaEnvio.Parado, r.await())
     }
 
     @Test

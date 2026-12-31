@@ -1,5 +1,6 @@
 package es.laterraza.tpv.ui.core.gestion
 
+import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.tarjeta.ModoPruebasTarjeta
 import es.laterraza.tpv.application.web.ActivarCartaWeb
@@ -18,6 +19,7 @@ fun casosWeb(
     almacen: FakeAlmacenConfigWeb = FakeAlmacenConfigWeb(),
     cartero: FakeCartero = FakeCartero { e.reloj.ts },
     appDePruebas: Boolean = false,
+    catalogoDelResumen: CatalogRepository = e.catalogo,
 ): CasosCartaWeb {
     val pruebas = ModoPruebasTarjeta(e.ajustes, appDePruebas)
     val armar = ArmarCartaPublica(e.catalogo, e.calendario, e.agotados, e.ofertas, e.reloj, e.zona)
@@ -25,6 +27,6 @@ fun casosWeb(
     return CasosCartaWeb(
         almacen, ActivarCartaWeb(e.tx, almacen, DireccionesWeb(pruebas) { true }, publicador, e.sesion, e.auditoria, e.reloj, e.ids),
         DejarDeEnviarCarta(e.tx, almacen, e.sesion, e.auditoria, e.reloj, e.ids), EnviarCartaAhora(almacen, publicador, e.sesion),
-        ResumirCartaWeb(armar, e.catalogo), publicador, pruebas, e.reloj, e.zona,
+        ResumirCartaWeb(armar, catalogoDelResumen), publicador, pruebas, e.reloj, e.zona,
     )
 }

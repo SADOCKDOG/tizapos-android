@@ -82,6 +82,7 @@ fun CobroPantalla(
     var confirmandoTarjeta by remember { mutableStateOf(false) }
     val conDatafono by vm.conDatafono.collectAsStateWithLifecycle()
     val avisoTarjeta by vm.avisoTarjeta.collectAsStateWithLifecycle()
+    val sinVenta by vm.cobrosSinVenta.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = { BarraSuperior("Cobro", alVolver = alVolver) },
@@ -91,7 +92,12 @@ fun CobroPantalla(
             val cuenta = v.cuenta
             when {
                 !v.cargada || v.cuentaId != cuentaId -> Cargando()
-                cuenta == null || !cuenta.estado.viva -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                cuenta == null || !cuenta.estado.viva -> Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    sinVenta.forEach { AvisoSinVenta(it, vm::descartarCobroSinVenta) }
                     Text("Esta cuenta ya no se puede cobrar.")
                 }
                 else -> Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
@@ -100,7 +106,10 @@ fun CobroPantalla(
                         Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        avisoTarjeta?.let { AvisoFijoTarjeta(it, vm::descartarAvisoTarjeta) }
+                        sinVenta.forEach { AvisoSinVenta(it, vm::descartarCobroSinVenta) }
+                        avisoTarjeta?.let {
+                            AvisoFijo(it.titulo, listOfNotNull(it.detalle, "La cuenta sigue sin cobrar."), "Cerrar aviso", vm::descartarAvisoTarjeta)
+                        }
                         Total(v)
                     }
                     Entregado(
@@ -268,7 +277,7 @@ private fun DialogosDatafono(vm: CobroViewModel, v: VistaCobro, alCobrado: (Stri
 
 /** Lo que pasó con la tarjeta, en grande y hasta que se cierre: quien cobra puede no estar mirando. */
 @Composable
-private fun AvisoFijoTarjeta(aviso: AvisoTarjeta, alCerrar: () -> Unit) {
+private fun AvisoFijo(titulo: String, textos: List<String>, cerrar: String, alCerrar: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         shape = MaterialTheme.shapes.medium,
@@ -277,13 +286,24 @@ private fun AvisoFijoTarjeta(aviso: AvisoTarjeta, alCerrar: () -> Unit) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Warning, contentDescription = null)
-                Text(aviso.titulo, style = MaterialTheme.typography.headlineMedium)
+                Text(titulo, style = MaterialTheme.typography.headlineMedium)
             }
-            aviso.detalle?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
-            Text("La cuenta sigue sin cobrar.", style = MaterialTheme.typography.titleMedium)
-            OutlinedButton(onClick = alCerrar) { Text("Cerrar aviso", color = MaterialTheme.colorScheme.onErrorContainer) }
+            textos.forEach { Text(it, style = MaterialTheme.typography.titleMedium) }
+            OutlinedButton(onClick = alCerrar) { Text(cerrar, color = MaterialTheme.colorScheme.onErrorContainer) }
         }
     }
+}
+
+/** Hay dinero del cliente cobrado de más: dice cuánto y de qué cuenta, porque puede verse ya en otra. */
+@Composable
+private fun AvisoSinVenta(c: CobroSinVenta, alCerrar: (String) -> Unit) {
+    val operacion = c.codigo?.let { " (Op. $it)" }.orEmpty()
+    val cuenta = c.cuenta?.let { " en la cuenta $it" }.orEmpty()
+    AvisoFijo(
+        "Cobro con tarjeta sin venta",
+        listOf("El datáfono ha cobrado ${c.importe.format()}$operacion$cuenta, pero no hay ninguna venta.", "Revisa y devuelve el dinero en el datáfono."),
+        "Ya lo he revisado",
+    ) { alCerrar(c.intentoId) }
 }
 
 /** Izquierda: el total en grande, el IVA desglosado y el aviso de los 3.000 €. */

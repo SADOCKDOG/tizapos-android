@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Billetes rápidos del cobro, en euros. */
@@ -71,6 +72,9 @@ data class VistaCobro(
 
 /** Un cobro con tarjeta que no salió: [titulo] dice qué pasó y [detalle], por qué, si se sabe. */
 data class AvisoTarjeta(val titulo: String, val detalle: String?)
+
+/** Dinero cobrado en el datáfono sin venta: [cuenta] es el nombre de la cuenta, si se conoce. */
+data class CobroSinVenta(val intentoId: String, val importe: Cents, val codigo: String?, val cuenta: String?)
 
 /** El datáfono no llegó a pedir la tarjeta: no es culpa de la tarjeta del cliente y no se dice «denegada». */
 internal fun noLlegoAEmpezar(motivo: String?): Boolean = motivo?.startsWith(COBRO_NO_ENVIADO) == true
@@ -130,6 +134,13 @@ class CobroViewModel(
     fun descartarAvisoTarjeta() {
         _avisoTarjeta.value = null
     }
+
+    private val _cobrosSinVenta = MutableStateFlow<List<CobroSinVenta>>(emptyList())
+
+    /** Cobros aprobados que no dejaron venta: hay dinero que devolver, así que solo los quita [descartarCobroSinVenta]. */
+    val cobrosSinVenta: StateFlow<List<CobroSinVenta>> = _cobrosSinVenta.asStateFlow()
+
+    fun descartarCobroSinVenta(intentoId: String) = _cobrosSinVenta.update { l -> l.filterNot { it.intentoId == intentoId } }
 
     /** «Cancelar» pulsado aquí, a la espera de lo que conteste el datáfono: el final puede llegar antes que esa respuesta. */
     private var pidiendoCancelar = 0
@@ -243,7 +254,12 @@ class CobroViewModel(
                 when (i.estado) {
                     EstadoIntento.APPROVED -> {
                         val venta = i.ventaId
-                        if (venta != null) _cobradaConTarjeta.value = venta else avisar(COBRO_SIN_VENTA)
+                        if (venta != null) {
+                            _cobradaConTarjeta.value = venta
+                        } else {
+                            val cuenta = estado.value.cuenta?.takeIf { it.id == i.cuentaId }?.nombre
+                            _cobrosSinVenta.update { it + CobroSinVenta(i.id, i.importe, i.codigoTransaccion, cuenta) }
+                        }
                     }
                     EstadoIntento.DECLINED ->
                         if (noLlegoAEmpezar(i.motivoDenegacion)) {
@@ -419,6 +435,8 @@ class CobroViewModel(
                         val t = tarjeta ?: return@lanzar
                         val id = t.empezar(c.id, c.version, pin)
                         descartarPin()
+                        // Un cobro muy corto puede acabar sin que se vea empezar; si ya se ha tratado, el aviso es el suyo.
+                        if (tratado != id) descartarAvisoTarjeta()
                         seguir(id)
                         null
                     }

@@ -78,6 +78,18 @@ data class EstadoWeb(
     val recortada: Boolean = false,
 )
 
+/** Lo que se sabe después de pedir un envío. */
+sealed interface RespuestaEnvio {
+    /** Se ha intentado: [estado] dice si ha ido bien o por qué no. */
+    data class Contestada(val estado: EstadoWeb) : RespuestaEnvio
+
+    /** No se ha sabido a tiempo: ni bien ni mal. */
+    data object SinRespuesta : RespuestaEnvio
+
+    /** El servicio que envía no está en marcha: la web no tiene nada que ver. */
+    data object Parado : RespuestaEnvio
+}
+
 /**
  * Mantiene la carta de la web al día. Vive en `ServicioCore`, aparte de todo: nadie de la caja lo espera, y él solo lee la
  * carta. Un solo envío a la vez, siempre con lo último; lo que no llegó no se guarda.
@@ -95,12 +107,22 @@ class PublicadorCarta @Inject constructor(
     /** Cuántas veces se ha pedido enviar ya, y cuántas de ellas tienen ya su respuesta. */
     private val peticiones = MutableStateFlow(0)
     private val atendidas = MutableStateFlow(0)
+    private val enMarcha = MutableStateFlow(false)
 
     /** Android puede crear el servicio nuevo antes de acabar con el viejo. */
     private val unoSolo = Mutex()
 
     /** No acaba nunca. Si algo falla se lo dice a [alFallar] y vuelve a empezar: no sale de aquí. */
     suspend fun mantener(alFallar: (Throwable) -> Unit): Unit = unoSolo.withLock {
+        enMarcha.value = true
+        try {
+            repetir(alFallar)
+        } finally {
+            enMarcha.value = false
+        }
+    }
+
+    private suspend fun repetir(alFallar: (Throwable) -> Unit) {
         while (true) {
             val inicio = reloj.ahora()
             try {
@@ -109,6 +131,8 @@ class PublicadorCarta @Inject constructor(
                 // Solo se acaba si lo paran a él: una cancelación que venga de otro sitio es un fallo más.
                 currentCoroutineContext().ensureActive()
                 anotarFallo(MotivoFalloWeb.FALLO_DE_LA_CAJA, inicio)
+                // Quien pidió enviar ya tiene su respuesta, y no es culpa de la web.
+                atendidas.value = peticiones.value
                 alFallar(e)
             }
             delay(ESPERA_AVERIA_MS)
@@ -118,13 +142,14 @@ class PublicadorCarta @Inject constructor(
     /** Que lo intente ya, sin esperar el resultado. */
     fun avisar() = peticiones.update { it + 1 }
 
-    /** Lo intenta ya y devuelve cómo ha quedado; null si no se ha sabido a tiempo, que no es ni bien ni mal. */
-    suspend fun enviarAhora(): EstadoWeb? {
+    /** Lo intenta ya y dice cómo ha quedado. */
+    suspend fun enviarAhora(): RespuestaEnvio {
         val mia = peticiones.updateAndGet { it + 1 }
         return withTimeoutOrNull(ESPERA_AHORA_MS) {
-            atendidas.first { it >= mia }
-            _estado.value
-        }
+            combine(atendidas, enMarcha) { hechas, corre ->
+                if (hechas >= mia) RespuestaEnvio.Contestada(_estado.value) else RespuestaEnvio.Parado.takeUnless { corre }
+            }.filterNotNull().first()
+        } ?: RespuestaEnvio.SinRespuesta
     }
 
     private suspend fun publicar() {

@@ -94,6 +94,14 @@ class ClaveYDireccionTest {
     }
 
     @Test
+    fun `los ejemplos del modo de pruebas valen como los admite la release`() {
+        val soloEsteEquipo = DireccionesWeb(ModoPruebasTarjeta(FakeAjustes(mapOf(Ajuste.DEMO to "1")), false)) { it in setOf("localhost", "127.0.0.1", "10.0.2.2") }
+        val ejemplos = Regex("""https?://[^\s,]+/""").findAll(DireccionesWeb.SOLO_LOCAL).map { it.value }.toList()
+        assertEquals(listOf("https://192.168.1.20/carta/", "http://127.0.0.1:8080/carta/"), ejemplos)
+        ejemplos.forEach { assertEquals(it, soloEsteEquipo.mirar(it)) }
+    }
+
+    @Test
     fun `si el aparato no deja usar http, tampoco se acepta`() {
         val d = direcciones(demo = true, http = false)
         assertNull(d.mirar("http://192.168.1.20/"))

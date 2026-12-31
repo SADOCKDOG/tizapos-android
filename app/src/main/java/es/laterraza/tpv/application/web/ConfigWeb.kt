@@ -119,7 +119,9 @@ class DireccionesWeb @Inject constructor(private val pruebas: ModoPruebasTarjeta
 
     companion object {
         const val NO_VALIDA = "Escribe la dirección de la carta, como https://www.mibar.es/carta/"
-        const val SOLO_LOCAL = "Aquí solo se puede enviar a una web de pruebas de la red local, como https://192.168.1.20/carta/"
+        const val SOLO_LOCAL = 
+            "Aquí solo se puede enviar a una web de prueba: en la red del bar, con https, como https://192.168.1.20/carta/, o en esta " +
+                "misma tablet, como http://127.0.0.1:8080/carta/"
 
         /** Sin usuario, parámetros ni `#`: ninguno de sus caracteres cabe. */
         private val DIRECCION = Regex("""(https?)://([^/?#@:\\\s\[\]]+)(?::(\d{1,5}))?(/[A-Za-z0-9._~%/-]*)?""", RegexOption.IGNORE_CASE)

@@ -121,6 +121,7 @@ class CasosWebTest {
     fun `con una apagada sin entregar, otra web pide confirmación y la misma no`() = runTest {
         e.sesion.abrir()
         activar(WEB, CLAVE_WEB)
+        almacen.ultimo = e.reloj.ts
         dejar()
         val pendiente = almacen.flujo.value
         esperaError<WebAnteriorSinAvisar> { activar("https://otra.ejemplo.es/", OTRA_CLAVE_WEB) }
@@ -129,6 +130,15 @@ class CasosWebTest {
         activar(WEB)
         dejar()
         activar("https://otra.ejemplo.es/", OTRA_CLAVE_WEB, sinAvisarALaAnterior = true)
+        assertEquals(ConfigWeb(true, "https://otra.ejemplo.es/"), almacen.flujo.value)
+    }
+
+    @Test
+    fun `una web que nunca ha recibido nada se cambia sin confirmar`() = runTest {
+        e.sesion.abrir()
+        activar(WEB, CLAVE_WEB)
+        dejar()
+        activar("https://otra.ejemplo.es/", OTRA_CLAVE_WEB)
         assertEquals(ConfigWeb(true, "https://otra.ejemplo.es/"), almacen.flujo.value)
     }
 
@@ -152,7 +162,7 @@ class CasosWebTest {
         esperaError<ErrorCuenta.TransicionInvalida> { ahora() }
         activar(WEB, CLAVE_WEB)
         enMarcha()
-        assertEquals(EstadoWeb(SituacionWeb.ENVIANDO, e.reloj.ts), ahora())
+        assertEquals(RespuestaEnvio.Contestada(EstadoWeb(SituacionWeb.ENVIANDO, e.reloj.ts)), ahora())
         assertEquals(2, cartero.envios.size)
     }
 }

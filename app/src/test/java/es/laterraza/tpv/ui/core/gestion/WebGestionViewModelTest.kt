@@ -1,6 +1,7 @@
 package es.laterraza.tpv.ui.core.gestion
 
 import es.laterraza.tpv.application.Ajuste
+import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.web.CLAVE_WEB
 import es.laterraza.tpv.application.web.ConfigWeb
@@ -10,6 +11,7 @@ import es.laterraza.tpv.application.web.MotivoFalloWeb
 import es.laterraza.tpv.application.web.OTRA_CLAVE_WEB
 import es.laterraza.tpv.application.web.ResultadoEnvio
 import es.laterraza.tpv.application.web.SituacionWeb
+import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +19,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -236,6 +239,7 @@ class WebGestionViewModelTest {
     fun `con una apagada pendiente, otra dirección pide confirmar`() {
         almacen.claveGuardada = CLAVE_WEB
         almacen.flujo.value = ConfigWeb(false, WEB, apagadaPendiente = true)
+        almacen.ultimo = e.reloj.ts
         cartero.siempre = ResultadoEnvio.SinConexion
         val vm = vm()
         vm.activar(OTRA, OTRA_CLAVE_WEB)
@@ -251,6 +255,57 @@ class WebGestionViewModelTest {
         assertNull(vm.v.webSinAvisar)
         assertEquals(ConfigWeb(true, OTRA), almacen.flujo.value)
         assertEquals(OTRA_CLAVE_WEB, almacen.claveGuardada)
+    }
+
+    @Test
+    fun `con el servicio parado no culpa a la web`() {
+        activada()
+        val vm = vm(servicio = false)
+        vm.enviarAhora()
+        assertFalse(vm.v.enviando)
+        assertFalse(vm.v.resultado!!.bien)
+        assertTrue(vm.v.resultado!!.texto, "parado" in vm.v.resultado!!.texto && "web no ha" !in vm.v.resultado!!.texto)
+    }
+
+    @Test
+    fun `si el resumen falla, la pantalla sale igual y se puede dejar de enviar`() {
+        activada()
+        val roto = object : CatalogRepository by e.catalogo {
+            override fun observarCarta() = flow<Carta> { throw IllegalStateException("no se lee") }
+        }
+        val vm = WebGestionViewModel(casosWeb(e, almacen, cartero, catalogoDelResumen = roto), tic).also { it.abrir() }
+        assertTrue(vm.v.cargado)
+        assertTrue(vm.v.resumenFallido)
+        assertEquals(SituacionWeb.ENVIANDO, vm.v.situacion)
+        assertNull("no es un fallo de algo que se haya tocado", vm.mensaje.value)
+        vm.dejarDeEnviar()
+        assertEquals(SituacionWeb.APAGANDO, vm.v.situacion)
+    }
+
+    @Test
+    fun `dejar de enviar no espera a enviar ahora`() {
+        activada()
+        val vm = vm()
+        cartero.colgado = CompletableDeferred()
+        vm.enviarAhora()
+        vm.dejarDeEnviar()
+        assertFalse(almacen.flujo.value.activa)
+        assertEquals(SituacionWeb.APAGANDO, vm.v.situacion)
+        assertFalse(vm.v.enviando)
+        assertFalse(vm.v.ocupado)
+        cartero.colgado!!.complete(Unit)
+        tiempo.advanceTimeBy(46_000)
+        tiempo.runCurrent()
+        assertEquals(SituacionWeb.APAGADA, vm.v.situacion)
+        assertNull("lo que se esperaba ya no es de nadie", vm.v.resultado)
+    }
+
+    @Test
+    fun `los textos dicen qué mirar`() {
+        val sin = textoFalloWeb(MotivoFalloWeb.SIN_CONEXION).queHacer
+        assertTrue(sin, "dirección" in sin && "internet" in sin)
+        val noEs = textoFalloWeb(MotivoFalloWeb.NO_ES_LA_WEB).queHacer
+        assertTrue(noEs, "intentando" in noEs && "Wi-Fi" in noEs && "obras" in noEs && "dirección" in noEs)
     }
 
     @Test
