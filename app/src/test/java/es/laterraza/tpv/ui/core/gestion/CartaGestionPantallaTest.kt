@@ -9,10 +9,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertIsFocused
@@ -131,6 +135,20 @@ class CartaGestionPantallaTest {
         assertEquals(Ejemplos.ENSALADA, ensalada())
         boton("Guardar")
         assertEquals(Ejemplos.ENSALADA.copy(descripcion = "Con atún", fueraDeCarta = true, alergenosRevisados = true), ensalada())
+    }
+
+    @Test
+    fun `tocar el nombre de un alérgeno lo marca, y cada fila es un solo control`() {
+        fichaDeLaEnsalada()
+        val a = Alergeno.TODOS.first { it !in Ejemplos.ENSALADA.alergenos }
+        val fila = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+        // Los alérgenos, «Fuera de carta» y «Alérgenos revisados»: ninguna casilla suelta, sin su texto.
+        compose.onAllNodes(fila).assertCountEquals(Alergeno.TODOS.size + 2)
+        compose.onNode(fila and hasText(a.nombre)).assertIsOff()
+        tocar(a.nombre)
+        compose.onNode(fila and hasText(a.nombre)).assertIsOn()
+        boton("Guardar")
+        assertEquals(Ejemplos.ENSALADA.alergenos + a, ensalada().alergenos)
     }
 
     @Test

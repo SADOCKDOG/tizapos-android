@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -403,10 +402,7 @@ private fun FichaPlato(
                     FueraDeCarta(b, activo = b.id == null || carta.platos.any { it.producto.id == b.id && it.activo }, v, vm)
                     Text("Alérgenos", style = MaterialTheme.typography.titleSmall)
                     Alergeno.TODOS.forEach { a ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(a in b.alergenos, { si -> vm.cambiarBorrador(b.copy(alergenos = if (si) b.alergenos + a else b.alergenos - a)) })
-                            Text(a.nombre)
-                        }
+                        Casilla(a.nombre, a in b.alergenos) { si -> vm.cambiarBorrador(b.copy(alergenos = if (si) b.alergenos + a else b.alergenos - a)) }
                     }
                     Casilla("Alérgenos revisados", b.alergenosRevisados == true) { vm.cambiarBorrador(b.copy(alergenosRevisados = it)) }
                     Text("Sin esta marca, la carta de la web dice «Consúltanos».", style = MaterialTheme.typography.bodySmall)
