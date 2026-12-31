@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.ErrorCampo
@@ -616,13 +617,37 @@ class EdicionCartaCasosTest {
         e.sesion.abrir()
         e.gestionCarta.guardarPlato(plato.copy(descripcion = "Con patatas", fueraDeCarta = true, alergenosRevisados = true))
         // Como la pantalla que aún no los conoce: el borrador los lleva sin tocar.
-        val b = BorradorPlato.desde(plato).copy(nombre = "Presa", descripcion = null, fueraDeCarta = null, alergenosRevisados = null)
+        val b = BorradorPlato.desde(plato).copy(iva = 21, descripcion = null, fueraDeCarta = null, alergenosRevisados = null)
 
         guardar(b)
 
         val p = e.gestionCarta.carta().platos.first { it.producto.id == plato.id }.producto
-        assertEquals("Presa", p.nombre)
+        assertEquals(21, p.iva.percent)
         assertEquals(listOf("Con patatas", true, true), listOf(p.descripcion, p.fueraDeCarta, p.alergenosRevisados))
+    }
+
+    @Test
+    fun `cambiar el nombre o la descripción quita los alérgenos revisados si nadie los ha mirado`() = runTest {
+        e.sesion.abrir()
+        val revisado = plato.copy(descripcion = "Con patatas", alergenosRevisados = true, alergenos = setOf(Alergeno.SOJA))
+        val b = BorradorPlato.desde(revisado)
+        suspend fun tras(cambio: BorradorPlato): Boolean {
+            e.gestionCarta.guardarPlato(revisado)
+            return guardar(cambio).alergenosRevisados
+        }
+        assertFalse(tras(b.copy(nombre = "Presa")))
+        assertFalse(tras(b.copy(descripcion = "Con almendras")))
+        assertFalse(tras(b.copy(descripcion = "")))
+        // Quien no conoce la marca tampoco la ha mirado.
+        assertFalse(tras(b.copy(nombre = "Presa", alergenosRevisados = null)))
+        assertEquals("alergenosRevisados=1" in e.auditoria.eventos.last().datos.getValue("antes"), true)
+        assertEquals("alergenosRevisados=1" in e.auditoria.eventos.last().datos.getValue("despues"), false)
+
+        assertTrue("la ha vuelto a marcar", tras(b.copy(nombre = "Presa", revisadosAhora = true)))
+        assertTrue("ha cambiado los alérgenos", tras(b.copy(nombre = "Presa", alergenos = setOf(Alergeno.SOJA, Alergeno.APIO))))
+        assertTrue("es el mismo nombre", tras(b.copy(nombre = "  " + plato.nombre.uppercase().replace("É", "E"), descripcion = "con  PATÁTAS ")))
+        assertTrue("solo ha cambiado el IVA", tras(b.copy(iva = 21)))
+        assertFalse("la ha quitado él", tras(b.copy(alergenosRevisados = false)))
     }
 
     @Test

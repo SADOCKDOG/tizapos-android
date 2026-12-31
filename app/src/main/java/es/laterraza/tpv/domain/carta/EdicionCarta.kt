@@ -61,7 +61,8 @@ data class BorradorFormato(
 
 /**
  * Un plato tal como está en el formulario. Sin [id], es un alta. En [descripcion], [fueraDeCarta] y
- * [alergenosRevisados], `null` es «no se ha tocado»: se queda lo guardado.
+ * [alergenosRevisados], `null` es «no se ha tocado»: se queda lo guardado. [revisadosAhora]: la marca se ha puesto a mano
+ * en esta edición; ver [hayQueRevisarAlergenos].
  */
 data class BorradorPlato(
     val id: String?,
@@ -75,6 +76,7 @@ data class BorradorPlato(
     val descripcion: String? = null,
     val fueraDeCarta: Boolean? = null,
     val alergenosRevisados: Boolean? = null,
+    val revisadosAhora: Boolean = false,
 ) {
     companion object {
         fun desde(p: Producto) = BorradorPlato(
@@ -83,6 +85,16 @@ data class BorradorPlato(
             p.alergenos, p.descripcion, p.fueraDeCarta, p.alergenosRevisados,
         )
     }
+}
+
+/**
+ * Con los alérgenos revisados [antes], el plato ha cambiado de nombre o de descripción y en esta edición nadie ha tocado
+ * ni los alérgenos ni la marca: puede ser ya otro plato. Mayúsculas, tildes y espacios no cuentan.
+ */
+fun BorradorPlato.hayQueRevisarAlergenos(antes: BorradorPlato): Boolean {
+    fun cambia(ahora: String?, guardado: String?) = ahora != null && normalizar(ahora) != normalizar(guardado.orEmpty())
+    return antes.alergenosRevisados == true && !revisadosAhora && alergenos == antes.alergenos &&
+        (cambia(nombre, antes.nombre) || cambia(descripcion, antes.descripcion))
 }
 
 sealed interface ResultadoBorrador {

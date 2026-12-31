@@ -137,6 +137,56 @@ class CartaGestionPantallaTest {
         assertEquals(Ejemplos.ENSALADA.copy(descripcion = "Con atún", fueraDeCarta = true, alergenosRevisados = true), ensalada())
     }
 
+    private fun casilla(texto: String) = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox) and hasText(texto))
+
+    @Test
+    fun `al cambiar el nombre la ficha quita Alérgenos revisados y lo dice, y se puede volver a marcar`() {
+        runBlocking { e.gestionCarta.guardarPlato(Ejemplos.ENSALADA.copy(alergenos = setOf(Alergeno.SOJA), alergenosRevisados = true)) }
+        val vm = fichaDeLaEnsalada()
+        fun nombre(texto: String) {
+            vm.cambiarBorrador(vm.estado.value.borrador!!.copy(nombre = texto))
+            compose.waitForIdle()
+        }
+        casilla("Alérgenos revisados").assertIsOn()
+        nombre("ensalada  mixta")
+        casilla("Alérgenos revisados").assertIsOn()
+        compose.onNodeWithText(REVISA_LOS_ALERGENOS).assertDoesNotExist()
+        nombre("Ensalada de almendras")
+        casilla("Alérgenos revisados").assertIsOff()
+        compose.onNodeWithText(REVISA_LOS_ALERGENOS).assertExists()
+        // Si se deja como estaba, no ha cambiado nada.
+        nombre(Ejemplos.ENSALADA.nombre)
+        casilla("Alérgenos revisados").assertIsOn()
+        nombre("Ensalada de almendras")
+        tocar("Alérgenos revisados")
+        casilla("Alérgenos revisados").assertIsOn()
+        compose.onNodeWithText(REVISA_LOS_ALERGENOS).assertDoesNotExist()
+        boton("Guardar")
+        assertTrue(ensalada().alergenosRevisados)
+    }
+
+    @Test
+    fun `quitar y volver a poner Alérgenos revisados no deja cambios que descartar`() {
+        runBlocking { e.gestionCarta.guardarPlato(Ejemplos.ENSALADA.copy(alergenosRevisados = true)) }
+        val vm = fichaDeLaEnsalada()
+        tocar("Alérgenos revisados")
+        tocar("Alérgenos revisados")
+        assertTrue(vm.estado.value.borrador!!.revisadosAhora)
+        boton("Cancelar")
+        assertNull(vm.estado.value.dialogo)
+        assertNull(vm.estado.value.borrador)
+    }
+
+    @Test
+    fun `revisado y sin ningún alérgeno, la ficha dice lo que dirá la web`() {
+        fichaDeLaEnsalada()
+        compose.onNodeWithText(SIN_NINGUN_ALERGENO).assertDoesNotExist()
+        tocar("Alérgenos revisados")
+        compose.onNodeWithText(SIN_NINGUN_ALERGENO).assertExists()
+        tocar(Alergeno.SOJA.nombre)
+        compose.onNodeWithText(SIN_NINGUN_ALERGENO).assertDoesNotExist()
+    }
+
     @Test
     fun `tocar el nombre de un alérgeno lo marca, y cada fila es un solo control`() {
         fichaDeLaEnsalada()

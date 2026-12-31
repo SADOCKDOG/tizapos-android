@@ -17,6 +17,7 @@ import es.laterraza.tpv.domain.carta.bloqueoBajaNombreFormato
 import es.laterraza.tpv.domain.carta.bloqueoBajaPase
 import es.laterraza.tpv.domain.carta.enUso
 import es.laterraza.tpv.domain.carta.erroresNombreFormato
+import es.laterraza.tpv.domain.carta.hayQueRevisarAlergenos
 import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.carta.precioEnEuros
@@ -126,6 +127,9 @@ data class VistaCartaGestion(
     /** Mientras se escribe el CSV de la carta, otro toque en «Exportar carta» no hace nada. */
     val exportando: Boolean = false,
 ) {
+    /** La marca de la ficha ya no vale: al guardar se quita, salvo que se vuelva a poner. */
+    val hayQueRevisarAlergenos: Boolean get() = original?.let { borrador?.hayQueRevisarAlergenos(it) } == true
+
     /**
      * El plato de la ficha se muestra con todos sus formatos dados de baja: al guardarlo se
      * activarán, y la ficha lo avisa.
@@ -522,7 +526,7 @@ class CartaGestionViewModel(
         val v = local.value
         if (v.guardando) return
         val n = v.edicionNombre
-        if (v.borrador != null && v.borrador != v.original) {
+        if (v.borrador != null && v.borrador.copy(revisadosAhora = false) != v.original) {
             fijar { it.copy(dialogo = DialogoCarta.Descartar(v.original?.nombre?.ifBlank { null } ?: "el producto nuevo")) }
         } else if (n != null && n.conCambios) {
             fijar { it.copy(dialogo = DialogoCarta.Descartar(n.original.ifBlank { "el nombre nuevo" })) }

@@ -20,6 +20,7 @@ import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.carta.ResultadoBorrador
 import es.laterraza.tpv.domain.carta.aProducto
 import es.laterraza.tpv.domain.carta.erroresFamilia
+import es.laterraza.tpv.domain.carta.hayQueRevisarAlergenos
 import es.laterraza.tpv.domain.carta.bloqueoBajaFamilia
 import es.laterraza.tpv.domain.carta.bloqueoBajaPlato
 import es.laterraza.tpv.domain.carta.bloqueoFamiliaDestino
@@ -99,7 +100,8 @@ class GuardarPlato @Inject constructor(
         val r = b.copy(
             descripcion = b.descripcion ?: antes?.descripcion,
             fueraDeCarta = b.fueraDeCarta ?: antes?.fueraDeCarta,
-            alergenosRevisados = b.alergenosRevisados ?: antes?.alergenosRevisados,
+            alergenosRevisados = if (antes != null && b.hayQueRevisarAlergenos(BorradorPlato.desde(antes))) false
+            else b.alergenosRevisados ?: antes?.alergenosRevisados,
         ).aProducto(
             ids::nuevo, orden,
             carta.familias.map { it.familia.id }.toSet(),

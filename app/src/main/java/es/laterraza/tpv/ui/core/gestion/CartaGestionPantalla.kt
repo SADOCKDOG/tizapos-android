@@ -71,6 +71,9 @@ import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
 /** Solo en los de fuera de carta: a los demás se les exige al guardar. */
 internal const val REFERENCIA_MAS_TARDE = "Puedes ponerla más tarde. Sin ella no descuenta inventario ni calcula el coste."
 
+internal const val REVISA_LOS_ALERGENOS = "Has cambiado el plato: vuelve a revisar los alérgenos"
+internal const val SIN_NINGUN_ALERGENO = "La web dirá que no lleva ninguno de los 14"
+
 @Composable
 fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     val v by vm.estado.collectAsStateWithLifecycle()
@@ -410,7 +413,10 @@ private fun FichaPlato(
                     Alergeno.TODOS.forEach { a ->
                         Casilla(a.nombre, a in b.alergenos) { si -> vm.cambiarBorrador(b.copy(alergenos = if (si) b.alergenos + a else b.alergenos - a)) }
                     }
-                    Casilla("Alérgenos revisados", b.alergenosRevisados == true) { vm.cambiarBorrador(b.copy(alergenosRevisados = it)) }
+                    val revisados = b.alergenosRevisados == true && !v.hayQueRevisarAlergenos
+                    Casilla("Alérgenos revisados", revisados) { vm.cambiarBorrador(b.copy(alergenosRevisados = it, revisadosAhora = it)) }
+                    if (v.hayQueRevisarAlergenos) Text(REVISA_LOS_ALERGENOS, color = MaterialTheme.colorScheme.error)
+                    if (revisados && b.alergenos.isEmpty()) Text(SIN_NINGUN_ALERGENO, style = MaterialTheme.typography.bodySmall)
                     Text("Sin esta marca, la carta de la web dice «Consúltanos».", style = MaterialTheme.typography.bodySmall)
                 }
                 // Fuera de lo que se desplaza: el campo con el error puede quedar bajo el borde.
