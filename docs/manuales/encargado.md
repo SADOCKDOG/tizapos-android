@@ -344,6 +344,8 @@ Sirve para que la carta cambie según el día y la hora. Cada tramo es una **fra
 4. **Guardar**.
 5. En **No disponibles en esta franja**, **apaga** el interruptor de los productos o familias que no quieres que se ofrezcan a esas horas. **Encendido es que sí se ofrece.** Se guarda al momento. **Copiar de...** copia lo de otra franja.
 
+**Lo que empieza a las 0:00 ya es del día siguiente.** Si el sábado cierras la cocina a medianoche y sigues con copas hasta las 0:30, esa última franja se marca en **domingo**. En cambio, una franja que empieza antes y pasa de medianoche, como de 20:00 a 0:30, es entera del día en que empieza.
+
 Dos franjas no se pueden pisar. Las horas que no cubre ninguna son **Fuera de servicio**: no hay cocina, y puedes elegir qué se ofrece igual que en las demás.
 
 ![Calendario: qué se ofrece en cada franja](img/enc-calendario.png)
