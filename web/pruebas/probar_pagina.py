@@ -30,6 +30,9 @@ import generar  # noqa: E402
 from navegador import Navegador  # noqa: E402
 
 MIN = 60
+# La hora de carta(), en la de España, y la de la reserva, que solo tiene día.
+AL_DIA = "Carta actualizada el 31/12/2026 a las 07:53"
+DE_RESERVA = "Carta actualizada el 31/12/2026"
 XSS = '<img src=x onerror="window.__xss=1">'
 
 # Se ejecuta antes que la página. __prisa acorta sus esperas; __salto adelanta sus dos relojes y __parado para uno;
@@ -309,7 +312,7 @@ class Pruebas:
 
     def es_reserva(self, p, v):
         self.igual(v["menu"], ["Carnes", "Pescados", "Tostas", "Montaos", "Combinados", "Postres"], "se ve la carta de reserva")
-        self.igual(v["fecha"], ["Precios a 31/12/2026"], "la reserva dice de cuándo es")
+        self.igual(v["fecha"], [DE_RESERVA], "la reserva dice de cuándo es")
         self.igual((v["marcas"], v["avisos"], v["boton"]), ([], [], False), "la reserva no dice qué hay")
 
     # ---- Casos ----
@@ -331,7 +334,8 @@ class Pruebas:
             self.igual(self.apartado(v, "Postres y café")["notas"], ["Los dulces cambian cada semana."], "nota final")
             self.igual(self.apartado(v, "Montaos y hamburguesas")["filas"][0], "Montao de lomo Con patatas fritas 4,00 €", "descripción")
             self.igual(self.apartado(v, "Bebidas")["filas"], ["Caña Normal 1,50 € Tubo 1,80 €", "Agua 0,5 L 1,20 €"], "varios formatos")
-            self.igual((v["marcas"], v["avisos"], v["voz"], v["fecha"]), ([], [], "", []), "sin marcas, avisos ni fecha de la reserva")
+            self.igual((v["marcas"], v["avisos"], v["voz"], v["fecha"]), ([], [], "", [AL_DIA]), "sin marcas ni avisos, y con su fecha y hora")
+            self.ok(p.js("!!(document.querySelector('.fecha').compareDocumentPosition(document.querySelector('.apartados')) & 4)"), "la fecha, antes de los platos")
             self.igual(v["alergenos"][2:5], ["Alérgenos: Gluten, Lácteos", "Sin alérgenos declarados", "Alérgenos: Consúltanos"], "alérgenos")
             self.igual((v["alergenosVisibles"], v["boton"]), (0, True), "los alérgenos se piden con el botón")
         self.en_los_dos("normal", comprobar)
@@ -380,7 +384,7 @@ class Pruebas:
             self.igual(v["avisos"], ["Ahora estamos cerrados De miércoles a lunes, de 12:00 a 23:00 Martes, cerrado"], "aviso con el horario")
             self.igual((v["marcas"], sum(a["grises"] for a in v["apartados"])), ([], 0), "nada marcado")
             self.igual(v["menu"][0], "Carnes", "sin sugerencias")
-            self.igual((v["alergenos"][0], v["fecha"]), ("Alérgenos: Gluten, Lácteos", []), "los alérgenos sí: la carta es reciente")
+            self.igual((v["alergenos"][0], v["fecha"]), ("Alérgenos: Gluten, Lácteos", [AL_DIA]), "los alérgenos sí: la carta es reciente")
         self.en_los_dos("cerrado", comprobar)
 
     def caso_caducada(self):
@@ -394,30 +398,45 @@ class Pruebas:
             self.igual((v["avisos"], v["marcas"]), ([], []), "no dice qué hay")
             self.igual(v["menu"][0], "Carnes", "sin sugerencias")
             self.igual(self.apartado(v, "Carnes")["filas"][0], "Carne en salsa 4,25 8,00 15,00", "los precios recibidos, no los de reserva")
-            self.igual(v["fecha"], ["Precios a 28/12/2026"], "dice de cuándo son esos precios, no los de la reserva")
+            self.igual(v["fecha"], ["Carta actualizada el 28/12/2026 a las 07:53"], "dice de cuándo son esos precios, no los de la reserva")
             self.igual(sorted(set(v["alergenos"])), ["Alérgenos: Consúltanos"], "no afirma ningún alérgeno, tampoco que no lleva")
         self.en_los_dos("mas-de-15-minutos", comprobar)
         self.s.poner(c, hace=14 * MIN)
         v = self.abrir().js(LEER)
         self.ok(v["marcas"], "con 14 minutos todavía lo dice")
-        self.igual((v["fecha"], v["alergenos"][2:4]), ([], ["Alérgenos: Gluten, Lácteos", "Sin alérgenos declarados"]), "y los alérgenos")
+        self.igual((v["fecha"], v["alergenos"][2:4]), (["Carta actualizada el 28/12/2026 a las 07:53"], ["Alérgenos: Gluten, Lácteos", "Sin alérgenos declarados"]), "y los alérgenos")
 
         # Una página abierta: otra carta también vieja cambia la fecha, y al apagarse vuelve la de la reserva.
         self.s.poner(c, hace=16 * MIN)
         p = self.abrir()
         self.s.poner(c | {"generada": c["generada"] + 24 * 60 * MIN * 1000}, hace=15 * MIN + 30)
         self.releer(p)
-        self.igual(p.js(LEER)["fecha"], ["Precios a 29/12/2026"], "la fecha sigue a la carta aunque no cambie nada más")
+        self.igual(p.js(LEER)["fecha"], ["Carta actualizada el 29/12/2026 a las 07:53"], "la fecha sigue a la carta aunque no cambie nada más")
         self.s.poner('{"version":1,"apagada":true,"numero":9}')
         self.releer(p)
         self.es_reserva(p, p.js(LEER))
+
+    def caso_la_hora_sigue_a_los_envios(self):
+        """La caja confirma la carta cada 5 minutos: cambia la hora y nada más, sin volver a pintar ni avisar."""
+        c = normal()
+        self.s.poner(c)
+        p = self.abrir()
+        p.js("window.__cambios = 0; new MutationObserver(m => { __cambios += m.length; }).observe(document.querySelector('.apartados'),"
+             " {subtree: true, childList: true, attributes: true, characterData: true})")
+        self.s.poner(c | {"generada": c["generada"] + 5 * MIN * 1000}, hace=-2)
+        self.releer(p)
+        v = p.js(LEER)
+        self.igual((v["fecha"], v["voz"], p.js("__cambios")), (["Carta actualizada el 31/12/2026 a las 07:58"], "", 0), "solo la hora")
+        self.s.poner({k: x for k, x in c.items() if k != "generada"}, hace=-4)
+        self.releer(p)
+        self.igual(p.js(LEER)["fecha"], [], "sin la hora de la caja no se inventa una")
 
     def caso_antiguedad_sin_datos(self):
         for que, modo in (("Date", {"con_date": False}), ("Last-Modified", {"con_lm": False})):
             self.s.poner(agotado(), **modo)
             v = self.abrir().js(LEER)
             self.igual((v["marcas"], v["menu"][0], "Bebidas" in v["menu"]), ([], "Carnes", True), f"sin {que}: precios y nada más")
-            self.igual((sorted(set(v["alergenos"])), v["fecha"]), (["Alérgenos: Consúltanos"], ["Precios a 31/12/2026"]), f"sin {que}: ni alérgenos")
+            self.igual((sorted(set(v["alergenos"])), v["fecha"]), (["Alérgenos: Consúltanos"], [AL_DIA]), f"sin {que}: ni alérgenos")
         self.s.poner(agotado(), hace=-600)
         self.ok(self.abrir().js(LEER)["marcas"], "una antigüedad negativa es 0")
 
@@ -507,7 +526,7 @@ class Pruebas:
             self.hasta(p, "!document.querySelector('.est')")
             v = p.js(LEER)
             self.igual((v["menu"][0], p.js("__hechas")), ("Carnes", 1), "sin sugerencias y sin haber acabado otra lectura")
-            self.igual((sorted(set(v["alergenos"])), v["fecha"]), (["Alérgenos: Consúltanos"], ["Precios a 31/12/2026"]), "ni alérgenos, y con fecha")
+            self.igual((sorted(set(v["alergenos"])), v["fecha"]), (["Alérgenos: Consúltanos"], [AL_DIA]), "ni alérgenos, y con fecha")
         self.igual(self.s.peticiones, [], "el servidor no ha contestado")
 
     def caso_dormida_a_medias(self):
@@ -524,7 +543,7 @@ class Pruebas:
         self.releer(p)
         v = p.js(LEER)
         self.igual((len(v["marcas"]), self.s.peticiones[-1][1]), (4, 304), "la siguiente lectura lo repone")
-        self.ok("Alérgenos: Gluten, Lácteos" in v["alergenos"] and not v["fecha"], "también los alérgenos, y quita la fecha")
+        self.ok("Alérgenos: Gluten, Lácteos" in v["alergenos"] and v["fecha"] == [AL_DIA], "también los alérgenos")
         self.s.modo["demora"] = 1
         self.releer(p, acabar=False)
         self.en_vuelo()

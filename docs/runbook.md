@@ -613,7 +613,7 @@ Desde la 0.11.0, y solo si el encargado la activa en **Gestión › Carta en la 
 |---|---|
 | «Ahora estamos cerrados» con el bar abierto | **Gestión › Calendario**: a esa hora no hay ninguna franja |
 | «Consúltanos» en los alérgenos de un producto | Falta la marca **Alérgenos revisados**. Se quita sola al cambiarle el nombre o la descripción sin mirar los alérgenos |
-| «Consúltanos» en todos, y abajo «Precios a …» | Más de 15 minutos sin noticias de la caja: ya no se afirman |
+| «Consúltanos» en todos, y una hora vieja en «Carta actualizada el …» | Más de 15 minutos sin noticias de la caja: ya no se afirman |
 | Salen familias que no deben | **Editar familia**, quitar **Se ve en la web** |
 | Falta un plato fuera de carta | ¿Se ha tocado **Ofrecer hoy**? Se quita solo a las 6:00. ¿Su familia se ve en la web? |
 | La carta con precios, sin decir qué está agotado | Más de 15 minutos sin noticias de la caja, o el servidor no manda las cabeceras `Date` y `Last-Modified` |

@@ -60,8 +60,8 @@ La carta que se ve cuando no hay otra: sin JavaScript, si la caja nunca ha envia
 }]}
 ```
 
-- `fecha` es el día de los precios. Se ve al pie de la carta solo cuando la que hay a la vista es la de reserva:
-  «Precios a 31/12/2026». Es obligatoria, salvo en una `carta.json` recibida, que trae su propia hora en `generada`.
+- `fecha` es el día de los precios. Se ve arriba, antes de los platos, cuando la que hay a la vista es la de reserva:
+  «Carta actualizada el 31/12/2026». Con la carta de la caja lleva también la hora del último envío. Es obligatoria, salvo en una `carta.json` recibida, que trae su propia hora en `generada`.
 - Solo son obligatorios además `nombre` y `productos`, y en cada producto `nombre` y `formatos`.
 - `nombre` tiene que ser **el mismo que en la caja**. Así, cuando llega la carta de la caja, ese apartado conserva su
   `titulo`, su nombre en el menú (`corto`), su `id` y sus notas. Una familia que no esté aquí sale con el nombre de la caja.
@@ -90,7 +90,7 @@ Correo: … (opcional)
 |---|---|
 | Agotado, cocina cerrada, no es su hora | En gris y con texto: «Agotado hoy», «Cocina cerrada», «Ahora no» |
 | Bar cerrado | «Ahora estamos cerrados» y el horario. Ningún plato marcado y sin sugerencias |
-| Más de 15 minutos sin noticias de la caja | La última carta, con precios y su fecha al pie, sin estados ni sugerencias y con «Consúltanos» en todos los alérgenos |
+| Más de 15 minutos sin noticias de la caja | La última carta, con precios y la fecha y hora en que llegó, sin estados ni sugerencias y con «Consúltanos» en todos los alérgenos |
 | Sin `carta.json`, apagada, dañada o de otra versión | La carta de reserva, con la fecha de sus precios |
 
 - «Sugerencias del día» son los platos de la familia con `fueraDeCarta`, se llame como se llame.
