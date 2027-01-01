@@ -258,7 +258,7 @@ Quien prepara la release (con el ordenador, no en el bar):
 | 0.8.0 | 16 | `d301256` | TizaPOS: nombre e icono nuevos; las copias y la descarga para los móviles se llaman `tizapos-…`. Mismos datos, sin cambio de esquema. En la tablet real desde el 2026-12-30 |
 | 0.9.0 | 17 | `c3bfaa4` | Ventana de inicio en una caja sin estrenar, restaurar sin PIN previo y bar de ejemplo que se puede borrar. Sin cambio de esquema. En la tablet real desde el 2026-12-30 |
 | 0.10.0 | 18 | `a5c4d2a` | Gestión › Tarjeta: asistente de cobro, conexión con el datáfono de Comercia (sin probar con uno real) y datáfono simulado en el bar de ejemplo. Sin cambio de esquema. En la tablet real desde el 2026-12-31 |
-| 0.11.0 | 19 | pendiente de publicar | Platos fuera de carta, descripción, «Alérgenos revisados», [carta en la web](#la-carta-en-la-web) (apagada de fábrica) y avisos del cobro que se quedan a la vista. La base pasa al esquema 19 |
+| 0.11.0 | 19 | `fb8385a` | Platos fuera de carta, descripción, «Alérgenos revisados», [carta en la web](#la-carta-en-la-web) (apagada de fábrica) y avisos del cobro que se quedan a la vista. La base pasa al esquema 19. En la tablet real desde el 2027-01-01 |
 
 Los móviles con `versionCode` 1 no tienen el actualizador: pasan a la 2 **una última vez por USB**.
 

@@ -9,12 +9,11 @@ bar: **el servicio nunca depende de internet**. Las ventas y los demás datos se
 la tablet y se guardan con copias de seguridad que hace el encargado. Lo único que puede salir a
 internet es la carta, para la web del bar, y solo si el encargado lo activa.
 
-> **Estado a 2026-12-31: instalada en la caja del primer cliente, [Bar La Terraza](docs/instalaciones/bar-la-terraza.md); aún no se cobra con ella.** Tiene la versión **0.10.0**, con las fases 0 a 5 (carta,
+> **Estado a 2027-01-01: instalada en la caja del primer cliente, [Bar La Terraza](docs/instalaciones/bar-la-terraza.md); aún no se cobra con ella.** Tiene la versión **0.11.0**, con las fases 0 a 5 (carta,
 > mesas, impresión, comanderas, caja y empleados, inventario), el coste medio y los márgenes, el cobro con tarjeta manual y las copias de seguridad con
-> avisos locales. Siguen en curso la revisión
+> avisos locales. La carta en la web está instalada en la tablet y en el servidor, **pendiente de activar**. Siguen en curso la revisión
 > de carta e inventario, el cobro integrado con el datáfono (a la espera de Comercia) y la facturación VERI\*FACTU, que
-> **no está en la caja real**. La **0.11.0** (platos fuera de carta y carta en la web) está programada y pendiente de publicar: no está
-> instalada en la tablet ni en la web. Qué trae cada versión: [Versiones](docs/versiones.md). Las tareas pendientes:
+> **no está en la caja real**. Qué trae cada versión: [Versiones](docs/versiones.md). Las tareas pendientes:
 > [Planificación](docs/planificacion.md).
 
 ## Qué hace
@@ -35,8 +34,8 @@ internet es la carta, para la web del bar, y solo si el encargado lo activa.
 - **Turnos de caja** con arqueo, descuadre visible, informe X y cierre Z
 - **Copias de seguridad** cifradas, con avisos y restauración en una tablet nueva
 - **Avisos locales** de batería baja y de caja apagada, y arranque al encender la tablet
-- **Platos fuera de carta**, que se ofrecen solo el día que los hay (0.11.0, pendiente de publicar)
-- **La carta en la web del bar**, con los precios de la caja, lo agotado y si la cocina está cerrada (0.11.0, pendiente de publicar)
+- **Platos fuera de carta**, que se ofrecen solo el día que los hay (0.11.0)
+- **La carta en la web del bar**, con los precios de la caja, lo agotado y si la cocina está cerrada (0.11.0; se activa en Gestión)
 - **Cadena fiscal de ensayo**: registra y encadena, pero no envía nada ni imprime QR
 
 ### En desarrollo o aparcado
@@ -47,7 +46,7 @@ internet es la carta, para la web del bar, y solo si el encargado lo activa.
 | **Elaboraciones propias** (salsas, fondos y guisos con su coste) | Hecho, en la caja real desde la 0.7.0 (2026-12-30) |
 | **Cuadre entre ventas y existencias** | Siguiente fase de la revisión de carta e inventario |
 | **Facturación VERI\*FACTU** (QR, envío a la AEAT) | En desarrollo, [PR 54](https://github.com/SADOCKDOG/tizapos-android/pull/54) en borrador. **No está en la caja real.** Faltan un certificado nuevo, probar el envío y las dudas del asesor |
-| **Cobro integrado con el datáfono** | A la espera de Comercia: el terminal actual no admite integraciones |
+| **Cobro integrado con el datáfono** | Programado (0.10.0) y probado con un datáfono simulado y con el lector virtual de SumUp. Faltan un terminal compatible de Comercia y su clave: el actual no admite integraciones |
 | **Sincronización en la nube** | Aparcada por decisión del titular (2026-11-25). Única excepción, aceptada el 2026-12-31: los datos de la carta, para la web del bar |
 | **Dividir una cuenta, moverla de mesa o juntar mesas** | Sin hacer |
 | **Lectura de códigos con la cámara** | Opcional, sin fecha |

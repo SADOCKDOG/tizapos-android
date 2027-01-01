@@ -5,11 +5,10 @@
 Cada fase deja el sistema **en un estado usable**. Nada de esperar al final para
 tener algo que probar en el bar.
 
-## Estado actual (2026-12-31)
+## Estado actual (2027-01-01)
 
-La tablet real tiene la **0.10.0** (esquema 18) desde el 2026-12-31. Todavía no se cobra con ella en el bar. Qué trae cada
-versión: [Versiones](versiones.md). La **0.11.0** (esquema 19) está programada y **pendiente de publicar**: no está en la tablet ni en la
-web.
+La tablet real tiene la **0.11.0** (esquema 19) desde el 2027-01-01. Todavía no se cobra con ella en el bar. Qué trae cada
+versión: [Versiones](versiones.md). La parte del servidor de la carta en la web está instalada desde el mismo día; **falta activarla**.
 
 | Fase | Estado | Qué hay en la caja real | Qué queda |
 |---|---|---|---|
@@ -26,7 +25,7 @@ web.
 | Opcional: QR y cámara | ⚪ Sin empezar | — | Sin fecha |
 | TizaPOS, cambio de marca (0.8.0) | ✅ Hecha | Todo; el repositorio es `tizapos-android` | — |
 | Ventana de inicio y bar de ejemplo (0.9.0) | ✅ Hecha | Instalada; una caja en uso no la enseña | Probar un móvil vinculado a un bar de ejemplo |
-| Fuera de carta y carta en la web (0.11.0) | 🟡 En curso | Nada todavía | [Publicarla y activarla](#carta-en-la-web-0110) |
+| Fuera de carta y carta en la web (0.11.0) | 🟡 En curso | La 0.11.0 en la tablet y el receptor en el servidor | [Activarla y medirla](#carta-en-la-web-0110) |
 | Compras y proveedores | ⚪ Idea | — | Proveedores, pedidos según stock y albaranes. Después de las fases actuales |
 
 ### Tareas pendientes
@@ -36,8 +35,8 @@ web.
 | Recuento del almacén y, después, los costes: los 98 géneros están a 0 € | Titular | — | Sin fecha |
 | Poner la referencia a inventario a los 71 productos de la carta que no la tienen | Titular | Mejor después del recuento | Sin fecha |
 | Crear las elaboraciones propias, apuntar su primer lote y cambiar las referencias que llevaban sus productos sueltos | Titular | Los costes puestos | Sin fecha |
-| Revisar la carta para la web: precios, alérgenos, descripciones, familias que se ven y horario del Calendario | Titular | La 0.11.0 instalada | Antes de activar la carta en la web |
-| Publicar la 0.11.0: tablet, servidor y activación, cada paso con su confirmación | Claude, con el usuario | — | Sin fecha |
+| Revisar la carta que sale en la web: precios, alérgenos y qué dulces hay de verdad (los cinco cargados son de ejemplo) | Titular | — | Antes de abrir con la carta en la web |
+| Activar la carta en la web y comprobar el envío con la pantalla apagada | El usuario teclea la clave, Claude comprueba | — | Sin fecha |
 | Detalle del consumo y cuadre entre ventas y existencias (fase 4 de la revisión) | Claude | — | Sin fecha |
 | Sacar un certificado nuevo de la FNMT (el actual sigue revocado) | Titular | — | Antes de probar el envío a la AEAT |
 | Poner al día la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) con `main`: sus versiones de base pasan a ser la 20 y la 21 (la 19 es de la 0.11.0) | Claude | — | Al retomarla |
@@ -46,7 +45,8 @@ web.
 | Resolver la [consulta al asesor](fiscal/consulta-asesor.md) | Titular → asesor | El asesor | Con margen antes del 1 de julio de 2027 |
 | Declaración responsable e identidad del productor del programa | Titular, con el asesor | El asesor | Antes del 1 de julio de 2027 |
 | Fusionar la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) y preparar la versión de producción con VERI\*FACTU | Titular decide, Claude prepara | Las cinco anteriores | **1 de julio de 2027** |
-| Cobro integrado con Comercia | Claude | Respuesta de Comercia sobre el APOS A8 Pro | Sin fecha |
+| Conseguir de CaixaBank un terminal compatible con InStore Payment API y su clave | Titular y usuario | El comercial | Antes de conectar el datáfono |
+| Conectar el datáfono de Comercia y hacer el primer cobro real, pequeño | Claude, con el usuario | El terminal y la clave | En la visita al bar |
 | Comprar e instalar la impresora de cocina (TM-U220IIB) | Titular | — | Sin fecha |
 | SAI para router y tablet | Titular | — | Sin fecha |
 | Guardar una copia de seguridad fuera de la tablet (Drive o pendrive) con regularidad | Titular | — | Cada semana |
@@ -404,10 +404,19 @@ Comercia cuando conteste. Se hace en **tres entregas**:
       Aplazado para la entrega 3: si falla el cobro al crearlo, el lector podría seguir esperando; el
       refresco de 3 s del cierre; un aprobado tardío de un turno anterior; y que cancelar no deja rastro en
       el Registro.
-- [ ] **Entrega 3, adaptador de Comercia** (bloqueada: a la espera de Comercia).
+- [ ] **Entrega 3, adaptador de Comercia.** Lo que depende de nosotros está hecho:
+      - [x] Asistente de **Gestión › Tarjeta**, adaptador y datáfono simulado (0.10.0, PR #79).
+      - [x] Validación del 2026-12-31 en el emulador, con la 0.10.0. Contra el lector virtual de SumUp: aprobado, denegado, cancelado y corte
+            de internet con la tarjeta ya cobrada, que se resolvió solo con un único ticket. Con el simulador de Comercia, los mismos cuatro
+            finales. También «Tarjeta (manual)» y el cierre, que cuadró.
+      - [x] Los avisos del cobro se quedan a la vista (0.11.0).
+      - [ ] Un terminal compatible con InStore Payment API y su clave, **de CaixaBank**.
+      - [ ] Saber si `transactionNumber` es obligatorio en `payment` y si el certificado es propio de cada terminal.
+      - [ ] Primer cobro real, pequeño, comprobado en el recibo y en el cierre del datáfono.
+- [ ] **Cobrar en el móvil con TizaPOS:** sin programar. Antes hace falta que CaixaBank diga si lo ofrece a este comercio y cómo.
 
-**Qué hay instalado.** La entrega 2 se instaló en la tablet real el 2026-11-25, encima de la entrega 1. La release no
-lleva el cobro integrado.
+**Qué hay instalado.** La tablet real lleva el asistente y el adaptador de Comercia desde la 0.10.0, en «Datáfono o móvil aparte»: se cobra
+con «Tarjeta (manual)». El adaptador de SumUp solo está en la app de pruebas.
 
 ## Estado de la fase 7
 
@@ -495,11 +504,13 @@ estaba configurada: la prueba, el cajón y una comanda salieron bien. Desde el 2
 - [x] Revisión final de la rama y sus correcciones: con una carta de más de 15 minutos la web no afirma alérgenos, y cambiar un plato obliga a
       volver a revisarlos.
 - [x] Capturas y PDF de los manuales (2027-01-01).
-- [ ] Publicar la versión e instalarla en la tablet, con la carta en la web apagada.
+- [x] Versión publicada (PR #81, fusionada con squash en fb8385a) e instalada en la tablet el 2027-01-01, con copia antes. En la tablet:
+      calendario de verdad, pizzas en el puesto Barra, bebidas ocultas en la web y cinco descripciones.
 - [ ] Comprobar en la tablet que el envío de cada 5 minutos sigue con la pantalla apagada, con y sin cargador. Es lo único
       del envío que queda sin probar.
-- [ ] Instalar el receptor y la página en el servidor, con copia antes.
-- [ ] Activarla cuando los precios, los alérgenos y el horario sean los de verdad.
+- [x] Receptor y página instalados en el servidor el 2027-01-01, con copia antes. Desde fuera: la carta carga, la clave no se puede leer y
+      una firma falsa se rechaza.
+- [ ] Activarla en la tablet. Sin los alérgenos revisados, la web dice «Consúltanos».
 
 **Decidido el 2026-12-31:** un plato fuera de carta se puede guardar sin referencia a inventario y completarla después. Al dejar de ser fuera
 de carta, la exige.

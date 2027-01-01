@@ -3,8 +3,8 @@
 Cómo montar, configurar, actualizar y mantener TizaPOS. Es para quien
 administra el sistema: se supone que sabes de ordenadores, no que conozcas el proyecto.
 
-> **Revisión:** 2026-12-31. Describe la **versión 0.11.0** (`versionCode` 19, base en el esquema 19), **pendiente de publicar**. La
-> caja real tiene la 0.10.0 (`versionCode` 18, esquema 18) desde el 2026-12-31. Qué trae cada versión: [Versiones](versiones.md).
+> **Revisión:** 2027-01-01. Describe la **versión 0.11.0** (`versionCode` 19, base en el esquema 19), en la caja real desde ese día.
+> Qué trae cada versión: [Versiones](versiones.md).
 > Está contrastado con el código, pero **los comandos no se han ejecutado paso a paso, tal como están aquí, en un
 > dispositivo**.
 
