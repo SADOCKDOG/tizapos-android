@@ -99,6 +99,7 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
             stationId = p.puestoId, defaultCourseId = p.paseId,
             barcode = antes?.barcode, qrCode = antes?.qrCode,
             sortOrder = p.orden, isActive = antes?.isActive ?: true,
+            description = p.descripcion, offMenu = p.fueraDeCarta, allergensReviewed = p.alergenosRevisados,
         )
         if (antes == null) dao.insertProducts(listOf(fila)) else dao.updateProduct(fila)
 
@@ -121,7 +122,7 @@ class RoomGestionCartaRepository @Inject constructor(db: PosDatabase) : GestionC
 
     override suspend fun guardarFamilia(f: Familia) {
         val antes = dao.familyAny(f.id)
-        val fila = FamilyEntity(f.id, f.nombre, f.orden, isActive = antes?.isActive ?: true)
+        val fila = FamilyEntity(f.id, f.nombre, f.orden, isActive = antes?.isActive ?: true, webVisible = f.enWeb)
         if (antes == null) dao.insertFamilies(listOf(fila)) else dao.updateFamily(fila)
     }
 

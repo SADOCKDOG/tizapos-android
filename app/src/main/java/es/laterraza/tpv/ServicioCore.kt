@@ -11,16 +11,44 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import es.laterraza.tpv.application.arrancaElCore
 import es.laterraza.tpv.domain.MARCA
 import es.laterraza.tpv.ui.core.MainActivity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Mantiene vivo el proceso del Core con la pantalla apagada, para que las
  * comanderas sigan llegando al servidor (spec §6.3). El servidor no vive aquí:
- * vive en [LaTerrazaApp]; esto solo pone la notificación fija, que al tocarla abre la app.
+ * vive en [LaTerrazaApp]; esto pone la notificación fija, que al tocarla abre la app, y mantiene al día la carta en la web.
  */
 class ServicioCore : Service() {
+
+    /** Lo de la carta en la web, y nada más: ni un fallo suyo ni una web que no contesta llegan al resto de la caja. */
+    private val alcanceWeb = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onCreate() {
+        super.onCreate()
+        val app = application as? LaTerrazaApp ?: return
+        if (!arrancaElCore(app.rol.value)) return
+        alcanceWeb.launch {
+            try {
+                app.mantenerCartaWeb()
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                Log.e("ServicioCore", "La carta en la web se ha parado", e)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        alcanceWeb.cancel()
+        super.onDestroy()
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 

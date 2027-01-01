@@ -6,6 +6,7 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.Alergeno
 import es.laterraza.tpv.domain.carta.BorradorFormato
 import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.ErrorCampo
@@ -33,8 +34,8 @@ class EdicionCartaCasosTest {
             it.stock.insertar(ProductoStock(VIEJO, "Barril viejo", UnidadStock.UD, Cents(200), null, activo = false, creadoTs = Ejemplos.T0))
         }
     }
-    private val guardar = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock)
-    private val baja = DarDeBajaPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo)
+    private val guardar = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock, e.ofertas)
+    private val baja = DarDeBajaPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.ofertas)
     private val recuperar = RecuperarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
     private val familia = GuardarFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
     private val bajaFamilia = DarDeBajaFamilia(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids)
@@ -302,6 +303,64 @@ class EdicionCartaCasosTest {
     }
 
     @Test
+    fun `un producto nuevo fuera de carta se guarda sin referencia, y se completa después`() = runTest {
+        e.sesion.abrir()
+        val sin = nuevo(BorradorFormato(null, "fn-plato", "9"), BorradorFormato(null, "fn-racion", "15", referencia = emptyList()))
+        val p = guardar(sin.copy(fueraDeCarta = true))
+        assertTrue(p.fueraDeCarta)
+        assertTrue(e.escandallos.todos().isEmpty())
+        assertEquals(listOf(TipoEvento.PRODUCTO_CREADO), e.auditoria.eventos.map { it.tipo })
+
+        val b = BorradorPlato.desde(p)
+        guardar(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(referencia = ref()) else f }))
+        assertEquals(ref(), e.escandallos.escandallo(p.formatos[0].id))
+        // Una vez puesta, es como la de cualquiera: no se quita.
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(b.copy(formatos = b.formatos.mapIndexed { i, f -> if (i == 0) f.copy(referencia = emptyList()) else f }))
+        }
+        assertEquals(listOf(ErrorCampo("formato.0.referencia", REFERENCIA_NO_SE_QUITA)), err.errores)
+    }
+
+    @Test
+    fun `fuera de carta, una referencia mal puesta sigue sin guardarse`() = runTest {
+        e.sesion.abrir()
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(nuevo(BorradorFormato(null, "fn-plato", "9", referencia = ref(VIEJO))).copy(fueraDeCarta = true))
+        }
+        assertEquals("formato.0.referencia", err.errores.single().campo)
+    }
+
+    @Test
+    fun `un producto nuevo al que se le quita fuera de carta vuelve a exigir la referencia`() = runTest {
+        e.sesion.abrir()
+        val err = esperaError<ErrorCuenta.DatosNoValidos> {
+            guardar(nuevo(BorradorFormato(null, "fn-plato", "9")).copy(fueraDeCarta = false))
+        }
+        assertEquals(listOf(ErrorCampo("formato.0.referencia", FALTA_REFERENCIA)), err.errores)
+    }
+
+    @Test
+    fun `uno guardado sin referencia que deja de ser fuera de carta la exige en cada formato que no la tenga`() = runTest {
+        e.sesion.abrir()
+        val p = guardar(nuevo(BorradorFormato(null, "fn-plato", "9")).copy(fueraDeCarta = true))
+        // Sin tocar la marca, un formato más tampoco la exige: sigue siendo fuera de carta.
+        val conDos = BorradorPlato.desde(p).let { it.copy(fueraDeCarta = null, formatos = it.formatos + BorradorFormato(null, "fn-racion", "15")) }
+        val b = BorradorPlato.desde(guardar(conDos)).copy(fueraDeCarta = false)
+        fun con(vararg referencias: List<LineaEscandallo>?) = b.copy(formatos = b.formatos.mapIndexed { i, f -> f.copy(referencia = referencias[i]) })
+        val err = esperaError<ErrorCuenta.DatosNoValidos> { guardar(con(null, emptyList())) }
+        assertEquals(List(2) { ErrorCampo("formato.$it.referencia", FALTA_REFERENCIA) }, err.errores)
+        val uno = esperaError<ErrorCuenta.DatosNoValidos> { guardar(con(ref(), null)) }
+        assertEquals(listOf(ErrorCampo("formato.1.referencia", FALTA_REFERENCIA)), uno.errores)
+        assertTrue(e.gestionCarta.carta().platos.first { it.producto.id == p.id }.producto.fueraDeCarta)
+
+        val normal = guardar(con(ref(), ref(LIMON)))
+        assertFalse(normal.fueraDeCarta)
+        // Con las suyas ya guardadas no hay nada que pedir.
+        guardar(BorradorPlato.desde(normal).copy(fueraDeCarta = true))
+        assertFalse(guardar(b).fueraDeCarta)
+    }
+
+    @Test
     fun `un formato nuevo con la referencia vacía tampoco se guarda`() = runTest {
         e.sesion.abrir()
         val err = esperaError<ErrorCuenta.DatosNoValidos> {
@@ -551,5 +610,75 @@ class EdicionCartaCasosTest {
         const val LIMON = "st-limon"
         const val PATATA = "st-patata"
         const val VIEJO = "st-viejo"
+    }
+
+    @Test
+    fun `guardar sin conocer los campos nuevos conserva la descripción y las marcas`() = runTest {
+        e.sesion.abrir()
+        e.gestionCarta.guardarPlato(plato.copy(descripcion = "Con patatas", fueraDeCarta = true, alergenosRevisados = true))
+        // Como la pantalla que aún no los conoce: el borrador los lleva sin tocar.
+        val b = BorradorPlato.desde(plato).copy(iva = 21, descripcion = null, fueraDeCarta = null, alergenosRevisados = null)
+
+        guardar(b)
+
+        val p = e.gestionCarta.carta().platos.first { it.producto.id == plato.id }.producto
+        assertEquals(21, p.iva.percent)
+        assertEquals(listOf("Con patatas", true, true), listOf(p.descripcion, p.fueraDeCarta, p.alergenosRevisados))
+    }
+
+    @Test
+    fun `cambiar el nombre o la descripción quita los alérgenos revisados si nadie los ha mirado`() = runTest {
+        e.sesion.abrir()
+        val revisado = plato.copy(descripcion = "Con patatas", alergenosRevisados = true, alergenos = setOf(Alergeno.SOJA))
+        val b = BorradorPlato.desde(revisado)
+        suspend fun tras(cambio: BorradorPlato): Boolean {
+            e.gestionCarta.guardarPlato(revisado)
+            return guardar(cambio).alergenosRevisados
+        }
+        assertFalse(tras(b.copy(nombre = "Presa")))
+        assertFalse(tras(b.copy(descripcion = "Con almendras")))
+        assertFalse(tras(b.copy(descripcion = "")))
+        // Quien no conoce la marca tampoco la ha mirado.
+        assertFalse(tras(b.copy(nombre = "Presa", alergenosRevisados = null)))
+        assertEquals("alergenosRevisados=1" in e.auditoria.eventos.last().datos.getValue("antes"), true)
+        assertEquals("alergenosRevisados=1" in e.auditoria.eventos.last().datos.getValue("despues"), false)
+
+        assertTrue("la ha vuelto a marcar", tras(b.copy(nombre = "Presa", revisadosAhora = true)))
+        assertTrue("ha cambiado los alérgenos", tras(b.copy(nombre = "Presa", alergenos = setOf(Alergeno.SOJA, Alergeno.APIO))))
+        assertTrue("es el mismo nombre", tras(b.copy(nombre = "  " + plato.nombre.uppercase().replace("É", "E"), descripcion = "con  PATÁTAS ")))
+        assertTrue("solo ha cambiado el IVA", tras(b.copy(iva = 21)))
+        assertFalse("la ha quitado él", tras(b.copy(alergenosRevisados = false)))
+    }
+
+    @Test
+    fun `cambiar solo la descripción o una marca se guarda y queda en el Registro, y vaciarla también`() = runTest {
+        e.sesion.abrir()
+        guardar(BorradorPlato.desde(plato).copy(descripcion = " Con patatas ", alergenosRevisados = true))
+        val p = e.gestionCarta.carta().platos.first { it.producto.id == plato.id }.producto
+        assertEquals("Con patatas", p.descripcion)
+        assertTrue(p.alergenosRevisados)
+
+        guardar(BorradorPlato.desde(p).copy(descripcion = ""))
+        assertEquals("", e.gestionCarta.carta().platos.first { it.producto.id == plato.id }.producto.descripcion)
+        assertEquals(List(2) { TipoEvento.PRODUCTO_CAMBIADO }, e.auditoria.eventos.map { it.tipo })
+    }
+
+    @Test
+    fun `renombrar una familia que no se ve en la web la deja sin ver`() = runTest {
+        e.sesion.abrir()
+        val f = e.gestionCarta.carta().familias.first().familia.copy(enWeb = false)
+        e.gestionCarta.guardarFamilia(f)
+        familia(f.id, "Otro nombre")
+        assertEquals(f.copy(nombre = "Otro nombre"), e.gestionCarta.carta().familias.first { it.familia.id == f.id }.familia)
+    }
+
+    @Test
+    fun `que una familia se vea o no en la web se guarda y queda auditado`() = runTest {
+        e.sesion.abrir()
+        val f = e.gestionCarta.carta().familias.first().familia
+        familia(f.id, f.nombre, enWeb = false)
+        assertEquals(f.copy(enWeb = false), e.gestionCarta.carta().familias.first { it.familia.id == f.id }.familia)
+        assertEquals(TipoEvento.FAMILIA_CAMBIADA, e.auditoria.eventos.single().tipo)
+        assertFalse(familia(null, "Bebidas nuevas", enWeb = false).enWeb)
     }
 }

@@ -98,6 +98,28 @@ class FicheroCartaTest {
         assertEquals(listOf("Versión de fichero 2 desconocida: esta aplicación lee la 1"), e.errores)
     }
 
+    @Test
+    fun ficheroSinCamposNuevosSigueCargando() {
+        val c = leerFicheroCarta(EJEMPLO)
+        assertTrue(c.familias.all { it.enWeb })
+        assertTrue(c.productos.all { it.descripcion == "" && !it.fueraDeCarta && !it.alergenosRevisados })
+    }
+
+    @Test
+    fun `lee la descripción, fuera de carta, alérgenos revisados y si la familia se ve en la web`() {
+        val c = leerFicheroCarta(CON_CAMPOS_NUEVOS)
+        val lomo = c.productos.single { it.id == "prod-cana-lomo" }
+        assertEquals("Lomo adobado", lomo.descripcion)
+        assertTrue(lomo.fueraDeCarta && lomo.alergenosRevisados)
+        assertEquals(mapOf("fam-bebidas" to false, "fam-varios" to true), c.familias.associate { it.id to it.enWeb })
+    }
+
+    @Test
+    fun `una descripción de más de 200 caracteres en el fichero dice de qué producto es`() {
+        val e = esperaError<CartaNoValida> { leerFicheroCarta(CON_CAMPOS_NUEVOS.replace("Lomo adobado", "x".repeat(201))) }
+        assertEquals(listOf("Caña de lomo (prod-cana-lomo): la descripción no puede pasar de 200 caracteres"), e.errores)
+    }
+
     companion object {
         val EJEMPLO = """
             {
@@ -140,5 +162,12 @@ class FicheroCartaTest {
               ]
             }
         """.trimIndent()
+
+        val CON_CAMPOS_NUEVOS = EJEMPLO
+            .replace("\"nombre\": \"Bebidas\", \"puesto\"", "\"nombre\": \"Bebidas\", \"enWeb\": false, \"puesto\"")
+            .replace(
+                "\"nombre\": \"Caña de lomo\",",
+                "\"nombre\": \"Caña de lomo\", \"descripcion\": \" Lomo adobado \", \"fueraDeCarta\": true, \"alergenosRevisados\": true,",
+            )
     }
 }

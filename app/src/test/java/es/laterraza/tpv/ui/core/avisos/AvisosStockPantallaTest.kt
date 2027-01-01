@@ -17,9 +17,12 @@ import es.laterraza.tpv.application.pantalla.CartaVigente
 import es.laterraza.tpv.application.pantalla.EstadoConexion
 import es.laterraza.tpv.application.pantalla.PuertoCuenta
 import es.laterraza.tpv.application.pantalla.Referencia
+import es.laterraza.tpv.application.pantalla.cartaVigente
+import es.laterraza.tpv.domain.sala.Puesto
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.domain.carta.Formato
+import es.laterraza.tpv.domain.carta.Franja
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
@@ -296,6 +299,24 @@ class AvisosStockPantallaTest {
         compose.waitForIdle()
         compose.onNodeWithText("Avisos (1)").assertExists()
         compose.onNodeWithText("Sin existencias").assertDoesNotExist()
+    }
+
+    @Test
+    fun `de un plato fuera de carta solo se avisa los días que se ofrece, también con la cocina cerrada`() {
+        val delDia = cartaPrueba.copy(productos = listOf(cana.copy(fueraDeCarta = true)))
+        val barra = mapOf("barra" to Puesto("barra", "Cocina", avisaPedidosBarra = false, esCocina = true))
+        fun vigente(ofrecidos: Set<String>) =
+            cartaVigente(delDia, Franja.FUERA_DE_SERVICIO, barra, agotados = emptySet(), ofrecidos, puedeMarcar = true)
+        carta.value = vigente(emptySet())
+        // El barril solo lo gasta ese plato; el aceite tiene mínimo y sigue avisando.
+        pantalla(con(barril, 0), con(aceite, 330))
+        abrir(1)
+        compose.onNodeWithText("Marcar agotado: Caña").assertDoesNotExist()
+        compose.onNodeWithText("Aceite de oliva · 0,33 L (mínimo 1 L)").assertExists()
+
+        carta.value = vigente(setOf(cana.id))
+        compose.waitForIdle()
+        compose.onNodeWithText("Marcar agotado: Caña").assertExists()
     }
 
     @Test

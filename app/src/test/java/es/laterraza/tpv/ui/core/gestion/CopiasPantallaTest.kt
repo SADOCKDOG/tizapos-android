@@ -408,14 +408,14 @@ class CopiasPantallaTest {
         val contenido: @Composable () -> Unit = {
           CompositionLocalProvider(LocalActivityResultRegistryOwner provides dueno) {
             GestionPantalla(
-                gestionVm, CartaGestionViewModel(casos), SalaGestionViewModel(casos),
+                gestionVm, cartaGestion(casos), SalaGestionViewModel(casos),
                 CalendarioViewModel(casos), RegistroViewModel(casos), EmisorGestionViewModel(casos), ImpresorasGestionViewModel(casos),
                 PersonalGestionViewModel(e.personal), DispositivosGestionViewModel(dispositivos), CajaGestionViewModel(casos),
                 VentasCamareroViewModel(casos), FichajesViewModel(casos), ClientesViewModel(casos), StockViewModel(casos),
                 es.laterraza.tpv.ui.core.cuenta.SaldarViewModel(e.clientes, e.saldarCliente, e.detalleFiado, e.imprimirDetalleFiado, e.zona),
                 es.laterraza.tpv.ui.core.caja.CajaViewModel(es.laterraza.tpv.ui.core.caja.CasosDeCaja(e.observarCaja, e.abrirTurno, e.registrarMovimiento, e.pedirInformeX, e.prepararCierre, e.cerrarTurno, e.cobrosConTarjeta, e.anadirNumeroOperacion)),
                 recuentoStock = RecuentoViewModel(casos), mermasStock = MermasViewModel(casos), fiscal = FiscalViewModel(casos),
-                copias = copiasVm, tarjeta = TarjetaGestionViewModel(casosTarjeta(e)),
+                copias = copiasVm, tarjeta = TarjetaGestionViewModel(casosTarjeta(e)), web = WebGestionViewModel(casosWeb(e)),
                 pestanaInicial = pestana,
                 exportarCopia = exportarCopia,
                 alVolver = {},

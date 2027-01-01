@@ -8,8 +8,8 @@ import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Franjas, no disponibles, agotados y ajustes. Nada se borra: los no
- * disponibles se desactivan y los agotados se cierran con hora y autor.
+ * Franjas, no disponibles, agotados, ofertas del día y ajustes. Nada se borra: los no
+ * disponibles se desactivan y los agotados y las ofertas se cierran con hora y autor.
  */
 @Dao
 interface GestionDao {
@@ -80,6 +80,18 @@ interface GestionDao {
 
     @Query("UPDATE sold_out SET cleared_ts = :ts, cleared_by = :by WHERE id = :id AND cleared_ts IS NULL")
     suspend fun clearSoldOut(id: String, ts: Long, by: String)
+
+    @Query("SELECT * FROM daily_offers WHERE cleared_ts IS NULL AND until_ts > :since")
+    fun observeOffers(since: Long): Flow<List<DailyOfferEntity>>
+
+    @Query("SELECT * FROM daily_offers WHERE product_id = :productId AND cleared_ts IS NULL AND until_ts > :now ORDER BY from_ts DESC LIMIT 1")
+    suspend fun activeOffer(productId: String, now: Long): DailyOfferEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertOffer(row: DailyOfferEntity)
+
+    @Query("UPDATE daily_offers SET cleared_ts = :ts, cleared_by = :by WHERE id = :id AND cleared_ts IS NULL")
+    suspend fun clearOffer(id: String, ts: Long, by: String)
 
     @Query("SELECT value FROM settings WHERE `key` = :key")
     fun observeSetting(key: String): Flow<String?>

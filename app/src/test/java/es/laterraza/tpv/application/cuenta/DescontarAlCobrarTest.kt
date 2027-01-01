@@ -5,8 +5,11 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.FakeCatalogo
 import es.laterraza.tpv.application.abrirCaja
+import es.laterraza.tpv.application.gestion.GuardarPlato
 import es.laterraza.tpv.application.nuevoCliente
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.BorradorFormato
+import es.laterraza.tpv.domain.carta.BorradorPlato
 import es.laterraza.tpv.domain.carta.Formato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.Cuenta
@@ -155,6 +158,25 @@ class DescontarAlCobrarTest {
         c = e.anadir(c.id, c.version, Ejemplos.ENSALADA.id, "fmt-ensalada")
         c = e.enviar(c.id, c.version)
         e.cobrar(c.id, c.version, entregado = Cents.of(10))
+        assertTrue(e.stock.guardados.isEmpty())
+    }
+
+    @Test
+    fun `uno fuera de carta creado sin referencia se vende y no descuenta`() = runTest {
+        e.sesion.abrir()
+        val guardar = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock, e.ofertas)
+        val p = guardar(
+            BorradorPlato(
+                null, "Rabo de toro", cerveza.familiaId, cerveza.puestoId, cerveza.paseId, 10,
+                listOf(BorradorFormato(null, "fn-plato", "12")), emptySet(), fueraDeCarta = true,
+            ),
+        )
+        e.catalogo.carta.value = e.catalogo.carta.value.let { it.copy(productos = it.productos + p) }
+        e.ofrecerHoy(p.id, p.nombre)
+        var c = e.abrirMesa(Ejemplos.I1.id, comensales = 2)
+        c = e.anadir(c.id, c.version, p.id, p.formatos.single().id)
+        c = e.enviar(c.id, c.version)
+        assertEquals(Cents.of(12), e.cobrar(c.id, c.version, entregado = Cents.of(20)).venta.total)
         assertTrue(e.stock.guardados.isEmpty())
     }
 

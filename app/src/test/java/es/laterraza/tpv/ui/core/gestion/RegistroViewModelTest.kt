@@ -58,6 +58,7 @@ import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDate
@@ -381,6 +382,22 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `ofrecer hoy y dejar de ofrecer se leen con el plato y hasta cuándo`() = runTest {
+        e.sesion.abrir()
+        e.gestionCarta.guardarPlato(Ejemplos.SECRETO.copy(fueraDeCarta = true))
+        e.ofrecerHoy(Ejemplos.SECRETO.id, Ejemplos.SECRETO.nombre)
+        e.reloj.ts += 1_000
+        e.dejarDeOfrecer(Ejemplos.SECRETO.id, Ejemplos.SECRETO.nombre)
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(listOf("Fuera de carta: ya no se ofrece", "Fuera de carta: se ofrece hoy"), l.map { it.que })
+        assertEquals(listOf("Secreto ibérico", "Secreto ibérico"), l.map { it.sobre })
+        assertEquals(true, l[1].despues!!.startsWith("Hasta "))
+        assertNull(l[0].despues)
+    }
+
+    @Test
     fun `todos los tipos de evento tienen texto legible`() {
         val tipos = TipoEvento::class.java.declaredFields
             .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == String::class.java }
@@ -442,7 +459,7 @@ class RegistroViewModelTest {
         assertEquals("Pase recuperado", queEs(TipoEvento.PASE_RECUPERADO))
     }
 
-    private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock)
+    private fun guardarPlato() = GuardarPlato(e.tx, e.gestionCarta, e.sesion, e.auditoria, e.reloj, e.ids, e.cuentas, e.catalogo, e.escandallos, e.stock, e.ofertas)
 
     /** En el fake la familia se llama como su id; aquí le damos un nombre de verdad. */
     private fun nombrarCarnes() {
@@ -603,6 +620,22 @@ class RegistroViewModelTest {
         val vm = RegistroViewModel(casosGestion(e))
         vm.recargar()
         assertEquals("Paco · xiaomi", vm.lineas.value.first().quien)
+    }
+
+    @Test
+    fun `activar y desactivar la carta en la web se lee tal cual, con la dirección y sin la clave`() = runTest {
+        e.sesion.abrir()
+        val web = casosWeb(e)
+        web.activar("https://www.ejemplo.es/carta/", es.laterraza.tpv.application.web.CLAVE_WEB)
+        e.reloj.ts += 60_000
+        web.dejar()
+        val vm = RegistroViewModel(casosGestion(e))
+        vm.recargar()
+        val l = vm.lineas.value
+        assertEquals(listOf("Carta en la web desactivada", "Carta en la web activada"), l.map { it.que })
+        assertEquals(listOf("https://www.ejemplo.es/carta/", "https://www.ejemplo.es/carta/"), l.map { it.sobre })
+        assertTrue(l.all { it.antes == null && it.despues == null })
+        assertTrue(es.laterraza.tpv.application.web.CLAVE_WEB !in l.toString())
     }
 
     @Test

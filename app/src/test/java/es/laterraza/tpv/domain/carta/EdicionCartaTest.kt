@@ -121,4 +121,35 @@ class EdicionCartaTest {
         val b = BorradorPlato.desde(es.laterraza.tpv.domain.Ejemplos.SECRETO)
         assertEquals(listOf("fn-plato", "fn-racion"), b.formatos.map { it.nombreId })
     }
+
+    @Test
+    fun descripcionDeMasDe200SeRechaza() {
+        fun conDescripcion(d: String) = borrador(BorradorFormato(null, "fn-plato", "9")).copy(descripcion = d)
+            .aProducto(ids, 1, familias, puestos, pases, maestros)
+        assertEquals(
+            listOf(ErrorCampo("descripcion", "la descripción no puede pasar de 200 caracteres")),
+            (conDescripcion("x".repeat(201)) as ResultadoBorrador.NoValido).errores,
+        )
+        // Los espacios de los lados no cuentan ni se guardan.
+        assertEquals("x".repeat(200), (conDescripcion(" " + "x".repeat(200) + " ") as ResultadoBorrador.Valido).producto.descripcion)
+    }
+
+    @Test
+    fun `el borrador de un producto lleva su descripción y sus marcas`() {
+        val p = es.laterraza.tpv.domain.Ejemplos.SECRETO.copy(descripcion = "Con patatas", fueraDeCarta = true, alergenosRevisados = true)
+        val b = BorradorPlato.desde(p)
+        assertEquals(listOf("Con patatas", true, true), listOf(b.descripcion, b.fueraDeCarta, b.alergenosRevisados))
+    }
+
+    @Test
+    fun `el resumen lleva los campos nuevos solo si no son los de fábrica`() {
+        val p = es.laterraza.tpv.domain.Ejemplos.SECRETO
+        assertTrue(p.resumen().substringAfterLast("; ").startsWith("alergenos="))
+        assertTrue(
+            p.copy(descripcion = "Rico; mucho", fueraDeCarta = true, alergenosRevisados = true).resumen()
+                .endsWith("; fueraDeCarta=1; alergenosRevisados=1; descripcion=Rico; mucho"),
+        )
+        assertEquals("nombre=Carnes; orden=1", Familia("f", "Carnes", 1).resumen())
+        assertEquals("nombre=Carnes; orden=1; enWeb=0", Familia("f", "Carnes", 1, enWeb = false).resumen())
+    }
 }

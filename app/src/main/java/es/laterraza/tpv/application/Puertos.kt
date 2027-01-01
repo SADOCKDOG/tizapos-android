@@ -5,6 +5,7 @@ import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.carta.OfertaDelDia
 import es.laterraza.tpv.domain.carta.NombreFormato
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.cuenta.ComandaPuesto
@@ -45,6 +46,9 @@ interface Clock {
 interface IdGenerator {
     fun nuevo(): String
 }
+
+/** El [CatalogRepository] que deja los costes como están escritos, para quien no los usa. */
+const val SIN_COSTES = "sinCostes"
 
 interface CatalogRepository {
     fun observarCarta(): Flow<Carta>
@@ -196,6 +200,8 @@ object TipoEvento {
     const val NO_DISPONIBLES_CAMBIADOS = "SLOT_UNAVAILABLE_CHANGED"
     const val AGOTADO_MARCADO = "SOLD_OUT_MARKED"
     const val AGOTADO_QUITADO = "SOLD_OUT_CLEARED"
+    const val OFRECIDO_HOY = "OFFERED_TODAY"
+    const val OFERTA_RETIRADA = "OFFER_WITHDRAWN"
     const val AJUSTE_CAMBIADO = "SETTING_CHANGED"
     const val PIN_CREADO = "PIN_CREATED"
     const val PIN_CAMBIADO = "PIN_CHANGED"
@@ -383,6 +389,14 @@ interface AgotadosRepository {
     suspend fun quitar(id: String, ts: Long, por: String)
 }
 
+/** Los platos fuera de carta que se ofrecen, con la misma forma que los agotados. */
+interface OfertasRepository {
+    fun observarVigentes(desde: Long): Flow<List<OfertaDelDia>>
+    suspend fun vigente(productoId: String, ahora: Long): OfertaDelDia?
+    suspend fun marcar(o: OfertaDelDia)
+    suspend fun quitar(id: String, ts: Long, por: String)
+}
+
 interface AjustesRepository {
     fun observar(clave: String): Flow<String?>
     suspend fun valor(clave: String): String?
@@ -427,6 +441,9 @@ object Ajuste {
 
     /** Solo nombra en el Registro el cambio de Gestión › Tarjeta: no hay fila, el datáfono se guarda fuera de la base. */
     const val DATAFONO = "card_terminal"
+
+    /** Como [DATAFONO]: solo nombra en el Registro que se activa o se desactiva la carta en la web. */
+    const val CARTA_WEB = "web_menu"
 }
 
 /** La base es la del bar de ejemplo: sus papeles lo dicen y es la única que se puede borrar. */

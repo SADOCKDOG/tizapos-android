@@ -16,12 +16,13 @@ import es.laterraza.tpv.application.guardarRolSiFalta
 import es.laterraza.tpv.application.lan.EstadoServidor
 import es.laterraza.tpv.application.tarjeta.CobrosTarjeta
 import es.laterraza.tpv.application.rolInicial
+import es.laterraza.tpv.application.web.PublicadorCarta
 import es.laterraza.tpv.data.copias.AlmacenCopiasAndroid
 import es.laterraza.tpv.data.copias.CambioDeBase
 import es.laterraza.tpv.data.copias.ResultadoCambio
 import es.laterraza.tpv.data.db.PosDatabase
-import es.laterraza.tpv.data.gestion.AlmacenPinAndroid
 import es.laterraza.tpv.data.inicio.borrarDemoAlArrancar
+import es.laterraza.tpv.data.inicio.olvidarAjustesDelEjemplo
 import es.laterraza.tpv.data.inicio.ordenDeBorrar
 import es.laterraza.tpv.data.lan.AnuncioNsd
 import es.laterraza.tpv.data.lan.CasosLan
@@ -30,7 +31,6 @@ import es.laterraza.tpv.data.lan.arrancarConReintentos
 import es.laterraza.tpv.data.lan.moduloLan
 import es.laterraza.tpv.data.seed.Inicializador
 import es.laterraza.tpv.data.sistema.AlmacenRol
-import es.laterraza.tpv.data.tarjeta.ConfigDatafonoFichero
 import es.laterraza.tpv.domain.impresion.ESPERA_AVERIA_MS
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -78,6 +78,10 @@ class LaTerrazaApp : Application() {
     /** Con `Provider`, como la cola: escribe en el Registro, así que no se construye antes de que los datos estén listos. */
     @Inject
     lateinit var vigia: Provider<VigiaApagado>
+
+    /** Con `Provider`, como la cola: lee la carta, así que no se construye antes de que los datos estén listos. */
+    @Inject
+    lateinit var publicador: Provider<PublicadorCarta>
 
     /** Vive lo que vive el proceso: la Application no se destruye antes. */
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -216,6 +220,17 @@ class LaTerrazaApp : Application() {
         }
     }
 
+    /** La carta en la web, desde [ServicioCore] y en su ámbito. No acaba nunca, salvo que los datos no se puedan preparar. */
+    suspend fun mantenerCartaWeb() {
+        try {
+            datos.await()
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            return // Ya está en el registro.
+        }
+        publicador.get().mantener { e -> Log.e("PublicadorCarta", "Fallo al enviar la carta a la web; se reintenta", e) }
+    }
+
     /**
      * Cuando Android avisa de que la tablet se apaga, se guarda una última señal. El receptor dura lo que el proceso.
      * Se registra con los datos ya listos: pedir el vigía desde el hilo principal no toca el Keystore.
@@ -252,17 +267,11 @@ class LaTerrazaApp : Application() {
     private fun borrarDemostracionPendiente() {
         val orden = ordenDeBorrar(this)
         try {
-            if (borrarDemoAlArrancar(getDatabasePath(PosDatabase.NOMBRE_BASE), orden, ::olvidarPinDelEjemplo)) Log.i("Inicio", "Demostración borrada")
+            if (borrarDemoAlArrancar(getDatabasePath(PosDatabase.NOMBRE_BASE), orden, { olvidarAjustesDelEjemplo(this) })) Log.i("Inicio", "Demostración borrada")
         } catch (e: Exception) {
             Log.e("Inicio", "No se ha podido borrar la demostración", e)
         }
         check(!orden.exists()) { "Hay una demostración a medio borrar. Reinicia la tablet." }
-    }
-
-    private fun olvidarPinDelEjemplo() {
-        check(getSharedPreferences(AlmacenPinAndroid.PREFERENCIAS, MODE_PRIVATE).edit().clear().commit()) { "No se ha podido olvidar el PIN" }
-        // Tampoco el datáfono con el que se probó: el bar de verdad lo configura de nuevo.
-        check(getSharedPreferences(ConfigDatafonoFichero.PREFERENCIAS, MODE_PRIVATE).edit().clear().commit()) { "No se ha podido olvidar el datáfono" }
     }
 
     /**

@@ -75,4 +75,14 @@ data class ProductEntity(
 
     @ColumnInfo(name = "is_active")
     val isActive: Boolean = true,
+
+    @ColumnInfo(name = "description", defaultValue = "''")
+    val description: String = "",
+
+    /** Fuera de carta: solo se puede pedir los días que se ofrece ([DailyOfferEntity]). */
+    @ColumnInfo(name = "off_menu", defaultValue = "0")
+    val offMenu: Boolean = false,
+
+    @ColumnInfo(name = "allergens_reviewed", defaultValue = "0")
+    val allergensReviewed: Boolean = false,
 )

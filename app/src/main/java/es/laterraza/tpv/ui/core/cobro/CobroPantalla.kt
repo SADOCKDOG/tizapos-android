@@ -14,14 +14,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +81,8 @@ fun CobroPantalla(
     var mostrarACuenta by remember { mutableStateOf(false) }
     var confirmandoTarjeta by remember { mutableStateOf(false) }
     val conDatafono by vm.conDatafono.collectAsStateWithLifecycle()
+    val avisoTarjeta by vm.avisoTarjeta.collectAsStateWithLifecycle()
+    val sinVenta by vm.cobrosSinVenta.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = { BarraSuperior("Cobro", alVolver = alVolver) },
@@ -83,11 +92,26 @@ fun CobroPantalla(
             val cuenta = v.cuenta
             when {
                 !v.cargada || v.cuentaId != cuentaId -> Cargando()
-                cuenta == null || !cuenta.estado.viva -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                cuenta == null || !cuenta.estado.viva -> Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    sinVenta.forEach { AvisoSinVenta(it, vm::descartarCobroSinVenta) }
                     Text("Esta cuenta ya no se puede cobrar.")
                 }
                 else -> Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                    Total(v, Modifier.weight(1f).fillMaxHeight())
+                    // En la columna del total: ni tapa ni mueve los botones de cobrar.
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        sinVenta.forEach { AvisoSinVenta(it, vm::descartarCobroSinVenta) }
+                        avisoTarjeta?.let {
+                            AvisoFijo(it.titulo, listOfNotNull(it.detalle, "La cuenta sigue sin cobrar."), "Cerrar aviso", vm::descartarAvisoTarjeta)
+                        }
+                        Total(v)
+                    }
                     Entregado(
                         v, vm, alCobrado, Modifier.weight(1f).fillMaxHeight(),
                         alTarjeta = { confirmandoTarjeta = true },
@@ -251,10 +275,41 @@ private fun DialogosDatafono(vm: CobroViewModel, v: VistaCobro, alCobrado: (Stri
     }
 }
 
+/** Lo que pasó con la tarjeta, en grande y hasta que se cierre: quien cobra puede no estar mirando. */
+@Composable
+private fun AvisoFijo(titulo: String, textos: List<String>, cerrar: String, alCerrar: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Warning, contentDescription = null)
+                Text(titulo, style = MaterialTheme.typography.headlineMedium)
+            }
+            textos.forEach { Text(it, style = MaterialTheme.typography.titleMedium) }
+            OutlinedButton(onClick = alCerrar) { Text(cerrar, color = MaterialTheme.colorScheme.onErrorContainer) }
+        }
+    }
+}
+
+/** Hay dinero del cliente cobrado de más: dice cuánto y de qué cuenta, porque puede verse ya en otra. */
+@Composable
+private fun AvisoSinVenta(c: CobroSinVenta, alCerrar: (String) -> Unit) {
+    val operacion = c.codigo?.let { " (Op. $it)" }.orEmpty()
+    val cuenta = c.cuenta?.let { " en la cuenta $it" }.orEmpty()
+    AvisoFijo(
+        "Cobro con tarjeta sin venta",
+        listOf("El datáfono ha cobrado ${c.importe.format()}$operacion$cuenta, pero no hay ninguna venta.", "Revisa y devuelve el dinero en el datáfono."),
+        "Ya lo he revisado",
+    ) { alCerrar(c.intentoId) }
+}
+
 /** Izquierda: el total en grande, el IVA desglosado y el aviso de los 3.000 €. */
 @Composable
-private fun Total(v: VistaCobro, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun Total(v: VistaCobro) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Total", style = MaterialTheme.typography.titleLarge)
         Text(v.total.format(), style = MaterialTheme.typography.displayLarge)
         v.desglose.forEach { d ->

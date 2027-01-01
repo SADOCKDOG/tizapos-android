@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -68,6 +67,12 @@ import es.laterraza.tpv.domain.carta.CargaCarta
 import es.laterraza.tpv.domain.carta.nombre
 import es.laterraza.tpv.domain.inventario.ProductoStock
 import es.laterraza.tpv.ui.core.acceso.dialogoDeTablet
+
+/** Solo en los de fuera de carta: a los demás se les exige al guardar. */
+internal const val REFERENCIA_MAS_TARDE = "Puedes ponerla más tarde. Sin ella no descuenta inventario ni calcula el coste."
+
+internal const val REVISA_LOS_ALERGENOS = "Has cambiado el plato: vuelve a revisar los alérgenos"
+internal const val SIN_NINGUN_ALERGENO = "La web dirá que no lleva ninguno de los 14"
 
 @Composable
 fun CartaGestionPantalla(vm: CartaGestionViewModel) {
@@ -140,7 +145,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                     color = if (familia.activa) Color.Unspecified else MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedButton(onClick = { vm.editarNombre(TipoBaja.FAMILIA, familia.familia.id) }) { Text("Cambiar nombre") }
+                OutlinedButton(onClick = { vm.editarNombre(TipoBaja.FAMILIA, familia.familia.id) }) { Text("Editar familia") }
                 if (familia.activa) {
                     OutlinedButton(onClick = { vm.pedirBaja(TipoBaja.FAMILIA, familia.familia.id) }) { Text("Dar de baja la familia") }
                 } else {
@@ -180,6 +185,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
                             if (p.producto.id in pendientes) {
                                 Text("Sin referencia", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
                             }
+                            if (p.producto.fueraDeCarta) FueraDeCartaEnLista(p, v, vm)
                         }
                         Text(
                             puestos[p.producto.puestoId] ?: "—", color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -214,7 +220,7 @@ fun CartaGestionPantalla(vm: CartaGestionViewModel) {
     v.borrador?.let { b -> FichaPlato(b, v, carta, vm) }
     v.edicionEscandallo?.let { EscandalloDialogo(it, v, vm) }
     v.altaInventario?.let { AltaInventarioDialogo(it, v.familiasStock, vm) }
-    v.edicionNombre?.let { NombreDialogo(it, v.errores.firstOrNull { e -> e.campo == "nombre" }?.texto, vm) }
+    v.edicionNombre?.let { NombreDialogo(it, v.errores.firstOrNull { e -> e.campo == "nombre" }?.texto, v.webActiva, vm) }
     if (v.verFormatos) FormatosDialogo(carta, vm)
     if (v.verPases) PasesDialogo(carta, vm)
     v.edicionAviso?.let { AvisoDialogo(it, v.errores.firstOrNull { e -> e.campo == "aviso" }?.texto, vm) }
@@ -368,6 +374,9 @@ private fun FichaPlato(
                         val errorReferencia = error("formato.$i.referencia")
                         // Si falta, ya lo dice el error.
                         if (errorReferencia != FALTA_REFERENCIA) Text(v.resumenReferencia(f), style = MaterialTheme.typography.bodySmall)
+                        if (b.fueraDeCarta == true && f.referencia.isNullOrEmpty()) {
+                            Text(REFERENCIA_MAS_TARDE, style = MaterialTheme.typography.bodySmall)
+                        }
                         errorReferencia?.let {
                             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
@@ -397,13 +406,18 @@ private fun FichaPlato(
                         val libre = carta.nombresFormato.filter { it.activo && it.id !in usados }.minByOrNull { it.orden }
                         vm.cambiarBorrador(b.copy(formatos = b.formatos + BorradorFormato(null, libre?.id.orEmpty(), "")))
                     }) { Text("Añadir formato") }
+                    // Debajo de los formatos: el precio y la referencia, que se tocan más, siguen a la vista al abrir.
+                    Campo("Descripción", b.descripcion.orEmpty(), error("descripcion"), Modifier.fillMaxWidth()) { vm.cambiarBorrador(b.copy(descripcion = it)) }
+                    FueraDeCarta(b, activo = b.id == null || carta.platos.any { it.producto.id == b.id && it.activo }, v, vm)
                     Text("Alérgenos", style = MaterialTheme.typography.titleSmall)
                     Alergeno.TODOS.forEach { a ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(a in b.alergenos, { si -> vm.cambiarBorrador(b.copy(alergenos = if (si) b.alergenos + a else b.alergenos - a)) })
-                            Text(a.nombre)
-                        }
+                        Casilla(a.nombre, a in b.alergenos) { si -> vm.cambiarBorrador(b.copy(alergenos = if (si) b.alergenos + a else b.alergenos - a)) }
                     }
+                    val revisados = b.alergenosRevisados == true && !v.hayQueRevisarAlergenos
+                    Casilla("Alérgenos revisados", revisados) { vm.cambiarBorrador(b.copy(alergenosRevisados = it, revisadosAhora = it)) }
+                    if (v.hayQueRevisarAlergenos) Text(REVISA_LOS_ALERGENOS, color = MaterialTheme.colorScheme.error)
+                    if (revisados && b.alergenos.isEmpty()) Text(SIN_NINGUN_ALERGENO, style = MaterialTheme.typography.bodySmall)
+                    Text("Sin esta marca, la carta de la web dice «Consúltanos».", style = MaterialTheme.typography.bodySmall)
                 }
                 // Fuera de lo que se desplaza: el campo con el error puede quedar bajo el borde.
                 if (errores.isNotEmpty()) Text(AVISO_SIN_GUARDAR, color = MaterialTheme.colorScheme.error)

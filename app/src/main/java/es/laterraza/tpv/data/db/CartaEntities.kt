@@ -15,6 +15,8 @@ data class FamilyEntity(
     @ColumnInfo(name = "name") val name: String,
     @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
     @ColumnInfo(name = "is_active") val isActive: Boolean = true,
+    /** Si la familia sale en la carta de la web. */
+    @ColumnInfo(name = "web_visible", defaultValue = "1") val webVisible: Boolean = true,
 )
 
 /**

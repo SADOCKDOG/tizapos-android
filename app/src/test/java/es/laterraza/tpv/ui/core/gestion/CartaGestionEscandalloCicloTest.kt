@@ -64,7 +64,7 @@ class CartaGestionEscandalloCicloTest {
     @Test
     fun `la última tecla seguida de Aceptar y Guardar en el mismo ciclo guarda el valor nuevo`() {
         val contador = Contador(e.escandallos)
-        val vm = CartaGestionViewModel(casosGestion(e, escandallos = contador))
+        val vm = cartaGestion(casosGestion(e, escandallos = contador))
         vm.preparar()
 
         vm.cambiarCantidadIngrediente(BARRIL, "0,2")
@@ -80,7 +80,7 @@ class CartaGestionEscandalloCicloTest {
     @Test
     fun `un doble toque en Guardar en el mismo ciclo da de alta un solo producto`() {
         val contador = Contador(e.escandallos)
-        val vm = CartaGestionViewModel(casosGestion(e, escandallos = contador))
+        val vm = cartaGestion(casosGestion(e, escandallos = contador))
         vm.preparar()
         vm.cambiarCantidadIngrediente(BARRIL, "0,2")
         vm.aceptarEscandallo()
@@ -95,7 +95,7 @@ class CartaGestionEscandalloCicloTest {
 
     @Test
     fun `un doble toque en Guardar del alta de inventario en el mismo ciclo crea uno solo y lo añade`() {
-        val vm = CartaGestionViewModel(casosGestion(e))
+        val vm = cartaGestion(casosGestion(e))
         vm.preparar()
         vm.abrirAltaInventario("Pan")
         despachador.scheduler.advanceUntilIdle()

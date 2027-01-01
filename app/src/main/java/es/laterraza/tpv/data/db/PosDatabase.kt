@@ -100,6 +100,8 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         SupplierEntity::class,
         LocationEntity::class,
         StockMovementDetailEntity::class,
+        // Platos fuera de carta que se ofrecen hoy (versión 19)
+        DailyOfferEntity::class,
     ],
     // Versión 4: la cuenta guarda el nombre de su mesa (ver `MIGRACION_3_4`).
     // Versión 5: datos del bar en `issuer_versions` y emisor de cada venta (ver `MIGRACION_4_5`).
@@ -120,8 +122,10 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
     // Versión 18: familias, proveedores y ubicaciones del stock; familia, tipo, proveedor y ubicación de cada producto de
     // stock; rendimiento de cada línea de escandallo y detalle del consumo en `stock_movement_details`
     // (ver `MIGRACION_17_18`).
+    // Versión 19: descripción, fuera de carta y alérgenos revisados de cada producto, familias que se ven en la web y
+    // ofertas del día en `daily_offers` (ver `MIGRACION_18_19`).
     // Toda subida de versión lleva su migración probada en `MigracionTest`; nunca destructive fallback.
-    version = 18,
+    version = 19,
     exportSchema = true,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -154,7 +158,7 @@ abstract class PosDatabase : RoomDatabase() {
         val MIGRACIONES: Array<Migration> = arrayOf(
             MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8,
             MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14,
-            MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18,
+            MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18, MIGRACION_18_19,
         )
 
         /**

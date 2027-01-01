@@ -4,6 +4,27 @@ Qué trae cada versión de la app, para el bar. La versión instalada se ve en l
 **Gestión**, y en el móvil, bajo el nombre del camarero en la sala. Cómo se publica una versión:
 [runbook](runbook.md#publicar-una-versión-nueva).
 
+## 0.11.0 — 31/12/2026
+
+- **Platos fuera de carta.** Marca el producto como «Fuera de carta» y toca **Ofrecer hoy** el día que lo haya. Sale el primero
+  en la tablet y en los móviles, y se quita solo a las 6:00. Al día siguiente hay que ofrecerlo otra vez.
+- **Un plato fuera de carta se puede guardar sin referencia a inventario** y completarla después. Mientras, no descuenta inventario.
+  Los demás productos nuevos la siguen pidiendo, y si le quitas «Fuera de carta», también.
+- **Descripción** de cada producto, si quieres ponerla: «Con patatas y pimientos».
+- **«Alérgenos revisados».** Márcalo cuando hayas comprobado los alérgenos de un producto, también si no lleva ninguno.
+  Si después cambias el nombre o la descripción sin mirar los alérgenos, la marca se quita y la ficha te lo dice.
+- **La carta en la web del bar**, en **Gestión › Carta en la web**. La web enseña los precios de la caja, lo agotado, si la
+  cocina está cerrada y los platos fuera de carta de hoy. **Viene apagada**: no se envía nada hasta que el encargado la active.
+- **Solo sale lo que ya se lee en una carta.** Nunca ventas, clientes, empleados, costes ni existencias. Si no hay internet, se
+  cobra igual.
+- **Los avisos del cobro con tarjeta ya no desaparecen solos.** «Tarjeta denegada» se queda hasta que lo cierras o vuelves a
+  cobrar, y «Cobro con tarjeta sin venta», hasta que tocas «Ya lo he revisado».
+- **El número de operación dice cómo se escribe**: solo números, hasta 20 cifras.
+- En la ficha de un producto, **tocar el nombre de un alérgeno lo marca**; ya no hay que acertar en la casilla.
+- En **Gestión › Carta**, «Cambiar nombre» de una familia se llama ahora **«Editar familia»**: ahí se elige si se ve en la web.
+- Esta versión **cambia la base de datos**. Haz una copia de seguridad antes de instalarla. Las copias de la 0.10.0 se pueden
+  importar en ella; las suyas, en la 0.10.0 no.
+
 ## 0.10.0 — 30/12/2026
 
 - **Asistente para cobrar con tarjeta**, en **Gestión › Tarjeta**. Explica las tres formas: el datáfono aparte, como hasta

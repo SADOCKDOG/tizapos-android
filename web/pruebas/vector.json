@@ -1,0 +1,7 @@
+{
+  "nota": "Clave inventada, solo para probar que Python, PHP y Kotlin firman igual. La firma es hex(HMAC-SHA256(clave en ASCII, numero + salto de línea + cuerpo en UTF-8)).",
+  "clave": "CLAVEDEPRUEBANXVALE23456787J",
+  "numero": 1798700000123,
+  "cuerpo": "{\"version\":1,\"generada\":1798700000000,\"bar\":\"SIN_COCINA\",\"familias\":[{\"nombre\":\"Fuera de carta\",\"fueraDeCarta\":true,\"productos\":[{\"nombre\":\"Rabo de toro\",\"descripcion\":\"Guiso de la abuela, con piñones 🔒\",\"formatos\":[{\"nombre\":\"Ración\",\"centimos\":1200}],\"alergenos\":[\"Apio\",\"Dióxido de azufre y sulfitos\"],\"estado\":\"SIN_COCINA\"}]},{\"nombre\":\"Bebidas\",\"fueraDeCarta\":false,\"productos\":[{\"nombre\":\"Caña\",\"descripcion\":\"\",\"formatos\":[{\"nombre\":\"Caña\",\"centimos\":150}],\"alergenos\":null,\"estado\":\"DISPONIBLE\"}]}]}",
+  "firma": "fb69f172a198285e9d06a6e259eb0e082e63396369f3b6deca40cd2c74fae98f"
+}

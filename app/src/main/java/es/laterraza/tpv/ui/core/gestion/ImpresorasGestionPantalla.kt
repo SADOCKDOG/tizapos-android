@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -115,10 +114,7 @@ private fun FichaImpresoraDialogo(f: FichaImpresora, vm: ImpresorasGestionViewMo
                     f.errores.de("columnas"),
                     Modifier.fillMaxWidth(),
                 ) { vm.cambiar(b.copy(columnas = it.toInt())) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(b.tieneCajon, { vm.cambiar(b.copy(tieneCajon = it)) })
-                    Text("Tiene cajón")
-                }
+                Casilla("Tiene cajón", b.tieneCajon) { vm.cambiar(b.copy(tieneCajon = it)) }
             }
         },
         confirmButton = { Button(onClick = vm::guardar) { Text("Guardar") } },

@@ -10,6 +10,7 @@ import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.GestionSalaRepository
+import es.laterraza.tpv.application.OfertasRepository
 import es.laterraza.tpv.application.SaleRepository
 import es.laterraza.tpv.application.copias.ConsultarCopias
 import es.laterraza.tpv.application.copias.DescartarCopia
@@ -32,12 +33,14 @@ import es.laterraza.tpv.application.gestion.ConsultarEmisor
 import es.laterraza.tpv.application.gestion.CrearPin
 import es.laterraza.tpv.application.gestion.DarDeBajaFamilia
 import es.laterraza.tpv.application.gestion.DarDeBajaPlato
+import es.laterraza.tpv.application.gestion.DejarDeOfrecer
 import es.laterraza.tpv.application.gestion.ExportarCarta
 import es.laterraza.tpv.application.gestion.GuardarEmisor
 import es.laterraza.tpv.application.gestion.GuardarFamilia
 import es.laterraza.tpv.application.gestion.GuardarFranja
 import es.laterraza.tpv.application.gestion.GuardarPlato
 import es.laterraza.tpv.application.gestion.MarcarAgotado
+import es.laterraza.tpv.application.gestion.OfrecerHoy
 import es.laterraza.tpv.application.gestion.QuitarAgotado
 import es.laterraza.tpv.application.gestion.RecuperarFamilia
 import es.laterraza.tpv.application.gestion.GuardarNombreFormato
@@ -173,6 +176,9 @@ class CasosGestion @Inject constructor(
     val agotados: AgotadosRepository,
     val marcarAgotado: MarcarAgotado,
     val quitarAgotado: QuitarAgotado,
+    val ofertas: OfertasRepository,
+    val ofrecerHoy: OfrecerHoy,
+    val dejarDeOfrecer: DejarDeOfrecer,
     val ventas: SaleRepository,
     val reloj: Clock,
     val auditoria: AuditLog,

@@ -35,6 +35,10 @@ import es.laterraza.tpv.application.inicio.SinEstrenar
 import es.laterraza.tpv.application.inventario.AltaProductoStock
 import es.laterraza.tpv.application.personal.AltaEmpleado
 import es.laterraza.tpv.application.personal.QuienOpera
+import es.laterraza.tpv.application.web.AlmacenConfigWeb
+import es.laterraza.tpv.application.web.CLAVE_WEB
+import es.laterraza.tpv.application.web.ConfigWeb
+import es.laterraza.tpv.application.web.FakeAlmacenConfigWeb
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Calendario
 import es.laterraza.tpv.domain.carta.Franja
@@ -82,6 +86,7 @@ class InicioPantallaTest {
             ),
         ),
     )
+    private val web = FakeAlmacenConfigWeb(ConfigWeb(true, "https://www.ejemplo.es/"), CLAVE_WEB)
     private var empezados = 0
     private var cargados = 0
     private var borrados = 0
@@ -111,6 +116,7 @@ class InicioPantallaTest {
         }),
         e.ajustes,
         e.almacenPin,
+        web,
     )
 
     private class RegistroFalso(val uri: Uri?) : ActivityResultRegistry() {
@@ -159,6 +165,50 @@ class InicioPantallaTest {
         assertEquals(false, vm.estado.value.preguntar)
         assertTrue(e.auditoria.eventos.isEmpty())
         assertTrue(vm.tocanDatosDelBar())
+        assertFalse(vm.tocanDatosDelBar())
+    }
+
+    @Test
+    fun `empezar de cero olvida la carta en la web`() {
+        pantalla()
+        assertTrue(web.flujo.value.activa)
+        pulsar("Empezar de cero")
+        assertEquals(1, empezados)
+        assertEquals(ConfigWeb(), web.flujo.value)
+        assertNull(web.claveGuardada)
+    }
+
+    @Test
+    fun `mientras empieza de cero no se puede pulsar otra vez ni cargar el ejemplo`() {
+        val puerta = CompletableDeferred<Unit>()
+        val lenta = object : AlmacenConfigWeb by web {
+            override suspend fun borrar() {
+                puerta.await()
+                web.borrar()
+            }
+        }
+        val c = casos()
+        val vm = InicioViewModel(CasosInicio(c.sinEstrenar, c.cargarDemo, c.borrarDemo, c.ajustes, c.pin, lenta))
+        repeat(2) { vm.empezarDeCero { empezados++ } }
+        vm.probarEjemplo { cargados++ }
+        assertEquals(VistaInicio(preguntar = true, empezando = true), vm.estado.value)
+        puerta.complete(Unit)
+        compose.waitForIdle()
+        assertEquals(1 to 0, empezados to cargados)
+        assertEquals(VistaInicio(preguntar = false), vm.estado.value)
+        assertFalse(vm.esDemo.value)
+    }
+
+    @Test
+    fun `si no se puede olvidar, no se empieza y se dice`() {
+        val rota = object : AlmacenConfigWeb by web {
+            override suspend fun borrar() = throw IllegalStateException("sin sitio")
+        }
+        val c = casos()
+        val vm = InicioViewModel(CasosInicio(c.sinEstrenar, c.cargarDemo, c.borrarDemo, c.ajustes, c.pin, rota))
+        vm.empezarDeCero { empezados++ }
+        assertEquals(0, empezados)
+        assertEquals(VistaInicio(preguntar = true, error = NO_EMPEZADO), vm.estado.value)
         assertFalse(vm.tocanDatosDelBar())
     }
 
@@ -228,7 +278,7 @@ class InicioPantallaTest {
 
     @Test
     fun `si no se puede saber, no pregunta ni se queda cargando`() {
-        val rota = casos().let { c -> CasosInicio(SinEstrenar(e.almacenPin, CajaSinDatos { throw IllegalStateException("base ocupada") }), c.cargarDemo, c.borrarDemo, c.ajustes, c.pin) }
+        val rota = casos().let { c -> CasosInicio(SinEstrenar(e.almacenPin, CajaSinDatos { throw IllegalStateException("base ocupada") }), c.cargarDemo, c.borrarDemo, c.ajustes, c.pin, c.web) }
         assertEquals(false, InicioViewModel(rota).estado.value.preguntar)
     }
 

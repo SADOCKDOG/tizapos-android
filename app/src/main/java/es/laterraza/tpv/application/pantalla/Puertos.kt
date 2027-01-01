@@ -2,6 +2,7 @@ package es.laterraza.tpv.application.pantalla
 
 import es.laterraza.tpv.domain.carta.Carta
 import es.laterraza.tpv.domain.carta.Disponibilidad
+import es.laterraza.tpv.domain.carta.FAMILIA_FUERA_DE_CARTA
 import es.laterraza.tpv.domain.carta.Franja
 import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.carta.disponibilidad
@@ -15,7 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * La carta tal y como la ve el camarero ahora: [carta] solo con lo que se puede pedir en
- * la franja en curso (los agotados sí salen, tachados) y [completa] para buscar el plato
+ * la franja en curso (los agotados sí salen, tachados; lo de fuera de carta, solo si se ofrece) y [completa] para buscar el plato
  * de una línea ya pedida.
  */
 data class CartaVigente(
@@ -24,6 +25,8 @@ data class CartaVigente(
     val agotados: Set<String>,
     val cabecera: String,
     val puedeMarcarAgotado: Boolean,
+    /** Los de fuera de carta que se ofrecen hoy, aunque la franja no deje pedirlos. No viaja al móvil: allí, vacío. */
+    val ofrecidos: Set<String> = emptySet(),
 ) {
     companion object {
         val VACIA = CartaVigente(Carta.VACIA, Carta.VACIA, emptySet(), "", false)
@@ -33,21 +36,25 @@ data class CartaVigente(
 /** Motivos de anulación y pases: no cambian durante el servicio. */
 data class Referencia(val motivos: List<MotivoAnulacion>, val pases: Map<String, Pase>)
 
-/** Los motivos 1 a 3 (baja, sin cocina, no disponible en la franja) no salen; el agotado sí, tachado. */
-fun cartaVigente(carta: Carta, franja: Franja, puestos: Map<String, Puesto>, agotados: Set<String>, puedeMarcar: Boolean): CartaVigente {
+/**
+ * Solo sale lo que se puede pedir, y el agotado, tachado. Lo que se ofrece hoy fuera de carta va en
+ * [FAMILIA_FUERA_DE_CARTA] y no en la suya; en [CartaVigente.completa] conserva la suya, con sus notas rápidas.
+ */
+fun cartaVigente(carta: Carta, franja: Franja, puestos: Map<String, Puesto>, agotados: Set<String>, ofrecidos: Set<String>, puedeMarcar: Boolean): CartaVigente {
     val visibles: List<Producto> = carta.productos.filter { p ->
-        disponibilidad(p, activo = true, franja, puestos, agotados = emptySet()) == Disponibilidad.Disponible
-    }
+        disponibilidad(p, activo = true, franja, puestos, agotados = emptySet(), ofrecidos) == Disponibilidad.Disponible
+    }.map { p -> if (p.fueraDeCarta) p.copy(familiaId = FAMILIA_FUERA_DE_CARTA.id) else p }
     return CartaVigente(
         carta = carta.copy(
             productos = visibles,
             // Una familia sin platos que servir no sale en la rejilla.
-            familias = carta.familias.filter { f -> visibles.any { it.familiaId == f.id } },
+            familias = (listOf(FAMILIA_FUERA_DE_CARTA) + carta.familias).filter { f -> visibles.any { it.familiaId == f.id } },
         ),
         completa = carta,
         agotados = agotados,
         cabecera = franja.cabecera(),
         puedeMarcarAgotado = puedeMarcar,
+        ofrecidos = ofrecidos,
     )
 }
 

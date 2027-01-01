@@ -57,7 +57,7 @@ import es.laterraza.tpv.domain.venta.Venta
 
 // --- Carta y sala ---
 
-internal fun FamilyEntity.aDominio() = Familia(id, name, sortOrder)
+internal fun FamilyEntity.aDominio() = Familia(id, name, sortOrder, enWeb = webVisible)
 
 internal fun ProductFormatEntity.aDominio() =
     Formato(id, productId, name, Cents(priceCents), costCents?.let(::Cents), sortOrder, nombreId = formatNameId)
@@ -81,6 +81,9 @@ internal fun ProductEntity.aDominio(
         formatos = formatos.sortedBy { it.sortOrder }.map { it.aDominio() },
         alergenos = alergenos.map { Alergeno(it.allergen) }.toSet(),
         orden = sortOrder,
+        descripcion = description,
+        fueraDeCarta = offMenu,
+        alergenosRevisados = allergensReviewed,
     )
 }
 

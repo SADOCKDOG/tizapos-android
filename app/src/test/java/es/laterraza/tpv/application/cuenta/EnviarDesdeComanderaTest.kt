@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.TODO_EL_DIA
 import es.laterraza.tpv.application.TipoEvento
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Agotado
+import es.laterraza.tpv.domain.carta.OfertaDelDia
 import es.laterraza.tpv.domain.cuenta.Actor
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.cuenta.EstadoCuenta
@@ -90,6 +91,23 @@ class EnviarDesdeComanderaTest {
         }
         assertTrue(e.cuenta(c.id).lineas.isEmpty())
         assertTrue(e.cuentas.comandas.isEmpty())
+    }
+
+    @Test
+    fun `un plato fuera de carta sin ofrecer se rechaza y ofrecido entra en su familia de verdad`() = runTest {
+        val plato = Ejemplos.SECRETO.copy(fueraDeCarta = true)
+        e.catalogo.carta.value = e.catalogo.carta.value.let { c -> c.copy(productos = c.productos.map { if (it.id == plato.id) plato else it }) }
+        val c = e.abrirMesa(Ejemplos.I1.id, 2)
+        val pedido = listOf(LineaBorrador("l-1", plato.id, "fmt-secreto-racion", 1, null))
+        try {
+            e.enviarDesdeComandera(c.id, pedido, paco)
+            fail()
+        } catch (x: ErrorCuenta.LineaNoDisponible) {
+            assertEquals("l-1", x.lineaId)
+            assertEquals("Secreto ibérico no se ofrece hoy", x.message)
+        }
+        e.ofertas.marcar(OfertaDelDia("of-1", plato.id, e.reloj.ts, Long.MAX_VALUE, "emp-encargado"))
+        assertEquals("fam-carnes", e.enviarDesdeComandera(c.id, pedido, paco).lineas.single().familiaId)
     }
 
     @Test(expected = ErrorCuenta.TransicionInvalida::class)

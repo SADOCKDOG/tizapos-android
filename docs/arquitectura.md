@@ -66,8 +66,9 @@ de los camareros), todos con la misma app. Ver
   lleva la cadena fiscal y la outbox.
 - **Las comanderas son clientes ligeros:** envían comandas al Core y reciben el
   estado de las mesas en vivo. No guardan ventas ni datos fiscales.
-- **El servicio nunca depende de internet:** todo ocurre en la LAN del bar. La
-  nube solo recibe copia y alimenta el panel.
+- **El servicio nunca depende de internet:** todo ocurre en la LAN del bar. El backend de
+  este documento está aparcado: hoy no hay servidor propio. Lo único que sale del bar, si
+  el encargado lo activa, es la [carta para la web](#la-carta-en-la-web).
 
 ## Monolito modular, no microservicios
 
@@ -126,6 +127,24 @@ Nunca se borra una fila de la outbox antes de que el backend confirme.
 **Idempotencia:** cada venta lleva un UUID generado en el dispositivo. Si el
 servidor ya tiene ese UUID, lo ignora y devuelve OK. Reintentar nunca duplica una
 venta, que es la propiedad más importante del sistema de sincronización.
+
+## La carta en la web
+
+Desde la 0.11.0 la caja puede enviar **su carta, y solo su carta**, a la web del bar. Apagada de fábrica.
+
+```
+Room ──► ArmarCartaPublica ──► PublicadorCarta ──► CarteroHttp ──HTTPS, firmada──► recibir.php ──► carta.json
+         (lista cerrada         (agrupa, late y     (sin redirecciones,             (web del bar)      ▲
+          de campos)             reintenta)          10 s como mucho)                                 │ cada 30 s
+                                                                                         página de la carta
+```
+
+- **Va siempre de la caja a la web.** La web no pide nada a la caja ni puede cambiarla: no se abre ningún puerto en el bar.
+- **No usa la outbox.** De una venta importan todas; de la carta, solo la última. Si no hay red, las intermedias se pierden a propósito.
+- **No toca el cobro.** Corre aparte, con sus propios hilos. Una web colgada no retrasa una venta.
+- **El campo que no está en `CartaPublica` no sale.** No se envían los objetos del dominio.
+
+Detalle: [manual técnico](manual-tecnico.md#24-la-carta-en-la-web).
 
 ## Ver también
 

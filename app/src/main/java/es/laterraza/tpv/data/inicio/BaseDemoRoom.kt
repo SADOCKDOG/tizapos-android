@@ -9,6 +9,9 @@ import es.laterraza.tpv.application.copias.Restauracion
 import es.laterraza.tpv.application.inicio.BaseDemo
 import es.laterraza.tpv.application.inicio.NO_ES_DEMO
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.data.gestion.AlmacenPinAndroid
+import es.laterraza.tpv.data.tarjeta.ConfigDatafonoFichero
+import es.laterraza.tpv.data.web.ConfigWebFichero
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import java.io.File
 import java.io.IOException
@@ -38,6 +41,20 @@ class BaseDemoRoom @Inject constructor(
             if (!ordenDeBorrar(contexto).createNewFile() && !ordenDeBorrar(contexto).isFile) throw IOException("No se ha podido dejar la orden")
         }
         restauracion.reiniciar()
+    }
+}
+
+/** Lo que el encargado puso en la tablet mientras probaba. */
+internal fun olvidarAjustesDelEjemplo(contexto: Context) {
+    // Ni el datáfono ni la carta en la web con los que se probó: el bar de verdad los configura de nuevo.
+    val sitios = listOf(
+        AlmacenPinAndroid.PREFERENCIAS to "el PIN",
+        ConfigDatafonoFichero.PREFERENCIAS to "el datáfono",
+        ConfigWebFichero.PREFERENCIAS to "la carta en la web",
+    )
+    sitios.forEach { (preferencias, que) ->
+        val olvidado = contexto.getSharedPreferences(preferencias, Context.MODE_PRIVATE).edit().clear().commit()
+        check(olvidado) { "No se ha podido olvidar $que" }
     }
 }
 

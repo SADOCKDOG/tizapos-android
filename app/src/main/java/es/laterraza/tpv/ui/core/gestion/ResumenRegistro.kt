@@ -21,7 +21,9 @@ private fun euros(centimos: String): String = centimos.toLongOrNull()?.let { Cen
 /** El resumen como pares «etiqueta» → valor legible, en el orden en que se guardó. */
 internal fun camposDe(resumen: String, n: NombresCarta): LinkedHashMap<String, String> {
     val campos = LinkedHashMap<String, String>()
-    resumen.split("; ").forEach { parte ->
+    // La descripción va la última y puede llevar «; » dentro: se aparta antes de separar los demás.
+    val descripcion = resumen.substringAfter("; descripcion=", "")
+    resumen.substringBefore("; descripcion=").split("; ").forEach { parte ->
         val clave = parte.substringBefore('=')
         val valor = parte.substringAfter('=', "")
         when (clave) {
@@ -43,14 +45,21 @@ internal fun camposDe(resumen: String, n: NombresCarta): LinkedHashMap<String, S
             }
             "alergenos" -> campos["Alérgenos"] = valor.split(",").filter { it.isNotEmpty() }
                 .joinToString(", ") { Alergeno(it).nombre }.ifEmpty { "ninguno" }
+            "fueraDeCarta" -> campos["Fuera de carta"] = "sí"
+            "alergenosRevisados" -> campos["Alérgenos revisados"] = "sí"
+            "enWeb" -> campos["Se ve en la web"] = "no"
             else -> campos[clave] = valor
         }
     }
+    if (descripcion.isNotEmpty()) campos["Descripción"] = descripcion
     return campos
 }
 
+/** El resumen solo guarda estas marcas cuando no están como de fábrica: si falta una, este es su valor. */
+private val MARCAS_DE_FABRICA = mapOf("Fuera de carta" to "no", "Alérgenos revisados" to "no", "Se ve en la web" to "sí")
+
 private fun Map<String, String>.texto(claves: Collection<String>): String =
-    claves.joinToString(" · ") { "$it: ${this[it] ?: "—"}" }
+    claves.joinToString(" · ") { "$it: ${this[it] ?: MARCAS_DE_FABRICA[it] ?: "—"}" }
 
 /**
  * Antes y después para la línea del registro. En un alta, todos los datos (sin el orden); en un

@@ -4,6 +4,7 @@ import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.MotivoNoDisponible.AGOTADO
 import es.laterraza.tpv.domain.carta.MotivoNoDisponible.DADO_DE_BAJA
 import es.laterraza.tpv.domain.carta.MotivoNoDisponible.NO_DISPONIBLE_EN_FRANJA
+import es.laterraza.tpv.domain.carta.MotivoNoDisponible.NO_OFRECIDO_HOY
 import es.laterraza.tpv.domain.carta.MotivoNoDisponible.SIN_COCINA
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -24,24 +25,24 @@ class DisponibilidadTest {
 
     @Test
     fun `sin motivos el plato está disponible`() {
-        assertEquals(Disponibilidad.Disponible, disponibilidad(plato, true, conCocina, puestos, emptySet()))
+        assertEquals(Disponibilidad.Disponible, disponibilidad(plato, true, conCocina, puestos, emptySet(), emptySet()))
     }
 
     @Test
     fun `los motivos van en orden, de baja a sin cocina, no disponible en la franja, agotado`() {
         val todo = Franja.FUERA_DE_SERVICIO.copy(noDisponibles = setOf(plato.id))
         val agotados = setOf(plato.id)
-        assertEquals(Disponibilidad.NoDisponible(DADO_DE_BAJA), disponibilidad(plato, false, todo, puestos, agotados))
-        assertEquals(Disponibilidad.NoDisponible(SIN_COCINA), disponibilidad(plato, true, todo, puestos, agotados))
+        assertEquals(Disponibilidad.NoDisponible(DADO_DE_BAJA), disponibilidad(plato, false, todo, puestos, agotados, emptySet()))
+        assertEquals(Disponibilidad.NoDisponible(SIN_COCINA), disponibilidad(plato, true, todo, puestos, agotados, emptySet()))
         val franja = conCocina.copy(noDisponibles = setOf(plato.id))
-        assertEquals(Disponibilidad.NoDisponible(NO_DISPONIBLE_EN_FRANJA), disponibilidad(plato, true, franja, puestos, agotados))
-        assertEquals(Disponibilidad.NoDisponible(AGOTADO), disponibilidad(plato, true, conCocina, puestos, agotados))
+        assertEquals(Disponibilidad.NoDisponible(NO_DISPONIBLE_EN_FRANJA), disponibilidad(plato, true, franja, puestos, agotados, emptySet()))
+        assertEquals(Disponibilidad.NoDisponible(AGOTADO), disponibilidad(plato, true, conCocina, puestos, agotados, emptySet()))
     }
 
     @Test
     fun `lo de barra se sirve sin cocina`() {
         val cana = Ejemplos.CANA.copy(puestoId = Ejemplos.PUESTO_BARRA.id)
-        assertEquals(Disponibilidad.Disponible, disponibilidad(cana, true, Franja.FUERA_DE_SERVICIO, puestos, emptySet()))
+        assertEquals(Disponibilidad.Disponible, disponibilidad(cana, true, Franja.FUERA_DE_SERVICIO, puestos, emptySet(), emptySet()))
     }
 
     @Test
@@ -61,5 +62,23 @@ class DisponibilidadTest {
         assertTrue(a.vigente(99))
         assertFalse(a.vigente(100))
         assertFalse(a.copy(quitadoTs = 50, quitadoPor = "emp-encargado").vigente(60))
+    }
+
+    @Test
+    fun `fuera de carta sin ofrecer solo cede ante la baja, por delante de la cocina`() {
+        val especial = plato.copy(fueraDeCarta = true)
+        val todo = Franja.FUERA_DE_SERVICIO.copy(noDisponibles = setOf(plato.id))
+        val suyo = setOf(plato.id)
+        assertEquals(Disponibilidad.NoDisponible(DADO_DE_BAJA), disponibilidad(especial, false, todo, puestos, suyo, emptySet()))
+        assertEquals(Disponibilidad.NoDisponible(NO_OFRECIDO_HOY), disponibilidad(especial, true, todo, puestos, suyo, emptySet()))
+        assertEquals(Disponibilidad.NoDisponible(SIN_COCINA), disponibilidad(especial, true, todo, puestos, suyo, suyo))
+        assertEquals(Disponibilidad.NoDisponible(AGOTADO), disponibilidad(especial, true, conCocina, puestos, suyo, suyo))
+        assertEquals(Disponibilidad.Disponible, disponibilidad(especial, true, conCocina, puestos, emptySet(), suyo))
+    }
+
+    @Test
+    fun `un plato de la carta no depende de lo que se ofrece`() {
+        assertEquals(Disponibilidad.Disponible, disponibilidad(plato, true, conCocina, puestos, emptySet(), emptySet()))
+        assertEquals(Disponibilidad.Disponible, disponibilidad(plato, true, conCocina, puestos, emptySet(), setOf(plato.id)))
     }
 }

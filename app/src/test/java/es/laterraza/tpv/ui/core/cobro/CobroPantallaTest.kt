@@ -2,6 +2,7 @@ package es.laterraza.tpv.ui.core.cobro
 
 import es.laterraza.tpv.application.cuenta.AltaClienteAlFiar
 import android.app.Application
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertCountEquals
@@ -117,9 +118,16 @@ class CobroPantallaTest {
         cobrarDelDialogo().assertIsNotEnabled()
         compose.onNodeWithText("Nº de operación del recibo").performTextInput("48-29")
         cobrarDelDialogo().assertIsNotEnabled()
+        compose.onNodeWithText("Solo números, hasta 20 cifras").assertIsDisplayed()
         compose.onNodeWithText("Nº de operación del recibo").performTextClearance()
         compose.onNodeWithText("Nº de operación del recibo").performTextInput("482913")
+        compose.onNodeWithText("Solo números, hasta 20 cifras").assertDoesNotExist()
         cobrarDelDialogo().assertIsEnabled()
+        compose.onNodeWithText("Nº de operación del recibo").performTextInput("999999999999999")
+        compose.onNodeWithText("Solo números, hasta 20 cifras").assertIsDisplayed()
+        compose.onNodeWithText("Nº de operación del recibo").performTextClearance()
+        compose.onNodeWithText("Solo números, hasta 20 cifras").assertDoesNotExist()
+        compose.onNodeWithText("Nº de operación del recibo").performTextInput("482913")
         assertEquals(0, e.ventas.ventas.size)
         // El camarero sin permiso: tras el número pide el PIN del encargado y con él cobra con ese número.
         cobrarDelDialogo().performClick()

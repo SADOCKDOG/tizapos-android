@@ -89,6 +89,8 @@ fun queEs(tipo: String): String = when (tipo) {
     TipoEvento.NO_DISPONIBLES_CAMBIADOS -> "No disponibles cambiados"
     TipoEvento.AGOTADO_MARCADO -> "Agotado"
     TipoEvento.AGOTADO_QUITADO -> "Ya hay otra vez"
+    TipoEvento.OFRECIDO_HOY -> "Fuera de carta: se ofrece hoy"
+    TipoEvento.OFERTA_RETIRADA -> "Fuera de carta: ya no se ofrece"
     TipoEvento.AJUSTE_CAMBIADO -> "Ajuste cambiado"
     TipoEvento.PIN_CREADO -> "PIN creado"
     TipoEvento.PIN_CAMBIADO -> "PIN cambiado"
@@ -188,6 +190,7 @@ private fun nombreDeAjuste(clave: String): String = when (clave) {
     Ajuste.CAMAREROS_ABREN_CAJON -> "Los camareros pueden abrir el cajón sin cobrar"
     Ajuste.MINUTOS_SESION_TABLET -> "Minutos de la sesión de la tablet"
     Ajuste.DATAFONO -> "Cobro con tarjeta"
+    Ajuste.CARTA_WEB -> "Carta en la web"
     else -> clave
 }
 
@@ -339,6 +342,12 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                 sobre = nombreDeAjuste(ev.entidadId)
                 if (ev.entidadId == Ajuste.IMPRESORA_CAJA || ev.entidadId == Ajuste.DATAFONO) {
                     // Antes y después ya son nombres.
+                } else if (ev.entidadId == Ajuste.CARTA_WEB) {
+                    // «Carta en la web activada», y a qué dirección.
+                    que = listOfNotNull(sobre, despues).joinToString(" ")
+                    sobre = d["direccion"]?.ifEmpty { null }
+                    antes = null
+                    despues = null
                 } else if (ev.entidadId == Ajuste.CIERRE_GESTION_MIN || ev.entidadId == Ajuste.MINUTOS_SESION_TABLET) {
                     antes = antes?.let { "$it min" }
                     despues = despues?.let { "$it min" }
@@ -410,7 +419,7 @@ class RegistroViewModel(private val casos: CasosGestion) : VistaModeloBase() {
                     "Hora de la tablet dudosa".takeIf { d["relojSospechoso"] == "1" },
                 ).joinToString(" · ").ifEmpty { null }
             }
-            TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO -> {
+            TipoEvento.AGOTADO_MARCADO, TipoEvento.AGOTADO_QUITADO, TipoEvento.OFRECIDO_HOY -> {
                 d["hasta"]?.toLongOrNull()?.let { despues = "Hasta ${hora(it)}" }
             }
             // La ficha, por su nombre de ahora: el evento solo guarda el id (las altas antiguas aún traen el nombre).

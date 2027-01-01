@@ -1,6 +1,7 @@
 package es.laterraza.tpv.application.pantalla
 
 import es.laterraza.tpv.application.AgotadosRepository
+import es.laterraza.tpv.application.OfertasRepository
 import es.laterraza.tpv.application.AjustesRepository
 import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.Clock
@@ -34,10 +35,11 @@ class CasosCuenta(
     val cambiarCantidad: CambiarCantidad,
 )
 
-/** Lo que la carta del camarero necesita de la gestión: franja, agotados y permiso. */
+/** Lo que la carta del camarero necesita de la gestión: franja, agotados, fuera de carta y permiso. */
 class GestionCuenta @Inject constructor(
     val calendario: CalendarioRepository,
     val agotados: AgotadosRepository,
+    val ofertas: OfertasRepository,
     val ajustes: AjustesRepository,
     val sesion: SesionEncargado,
     val reloj: Clock,

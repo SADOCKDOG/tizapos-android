@@ -9,10 +9,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertIsFocused
@@ -52,6 +56,7 @@ import es.laterraza.tpv.domain.money.Cents
 import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,13 +95,15 @@ class CartaGestionPantallaTest {
         }
     }
 
+    private val tic = MutableStateFlow(e.reloj.ts)
+
     /** Abre la ficha de la ensalada (8 €, 10 % de IVA, 2,40 € de coste manual). */
     private fun fichaDeLaEnsalada(
         escandallos: EscandallosRepository = e.escandallos,
         stock: StockRepository = e.stock,
     ): CartaGestionViewModel {
         e.sesion.abrir()
-        val vm = CartaGestionViewModel(casosGestion(e, escandallos = escandallos, stock = stock))
+        val vm = cartaGestion(casosGestion(e, escandallos = escandallos, stock = stock), tic)
         compose.setContent { CartaGestionPantalla(vm) }
         compose.waitForIdle()
         // La ensalada está en la familia «fam-varios»; al abrir se ve la primera.
@@ -105,6 +112,230 @@ class CartaGestionPantallaTest {
         compose.onNodeWithText(Ejemplos.ENSALADA.nombre).performClick()
         compose.waitForIdle()
         return vm
+    }
+
+    private fun ensalada() = e.gestionCarta.flujo.value.platos.first { it.producto.id == Ejemplos.ENSALADA.id }.producto
+
+    private fun tocar(texto: String) {
+        compose.onNodeWithText(texto).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun boton(texto: String) {
+        compose.onNodeWithText(texto).performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `la ficha guarda la descripción, fuera de carta y alérgenos revisados`() {
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Descripción").performScrollTo().performTextInput("Con atún")
+        tocar("Fuera de carta")
+        tocar("Alérgenos revisados")
+        assertEquals(Ejemplos.ENSALADA, ensalada())
+        boton("Guardar")
+        assertEquals(Ejemplos.ENSALADA.copy(descripcion = "Con atún", fueraDeCarta = true, alergenosRevisados = true), ensalada())
+    }
+
+    private fun casilla(texto: String) = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox) and hasText(texto))
+
+    @Test
+    fun `al cambiar el nombre la ficha quita Alérgenos revisados y lo dice, y se puede volver a marcar`() {
+        runBlocking { e.gestionCarta.guardarPlato(Ejemplos.ENSALADA.copy(alergenos = setOf(Alergeno.SOJA), alergenosRevisados = true)) }
+        val vm = fichaDeLaEnsalada()
+        fun nombre(texto: String) {
+            vm.cambiarBorrador(vm.estado.value.borrador!!.copy(nombre = texto))
+            compose.waitForIdle()
+        }
+        casilla("Alérgenos revisados").assertIsOn()
+        nombre("ensalada  mixta")
+        casilla("Alérgenos revisados").assertIsOn()
+        compose.onNodeWithText(REVISA_LOS_ALERGENOS).assertDoesNotExist()
+        nombre("Ensalada de almendras")
+        casilla("Alérgenos revisados").assertIsOff()
+        compose.onNodeWithText(REVISA_LOS_ALERGENOS).assertExists()
+        // Si se deja como estaba, no ha cambiado nada.
+        nombre(Ejemplos.ENSALADA.nombre)
+        casilla("Alérgenos revisados").assertIsOn()
+        nombre("Ensalada de almendras")
+        tocar("Alérgenos revisados")
+        casilla("Alérgenos revisados").assertIsOn()
+        compose.onNodeWithText(REVISA_LOS_ALERGENOS).assertDoesNotExist()
+        boton("Guardar")
+        assertTrue(ensalada().alergenosRevisados)
+    }
+
+    @Test
+    fun `quitar y volver a poner Alérgenos revisados no deja cambios que descartar`() {
+        runBlocking { e.gestionCarta.guardarPlato(Ejemplos.ENSALADA.copy(alergenosRevisados = true)) }
+        val vm = fichaDeLaEnsalada()
+        tocar("Alérgenos revisados")
+        tocar("Alérgenos revisados")
+        assertTrue(vm.estado.value.borrador!!.revisadosAhora)
+        boton("Cancelar")
+        assertNull(vm.estado.value.dialogo)
+        assertNull(vm.estado.value.borrador)
+    }
+
+    @Test
+    fun `revisado y sin ningún alérgeno, la ficha dice lo que dirá la web`() {
+        fichaDeLaEnsalada()
+        compose.onNodeWithText(SIN_NINGUN_ALERGENO).assertDoesNotExist()
+        tocar("Alérgenos revisados")
+        compose.onNodeWithText(SIN_NINGUN_ALERGENO).assertExists()
+        tocar(Alergeno.SOJA.nombre)
+        compose.onNodeWithText(SIN_NINGUN_ALERGENO).assertDoesNotExist()
+    }
+
+    @Test
+    fun `una familia nueva avisa de que se publicará solo con la carta en la web activada`() {
+        e.sesion.abrir()
+        val activa = MutableStateFlow(false)
+        val vm = cartaGestion(casosGestion(e), webActiva = activa)
+        compose.setContent { CartaGestionPantalla(vm) }
+        boton("+ Nueva familia")
+        casilla("Se ve en la web").assertIsOn()
+        compose.onNodeWithText(SE_PUBLICARA).assertDoesNotExist()
+        activa.value = true
+        compose.waitForIdle()
+        compose.onNodeWithText(SE_PUBLICARA).assertExists()
+        boton("Se ve en la web")
+        compose.onNodeWithText(SE_PUBLICARA).assertDoesNotExist()
+        boton("Se ve en la web")
+        boton("Cancelar")
+        // Una que ya existe ya está publicada.
+        boton("Editar familia")
+        compose.onNodeWithText(SE_PUBLICARA).assertDoesNotExist()
+    }
+
+    @Test
+    fun `tocar el nombre de un alérgeno lo marca, y cada fila es un solo control`() {
+        fichaDeLaEnsalada()
+        val a = Alergeno.TODOS.first { it !in Ejemplos.ENSALADA.alergenos }
+        val fila = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+        // Los alérgenos, «Fuera de carta» y «Alérgenos revisados»: ninguna casilla suelta, sin su texto.
+        compose.onAllNodes(fila).assertCountEquals(Alergeno.TODOS.size + 2)
+        compose.onNode(fila and hasText(a.nombre)).assertIsOff()
+        tocar(a.nombre)
+        compose.onNode(fila and hasText(a.nombre)).assertIsOn()
+        boton("Guardar")
+        assertEquals(Ejemplos.ENSALADA.alergenos + a, ensalada().alergenos)
+    }
+
+    @Test
+    fun `cancelar la ficha con las marcas cambiadas no guarda`() {
+        fichaDeLaEnsalada()
+        tocar("Fuera de carta")
+        tocar("Alérgenos revisados")
+        boton("Cancelar")
+        boton("Descartar")
+        assertEquals(Ejemplos.ENSALADA, ensalada())
+    }
+
+    @Test
+    fun `una descripción demasiado larga lo dice en su campo`() {
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Descripción").performScrollTo().performTextInput("a".repeat(201))
+        boton("Guardar")
+        compose.onNodeWithText("la descripción no puede pasar de 200 caracteres").assertExists()
+    }
+
+    @Test
+    fun `Ofrecer hoy solo sale en los fuera de carta ya guardados`() {
+        fichaDeLaEnsalada()
+        compose.onNodeWithText("Ofrecer hoy").assertDoesNotExist()
+        tocar("Fuera de carta")
+        compose.onNodeWithText("Ofrecer hoy").assertDoesNotExist()
+        compose.onNodeWithText("Guarda el producto para poder ofrecerlo hoy").assertExists()
+    }
+
+    @Test
+    fun `desde la ficha se ofrece hoy y se deja de ofrecer al momento`() {
+        runBlocking { e.gestionCarta.guardarPlato(Ejemplos.ENSALADA.copy(fueraDeCarta = true)) }
+        fichaDeLaEnsalada()
+        enLaFicha("Ofrecer hoy").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(Ejemplos.ENSALADA.id, e.ofertas.todas.value.single().productoId)
+        compose.onNodeWithText("Se ofrece hasta las 6:00").assertExists()
+        enLaFicha("Ofrecer hoy").assertDoesNotExist()
+        enLaFicha("Dejar de ofrecer").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(e.reloj.ts, e.ofertas.todas.value.single().quitadoTs)
+        enLaFicha("Ofrecer hoy").assertExists()
+        // Sin la marca en la ficha, tampoco.
+        tocar("Fuera de carta")
+        enLaFicha("Ofrecer hoy").assertDoesNotExist()
+    }
+
+    /** Con la ficha abierta, la lista de debajo tiene los mismos botones. */
+    private fun enLaFicha(texto: String) = compose.onNode(hasText(texto) and hasAnyAncestor(isDialog()))
+
+    @Test
+    fun `a las 6 la lista y la ficha dejan de decir que se ofrece, sin tocar nada`() {
+        runBlocking { e.gestionCarta.guardarPlato(Ejemplos.ENSALADA.copy(fueraDeCarta = true)) }
+        val vm = fichaDeLaEnsalada()
+        vm.ofrecerHoy(Ejemplos.ENSALADA.id, Ejemplos.ENSALADA.nombre)
+        compose.waitForIdle()
+        compose.onNodeWithText("Se ofrece hasta las 6:00").assertExists()
+        compose.onNodeWithText("Fuera de carta · hoy sí", useUnmergedTree = true).assertExists()
+
+        e.reloj.ts = e.ofertas.todas.value.single().hasta
+        tic.value = e.reloj.ts
+        compose.waitForIdle()
+        compose.onNodeWithText("Se ofrece hasta las 6:00").assertDoesNotExist()
+        enLaFicha("Ofrecer hoy").assertExists()
+        compose.onNodeWithText("Fuera de carta · hoy no", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `la lista dice cuáles son fuera de carta y los ofrece sin abrir la ficha ni mover las columnas`() {
+        val vm = cartaAbierta()
+        compose.onNodeWithText("fam-varios").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Fuera de carta", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Ofrecer hoy").assertDoesNotExist()
+        val columnas = listOf("Cocina", "Primeros", "Marcar agotado", "Dar de baja")
+        val antes = columnas.map(::izquierda)
+
+        runBlocking { e.gestionCarta.guardarPlato(Ejemplos.ENSALADA.copy(fueraDeCarta = true)) }
+        compose.waitForIdle()
+        compose.onNode(hasText("Ensalada mixta") and hasText("Fuera de carta · hoy no")).assertExists()
+        assertEquals(antes, columnas.map(::izquierda))
+        boton("Ofrecer hoy")
+        assertEquals(Ejemplos.ENSALADA.id, e.ofertas.todas.value.single().productoId)
+        compose.onNode(hasText("Ensalada mixta") and hasText("Fuera de carta · hoy sí")).assertExists()
+        assertEquals(antes, columnas.map(::izquierda))
+        boton("Dejar de ofrecer")
+        assertEquals(e.reloj.ts, e.ofertas.todas.value.single().quitadoTs)
+        compose.onNodeWithText("Ofrecer hoy").assertIsDisplayed()
+        assertNull(vm.estado.value.borrador)
+
+        // De baja se distingue, pero no se puede ofrecer.
+        runBlocking { e.gestionCarta.activarPlato(Ejemplos.ENSALADA.id, false) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Fuera de carta · hoy no", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Ofrecer hoy").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Se ve en la web se cambia al editar la familia, y no sale en un formato`() {
+        e.sesion.abrir()
+        val vm = cartaGestion(casosGestion(e))
+        compose.setContent { CartaGestionPantalla(vm) }
+        fun enWeb() = e.gestionCarta.flujo.value.familias.first { it.familia.id == "fam-bebidas" }.familia.enWeb
+        boton("Editar familia")
+        boton("Se ve en la web")
+        boton("Cancelar")
+        boton("Descartar")
+        assertTrue(enWeb())
+        boton("Editar familia")
+        boton("Se ve en la web")
+        boton("Guardar")
+        assertFalse(enWeb())
+        vm.editarNombre(TipoBaja.FORMATO, "fn-tapa")
+        compose.waitForIdle()
+        compose.onNodeWithText("Cambiar nombre del formato").assertExists()
+        compose.onNodeWithText("Se ve en la web").assertDoesNotExist()
     }
 
     @Test
@@ -440,7 +671,7 @@ class CartaGestionPantallaTest {
     @Test
     fun `un producto nuevo ofrece la referencia en cada formato, sin coste manual, y dice en cuál falta`() {
         e.sesion.abrir()
-        val vm = CartaGestionViewModel(casosGestion(e))
+        val vm = cartaGestion(casosGestion(e))
         compose.setContent { CartaGestionPantalla(vm) }
         compose.waitForIdle()
         compose.onNodeWithText("+ Nuevo producto").performClick()
@@ -463,6 +694,33 @@ class CartaGestionPantallaTest {
         // El error ya lo dice: el resumen no lo repite.
         compose.onNodeWithText("Sin referencia a inventario").assertDoesNotExist()
         compose.onNodeWithText("Nuevo producto").assertExists()
+    }
+
+    @Test
+    fun `al marcar Fuera de carta la ficha dice que la referencia puede esperar, y se guarda sin ella`() {
+        e.sesion.abrir()
+        val vm = cartaGestion(casosGestion(e))
+        compose.setContent { CartaGestionPantalla(vm) }
+        compose.waitForIdle()
+        boton("+ Nuevo producto")
+        val b = vm.estado.value.borrador!!
+        vm.cambiarBorrador(b.copy(nombre = "Rabo de toro", formatos = listOf(b.formatos[0].copy(precio = "12"))))
+        compose.waitForIdle()
+        compose.onNodeWithText(REFERENCIA_MAS_TARDE).assertDoesNotExist()
+        boton("Guardar")
+        compose.onNodeWithText("Falta la referencia a inventario").assertExists()
+
+        tocar("Fuera de carta")
+        // Ya no falta: ni el error de antes ni el aviso de que no se ha guardado.
+        compose.onNodeWithText("Falta la referencia a inventario").assertDoesNotExist()
+        compose.onNodeWithText("Sin referencia a inventario").assertExists()
+        compose.onNodeWithText(REFERENCIA_MAS_TARDE).assertExists()
+        tocar("Fuera de carta")
+        compose.onNodeWithText(REFERENCIA_MAS_TARDE).assertDoesNotExist()
+        tocar("Fuera de carta")
+        boton("Guardar")
+        assertNull(vm.estado.value.borrador)
+        assertEquals(listOf("Rabo de toro"), vm.estado.value.sinReferencia.map { it.producto.nombre }.filter { it == "Rabo de toro" })
     }
 
     @Test
@@ -504,7 +762,7 @@ class CartaGestionPantallaTest {
 
     private fun cartaAbierta(): CartaGestionViewModel {
         e.sesion.abrir()
-        val vm = CartaGestionViewModel(casosGestion(e))
+        val vm = cartaGestion(casosGestion(e))
         compose.setContent { CartaGestionPantalla(vm) }
         compose.waitForIdle()
         return vm
@@ -784,7 +1042,7 @@ class CartaGestionPantallaTest {
     fun `con todos los botones a la izquierda la lista de familias tiene sitio y se desplaza`() {
         runBlocking { repeat(20) { i -> e.gestionCarta.guardarFamilia(Familia("fam-$i", "Familia $i", 100 + i)) } }
         e.sesion.abrir()
-        val vm = CartaGestionViewModel(casosGestion(e))
+        val vm = cartaGestion(casosGestion(e))
         // Encima de la pantalla van la barra de Gestión (64 dp) y las pestañas (48 dp).
         compose.setContent { Box(Modifier.padding(top = 112.dp)) { CartaGestionPantalla(vm) } }
         compose.waitForIdle()
@@ -1017,7 +1275,7 @@ class CartaGestionPantallaTest {
             e.escandallos.guardar("fmt-secreto-plato", listOf(LineaEscandallo(BARRIL, Milesimas(200))))
             e.escandallos.guardar("fmt-secreto-racion", listOf(LineaEscandallo(LIMON, Milesimas(1_000))))
         }
-        val vm = CartaGestionViewModel(casosGestion(e))
+        val vm = cartaGestion(casosGestion(e))
         compose.setContent { CartaGestionPantalla(vm) }
         compose.waitForIdle()
         compose.onNodeWithText("fam-carnes").performClick()

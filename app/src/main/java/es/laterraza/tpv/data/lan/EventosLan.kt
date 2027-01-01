@@ -4,6 +4,7 @@ import android.util.Log
 import es.laterraza.tpv.application.AgotadosRepository
 import es.laterraza.tpv.application.CalendarioRepository
 import es.laterraza.tpv.application.Clock
+import es.laterraza.tpv.application.OfertasRepository
 import es.laterraza.tpv.application.cadaMinuto
 import es.laterraza.tpv.application.impresion.AvisosImpresion
 import java.util.concurrent.ConcurrentHashMap
@@ -108,6 +109,7 @@ class EventosLan @Inject constructor(
     private val comanda: CasosComanda,
     private val calendario: CalendarioRepository,
     private val agotados: AgotadosRepository,
+    private val ofertas: OfertasRepository,
     private val avisos: AvisosImpresion,
     private val reloj: Clock,
 ) {
@@ -141,10 +143,12 @@ class EventosLan @Inject constructor(
             .drop(1)
             .map { EventoLan(EventoLan.SALA) }
 
-    /** Se compara lo que vería el móvil: así avisan la franja que cambia sola y el agotado que caduca, y no lo que no altera nada. */
+    /** Se compara lo que vería el móvil: así avisan la franja que cambia sola y el agotado o la oferta que caducan, y no lo que no altera nada. */
     private fun cambiosDeCarta(): Flow<EventoLan> =
         cadaMinuto(reloj).flatMapLatest { ahora ->
-            combine(comanda.catalogo.observarCarta(), calendario.observar(), agotados.observarVigentes(ahora)) { _, _, _ ->
+            combine(
+                comanda.catalogo.observarCarta(), calendario.observar(), agotados.observarVigentes(ahora), ofertas.observarVigentes(ahora),
+            ) { _, _, _, _ ->
                 comanda.carta.ahora().aDtoEstable()
             }
         }

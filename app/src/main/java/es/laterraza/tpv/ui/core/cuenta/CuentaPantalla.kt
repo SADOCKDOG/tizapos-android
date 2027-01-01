@@ -84,7 +84,7 @@ fun CuentaPantalla(
     MostrarMensaje(vm, avisos)
     MostrarMensaje(impresion, avisos)
 
-    var familia by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
+    val familia = rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
     var pidiendo by remember { mutableStateOf<Producto?>(null) }
     var cambiandoLinea by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
     var lineaAbierta by rememberSaveable(cuentaId) { mutableStateOf<String?>(null) }
@@ -114,8 +114,8 @@ fun CuentaPantalla(
                 else -> Row(Modifier.fillMaxSize()) {
                     Carta(
                         v = v,
-                        familia = familia ?: v.carta.familias.minByOrNull { it.orden }?.id,
-                        alElegirFamilia = { familia = it },
+                        familia = familiaMostrada(familia, v.carta.familias),
+                        alElegirFamilia = { familia.value = it },
                         // Un agotado no abre la ventana: el vm avisa «Agotado hoy» y no añade.
                         alTocarProducto = { if (it.id in v.agotados) vm.anadir(it.id, it.formatos.first().id) else pidiendo = it },
                         alMarcarAgotado = vm::marcarAgotado,

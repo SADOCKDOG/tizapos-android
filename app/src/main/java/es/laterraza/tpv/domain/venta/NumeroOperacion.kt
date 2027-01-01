@@ -3,7 +3,7 @@ package es.laterraza.tpv.domain.venta
 /** De dónde viene un cobro con tarjeta manual. Se guarda por nombre en `card_op_refs.origin`. */
 enum class OrigenCobroTarjeta { SALE, FIADO_PAYMENT }
 
-private const val MAX_DIGITOS_OPERACION = 20
+const val MAX_DIGITOS_OPERACION = 20
 
 /** «12 34 56» → "123456"; null si queda vacío, pasa de 20 o tiene algo que no sea dígito. */
 fun normalizarNumeroOperacion(texto: String): String? {

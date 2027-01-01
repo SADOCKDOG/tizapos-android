@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.viewModelScope
 import es.laterraza.tpv.application.CartaGestion
 import es.laterraza.tpv.application.FamiliaGestion
+import es.laterraza.tpv.application.gestion.FALTA_REFERENCIA
 import es.laterraza.tpv.application.gestion.REFERENCIA_NO_SE_QUITA
 import es.laterraza.tpv.application.gestion.platosQueUsan
 import es.laterraza.tpv.domain.carta.BorradorFormato
@@ -16,6 +17,7 @@ import es.laterraza.tpv.domain.carta.bloqueoBajaNombreFormato
 import es.laterraza.tpv.domain.carta.bloqueoBajaPase
 import es.laterraza.tpv.domain.carta.enUso
 import es.laterraza.tpv.domain.carta.erroresNombreFormato
+import es.laterraza.tpv.domain.carta.hayQueRevisarAlergenos
 import es.laterraza.tpv.domain.carta.normalizar
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.domain.carta.precioEnEuros
@@ -47,6 +49,7 @@ import es.laterraza.tpv.ui.core.MENSAJE_FALLO_INESPERADO
 import es.laterraza.tpv.ui.core.VistaModeloBase
 import es.laterraza.tpv.ui.core.cobro.leerImporte
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -67,8 +70,17 @@ sealed interface DialogoCarta {
     data class ConfirmarRenombre(val id: String, val antes: String, val despues: String, val platos: Int) : DialogoCarta
 }
 
-/** Ficha de nombre de familia, de maestro de formato o de pase. */
-data class EdicionNombre(val tipo: TipoBaja, val id: String?, val original: String, val texto: String)
+/** Ficha de nombre de familia, de maestro de formato o de pase. [enWeb], solo en las familias: «Se ve en la web». */
+data class EdicionNombre(
+    val tipo: TipoBaja,
+    val id: String?,
+    val original: String,
+    val texto: String,
+    val enWebOriginal: Boolean = true,
+    val enWeb: Boolean = enWebOriginal,
+) {
+    val conCambios: Boolean get() = texto != original || enWeb != enWebOriginal
+}
 
 /** Aviso por tiempo en espera de un pase, en minutos; el texto vacío quita el aviso. */
 data class EdicionAviso(val id: String, val nombre: String, val texto: String)
@@ -80,6 +92,8 @@ data class VistaCartaGestion(
     val errores: List<ErrorCampo> = emptyList(),
     /** Platos agotados ahora: se marcan y se quitan desde aquí aunque la sesión no pase por la Cuenta. */
     val agotados: Set<String> = emptySet(),
+    /** Platos fuera de carta que se ofrecen ahora. */
+    val ofrecidos: Set<String> = emptySet(),
     /** El borrador tal como se abrió la ficha, para saber si hay cambios que descartar. */
     val original: BorradorPlato? = null,
     /** Avisos que no impiden guardar (p. ej. coste mayor que el precio). */
@@ -112,13 +126,23 @@ data class VistaCartaGestion(
     val guardando: Boolean = false,
     /** Mientras se escribe el CSV de la carta, otro toque en «Exportar carta» no hace nada. */
     val exportando: Boolean = false,
+    /** La carta en la web está activada: lo que se vea en la web se publica. */
+    val webActiva: Boolean = false,
 ) {
+    /** La marca de la ficha ya no vale: al guardar se quita, salvo que se vuelva a poner. */
+    val hayQueRevisarAlergenos: Boolean get() = original?.let { borrador?.hayQueRevisarAlergenos(it) } == true
+
     /**
      * El plato de la ficha se muestra con todos sus formatos dados de baja: al guardarlo se
      * activarán, y la ficha lo avisa.
      */
     val reactivaFormatos: Boolean
         get() = borrador?.id?.let { id -> carta?.platos?.firstOrNull { it.producto.id == id }?.formatosDeBaja } == true
+
+    /** El producto de la ficha está guardado como fuera de carta: hasta entonces no se puede ofrecer. */
+    val sePuedeOfrecer: Boolean
+        get() = borrador?.id?.let { id -> carta?.platos?.firstOrNull { it.producto.id == id } }
+            ?.let { it.producto.fueraDeCarta && !it.formatosDeBaja } == true
 
     private fun costeStock(id: String): Cents? = costesStock[id]
 
@@ -341,12 +365,22 @@ private fun textoHecho(tipo: TipoBaja, nombre: String, hecho: Hecho) = when (tip
     TipoBaja.PASE -> "Pase «$nombre» ${hecho.masculino}"
 }
 
-class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase() {
+class CartaGestionViewModel(
+    private val casos: CasosGestion,
+    /** Cada minuto: lo agotado y lo ofrecido caducan a las 6:00 sin que nadie toque nada. */
+    tic: Flow<Long>,
+    webActiva: Flow<Boolean>,
+) : VistaModeloBase() {
 
     private val local = MutableStateFlow(VistaCartaGestion())
 
-    /** Los agotados vigentes desde que se abre la pantalla; los que caducan a las 6:00 se filtran por hora. */
+    /** Los agotados vigentes desde que se abre la pantalla; los que caducan a las 6:00 se filtran por hora en [estado]. */
     private val agotados = casos.agotados.observarVigentes(casos.reloj.ahora())
+
+    /** Los agotados con lo que se ofrece hoy, que caduca igual; se repiten con cada tic. */
+    private val delDia = combine(
+        agotados, casos.ofertas.observarVigentes(casos.reloj.ahora()), tic,
+    ) { ag, ofertas, _ -> ag to ofertas }
 
     /** Los productos de stock y su coste actual, sin sus existencias: así no se reemite con cada venta. */
     private val stock = casos.consultarStock.observar()
@@ -358,11 +392,12 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     }
 
     val estado: StateFlow<VistaCartaGestion> = combine(
-        casos.gestionCarta.observar(), local, agotados, casos.consultarEscandallos.observar(), stockYFamilias,
-    ) { carta, l, ag, escandallos, (productosStock, costes, familias) ->
+        casos.gestionCarta.observar(), local, delDia, casos.consultarEscandallos.observar(), stockYFamilias,
+    ) { carta, l, (ag, ofertas), escandallos, (productosStock, costes, familias) ->
         l.copy(
             carta = carta,
             agotados = ag.filter { it.vigente(casos.reloj.ahora()) }.map { it.productoId }.toSet(),
+            ofrecidos = ofertas.filter { it.vigente(casos.reloj.ahora()) }.map { it.productoId }.toSet(),
             familiaId = l.familiaId ?: carta.familias.minByOrNull { it.familia.orden }?.familia?.id,
             escandallos = escandallos,
             stock = productosStock,
@@ -373,6 +408,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     init {
         // Al completar el último se cierra de verdad: solo con ocultarla, un pendiente nuevo la volvería a abrir.
+        viewModelScope.launch { webActiva.collect { activa -> fijar { it.copy(webActiva = activa) } } }
         viewModelScope.launch {
             estado.collect { if (it.verSinReferencia && it.sinReferencia.isEmpty()) cerrarSinReferencia() }
         }
@@ -420,6 +456,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
             vecino?.paseId?.takeIf { id -> carta.pases.any { it.id == id && it.activo } }
                 ?: carta.pases.filter { it.activo }.minByOrNull { it.orden }?.id.orEmpty(),
             10, listOf(BorradorFormato(null, maestro?.id.orEmpty(), "")), emptySet(),
+            descripcion = "", fueraDeCarta = false, alergenosRevisados = false,
         )
     }
 
@@ -493,9 +530,9 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         val v = local.value
         if (v.guardando) return
         val n = v.edicionNombre
-        if (v.borrador != null && v.borrador != v.original) {
+        if (v.borrador != null && v.borrador.copy(revisadosAhora = false) != v.original) {
             fijar { it.copy(dialogo = DialogoCarta.Descartar(v.original?.nombre?.ifBlank { null } ?: "el producto nuevo")) }
-        } else if (n != null && n.texto != n.original) {
+        } else if (n != null && n.conCambios) {
             fijar { it.copy(dialogo = DialogoCarta.Descartar(n.original.ifBlank { "el nombre nuevo" })) }
         } else {
             descartar()
@@ -516,7 +553,10 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
         val v = local.value
         if (v.guardando) return
         val movidos = v.borrador != null && seMueven(v.borrador.formatos, b.formatos)
-        val errores = if (movidos) v.errores.filterNot { it.campo.startsWith("formato.") } else v.errores
+        val errores = v.errores
+            .filterNot { movidos && it.campo.startsWith("formato.") }
+            // Al marcarlo fuera de carta deja de hacer falta.
+            .filterNot { b.fueraDeCarta == true && it.texto == FALTA_REFERENCIA }
         fijar { it.copy(borrador = b, avisos = b.avisos(), errores = errores) }
     }
 
@@ -716,6 +756,8 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     fun marcarAgotado(id: String, nombre: String) = lanzar { casos.marcarAgotado(id, nombre) }
     fun quitarAgotado(id: String, nombre: String) = lanzar { casos.quitarAgotado(id, nombre) }
+    fun ofrecerHoy(id: String, nombre: String) = lanzar { casos.ofrecerHoy(id, nombre) }
+    fun dejarDeOfrecer(id: String, nombre: String) = lanzar { casos.dejarDeOfrecer(id, nombre) }
 
     fun recuperarFamilia(id: String) = lanzar {
         val nombre = nombreDe(TipoBaja.FAMILIA, id).orEmpty()
@@ -789,10 +831,14 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
 
     fun editarNombre(tipo: TipoBaja, id: String?) {
         val actual = id?.let { nombreDe(tipo, it) }.orEmpty()
-        fijar { it.copy(edicionNombre = EdicionNombre(tipo, id, actual, actual), errores = emptyList()) }
+        val enWeb = tipo != TipoBaja.FAMILIA ||
+            estado.value.carta?.familias?.firstOrNull { it.familia.id == id }?.familia?.enWeb ?: true
+        fijar { it.copy(edicionNombre = EdicionNombre(tipo, id, actual, actual, enWeb), errores = emptyList()) }
     }
 
     fun cambiarNombre(texto: String) = fijar { v -> v.copy(edicionNombre = v.edicionNombre?.copy(texto = texto)) }
+
+    fun cambiarEnWeb(enWeb: Boolean) = fijar { v -> v.copy(edicionNombre = v.edicionNombre?.copy(enWeb = enWeb)) }
 
     fun guardarNombre() = lanzar {
         val n = local.value.edicionNombre ?: return@lanzar
@@ -823,7 +869,7 @@ class CartaGestionViewModel(private val casos: CasosGestion) : VistaModeloBase()
     private suspend fun escribirNombre(n: EdicionNombre) {
         try {
             when (n.tipo) {
-                TipoBaja.FAMILIA -> { casos.guardarFamilia(n.id, n.texto); avisar(textoHecho(n.tipo, n.texto.trim(), Hecho.GUARDADO)) }
+                TipoBaja.FAMILIA -> { casos.guardarFamilia(n.id, n.texto, enWeb = n.enWeb); avisar(textoHecho(n.tipo, n.texto.trim(), Hecho.GUARDADO)) }
                 TipoBaja.FORMATO -> { casos.guardarNombreFormato(n.id, n.texto); avisar(textoHecho(n.tipo, n.texto.trim(), Hecho.GUARDADO)) }
                 TipoBaja.PASE -> {
                     val p = n.id?.let { id -> estado.value.carta?.pases?.firstOrNull { it.id == id } }

@@ -941,6 +941,27 @@ columnas, ni índices nuevos.
 - **Copias**: las versiones anteriores no conocen `PRODUCCION` y fallan al leer el libro de esos productos. Una copia de la 0.7.0
   no se importa en ellas.
 
+## Carta en la web y fuera de carta (versión 19 de la base)
+
+Versión 0.11.0 ([diseño](superpowers/specs/2026-12-31-carta-en-la-web-design.md)). La base pasa a `version = 19` con
+`MIGRACION_18_19`, que **no borra ni recrea nada**. Se prueba en `MigracionTest` y `CopiaAnteriorMigracionTest`.
+
+```
+products      gana: description (texto, por defecto '') · off_menu (bool, 0) · allergens_reviewed (bool, 0)
+families      gana: web_visible (bool, por defecto 1)
+
+daily_offers  Platos fuera de carta que se ofrecen hoy
+  id (PK) · product_id · from_ts · until_ts
+  marked_by · cleared_ts · cleared_by
+  Índices: product_id, until_ts
+```
+
+- **`daily_offers` es igual que `sold_out`**: dura hasta las 6:00 siguientes, no se borra (al retirarla se rellenan `cleared_ts` y
+  `cleared_by`) y no lleva claves foráneas.
+- **La familia «Fuera de carta» de la pantalla de pedir no está en la base**: la calcula la caja.
+- **La dirección, la clave y el número de envío de la web no están en la base**, así que tampoco en las copias.
+- **Registro**: `OFFERED_TODAY` y `OFFER_WITHDRAWN`; al activar o apagar la web, `SETTING_CHANGED` con la dirección, nunca la clave.
+
 ## Decisiones estructurales
 
 ### 1. `sale_lines` en vez de un JSON

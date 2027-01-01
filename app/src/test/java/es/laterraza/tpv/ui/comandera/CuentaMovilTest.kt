@@ -35,6 +35,7 @@ import es.laterraza.tpv.application.pantalla.PuertoCuenta
 import es.laterraza.tpv.application.pantalla.PuertoCuentaLocal
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.carta.OfertaDelDia
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.ui.core.MostrarMensaje
@@ -119,7 +120,7 @@ class CuentaMovilTest {
             e.anadir, e.anotar, e.enviar, e.marchar, e.servir,
             e.precuenta, e.anularLinea, e.invitar, e.anularCuenta, e.cambiarCantidad,
         ),
-        GestionCuenta(e.calendario, e.agotados, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
+        GestionCuenta(e.calendario, e.agotados, e.ofertas, e.ajustes, e.sesion, e.reloj, e.zona, e.marcarAgotado, e.quitarAgotado),
         tic,
         quien = e.quien,
         operador = MutableStateFlow(Operador(SesionEncargado.ENCARGADO_ID, "Encargado", RolEmpleado.ENCARGADO)),
@@ -180,6 +181,21 @@ class CuentaMovilTest {
     private fun abrirHoja() {
         compose.onNodeWithText("Toca para ver la cuenta").performClick()
         compose.waitForIdle()
+    }
+
+    @Test
+    fun `ofrecer el primer plato del día no cambia la familia que se está viendo`() {
+        val delDia = Ejemplos.ENSALADA.copy(fueraDeCarta = true)
+        e.catalogo.carta.value = e.catalogo.carta.value.let { c -> c.copy(productos = c.productos.map { if (it.id == delDia.id) delDia else it }) }
+        montar()
+        compose.onNodeWithText("Fuera de carta").assertDoesNotExist()
+        compose.onNodeWithText("Caña").assertExists()
+
+        runBlocking { e.ofertas.marcar(OfertaDelDia("of-1", delDia.id, e.reloj.ts, e.reloj.ts + 60_000, "emp-encargado")) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Fuera de carta").assertExists()
+        compose.onNodeWithText("Caña").assertExists()
+        compose.onNodeWithText("Ensalada mixta").assertDoesNotExist()
     }
 
     @Test

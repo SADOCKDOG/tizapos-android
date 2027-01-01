@@ -3,7 +3,11 @@ package es.laterraza.tpv.data
 import android.app.Application
 import es.laterraza.tpv.application.FakeReloj
 import es.laterraza.tpv.data.db.PosDatabase
+import es.laterraza.tpv.application.AuditLog
+import es.laterraza.tpv.application.EventoAuditoria
 import es.laterraza.tpv.application.TipoEvento
+import es.laterraza.tpv.application.gestion.DarDeBajaPlato
+import es.laterraza.tpv.application.web.ArmarCartaPublica
 import es.laterraza.tpv.application.gestion.GuardarPlato
 import es.laterraza.tpv.application.gestion.SesionEncargado
 import es.laterraza.tpv.application.inventario.EscandallosRepository
@@ -25,12 +29,14 @@ import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
 import es.laterraza.tpv.data.repo.RoomGestionCartaRepository
 import es.laterraza.tpv.data.repo.RoomGestionSalaRepository
+import es.laterraza.tpv.data.repo.RoomOfertasRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
 import es.laterraza.tpv.data.seed.DatosDeReferencia
 import es.laterraza.tpv.domain.Ejemplos
 import es.laterraza.tpv.domain.carta.Agotado
 import es.laterraza.tpv.domain.carta.Alergeno
+import es.laterraza.tpv.domain.carta.OfertaDelDia
 import es.laterraza.tpv.domain.cuenta.Cuenta
 import es.laterraza.tpv.domain.cuenta.ErrorCuenta
 import es.laterraza.tpv.application.ticket.ConsultarTickets
@@ -41,6 +47,7 @@ import es.laterraza.tpv.domain.venta.Venta
 import es.laterraza.tpv.domain.sala.Mesa
 import es.laterraza.tpv.domain.sala.Zona
 import java.time.DayOfWeek
+import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -100,6 +107,73 @@ class RepositoriosGestionTest {
         assertEquals("1", ajustes.valor("waiters_can_mark_sold_out"))
         ajustes.guardar("waiters_can_mark_sold_out", "0")
         assertEquals("0", ajustes.observar("waiters_can_mark_sold_out").first())
+    }
+
+    @Test
+    fun `las ofertas del día se guardan, caducan y se cierran sin borrarse`() = runBlocking<Unit> {
+        val ofertas = RoomOfertasRepository(db)
+        val o = OfertaDelDia("o", "p", 0, 100, "emp-encargado")
+        ofertas.marcar(o)
+        assertEquals(o, ofertas.vigente("p", 99))
+        assertNull(ofertas.vigente("p", 100))
+        assertNull(ofertas.vigente("otro", 10))
+        assertEquals(listOf(o), ofertas.observarVigentes(10).first())
+        assertTrue(ofertas.observarVigentes(100).first().isEmpty())
+        ofertas.quitar("o", 20, "emp-encargado")
+        ofertas.quitar("o", 25, "otro") // ya cerrada: no cambia
+        assertNull(ofertas.vigente("p", 30))
+        assertTrue(ofertas.observarVigentes(10).first().isEmpty())
+        val fila = db.openHelper.readableDatabase.query("SELECT cleared_ts, cleared_by FROM daily_offers WHERE id = 'o'")
+            .use { it.moveToFirst(); it.getLong(0) to it.getString(1) }
+        assertEquals(20L to "emp-encargado", fila)
+    }
+
+    @Test
+    fun `si falla el apunte de la retirada, ni el plato ni su oferta cambian`() = runBlocking<Unit> {
+        val reloj = FakeReloj()
+        val sesion = SesionEncargado(reloj, Ejemplos.ACTOR).also { it.abrir() }
+        val gestion = RoomGestionCartaRepository(db)
+        val ofertas = RoomOfertasRepository(db)
+        val plato = gestion.carta().platos.first { it.producto.id == "prod-secreto" }.producto.copy(fueraDeCarta = true)
+        gestion.guardarPlato(plato)
+        ofertas.marcar(OfertaDelDia("o", plato.id, reloj.ts, reloj.ts + 1_000, "emp-encargado"))
+        val auditoria = object : AuditLog by RoomAuditLog(db) {
+            override suspend fun registrar(evento: EventoAuditoria) =
+                if (evento.tipo == TipoEvento.OFERTA_RETIRADA) error("no se puede apuntar") else RoomAuditLog(db).registrar(evento)
+        }
+        val baja = DarDeBajaPlato(
+            RoomTransaccion(db), gestion, sesion, auditoria, reloj, FakeIds("b"), RoomOrderRepository(db, reloj), RoomCatalogRepository(db), ofertas,
+        )
+        assertTrue(runCatching { baja(plato.id) }.exceptionOrNull() is IllegalStateException)
+        assertTrue(gestion.carta().platos.first { it.producto.id == plato.id }.activo)
+        assertEquals("o", ofertas.vigente(plato.id, reloj.ts)?.id)
+        assertTrue(RoomAuditLog(db).recientes(10).none { it.tipo == TipoEvento.PRODUCTO_BAJA })
+    }
+
+    @Test
+    fun `lo que se da de baja o se oculta desaparece de la carta pública`() = runBlocking<Unit> {
+        val gestion = RoomGestionCartaRepository(db)
+        val armar = ArmarCartaPublica(
+            RoomCatalogRepository(db), RoomCalendarioRepository(db), RoomAgotadosRepository(db), RoomOfertasRepository(db),
+            FakeReloj(), ZoneId.of("Europe/Madrid"),
+        )
+        suspend fun carta() = armar().familias.map { f -> f.nombre to f.productos.map { p -> p.nombre to p.formatos.map { it.nombre } } }
+        val bebidas = "Bebidas" to listOf("Caña" to listOf("Caña"))
+        val varios = "Varios" to listOf("Ensalada mixta" to listOf("Unidad"))
+        assertEquals(listOf(bebidas, varios, "Carnes" to listOf("Secreto ibérico" to listOf("Plato", "Ración"))), carta())
+
+        val secreto = gestion.carta().platos.first { it.producto.id == "prod-secreto" }.producto
+        gestion.guardarPlato(secreto.copy(formatos = secreto.formatos.filter { it.nombre == "Plato" }))
+        assertEquals(listOf(bebidas, varios, "Carnes" to listOf("Secreto ibérico" to listOf("Plato"))), carta())
+
+        gestion.activarPlato("prod-secreto", false)
+        assertEquals(listOf(bebidas, varios), carta())
+
+        gestion.activarFamilia("fam-varios", false)
+        assertEquals(listOf(bebidas), carta())
+
+        gestion.guardarFamilia(gestion.carta().familias.first { it.familia.id == "fam-bebidas" }.familia.copy(enWeb = false))
+        assertEquals(emptyList<Any>(), carta())
     }
 
     @Test
@@ -247,7 +321,7 @@ class RepositoriosGestionTest {
         }
         val guardar = GuardarPlato(
             RoomTransaccion(db), gestion, sesion, RoomAuditLog(db), reloj, FakeIds("g"), RoomOrderRepository(db, reloj),
-            RoomCatalogRepository(db), escandallos, stock,
+            RoomCatalogRepository(db), escandallos, stock, RoomOfertasRepository(db),
         )
         val antes = gestion.carta().platos.map { it.producto.id }
         val viejo = gestion.carta().platos.first().producto
@@ -283,7 +357,7 @@ class RepositoriosGestionTest {
         val escandallos = RoomEscandallosRepository(db)
         val guardar = GuardarPlato(
             RoomTransaccion(db), gestion, sesion, RoomAuditLog(db), reloj, FakeIds("g"), RoomOrderRepository(db, reloj),
-            RoomCatalogRepository(db), escandallos, stock,
+            RoomCatalogRepository(db), escandallos, stock, RoomOfertasRepository(db),
         )
         // La base de pruebas trae formatos con nombres que el maestro de referencia no tiene.
         val plato = gestion.carta().platos.first().producto
@@ -320,5 +394,19 @@ class RepositoriosGestionTest {
         // Como las escribía la versión anterior: sin decir el rendimiento.
         db.openHelper.writableDatabase.execSQL("INSERT INTO recipe_lines (format_id, stock_product_id, qty_milli) VALUES ('fmt-cana', 'st-patata', 200)")
         assertEquals(listOf(LineaEscandallo("st-patata", Milesimas(200), 1_000)), escandallos.escandallo("fmt-cana"))
+    }
+
+    @Test
+    fun `la descripción, las marcas y la familia en la web se guardan y se releen`() = runBlocking<Unit> {
+        val gestion = RoomGestionCartaRepository(db)
+        val carta = gestion.carta()
+        val plato = carta.platos.first().producto.copy(descripcion = "Con patatas", fueraDeCarta = true, alergenosRevisados = true)
+        val familia = carta.familias.first().familia.copy(enWeb = false)
+        gestion.guardarPlato(plato)
+        gestion.guardarFamilia(familia)
+
+        assertEquals(plato, gestion.carta().platos.first { it.producto.id == plato.id }.producto)
+        assertEquals(plato, RoomCatalogRepository(db).producto(plato.id))
+        assertEquals(familia, gestion.carta().familias.first { it.familia.id == familia.id }.familia)
     }
 }

@@ -4,9 +4,15 @@ import es.laterraza.tpv.application.Escenario
 import es.laterraza.tpv.application.cuenta.LineaBorrador
 import es.laterraza.tpv.application.pantalla.cartaVigente
 import es.laterraza.tpv.domain.Ejemplos
+import es.laterraza.tpv.domain.carta.Carta
+import es.laterraza.tpv.domain.carta.Familia
 import es.laterraza.tpv.domain.carta.Franja
+import es.laterraza.tpv.domain.carta.NotaRapida
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,7 +69,7 @@ class MapeosLanTest {
     fun `la carta vigente separa lo visible de lo completo`() = runTest {
         val carta = e.catalogo.observarCarta().first()
         val sinCocina = Franja.FUERA_DE_SERVICIO
-        val v = cartaVigente(carta, sinCocina, e.catalogo.puestos(), setOf(Ejemplos.CANA.id), puedeMarcar = true)
+        val v = cartaVigente(carta, sinCocina, e.catalogo.puestos(), setOf(Ejemplos.CANA.id), emptySet(), puedeMarcar = true)
         val vuelta = JSON_LAN.decodeFromString(CartaVigenteDto.serializer(), JSON_LAN.encodeToString(CartaVigenteDto.serializer(), v.aDto())).aDominio()
         assertEquals(v.carta, vuelta.carta)
         // El coste no viaja al móvil: se compara la carta completa sin él.
@@ -84,5 +90,36 @@ class MapeosLanTest {
     fun `los errores sin cuenta ni línea no cambian de forma`() {
         assertEquals("""{"error":"pin","mensaje":"PIN incorrecto"}""", JSON_LAN.encodeToString(ErrorDto.serializer(), ErrorDto("pin", "PIN incorrecto")))
         assertTrue(JSON_LAN.encodeToString(ErrorDto.serializer(), ErrorDto("mesa_ocupada", "x", cuentaId = "c-1")).contains("\"cuentaId\":\"c-1\""))
+    }
+
+    @Test
+    fun `lo ofrecido hoy llega al móvil en su familia calculada, sin campos nuevos y con sus notas`() {
+        val rabo = Ejemplos.SECRETO.copy(id = "rabo", nombre = "Rabo de toro", fueraDeCarta = true)
+        val sinOfrecer = Ejemplos.SECRETO.copy(id = "cola", nombre = "Cola de toro", fueraDeCarta = true)
+        val carta = Carta(
+            familias = listOf(Familia("fam-bebidas", "Bebidas", 1), Familia("fam-carnes", "Carnes", 2)),
+            productos = listOf(Ejemplos.CANA, Ejemplos.SECRETO, rabo, sinOfrecer),
+            notas = listOf(
+                NotaRapida("n-1", null, "Para llevar", 1), NotaRapida("n-2", "fam-carnes", "Poco hecho", 2), NotaRapida("n-3", "fam-bebidas", "Sin hielo", 3),
+            ),
+        )
+        val v = cartaVigente(carta, Franja.FUERA_DE_SERVICIO.copy(conCocina = true), Ejemplos.PUESTOS, setOf(rabo.id), setOf(rabo.id), puedeMarcar = false)
+        val texto = JSON_LAN.encodeToString(CartaVigenteDto.serializer(), v.aDtoEstable())
+        val json = Json.parseToJsonElement(texto).jsonObject
+        assertEquals(setOf("familias", "productos", "notas", "visibles", "agotados", "cabecera"), json.keys)
+        assertTrue(json.getValue("familias").jsonArray.all { it.jsonObject.keys == setOf("id", "nombre", "orden") })
+        val camposProducto = setOf("id", "familiaId", "nombre", "iva", "puestoId", "paseId", "formatos", "alergenos", "orden")
+        assertTrue(json.getValue("productos").jsonArray.all { (it.jsonObject.keys - camposProducto).isEmpty() })
+
+        val movil = JSON_LAN.decodeFromString(CartaVigenteDto.serializer(), texto).aDominio()
+        assertEquals(listOf("Fuera de carta", "Bebidas", "Carnes"), movil.carta.familias.sortedBy { it.orden }.map { it.nombre })
+        assertEquals(listOf(rabo.id), movil.carta.productosDe("fam-fuera-de-carta").map { it.id })
+        assertEquals(listOf(Ejemplos.SECRETO.id), movil.carta.productosDe("fam-carnes").map { it.id })
+        assertEquals(setOf(rabo.id), movil.agotados)
+        // Lo que ya no se ofrece sigue en la completa, en su familia: una línea ya pedida lo busca ahí.
+        assertEquals("fam-carnes", movil.completa.productos.first { it.id == sinOfrecer.id }.familiaId)
+        val suya = movil.completa.productos.first { it.id == rabo.id }.familiaId
+        assertEquals(listOf("Para llevar", "Poco hecho"), movil.completa.notasPara(suya).map { it.texto })
+        assertEquals(movil.completa.notas.size, movil.completa.notas.map { it.id }.distinct().size)
     }
 }

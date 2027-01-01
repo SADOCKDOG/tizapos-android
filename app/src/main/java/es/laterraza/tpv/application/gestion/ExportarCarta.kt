@@ -20,14 +20,15 @@ import es.laterraza.tpv.domain.inventario.textoRendimiento
 import javax.inject.Inject
 
 private const val CABECERA_CARTA =
-    "Familia;Producto;Formato;Precio;IVA;Puesto;Pase;Estado;Producto de inventario;Cantidad;Unidad;Coste por unidad;Rendimiento"
+    "Familia;Producto;Formato;Precio;IVA;Puesto;Pase;Estado;Producto de inventario;Cantidad;Unidad;Coste por unidad;Rendimiento;" +
+        "Descripción;Fuera de carta;Alérgenos revisados;Se ve en la web"
 
 /** Lo que llevan en las columnas del inventario los formatos sin referencia. */
 private val SIN_INVENTARIO = List(5) { "" }
 
 /**
  * Exportar la carta a CSV: lo que está a la venta, con una fila por cada producto de inventario de cada formato, o una
- * sola si no tiene referencia. Solo el encargado.
+ * sola si no tiene referencia. Las cuatro últimas columnas van vacías con el valor de fábrica. Solo el encargado.
  */
 class ExportarCarta @Inject constructor(
     private val tx: Transaccion,
@@ -77,9 +78,13 @@ class ExportarCarta @Inject constructor(
                         familia.nombre, p.nombre, f.nombre, euros(f.precio), p.iva.percent.toString(),
                         puestos[p.puestoId].orEmpty(), pases[p.paseId].orEmpty(),
                     )
+                    val deLaWeb = listOf(
+                        p.descripcion, if (p.fueraDeCarta) "Sí" else "", if (p.alergenosRevisados) "Sí" else "",
+                        if (familia.enWeb) "" else "No",
+                    )
                     val referencia = referencias[f.id].orEmpty()
                     if (referencia.isEmpty()) {
-                        listOf(venta + "Sin referencia" + SIN_INVENTARIO)
+                        listOf(venta + "Sin referencia" + SIN_INVENTARIO + deLaWeb)
                     } else {
                         referencia.map { l ->
                             val s = inventario[l.productoStockId]
@@ -88,7 +93,7 @@ class ExportarCarta @Inject constructor(
                                 // A 0 también se escribe: dice que falta el coste.
                                 costes[l.productoStockId]?.let(::euros).orEmpty(),
                                 textoRendimiento(l.rendimientoMilli),
-                            )
+                            ) + deLaWeb
                         }
                     }
                 }

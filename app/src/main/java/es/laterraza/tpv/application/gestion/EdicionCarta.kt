@@ -5,6 +5,7 @@ import es.laterraza.tpv.application.Clock
 import es.laterraza.tpv.application.GestionCartaRepository
 import es.laterraza.tpv.application.CatalogRepository
 import es.laterraza.tpv.application.IdGenerator
+import es.laterraza.tpv.application.OfertasRepository
 import es.laterraza.tpv.application.OrderRepository
 import es.laterraza.tpv.application.TipoEntidad
 import es.laterraza.tpv.application.TipoEvento
@@ -19,6 +20,7 @@ import es.laterraza.tpv.domain.carta.Producto
 import es.laterraza.tpv.domain.carta.ResultadoBorrador
 import es.laterraza.tpv.domain.carta.aProducto
 import es.laterraza.tpv.domain.carta.erroresFamilia
+import es.laterraza.tpv.domain.carta.hayQueRevisarAlergenos
 import es.laterraza.tpv.domain.carta.bloqueoBajaFamilia
 import es.laterraza.tpv.domain.carta.bloqueoBajaPlato
 import es.laterraza.tpv.domain.carta.bloqueoFamiliaDestino
@@ -52,7 +54,8 @@ const val REFERENCIA_NO_SE_QUITA = "No se puede dejar sin referencia a inventari
 
 /**
  * Guarda el producto con la referencia a inventario de cada formato, todo en la misma transacción. Un formato nuevo
- * (sin id, o con uno que no es del producto) exige referencia; en uno guardado, `null` o la misma que tiene no se
+ * (sin id, o con uno que no es del producto) exige referencia, salvo en un producto fuera de carta, que se puede completar
+ * después, y que la exige en todos al dejar de serlo; en uno guardado, `null` o la misma que tiene no se
  * toca ni se valida, y una referencia puesta no se puede vaciar.
  */
 class GuardarPlato @Inject constructor(
@@ -66,6 +69,7 @@ class GuardarPlato @Inject constructor(
     private val catalogo: CatalogRepository,
     private val escandallos: EscandallosRepository,
     private val stock: StockRepository,
+    private val ofertas: OfertasRepository,
 ) {
     suspend operator fun invoke(b: BorradorPlato): Producto = tx.ejecutar {
         exigirEncargado(sesion, "cambiar la carta")
@@ -93,7 +97,12 @@ class GuardarPlato @Inject constructor(
         carta.pases.firstOrNull { it.id == b.paseId && it.id !in pases }?.let {
             throw ErrorCuenta.DatosNoValidos(listOf(ErrorCampo("pase", "el pase «${it.nombre}» está de baja")))
         }
-        val r = b.aProducto(
+        val r = b.copy(
+            descripcion = b.descripcion ?: antes?.descripcion,
+            fueraDeCarta = b.fueraDeCarta ?: antes?.fueraDeCarta,
+            alergenosRevisados = if (antes != null && b.hayQueRevisarAlergenos(BorradorPlato.desde(antes))) false
+            else b.alergenosRevisados ?: antes?.alergenosRevisados,
+        ).aProducto(
             ids::nuevo, orden,
             carta.familias.map { it.familia.id }.toSet(),
             carta.puestos.map { it.id }.toSet(),
@@ -146,6 +155,7 @@ class GuardarPlato @Inject constructor(
             }
             val tipo = if (antes == null) TipoEvento.PRODUCTO_CREADO else TipoEvento.PRODUCTO_CAMBIADO
             auditoria.registrar(nuevoEvento(ids, reloj.ahora(), sesion.actor(), tipo, TipoEntidad.PRODUCTO, p.id, datos))
+            if (!p.fueraDeCarta) retirarOfertaDentro(ofertas, auditoria, reloj, ids, sesion, p.id, p.nombre)
         }
         // Las referencias van después del producto: las líneas apuntan al formato, que ya tiene que existir.
         for (c in referencias.cambios) {
@@ -164,6 +174,7 @@ class GuardarPlato @Inject constructor(
     /** Aplica las reglas de la referencia de cada formato del borrador; ver [GuardarPlato]. */
     private suspend fun revisarReferencias(b: BorradorPlato, antes: Producto?): Referencias {
         val productos = stock.todos().associateBy { it.id }
+        val fueraDeCarta = b.fueraDeCarta ?: antes?.fueraDeCarta ?: false
         val errores = mutableListOf<ErrorCampo>()
         val cambios = mutableListOf<CambioReferencia>()
         b.formatos.forEachIndexed { i, f ->
@@ -171,16 +182,20 @@ class GuardarPlato @Inject constructor(
             val guardado = f.id?.let { id -> antes?.formatos?.firstOrNull { it.id == id } }
             val lineas = f.referencia
             if (guardado == null) {
-                if (lineas.isNullOrEmpty()) errores += ErrorCampo(campo, FALTA_REFERENCIA)
-                else if (validar(campo, lineas, productos, errores)) {
-                    // Un formato retirado que vuelve con su id conserva sus líneas antiguas: son el «antes».
-                    val previas = f.id?.let { escandallos.escandallo(it) }.orEmpty()
+                // Un formato retirado que vuelve con su id conserva sus líneas antiguas: son el «antes».
+                val previas = f.id?.let { escandallos.escandallo(it) }.orEmpty()
+                if (lineas.isNullOrEmpty()) {
+                    if (!fueraDeCarta || previas.isNotEmpty()) errores += ErrorCampo(campo, FALTA_REFERENCIA)
+                } else if (validar(campo, lineas, productos, errores)) {
                     cambios += CambioReferencia(i, previas, lineas)
                 }
                 return@forEachIndexed
             }
             val puesta = escandallos.escandallo(guardado.id)
             when {
+                // La excepción era por ser fuera de carta. Los antiguos que nunca lo fueron siguen sin ella.
+                puesta.isEmpty() && lineas.isNullOrEmpty() && antes?.fueraDeCarta == true && !fueraDeCarta ->
+                    errores += ErrorCampo(campo, FALTA_REFERENCIA)
                 lineas == null || lineas == puesta -> Unit
                 lineas.isEmpty() -> if (puesta.isNotEmpty()) errores += ErrorCampo(campo, REFERENCIA_NO_SE_QUITA)
                 else -> if (validar(campo, lineas, productos, errores)) cambios += CambioReferencia(i, puesta, lineas)
@@ -209,6 +224,7 @@ class DarDeBajaPlato @Inject constructor(
     private val ids: IdGenerator,
     private val cuentas: OrderRepository,
     private val catalogo: CatalogRepository,
+    private val ofertas: OfertasRepository,
 ) {
     suspend operator fun invoke(id: String): Unit = tx.ejecutar {
         exigirEncargado(sesion, "cambiar la carta")
@@ -218,6 +234,7 @@ class DarDeBajaPlato @Inject constructor(
             bloqueoBajaPlato(id, abiertas, dondeEstan(abiertas, catalogo))?.let { throw it.enUso(plato.producto.nombre) }
         }
         activarPlatoDentro(gestion, auditoria, reloj, ids, sesion, id, false)
+        retirarOfertaDentro(ofertas, auditoria, reloj, ids, sesion, id, plato.producto.nombre)
     }
 }
 
@@ -262,6 +279,7 @@ private suspend fun activarPlatoDentro(
     )
 }
 
+/** Guarda la familia. En `orden` y `enWeb`, `null` es «no se ha tocado». */
 class GuardarFamilia @Inject constructor(
     private val tx: Transaccion,
     private val gestion: GestionCartaRepository,
@@ -270,7 +288,7 @@ class GuardarFamilia @Inject constructor(
     private val reloj: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(id: String?, nombre: String, orden: Int? = null): Familia = tx.ejecutar {
+    suspend operator fun invoke(id: String?, nombre: String, orden: Int? = null, enWeb: Boolean? = null): Familia = tx.ejecutar {
         exigirEncargado(sesion, "cambiar la carta")
         val carta = gestion.carta()
         val otras = carta.familias.filter { it.activa && it.familia.id != id }.map { it.familia.nombre }
@@ -281,6 +299,7 @@ class GuardarFamilia @Inject constructor(
             id = antes?.id ?: ids.nuevo(),
             nombre = nombre.trim(),
             orden = orden ?: antes?.orden ?: ((familias.maxOfOrNull { it.orden } ?: 0) + 1),
+            enWeb = enWeb ?: antes?.enWeb ?: true,
         )
         if (antes == f) return@ejecutar f
         gestion.guardarFamilia(f)

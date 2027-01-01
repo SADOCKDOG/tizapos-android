@@ -35,6 +35,7 @@ import es.laterraza.tpv.data.repo.RoomAuditLog
 import es.laterraza.tpv.data.repo.RoomCalendarioRepository
 import es.laterraza.tpv.data.repo.RoomCatalogRepository
 import es.laterraza.tpv.data.repo.RoomEmisorRepository
+import es.laterraza.tpv.data.repo.RoomOfertasRepository
 import es.laterraza.tpv.data.repo.RoomOrderRepository
 import es.laterraza.tpv.data.repo.RoomPrintJobRepository
 import es.laterraza.tpv.data.repo.RoomSaleRepository
@@ -120,7 +121,7 @@ class AceptacionFase1Test {
         ventas = RoomSaleRepository(db)
         auditoria = RoomAuditLog(db)
         val editor = EditorCuenta(tx, cuentas, RoomPrintJobRepository(db), IdsAleatorios(), ExigirSinCobroTarjeta(RoomIntentosCobroRepository(db)))
-        val disponibles = Disponibles(catalogo, RoomCalendarioRepository(db), RoomAgotadosRepository(db), reloj, RelojDelSistema.ZONA_BAR)
+        val disponibles = Disponibles(catalogo, RoomCalendarioRepository(db), RoomAgotadosRepository(db), RoomOfertasRepository(db), reloj, RelojDelSistema.ZONA_BAR)
 
         abrirMesa = AbrirCuentaMesa(tx, catalogo, cuentas, reloj, ids, quien)
         anadir = AnadirLinea(editor, catalogo, disponibles, auditoria, reloj, ids, quien)

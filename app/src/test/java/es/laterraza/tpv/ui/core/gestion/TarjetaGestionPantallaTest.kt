@@ -6,6 +6,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -19,6 +21,7 @@ import es.laterraza.tpv.ui.core.ReglaActividadCompose
 import es.laterraza.tpv.ui.core.ReglaMain
 import es.laterraza.tpv.ui.core.cobro.DatafonoSimuladoDialogo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +64,8 @@ class TarjetaGestionPantallaTest {
         toca("Sí, es el mío")
         compose.onNode(hasSetTextAction()).performTextInput("mi-clave")
         compose.onNodeWithText("••••••••").assertExists()
+        fun todo(n: SemanticsNode): String = n.config.toString() + n.children.joinToString { todo(it) }
+        assertFalse("mi-clave" in todo(compose.onRoot(useUnmergedTree = true).fetchSemanticsNode()))
         toca("Conectar")
         seVe("DX4000")
         seVe("dinero de verdad")

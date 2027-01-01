@@ -43,6 +43,21 @@ data class SoldOutEntity(
     @ColumnInfo(name = "cleared_by") val clearedBy: String? = null,
 )
 
+/** Plato fuera de carta que se ofrece hasta [untilTs]. Al retirarlo se rellenan [clearedTs] y [clearedBy]. */
+@Entity(
+    tableName = "daily_offers",
+    indices = [Index(value = ["product_id"]), Index(value = ["until_ts"])],
+)
+data class DailyOfferEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "product_id") val productId: String,
+    @ColumnInfo(name = "from_ts") val fromTs: Long,
+    @ColumnInfo(name = "until_ts") val untilTs: Long,
+    @ColumnInfo(name = "marked_by") val markedBy: String,
+    @ColumnInfo(name = "cleared_ts") val clearedTs: Long? = null,
+    @ColumnInfo(name = "cleared_by") val clearedBy: String? = null,
+)
+
 @Entity(tableName = "settings")
 data class SettingEntity(
     @PrimaryKey @ColumnInfo(name = "key") val key: String,
