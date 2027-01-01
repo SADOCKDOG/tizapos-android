@@ -8,7 +8,7 @@ tener algo que probar en el bar.
 ## Estado actual (2027-01-01)
 
 La tablet real tiene la **0.11.0** (esquema 19) desde el 2027-01-01. Todavía no se cobra con ella en el bar. Qué trae cada
-versión: [Versiones](versiones.md). La parte del servidor de la carta en la web está instalada desde el mismo día; **falta activarla**.
+versión: [Versiones](versiones.md). La parte del servidor de la carta en la web está instalada y activada desde el mismo día.
 
 | Fase | Estado | Qué hay en la caja real | Qué queda |
 |---|---|---|---|
@@ -25,7 +25,7 @@ versión: [Versiones](versiones.md). La parte del servidor de la carta en la web
 | Opcional: QR y cámara | ⚪ Sin empezar | — | Sin fecha |
 | TizaPOS, cambio de marca (0.8.0) | ✅ Hecha | Todo; el repositorio es `tizapos-android` | — |
 | Ventana de inicio y bar de ejemplo (0.9.0) | ✅ Hecha | Instalada; una caja en uso no la enseña | Probar un móvil vinculado a un bar de ejemplo |
-| Fuera de carta y carta en la web (0.11.0) | 🟡 En curso | La 0.11.0 en la tablet y el receptor en el servidor | [Activarla y medirla](#carta-en-la-web-0110) |
+| Fuera de carta y carta en la web (0.11.0) | 🟡 En curso | La 0.11.0 en la tablet y el receptor en el servidor | [Medir el envío sin cargador](#carta-en-la-web-0110) |
 | Compras y proveedores | ⚪ Idea | — | Proveedores, pedidos según stock y albaranes. Después de las fases actuales |
 
 ### Tareas pendientes
@@ -36,7 +36,8 @@ versión: [Versiones](versiones.md). La parte del servidor de la carta en la web
 | Poner la referencia a inventario a los 71 productos de la carta que no la tienen | Titular | Mejor después del recuento | Sin fecha |
 | Crear las elaboraciones propias, apuntar su primer lote y cambiar las referencias que llevaban sus productos sueltos | Titular | Los costes puestos | Sin fecha |
 | Revisar la carta que sale en la web: precios, alérgenos y qué dulces hay de verdad (los cinco cargados son de ejemplo) | Titular | — | Antes de abrir con la carta en la web |
-| Activar la carta en la web y comprobar el envío con la pantalla apagada | El usuario teclea la clave, Claude comprueba | — | Sin fecha |
+| Volver a marcar el viernes en «Fin de semana» y el sábado en «Copas», quitados por el festivo del 1 de enero | El usuario, o Claude con él | — | **Antes del viernes 8 de enero de 2027** |
+| Preguntar si el bar abre el miércoles 6 de enero (Reyes) y, si cierra, cambiar el calendario | Usuario → titular | — | 5 de enero de 2027 |
 | Detalle del consumo y cuadre entre ventas y existencias (fase 4 de la revisión) | Claude | — | Sin fecha |
 | Sacar un certificado nuevo de la FNMT (el actual sigue revocado) | Titular | — | Antes de probar el envío a la AEAT |
 | Poner al día la [PR #54](https://github.com/SADOCKDOG/tizapos-android/pull/54) con `main`: sus versiones de base pasan a ser la 20 y la 21 (la 19 es de la 0.11.0) | Claude | — | Al retomarla |
@@ -506,17 +507,22 @@ estaba configurada: la prueba, el cajón y una comanda salieron bien. Desde el 2
 - [x] Capturas y PDF de los manuales (2027-01-01).
 - [x] Versión publicada (PR #81, fusionada con squash en fb8385a) e instalada en la tablet el 2027-01-01, con copia antes. En la tablet:
       calendario de verdad, pizzas en el puesto Barra, bebidas ocultas en la web y cinco descripciones.
-- [ ] Comprobar en la tablet que el envío de cada 5 minutos sigue con la pantalla apagada, con y sin cargador. Es lo único
-      del envío que queda sin probar.
+- [x] Envío con la pantalla apagada y la tablet enchufada: tres seguidos, cada 5 minutos (2027-01-01).
+- [ ] Lo mismo sin cargador. Es lo único del envío que queda sin probar.
 - [x] Receptor y página instalados en el servidor el 2027-01-01, con copia antes. Desde fuera: la carta carga, la clave no se puede leer y
       una firma falsa se rechaza.
-- [ ] Activarla en la tablet. Sin los alérgenos revisados, la web dice «Consúltanos».
+- [x] Activada en la tablet el 2027-01-01 a las 03:33: 66 productos, con los precios de la carta. Sin los alérgenos revisados, la web dice
+      «Consúltanos».
 
 **Decidido el 2026-12-31:** un plato fuera de carta se puede guardar sin referencia a inventario y completarla después. Al dejar de ser fuera
 de carta, la exige.
 
 **Siguientes mejoras**, para después de la 0.11.0:
 
+- **Botón «Hoy cerramos»**, pedido el 2027-01-01. El calendario es semanal y no sabe de festivos: para cerrar un día hay que quitarlo de sus
+  franjas y acordarse de volver a marcarlo. El botón cerraría la jornada entera, también el rato de después de medianoche, y se quitaría
+  solo al empezar la siguiente, a las 6:00. La web diría «Ahora estamos cerrados». Por decidir: si sirve también para días futuros
+  (Reyes, vacaciones) y si con el bar cerrado se puede seguir pidiendo en la tablet.
 - **Avisar fuera de Gestión** cuando la carta no llega a la web. Hoy solo se ve en Gestión › Carta en la web.
 - **Mantener despierta la tablet para enviar** (WakeLock), si la prueba con la pantalla apagada dice que hace falta.
 

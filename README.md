@@ -11,7 +11,7 @@ internet es la carta, para la web del bar, y solo si el encargado lo activa.
 
 > **Estado a 2027-01-01: instalada en la caja del primer cliente, [Bar La Terraza](docs/instalaciones/bar-la-terraza.md); aún no se cobra con ella.** Tiene la versión **0.11.0**, con las fases 0 a 5 (carta,
 > mesas, impresión, comanderas, caja y empleados, inventario), el coste medio y los márgenes, el cobro con tarjeta manual y las copias de seguridad con
-> avisos locales. La carta en la web está instalada en la tablet y en el servidor, **pendiente de activar**. Siguen en curso la revisión
+> avisos locales. La carta en la web está **activada** desde el 2027-01-01. Siguen en curso la revisión
 > de carta e inventario, el cobro integrado con el datáfono (a la espera de Comercia) y la facturación VERI\*FACTU, que
 > **no está en la caja real**. Qué trae cada versión: [Versiones](docs/versiones.md). Las tareas pendientes:
 > [Planificación](docs/planificacion.md).
